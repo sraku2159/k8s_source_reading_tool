@@ -399,7 +399,7 @@ message LaunchArgs {
   string mode = 1;
   // adjustments は、合わせて起動したときに、ツールが変えた引数。
   repeated ArgAdjustment adjustments = 2;
-  // undecided は、合わせて起動したが、バイナリに合うかを調べられず、定義のまま渡した引数。
+  // undecided は、合わせて起動したが、バイナリを調べられず、変えるかを決められなかった引数。
   repeated UndecidedArgs undecided = 3;
 }
 
@@ -413,10 +413,12 @@ message ArgAdjustment {
   string reason = 3;
 }
 
-// UndecidedArgs は、合わせるかを決められなかった引数と、その理由。
+// UndecidedArgs は、変えるかを決められなかった引数と、その理由。
 message UndecidedArgs {
   repeated string args = 1;
   string reason = 2;
+  // action は、決められなかった変え方。removed なら外さずに渡し、added なら足さなかった。
+  string action = 3;
 }
 
 // ProcessFailure は、コンポーネントのプロセスの起動か実行の失敗（usecase.ProcessFailure）。

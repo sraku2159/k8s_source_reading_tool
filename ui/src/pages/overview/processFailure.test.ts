@@ -29,10 +29,13 @@ describe("describeFailure", () => {
 
 describe("failureKind", () => {
   const change = { adjustments: [{ action: "removed", arg: "--gone", reason: "" }], undecided: [] };
-  const unread = { adjustments: [], undecided: [{ args: ["--v=2"], reason: "--help failed" }] };
+  const unread = { adjustments: [], undecided: [{ action: "removed", args: ["--v=2"], reason: "--help failed" }] };
+  const notReady = { exitCode: undefined, reason: "start: not ready within 2m0s" };
   const exited = { exitCode: 1, reason: "exited" };
   it.each([
-    ["the tool gave up", { exitCode: undefined, reason: "start: not ready" }, undefined, "unsupported"],
+    ["the tool gave up waiting", notReady, undefined, "undetermined"],
+    ["the tool changed the flags and gave up waiting", notReady, change, "adjusted"],
+    ["the tool could not check the flags and gave up waiting", notReady, unread, "unsupported"],
     ["the tool could not check the flags", exited, unread, "unsupported"],
     ["the tool changed the flags", exited, change, "adjusted"],
     ["the tool changed nothing", exited, { adjustments: [], undecided: [] }, "component"],

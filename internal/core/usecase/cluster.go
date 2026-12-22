@@ -706,11 +706,9 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 		if err := c.recordDataWriter(ctx, def); err != nil {
 			return domain.Process{}, err
 		}
-		// 同じビルドで起動し直すなら、前に合わせた結果をそのまま使う。
-		if !again {
-			if err := c.fitArgs(ctx, def); err != nil {
-				return domain.Process{}, err
-			}
+		// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。
+		if err := c.fitArgs(ctx, def); err != nil {
+			return domain.Process{}, err
 		}
 		if err := c.processes.Stop(ctx, def.Name); err != nil {
 			return domain.Process{}, err

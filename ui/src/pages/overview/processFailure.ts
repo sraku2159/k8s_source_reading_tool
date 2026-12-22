@@ -38,25 +38,30 @@ export function describeFailure({ exitCode, reason }: Pick<ProcessFailure, "exit
 
 /**
  * 失敗の種類（docs/decisions/0036-dynamic-capabilities.md の「失敗の種類を分ける」）。
- *   - unsupported: このツールが対応していない（プロセスを作れなかったか準備を待つのをやめた、起動オプションを調べられなかった）。
+ *   - unsupported: このツールが対応していない（起動オプションを合わせるための事実を、バイナリから読めなかった）。
  *   - adjusted: このツールが起動オプションを変えて起動したあとに、プロセスが終わった。
  *   - component: このツールは何も変えていなくて、コンポーネントのプロセスが自分で終わった。
+ *   - undetermined: 終了コードがなく（プロセスを作れなかったか、準備を待つのをやめた）、ツールとコンポーネントのどちらが
+ *     原因かを決められない。
  *   - unknown: 理由も終了コードも残っていない。
  */
-export type FailureKind = "unsupported" | "adjusted" | "component" | "unknown";
+export type FailureKind = "unsupported" | "adjusted" | "component" | "undetermined" | "unknown";
 
 /** 失敗と、最後の起動での起動オプションの渡し方から、失敗の種類を決める。 */
 export function failureKind(
   { exitCode, reason }: Pick<ProcessFailure, "exitCode" | "reason">,
   launch?: Pick<LaunchArgs, "adjustments" | "undecided">,
 ): FailureKind {
-  if (exitCode === undefined) {
-    return reason === "" ? "unknown" : "unsupported";
+  if (exitCode === undefined && reason === "") {
+    return "unknown";
   }
   if ((launch?.undecided.length ?? 0) > 0) {
     return "unsupported";
   }
-  return (launch?.adjustments.length ?? 0) > 0 ? "adjusted" : "component";
+  if ((launch?.adjustments.length ?? 0) > 0) {
+    return "adjusted";
+  }
+  return exitCode === undefined ? "undetermined" : "component";
 }
 
 /** コンポーネント name の失敗の種類の説明。label は種類の名前、note はそう分けた理由と、次に確かめること。 */
@@ -65,7 +70,7 @@ export function describeKind(name: string, kind: FailureKind): { label: string; 
     case "unsupported":
       return {
         label: "このツールが対応していない可能性があります",
-        note: "このバージョンの起動のし方か、起動オプションの調べ方に、このツールが対応していないと、こう失敗します。",
+        note: "ビルドしたバイナリの起動オプションを調べられず、合わせられないまま起動しました。調べられなかったものと理由は、下の「起動オプション」で確かめられます。",
       };
     case "adjusted":
       return {
@@ -76,6 +81,11 @@ export function describeKind(name: string, kind: FailureKind): { label: string; 
       return {
         label: `${name} 自体の失敗です`,
         note: "このツールは起動オプションを変えていません。",
+      };
+    case "undetermined":
+      return {
+        label: "失敗の種類を1つに決められません",
+        note: `このツールが、このバージョンの準備ができたかの確かめ方に対応していないことも、${name} が準備を終えられなかったこともあります。最後のログで確かめられます。`,
       };
     case "unknown":
       return { label: "失敗の種類は分かりません", note: "判断に使う終了コードと理由が残っていません。" };

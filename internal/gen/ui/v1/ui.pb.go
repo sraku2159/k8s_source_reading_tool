@@ -698,7 +698,7 @@ type LaunchArgs struct {
 	Mode string `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
 	// adjustments は、合わせて起動したときに、ツールが変えた引数。
 	Adjustments []*ArgAdjustment `protobuf:"bytes,2,rep,name=adjustments,proto3" json:"adjustments,omitempty"`
-	// undecided は、合わせて起動したが、バイナリに合うかを調べられず、定義のまま渡した引数。
+	// undecided は、合わせて起動したが、バイナリを調べられず、変えるかを決められなかった引数。
 	Undecided     []*UndecidedArgs `protobuf:"bytes,3,rep,name=undecided,proto3" json:"undecided,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -819,11 +819,13 @@ func (x *ArgAdjustment) GetReason() string {
 	return ""
 }
 
-// UndecidedArgs は、合わせるかを決められなかった引数と、その理由。
+// UndecidedArgs は、変えるかを決められなかった引数と、その理由。
 type UndecidedArgs struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Args          []string               `protobuf:"bytes,1,rep,name=args,proto3" json:"args,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Args   []string               `protobuf:"bytes,1,rep,name=args,proto3" json:"args,omitempty"`
+	Reason string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// action は、決められなかった変え方。removed なら外さずに渡し、added なら足さなかった。
+	Action        string `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -868,6 +870,13 @@ func (x *UndecidedArgs) GetArgs() []string {
 func (x *UndecidedArgs) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *UndecidedArgs) GetAction() string {
+	if x != nil {
+		return x.Action
 	}
 	return ""
 }
@@ -13109,10 +13118,11 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\rArgAdjustment\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x10\n" +
 	"\x03arg\x18\x02 \x01(\tR\x03arg\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\";\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"S\n" +
 	"\rUndecidedArgs\x12\x12\n" +
 	"\x04args\x18\x01 \x03(\tR\x04args\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"X\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\"X\n" +
 	"\x0eProcessFailure\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12 \n" +
 	"\texit_code\x18\x02 \x01(\x05H\x00R\bexitCode\x88\x01\x01B\f\n" +

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"google.golang.org/protobuf/proto"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -75,7 +76,10 @@ func (c *stubCluster) Stop(context.Context) error {
 }
 func (c *stubCluster) ResetData(context.Context) error { return nil }
 func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, error) {
-	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Edit: "e1"}}, nil
+	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Edit: "e1",
+		LaunchArgs: &usecase.LaunchArgsEvent{Mode: "fitted",
+			Adjustments: []usecase.ArgAdjustmentEvent{{Action: "added", Arg: "--a=1", Reason: "why"}},
+			Undecided:   []usecase.UndecidedArgsEvent{{Action: "removed", Args: []string{"--b"}, Reason: "no help"}}}}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
@@ -373,6 +377,12 @@ func TestStatus(t *testing.T) {
 	if len(got) != 1 || got[0].GetComponent() != "etcd" || got[0].GetState() != "running" || got[0].GetEdit() != "e1" ||
 		!got[0].GetTime().AsTime().Equal(time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)) {
 		t.Errorf("status = %v", got)
+	}
+	want := &uiv1.LaunchArgs{Mode: "fitted",
+		Adjustments: []*uiv1.ArgAdjustment{{Action: "added", Arg: "--a=1", Reason: "why"}},
+		Undecided:   []*uiv1.UndecidedArgs{{Action: "removed", Args: []string{"--b"}, Reason: "no help"}}}
+	if args := got[0].GetLaunchArgs(); !proto.Equal(args, want) {
+		t.Errorf("launch arguments = %v, want %v", args, want)
 	}
 }
 

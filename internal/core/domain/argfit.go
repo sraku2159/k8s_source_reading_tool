@@ -60,8 +60,10 @@ type ArgAdjustment struct {
 	Reason string
 }
 
-// UndecidedArgs は、合わせるかを決められず、定義のままにした引数と、その理由。
+// UndecidedArgs は、変えるかを決められず、変えなかった引数と、その理由。
 type UndecidedArgs struct {
+	// Action は、決められなかった変え方。ArgRemoved なら外さずに渡し、ArgAdded なら足さなかった。
+	Action ArgAction
 	Args   []string
 	Reason string
 }
@@ -116,7 +118,7 @@ func FitArgs(def ComponentDefinition, facts Facts) ArgFit {
 		case FactAbsent:
 			fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgRemoved, Arg: arg})
 		case FactUnknown:
-			fit.undecided(reason, arg)
+			fit.undecided(ArgRemoved, reason, arg)
 		}
 	}
 	for _, extra := range def.ExtraArgs {
@@ -126,7 +128,7 @@ func FitArgs(def ComponentDefinition, facts Facts) ArgFit {
 				fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgAdded, Arg: arg, Reason: extra.Value.Reason})
 			}
 		case unknown != "":
-			fit.undecided(unknown, extra.Value.Args...)
+			fit.undecided(ArgAdded, unknown, extra.Value.Args...)
 		}
 	}
 	return fit
@@ -151,11 +153,12 @@ func checkAll(when []Condition, facts Facts) (holds bool, unknown string) {
 	return holds, unknown
 }
 
-// undecided は、理由 reason で決められなかった引数を足す。同じ理由のものは1つにまとめる（--help が動かないときなど）。
-func (f *ArgFit) undecided(reason string, args ...string) {
-	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool { return u.Reason == reason })
+// undecided は、変え方 action を理由 reason で決められなかった引数を足す。変え方と理由が同じものは1つにまとめる
+// （--help が動かないときなど）。
+func (f *ArgFit) undecided(action ArgAction, reason string, args ...string) {
+	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool { return u.Action == action && u.Reason == reason })
 	if i < 0 {
-		f.Undecided = append(f.Undecided, UndecidedArgs{Reason: reason})
+		f.Undecided = append(f.Undecided, UndecidedArgs{Action: action, Reason: reason})
 		i = len(f.Undecided) - 1
 	}
 	f.Undecided[i].Args = append(f.Undecided[i].Args, args...)

@@ -143,7 +143,27 @@ func TestStartWithoutFacts(t *testing.T) {
 		t.Errorf("kube-apiserver got %q, want %q kept", got, goneArg)
 	}
 	got := h.state(apiserverName)
-	if got == nil || len(got.Undecided) != 1 || !slices.Contains(got.Undecided[0].Args, goneArg) || !strings.Contains(got.Undecided[0].Reason, "the binary does not run") {
+	if got == nil || len(got.Undecided) != 1 || got.Undecided[0].Action != "removed" || !slices.Contains(got.Undecided[0].Args, goneArg) || !strings.Contains(got.Undecided[0].Reason, "the binary does not run") {
 		t.Errorf("launch arguments = %+v, want %q undecided with the reason", got, goneArg)
+	}
+}
+
+// TestRestartFailedFitsAgain は、自分で終わったコンポーネントを起動し直すときも、前の起動の結果を使わずに合わせ直すことを
+// 確かめる（前の起動のあとに、外の定義が変わっていることがある）。
+func TestRestartFailedFitsAgain(t *testing.T) {
+	h := newLaunchArgsHarness(t)
+	ctx := testContext(t)
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{}); err != nil {
+		t.Fatal(err)
+	}
+	h.accepted.Set(apiserverName, "flag-accepted:--service-account-issuer", "")
+	if err := h.runtime.Exit(apiserverName, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, restarted, err := h.cluster.RestartFailed(ctx, apiserverName); err != nil || !restarted {
+		t.Fatalf("RestartFailed = %v, %v", restarted, err)
+	}
+	if got, want := h.runtime.LaunchedArgs(apiserverName), append(slices.Clone(definedArgs), etcd3Arg); !slices.Equal(got, want) {
+		t.Errorf("kube-apiserver got %q, want %q", got, want)
 	}
 }

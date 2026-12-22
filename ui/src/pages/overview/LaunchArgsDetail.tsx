@@ -32,10 +32,12 @@ export function LaunchArgsDetail({ args }: { args: LaunchArgs | undefined }) {
           ))}
         </List>
       ) : null}
-      {undecided.map(({ args: kept, reason }) => (
-        <Text key={reason} size="sm" aria-label="調べられなかった起動オプション">
-          バイナリが受け取るかを調べられなかったので、次の {kept.length} 個は定義のまま扱いました: {kept.join(" ")}
-          （理由: {reason}）
+      {undecided.map(({ action, args: unchanged, reason }) => (
+        <Text key={`${action} ${reason}`} size="sm" aria-label="調べられなかった起動オプション">
+          {action === "added"
+            ? "足す必要があるかを調べられなかったので、足しませんでした"
+            : "バイナリが受け取るかを調べられなかったので、外さずに渡しました"}
+          : <Code style={{ overflowWrap: "anywhere" }}>{unchanged.join(" ")}</Code>（理由: {reason}）
         </Text>
       ))}
     </Stack>

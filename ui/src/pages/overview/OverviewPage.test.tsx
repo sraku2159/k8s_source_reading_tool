@@ -362,16 +362,24 @@ describe("OverviewPage diagram", () => {
           {
             component: "etcd",
             state: "running",
-            launchArgs: { mode: "fitted", undecided: [{ args: ["--a=1", "--b"], reason: "--help failed" }] },
+            launchArgs: {
+              mode: "fitted",
+              undecided: [
+                { action: "removed", args: ["--a=1", "--b"], reason: "--help failed" },
+                { action: "added", args: ["--c=2"], reason: "--help failed" },
+              ],
+            },
           },
         ],
       }),
     });
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
-    const text = (await within(panel).findByLabelText("調べられなかった起動オプション")).textContent;
-    expect(text).toContain("--a=1 --b");
-    expect(text).toContain("--help failed");
+    const texts = (await within(panel).findAllByLabelText("調べられなかった起動オプション")).map((e) => e.textContent);
+    expect(texts).toEqual([
+      "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b（理由: --help failed）",
+      "足す必要があるかを調べられなかったので、足しませんでした: --c=2（理由: --help failed）",
+    ]);
   });
 
   it("shows when the components cannot be read", async () => {
