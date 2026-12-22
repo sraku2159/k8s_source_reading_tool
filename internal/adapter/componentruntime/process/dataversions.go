@@ -64,10 +64,23 @@ func keepsData(def domain.ComponentDefinition) bool {
 	})
 }
 
-// RecordDataWriter は port.DataVersions を満たす。
-func (r *Runtime) RecordDataWriter(_ context.Context, name domain.ComponentName, w domain.DataWriter) error {
+// dataComponent は、name のコンポーネントと、いまの定義でデータを置くか（keepsData）を返す。
+func (r *Runtime) dataComponent(ctx context.Context, name domain.ComponentName) (*component, bool, error) {
 	c, err := r.component(name)
-	if err != nil || !keepsData(c.def) {
+	if err != nil {
+		return nil, false, err
+	}
+	def, err := r.cfg.Catalog.Get(ctx, name)
+	if err != nil {
+		return nil, false, fmt.Errorf("process runtime: definition of %q: %w", name, err)
+	}
+	return c, keepsData(def), nil
+}
+
+// RecordDataWriter は port.DataVersions を満たす。
+func (r *Runtime) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
+	c, keeps, err := r.dataComponent(ctx, name)
+	if err != nil || !keeps {
 		return err
 	}
 	c.dataMu.Lock()
@@ -90,9 +103,9 @@ func (r *Runtime) RecordDataWriter(_ context.Context, name domain.ComponentName,
 }
 
 // DataHistory は port.DataVersions を満たす。
-func (r *Runtime) DataHistory(_ context.Context, name domain.ComponentName) (domain.DataHistory, error) {
-	c, err := r.component(name)
-	if err != nil || !keepsData(c.def) {
+func (r *Runtime) DataHistory(ctx context.Context, name domain.ComponentName) (domain.DataHistory, error) {
+	c, keeps, err := r.dataComponent(ctx, name)
+	if err != nil || !keeps {
 		return domain.DataHistory{}, err
 	}
 	c.dataMu.Lock()

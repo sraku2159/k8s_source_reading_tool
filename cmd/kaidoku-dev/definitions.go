@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -130,10 +131,19 @@ func definitionKindNames() []string {
 type rereadingCatalog struct {
 	port.ComponentCatalog
 	store *definitions.Store
+	// onProblem は、外の定義の誤り1つごとに呼ぶ。誤りのある種類は同梱の定義で起動するので、黙っていると気づけない。
+	onProblem func(error)
 }
 
 func (c rereadingCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
-	c.store.Reload()
+	reports, unused, err := definitionReport(c.store.Reload())
+	if err != nil {
+		return domain.ComponentDefinition{}, err
+	}
+	_, problems := definitionLines(reports, unused)
+	for _, p := range problems {
+		c.onProblem(errors.New(p))
+	}
 	return c.ComponentCatalog.Get(ctx, name)
 }
 

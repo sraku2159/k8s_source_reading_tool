@@ -218,7 +218,7 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 			return err
 		},
 		func() error {
-			_, err := rereadingCatalog{ComponentCatalog: catalog, store: store}.Get(t.Context(), "etcd")
+			_, err := rereadingCatalog{ComponentCatalog: catalog, store: store, onProblem: func(err error) { t.Error(err) }}.Get(t.Context(), "etcd")
 			return err
 		},
 	} {
@@ -255,4 +255,21 @@ func (startedCluster) Rebuild(context.Context, domain.ComponentName, domain.Sett
 
 func (startedCluster) RebuildEdited(context.Context, domain.ComponentName, domain.Settings, domain.EditVersionID) (domain.Process, error) {
 	return domain.Process{}, nil
+}
+
+// エージェントが起動のときに読んだ外の定義に誤りがあれば、同梱の定義で起動し、誤りを知らせる。
+func TestRereadingCatalogReportsProblems(t *testing.T) {
+	store := definitions.Open(writeDefinitions(t, map[string]string{"components/x.yaml": "components: [{nme: x}]"}))
+	catalog, err := componentCatalogs.Select(Env{WorkDir: t.TempDir(), Definitions: store}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var problems []error
+	c := rereadingCatalog{ComponentCatalog: catalog, store: store, onProblem: func(err error) { problems = append(problems, err) }}
+	if def, err := c.Get(t.Context(), "etcd"); err != nil || def.Source != "etcd" {
+		t.Errorf("Get = %+v, %v, want the built-in etcd", def, err)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "components/x.yaml") {
+		t.Errorf("problems = %v, want the error in components/x.yaml", problems)
+	}
 }
