@@ -190,7 +190,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
 | #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | 出せる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
-| #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | 出せる |
+| #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した |
 | #816 | `build/build-image/cross/VERSION` の読み方 | `domain/source.go` | パスは出せる。タグの読み方はコードの実装（名前で選ぶ） |
 | #817 | `hack/lib/etcd.sh` の `ETCD_VERSION` | `dependencyreader/kubernetes/kubernetes.go` | 出せる（パスと RE2 の正規表現） |
 | #819 | 観測の定義の `variants` と `requires` | `probes.yaml`、`probe.proto` | もうデータ |

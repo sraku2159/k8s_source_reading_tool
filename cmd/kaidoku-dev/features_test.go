@@ -90,13 +90,13 @@ func TestFeatureViewOfAnUnbuiltSource(t *testing.T) {
 		state     domain.FeatureState
 		candidate string
 	}{
-		{"kube-scheduler", domain.FeatureBuild, domain.FeatureUsable, "make 'DBG=1'"},
+		{"kube-scheduler", domain.FeatureBuild, domain.FeatureUsable, "dbg"},
 		{"kube-scheduler", domain.FeatureDefinitions, domain.FeatureUsable, "workspace"},
 		{"kube-scheduler", domain.FeatureUsage, domain.FeatureUsable, "website"},
 		{"kube-scheduler", domain.FeatureDelve, domain.FeatureUndetermined, "v1.27.2"},
-		{"kube-proxy", domain.FeatureBuild, domain.FeatureUnusable, "make 'DBG=1' 'GOGCFLAGS=-trimpath='"},
+		{"kube-proxy", domain.FeatureBuild, domain.FeatureUnusable, "dbg-with-trimpath"},
 		{"kube-proxy", domain.FeatureUsage, domain.FeatureUnusable, "website"},
-		{"kube-apiserver", domain.FeatureBuild, domain.FeatureUndetermined, "make 'DBG=1' 'GOGCFLAGS=-trimpath='"},
+		{"kube-apiserver", domain.FeatureBuild, domain.FeatureUndetermined, "dbg-with-trimpath"},
 	} {
 		f := got[tc.component][tc.feature]
 		if f.State != tc.state || f.Candidate != tc.candidate {

@@ -6,21 +6,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"slices"
 	"syscall"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
 // Name は登録名。
 const Name = "source"
-
-// maxFileSize は、値にするファイルの大きさの上限。条件に書くファイル（ビルドのスクリプト、go.mod など）は数十 KB。
-const maxFileSize = 1 << 20
 
 // Locate は、target のソースを取り出したディレクトリの絶対パスを返す。まだ取り出していなければ domain.ErrNotReady を包む。
 type Locate func(ctx context.Context, target domain.FactTarget) (string, error)
@@ -96,7 +93,10 @@ func (s Source) fact(root *os.Root, k domain.FactKey) (string, error) {
 	switch {
 	case k == domain.FactKubeVersion:
 		v, err := domain.ReadKubeVersion(
-			func(path string) ([]byte, error) { return read(root, path) },
+			func(path string) ([]byte, error) {
+				b, err := root.ReadFile(path)
+				return b, notFound(err)
+			},
 			func(dir string) ([]domain.DirEntry, error) { return list(root, dir) },
 		)
 		if err != nil {
@@ -104,39 +104,21 @@ func (s Source) fact(root *os.Root, k domain.FactKey) (string, error) {
 		}
 		return v.String(), nil
 	case kind == domain.FactFile:
-		path, err := domain.CleanRepoPath(subject)
-		if err != nil {
-			return "", err
-		}
-		b, err := read(root, path)
-		return string(b), err
+		return found(sourcefacts.Files(root.FS())(k))
 	}
 	i := slices.IndexFunc(s.readers, func(r Reader) bool { return r.Kind == kind })
 	if i < 0 || subject == "" {
 		return "", fmt.Errorf("%q is not a fact of a source", k)
 	}
-	value, ok, err := s.readers[i].Read(root.FS(), k)
-	if err == nil && !ok {
-		return "", fmt.Errorf("%s: %w", k, domain.ErrNotFound)
-	}
-	return value, err
+	return found(s.readers[i].Read(root.FS(), k))
 }
 
-// read は、path の中身を返す。ディレクトリなら空を返す。
-func read(root *os.Root, path string) ([]byte, error) {
-	f, err := root.Open(path)
-	if err != nil {
-		return nil, notFound(err)
+// found は、ない事実（ok が false）を domain.ErrNotFound にする。
+func found(value string, ok bool, err error) (string, error) {
+	if err == nil && !ok {
+		return "", domain.ErrNotFound
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || info.IsDir() {
-		return nil, err
-	}
-	if info.Size() > maxFileSize {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxFileSize)
-	}
-	return io.ReadAll(io.LimitReader(f, maxFileSize))
+	return value, err
 }
 
 func list(root *os.Root, dir string) ([]domain.DirEntry, error) {
