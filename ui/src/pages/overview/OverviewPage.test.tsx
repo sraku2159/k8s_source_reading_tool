@@ -47,6 +47,12 @@ function useFakeClock() {
   vi.useFakeTimers({ shouldAdvanceTime: true });
 }
 const passDwell = () => act(() => vi.advanceTimersByTime(defaultPacing.dwellMs));
+/**
+ * 送った位置がすべて画面に届き、あと count か所が順番を待つまで待つ。イベントは非同期に届くので、待たずに passDwell で時計を
+ * 進めると、最初の位置が進めたあとに出て、次の位置に進まないことがある。
+ */
+const waitQueued = (count: number) =>
+  vi.waitFor(() => expect(screen.getByLabelText("強調の遅れ").textContent).toContain(`あと ${count} か所`));
 
 const components: MessageInitShape<typeof ComponentSchema>[] = [
   { name: "etcd" },
@@ -140,6 +146,7 @@ describe("OverviewPage diagram", () => {
     );
     act(() => feed.push("current-position", { traceId: "t1", component: "kube-scheduler" }));
     act(() => feed.push("current-position", { traceId: "t1", component: "kube-apiserver" }));
+    await waitQueued(1);
     passDwell();
     await vi.waitFor(() =>
       expect(edges()).toEqual([
@@ -166,6 +173,7 @@ describe("OverviewPage diagram", () => {
     act(() => feed.push("current-position", { traceId: "t2", component: "kube-scheduler" }));
     act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
     act(() => feed.push("current-position", { traceId: "t2", component: "kube-apiserver" }));
+    await waitQueued(1);
     passDwell();
     await vi.waitFor(() =>
       expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: kube-apiserver"),
