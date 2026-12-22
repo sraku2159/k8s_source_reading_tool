@@ -1703,7 +1703,12 @@ type RebuildComponentRequest struct {
 	// edit は、ビルドに重ねる書き換えの版の ID（SourceEditService）。空なら重ねない（前に重ねた版も引き継がない）。
 	// 版を残すための書き換えの置き場がなければ failed_precondition を返す。知らない版と、別の参照先かコミットの版は、
 	// ビルドし直しの失敗としてイベントで知らせる。
-	Edit          string `protobuf:"bytes,3,opt,name=edit,proto3" json:"edit,omitempty"`
+	Edit string `protobuf:"bytes,3,opt,name=edit,proto3" json:"edit,omitempty"`
+	// record は、ビルドし直したコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。記録するのは、この
+	// コンポーネントだけ。ほかは StartClusterRequest.record と同じ。記録を組み立てていなければ failed_precondition、記録の
+	// 途中なら already_exists を返し、ビルドし直さない。受け付けたが記録できなかったことは、cluster-progress のイベントの、
+	// step が record、status が failed のもので知らせる。
+	Record        bool `protobuf:"varint,4,opt,name=record,proto3" json:"record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1757,6 +1762,13 @@ func (x *RebuildComponentRequest) GetEdit() string {
 		return x.Edit
 	}
 	return ""
+}
+
+func (x *RebuildComponentRequest) GetRecord() bool {
+	if x != nil {
+		return x.Record
+	}
+	return false
 }
 
 type RebuildComponentResponse struct {
@@ -12922,11 +12934,12 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x03KEP\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x03R\x06number\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x10\n" +
-	"\x03url\x18\x03 \x01(\tR\x03url\"\x84\x01\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url\"\x9c\x01\n" +
 	"\x17RebuildComponentRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x127\n" +
 	"\bsettings\x18\x02 \x01(\v2\x1b.kaidoku.common.v1.SettingsR\bsettings\x12\x12\n" +
-	"\x04edit\x18\x03 \x01(\tR\x04edit\"\x1a\n" +
+	"\x04edit\x18\x03 \x01(\tR\x04edit\x12\x16\n" +
+	"\x06record\x18\x04 \x01(\bR\x06record\"\x1a\n" +
 	"\x18RebuildComponentResponse\"D\n" +
 	"\x10WatchLogsRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +

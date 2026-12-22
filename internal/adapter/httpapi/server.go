@@ -285,15 +285,21 @@ func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1
 	if edit != "" && s.cfg.SourceEdits == nil {
 		return nil, toConnectError(errNoSourceEdits)
 	}
-	err := s.accept("rebuild", func(ctx context.Context) error {
+	rebuild := func(ctx context.Context) error {
 		if edit == "" {
 			_, err := s.cfg.Cluster.Rebuild(ctx, name, settings)
 			return err
 		}
 		_, err := s.cfg.Cluster.RebuildEdited(ctx, name, settings, edit)
 		return err
-	})
-	if err != nil {
+	}
+	if req.Msg.GetRecord() {
+		var err error
+		if rebuild, err = recordedStart(s.cfg.Recording, name, rebuild); err != nil {
+			return nil, toConnectError(err)
+		}
+	}
+	if err := s.accept("rebuild", rebuild); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&uiv1.RebuildComponentResponse{}), nil
@@ -323,14 +329,10 @@ func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.Start
 		return err
 	}
 	if req.Msg.GetRecord() {
-		if s.cfg.Recording == nil {
-			return nil, toConnectError(errNoRecording)
+		var err error
+		if start, err = recordedStart(s.cfg.Recording, "", start); err != nil {
+			return nil, toConnectError(err)
 		}
-		if id, ok := s.cfg.Recording.Current(); ok {
-			return nil, toConnectError(fmt.Errorf("trace %s is being recorded: %w", id, domain.ErrAlreadyExists))
-		}
-		run := start
-		start = func(ctx context.Context) error { return s.cfg.Recording.RecordStart(ctx, run) }
 	}
 	if err := s.accept("start", start); err != nil {
 		return nil, err
