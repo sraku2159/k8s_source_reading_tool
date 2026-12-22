@@ -103,6 +103,16 @@ func (s *server) Start(ctx context.Context, req *connect.Request[agentv1.StartRe
 	return reply(&agentv1.StartResponse{Process: processToProto(p)}, err)
 }
 
+func (s *server) StartHeld(ctx context.Context, req *connect.Request[agentv1.StartHeldRequest]) (*connect.Response[agentv1.StartHeldResponse], error) {
+	p, err := s.api.StartHeld(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.StartHeldResponse{Process: processToProto(p)}, err)
+}
+
+func (s *server) Release(ctx context.Context, req *connect.Request[agentv1.ReleaseRequest]) (*connect.Response[agentv1.ReleaseResponse], error) {
+	err := s.api.Release(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.ReleaseResponse{}, err)
+}
+
 func (s *server) Stop(ctx context.Context, req *connect.Request[agentv1.StopRequest]) (*connect.Response[agentv1.StopResponse], error) {
 	return reply(&agentv1.StopResponse{}, s.api.Stop(ctx, domain.ComponentName(req.Msg.GetComponent())))
 }

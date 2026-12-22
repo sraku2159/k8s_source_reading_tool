@@ -1,0 +1,14 @@
+# amd64: hold のテストを、権限のないユーザーで別の PID 名前空間の中で動かした（手順は README）
+Uid:	65534	65534	65534	65534
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+NoNewPrivs:	1
+--- PASS: TestHoldsUntilRelease (0.00s)
+--- PASS: TestRunsAfterTheLimit (0.06s)
+--- PASS: TestReleaseAfterTheLimitWhileRunning (1.00s)
+--- PASS: TestKeepsHoldingAcrossStopAndContinue (0.12s)
+--- PASS: TestCanBeKilledWhileHeld (0.00s)
+--- PASS: TestStartReturnsTheErrorOfTheCommand (0.00s)
+    hold_linux_test.go:199: needs the go command
+--- SKIP: TestHoldsOtherKindsOfExecutables (0.00s)
+PASS

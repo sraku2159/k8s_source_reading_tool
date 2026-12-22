@@ -1,20 +1,10 @@
 import { Alert, Box, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { useApi } from "../../api/ApiProvider";
 import { EmptyState } from "../../ui/EmptyState";
-import {
-  describeLogError,
-  filterLogLines,
-  formatLogTime,
-  initialLogs,
-  logsReducer,
-  maxLogLines,
-  parseLogKind,
-  type LogKind,
-} from "./logLines";
-import { watchLogStream } from "./logStream";
+import { describeLogError, filterLogLines, formatLogTime, maxLogLines, parseLogKind, type LogKind } from "./logLines";
 import { Loading } from "./Loading";
+import { useLogs } from "./useLogs";
 
 /** 一番下から、この幅（px）までにいれば、一番下を見ているとみなす。 */
 const bottomSlackPx = 8;
@@ -66,22 +56,11 @@ function KindLink({ to, current, children }: { to: string; current: boolean; chi
 }
 
 function LogView({ component, kind }: { component: string; kind: LogKind }) {
-  const { cluster } = useApi();
-  const [logs, dispatch] = useReducer(logsReducer, initialLogs);
+  const logs = useLogs(component, kind);
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => filterLogLines(logs.lines, query), [logs.lines, query]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      for await (const event of watchLogStream(cluster, component, kind, { signal: controller.signal })) {
-        dispatch(event);
-      }
-    })();
-    return () => controller.abort();
-  }, [cluster, component, kind]);
 
   // 一番下を見ているあいだだけ、新しい行や絞り込みに合わせて下まで送る（上に戻って読んでいるときは動かさない）。
   useLayoutEffect(() => {

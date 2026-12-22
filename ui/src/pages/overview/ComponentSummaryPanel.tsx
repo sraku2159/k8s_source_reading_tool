@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { stateLabel } from "../../cluster/componentState";
 import { componentPagePath, componentPages } from "../component/componentPageLinks";
+import { ProcessFailureAlert } from "./ProcessFailureAlert";
 import { stateColor } from "./stateColor";
 import { summarySearch, type ComponentSummary, type Neighbor } from "./summary";
 
@@ -72,6 +73,7 @@ function SummaryBody({ summary }: { summary: ComponentSummary }) {
             </Anchor>
           </Alert>
         ) : null}
+        {state?.failure ? <ProcessFailureAlert name={name} failure={state.failure} /> : null}
       </Stack>
       <Part title="つながる先">
         <Neighbors neighbors={summary.outgoing} />

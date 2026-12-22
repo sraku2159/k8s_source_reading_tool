@@ -1,0 +1,18 @@
+# arm64: arm64-qemu.sh の出力（QEMU の TCG、cortex-a72、Ubuntu 24.04 のカーネル 6.8.0-71-generic）。テストの結果のあとに、start-hold を 3 回ずつ
+--- PASS: TestHoldsUntilRelease (0.04s)
+--- PASS: TestRunsAfterTheLimit (0.16s)
+--- PASS: TestReleaseAfterTheLimitWhileRunning (1.13s)
+--- PASS: TestKeepsHoldingAcrossStopAndContinue (0.24s)
+--- PASS: TestCanBeKilledWhileHeld (0.04s)
+--- PASS: TestStartReturnsTheErrorOfTheCommand (0.04s)
+    hold_linux_test.go:199: needs the go command
+--- SKIP: TestHoldsOtherKindsOfExecutables (0.00s)
+PASS
+waitcode ebpf (n=3, 付ける時間の中央値 1.259s)
+  3× probes=[load setup main step step] stop="" exit=3 err=""
+waitcode ebpf-tracefs (n=3, 付ける時間の中央値 723ms)
+  3× probes=[load setup main step step] stop="" exit=3 err=""
+waitcode delve (n=3, 付ける時間の中央値 3.15s)
+  3× probes=[] stop="main.load" exit=3 err=""
+waitcode both (n=3, 付ける時間の中央値 3.358s)
+  3× probes=[load setup main step step] stop="main.load" exit=3 err=""
