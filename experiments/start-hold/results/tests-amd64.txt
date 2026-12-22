@@ -1,0 +1,12 @@
+# amd64: go test -count=1 -v ./internal/adapter/componentruntime/process/hold（root、go コマンドと gcc のある環境）。TestHoldsUntilRelease の 20 回は省いた
+--- PASS: TestHoldsUntilRelease (0.52s)
+--- PASS: TestRunsAfterTheLimit (0.65s)
+--- PASS: TestReleaseAfterTheLimitWhileRunning (1.44s)
+--- PASS: TestKeepsHoldingAcrossStopAndContinue (0.56s)
+--- PASS: TestCanBeKilledWhileHeld (0.50s)
+--- PASS: TestStartReturnsTheErrorOfTheCommand (0.00s)
+--- PASS: TestHoldsOtherKindsOfExecutables (1.34s)
+    --- PASS: TestHoldsOtherKindsOfExecutables/-buildmode=pie (0.60s)
+    --- PASS: TestHoldsOtherKindsOfExecutables/-buildmode=pie_-ldflags=-linkmode=external (0.75s)
+PASS
+ok  	github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process/hold	5.536s
