@@ -3747,7 +3747,12 @@ func (x *GetStepValuesResponse) GetValues() *v11.StepValues {
 type StartClusterRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// pins は、ソースの名前ごとの参照先の指定。なければ定義のデフォルトに従う。
-	Pins          map[string]*v1.SourceSpec `protobuf:"bytes,1,rep,name=pins,proto3" json:"pins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Pins map[string]*v1.SourceSpec `protobuf:"bytes,1,rep,name=pins,proto3" json:"pins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// record は、最初のコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。起動してすぐ終わる
+	// コンポーネントの、終わるまでのステップも残る。記録を組み立てていなければ failed_precondition、記録の途中なら
+	// already_exists を返し、起動しない。起動は受け付けたが記録できなかったコンポーネントは、cluster-progress のイベントの、
+	// step が record、status が failed のもので知らせる（target はコンポーネントの名前。空ならどれも記録していない）。
+	Record        bool `protobuf:"varint,2,opt,name=record,proto3" json:"record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3787,6 +3792,13 @@ func (x *StartClusterRequest) GetPins() map[string]*v1.SourceSpec {
 		return x.Pins
 	}
 	return nil
+}
+
+func (x *StartClusterRequest) GetRecord() bool {
+	if x != nil {
+		return x.Record
+	}
+	return false
 }
 
 type StartClusterResponse struct {
@@ -12300,9 +12312,10 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\astep_id\x18\x02 \x01(\tR\x06stepId\"M\n" +
 	"\x15GetStepValuesResponse\x124\n" +
-	"\x06values\x18\x01 \x01(\v2\x1c.kaidoku.trace.v1.StepValuesR\x06values\"\xaf\x01\n" +
+	"\x06values\x18\x01 \x01(\v2\x1c.kaidoku.trace.v1.StepValuesR\x06values\"\xc7\x01\n" +
 	"\x13StartClusterRequest\x12@\n" +
-	"\x04pins\x18\x01 \x03(\v2,.kaidoku.ui.v1.StartClusterRequest.PinsEntryR\x04pins\x1aV\n" +
+	"\x04pins\x18\x01 \x03(\v2,.kaidoku.ui.v1.StartClusterRequest.PinsEntryR\x04pins\x12\x16\n" +
+	"\x06record\x18\x02 \x01(\bR\x06record\x1aV\n" +
 	"\tPinsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.kaidoku.common.v1.SourceSpecR\x05value:\x028\x01\"\x16\n" +

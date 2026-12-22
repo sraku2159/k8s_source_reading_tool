@@ -11,12 +11,12 @@ export const kubernetesSource = "kubernetes";
 export const versionsWithLineProbes: readonly string[] = ["v1.36.0", "v1.37.0"];
 
 /**
- * 入力したバージョン version から、StartCluster の要求を作る。空白だけなら何も指定せず、定義のデフォルトで起動する。
- * 場所（location）は書かず、バックエンドが定義のデフォルトの場所を補う。
+ * 入力したバージョン version と、起動を最初から記録するか record から、StartCluster の要求を作る。バージョンが空白だけなら
+ * 何も指定せず、定義のデフォルトで起動する。場所（location）は書かず、バックエンドが定義のデフォルトの場所を補う。
  */
-export function startRequest(version: string): MessageInitShape<typeof StartClusterRequestSchema> {
+export function startRequest(version: string, record = false): MessageInitShape<typeof StartClusterRequestSchema> {
   const ref = version.trim();
-  return ref ? { pins: { [kubernetesSource]: { ref } } } : {};
+  return { ...(ref ? { pins: { [kubernetesSource]: { ref } } } : {}), ...(record ? { record } : {}) };
 }
 
 /** 最後に起動したときの Kubernetes のバージョン（ListSources の参照先）。まだ起動していないか、作業ツリーなら空。 */
