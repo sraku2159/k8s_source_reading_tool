@@ -62,6 +62,11 @@ message Header {
   // （domain.TraceHeader.MissingValues）。なければ入れない。バージョン 7 のうちにあとから足した項目なので、ないトレースは、
   // 取り出さなかった値を残していないものとして読む。
   map<string, MissingValues> missing_values = 8;
+  // startup は、コンポーネントの起動を最初から記録したトレースで、その操作で起動するコンポーネントの名前
+  // （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
+  // 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
+  // 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
+  repeated string startup = 9;
 }
 
 // MissingValues は、1つのコンポーネントの取り出さなかった値。
@@ -267,6 +272,9 @@ message Result {
   repeated CaptureMark captures = 7;
   // capture_skips は、入口に当たったがスナップショットを取らなかったマーク（domain.TraceResult.CaptureSkips）。
   repeated CaptureSkipMark capture_skips = 8;
+  // start_error は、起動の記録（Header.startup）で、起動の操作が失敗したときの理由（domain.TraceResult.StartError）。足すだけの
+  // 項目なのでバージョンは 7 のまま。
+  string start_error = 9;
 }
 
 // CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの

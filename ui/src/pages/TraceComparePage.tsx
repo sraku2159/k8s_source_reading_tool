@@ -2,6 +2,7 @@ import { Alert, Anchor, Button, Paper, Stack, Table, Text, Title } from "@mantin
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { ComponentCell } from "../ui/ComponentCell";
 import { EmptyState } from "../ui/EmptyState";
 import { DisclosureGlyph, Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
@@ -18,7 +19,8 @@ import {
   type TraceComparison,
 } from "./trace/compare";
 import { compareIds } from "./trace/compareSelection";
-import { objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
+import { isStartup } from "./trace/startup";
+import { operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { describeStep, formatDateTime, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
 
@@ -90,6 +92,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
         {excluded.a + excluded.b > 0
           ? `関係しない処理と関連付けられなかった処理（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
+        {isStartup(a) || isStartup(b) ? "起動の記録では、すべてのステップを比べます。" : null}
       </Text>
       <CountTable comparison={comparison} differing={differing} />
       {differing.length > 0 ? (
@@ -149,7 +152,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
                   </Anchor>
                 </Table.Td>
                 <Table.Td style={{ overflowWrap: "anywhere" }}>
-                  {objectLabel(trace.header?.object)}
+                  {traceLabel(trace.header)}
                   {op ? ` の${op}` : null}
                 </Table.Td>
                 <Table.Td>
@@ -202,7 +205,7 @@ function CountTable({ comparison, differing }: { comparison: TraceComparison; di
             <Table.Tbody>
               {rows.map((g) => (
                 <Table.Tr key={`${g.component}\n${g.kind}`} style={isDifference(g.status) ? differs : undefined}>
-                  <Table.Td>{g.component}</Table.Td>
+                  <ComponentCell name={g.component} />
                   <Table.Td style={{ overflowWrap: "anywhere" }}>
                     {g.kind || "（種類なし）"}
                     {ruleNotes[g.rule]}

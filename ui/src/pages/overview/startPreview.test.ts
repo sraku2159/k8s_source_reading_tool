@@ -42,6 +42,17 @@ describe("summarizeStart", () => {
     expect(got.process).toContain("動いている 2 個のプロセスを止めて、3 個すべてを起動し直します");
     expect(summarizeStart([component({ build: "build" })]).process).toContain("いま動いているプロセスはありません");
   });
+
+  it("does not talk about the result of the builds when nothing is built", () => {
+    const reused = component({ build: "reuse", running: true });
+    expect(summarizeStart([reused, reused])).toEqual({
+      build: "2 個は前のビルドを使います。",
+      process: "動いている 2 個のプロセスを止めて、2 個すべてを起動し直します。",
+    });
+    expect(summarizeStart([component({ build: "reuse" })]).process).toBe(
+      "いま動いているプロセスはありません。1 個を起動します。",
+    );
+  });
 });
 
 describe("describeDataSource", () => {

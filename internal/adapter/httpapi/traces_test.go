@@ -91,6 +91,7 @@ func TestListTraces(t *testing.T) {
 	podHeader.Object.GVK = domain.GroupVersionKind{Version: "v1", Kind: "Pod"}
 	podHeader.Object.Operation = domain.OperationDelete
 	podHeader.Edits = map[domain.ComponentName]domain.EditVersionID{"kube-controller-manager": "e1"}
+	podHeader.Startup = []domain.ComponentName{"etcd", "kube-apiserver"}
 	newer := addTrace(t, f.traces, podHeader, []domain.Step{{ID: "s1"}}, nil, nil, nil)
 
 	deploymentSummary := &uiv1.TraceSummary{
@@ -121,6 +122,8 @@ func TestListTraces(t *testing.T) {
 		StepCount: 1,
 		// 書き換えの版を重ねたコンポーネントだけ、版の ID が出る。
 		Edits: map[string]string{"kube-controller-manager": "e1"},
+		// 起動の記録では、起動したコンポーネントの名前が出る。
+		Startup: []string{"etcd", "kube-apiserver"},
 	}
 
 	cases := []struct {

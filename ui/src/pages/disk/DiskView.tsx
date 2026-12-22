@@ -8,7 +8,7 @@ import { Loading } from "../component/Loading";
 import { formatBytes } from "../snapshot/snapshots";
 import { formatDateTime } from "../trace/traceView";
 import { usedPercent } from "./disk";
-import { versionKey, type Removal } from "./removal";
+import { versionKey, type RemovalPlan } from "./removal";
 import { RemovalPanel } from "./RemovalPanel";
 import { DiskOthersTable, DiskVersionsTable } from "./DiskTables";
 
@@ -56,15 +56,16 @@ export function DiskView({
   );
 }
 
-/** 選んだバージョンを消す操作。removing は、消している途中か。 */
+/** 選んだバージョンを消す操作。removing は、消している途中か。removed は、消したあとの知らせ。 */
 interface RemovalProps {
   removing: boolean;
+  removed?: string;
   removeError?: string;
-  onRemove: (removals: Removal[]) => void;
+  onRemove: (plan: RemovalPlan) => void;
 }
 
 /** バージョンごとの表と、選んだものを消すと消えるもの。 */
-function Versions({ usage, removing, removeError, onRemove }: { usage: GetDiskUsageResponse } & RemovalProps) {
+function Versions({ usage, removing, removed, removeError, onRemove }: { usage: GetDiskUsageResponse } & RemovalProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [withSource, setWithSource] = useState(false);
   const select = (v: DiskVersion, on: boolean) =>
@@ -89,12 +90,13 @@ function Versions({ usage, removing, removeError, onRemove }: { usage: GetDiskUs
         selected={selected}
         withSource={withSource}
         removing={removing}
+        done={removed}
         error={removeError}
         onWithSource={setWithSource}
-        onRemove={(removals) => {
+        onRemove={(plan) => {
           setSelected(new Set());
           setWithSource(false);
-          onRemove(removals);
+          onRemove(plan);
         }}
       />
     </DiskVersionsTable>

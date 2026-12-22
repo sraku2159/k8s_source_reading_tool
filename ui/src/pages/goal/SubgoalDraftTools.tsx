@@ -10,7 +10,7 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { shortFunction } from "../trace/stepFlow";
-import { objectLabel } from "../trace/traceList";
+import { traceLabel } from "../trace/traceList";
 import { describeTraceError, formatDateTime } from "../trace/traceView";
 import type { SubgoalEdit } from "./goals";
 import { moveRange, newestTrace, rangeChoices, type RangeChoice, type SubgoalDraft } from "./subgoalDrafts";
@@ -89,7 +89,7 @@ function DraftFromTraces({
           label="下書きに使うトレース"
           data={list.traces.map((t) => ({
             value: t.id,
-            label: `${t.object ? objectLabel(t.object) : t.id}（${formatDateTime(t.startedAt)}）`,
+            label: `${traceLabel(t)}（${formatDateTime(t.startedAt)}）`,
           }))}
           value={traceId}
           onChange={(e) => setPicked(e.currentTarget.value)}

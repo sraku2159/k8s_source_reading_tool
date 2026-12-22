@@ -9,7 +9,7 @@ import { Loading } from "./component/Loading";
 import { RecordingBadge } from "./trace/RecordingBadge";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingControl } from "./trace/RecordingControl";
-import { kindParam, objectLabel, operationLabel, traceListUrl } from "./trace/traceList";
+import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "./trace/traceView";
 import { useTraceList } from "./trace/useTraceList";
 
@@ -137,7 +137,7 @@ interface TraceCardProps {
 /** 1つのトレースのカード。選んだカードは、縁をアクセントの色にする。 */
 function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
   const op = operationLabel(trace.object?.operation);
-  const label = objectLabel(trace.object);
+  const label = traceLabel(trace);
   return (
     <Paper
       component="li"

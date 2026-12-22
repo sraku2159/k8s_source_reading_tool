@@ -2921,7 +2921,9 @@ type TraceSummary struct {
 	// edits は、コンポーネントごとに、このトレースを取ったときに重ねていた書き換えの版の ID（TraceHeader.edits の写し）。
 	// 書き換えずにコミットのまま動いたコンポーネントは入れない。版の一覧で、版ごとのトレースを引くのに使う
 	// （docs/decisions/0029-source-edit-versions.md）。
-	Edits         map[string]string `protobuf:"bytes,8,rep,name=edits,proto3" json:"edits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Edits map[string]string `protobuf:"bytes,8,rep,name=edits,proto3" json:"edits,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
+	Startup       []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3008,6 +3010,13 @@ func (x *TraceSummary) GetFinished() bool {
 func (x *TraceSummary) GetEdits() map[string]string {
 	if x != nil {
 		return x.Edits
+	}
+	return nil
+}
+
+func (x *TraceSummary) GetStartup() []string {
+	if x != nil {
+		return x.Startup
 	}
 	return nil
 }
@@ -14673,7 +14682,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x120\n" +
 	"\x05since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"I\n" +
 	"\x12ListTracesResponse\x123\n" +
-	"\x06traces\x18\x01 \x03(\v2\x1b.kaidoku.ui.v1.TraceSummaryR\x06traces\"\x9c\x03\n" +
+	"\x06traces\x18\x01 \x03(\v2\x1b.kaidoku.ui.v1.TraceSummaryR\x06traces\"\xb6\x03\n" +
 	"\fTraceSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
 	"\x06object\x18\x02 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x12\x16\n" +
@@ -14685,7 +14694,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"step_count\x18\x06 \x01(\x05R\tstepCount\x12\x1a\n" +
 	"\bfinished\x18\a \x01(\bR\bfinished\x12<\n" +
-	"\x05edits\x18\b \x03(\v2&.kaidoku.ui.v1.TraceSummary.EditsEntryR\x05edits\x1a8\n" +
+	"\x05edits\x18\b \x03(\v2&.kaidoku.ui.v1.TraceSummary.EditsEntryR\x05edits\x12\x18\n" +
+	"\astartup\x18\t \x03(\tR\astartup\x1a8\n" +
 	"\n" +
 	"EditsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

@@ -35,16 +35,15 @@ export function outsideReasons(results: readonly VersionSkew[]): Readonly<Record
 /** 範囲から外れる組み合わせを、バージョンと公式の範囲を添えて説明する。 */
 export function describeSkew(r: VersionSkew): string {
   const newer = r.state === "too-new";
-  const direction = newer ? "新しい" : "古い";
   const allowed = newer ? r.maxNewer : r.maxOlder;
   const gap = minorGap(r.componentVersion, r.referenceVersion);
-  return (
-    `${r.component} ${r.componentVersion?.version ?? ""} は、${r.reference} ${r.referenceVersion?.version ?? ""} より` +
-    `${gap === undefined ? "" : `マイナーバージョンで ${gap} つ`}${direction}組み合わせです。公式の範囲は、` +
-    (allowed === 0
-      ? `${r.reference} より${newer ? "新しく" : "古く"}しないことです。`
-      : `${allowed} つ${direction}バージョンまでです。`)
-  );
+  const pair = `${r.component} ${r.componentVersion?.version ?? ""} は、${r.reference} ${r.referenceVersion?.version ?? ""} より`;
+  const order = newer ? "新しく" : "古く";
+  const distance =
+    gap === undefined ? `${newer ? "新しい" : "古い"}です。` : `${order}、マイナーバージョンが ${gap} 離れています。`;
+  const range =
+    allowed === 0 ? `${r.reference} より${order}できません。` : `${allowed} バージョン${newer ? "先" : "前"}までです。`;
+  return `${pair}${distance}公式の範囲${allowed === 0 ? "では、" : "は、"}${range}`;
 }
 
 /** 比べられない組み合わせを、分からない理由を添えて説明する。 */

@@ -579,27 +579,38 @@ func TestRecordNarrowsFromFirstCreatedObject(t *testing.T) {
 	}
 	header := deploymentHeader
 	header.Object = domain.SubmittedObject{}
+	created := []tracerfake.Call{
+		{Function: fnLeaseRenew, Goroutine: 5},
+		put("/registry/events/default/other.17f3a", "0"),
+		put("/registry/deployments/default/web", "0"),
+		workqueueAdd("default/web"),
+		syncDeployment("default/web"),
+		put("/registry/deployments/default/other", "0"),
+		workqueueAdd("default/other"),
+		syncDeployment("default/other"),
+	}
 	for _, tc := range []struct {
 		name          string
+		startup       []domain.ComponentName
 		calls         []tracerfake.Call
 		wantUnrelated []string // ステップの種類
 	}{
 		{
 			"first created object",
-			[]tracerfake.Call{
-				{Function: fnLeaseRenew, Goroutine: 5},
-				put("/registry/events/default/other.17f3a", "0"),
-				put("/registry/deployments/default/web", "0"),
-				workqueueAdd("default/web"),
-				syncDeployment("default/web"),
-				put("/registry/deployments/default/other", "0"),
-				workqueueAdd("default/other"),
-				syncDeployment("default/other"),
-			},
+			nil,
+			created,
 			[]string{"lease-renew", "etcd-write", "etcd-write", "workqueue-add", "controller-sync"},
 		},
 		{
+			// 起動の記録では、起動の途中に作られたオブジェクトを起点にすると、起動の処理がほとんど隠れる。
+			"a recording of the start narrows nothing",
+			[]domain.ComponentName{kcm},
+			created,
+			nil,
+		},
+		{
 			"no creation narrows nothing",
+			nil,
 			[]tracerfake.Call{
 				{Function: fnLeaseRenew, Goroutine: 5},
 				put("/registry/deployments/default/web", "41"),
@@ -614,6 +625,8 @@ func TestRecordNarrowsFromFirstCreatedObject(t *testing.T) {
 				Tracer: tracer, Probes: probefake.New(append(slices.Clone(kcmProbes), write)...), Rules: builtinRules(t),
 				Store: storefake.New(), Objects: identifierbuiltin.Identifier{},
 			})
+			header := header
+			header.Startup = tc.startup
 			recording, err := rec.Start(ctx, header, []usecase.Target{{Process: kcmProcess, Source: header.Source}})
 			if err != nil {
 				t.Fatal(err)

@@ -37,7 +37,7 @@ func newDiskReports(ctx context.Context, env Env, opts options, cluster *usecase
 		Root:         env.WorkDir,
 		Sources:      filepath.Join(env.WorkDir, "source"),
 		BuildOutputs: []string{kubebuilder.OutputDir, etcdbuilder.OutputDir},
-		Repositories: gitCacheDir(env),
+		GitCache:     gitCacheDir(env),
 		Dirs:         diskDirs(env, names, opts.tools),
 	})
 	if err != nil {

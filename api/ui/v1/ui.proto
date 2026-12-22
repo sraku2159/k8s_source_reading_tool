@@ -730,6 +730,8 @@ message TraceSummary {
   // 書き換えずにコミットのまま動いたコンポーネントは入れない。版の一覧で、版ごとのトレースを引くのに使う
   // （docs/decisions/0029-source-edit-versions.md）。
   map<string, string> edits = 8;
+  // startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
+  repeated string startup = 9;
 }
 
 message GetTraceRequest {

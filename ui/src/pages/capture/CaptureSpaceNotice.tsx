@@ -1,5 +1,6 @@
 import { Alert, Code, List, Paper, Stack, Table, Text } from "@mantine/core";
 import type { CaptureSpaceComponent, CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
+import { ComponentCell } from "../../ui/ComponentCell";
 import { formatBytes } from "../snapshot/snapshots";
 import { shortFunction } from "../trace/stepFlow";
 import { formatDateTime } from "../trace/traceView";
@@ -125,7 +126,7 @@ function ComponentTable({
         <Table.Tbody>
           {components.map((c) => (
             <Table.Tr key={c.component}>
-              <Table.Td>{c.component}</Table.Td>
+              <ComponentCell name={c.component} />
               <Table.Td>
                 <Bytes value={c.used} /> / <Bytes value={c.budget} />
               </Table.Td>

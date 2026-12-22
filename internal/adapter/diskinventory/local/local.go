@@ -44,8 +44,9 @@ type Config struct {
 	Sources string
 	// BuildOutputs は、取り出したソースの直下で、ビルドの出力とキャッシュを置くディレクトリの名前。
 	BuildOutputs []string
-	// Repositories は、ソースの git の履歴の置き場（絶対パス）。コミットのタグを読む。空ならタグを付けない。
-	Repositories string
+	// GitCache は、ソースの取得（sourcefetcher/git）に渡す git の履歴の置き場（絶対パス）。その中のクローン
+	// （gitrepo.ClonesDir）からコミットのタグを読む。空ならタグを付けない。
+	GitCache string
 	// Dirs は、ソースのほかの置き場。
 	Dirs []Dir
 }
@@ -62,8 +63,8 @@ var _ port.DiskInventory = (*Inventory)(nil)
 // New は Inventory を返す。パスが絶対パスでないとき、BuildOutputs が直下の名前でないときは domain.ErrInvalidArgument を返す。
 func New(cfg Config) (*Inventory, error) {
 	paths := []string{cfg.Root, cfg.Sources}
-	if cfg.Repositories != "" {
-		paths = append(paths, cfg.Repositories)
+	if cfg.GitCache != "" {
+		paths = append(paths, cfg.GitCache)
 	}
 	for _, d := range cfg.Dirs {
 		paths = append(paths, d.Path)
@@ -197,15 +198,16 @@ func (i *Inventory) versions(ctx context.Context) ([]target, error) {
 // tags は、commit に付いたタグを、git の履歴の置き場にあるリポジトリから読む。/ を含むタグ（etcd の api/v3.6.8 など、
 // リポジトリの中のモジュールのもの）は除く。読めないリポジトリは飛ばす（タグは画面に出すだけなので、一覧は止めない）。
 func (i *Inventory) tags(ctx context.Context, commit string) ([]string, error) {
-	if i.cfg.Repositories == "" || !gitrepo.IsCommitHash(commit) {
+	if i.cfg.GitCache == "" || !gitrepo.IsCommitHash(commit) {
 		return nil, nil
 	}
-	repos, err := subdirs(i.cfg.Repositories)
+	clones := gitrepo.ClonesDir(i.cfg.GitCache)
+	repos, err := subdirs(clones)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range repos {
-		out, err := gitrepo.Git(ctx, filepath.Join(i.cfg.Repositories, r.name), "tag", "--points-at", commit)
+		out, err := gitrepo.Git(ctx, filepath.Join(clones, r.name), "tag", "--points-at", commit)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

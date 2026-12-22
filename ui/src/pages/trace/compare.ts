@@ -80,7 +80,8 @@ export interface TraceComparison {
 
 /**
  * 比べるステップ（関連付けられたステップ）。記録した順。送信したデータに関係しない処理は、トレースの表示の既定と同じく
- * 比べない。取りこぼしたイベントの数（Trace.losses）はステップではないので比べない。
+ * 比べない。起動の記録（isStartup）は、関係する処理に絞らず、関連付けられなかった処理も分けないので、すべてのステップを
+ * 比べる。取りこぼしたイベントの数（Trace.losses）はステップではないので比べない。
  */
 function comparableRows(trace: Trace): StepRow[] {
   return buildTraceView(trace).rows;
@@ -125,7 +126,7 @@ function pairRows(a: readonly StepRow[], b: readonly StepRow[], status: GroupSta
  * コンポーネントとステップの種類ごとの数を比べる。ただし atLeastOnceKinds の種類は1回以上あることだけを比べ、
  * notComparedKinds の種類は比べない。
  * 繰り返したステップはトレースにはすべて並んでいるので、まとめるのはここで比べるときだけにする。
- * 関連付けられなかった処理と、取りこぼしたイベントの数は、送信した処理のステップではないので比べない。
+ * 起動の記録のほかでは、関連付けられなかった処理と、取りこぼしたイベントの数は、送信した処理のステップではないので比べない。
  */
 export function compareTraces(a: Trace, b: Trace): TraceComparison {
   const rowsA = comparableRows(a);

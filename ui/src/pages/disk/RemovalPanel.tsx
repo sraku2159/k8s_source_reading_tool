@@ -3,17 +3,18 @@ import type { DiskVersion } from "../../gen/ui/v1/ui_pb";
 import { formatBytes } from "../snapshot/snapshots";
 import { RemoveButton } from "../snapshot/RemoveButton";
 import { diskVersionName } from "./disk";
-import { planRemoval, versionKey, type Removal, type RemovalItem } from "./removal";
+import { planRemoval, removalKindNames, versionKey, type RemovalItem, type RemovalPlan } from "./removal";
 
 /**
  * 選んだバージョンを消すと、何が消えて何が残るかの一覧と、消すボタン（docs/decisions/0036-dynamic-capabilities.md の
- * 「ディスク管理」の 3 と 4）。1つも選んでいないときも、何ができるかを出す。removing は、消している途中か。
+ * 「ディスク管理」の 3 と 4）。1つも選んでいないときも、何ができるかを出す。removing は、消している途中か。done は、消したあとの知らせ。
  */
 export function RemovalPanel({
   versions,
   selected,
   withSource,
   removing,
+  done,
   error,
   onWithSource,
   onRemove,
@@ -22,9 +23,10 @@ export function RemovalPanel({
   selected: ReadonlySet<string>;
   withSource: boolean;
   removing: boolean;
+  done?: string;
   error?: string;
   onWithSource: (withSource: boolean) => void;
-  onRemove: (removals: Removal[]) => void;
+  onRemove: (plan: RemovalPlan) => void;
 }) {
   const plan = planRemoval(versions, selected, withSource);
   const size = formatBytes(plan.bytes);
@@ -59,6 +61,11 @@ export function RemovalPanel({
           git の履歴、トレース、スナップショット、etcd
           のデータは消しません。過去のトレースのソースは、消したあとも開けます。
         </Text>
+        {done ? (
+          <Alert color="success" role="status">
+            {done}
+          </Alert>
+        ) : null}
         {error ? <Alert color="danger">{error}</Alert> : null}
         <RemoveButton
           // 選び直したら、確かめるところからやり直す。
@@ -66,20 +73,18 @@ export function RemovalPanel({
           disabled={plan.removals.length === 0}
           loading={removing}
           confirm={`上の一覧の ${plan.removals.length} 件を消します。約 ${size} 空きます。元に戻せません。`}
-          onRemove={() => onRemove(plan.removals)}
+          onRemove={() => onRemove(plan)}
         />
       </Stack>
     </Paper>
   );
 }
 
-const removed = { source: "取り出したソースとビルドのキャッシュ", "build-cache": "ビルドのキャッシュ" };
-
 function ItemText({ item: { version, removal, bytes, note } }: { item: RemovalItem }) {
   return (
     <>
       {version.source} {diskVersionName(version)}:{" "}
-      {removal ? `${removed[removal.kind]}（${formatBytes(bytes)}）` : "消えるものはありません"}
+      {removal ? `${removalKindNames[removal.kind]}（${formatBytes(bytes)}）` : "消えるものはありません"}
       {note ? (
         <Text size="xs" c="dimmed">
           {note}

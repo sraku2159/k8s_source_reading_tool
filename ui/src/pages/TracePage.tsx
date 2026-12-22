@@ -13,8 +13,10 @@ import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { RecordingBadge } from "./trace/RecordingBadge";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
+import { StartupSummary } from "./trace/StartupSummary";
+import { isStartup } from "./trace/startup";
 import { UnplacedProbesNote } from "./trace/UnplacedProbesNote";
-import { objectLabel, operationLabel } from "./trace/traceList";
+import { operationLabel, traceLabel } from "./trace/traceList";
 import {
   buildTraceView,
   describeAccessSource,
@@ -45,6 +47,7 @@ import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
  * ステップを開いているときは、広い画面ではトレースとステップを左右に並べる。
+ * 起動の記録では、起動がどう終わったかと、コンポーネントごとの最後のステップを先に出し、すべてのステップを1つの一覧に並べる。
  * 送信したデータに関係しない処理はデフォルトで隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
  * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置にマークとして出す。記録の途中は、
@@ -138,7 +141,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
     <>
       <Group gap="xs" wrap="wrap">
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          {objectLabel(trace.header?.object)}
+          {traceLabel(trace.header)}
           {op ? ` の${op}` : null}
           {" ・ "}
           <time>{formatDateTime(trace.header?.startedAt)}</time>
@@ -156,9 +159,10 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       </Group>
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
+      <StartupSummary trace={trace} />
       <UnplacedProbesNote header={trace.header} />
       <MissingValuesNote header={trace.header} />
-      <UnrelatedToggle view={view} />
+      <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} />
       {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}
       {view.rows.length > 0 ||
       trace.snapshots.length > 0 ||
@@ -189,7 +193,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       <CaptureMarkList trace={trace} view={view} />
       <MergeList view={view} />
       <RepetitionList view={view} />
-      <UnmatchedList view={view} selected={selected} />
+      {isStartup(trace) ? null : <UnmatchedList view={view} selected={selected} />}
     </>
   );
 }
@@ -225,12 +229,17 @@ function Row({ label, style, children }: { label: string; style?: CSSProperties;
   );
 }
 
-function UnrelatedToggle({ view }: { view: TraceView }) {
+/**
+ * 隠した処理の数と、出すかの切り替え。submitted は、送信したオブジェクトがトレースに残っているか。残っていなければ、
+ * 記録の中で最初に作られたオブジェクトを基準に分けている（docs/decisions/0016-trace-filtering.md）ので、そう書く。
+ */
+function UnrelatedToggle({ view, submitted }: { view: TraceView; submitted: boolean }) {
   const [params, setParams] = useSearchParams();
   if (view.unrelatedCount === 0) {
     return null;
   }
   const shown = params.get(unrelatedParam) === "show";
+  const basis = submitted ? "送信したデータ" : "最初に作られたオブジェクト";
   const toggle = () =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -245,8 +254,11 @@ function UnrelatedToggle({ view }: { view: TraceView }) {
     <Group gap="xs" aria-label="関係しない処理">
       <Text size="sm" c="dimmed">
         {shown
-          ? `送信したデータに関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
-          : `送信したデータに関係しない処理 ${view.unrelatedCount} 件を隠しています。`}
+          ? `${basis}に関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
+          : `${basis}に関係しない処理 ${view.unrelatedCount} 件を隠しています。`}
+        {submitted
+          ? null
+          : "送信したオブジェクトが記録にないので、最初に作られたオブジェクトを基準に分けました。コンポーネントの起動の処理は、関係しない処理に入ります。"}
       </Text>{" "}
       <Button
         variant="default"

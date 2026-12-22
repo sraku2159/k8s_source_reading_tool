@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/diskinventory/local"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gitrepo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -44,7 +45,7 @@ func newInventory(t *testing.T, root string, dirs ...local.Dir) *local.Inventory
 	t.Helper()
 	i, err := local.New(local.Config{
 		Root: root, Sources: filepath.Join(root, "source"), BuildOutputs: []string{"_output", "_kaidoku"},
-		Repositories: filepath.Join(root, "repositories"), Dirs: dirs,
+		GitCache: filepath.Join(root, "git"), Dirs: dirs,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -134,8 +135,10 @@ func TestOtherDirectories(t *testing.T) {
 // コミットに付いたタグを、取得元の git の履歴から読む。モジュールのタグ（api/v3.6.8）は除く。
 func TestTags(t *testing.T) {
 	root := t.TempDir()
-	repo := filepath.Join(root, "repositories", "kubernetes")
-	if err := os.MkdirAll(filepath.Join(root, "repositories", "broken"), 0o755); err != nil {
+	// ソースの取得が置くのと同じ場所（gitrepo.CachePath）に置く。
+	cache := filepath.Join(root, "git")
+	repo := gitrepo.CachePath(cache, "https://github.com/kubernetes/kubernetes")
+	if err := os.MkdirAll(gitrepo.CachePath(cache, "broken"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	git := func(args ...string) string {

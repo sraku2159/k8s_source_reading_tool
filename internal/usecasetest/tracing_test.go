@@ -469,6 +469,13 @@ func TestRecordStart(t *testing.T) {
 	if r.Reason != usecase.StopRequested || r.Err != nil || len(r.Trace.Steps) != 2 {
 		t.Errorf("OnStop = %+v, want requested with 2 steps", r)
 	}
+	// 動かしたコンポーネントと、起動に失敗した理由が残る。
+	if got := r.Trace.Header.Startup; !slices.Equal(got, []domain.ComponentName{kcm}) {
+		t.Errorf("header.Startup = %v, want %v", got, kcm)
+	}
+	if got := r.Trace.Result.StartError; got != failed.Error() {
+		t.Errorf("result.StartError = %q, want %q", got, failed)
+	}
 	if id, ok := s.tracing.Current(); ok {
 		t.Errorf("still recording %s after the start ended", id)
 	}
@@ -477,6 +484,40 @@ func TestRecordStart(t *testing.T) {
 	}
 	if id, ok := s.tracing.Current(); ok {
 		t.Errorf("recording %s though no start is being recorded", id)
+	}
+}
+
+// TestRecordStartKeepsReasonAfterTargetsEnd は、起動してすぐ終わったコンポーネントを起動の操作が待っているあいだは記録を
+// 終えず、操作が失敗した理由をトレースに残すことを確かめる。
+func TestRecordStartKeepsReasonAfterTargetsEnd(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	ending := &endingTracer{Tracer: fake}
+	s := newTracingWithGrace(t, ending, fake, time.Millisecond, time.Millisecond, time.Millisecond)
+	plan := func() (domain.TraceHeader, []usecase.Target) { return domain.TraceHeader{}, nil }
+	failed := errors.New("the component did not become ready")
+	err := s.tracing.RecordStart(ctx, plan, func(ctx context.Context) error {
+		if err := s.tracing.Starting(ctx, usecase.Launch{Target: usecase.Target{Process: kcmProcess}}); err != nil {
+			return err
+		}
+		fake.Run(kcmProcess, workqueueAdd("default/web"))
+		ending.end(ctx)
+		select {
+		case r := <-s.stopped:
+			t.Errorf("OnStop = %+v while the start is running", r)
+		case <-time.After(50 * time.Millisecond): // 取り付け直しを待つ時間より十分に長い
+		}
+		return failed
+	})
+	if !errors.Is(err, failed) {
+		t.Fatalf("RecordStart = %v, want the error of run", err)
+	}
+	r := s.waitStopped(t)
+	if r.Reason != usecase.StopRequested || r.Err != nil || len(r.Trace.Steps) != 1 || r.Trace.Result.StartError != failed.Error() {
+		t.Errorf("OnStop = %+v, want requested with 1 step and the reason of the failure", r)
+	}
+	if got := r.Trace.Header.Startup; !slices.Equal(got, []domain.ComponentName{kcm}) {
+		t.Errorf("header.Startup = %v, want %v", got, kcm)
 	}
 }
 

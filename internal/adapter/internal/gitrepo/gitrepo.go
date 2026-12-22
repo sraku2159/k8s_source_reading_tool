@@ -155,10 +155,13 @@ func IsGitError(err error) bool {
 	return errors.As(err, &ge)
 }
 
+// ClonesDir は、cacheDir の下で、リポジトリのクローン（bare）を1つずつ置くディレクトリを返す。
+func ClonesDir(cacheDir string) string { return filepath.Join(cacheDir, "repos") }
+
 // CachePath は、location のリポジトリのクローン（bare）を置くディレクトリを返す。
 func CachePath(cacheDir, location string) string {
 	sum := sha256.Sum256([]byte(location))
-	return filepath.Join(cacheDir, "repos", hex.EncodeToString(sum[:8])+".git")
+	return filepath.Join(ClonesDir(cacheDir), hex.EncodeToString(sum[:8])+".git")
 }
 
 // RepoDir は、src を読む git のディレクトリを返す。作業ツリーならその作業ツリー、それ以外は CachePath。

@@ -211,6 +211,11 @@ type Header struct {
 	// （domain.TraceHeader.MissingValues）。なければ入れない。バージョン 7 のうちにあとから足した項目なので、ないトレースは、
 	// 取り出さなかった値を残していないものとして読む。
 	MissingValues map[string]*MissingValues `protobuf:"bytes,8,rep,name=missing_values,json=missingValues,proto3" json:"missing_values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// startup は、コンポーネントの起動を最初から記録したトレースで、その操作で起動するコンポーネントの名前
+	// （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
+	// 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
+	// 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
+	Startup       []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -297,6 +302,13 @@ func (x *Header) GetSources() map[string]*v1.ResolvedSource {
 func (x *Header) GetMissingValues() map[string]*MissingValues {
 	if x != nil {
 		return x.MissingValues
+	}
+	return nil
+}
+
+func (x *Header) GetStartup() []string {
+	if x != nil {
+		return x.Startup
 	}
 	return nil
 }
@@ -1631,7 +1643,10 @@ type Result struct {
 	// docs/decisions/0019-detailed-functions.md の案G）。足すだけの項目なので版は 4 のまま。
 	Captures []*CaptureMark `protobuf:"bytes,7,rep,name=captures,proto3" json:"captures,omitempty"`
 	// capture_skips は、入口に当たったがスナップショットを取らなかったマーク（domain.TraceResult.CaptureSkips）。
-	CaptureSkips  []*CaptureSkipMark `protobuf:"bytes,8,rep,name=capture_skips,json=captureSkips,proto3" json:"capture_skips,omitempty"`
+	CaptureSkips []*CaptureSkipMark `protobuf:"bytes,8,rep,name=capture_skips,json=captureSkips,proto3" json:"capture_skips,omitempty"`
+	// start_error は、起動の記録（Header.startup）で、起動の操作が失敗したときの理由（domain.TraceResult.StartError）。足すだけの
+	// 項目なのでバージョンは 7 のまま。
+	StartError    string `protobuf:"bytes,9,opt,name=start_error,json=startError,proto3" json:"start_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1720,6 +1735,13 @@ func (x *Result) GetCaptureSkips() []*CaptureSkipMark {
 		return x.CaptureSkips
 	}
 	return nil
+}
+
+func (x *Result) GetStartError() string {
+	if x != nil {
+		return x.StartError
+	}
+	return ""
 }
 
 // CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの
@@ -1982,7 +2004,7 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x120\n" +
-	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\xc6\a\n" +
+	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\xe0\a\n" +
 	"\x06Header\x129\n" +
 	"\x06object\x18\x01 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x129\n" +
 	"\x06source\x18\x02 \x01(\v2!.kaidoku.common.v1.ResolvedSourceR\x06source\x12B\n" +
@@ -1992,7 +2014,8 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x05edits\x18\x05 \x03(\v2#.kaidoku.trace.v1.Header.EditsEntryR\x05edits\x12B\n" +
 	"\bunplaced\x18\x06 \x03(\v2&.kaidoku.trace.v1.Header.UnplacedEntryR\bunplaced\x12?\n" +
 	"\asources\x18\a \x03(\v2%.kaidoku.trace.v1.Header.SourcesEntryR\asources\x12R\n" +
-	"\x0emissing_values\x18\b \x03(\v2+.kaidoku.trace.v1.Header.MissingValuesEntryR\rmissingValues\x1aX\n" +
+	"\x0emissing_values\x18\b \x03(\v2+.kaidoku.trace.v1.Header.MissingValuesEntryR\rmissingValues\x12\x18\n" +
+	"\astartup\x18\t \x03(\tR\astartup\x1aX\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.kaidoku.common.v1.SettingsR\x05value:\x028\x01\x1a8\n" +
@@ -2100,7 +2123,7 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x04runs\x18\x03 \x03(\v2\x1d.kaidoku.trace.v1.OverheadRunR\x04runs\"\x8f\x01\n" +
 	"\vOverheadRun\x12<\n" +
 	"\fwith_tracing\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\vwithTracing\x12B\n" +
-	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\xa6\x03\n" +
+	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\xc7\x03\n" +
 	"\x06Result\x12,\n" +
 	"\x05links\x18\x01 \x03(\v2\x16.kaidoku.trace.v1.LinkR\x05links\x124\n" +
 	"\x06merges\x18\x02 \x03(\v2\x1c.kaidoku.trace.v1.MergeGroupR\x06merges\x12\"\n" +
@@ -2110,7 +2133,9 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"finishedAt\x12\x1c\n" +
 	"\tunrelated\x18\x06 \x03(\tR\tunrelated\x129\n" +
 	"\bcaptures\x18\a \x03(\v2\x1d.kaidoku.trace.v1.CaptureMarkR\bcaptures\x12F\n" +
-	"\rcapture_skips\x18\b \x03(\v2!.kaidoku.trace.v1.CaptureSkipMarkR\fcaptureSkips\"\xf2\x01\n" +
+	"\rcapture_skips\x18\b \x03(\v2!.kaidoku.trace.v1.CaptureSkipMarkR\fcaptureSkips\x12\x1f\n" +
+	"\vstart_error\x18\t \x01(\tR\n" +
+	"startError\"\xf2\x01\n" +
 	"\vCaptureMark\x12\x18\n" +
 	"\acapture\x18\x01 \x01(\tR\acapture\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +

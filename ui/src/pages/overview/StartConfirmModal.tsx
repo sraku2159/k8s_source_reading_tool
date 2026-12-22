@@ -2,6 +2,7 @@ import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantin
 import { useState, type ReactNode } from "react";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
+import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import type { StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
@@ -117,7 +118,7 @@ function Builds({ components }: { components: readonly ComponentPreview[] }) {
         <Table.Tbody>
           {components.map((c) => (
             <Table.Tr key={c.component}>
-              <Table.Td>{c.component}</Table.Td>
+              <ComponentCell name={c.component} />
               <Table.Td>{describeVersions(c)}</Table.Td>
               <Table.Td>{describeBuild(c)}</Table.Td>
             </Table.Tr>
@@ -168,7 +169,7 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           <Radio
             value="reset"
             label="消して起動"
-            description="ビルドがすべて成功したあと、作成した Deployment や Pod などのオブジェクトをすべて消し、空の状態から起動します。元には戻せません。トレースとスナップショットは残ります。"
+            description="起動する直前に、作成した Deployment や Pod などのオブジェクトをすべて消し、空の状態から起動します。元には戻せません。トレースとスナップショットは残ります。"
           />
         </Stack>
       </Radio.Group>
