@@ -348,6 +348,21 @@ func (c *Client) ThawAfterSnapshot(ctx context.Context) error {
 	return err
 }
 
+// RecordSnapshot は agent.API を満たす。
+func (c *Client) RecordSnapshot(ctx context.Context, snap domain.Snapshot) error {
+	_, err := call(ctx, c.rpc.RecordSnapshot, &agentv1.RecordSnapshotRequest{Record: snapshotRecordToProto(snap)})
+	return err
+}
+
+// ListSnapshots は agent.API を満たす。
+func (c *Client) ListSnapshots(ctx context.Context) ([]agent.StoredSnapshot, error) {
+	res, err := call(ctx, c.rpc.ListSnapshots, &agentv1.ListSnapshotsRequest{})
+	if err != nil {
+		return nil, err
+	}
+	return commonproto.Map(res.GetSnapshots(), storedSnapshotFromProto), nil
+}
+
 // DeleteSnapshot は agent.API を満たす。
 func (c *Client) DeleteSnapshot(ctx context.Context, id domain.SnapshotID) error {
 	_, err := call(ctx, c.rpc.DeleteSnapshot, &agentv1.DeleteSnapshotRequest{SnapshotId: string(id)})

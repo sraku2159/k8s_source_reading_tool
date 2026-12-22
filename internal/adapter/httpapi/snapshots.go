@@ -166,14 +166,18 @@ func goroutineToProto(g domain.Goroutine) *uiv1.SnapshotGoroutine {
 }
 
 func snapshotToProto(s domain.Snapshot) *uiv1.Snapshot {
-	return &uiv1.Snapshot{
-		Id:      string(s.ID),
-		TakenAt: commonproto.TimeToProto(s.TakenAt),
-		Paused:  durationpb.New(s.Paused),
-		Dumps:   commonproto.Map(s.Dumps, dumpToProto),
+	out := &uiv1.Snapshot{
+		Id:        string(s.ID),
+		TakenAt:   commonproto.TimeToProto(s.TakenAt),
+		Dumps:     commonproto.Map(s.Dumps, dumpToProto),
+		Recovered: s.Recovered,
 	}
+	if !s.Recovered {
+		out.Paused = durationpb.New(s.Paused)
+	}
+	return out
 }
 
 func dumpToProto(d domain.ComponentDump) *uiv1.SnapshotDump {
-	return &uiv1.SnapshotDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage}
+	return &uiv1.SnapshotDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage, Missing: d.Missing}
 }

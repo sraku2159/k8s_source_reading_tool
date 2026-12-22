@@ -10,6 +10,9 @@ package agentrpc
 import (
 	"fmt"
 
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
@@ -332,11 +335,54 @@ func stopEventFromProto(s *agentv1.StopEvent) domain.StopEvent {
 }
 
 func componentDumpToProto(d domain.ComponentDump) *agentv1.ComponentDump {
-	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage}
+	return &agentv1.ComponentDump{Component: string(d.Component), Pid: int64(d.PID), Size: d.Size, DiskUsage: d.DiskUsage, Missing: d.Missing}
 }
 
 func componentDumpFromProto(d *agentv1.ComponentDump) domain.ComponentDump {
-	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize(), DiskUsage: d.GetDiskUsage()}
+	return domain.ComponentDump{Component: domain.ComponentName(d.GetComponent()), PID: int(d.GetPid()), Size: d.GetSize(), DiskUsage: d.GetDiskUsage(), Missing: d.GetMissing()}
+}
+
+func snapshotRecordToProto(s domain.Snapshot) *agentv1.SnapshotRecord {
+	return &agentv1.SnapshotRecord{
+		Id:      string(s.ID),
+		TakenAt: commonproto.TimeToProto(s.TakenAt),
+		Paused:  durationpb.New(s.Paused),
+		Dumps:   commonproto.Map(s.Dumps, componentDumpToProto),
+	}
+}
+
+func snapshotRecordFromProto(r *agentv1.SnapshotRecord) domain.Snapshot {
+	return domain.Snapshot{
+		ID:      domain.SnapshotID(r.GetId()),
+		TakenAt: commonproto.TimeFromProto(r.GetTakenAt()),
+		Paused:  r.GetPaused().AsDuration(),
+		Dumps:   commonproto.Map(r.GetDumps(), componentDumpFromProto),
+	}
+}
+
+func storedSnapshotToProto(s agent.StoredSnapshot) *agentv1.StoredSnapshot {
+	out := &agentv1.StoredSnapshot{
+		Id:         string(s.ID),
+		Dumps:      commonproto.Map(s.Dumps, componentDumpToProto),
+		ModifiedAt: commonproto.TimeToProto(s.ModifiedAt),
+	}
+	if s.Record != nil {
+		out.Record = snapshotRecordToProto(*s.Record)
+	}
+	return out
+}
+
+func storedSnapshotFromProto(p *agentv1.StoredSnapshot) agent.StoredSnapshot {
+	out := agent.StoredSnapshot{
+		ID:         domain.SnapshotID(p.GetId()),
+		Dumps:      commonproto.Map(p.GetDumps(), componentDumpFromProto),
+		ModifiedAt: commonproto.TimeFromProto(p.GetModifiedAt()),
+	}
+	if p.GetRecord() != nil {
+		r := snapshotRecordFromProto(p.GetRecord())
+		out.Record = &r
+	}
+	return out
 }
 
 func processesToProto(ps []domain.Process) []*agentv1.Process {

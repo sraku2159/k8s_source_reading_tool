@@ -285,6 +285,15 @@ func (s *server) ThawAfterSnapshot(ctx context.Context, _ *connect.Request[agent
 	return reply(&agentv1.ThawAfterSnapshotResponse{}, s.api.ThawAfterSnapshot(ctx))
 }
 
+func (s *server) RecordSnapshot(ctx context.Context, req *connect.Request[agentv1.RecordSnapshotRequest]) (*connect.Response[agentv1.RecordSnapshotResponse], error) {
+	return reply(&agentv1.RecordSnapshotResponse{}, s.api.RecordSnapshot(ctx, snapshotRecordFromProto(req.Msg.GetRecord())))
+}
+
+func (s *server) ListSnapshots(ctx context.Context, _ *connect.Request[agentv1.ListSnapshotsRequest]) (*connect.Response[agentv1.ListSnapshotsResponse], error) {
+	list, err := s.api.ListSnapshots(ctx)
+	return reply(&agentv1.ListSnapshotsResponse{Snapshots: commonproto.Map(list, storedSnapshotToProto)}, err)
+}
+
 func (s *server) DeleteSnapshot(ctx context.Context, req *connect.Request[agentv1.DeleteSnapshotRequest]) (*connect.Response[agentv1.DeleteSnapshotResponse], error) {
 	return reply(&agentv1.DeleteSnapshotResponse{}, s.api.DeleteSnapshot(ctx, domain.SnapshotID(req.Msg.GetSnapshotId())))
 }

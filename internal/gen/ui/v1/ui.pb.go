@@ -5583,9 +5583,12 @@ type Snapshot struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// taken_at は、プロセスを止めた時刻。
 	TakenAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=taken_at,json=takenAt,proto3" json:"taken_at,omitempty"`
-	// paused は、プロセスを止めていた時間。
-	Paused        *durationpb.Duration `protobuf:"bytes,3,opt,name=paused,proto3" json:"paused,omitempty"`
-	Dumps         []*SnapshotDump      `protobuf:"bytes,4,rep,name=dumps,proto3" json:"dumps,omitempty"`
+	// paused は、プロセスを止めていた時間。recovered なら持たない（分からない）。
+	Paused *durationpb.Duration `protobuf:"bytes,3,opt,name=paused,proto3" json:"paused,omitempty"`
+	Dumps  []*SnapshotDump      `protobuf:"bytes,4,rep,name=dumps,proto3" json:"dumps,omitempty"`
+	// recovered は、取り終えたときの目録が残っていないので、残っているダンプのファイルから組み立てたこと
+	// （domain.Snapshot.Recovered）。taken_at はファイルの時刻で、dumps の pid は 0 になる。
+	Recovered     bool `protobuf:"varint,5,opt,name=recovered,proto3" json:"recovered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5646,6 +5649,13 @@ func (x *Snapshot) GetDumps() []*SnapshotDump {
 		return x.Dumps
 	}
 	return nil
+}
+
+func (x *Snapshot) GetRecovered() bool {
+	if x != nil {
+		return x.Recovered
+	}
+	return false
 }
 
 // SnapshotGoroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
@@ -6031,7 +6041,9 @@ type SnapshotDump struct {
 	// size は、ダンプのファイルの見かけの大きさ（バイト）。疎なファイルなのでディスクの使用より大きい。
 	Size int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
 	// disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
-	DiskUsage     int64 `protobuf:"varint,4,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
+	DiskUsage int64 `protobuf:"varint,4,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
+	// missing は、ダンプのファイルか、一緒に置いたバイナリの複製が見つからず、開けないこと（domain.ComponentDump.Missing）。
+	Missing       bool `protobuf:"varint,5,opt,name=missing,proto3" json:"missing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6092,6 +6104,13 @@ func (x *SnapshotDump) GetDiskUsage() int64 {
 		return x.DiskUsage
 	}
 	return 0
+}
+
+func (x *SnapshotDump) GetMissing() bool {
+	if x != nil {
+		return x.Missing
+	}
+	return false
 }
 
 type ListCapturesRequest struct {
@@ -14822,12 +14841,13 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\tsnapshots\x18\x01 \x03(\v2\x17.kaidoku.ui.v1.SnapshotR\tsnapshots\"'\n" +
 	"\x15DeleteSnapshotRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x18\n" +
-	"\x16DeleteSnapshotResponse\"\xb7\x01\n" +
+	"\x16DeleteSnapshotResponse\"\xd5\x01\n" +
 	"\bSnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\btaken_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\atakenAt\x121\n" +
 	"\x06paused\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x06paused\x121\n" +
-	"\x05dumps\x18\x04 \x03(\v2\x1b.kaidoku.ui.v1.SnapshotDumpR\x05dumps\"m\n" +
+	"\x05dumps\x18\x04 \x03(\v2\x1b.kaidoku.ui.v1.SnapshotDumpR\x05dumps\x12\x1c\n" +
+	"\trecovered\x18\x05 \x01(\bR\trecovered\"m\n" +
 	"\x11SnapshotGoroutine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x122\n" +
 	"\acurrent\x18\x02 \x01(\v2\x18.kaidoku.common.v1.FrameR\acurrent\x12\x14\n" +
@@ -14854,13 +14874,14 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x10\n" +
 	"\x03ref\x18\x03 \x01(\tR\x03ref\"K\n" +
 	"\x19LoadSnapshotValueResponse\x12.\n" +
-	"\x05value\x18\x01 \x01(\v2\x18.kaidoku.common.v1.ValueR\x05value\"q\n" +
+	"\x05value\x18\x01 \x01(\v2\x18.kaidoku.common.v1.ValueR\x05value\"\x8b\x01\n" +
 	"\fSnapshotDump\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x03R\x03pid\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x1d\n" +
 	"\n" +
-	"disk_usage\x18\x04 \x01(\x03R\tdiskUsage\".\n" +
+	"disk_usage\x18\x04 \x01(\x03R\tdiskUsage\x12\x18\n" +
+	"\amissing\x18\x05 \x01(\bR\amissing\".\n" +
 	"\x13ListCapturesRequest\x12\x17\n" +
 	"\agoal_id\x18\x01 \x01(\tR\x06goalId\"J\n" +
 	"\x14ListCapturesResponse\x122\n" +

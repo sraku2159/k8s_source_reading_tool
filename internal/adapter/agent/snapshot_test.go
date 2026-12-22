@@ -304,6 +304,10 @@ func testSnapshotRejectsBadInput(t *testing.T, tr transport) {
 		if _, err := f.api.DumpForSnapshot(ctx, id, f.p); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DumpForSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
 		}
+		record := domain.Snapshot{ID: id, TakenAt: time.Unix(1, 0), Dumps: []domain.ComponentDump{{Component: f.p.Component, PID: 1}}}
+		if err := f.api.RecordSnapshot(ctx, record); !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Errorf("RecordSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
+		}
 		if err := f.api.DeleteSnapshot(ctx, id); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("DeleteSnapshot(%q): got %v, want ErrInvalidArgument", id, err)
 		}
@@ -340,6 +344,9 @@ func TestSnapshotNotConfigured(t *testing.T) {
 		}
 		if _, err := api.OpenSnapshot(ctx, "snap1", p.Component); !errors.Is(err, domain.ErrNotReady) {
 			t.Errorf("OpenSnapshot: got %v, want ErrNotReady", err)
+		}
+		if _, err := api.ListSnapshots(ctx); !errors.Is(err, domain.ErrNotReady) {
+			t.Errorf("ListSnapshots: got %v, want ErrNotReady", err)
 		}
 	})
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})

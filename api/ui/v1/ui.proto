@@ -1073,9 +1073,12 @@ message Snapshot {
   string id = 1;
   // taken_at は、プロセスを止めた時刻。
   google.protobuf.Timestamp taken_at = 2;
-  // paused は、プロセスを止めていた時間。
+  // paused は、プロセスを止めていた時間。recovered なら持たない（分からない）。
   google.protobuf.Duration paused = 3;
   repeated SnapshotDump dumps = 4;
+  // recovered は、取り終えたときの目録が残っていないので、残っているダンプのファイルから組み立てたこと
+  // （domain.Snapshot.Recovered）。taken_at はファイルの時刻で、dumps の pid は 0 になる。
+  bool recovered = 5;
 }
 
 // SnapshotGoroutine は、スナップショットの中の goroutine の1つ（domain.Goroutine）。
@@ -1122,6 +1125,8 @@ message SnapshotDump {
   int64 size = 3;
   // disk_usage は、ダンプのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
   int64 disk_usage = 4;
+  // missing は、ダンプのファイルか、一緒に置いたバイナリの複製が見つからず、開けないこと（domain.ComponentDump.Missing）。
+  bool missing = 5;
 }
 
 message ListCapturesRequest {

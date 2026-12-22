@@ -1,8 +1,10 @@
 // Package agent は、コンポーネントの Box のエージェントにダンプを取らせ、目録を持つ port.Snapshots の実装（バックエンドの
-// 側）。ダンプは Box のデータ置き場に置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。この実装が持つのは
-// 目録だけで、domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
+// 側）。ダンプは Box のデータ置き場に置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。
+// domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
-// 目録はメモリの中だけに持ち、バックエンドを起動し直すと忘れる（Box のダンプは残る）。
+// 目録の正は Box にある（取り終えたときに、ダンプの隣に残す）。一覧は、そのたびにすべての Box に聞いて組み立てるので、
+// バックエンドを起動し直しても変わらない。目録のないダンプは、ファイルから分かる分だけで並べる
+// （domain.Snapshot.Recovered）。
 package agent
 
 import (
@@ -30,15 +32,16 @@ type Snapshots struct {
 	// takeMu は、Take を1つずつにする（Box のエージェントが止められるのは一度に1組）。
 	takeMu sync.Mutex
 
-	mu      sync.Mutex
-	catalog map[domain.SnapshotID]domain.Snapshot
+	mu sync.Mutex
+	// taking は、取っている途中のスナップショット。まだそろっていないので、一覧に出さない。取っていなければ空。
+	taking domain.SnapshotID
 }
 
 var _ port.Snapshots = (*Snapshots)(nil)
 
 // New は、コンポーネントの名前から、それを置いた Box のエージェントを引く Snapshots を返す。
 func New(agents map[domain.ComponentName]boxagent.API) *Snapshots {
-	return &Snapshots{byName: maps.Clone(agents), now: time.Now, catalog: map[domain.SnapshotID]domain.Snapshot{}}
+	return &Snapshots{byName: maps.Clone(agents), now: time.Now}
 }
 
 // box は、1つの Box のエージェントと、そこで止めるプロセス。
@@ -86,6 +89,8 @@ func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domai
 	}
 	s.takeMu.Lock()
 	defer s.takeMu.Unlock()
+	s.setTaking(id)
+	defer s.setTaking("")
 	// 止めたら、ctx が終わっていても必ず動かす。
 	cleanupCtx := context.WithoutCancel(ctx)
 
@@ -116,10 +121,22 @@ func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domai
 	if err := snap.Validate(); err != nil {
 		return domain.Snapshot{}, errors.Join(err, deleteAll(cleanupCtx, boxes, id))
 	}
+	if err := eachBox(boxes, func(_ int, b *box) error { return b.agent.RecordSnapshot(ctx, snap) }); err != nil {
+		return domain.Snapshot{}, errors.Join(err, deleteAll(cleanupCtx, boxes, id))
+	}
+	return snap, nil
+}
+
+func (s *Snapshots) setTaking(id domain.SnapshotID) {
 	s.mu.Lock()
-	s.catalog[id] = snap
+	s.taking = id
 	s.mu.Unlock()
-	return cloneSnapshot(snap), nil
+}
+
+func (s *Snapshots) takingID() domain.SnapshotID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.taking
 }
 
 // dumpAll は、止めているすべてのプロセスのダンプを取り、processes と同じ Box の順に返す。
@@ -168,71 +185,127 @@ func newID() (domain.SnapshotID, error) {
 	return domain.SnapshotID("snap-" + hex.EncodeToString(b)), nil
 }
 
-func cloneSnapshot(s domain.Snapshot) domain.Snapshot {
-	s.Dumps = slices.Clone(s.Dumps)
-	return s
+// allBoxes は、すべての Box を、コンポーネントの名前の順で返す（processes は空）。
+func (s *Snapshots) allBoxes() []*box {
+	var out []*box
+	for _, name := range slices.Sorted(maps.Keys(s.byName)) {
+		a := s.byName[name]
+		if !slices.ContainsFunc(out, func(b *box) bool { return b.agent == a }) {
+			out = append(out, &box{agent: a})
+		}
+	}
+	return out
 }
 
-// List は port.SnapshotStore を満たす。
-func (s *Snapshots) List(context.Context) ([]domain.Snapshot, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]domain.Snapshot, 0, len(s.catalog))
-	for _, snap := range s.catalog {
-		out = append(out, cloneSnapshot(snap))
+// List は port.SnapshotStore を満たす。1つでも聞けない Box があれば、欠けた一覧を返さずに誤りを返す。スナップショットを
+// 取れない Box（domain.ErrNotReady）には何も残っていないので飛ばす。
+func (s *Snapshots) List(ctx context.Context) ([]domain.Snapshot, error) {
+	before := s.takingID()
+	boxes := s.allBoxes()
+	stored := make([][]boxagent.StoredSnapshot, len(boxes))
+	err := eachBox(boxes, func(i int, b *box) error {
+		list, err := b.agent.ListSnapshots(ctx)
+		if errors.Is(err, domain.ErrNotReady) {
+			return nil
+		}
+		stored[i] = list
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("agent snapshots: list: %w", err)
+	}
+	// 聞いているあいだに取り始めたものと、取り終えたものも、そろった目録を読めたとは限らないので出さない。
+	after := s.takingID()
+	return slices.DeleteFunc(assemble(slices.Concat(stored...)), func(x domain.Snapshot) bool { return x.ID == before || x.ID == after }), nil
+}
+
+// assemble は、すべての Box から集めた stored を、スナップショットごとに1つにまとめ、TakenAt の新しいものから並べる
+// （純粋な関数）。同じ ID の目録はどの Box でも同じなので、1つでもあればそれを使い、ダンプのファイルが見つからない
+// コンポーネントを Missing にする。目録がなければ、ファイルから分かる分だけで作る（Recovered）。
+func assemble(stored []boxagent.StoredSnapshot) []domain.Snapshot {
+	byID := map[domain.SnapshotID][]boxagent.StoredSnapshot{}
+	for _, st := range stored {
+		byID[st.ID] = append(byID[st.ID], st)
+	}
+	out := make([]domain.Snapshot, 0, len(byID))
+	for id, parts := range byID {
+		out = append(out, assembleOne(id, parts))
 	}
 	slices.SortFunc(out, func(a, b domain.Snapshot) int {
 		return cmp.Or(b.TakenAt.Compare(a.TakenAt), cmp.Compare(a.ID, b.ID))
 	})
-	return out, nil
+	return out
+}
+
+func assembleOne(id domain.SnapshotID, parts []boxagent.StoredSnapshot) domain.Snapshot {
+	files := map[domain.ComponentName]domain.ComponentDump{}
+	var oldest time.Time
+	var record *domain.Snapshot
+	for _, p := range parts {
+		for _, d := range p.Dumps {
+			files[d.Component] = d
+		}
+		if oldest.IsZero() || p.ModifiedAt.Before(oldest) {
+			oldest = p.ModifiedAt
+		}
+		if record == nil {
+			record = p.Record
+		}
+	}
+	if record == nil {
+		dumps := slices.SortedFunc(maps.Values(files), func(a, b domain.ComponentDump) int { return cmp.Compare(a.Component, b.Component) })
+		return domain.Snapshot{ID: id, TakenAt: oldest, Dumps: dumps, Recovered: true}
+	}
+	snap := *record
+	snap.Dumps = slices.Clone(record.Dumps)
+	for i, d := range snap.Dumps {
+		f, ok := files[d.Component]
+		snap.Dumps[i].Missing = !ok || f.Missing
+	}
+	return snap
 }
 
 // Get は port.SnapshotStore を満たす。
-func (s *Snapshots) Get(_ context.Context, id domain.SnapshotID) (domain.Snapshot, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	snap, ok := s.catalog[id]
-	if !ok {
-		return domain.Snapshot{}, fmt.Errorf("agent snapshots: snapshot %q: %w", id, domain.ErrNotFound)
+func (s *Snapshots) Get(ctx context.Context, id domain.SnapshotID) (domain.Snapshot, error) {
+	list, err := s.List(ctx)
+	if err != nil {
+		return domain.Snapshot{}, err
 	}
-	return cloneSnapshot(snap), nil
+	i := slices.IndexFunc(list, func(x domain.Snapshot) bool { return x.ID == id })
+	if i < 0 {
+		return domain.Snapshot{}, notFound(id)
+	}
+	return list[i], nil
 }
 
-// Delete は port.SnapshotStore を満たす。ダンプを持つすべての Box で消してから、目録から除く。Box で消せなければ、目録に
-// 残して誤りを返す（もう一度消せる）。
+func notFound(id domain.SnapshotID) error {
+	return fmt.Errorf("agent snapshots: snapshot %q: %w", id, domain.ErrNotFound)
+}
+
+// Delete は port.SnapshotStore を満たす。すべての Box から消す。消せない Box があれば誤りを返し、残った分は一覧に残る
+// （もう一度消せる）。
 func (s *Snapshots) Delete(ctx context.Context, id domain.SnapshotID) error {
-	snap, err := s.Get(ctx, id)
+	boxes := s.allBoxes()
+	deleted := make([]bool, len(boxes))
+	err := eachBox(boxes, func(i int, b *box) error {
+		err := b.agent.DeleteSnapshot(ctx, id)
+		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrNotReady) {
+			return nil
+		}
+		deleted[i] = err == nil
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	var boxes []*box
-	for _, d := range snap.Dumps {
-		a, ok := s.byName[d.Component]
-		if !ok {
-			continue
-		}
-		if !slices.ContainsFunc(boxes, func(b *box) bool { return b.agent == a }) {
-			boxes = append(boxes, &box{agent: a})
-		}
+	if !slices.Contains(deleted, true) {
+		return notFound(id)
 	}
-	if err := deleteAll(ctx, boxes, id); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	delete(s.catalog, id)
-	s.mu.Unlock()
 	return nil
 }
 
 // Open は port.SnapshotReader を満たす。ダンプを持つ Box のエージェントに開かせる。
 func (s *Snapshots) Open(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (port.SnapshotView, error) {
-	snap, err := s.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := snap.Dump(component); !ok {
-		return nil, fmt.Errorf("agent snapshots: snapshot %q has no dump of %s: %w", id, component, domain.ErrNotFound)
-	}
 	a, ok := s.byName[component]
 	if !ok {
 		return nil, fmt.Errorf("agent snapshots: no box has component %q: %w", component, domain.ErrNotFound)

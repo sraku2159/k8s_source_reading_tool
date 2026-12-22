@@ -5,7 +5,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { CaptureList } from "../capture/CaptureList";
 import { Loading } from "../component/Loading";
 import { LabeledValue } from "./LabeledValue";
-import { formatBytes, formatPaused, snapshotAnchor, totalSize } from "./snapshots";
+import { formatBytes, formatPaused, missingDumpNote, recoveredNote, snapshotAnchor, totalSize } from "./snapshots";
 import { snapshotDumpUrl } from "./snapshotDump";
 import { RemoveButton } from "./RemoveButton";
 import { TakeSnapshot } from "./TakeSnapshot";
@@ -104,6 +104,11 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
             onRemove={onRemove}
           />
         </Group>
+        {snapshot.recovered ? (
+          <Text size="sm" c="dimmed" aria-label="目録が残っていないスナップショット">
+            {recoveredNote(snapshot)}
+          </Text>
+        ) : null}
         <Group gap="lg">
           <LabeledValue label="止めた時間">{formatPaused(snapshot.paused)}</LabeledValue>
           <LabeledValue label="ディスクの使用量">
@@ -136,18 +141,25 @@ function DumpTable({ snapshotId, dumps }: { snapshotId: string; dumps: Snapshot[
               <Table.Th scope="row" ff="monospace" fw={500}>
                 {d.component}
               </Table.Th>
-              <Table.Td ff="monospace">{d.pid.toString()}</Table.Td>
+              {/* PID 0 は、目録が残っていないので分からないこと。 */}
+              <Table.Td ff="monospace">{d.pid > 0n ? d.pid.toString() : "不明"}</Table.Td>
               <Table.Td>{formatBytes(d.diskUsage)}</Table.Td>
               <Table.Td>{formatBytes(d.size)}</Table.Td>
               <Table.Td>
-                <Anchor
-                  component={Link}
-                  to={snapshotDumpUrl(snapshotId, d.component)}
-                  size="sm"
-                  aria-label={`${d.component} のダンプの goroutine を見る`}
-                >
-                  goroutine を見る
-                </Anchor>
+                {d.missing ? (
+                  <Text size="sm" c="dimmed">
+                    {missingDumpNote}
+                  </Text>
+                ) : (
+                  <Anchor
+                    component={Link}
+                    to={snapshotDumpUrl(snapshotId, d.component)}
+                    size="sm"
+                    aria-label={`${d.component} のダンプの goroutine を見る`}
+                  >
+                    goroutine を見る
+                  </Anchor>
+                )}
               </Table.Td>
             </Table.Tr>
           ))}
