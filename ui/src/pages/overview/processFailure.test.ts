@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFailure } from "./processFailure";
+import { describeFailure, describeKind, failureKind } from "./processFailure";
 
 describe("describeFailure", () => {
   it.each([
@@ -24,5 +24,28 @@ describe("describeFailure", () => {
     const got = describeFailure(failure);
     expect(got.heading).toBe(heading);
     expect(got.detail).toContain(detail);
+  });
+});
+
+describe("failureKind", () => {
+  const change = { adjustments: [{ action: "removed", arg: "--gone", reason: "" }], undecided: [] };
+  const unread = { adjustments: [], undecided: [{ action: "removed", args: ["--v=2"], reason: "--help failed" }] };
+  const notReady = { exitCode: undefined, reason: "start: not ready within 2m0s" };
+  const exited = { exitCode: 1, reason: "exited" };
+  it.each([
+    ["the tool gave up waiting", notReady, undefined, "undetermined"],
+    ["the tool changed the flags and gave up waiting", notReady, change, "adjusted"],
+    ["the tool could not check the flags and gave up waiting", notReady, unread, "unsupported"],
+    ["the tool could not check the flags", exited, unread, "unsupported"],
+    ["the tool changed the flags", exited, change, "adjusted"],
+    ["the tool changed nothing", exited, { adjustments: [], undecided: [] }, "component"],
+    ["no start was seen", exited, undefined, "component"],
+    ["nothing is left", { exitCode: undefined, reason: "" }, change, "unknown"],
+  ])("when %s", (_, failure, launch, want) => {
+    expect(failureKind(failure, launch as Parameters<typeof failureKind>[1])).toBe(want);
+  });
+
+  it("names the component that failed by itself", () => {
+    expect(describeKind("etcd", "component").label).toBe("etcd 自体の失敗です");
   });
 });

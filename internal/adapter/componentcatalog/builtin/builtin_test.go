@@ -128,6 +128,8 @@ func TestLoad(t *testing.T) {
     builder: b
     buildTarget: t
     args: ["--a"]
+    extraArgs:
+      - {id: e, conditions: [{fact: "flag:--b", op: present}], args: ["--b=1"], reason: r}
     dependsOn: [dep]
     readyUrl: http://127.0.0.1/ready
     readyFallbackUrls: [http://127.0.0.1/healthz]
@@ -137,11 +139,14 @@ func TestLoad(t *testing.T) {
       - {to: dep, label: l}
     probeSet: p
 `
-	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],"dependsOn":["dep"],
+	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],
+"extraArgs":[{"id":"e","conditions":[{"fact":"flag:--b","op":"present"}],"args":["--b=1"],"reason":"r"}],"dependsOn":["dep"],
 "readyUrl":"http://127.0.0.1/ready","readyFallbackUrls":["http://127.0.0.1/healthz"],"certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
 "ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p"}]}`
 	want := []domain.ComponentDefinition{{
 		Name: "x", Source: "s", Builder: "b", BuildTarget: "t", Args: []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
+		ExtraArgs: []domain.Candidate[domain.ExtraArgs]{{ID: "e", When: []domain.Condition{{Fact: "flag:--b", Op: domain.OpPresent}},
+			Value: domain.ExtraArgs{Args: []string{"--b=1"}, Reason: "r"}}},
 		ReadyURL: "http://127.0.0.1/ready", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"},
 		Certificates: []domain.CertificateRequest{{Name: "c", CommonName: "cn", Organizations: []string{"o"}, DNSNames: []string{"d"},
 			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
@@ -165,6 +170,7 @@ func TestLoadRejects(t *testing.T) {
 		"unknown usage": "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
 		"wrong type":    "components:\n  - name: x\n    args: 3\n",
 		"broken yaml":   "components: [\n",
+		"unknown op":    "components:\n  - name: x\n    extraArgs:\n      - {id: e, conditions: [{fact: \"flag:--b\", op: guess}], args: [--b], reason: r}\n",
 	} {
 		if _, err := builtin.Load([]byte(doc)); err == nil {
 			t.Errorf("%s: Load accepted %q", name, doc)
@@ -173,6 +179,35 @@ func TestLoadRejects(t *testing.T) {
 	_, err := builtin.Load([]byte("components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n"))
 	if !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("unknown usage: error %v does not wrap ErrInvalidArgument", err)
+	}
+}
+
+// TestStorageBackend は、--storage-backend のデフォルトが etcd2 の kube-apiserver にだけ、合わせて起動するときに etcd3 を
+// 足すことを確かめる。説明文は、それぞれのバージョンの --help の文（ADR 0036 の「機能ごとの決め方」の表）。
+func TestStorageBackend(t *testing.T) {
+	defs := builtin.ControlPlane()
+	def := defs[slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == builtin.KubeAPIServer })]
+	for _, c := range []struct {
+		version, usage string
+		want           []string
+	}{
+		{"v1.2.0", "", nil},
+		{"v1.5.0", "The storage backend for persistence. Options: 'etcd2' (default), 'etcd3'.", []string{"--storage-backend=etcd3"}},
+		{"v1.6.0", "The storage backend for persistence. Options: 'etcd3' (default), 'etcd2'.", nil},
+		{"v1.13.0", "The storage backend for persistence. Options: 'etcd3' (default).", nil},
+	} {
+		var facts domain.Facts
+		for _, key := range domain.ArgFitKeys(def) {
+			facts.Set(key, "")
+		}
+		if c.usage == "" {
+			facts.SetAbsent("flag:--storage-backend")
+		} else {
+			facts.Set("flag:--storage-backend", c.usage)
+		}
+		if got := domain.FitArgs(def, facts).Changes(); !slices.Equal(got.Add, c.want) || len(got.Remove) != 0 {
+			t.Errorf("%s: changes = %+v, want to add %q", c.version, got, c.want)
+		}
 	}
 }
 

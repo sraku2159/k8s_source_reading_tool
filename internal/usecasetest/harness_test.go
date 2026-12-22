@@ -233,6 +233,10 @@ type setup struct {
 	kubernetesDefault domain.SourceSpec
 	// beforeRun は、コンポーネントを動かす前に呼ぶもの。nil なら待たせずに起動する。
 	beforeRun func(context.Context, usecase.Launch)
+	// facts は、起動の引数を合わせるための事実を集めるもの。nil なら合わせない。
+	facts *usecase.FactCollector
+	// define は、コンポーネントの定義を変えるもの。nil なら controlPlane のまま使う。
+	define func(*domain.ComponentDefinition)
 }
 
 type option func(*setup)
@@ -244,6 +248,16 @@ func withEdits(e port.SourceEdits) option {
 // withKubernetesDefault は、kubernetes のソースの定義に、デフォルトの参照先 spec を持たせる。
 func withKubernetesDefault(spec domain.SourceSpec) option {
 	return func(s *setup) { s.kubernetesDefault = spec }
+}
+
+// withFacts は、起動の引数を合わせるための事実を facts から集めさせる。
+func withFacts(facts *usecase.FactCollector) option {
+	return func(s *setup) { s.facts = facts }
+}
+
+// withDefinitions は、コンポーネントの定義をそれぞれ define で変える。
+func withDefinitions(define func(*domain.ComponentDefinition)) option {
+	return func(s *setup) { s.define = define }
 }
 
 // withBeforeRun は、コンポーネントを動かす前に f を呼ばせる（ClusterConfig.BeforeRun）。
@@ -289,7 +303,15 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	for _, o := range opts {
 		o(&s)
 	}
-	catalog, err := catalogfake.New(controlPlane...)
+	defs := slices.Clone(controlPlane)
+	args := map[domain.ComponentName][]string{}
+	for i := range defs {
+		if s.define != nil {
+			s.define(&defs[i])
+		}
+		args[defs[i].Name] = defs[i].Args
+	}
+	catalog, err := catalogfake.New(defs...)
 	if err != nil {
 		t.Fatalf("catalog: %v", err)
 	}
@@ -299,7 +321,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	}
 	var components []runtimefake.Component
 	for _, n := range names() {
-		components = append(components, runtimefake.Component{Name: n, BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
+		components = append(components, runtimefake.Component{Name: n, Args: args[n], BuildFails: n == s.broken, FailWhen: s.failWhen[n]})
 	}
 	h := &harness{
 		t:            t,
@@ -319,6 +341,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		SourceCatalog:     sources,
 		Builds:            h.observed,
 		Processes:         h.runtime,
+		LaunchArgs:        h.runtime,
+		Facts:             s.facts,
 		Data:              h.runtime,
 		DataVersions:      h.versions,
 		Events:            h.events,
@@ -352,7 +376,7 @@ func withDefault(defs []domain.SourceDefinition, name domain.SourceName, spec do
 // start は、kubernetes のソースの参照先に spec を指定して Start を呼び、kubernetes のソースを返す。
 // etcd のソースは定義の既定（依存に従う）にする。
 func (h *harness) start(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
-	sources, err := h.cluster.Start(ctx, pins(spec, domain.SourceSpec{}))
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(spec, domain.SourceSpec{})})
 	if err != nil {
 		return domain.BuildSource{}, err
 	}

@@ -2,7 +2,12 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CheckVersionSkewRequest, ComponentSchema, StartClusterRequest } from "../../gen/ui/v1/ui_pb";
+import {
+  LaunchMode,
+  type CheckVersionSkewRequest,
+  type ComponentSchema,
+  type StartClusterRequest,
+} from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -120,10 +125,11 @@ describe("OverviewPage diagram", () => {
     for (const [component, fn, want] of passes) {
       act(() => feed.push("current-position", { traceId: "t1", component, frame: { function: fn } }));
       passDwell();
-      await vi.waitFor(() =>
-        expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`),
-      );
-      expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
+      // 図のノードは、上の文よりあとに描き直されることがあるので、両方がそろうまで待つ。
+      await vi.waitFor(() => {
+        expect(screen.getByLabelText("処理の現在地").textContent).toBe(`処理の現在地: ${component}${fn}`);
+        expect(marks()).toEqual(["etcd", "kube-apiserver", "kube-scheduler"].map((name, i) => [name, want[i]]));
+      });
     }
   });
 
@@ -319,6 +325,70 @@ describe("OverviewPage diagram", () => {
     await vi.waitFor(() => expect(within(panel).queryByRole("alert")).toBeNull());
   });
 
+  it("marks the component whose flags the tool changed, and shows what it changed with the kind of the failure", async () => {
+    open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "running", launchArgs: { mode: "fitted" } },
+          {
+            component: "kube-apiserver",
+            state: "failed",
+            failure: { reason: "exited", exitCode: 1 },
+            launchArgs: {
+              mode: "fitted",
+              adjustments: [
+                { action: "removed", arg: "--gone=1" },
+                { action: "added", arg: "--storage-backend=etcd3", reason: "etcd v3 で保存します。" },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    expect((await screen.findByLabelText("kube-apiserver の起動オプション")).textContent).toBe("オプション変更");
+    expect(screen.queryByLabelText("etcd の起動オプション")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /^kube-apiserver/ }));
+    const panel = await screen.findByRole("dialog", { name: "kube-apiserver" });
+    const flags = within(panel).getByRole("region", { name: "起動オプション" });
+    expect(flags.textContent).toContain("「合わせて起動」で起動しました。");
+    expect(
+      within(flags)
+        .getAllByRole("listitem")
+        .map((l) => l.textContent),
+    ).toEqual([
+      "外した: --gone=1 ビルドしたバイナリに、この起動オプションがありません。",
+      "足した: --storage-backend=etcd3 etcd v3 で保存します。",
+    ]);
+    expect(within(panel).getByLabelText("失敗の種類").textContent).toContain("変えたあとの失敗です");
+  });
+
+  it("shows which flags could not be checked", async () => {
+    open({
+      getStatus: () => ({
+        components: [
+          {
+            component: "etcd",
+            state: "running",
+            launchArgs: {
+              mode: "fitted",
+              undecided: [
+                { action: "removed", args: ["--a=1", "--b"], reason: "--help failed" },
+                { action: "added", args: ["--c=2"], reason: "--help failed" },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    const texts = (await within(panel).findAllByLabelText("調べられなかった起動オプション")).map((e) => e.textContent);
+    expect(texts).toEqual([
+      "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b（理由: --help failed）",
+      "足す必要があるかを調べられなかったので、足しませんでした: --c=2（理由: --help failed）",
+    ]);
+  });
+
   it("shows when the components cannot be read", async () => {
     open({
       listComponents: () => {
@@ -409,6 +479,24 @@ describe("OverviewPage cluster controls", () => {
     fireEvent.click(start);
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(2));
     expect(startCluster.mock.calls[1]?.[0].componentPins).toEqual({});
+  });
+
+  it("offers how to pass the flags only when the versions differ, and says why", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({ startCluster });
+    const picker = await screen.findByRole("radiogroup", { name: "起動オプションの渡し方" });
+    const radio = (name: string) => within(picker).getByRole<HTMLInputElement>("radio", { name });
+    expect(radio("合わせて起動").checked).toBe(true);
+    expect(radio("そのまま起動").disabled).toBe(true);
+    expect(screen.getByText(/いつも「合わせて起動」になります/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
+    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.35.0" } });
+    expect(radio("そのまま起動").checked).toBe(true);
+    fireEvent.click(radio("合わせて起動"));
+    fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    expect(startCluster.mock.calls[0]?.[0].launchMode).toBe(LaunchMode.FITTED);
   });
 
   it("shows the component that was started from its own version, and keeps the version of the others", async () => {

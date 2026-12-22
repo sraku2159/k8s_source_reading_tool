@@ -1,6 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { ComponentSource, StartClusterRequestSchema } from "../../gen/ui/v1/ui_pb";
 import { componentPinnedRule, writtenPins, type ComponentPins } from "./componentPins";
+import { canChooseLaunch, findLaunchChoice, launchChoice, type LaunchChoice } from "./launchMode";
 
 /** Kubernetes のソースの名前（sourcecatalog/builtin の SourceKubernetes）。起動の指定（pins）の鍵に使う。 */
 export const kubernetesSource = "kubernetes";
@@ -12,15 +13,26 @@ export const kubernetesSource = "kubernetes";
 export const versionsWithLineProbes: readonly string[] = ["v1.36.0", "v1.37.0"];
 
 /**
- * 入力した全体のバージョン version、起動を最初から記録するか record、コンポーネントごとのバージョン pins から、StartCluster の
- * 要求を作る。バージョンが空白だけなら何も指定せず、定義のデフォルトで起動する。場所（location）は書かず、バックエンドが
- * 定義の場所を補う。
+ * 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、launch は選んだ起動
+ * オプションの渡し方（まだ選んでいなければ undefined）、record は最初から記録するか。
  */
-export function startRequest(
-  version: string,
+export interface StartInput {
+  version: string;
+  pins?: ComponentPins;
+  launch?: LaunchChoice;
+  record?: boolean;
+}
+
+/**
+ * 起動のし方の入力から、StartCluster の要求を作る。バージョンが空白だけなら何も指定せず、定義のデフォルトで起動する。
+ * 場所（location）は書かず、バックエンドが定義の場所を補う。渡し方は、選べるときだけ指定する。
+ */
+export function startRequest({
+  version,
+  pins = {},
+  launch,
   record = false,
-  pins: ComponentPins = {},
-): MessageInitShape<typeof StartClusterRequestSchema> {
+}: StartInput): MessageInitShape<typeof StartClusterRequestSchema> {
   const ref = version.trim();
   const written = Object.entries(writtenPins(pins));
   return {
@@ -28,6 +40,7 @@ export function startRequest(
     ...(written.length > 0
       ? { componentPins: Object.fromEntries(written.map(([name, r]) => [name, { ref: r }])) }
       : {}),
+    ...(canChooseLaunch(pins) ? { launchMode: findLaunchChoice(launchChoice(pins, launch))?.mode } : {}),
     ...(record ? { record } : {}),
   };
 }

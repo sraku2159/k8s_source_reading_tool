@@ -157,11 +157,11 @@ type rereadingCluster struct {
 
 func (c rereadingCluster) reread() error { return logDefinitions(c.log, c.store.Reload()) }
 
-func (c rereadingCluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
+func (c rereadingCluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.PreparedSource, error) {
 	if err := c.reread(); err != nil {
 		return nil, err
 	}
-	return c.Cluster.Start(ctx, pins)
+	return c.Cluster.Start(ctx, spec)
 }
 
 func (c rereadingCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {

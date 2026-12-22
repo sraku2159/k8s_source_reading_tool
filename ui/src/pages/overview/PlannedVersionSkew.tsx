@@ -15,7 +15,7 @@ export const typingDelayMs = 300;
 export function PlannedVersionSkew({ version, pins }: { version: string; pins: ComponentPins }) {
   const written = writtenPins(pins);
   // 指定を文字列にして、中身が変わったときだけ調べ直す。
-  const [settled] = useDebouncedValue(JSON.stringify(startRequest(version, false, written)), typingDelayMs);
+  const [settled] = useDebouncedValue(JSON.stringify(startRequest({ version, pins: written })), typingDelayMs);
   return Object.keys(written).length === 0 ? null : <PlanSkew plan={settled} />;
 }
 

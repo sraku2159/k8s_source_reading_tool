@@ -353,7 +353,7 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 	var log strings.Builder
 	cluster := rereadingCluster{Cluster: startedCluster{}, store: store, log: slog.New(slog.NewTextHandler(&log, nil))}
 	for i, start := range []func() error{
-		func() error { _, err := cluster.Start(t.Context(), domain.SourcePins{}); return err },
+		func() error { _, err := cluster.Start(t.Context(), domain.StartSpec{}); return err },
 		func() error {
 			_, err := cluster.Rebuild(t.Context(), "etcd", domain.Settings{})
 			return err
@@ -394,7 +394,7 @@ func TestStartingRereadsTheDefinitions(t *testing.T) {
 // startedCluster は、起動の操作に成功するだけの httpapi.Cluster。
 type startedCluster struct{ httpapi.Cluster }
 
-func (startedCluster) Start(context.Context, domain.SourcePins) ([]domain.PreparedSource, error) {
+func (startedCluster) Start(context.Context, domain.StartSpec) ([]domain.PreparedSource, error) {
 	return nil, nil
 }
 

@@ -87,6 +87,19 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
             {label}
           </Badge>
           <VersionBadge name={data.name} pinned={data.pinned} outside={data.outside} />
+          {data.adjusted === 0 ? null : (
+            <Badge
+              component="span"
+              size="sm"
+              variant="outline"
+              color="warning"
+              miw={0}
+              title={`このツールが起動オプションを ${data.adjusted} 個変えて起動しました。押すと何を変えたかを読めます`}
+              aria-label={`${data.name} の起動オプション`}
+            >
+              オプション変更
+            </Badge>
+          )}
           {data.position === undefined ? null : (
             <Text component="span" size="xs" fw={600} c="flow" aria-label={`${data.name} の処理`}>
               {positionLabels[data.position]}

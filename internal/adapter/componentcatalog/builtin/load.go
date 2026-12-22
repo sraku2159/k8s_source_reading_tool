@@ -53,12 +53,17 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 	if err != nil {
 		return domain.ComponentDefinition{}, err
 	}
+	extra, err := extraArgs(p.GetExtraArgs())
+	if err != nil {
+		return domain.ComponentDefinition{}, err
+	}
 	return domain.ComponentDefinition{
 		Name:              domain.ComponentName(p.GetName()),
 		Source:            domain.SourceName(p.GetSource()),
 		Builder:           p.GetBuilder(),
 		BuildTarget:       p.GetBuildTarget(),
 		Args:              nilIfEmpty(p.GetArgs()),
+		ExtraArgs:         extra,
 		DependsOn:         names(p.GetDependsOn()),
 		ReadyURL:          p.GetReadyUrl(),
 		ReadyFallbackURLs: nilIfEmpty(p.GetReadyFallbackUrls()),
@@ -67,6 +72,22 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		ProbeSet:          p.GetProbeSet(),
 		LeaderElection:    leaderElection(p.GetLeaderElection()),
 	}, nil
+}
+
+func extraArgs(in []*catalogv1.ExtraArgs) ([]domain.Candidate[domain.ExtraArgs], error) {
+	var out []domain.Candidate[domain.ExtraArgs]
+	for _, p := range in {
+		when, err := catalogpb.Conditions(p.GetConditions())
+		if err != nil {
+			return nil, fmt.Errorf("extra args %q: %w", p.GetId(), err)
+		}
+		out = append(out, domain.Candidate[domain.ExtraArgs]{
+			ID:    p.GetId(),
+			When:  when,
+			Value: domain.ExtraArgs{Args: nilIfEmpty(p.GetArgs()), Reason: p.GetReason()},
+		})
+	}
+	return out, nil
 }
 
 func leaderElection(p *catalogv1.LeaderElection) *domain.LeaderElection {

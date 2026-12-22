@@ -22,7 +22,11 @@ type ClusterConfig struct {
 	SourceCatalog port.SourceCatalog
 	Builds        port.BuildRunner
 	Processes     port.ProcessSupervisor
-	Data          port.DataResetter
+	// LaunchArgs は、起動の引数をバイナリに合わせて変える先。
+	LaunchArgs port.LaunchArgs
+	// Facts は、起動の引数を合わせるための事実を集めるもの。nil なら、合わせて起動する指定でも定義のまま渡す。
+	Facts *FactCollector
+	Data  port.DataResetter
 	// DataVersions は、保存したデータに書いたソースのバージョンを、起動の前に残す先。
 	DataVersions port.DataVersions
 	// Events は、手順の進み具合とコンポーネントの状態の変化を UI に配信する先。
@@ -81,6 +85,8 @@ type Cluster struct {
 	sourceCatalog port.SourceCatalog
 	builds        port.BuildRunner
 	processes     port.ProcessSupervisor
+	launchArgs    port.LaunchArgs
+	facts         *FactCollector
 	data          port.DataResetter
 	dataVersions  port.DataVersions
 	events        port.EventPublisher
@@ -98,6 +104,8 @@ type Cluster struct {
 	built *preparedSources
 	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
 	plans map[domain.ComponentName]domain.BuildPlan
+	// launchMode は、最後の Start の、起動の引数の渡し方。Rebuild も同じ渡し方にする。
+	launchMode domain.LaunchMode
 	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
 	// 書き換えは running と viewMu の両方を持って行い、ComponentSettings は viewMu だけで読む（ビルドを待たずに読むため）。
 	settings map[domain.ComponentName]domain.Settings
@@ -114,6 +122,9 @@ type Cluster struct {
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。RelayStates が受け取った変化から覚え、
 	// Status が返す。view と同じく viewMu で守る。
 	failures map[domain.ComponentName]ProcessFailure
+
+	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。view と同じく viewMu で守る。
+	fits map[domain.ComponentName]launchFit
 
 	// watchMu は watchers を守る。
 	watchMu  sync.Mutex
@@ -132,6 +143,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		{"SourceCatalog", cfg.SourceCatalog != nil},
 		{"Builds", cfg.Builds != nil},
 		{"Processes", cfg.Processes != nil},
+		{"LaunchArgs", cfg.LaunchArgs != nil},
 		{"Data", cfg.Data != nil},
 		{"DataVersions", cfg.DataVersions != nil},
 		{"Events", cfg.Events != nil},
@@ -178,6 +190,8 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		sourceCatalog: cfg.SourceCatalog,
 		builds:        cfg.Builds,
 		processes:     cfg.Processes,
+		launchArgs:    cfg.LaunchArgs,
+		facts:         cfg.Facts,
 		data:          cfg.Data,
 		dataVersions:  cfg.DataVersions,
 		events:        cfg.Events,
@@ -193,6 +207,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		settings:      map[domain.ComponentName]domain.Settings{},
 		started:       map[domain.ComponentName]domain.Process{},
 		failures:      map[domain.ComponentName]ProcessFailure{},
+		fits:          map[domain.ComponentName]launchFit{},
 	}, nil
 }
 
@@ -209,12 +224,12 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Start は、ソースごとに参照先を決めて SourceFetcher でコミットまで解決し、すべてのコンポーネントを
 // ビルドしてから依存の順に起動する。用意したソースを、定義の依存の順（domain.SourceOrder）に返す。
 //
-// pins.Sources は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
+// spec.Pins.Sources は、ソースの名前ごとの参照先の指定（決め方が「指定」）。指定のないソースは定義のデフォルトに従う。
 // 指定の場所（SourceSpec.Location）が空なら、定義のデフォルトか依存の規則の場所を補う（参照先のタグだけを変える指定。
 // 画面はリポジトリの場所を知らずにタグだけを渡せる）。補う場所もなければ domain.ErrInvalidArgument を返す。
 //
-// pins.Components は、コンポーネントの名前ごとの参照先の指定。そのコンポーネントだけを、定義のソースの別の参照先から
-// ビルドする（kube-controller-manager だけを古いバージョンにするなど）。場所の補い方は pins.Sources と同じ。依存に
+// spec.Pins.Components は、コンポーネントの名前ごとの参照先の指定。そのコンポーネントだけを、定義のソースの別の参照先から
+// ビルドする（kube-controller-manager だけを古いバージョンにするなど）。場所の補い方は spec.Pins.Sources と同じ。依存に
 // 従うソースは、コンポーネントごとの指定ではなく、クラスタ全体の参照先の依存の情報に従う。定義にないコンポーネントの
 // 指定には domain.ErrNotFound を返す。使うコンポーネントがすべてコンポーネントごとに指定され、ほかのソースの
 // 依存元でもないソースは用意せず、返すものにも入れない。コンポーネントごとに用意したソースは Sources で返す。
@@ -230,13 +245,17 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // （domain.BuildPlan.SameBuild）は、ビルドを省いて前のビルドの結果を使う。設定値は、コンポーネントごとに最後に
 // Rebuild で渡したもの（なければデフォルト）。
 //
+// 起動の引数は、spec.LaunchMode が domain.LaunchFitted なら、起動する前にビルドしたバイナリに合わせる（domain.FitArgs）。
+// domain.LaunchAsDefined なら定義のまま渡し、バイナリが受け取らなければ、そのコンポーネントの失敗になる。変えた引数は
+// Status と RelayStates で知らせる。以降の Rebuild も同じ渡し方にする。
+//
 // ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
 // すべて起動したら、Nodes があれば模擬する Node をそろえる（送信より前に Pod を割り当てられるように。
 // docs/experiments/0001-node-simulation.md の「準備の順序」）。そろえられなければエラーを返す（コンポーネントは動いたまま）。
 // 参照先の解決、取り出し、依存の情報の読み取り、ビルドのどれかに失敗したら、動いているコンポーネントは止めずに
 // エラーを返す（動いているコンポーネントのビルドは、そのプロセスを止めない: port.BuildRunner.Build）。
 // 存在しない参照先には domain.ErrNotFound を返す（SourceFetcher.Resolve のエラーを包む）。
-func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
+func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.PreparedSource, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -247,7 +266,7 @@ func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.P
 	if err != nil {
 		return nil, err
 	}
-	prepared, list, err := c.prepareSources(ctx, order, defs, sources, pins)
+	prepared, list, err := c.prepareSources(ctx, order, defs, sources, spec.Pins)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +285,7 @@ func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.P
 		}
 	}
 	c.built = &prepared
+	c.launchMode = spec.LaunchMode()
 	c.setView(view)
 	if err := c.stopAll(ctx, order); err != nil {
 		return nil, err
@@ -276,6 +296,9 @@ func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.P
 		}
 		if err := c.step(ctx, StepStart, string(name), func() error {
 			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
+				return err
+			}
+			if err := c.fitArgs(ctx, defs[name]); err != nil {
 				return err
 			}
 			_, err := c.launch(ctx, name, false)
@@ -683,6 +706,10 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 		if err := c.recordDataWriter(ctx, def); err != nil {
 			return domain.Process{}, err
 		}
+		// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。
+		if err := c.fitArgs(ctx, def); err != nil {
+			return domain.Process{}, err
+		}
 		if err := c.processes.Stop(ctx, def.Name); err != nil {
 			return domain.Process{}, err
 		}
@@ -709,6 +736,49 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 		}
 	}
 	return nil
+}
+
+// fitArgs は、def のコンポーネントを起動する前に、起動の引数の渡し方を決める。合わせて起動するなら、ビルドした
+// バイナリの事実から合わせ、結果を覚える（Status と RelayStates が返す）。事実が分からない引数は定義のままにして、起動は
+// 続ける。
+func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) error {
+	var fit domain.ArgFit
+	if c.facts != nil && c.launchMode == domain.LaunchFitted {
+		src, ok := c.viewSource(def.Name)
+		if !ok {
+			return fmt.Errorf("fit the arguments of %s: the cluster has not been built yet: %w", def.Name, domain.ErrNotReady)
+		}
+		target := domain.FactTarget{Component: def.Name, Source: src.Build.Resolved}
+		facts, err := c.facts.Collect(ctx, target, domain.ArgFitKeys(def))
+		if err != nil {
+			return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+		}
+		fit = domain.FitArgs(def, facts)
+	}
+	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
+		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+	}
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	c.fits[def.Name] = launchFit{mode: c.launchMode, fit: fit}
+	return nil
+}
+
+// launchFit は、1つのコンポーネントの最後の起動での、引数の渡し方と、合わせた結果。
+type launchFit struct {
+	mode domain.LaunchMode
+	fit  domain.ArgFit
+}
+
+// currentFit は、name の最後の起動での引数の渡し方を、UI に配信する形で返す。まだ起動していなければ nil を返す。
+func (c *Cluster) currentFit(name domain.ComponentName) *LaunchArgsEvent {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	f, ok := c.fits[name]
+	if !ok {
+		return nil
+	}
+	return newLaunchArgsEvent(f.mode, f.fit)
 }
 
 // Launch は、動かす直前のコンポーネント（ClusterConfig.BeforeRun）。

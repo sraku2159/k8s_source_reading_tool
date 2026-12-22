@@ -119,7 +119,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 
 	// バックエンドが、定義の参照先でクラスタを起動する。
 	h := newHarness(t)
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{Sources: def.Sources}); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Sources: def.Sources}}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	h.expectAll(ctx, domain.StateRunning)

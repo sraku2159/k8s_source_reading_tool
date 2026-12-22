@@ -6,6 +6,7 @@ import type { Loadable } from "../../api/loadable";
 import { stateLabel } from "../../cluster/componentState";
 import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath, componentPages } from "../component/componentPageLinks";
+import { LaunchArgsDetail } from "./LaunchArgsDetail";
 import { ProcessFailureAlert } from "./ProcessFailureAlert";
 import { stateColor } from "./stateColor";
 import { summarySearch, type ComponentSummary, type Neighbor } from "./summary";
@@ -85,9 +86,14 @@ function SummaryBody({
             </Anchor>
           </Alert>
         ) : null}
-        {state?.failure ? <ProcessFailureAlert name={name} failure={state.failure} /> : null}
+        {state?.failure ? (
+          <ProcessFailureAlert name={name} failure={state.failure} launchArgs={state.launchArgs} />
+        ) : null}
         <VersionSkewAlert skew={skew} />
       </Stack>
+      <Part title="起動オプション">
+        <LaunchArgsDetail args={state?.launchArgs} />
+      </Part>
       <Part title="つながる先">
         <Neighbors neighbors={summary.outgoing} />
       </Part>
