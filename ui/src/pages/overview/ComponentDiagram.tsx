@@ -5,6 +5,7 @@ import { useMemo, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { stateLabel } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
+import type { ComponentPins } from "./componentPins";
 import type { PositionState } from "./currentPosition";
 import {
   highlightEdges,
@@ -85,6 +86,20 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
           <Badge component="span" size="sm" variant="light" color={color} aria-label={`${data.name} の状態`}>
             {label}
           </Badge>
+          {data.pinned === undefined ? null : (
+            <Badge
+              component="span"
+              size="sm"
+              variant="outline"
+              color="neutral"
+              tt="none"
+              miw={0}
+              title={`このコンポーネントだけ ${data.pinned} でビルドしました`}
+              aria-label={`${data.name} だけのバージョン`}
+            >
+              {data.pinned}
+            </Badge>
+          )}
           {data.position === undefined ? null : (
             <Text component="span" size="xs" fw={600} c="flow" aria-label={`${data.name} の処理`}>
               {positionLabels[data.position]}
@@ -107,19 +122,22 @@ const edgeTypes: EdgeTypes = { [passingEdgeType]: PassingEdge };
  * コンポーネントとそのつながりの図。配置は依存の順から決め、利用者には動かさせない。処理が今通っているコンポーネントと、
  * 直前のコンポーネントとのつながりを強調し、通っている関数を図の上に書く。pace は、強調が処理にどれだけ遅れているか
  * （useCurrentPosition。強調は通った順に少しずつ進めるので、実際の処理より遅れることがある）。
+ * pins のコンポーネントには、そのコンポーネントだけのバージョンを添える。
  */
 export function ComponentDiagram({
   components,
   states,
   position,
   pace = noDelay,
+  pins,
 }: {
   components: readonly Component[];
   states: readonly ComponentState[];
   position: PositionState;
   pace?: PaceSummary;
+  pins?: ComponentPins;
 }) {
-  const placed = useMemo(() => toNodes(components, states), [components, states]);
+  const placed = useMemo(() => toNodes(components, states, pins), [components, states, pins]);
   const nodes = useMemo(() => highlightNodes(placed, position), [placed, position]);
   const lines = useMemo(() => toEdges(components), [components]);
   const edges = useMemo(() => highlightEdges(lines, position), [lines, position]);
