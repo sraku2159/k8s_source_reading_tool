@@ -3,6 +3,7 @@ import { useApi } from "../../api/ApiProvider";
 import { useAction, useReloadable } from "../../api/loadable";
 import { describeDiskError, describeRemoveError } from "./disk";
 import { DiskView } from "./DiskView";
+import { describeRemoved, type RemovalPlan } from "./removal";
 
 const failure = (err: unknown) => describeDiskError("ディスクの使用量の取得", err);
 
@@ -11,6 +12,7 @@ export function DiskPage() {
   const { disk } = useApi();
   const [counting, setCounting] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [removed, setRemoved] = useState<string>();
   const fetch = useCallback(
     (signal: AbortSignal) =>
       disk
@@ -27,6 +29,13 @@ export function DiskPage() {
   };
   // 途中で失敗したときも、消えたものがあるので数え直す。
   const { error: removeError, act } = useAction(describeRemoveError, count);
+  const remove = async (plan: RemovalPlan) => {
+    setRemoving(true);
+    setRemoved(undefined);
+    const { ok } = await act("バージョンの削除", () => disk.removeDiskVersions({ removals: plan.removals }));
+    setRemoved(ok ? describeRemoved(plan) : undefined);
+    setRemoving(false);
+  };
   return (
     <DiskView
       list={value}
@@ -34,10 +43,8 @@ export function DiskPage() {
       onCount={count}
       removing={removing}
       removeError={removeError}
-      onRemove={(removals) => {
-        setRemoving(true);
-        void act("バージョンの削除", () => disk.removeDiskVersions({ removals })).finally(() => setRemoving(false));
-      }}
+      removed={removed}
+      onRemove={(plan) => void remove(plan)}
     />
   );
 }

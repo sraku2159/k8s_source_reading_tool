@@ -28,13 +28,13 @@ const unknown = skew({
 describe("version skew", () => {
   it("explains the pair with the versions and the official range", () => {
     expect(describeSkew(tooNew)).toBe(
-      "kube-scheduler 1.37 は、kube-apiserver 1.36 よりマイナーバージョンで 1 つ新しい組み合わせです。公式の範囲は、kube-apiserver より新しくしないことです。",
+      "kube-scheduler 1.37 は、kube-apiserver 1.36 より新しく、マイナーバージョンが 1 離れています。公式の範囲では、kube-apiserver より新しくできません。",
     );
     expect(describeSkew(tooOld)).toBe(
-      "kube-proxy 1.32 は、kube-apiserver 1.36 よりマイナーバージョンで 4 つ古い組み合わせです。公式の範囲は、3 つ古いバージョンまでです。",
+      "kube-proxy 1.32 は、kube-apiserver 1.36 より古く、マイナーバージョンが 4 離れています。公式の範囲は、3 バージョン前までです。",
     );
     expect(describeSkew(skew({ component: "kube-proxy", state: "too-new", ...versions("2.0", "1.36") }))).toContain(
-      "kube-apiserver 1.36 より新しい組み合わせ",
+      "kube-apiserver 1.36 より新しいです。",
     );
     expect(describeUnknownSkew(unknown)).toBe(
       "kube-proxy と kube-apiserver: kube-proxy は、ソースを取り出していません。",

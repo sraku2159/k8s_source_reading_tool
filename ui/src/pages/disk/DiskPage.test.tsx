@@ -137,6 +137,9 @@ describe("removing versions", () => {
     fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
     await waitFor(() => expect(screen.queryByText("kubernetes v1.20.0")).toBeNull());
     expect(removals).toEqual(["build-cache g0al", "source 0ld"]);
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "kubernetes v1.21.0 のビルドのキャッシュ、kubernetes v1.20.0 の取り出したソースとビルドのキャッシュを消しました。約 7.0 GiB 空きました。",
+    );
     expect(panel.textContent).toContain("バージョンを選ぶと");
   });
 
@@ -180,6 +183,7 @@ describe("removing versions", () => {
     fireEvent.click(removeButton());
     fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
     expect((await screen.findByRole("alert")).textContent).toContain("何も消していません");
+    expect(screen.queryByText(/を消しました/)).toBeNull();
   });
 });
 

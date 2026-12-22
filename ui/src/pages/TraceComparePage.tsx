@@ -2,6 +2,7 @@ import { Alert, Anchor, Button, Paper, Stack, Table, Text, Title } from "@mantin
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { ComponentCell } from "../ui/ComponentCell";
 import { EmptyState } from "../ui/EmptyState";
 import { DisclosureGlyph, Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
@@ -202,7 +203,7 @@ function CountTable({ comparison, differing }: { comparison: TraceComparison; di
             <Table.Tbody>
               {rows.map((g) => (
                 <Table.Tr key={`${g.component}\n${g.kind}`} style={isDifference(g.status) ? differs : undefined}>
-                  <Table.Td>{g.component}</Table.Td>
+                  <ComponentCell name={g.component} />
                   <Table.Td style={{ overflowWrap: "anywhere" }}>
                     {g.kind || "（種類なし）"}
                     {ruleNotes[g.rule]}

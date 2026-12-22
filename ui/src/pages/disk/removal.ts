@@ -1,4 +1,6 @@
 import type { DiskVersion } from "../../gen/ui/v1/ui_pb";
+import { formatBytes } from "../snapshot/snapshots";
+import { diskVersionName } from "./disk";
 
 /** 消すもの1つ（api/ui/v1 の DiskRemoval）。 */
 export interface Removal {
@@ -20,6 +22,20 @@ export interface RemovalPlan {
   items: RemovalItem[];
   removals: Removal[];
   bytes: bigint;
+}
+
+/** 消すものの種類の表示名。 */
+export const removalKindNames: Record<Removal["kind"], string> = {
+  source: "取り出したソースとビルドのキャッシュ",
+  "build-cache": "ビルドのキャッシュ",
+};
+
+/** 消したあとの知らせ。何を消したかと、空いた大きさ（消す前に数えたもの）を書く。 */
+export function describeRemoved(plan: RemovalPlan): string {
+  const names = plan.items.flatMap(({ version, removal }) =>
+    removal ? [`${version.source} ${diskVersionName(version)} の${removalKindNames[removal.kind]}`] : [],
+  );
+  return `${names.join("、")}を消しました。約 ${formatBytes(plan.bytes)} 空きました。`;
 }
 
 /** 選んだものを見分ける名前。 */

@@ -35,7 +35,7 @@ export function describeBuild({ build, reason }: Pick<ComponentPreview, "build" 
   return buildTexts[key] ?? key;
 }
 
-/** 全体のまとめ（例: 2 個をビルドし、3 個は前のビルドを使います。）と、プロセスの扱い。 */
+/** 全体のまとめ（例: 2 個をビルドし、3 個は前のビルドを使います。）と、プロセスの扱い。何もビルドしないなら、ビルドの成否には触れない。 */
 export function summarizeStart(components: readonly ComponentPreview[]): { build: string; process: string } {
   const count = (build: string) => components.filter((c) => c.build === build).length;
   const parts = [
@@ -44,12 +44,14 @@ export function summarizeStart(components: readonly ComponentPreview[]): { build
     { n: count("undecided"), text: "個は、ビルドするかが起動してから決まります" },
   ].filter(({ n }) => n > 0);
   const running = components.filter((c) => c.running).length;
+  const builds = count("reuse") < components.length;
+  const afterBuild = builds ? "ビルドがすべて成功したら、" : "";
   return {
     build: parts.map(({ n, text }) => `${n} ${text}。`).join(""),
     process:
       running > 0
-        ? `ビルドがすべて成功したら、動いている ${running} 個のプロセスを止めて、${components.length} 個すべてを起動し直します。ビルドに失敗したら、いまのクラスタは動いたままです。`
-        : `いま動いているプロセスはありません。ビルドがすべて成功したら、${components.length} 個を起動します。`,
+        ? `${afterBuild}動いている ${running} 個のプロセスを止めて、${components.length} 個すべてを起動し直します。${builds ? "ビルドに失敗したら、いまのクラスタは動いたままです。" : ""}`
+        : `いま動いているプロセスはありません。${afterBuild}${components.length} 個を起動します。`,
   };
 }
 
