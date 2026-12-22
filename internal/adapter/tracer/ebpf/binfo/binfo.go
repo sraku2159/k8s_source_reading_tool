@@ -40,7 +40,7 @@ type Binary struct {
 	// GoVersion は、バイナリをビルドした Go の版（例: go1.26.2）。分からなければ空。
 	GoVersion string
 
-	defs      definitions // 作ったあとは書き換えない
+	defs      Definitions // 作ったあとは書き換えない
 	f         *elf.File
 	dw        *dwarf.Data
 	frames    frame.FrameDescriptionEntries
@@ -98,11 +98,23 @@ type unit struct {
 	addrBase uint64
 }
 
-// Open はバイナリを開いてデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）は誤りにする。
-func Open(path string) (*Binary, error) { return open(path, builtinDefinitions()) }
+// Opener は、呼ばれたときの読み方を返す関数。バイナリを開く側に、外の定義を重ねた、いまの読み方（Kind の CurrentWhole）を
+// 渡すのに使う。nil は組み込みの読み方。
+type Opener func() Definitions
 
-// open は、読み方 defs で Open と同じことをする。
-func open(path string, defs definitions) (*Binary, error) {
+// Open は、いまの読み方で OpenWith と同じことをする。
+func (o Opener) Open(path string) (*Binary, error) {
+	if o == nil {
+		return Open(path)
+	}
+	return OpenWith(path, o())
+}
+
+// Open は、組み込みの読み方で OpenWith と同じことをする。
+func Open(path string) (*Binary, error) { return OpenWith(path, Builtin()) }
+
+// OpenWith は、バイナリを開いて、読み方 defs でデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）は誤りにする。
+func OpenWith(path string, defs Definitions) (*Binary, error) {
 	f, err := elf.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("binfo: open %s: %w", path, err)

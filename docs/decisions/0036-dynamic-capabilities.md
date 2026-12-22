@@ -150,9 +150,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
 | ビルドの Go を読むファイル | `internal/core/domain/source.go` の `goVersionFiles` | Go の表（パスと読み方の関数） | 出せる。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`）にする |
-| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | 接頭辞は出せる。展開（zlib の .zdebug_）はコードの実装を名前で選ぶ |
-| runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | 出せる（型と項目の名前の候補の表） |
-| goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | 出せる（アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
+| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。展開（zlib の .zdebug_）はコードの実装を名前で選ぶ |
+| runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
+| goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
 | Delve のバージョンと追える Go | `internal/adapter/delve/version.go` の `delveVersions` | Go の表 | 出せる。待ち受け方（下）も同じ項目に持つ |
 | Delve の待ち受け | `internal/adapter/delve/server.go`（`--listen=unix:`） | Go のコード | 出せる（`unix` か `tcp-localhost`。どちらで動かすかの処理はコード） |
 | Kubernetes のデバッグ用のビルド | `internal/adapter/builder/kubernetes/kubernetes.go`（`DBG=1`、`_output/bin`） | Go のコード | 出せる（`hack/lib/golang.sh` の手がかりの文字列と、make に渡す変数の組） |
@@ -213,6 +213,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
 - `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
+- `featuregates`（feature gate の置き場所、#834）は、名前ごとに置き換え、足したものは同梱のものの後に試す。読んだ結果はコミットごとに覚えているので、置き場所が変わったら読み直す。
+- `docs`（公式ドキュメントの読み方、#834）と `binary`（ビルドしたバイナリの読み方、#833）は、名前で分けられる項目がないので、1つのファイルで表をまるごと置き換える（`definitions.Whole`）。ファイルを2つ置くと誤りにする。`docs` のリポジトリの場所は変えられない。
+- `binary` は、eBPF の追跡、Delve のブレークポイント、詳しく記録する関数のスナップショットが使う。関数の入口の番地をそろえるため、3つとも同じ表を読む。スナップショットのヘルパーは別のプロセスなので、置き場のパスを受け取り、起動のたびに自分で読む。
 
 ### 外部注入の実装の分け方
 

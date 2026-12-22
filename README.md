@@ -29,7 +29,14 @@ sources:
       ref: v1.30.0
 ```
 
-- 置けるのは `sources/`（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）、`components/`（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）、`images/`（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）です。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
+- 置けるディレクトリは次のとおりです。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
+  - `sources/`: ソースの取得元とバージョン（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）
+  - `components/`: コンポーネントの起動の引数など（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）
+  - `images/`: コンテナイメージ（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）
+  - `featuregates/`: feature gate の定義を読むファイル（[同梱の定義](internal/adapter/featuregatesource/source/layouts.yaml)）
+  - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[同梱の定義](internal/adapter/docsformat/docs.yaml)）
+  - `binary/`: ビルドしたバイナリの読み方。DWARF のセクションと runtime の型の名前など（[同梱の定義](internal/adapter/tracer/ebpf/binfo/binary.yaml)）
+- `docs/` と `binary/` に置けるファイルは1つだけです。同梱のファイルを全部写して直します。
 - ファイルを直したら、画面からクラスタを起動し直すと効きます。`up` をやり直すのは、`images/` を変えたときだけです。`components/` の変更は、コンポーネントを1つだけビルドし直したときにも効きます（`sources/` の変更は、クラスタの起動し直しからです）。
 - 誤りがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」

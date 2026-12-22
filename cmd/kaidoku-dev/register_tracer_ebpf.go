@@ -10,5 +10,11 @@ import (
 // 追跡の方式: eBPF の uprobe（docs/decisions/0007-ebpf-main-tracing.md）。Linux でだけ登録する。作るだけでは
 // カーネルに何も読み込まない。Delve と2つ登録されるので、使うときは -use tracer=ebpf で選ぶ。
 func init() {
-	tracers.Register("ebpf", func(Env) (port.Tracer, error) { return ebpf.NewTracer(ebpf.Config{}), nil })
+	tracers.Register("ebpf", func(env Env) (port.Tracer, error) {
+		open, err := binaries(env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		return ebpf.NewTracer(ebpf.Config{Binaries: open}), nil
+	})
 }

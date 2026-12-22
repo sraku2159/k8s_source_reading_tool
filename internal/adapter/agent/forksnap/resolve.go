@@ -13,8 +13,8 @@ type symbols struct {
 	goid int64
 }
 
-func openSymbols(path string) (*symbols, error) {
-	bin, err := binfo.Open(path)
+func openSymbols(binaries binfo.Opener, path string) (*symbols, error) {
+	bin, err := binaries.Open(path)
 	if err != nil {
 		return nil, err
 	}

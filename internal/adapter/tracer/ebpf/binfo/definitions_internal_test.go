@@ -3,16 +3,18 @@ package binfo
 import (
 	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // 組み込みの読み方（binary.yaml）。見つからない名前は次の候補に移るか、値を記録しないだけなので、誤字に気づけるよう、
 // すべて比べる。
 func TestBuiltinDefinitions(t *testing.T) {
-	want := definitions{
+	want := Definitions{
 		sections: []sectionNaming{{prefix: ".debug_", decode: decodePlain}, {prefix: ".zdebug_", decode: decodeZlibHeader}},
 		registers: []domain.Candidate[goroutineRegister]{
 			{ID: "amd64-r14", Value: goroutineRegister{arch: AMD64, number: 14}},
@@ -24,8 +26,8 @@ func TestBuiltinDefinitions(t *testing.T) {
 			PointerElem: {{typ: "internal/abi.PtrType", field: "Elem"}, {typ: "runtime.ptrtype", field: "elem"}},
 		},
 	}
-	if got := builtinDefinitions(); !reflect.DeepEqual(got, want) {
-		t.Errorf("builtinDefinitions =\n%+v\nwant\n%+v", got, want)
+	if got := Builtin(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Builtin =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
@@ -33,7 +35,7 @@ func TestBuiltinDefinitions(t *testing.T) {
 func TestBuiltinGoroutineRegister(t *testing.T) {
 	for _, goVersion := range []string{"", "go1.15.15", "go1.27.4"} {
 		for arch, want := range map[Arch]uint8{AMD64: 14, ARM64: 28} {
-			if got, err := builtinDefinitions().register(arch, goVersion); err != nil || got != want {
+			if got, err := Builtin().register(arch, goVersion); err != nil || got != want {
 				t.Errorf("register(%s, %q) = %d, %v; want %d", arch, goVersion, got, err, want)
 			}
 		}
@@ -57,7 +59,7 @@ runtimeFields:
 `
 
 func TestRegisterChecksTheGoVersion(t *testing.T) {
-	d, err := loadDefinitions([]byte(validDefinitions))
+	d, err := Load([]byte(validDefinitions))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +102,50 @@ func TestLoadDefinitionsRejectsInvalidFiles(t *testing.T) {
 			if !strings.Contains(validDefinitions, change[0]) {
 				t.Fatalf("%q is not in the valid definitions", change[0])
 			}
-			if d, err := loadDefinitions([]byte(strings.Replace(validDefinitions, change[0], change[1], 1))); err == nil {
-				t.Errorf("loadDefinitions = %+v, want an error", d)
+			if d, err := Load([]byte(strings.Replace(validDefinitions, change[0], change[1], 1))); err == nil {
+				t.Errorf("Load = %+v, want an error", d)
 			}
 		})
 	}
+}
+
+// Opener は、開くたびに、いまの読み方を使う。nil は組み込みの読み方。
+func TestOpenerUsesTheCurrentDefinitions(t *testing.T) {
+	path := testtarget.Binary(t, testtarget.Build{Optimized: true})
+	builtin, err := Builtin().register(Arch(runtime.GOARCH), "")
+	if err != nil {
+		t.Skipf("no register for this architecture: %v", err)
+	}
+	external := strings.NewReplacer("register: 0", "register: 5", "register: 27", "register: 5").Replace(validDefinitions)
+	d := Builtin()
+	current := Opener(func() Definitions { return d })
+	for _, tc := range []struct {
+		name string
+		open Opener
+		defs Definitions
+		want uint8
+	}{
+		{"nil", nil, Builtin(), builtin},
+		{"built-in", current, Builtin(), builtin},
+		{"external", current, mustLoad(t, external), 5},
+	} {
+		d = tc.defs
+		bin, err := tc.open.Open(path)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got, err := bin.GoroutineRegister(); err != nil || got != tc.want {
+			t.Errorf("%s: GoroutineRegister = %d, %v; want %d", tc.name, got, err, tc.want)
+		}
+		bin.Close()
+	}
+}
+
+func mustLoad(t *testing.T, yaml string) Definitions {
+	t.Helper()
+	d, err := Load([]byte(yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

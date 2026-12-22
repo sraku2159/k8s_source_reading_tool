@@ -71,6 +71,11 @@ func candidates(layouts []Layout) ([]domain.Candidate[Layout], error) {
 	return out, nil
 }
 
+// equal は、l と o が同じ置き場所かを返す。
+func (l Layout) equal(o Layout) bool {
+	return l.Name == o.Name && slices.Equal(l.Conditions, o.Conditions) && slices.Equal(l.Files, o.Files)
+}
+
 func (l Layout) validate() error {
 	// 条件がないと、どの参照先にも当てはまり、うしろの置き場所を使えなくなる。
 	if len(l.Conditions) == 0 || len(l.Files) == 0 {

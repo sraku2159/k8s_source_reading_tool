@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 func TestShiftAddrs(t *testing.T) {
@@ -54,7 +57,7 @@ func TestEntryShiftsAvoidPrologueEnd(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				path := buildPrologue(t, arch, optimized)
-				shifts, err := entryShifts(path, fn)
+				shifts, err := entryShifts(nil, path, fn)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -143,4 +146,13 @@ func prologueEnd(t *testing.T, path, fn string) uint64 {
 	}
 	t.Fatalf("no prologue_end in %s", fn)
 	return 0
+}
+
+// Debugger は、Config の読み方で対象のバイナリを開く。
+func TestDebuggerReadsBinariesWithTheConfig(t *testing.T) {
+	calls := 0
+	d := NewDebugger(Config{Binaries: func() binfo.Definitions { calls++; return binfo.Builtin() }})
+	if _, err := d.shifts(domain.Process{PID: os.Getpid(), BinaryPath: filepath.Join(t.TempDir(), "missing")}, "main.main"); err == nil || calls != 1 {
+		t.Errorf("shifts of a missing binary = %v after %d reads of the definitions, want an error after 1", err, calls)
+	}
 }

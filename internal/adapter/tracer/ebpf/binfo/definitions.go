@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
@@ -16,8 +17,9 @@ import (
 //go:embed binary.yaml
 var binaryYAML []byte
 
-// definitions は、Go のバイナリの読み方のうち、Go のバージョンで変わる名前と場所（BinaryCatalog と同じ意味）。
-type definitions struct {
+// Definitions は、Go のバイナリの読み方のうち、Go のバージョンで変わる名前と場所（BinaryCatalog と同じ意味）。Builtin か
+// Load で作り、作ったあとは書き換えない。
+type Definitions struct {
 	sections  []sectionNaming
 	registers []domain.Candidate[goroutineRegister]
 	fields    map[RuntimeField][]fieldName
@@ -54,35 +56,39 @@ type fieldName struct {
 	typ, field string
 }
 
-// builtinDefinitions は、組み込みの読み方（binary.yaml）を返す。組み込みの定義が読めないのはプログラムの誤りなので
+// Kind は、バイナリの読み方を外から置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）。
+// 1つのファイルで、読み方をまるごと置き換える。
+func Kind() definitions.Kind[Definitions] { return definitions.Whole("binary", Builtin, Load) }
+
+// Builtin は、組み込みの読み方（binary.yaml）を返す。組み込みの定義が読めないのはプログラムの誤りなので
 // （テストで確かめる）、そのときは panic する。
-func builtinDefinitions() definitions {
-	d, err := loadDefinitions(binaryYAML)
+func Builtin() Definitions {
+	d, err := Load(binaryYAML)
 	if err != nil {
-		panic(fmt.Sprintf("built-in binary definitions (binary.yaml): %v", err))
+		panic(fmt.Sprintf("built-in binary Definitions (binary.yaml): %v", err))
 	}
 	return d
 }
 
-// loadDefinitions は、BinaryCatalog を YAML か JSON（protojson）で書いたファイルの中身を、確かめて definitions に直す。
-func loadDefinitions(b []byte) (definitions, error) {
+// Load は、BinaryCatalog を YAML か JSON（protojson）で書いたファイルの中身を、確かめて Definitions に直す。
+func Load(b []byte) (Definitions, error) {
 	var c catalogv1.BinaryCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {
-		return definitions{}, err
+		return Definitions{}, err
 	}
 	sections, err := sectionNamings(c.GetDebugSections())
 	if err != nil {
-		return definitions{}, err
+		return Definitions{}, err
 	}
 	registers, err := goroutineRegisters(c.GetGoroutineRegisters())
 	if err != nil {
-		return definitions{}, err
+		return Definitions{}, err
 	}
 	fields, err := runtimeFieldNames(c.GetRuntimeFields())
 	if err != nil {
-		return definitions{}, err
+		return Definitions{}, err
 	}
-	return definitions{sections: sections, registers: registers, fields: fields}, nil
+	return Definitions{sections: sections, registers: registers, fields: fields}, nil
 }
 
 func sectionNamings(ps []*catalogv1.DebugSectionNaming) ([]sectionNaming, error) {
@@ -166,7 +172,7 @@ func runtimeFieldNames(ps []*catalogv1.RuntimeField) (map[RuntimeField][]fieldNa
 
 // register は、arch のバイナリを goVersion の Go（分からなければ空）でビルドしたときの、今の goroutine を指すレジスタの
 // DWARF の番号を返す。合う定義がなければ ErrNotFound を包んだ誤りを返す。
-func (d definitions) register(arch Arch, goVersion string) (uint8, error) {
+func (d Definitions) register(arch Arch, goVersion string) (uint8, error) {
 	var facts domain.Facts
 	if goVersion == "" {
 		facts.SetUnknown(domain.FactGoVersion, "the binary has no Go version")

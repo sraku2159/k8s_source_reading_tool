@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	gitdocs "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -10,6 +9,10 @@ import (
 // gitCacheDir の下の docs/。
 func init() {
 	docsSources.Register("git", func(env Env) (port.DocsSource, error) {
-		return gitdocs.New(gitCacheDir(env), gitdocs.DefaultLocation, docsformat.Builtin())
+		format, err := docsDefinitions.CurrentWhole(env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		return gitdocs.New(gitCacheDir(env), gitdocs.DefaultLocation, format)
 	})
 }

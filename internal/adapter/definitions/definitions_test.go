@@ -204,3 +204,47 @@ func TestKindNeedsValidate(t *testing.T) {
 		t.Errorf("got %v, want ErrInvalidArgument", err)
 	}
 }
+
+// Whole の種類は、1つのファイルで表をまるごと置き換える。2つ置くと、どちらを使うか決まらないので、同梱の表を使う。
+func TestWholeTakesOneFile(t *testing.T) {
+	k := definitions.Whole("notes", func() string { return "builtin" }, func(b []byte) (string, error) {
+		if len(b) == 0 {
+			return "", errors.New("empty")
+		}
+		return string(b), nil
+	})
+	for name, tc := range map[string]struct {
+		files    map[string]string
+		want     string
+		replaced []string
+		errors   int
+	}{
+		"no file":      {nil, "builtin", nil, 0},
+		"one file":     {map[string]string{"notes/a.yaml": "external"}, "external", []string{"notes"}, 0},
+		"two files":    {map[string]string{"notes/a.yaml": "x", "notes/b.yaml": "y"}, "builtin", nil, 1},
+		"invalid file": {map[string]string{"notes/a.yaml": ""}, "builtin", nil, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			store := definitions.Open(dir)
+			current, err := k.CurrentWhole(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := current(); got != "builtin" {
+				t.Errorf("before the reload: got %q, want builtin", got)
+			}
+			write(t, dir, tc.files)
+			r, err := k.Report(store.Reload())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := current(); got != tc.want || !slices.Equal(r.Replaced, tc.replaced) || len(r.Errors) != tc.errors {
+				t.Errorf("got %q, replaced %q, errors %v; want %q, %q, %d errors", got, r.Replaced, r.Errors, tc.want, tc.replaced, tc.errors)
+			}
+		})
+	}
+	if _, err := tableKind().CurrentWhole(nil); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("CurrentWhole of a kind with two definitions: %v, want ErrInvalidArgument", err)
+	}
+}
