@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 古い Delve（v1.26.3 より前）の契約テストを、Delve のバージョンごとに動かす。Actions の分数を減らすため CI では
-# 動かさないので、このパッケージか go.mod の Delve を変えたときに手元（Linux）で動かす。要るものは contract_delve_test.go と同じ。
+# 古い Delve（v1.26.3 より前）の契約テストを、Delve のバージョンごとに動かす。CI では .github/workflows/delve.yml の
+# contract-old のジョブ（arm64）が動かす。手元（Linux）で動かすときに要るものは contract_delve_test.go と同じ。
 #
 #   internal/adapter/delve/contract-old.sh [go test の引数...]
 #

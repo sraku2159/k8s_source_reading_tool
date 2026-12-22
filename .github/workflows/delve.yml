@@ -2,6 +2,8 @@
 # （docs/decisions/0005 の「決めたこと」の3、Issue #384）。動かし方は contract_delve_test.go の先頭のコメントと同じ。
 # - v1.26.3: 対象を Go 1.24.13（etcd v3.6.8 の版）でビルドする。
 # - v1.27.2: 対象を版の表が選ぶ Go（kube-* の版の範囲）でビルドする。
+# - v1.25.0 以前（Issue #800）: contract-old.sh が、バージョンごとに dlv と対象をビルドして順に動かす。開発で使う Mac の
+#   コンテナと同じ arm64 のランナーで、1つのジョブにまとめる。
 #
 # Actions の分数を使うので、Delve の adapter と、その契約やテストが頼るものを変えた PR だけで動かす（main への push では動かさない）。
 #
@@ -89,3 +91,42 @@ jobs:
           fi
           grep -q -e '--- PASS: TestCoreOpenerContract' "$log" || { echo "::error::CoreOpener の契約テストが動いていません。"; exit 1; }
           grep -q -e '--- PASS: TestForkSnapshotOpensWithDelve' "$log" || { echo "::error::fork の写しを Delve で開くテストが動いていません。"; exit 1; }
+
+  # 古い Delve。バージョンごとのビルドとテストは contract-old.sh が行う。
+  contract-old:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    name: contract (Delve v1.25.0 以前、arm64)
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: mise.toml のバージョンのツールを入れる
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      # 理由は contract のジョブの同じステップと同じ。
+      - name: ptrace を許し、gcore を用意する
+        run: |
+          sudo sysctl -w kernel.yama.ptrace_scope=0
+          command -v gcore || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdb; }
+
+      # 決めて skip するもの（下の除外）のほかに skip したら落とし、CoreOpener と fork のスナップショットのテストが
+      # すべてのバージョンで動いたことを確かめる。
+      # 除外: TestContract/EventForInlinedFunction は contract のジョブと同じ理由。TestTCPListenIsLimitedToThisUser は、
+      # ほかのユーザーで接続するのに root が要り、テストは root で動かさないので skip する。
+      - name: 契約テスト
+        run: |
+          log="$RUNNER_TEMP/delve-test.log"
+          set -o pipefail
+          internal/adapter/delve/contract-old.sh -v 2>&1 | tee "$log"
+          if grep -E -e '--- SKIP' "$log" | grep -v -e '--- SKIP: TestContract/EventForInlinedFunction ' -e '--- SKIP: TestTCPListenIsLimitedToThisUser '; then
+            echo "::error::Delve の契約テストが skip しました（上の行）。"
+            exit 1
+          fi
+          versions=$(grep -c -e '^== Delve ' "$log")
+          for t in TestCoreOpenerContract TestForkSnapshotOpensWithDelve; do
+            passed=$(grep -c -e "^--- PASS: $t " "$log" || true)
+            [ "$passed" = "$versions" ] || { echo "::error::$t が、$versions 個の Delve のうち $passed 個でしか通っていません。"; exit 1; }
+          done

@@ -9,7 +9,7 @@
 //	GOBIN=/tmp/dlv126 go install github.com/go-delve/delve/cmd/dlv@v1.26.3
 //	KAIDOKU_DLV=/tmp/dlv126/dlv go test -tags delve_v1_26 -count=1 -v ./internal/adapter/delve/
 //
-// それより古い Delve は contract-old.sh でまとめて動かす（CI では動かさない）。
+// それより古い Delve は contract-old.sh でまとめて動かす。
 //
 // KAIDOKU_DLV を省くと PATH の dlv を使う。テストは dlv の版が build tag の版と同じかを確かめる。
 // Go の版の自動取得（GOTOOLCHAIN）で対象のビルドに使う Go を取るので、初回はネットワークが要る。
