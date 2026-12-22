@@ -103,6 +103,8 @@ type Cluster struct {
 	// 操作の途中でも待たずに読めるよう、viewMu で守る。
 	viewMu sync.Mutex
 	view   []ComponentSource
+	// selected は SelectedSources が返すもの。view と同じく viewMu で守る。
+	selected []ComponentSource
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
 	// view と同じく viewMu で守る。
 	started map[domain.ComponentName]domain.Process
@@ -247,10 +249,13 @@ func (c *Cluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.P
 		if !ok {
 			return nil, fmt.Errorf("source %q of %s was not prepared", defs[name].Source, name)
 		}
-		if err := c.buildOrReuse(ctx, defs[name], ps.Build, c.settings[name]); err != nil {
+		view = append(view, ComponentSource{Component: name, Source: ps})
+	}
+	c.setSelected(view)
+	for _, v := range view {
+		if err := c.buildOrReuse(ctx, defs[v.Component], v.Source.Build, c.settings[v.Component]); err != nil {
 			return nil, err
 		}
-		view = append(view, ComponentSource{Component: name, Source: ps})
 	}
 	c.built = &prepared
 	c.setView(view)
@@ -301,8 +306,28 @@ func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 func (c *Cluster) Sources() []ComponentSource {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
-	out := make([]ComponentSource, len(c.view))
-	for i, v := range c.view {
+	return cloneSources(c.view)
+}
+
+// SelectedSources は、コンポーネントごとに、最後に選んで用意したソースを起動の順に返す。Start がソースを用意したときに
+// 全体を、Rebuild と RebuildEdited がビルドに成功したときにそのコンポーネントの行を置き換える。Sources と違い、その
+// ソースをビルドできなかったときも返す（ビルドできないバージョンで、何が使えないかを出すため。FeatureView）。まだ
+// ソースを用意していなければ空を返す。操作の途中でも待たずに答える。
+func (c *Cluster) SelectedSources() []ComponentSource {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	return cloneSources(c.selected)
+}
+
+func (c *Cluster) setSelected(selected []ComponentSource) {
+	c.viewMu.Lock()
+	defer c.viewMu.Unlock()
+	c.selected = cloneSources(selected)
+}
+
+func cloneSources(list []ComponentSource) []ComponentSource {
+	out := make([]ComponentSource, len(list))
+	for i, v := range list {
 		out[i] = ComponentSource{Component: v.Component, Source: clonePrepared([]domain.PreparedSource{v.Source})[0]}
 	}
 	return out
@@ -379,13 +404,15 @@ func (c *Cluster) setView(view []ComponentSource) {
 	c.view = view
 }
 
-// setComponentView は、Sources が返すもののうち、name の行を ps にする。
+// setComponentView は、Sources と SelectedSources が返すもののうち、name の行を ps にする。
 func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.PreparedSource) {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()
-	for i := range c.view {
-		if c.view[i].Component == name {
-			c.view[i].Source = ps
+	for _, list := range [][]ComponentSource{c.view, c.selected} {
+		for i := range list {
+			if list[i].Component == name {
+				list[i].Source = ps
+			}
 		}
 	}
 }
