@@ -331,6 +331,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	closers = append(closers, sources.view)
+	traceReadings, err := usecase.NewTraceReadings(usecase.TraceReadingsConfig{Traces: traces, Locator: cluster, Sources: sources.view, Lines: sources.lines})
+	if err != nil {
+		return nil, err
+	}
 	// 版の置き場がないときは、nil の *SourceEditor を interface に入れない（nil でない interface になるため）。
 	var sourceEdits httpapi.SourceEdits
 	if sources.editor != nil {
@@ -416,7 +420,9 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
 		Sources: sources.view,
 		// ソースコードで選んだ行の周辺情報（#380）。
-		LineDetails:     sources.lines,
+		LineDetails: sources.lines,
+		// トレースのステップから開くときは、記録したときに動いていたビルドのソースで答える。
+		TraceReadings:   traceReadings,
 		NameDefinitions: sources.names,
 		NameReferences:  sources.refs,
 		// 説明パネルの使い方のタブ（公式ドキュメントのページ、#773）。

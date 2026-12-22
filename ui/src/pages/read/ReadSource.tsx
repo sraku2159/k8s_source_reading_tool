@@ -11,6 +11,7 @@ import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
 import { NavigationResult, SelectedIdentifier } from "../source/SourceNavigation";
 import { useSourcePage } from "../source/useSourcePage";
+import { whyNoNavigation, whyNotEditable } from "../source/sourceTrace";
 import { sourceTokensNote, useSourceTokens } from "../source/useSourceTokens";
 import { useSourceNavigation, type SourceSelection } from "../source/useSourceNavigation";
 import {
@@ -42,7 +43,7 @@ export interface ReadSourceProps {
 }
 
 /**
- * 読む画面の真ん中のソース。component を最後にビルドした参照先の、stack の最後の位置のファイルをエディタで色付きで
+ * 読む画面の真ん中のソース。component をトレースに記録したときのビルドの参照先の、stack の最後の位置のファイルをエディタで色付きで
  * 出し、その行に色を付けて真ん中に出す。識別子から定義、実装、呼び出し元を探し、選んだ位置は onOpen に渡す。
  * 並びに2つ以上あれば「前の位置に戻る」を出す。真ん中のパネルの残りの高さいっぱいに広がる（親は高さの決まった縦の
  * flex にする）。
@@ -118,9 +119,11 @@ interface SourceBodyProps extends Omit<SourceAtProps, "location"> {
 function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBodyProps) {
   const target = Number(page.line);
   const [selection, setSelection] = useState<SourceSelection>();
-  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen);
+  const blocked = whyNoNavigation(page);
+  const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, blocked);
   // 書き換えは真ん中だけでできる。取り消すときは、エディタを作り直して最後に残した中身に戻す。
   const canEdit = place === "center";
+  const notEditable = canEdit ? whyNotEditable(component, page) : undefined;
   const [editing, setEditing] = useState(false);
   const [session, setSession] = useState(() => startEdit(page.edit, page.content));
   const [discards, setDiscards] = useState(0);
@@ -132,7 +135,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const now = currentContent(session);
   const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
   const summary = lineChangesSummary(changes);
-  const tokens = useSourceTokens(component, page.path, page.edit);
+  const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
   // gopls は開いたときの中身で語を返すので、書き換えた中身や、版に残したあとの中身には渡さない。
   const shownTokens = tokens.state === "loaded" && session.shown === page.content ? tokens.spans : undefined;
@@ -171,6 +174,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
             <Switch
               label="ソースを書き換える"
               checked={editing}
+              disabled={notEditable !== undefined}
               onChange={(event) => setEditing(event.currentTarget.checked)}
             />
           ) : null}
@@ -178,6 +182,11 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
             <Switch label="長い行を折り返す" checked={wrap} onChange={(event) => onWrap(event.currentTarget.checked)} />
           ) : null}
         </Group>
+      ) : null}
+      {notEditable ? (
+        <Text size="xs" c="dimmed">
+          {notEditable}
+        </Text>
       ) : null}
       {summary ? (
         <Text size="sm" c="dimmed">
@@ -258,7 +267,13 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         )}
         <NavigationResult nav={nav} onOpen={onOpen} />
         {place === "center" ? (
-          <LineDetails key={detailLine} component={component} path={page.path} line={detailLine} />
+          <LineDetails
+            key={detailLine}
+            component={component}
+            path={page.path}
+            line={detailLine}
+            traceSource={page.traceSource}
+          />
         ) : null}
       </Stack>
     </>

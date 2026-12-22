@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { describeSourceError } from "./source";
+import { useSourceTrace } from "./sourceTrace";
 import { decodeSourceTokens, type SourceTokenSpan } from "./sourceTokens";
 
 /**
@@ -11,17 +12,22 @@ export type SourceTokensState =
   { state: "loading" } | { state: "failed"; message: string } | { state: "loaded"; spans: readonly SourceTokenSpan[] };
 
 /**
- * component の path（リポジトリからの相対パス、OpenSourceResponse.path）の語の種類を引く。edit は開いた版
- * （OpenSourceResponse.edit）で、版が替わったら引き直す。
+ * component の path（リポジトリからの相対パス、OpenSourceResponse.path）の語の種類を引く。edit は開いたバージョン
+ * （OpenSourceResponse.edit）で、バージョンが替わったら引き直す。blocked は、開いたソースで
+ * 色分けを使えない理由（whyNoNavigation）で、あれば引かずに理由を返す。
  */
-export function useSourceTokens(component: string, path: string, edit: string): SourceTokensState {
+export function useSourceTokens(component: string, path: string, edit: string, blocked?: string): SourceTokensState {
   const { sources } = useApi();
+  const traceId = useSourceTrace();
   // 答えは、どの指定への答えかと組にして持つ。指定が替わったら、新しい答えが来るまで loading を返す。
-  const key = `${component}\n${path}\n${edit}`;
+  const key = `${traceId}\n${component}\n${path}\n${edit}`;
   const [result, setResult] = useState<{ key: string; state: SourceTokensState }>();
   useEffect(() => {
+    if (blocked !== undefined) {
+      return;
+    }
     const controller = new AbortController();
-    sources.getSourceTokens({ component, path }, { signal: controller.signal }).then(
+    sources.getSourceTokens({ component, path, traceId }, { signal: controller.signal }).then(
       (res) => {
         if (!controller.signal.aborted) {
           setResult({ key, state: { state: "loaded", spans: decodeSourceTokens(res.data) } });
@@ -37,7 +43,10 @@ export function useSourceTokens(component: string, path: string, edit: string): 
       },
     );
     return () => controller.abort();
-  }, [sources, component, path, key]);
+  }, [sources, component, path, traceId, key, blocked]);
+  if (blocked !== undefined) {
+    return { state: "failed", message: blocked };
+  }
   return result?.key === key ? result.state : { state: "loading" };
 }
 

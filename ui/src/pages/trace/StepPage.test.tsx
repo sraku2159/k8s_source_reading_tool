@@ -222,7 +222,7 @@ describe("StepPage", () => {
   });
 
   it("opens the source of a frame from the step's component and the frame's file and line", async () => {
-    const opened: { component: string; file: string; line: bigint }[] = [];
+    const opened: { component: string; file: string; line: bigint; traceId: string }[] = [];
     const feed = createEventFeed();
     renderAt(
       routes,
@@ -232,7 +232,7 @@ describe("StepPage", () => {
         watchEvents: feed.watchEvents,
         sources: {
           openSource: (req) => {
-            opened.push({ component: req.component, file: req.file, line: req.line });
+            opened.push({ component: req.component, file: req.file, line: req.line, traceId: req.traceId });
             return { component: req.component, path: req.file, line: req.line, content: "package deployment\n" };
           },
         },
@@ -251,6 +251,7 @@ describe("StepPage", () => {
         component: "kube-controller-manager",
         file: "pkg/controller/deployment/deployment_controller.go",
         line: syncStack[0]?.line,
+        traceId: "t1",
       },
     ]);
   });

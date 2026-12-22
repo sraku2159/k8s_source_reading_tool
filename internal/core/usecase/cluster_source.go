@@ -301,3 +301,23 @@ func (c *Cluster) sourceDir(name domain.SourceName, commit string) (string, erro
 	}
 	return filepath.Join(c.workDir, "source", string(name), commit), nil
 }
+
+// PreparedAt は、component のソースを参照先 src で用意したときのもの（ソースの名前と、ファイルを取り出すディレクトリ）を返す。
+// 取り出しはしないので、ディレクトリはないことがある。書き換えたバージョンと Go のバージョンは入れない。
+func (c *Cluster) PreparedAt(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) (domain.PreparedSource, error) {
+	defs, err := c.catalog.List(ctx)
+	if err != nil {
+		return domain.PreparedSource{}, fmt.Errorf("list components: %w", err)
+	}
+	i := slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == component })
+	if i < 0 {
+		return domain.PreparedSource{}, fmt.Errorf("component %q: %w", component, domain.ErrNotFound)
+	}
+	name, dir := defs[i].Source, src.WorkTree
+	if dir == "" {
+		if dir, err = c.sourceDir(name, src.Commit); err != nil {
+			return domain.PreparedSource{}, err
+		}
+	}
+	return domain.PreparedSource{Name: name, Build: domain.BuildSource{Resolved: src, Dir: dir}}, nil
+}

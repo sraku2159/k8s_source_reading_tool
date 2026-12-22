@@ -107,6 +107,9 @@ type Config struct {
 	// LineDetails は、ソースコードで選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）。
 	// nil なら failed_precondition を返す。
 	LineDetails LineDetails
+	// TraceReadings は、トレースを記録したときのソース（usecase.TraceReadings）。nil なら、trace_id を添えた要求に
+	// failed_precondition を返す。
+	TraceReadings TraceReadings
 	// NameDefinitions は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition を返す。
 	NameDefinitions NameDefinitions
 	// NameReferences は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition を返す。
@@ -228,7 +231,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, names: cfg.NameDefinitions, refs: cfg.NameReferences, usage: cfg.UsageDocs}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, traces: cfg.TraceReadings, names: cfg.NameDefinitions, refs: cfg.NameReferences, usage: cfg.UsageDocs}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{features: cfg.Features, definitions: cfg.Definitions, skews: cfg.VersionSkews}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, connect.WithReadMaxBytes(maxRequestBytes)))

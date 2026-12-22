@@ -7,6 +7,7 @@ import { SourceTokenKind, type FindDefinitionRequest, type OpenSourceRequest } f
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { UiProvider } from "../../ui/UiProvider";
 import { SourcePane } from "./SourcePane";
+import { SourceTraceContext } from "./sourceTrace";
 
 afterEach(() => {
   cleanup();
@@ -63,12 +64,19 @@ function fakeSources(overrides: FakeServices["sources"] = {}) {
   return { service, opened, definitions };
 }
 
-function show(sources: FakeServices["sources"], file = "/src/kubernetes/pkg/controller/deployment/sync.go", line = 5) {
+function show(
+  sources: FakeServices["sources"],
+  file = "/src/kubernetes/pkg/controller/deployment/sync.go",
+  line = 5,
+  traceId = "",
+) {
   render(
     <UiProvider>
       <MemoryRouter>
         <ApiProvider transport={createFakeTransport({ sources })}>
-          <SourcePane component="kube-controller-manager" file={file} line={line} />
+          <SourceTraceContext value={traceId}>
+            <SourcePane component="kube-controller-manager" file={file} line={line} />
+          </SourceTraceContext>
         </ApiProvider>
       </MemoryRouter>
     </UiProvider>,
@@ -96,6 +104,49 @@ describe("SourcePane", () => {
       `${remote}/pkg/controller/deployment/sync.go#L5`,
     );
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("looks for the definition in the source of the trace, and says why it cannot when that source was removed", async () => {
+    const file = "pkg/controller/deployment/sync.go";
+    const goToDefinition = async () => {
+      const line = await screen.findByRole("listitem", { name: "5 行目" });
+      fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }));
+      fireEvent.click(screen.getByRole("button", { name: "定義へ" }));
+    };
+    const fake = fakeSources();
+    show(fake.service, file, 5, "t1");
+    await goToDefinition();
+    await waitFor(() => expect(fake.definitions[0]).toMatchObject({ traceId: "t1" }));
+    expect(fake.opened[0]).toMatchObject({ traceId: "t1" });
+
+    cleanup();
+    const removed = fakeSources({
+      openSource: (req) => ({
+        component: req.component,
+        path: req.file,
+        line: req.line,
+        content: syncGo,
+        traceSource: { match: "different", ref: "v1.36.0", navigation: "removed" },
+      }),
+    });
+    show(removed.service, file, 5, "t1");
+    await goToDefinition();
+    expect(await screen.findByText(/^取り出したソースが消されているので、使えません/)).toBeTruthy();
+    expect(removed.definitions).toEqual([]);
+  });
+
+  it("tells where it looked when the source of the trace is not found", async () => {
+    show(
+      {
+        openSource: () => {
+          throw new ConnectError("no such file", Code.NotFound);
+        },
+      },
+      "pkg/a.go",
+      5,
+      "t1",
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("記録したときのソースの中を探しました");
   });
 
   it("copies the permalink, and says so when the clipboard cannot be used", async () => {

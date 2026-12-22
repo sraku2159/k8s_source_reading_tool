@@ -86,6 +86,71 @@ describe("ReadPage", () => {
     );
   });
 
+  it("opens the source the trace was recorded with, and says when the last build is another one", async () => {
+    const asked: string[] = [];
+    const find = vi.fn(() => ({ links: [] }));
+    open("/traces/t1/read/s2", {
+      sources: {
+        openSource: (req) => {
+          asked.push(`open ${req.traceId}`);
+          return {
+            component: req.component,
+            path: req.file,
+            line: 1n,
+            content: "package deployment\n",
+            commit: "0123456789abcdef",
+            traceSource: {
+              match: "different",
+              ref: "v1.36.0",
+              currentRef: "v1.34.0",
+              currentCommit: "fedcba9876543210",
+            },
+          };
+        },
+        getSourceTokens: (req) => {
+          asked.push(`tokens ${req.traceId}`);
+          return {};
+        },
+        getLineInfo: (req) => {
+          asked.push(`line ${req.traceId}`);
+          return {};
+        },
+        findDefinition: find,
+      },
+    });
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    expect(
+      await within(center).findByText(/このトレースを記録したときのソース（v1\.36\.0、コミット 0123456789ab）/),
+    ).toBeTruthy();
+    await waitFor(() => expect(asked.toSorted()).toEqual(["line t1", "open t1", "tokens t1"]));
+    expect(within(center).getByRole<HTMLInputElement>("switch", { name: "ソースを書き換える" }).disabled).toBe(true);
+    expect(within(center).getByText(/最後のビルドと違うソースなので、ここでは書き換えられません/)).toBeTruthy();
+    expect(within(center).getByText(/同じ行か確かめてください/)).toBeTruthy();
+  });
+
+  it("says why the colors are missing and how to restore them when the source of the trace was removed", async () => {
+    const getSourceTokens = vi.fn(() => ({}));
+    open("/traces/t1/read/s2", {
+      sources: {
+        openSource: (req) => ({
+          component: req.component,
+          path: req.file,
+          line: 1n,
+          content: "package deployment\n",
+          commit: "0123456789abcdef",
+          traceSource: { match: "different", ref: "v1.36.0", navigation: "removed" },
+        }),
+        getSourceTokens,
+      },
+    });
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    expect(
+      await within(center).findByText(/^定義、実装、呼び出し元の検索と、.*で起動し直すと、ソースを取り出し直して/),
+    ).toBeTruthy();
+    expect(within(center).getByText(/変数や関数の色分けを出せません/)).toBeTruthy();
+    expect(getSourceTokens).not.toHaveBeenCalled();
+  });
+
   it("shows the goal of the trace and the subgoal whose steps hold the step, and follows the moves", async () => {
     const { router } = open("/traces/t1/read/s2", {
       goals: {

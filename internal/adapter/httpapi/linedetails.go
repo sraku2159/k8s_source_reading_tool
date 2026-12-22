@@ -26,11 +26,11 @@ var errNoLineDetails = fmt.Errorf("line details are not configured: %w", domain.
 
 // GetLineInfo は uiv1connect.SourceServiceHandler を満たす。
 func (s sourceService) GetLineInfo(ctx context.Context, req *connect.Request[uiv1.GetLineInfoRequest]) (*connect.Response[uiv1.GetLineInfoResponse], error) {
-	component, err := s.lineRequest(req.Msg.GetComponent(), req.Msg.GetPath())
+	lines, component, err := s.lineRequest(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent(), req.Msg.GetPath())
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.lines.Info(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
+	info, err := lines.Info(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -42,29 +42,31 @@ func (s sourceService) GetLineInfo(ctx context.Context, req *connect.Request[uiv
 
 // GetLineFeatureGates は uiv1connect.SourceServiceHandler を満たす。
 func (s sourceService) GetLineFeatureGates(ctx context.Context, req *connect.Request[uiv1.GetLineFeatureGatesRequest]) (*connect.Response[uiv1.GetLineFeatureGatesResponse], error) {
-	component, err := s.lineRequest(req.Msg.GetComponent(), req.Msg.GetPath())
+	lines, component, err := s.lineRequest(ctx, req.Msg.GetTraceId(), req.Msg.GetComponent(), req.Msg.GetPath())
 	if err != nil {
 		return nil, err
 	}
-	gates, err := s.lines.FeatureGates(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
+	gates, err := lines.FeatureGates(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetLineFeatureGatesResponse{Gates: commonproto.Map(gates, featureGateToProto)}), nil
 }
 
-// lineRequest は、行の周辺情報の要求の component と path を確かめる。周辺情報がなければ failed_precondition を返す。
-func (s sourceService) lineRequest(component, path string) (domain.ComponentName, error) {
+// lineRequest は、行の周辺情報の要求の component と path を確かめ、答えるもの（reader）と component を返す。周辺情報がなければ
+// failed_precondition を返す。
+func (s sourceService) lineRequest(ctx context.Context, traceID, component, path string) (LineDetails, domain.ComponentName, error) {
 	if err := requireComponent(component); err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if path == "" {
-		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+		return nil, "", connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
 	}
 	if s.lines == nil {
-		return "", toConnectError(errNoLineDetails)
+		return nil, "", toConnectError(errNoLineDetails)
 	}
-	return domain.ComponentName(component), nil
+	_, lines, _, err := s.reader(ctx, traceID, component)
+	return lines, domain.ComponentName(component), err
 }
 
 func pullRequestToProto(p domain.PullRequest) *uiv1.PullRequest {

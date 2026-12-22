@@ -33,6 +33,7 @@ import { shortFunction } from "./trace/stepFlow";
 import { frameValuesAt } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
 import { describeStep, unrelatedParam } from "./trace/traceView";
+import { SourceTraceContext } from "./source/sourceTrace";
 import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
 import { useGoals } from "./goal/useGoals";
@@ -42,7 +43,7 @@ import { FrameVariables } from "./values/ValueTree";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
- * ソースを出し、横のパネルに変数、前後のステップ、開いた定義、観測する箇所、ブレークポイント、スナップショットをタブで出す。横のパネルは開いたままで、幅を変えられる。
+ * ソースを（トレースを記録したときのもので）出し、横のパネルに変数、前後のステップ、開いた定義、観測する箇所、ブレークポイント、スナップショットをタブで出す。横のパネルは開いたままで、幅を変えられる。
  * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
  * 「外へ出る」「中へ入る」で、記録したスタックの呼び出し元と呼び出し先のフレームに移れる。
  * 開いているタブ、定義、フレームは URL のクエリ（panel、def、frame）に持つので、ブラウザで戻ったときと URL を渡したときも
@@ -142,20 +143,22 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           <FrameControls view={view} frame={frame} onSelect={selectFrame} />
           {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
           {center ? (
-            <ReadSource
-              key={centerKey}
-              component={step.component}
-              stack={center.stack}
-              onBack={center.pop}
-              wrap={wrap}
-              onWrap={setWrap}
-              onOpen={(link) => {
-                const location = definitionAt(step.component, link);
-                if (location) {
-                  definitions.open(location);
-                }
-              }}
-            />
+            <SourceTraceContext value={traceId}>
+              <ReadSource
+                key={centerKey}
+                component={step.component}
+                stack={center.stack}
+                onBack={center.pop}
+                wrap={wrap}
+                onWrap={setWrap}
+                onOpen={(link) => {
+                  const location = definitionAt(step.component, link);
+                  if (location) {
+                    definitions.open(location);
+                  }
+                }}
+              />
+            </SourceTraceContext>
           ) : null}
         </Stack>
       }
@@ -227,7 +230,9 @@ function SideTabs({
         </Stack>
       </Tabs.Panel>
       <Tabs.Panel value="definition" pt="xs" style={definitionTabStyle}>
-        <DefinitionPanel definitions={definitions} wrap={wrap} onOpenInCenter={onOpenInCenter} />
+        <SourceTraceContext value={traceId}>
+          <DefinitionPanel definitions={definitions} wrap={wrap} onOpenInCenter={onOpenInCenter} />
+        </SourceTraceContext>
       </Tabs.Panel>
       {/* ゴールを保存する形（0023 の C）が決まるまでは、ゴールごとでなくクラスタ全体のものを出す。 */}
       <Tabs.Panel value="probes" pt="xs">
