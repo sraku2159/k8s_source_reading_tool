@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"maps"
 
-	"google.golang.org/protobuf/encoding/protojson"
-	"sigs.k8s.io/yaml"
-
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/catalogpb"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	catalogv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1"
 )
@@ -32,12 +30,8 @@ func ControlPlane() []domain.ComponentDefinition {
 // Load は、ComponentCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、
 // 知らない証明書の用途は誤りにする。定義の集まりの確かめ（名前、依存）は New がする。
 func Load(b []byte) ([]domain.ComponentDefinition, error) {
-	j, err := yaml.YAMLToJSON(b)
-	if err != nil {
-		return nil, fmt.Errorf("components: parse yaml: %w", err)
-	}
 	var c catalogv1.ComponentCatalog
-	if err := protojson.Unmarshal(j, &c); err != nil {
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("components: %w", err)
 	}
 	out := make([]domain.ComponentDefinition, 0, len(c.GetComponents()))

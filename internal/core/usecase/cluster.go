@@ -35,7 +35,7 @@ type ClusterConfig struct {
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
 	// Leases は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）を起動する前に、
-	// 前のプロセスの Lease を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
+	// 前のプロセスのロック（Lease など）を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
 	Leases port.LeaseRemover
 	// WorkDir は、参照先のファイルを取り出すディレクトリの親（絶対パス）。
 	// ソースとコミットごとに <WorkDir>/source/<ソースの名前>/<コミット> に取り出す。
