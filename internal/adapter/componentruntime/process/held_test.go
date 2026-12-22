@@ -3,9 +3,17 @@
 package process_test
 
 import (
+	"bufio"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -110,4 +118,43 @@ func TestHeldProcessRunsAfterTheLimit(t *testing.T) {
 	if st, err := r.State(ctx, good); err != nil || st != domain.StateRunning {
 		t.Errorf("state = %q, %v, want %q", st, err, domain.StateRunning)
 	}
+}
+
+// デバッガが止めているあいだは、準備の確認の上限（ReadyTimeout）に数えない。
+func TestReadyTimeoutExcludesTimeStoppedByADebugger(t *testing.T) {
+	const timeout = 500 * time.Millisecond
+	r := runtimeOf(t, componentSource, process.Config{ReadyTimeout: timeout})
+	ctx := testContext(t)
+	p, err := r.StartHeld(ctx, good)
+	must(t, err, "StartHeld")
+
+	// 親が自分で ptrace を付けると、止まったことを Runtime の Wait が終わりと取り違えるので、Delve と同じく別のプロセスで付ける。
+	debugger := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDebuggerProcess$")
+	debugger.Env = append(os.Environ(), "KAIDOKU_DEBUG_PID="+strconv.Itoa(p.PID), "KAIDOKU_DEBUG_FOR="+(3*timeout).String())
+	out, err := debugger.StdoutPipe()
+	must(t, err, "StdoutPipe")
+	must(t, debugger.Start(), "start the debugger")
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "stopped\n" {
+		t.Fatalf("the debugger said %q, %v", line, err)
+	}
+	must(t, r.Release(ctx, good), "Release while a debugger stops the process")
+	must(t, debugger.Wait(), "debugger")
+}
+
+// TestDebuggerProcess は、テストではなく、上のテストが別のプロセスとして動かすデバッガの役。
+func TestDebuggerProcess(t *testing.T) {
+	pid, err := strconv.Atoi(os.Getenv("KAIDOKU_DEBUG_PID"))
+	if err != nil {
+		t.Skip("runs only as the debugger of another test")
+	}
+	d, err := time.ParseDuration(os.Getenv("KAIDOKU_DEBUG_FOR"))
+	must(t, err, "KAIDOKU_DEBUG_FOR")
+	runtime.LockOSThread() // ptrace の要求は、取り付けたスレッドからしか出せない
+	defer runtime.UnlockOSThread()
+	must(t, unix.PtraceAttach(pid), "attach")
+	_, err = unix.Wait4(pid, nil, unix.WALL, nil)
+	must(t, err, "wait")
+	fmt.Println("stopped")
+	time.Sleep(d)
+	must(t, unix.PtraceDetach(pid), "detach")
 }

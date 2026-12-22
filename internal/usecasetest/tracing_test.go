@@ -370,3 +370,46 @@ func TestTracingErrors(t *testing.T) {
 		t.Error("Current reports a recording after a failed Start")
 	}
 }
+
+// TestTracingStarting は、記録の途中なら、動き出す前のプロセスに追跡を取り付け、あとで Restarted が同じプロセスを伝えても
+// 二重に取り付けないことと、記録していなければ何もしないことを確かめる（#822）。
+func TestTracingStarting(t *testing.T) {
+	ctx := testContext(t)
+	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
+	fake := tracerfake.New(kcmProcess, restarted)
+	s := newTracing(t, fake, fake, time.Hour, time.Hour)
+	mark := domain.RestartMark{Component: kcm, At: deploymentHeader.StartedAt.Add(time.Second), Reason: domain.RestartLeaderLost}
+	target := usecase.Target{Process: restarted, Source: deploymentHeader.Source}
+	again := usecase.Launch{Target: target, Again: true}
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Fatalf("Starting while not recording = %v", err)
+	}
+	id, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ビルドし直したプロセスは、見出しの参照先や設定値と合わないので取り付けない。
+	if err := s.tracing.Starting(ctx, usecase.Launch{Target: target}); err != nil {
+		t.Fatalf("Starting a rebuilt process = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/rebuilt"))
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Fatalf("Starting = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/web"))
+	waitSteps(t, s.store, id, 1)
+	if err := s.tracing.Restarted(ctx, target, mark); err != nil {
+		t.Fatalf("Restarted = %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/web"))
+	tr, err := s.tracing.Stop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 2 || len(tr.Restarts) != 1 {
+		t.Errorf("trace = %d steps, restarts %+v, want each of the 2 calls once and the mark", len(tr.Steps), tr.Restarts)
+	}
+	if err := s.tracing.Starting(ctx, again); err != nil {
+		t.Errorf("Starting after Stop = %v", err)
+	}
+}
