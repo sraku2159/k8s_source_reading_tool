@@ -35,9 +35,9 @@ func TestFeatureCandidatesDecide(t *testing.T) {
 		id      string
 		missing []domain.FactKey
 	}{
-		"the first candidate that fits": {domain.FeatureCandidates{Candidates: delve}, facts(goIs("go1.22.1")), domain.FeatureUsable, "old", nil},
-		"no candidate fits":             {domain.FeatureCandidates{Candidates: delve}, facts(goIs("go1.9")), domain.FeatureUnusable, "new", []domain.FactKey{domain.FactGoVersion}},
-		"not checked":                   {domain.FeatureCandidates{Candidates: delve}, domain.Facts{}, domain.FeatureUndetermined, "new", []domain.FactKey{domain.FactGoVersion}},
+		"the first candidate that fits":         {domain.FeatureCandidates{Candidates: delve}, facts(goIs("go1.22.1")), domain.FeatureUsable, "old", nil},
+		"too old, so the oldest is the nearest": {domain.FeatureCandidates{Candidates: delve}, facts(goIs("go1.9")), domain.FeatureUnusable, "old", []domain.FactKey{domain.FactGoVersion}},
+		"not checked":                           {domain.FeatureCandidates{Candidates: delve}, domain.Facts{}, domain.FeatureUndetermined, "new", []domain.FactKey{domain.FactGoVersion}},
 		"unknown": {domain.FeatureCandidates{Candidates: delve}, facts(func(f *domain.Facts) { f.SetUnknown(domain.FactGoVersion, "not built") }),
 			domain.FeatureUndetermined, "new", []domain.FactKey{domain.FactGoVersion}},
 		"non-default settings": {domain.FeatureCandidates{Candidates: []domain.Candidate[domain.FeatureUse]{use("etcd3", []string{"--storage-backend=etcd3"}, nil)}},

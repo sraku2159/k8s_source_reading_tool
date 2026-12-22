@@ -32,7 +32,7 @@ import (
 // 誤りが報告に出る（definitionReport）。
 
 // definitionKinds は、登録した種類の名前から、その種類の報告を作る関数へ。
-var definitionKinds = map[domain.DefinitionKind]func(definitions.Set) (definitions.Report, error){}
+var definitionKinds = map[domain.DefinitionKind]func(definitions.Set) (domain.DefinitionKindReport, error){}
 
 // registerDefinitions は、定義の種類 k を登録し、k を返す。名前が重なったら、組み込みの間違いなので panic する。
 func registerDefinitions[T any](k definitions.Kind[T]) definitions.Kind[T] {
@@ -43,23 +43,23 @@ func registerDefinitions[T any](k definitions.Kind[T]) definitions.Kind[T] {
 	return k
 }
 
-// definitionReport は、置き場の中身 s を、登録したすべての種類で重ねた結果を、種類の名前の順に返す。unused は、どの
-// 種類にも当たらないもの。
-func definitionReport(s definitions.Set) (reports []definitions.Report, unused []domain.DefinitionError, err error) {
+// definitionReport は、置き場の中身 s を、登録したすべての種類で重ねた結果を返す。
+func definitionReport(s definitions.Set) (domain.DefinitionReport, error) {
 	names := slices.Sorted(maps.Keys(definitionKinds))
+	out := domain.DefinitionReport{Dir: s.Dir(), Unused: s.Unused(names)}
 	for _, name := range names {
 		r, err := definitionKinds[name](s)
 		if err != nil {
-			return nil, nil, err
+			return domain.DefinitionReport{}, err
 		}
-		reports = append(reports, r)
+		out.Kinds = append(out.Kinds, r)
 	}
-	return reports, s.Unused(names), nil
+	return out, nil
 }
 
 // definitionLines は、報告を、人が読む文の並びにする。外の定義のない種類は出さない。
-func definitionLines(reports []definitions.Report, unused []domain.DefinitionError) (used, problems []string) {
-	for _, r := range reports {
+func definitionLines(report domain.DefinitionReport) (used, problems []string) {
+	for _, r := range report.Kinds {
 		for _, e := range r.Errors {
 			problems = append(problems, "定義の誤り（"+string(r.Kind)+" は同梱の定義を使います）: "+e.Error())
 		}
@@ -72,7 +72,7 @@ func definitionLines(reports []definitions.Report, unused []domain.DefinitionErr
 		}
 		used = append(used, fmt.Sprintf("外の定義 %s: %s、置き換え: %s、追加: %s", r.Kind, strings.Join(files, ", "), orNone(r.Replaced), orNone(r.Added)))
 	}
-	for _, e := range unused {
+	for _, e := range report.Unused {
 		problems = append(problems, "使わない定義: "+strings.TrimSpace(e.Error()))
 	}
 	return used, problems
@@ -87,11 +87,11 @@ func orNone(ids []string) string {
 
 // printDefinitions は、s の報告を out に1行ずつ書く。
 func printDefinitions(out io.Writer, s definitions.Set) error {
-	reports, unused, err := definitionReport(s)
+	report, err := definitionReport(s)
 	if err != nil {
 		return err
 	}
-	used, problems := definitionLines(reports, unused)
+	used, problems := definitionLines(report)
 	for _, l := range slices.Concat(used, problems) {
 		fmt.Fprintln(out, l)
 	}
@@ -100,11 +100,11 @@ func printDefinitions(out io.Writer, s definitions.Set) error {
 
 // logDefinitions は、s の報告をログに出す。
 func logDefinitions(log *slog.Logger, s definitions.Set) error {
-	reports, unused, err := definitionReport(s)
+	report, err := definitionReport(s)
 	if err != nil {
 		return err
 	}
-	used, problems := definitionLines(reports, unused)
+	used, problems := definitionLines(report)
 	for _, l := range used {
 		log.Info(l)
 	}
@@ -137,11 +137,11 @@ type rereadingCatalog struct {
 }
 
 func (c rereadingCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
-	reports, unused, err := definitionReport(c.store.Reload())
+	report, err := definitionReport(c.store.Reload())
 	if err != nil {
 		return domain.ComponentDefinition{}, err
 	}
-	_, problems := definitionLines(reports, unused)
+	_, problems := definitionLines(report)
 	for _, p := range problems {
 		c.onProblem(errors.New(p))
 	}
@@ -191,4 +191,24 @@ func (r rereadingRestarter) RestartFailed(ctx context.Context, name domain.Compo
 		return domain.Process{}, false, err
 	}
 	return r.ComponentRestarter.RestartFailed(ctx, name)
+}
+
+// definitionControl は、画面から、いまの外の定義の報告を読み、置き場を読み直す操作（httpapi.Definitions）。
+type definitionControl struct {
+	store *definitions.Store
+	log   *slog.Logger
+}
+
+// Report は、最後に読んだ置き場の報告を返す。
+func (c definitionControl) Report() (domain.DefinitionReport, error) {
+	return definitionReport(c.store.Set())
+}
+
+// Reload は、置き場を読み直し、報告をログに出して返す。動いているコンポーネントには、次の起動から効く。
+func (c definitionControl) Reload() (domain.DefinitionReport, error) {
+	set := c.store.Reload()
+	if err := logDefinitions(c.log, set); err != nil {
+		return domain.DefinitionReport{}, err
+	}
+	return definitionReport(set)
 }

@@ -359,6 +359,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	features, err := newFeatureView(env, cluster, catalog)
+	if err != nil {
+		return nil, err
+	}
 	relay, err := cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
@@ -411,6 +415,9 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		CurrentGoal: currentGoal,
 		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
 		Probes: probesAPI,
+		// 選んだ参照先で使える機能の一覧と、外の定義の報告と読み直し（docs/decisions/0036-dynamic-capabilities.md、#844）。
+		Features:    features,
+		Definitions: definitionControl{store: env.Definitions, log: log},
 		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
 		Overhead: overhead,
 	})

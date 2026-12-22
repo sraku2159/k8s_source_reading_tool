@@ -50,6 +50,8 @@ const (
 	SourceServiceName = "kaidoku.ui.v1.SourceService"
 	// SourceEditServiceName is the fully-qualified name of the SourceEditService service.
 	SourceEditServiceName = "kaidoku.ui.v1.SourceEditService"
+	// FeatureServiceName is the fully-qualified name of the FeatureService service.
+	FeatureServiceName = "kaidoku.ui.v1.FeatureService"
 	// GoalServiceName is the fully-qualified name of the GoalService service.
 	GoalServiceName = "kaidoku.ui.v1.GoalService"
 	// EventServiceName is the fully-qualified name of the EventService service.
@@ -241,6 +243,15 @@ const (
 	// SourceEditServiceGetSourceEditProcedure is the fully-qualified name of the SourceEditService's
 	// GetSourceEdit RPC.
 	SourceEditServiceGetSourceEditProcedure = "/kaidoku.ui.v1.SourceEditService/GetSourceEdit"
+	// FeatureServiceListFeaturesProcedure is the fully-qualified name of the FeatureService's
+	// ListFeatures RPC.
+	FeatureServiceListFeaturesProcedure = "/kaidoku.ui.v1.FeatureService/ListFeatures"
+	// FeatureServiceGetDefinitionsProcedure is the fully-qualified name of the FeatureService's
+	// GetDefinitions RPC.
+	FeatureServiceGetDefinitionsProcedure = "/kaidoku.ui.v1.FeatureService/GetDefinitions"
+	// FeatureServiceReloadDefinitionsProcedure is the fully-qualified name of the FeatureService's
+	// ReloadDefinitions RPC.
+	FeatureServiceReloadDefinitionsProcedure = "/kaidoku.ui.v1.FeatureService/ReloadDefinitions"
 	// GoalServiceCreateGoalProcedure is the fully-qualified name of the GoalService's CreateGoal RPC.
 	GoalServiceCreateGoalProcedure = "/kaidoku.ui.v1.GoalService/CreateGoal"
 	// GoalServiceGetGoalProcedure is the fully-qualified name of the GoalService's GetGoal RPC.
@@ -2608,6 +2619,138 @@ func (UnimplementedSourceEditServiceHandler) ListSourceEdits(context.Context, *c
 
 func (UnimplementedSourceEditServiceHandler) GetSourceEdit(context.Context, *connect.Request[v1.GetSourceEditRequest]) (*connect.Response[v1.GetSourceEditResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceEditService.GetSourceEdit is not implemented"))
+}
+
+// FeatureServiceClient is a client for the kaidoku.ui.v1.FeatureService service.
+type FeatureServiceClient interface {
+	// ListFeatures は、コンポーネントごとに、使える機能と、選んだ候補、足りない事実を返す（usecase.FeatureView）。参照先は、
+	// 最後の起動で選んだもの。ビルドできなかった参照先でも返す。事実を集めるのに、ソースとバイナリを読み、--help を実行し、
+	// 動いているクラスタに聞くので、数秒かかることがある。調べられなかった事実は、誤りにせず missing に理由と一緒に入れる。
+	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
+	// GetDefinitions は、最後に読んだ外の定義の、種類ごとのファイル、置き換えた定義、誤りを返す。
+	GetDefinitions(context.Context, *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error)
+	// ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
+	ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error)
+}
+
+// NewFeatureServiceClient constructs a client for the kaidoku.ui.v1.FeatureService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewFeatureServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) FeatureServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	featureServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("FeatureService").Methods()
+	return &featureServiceClient{
+		listFeatures: connect.NewClient[v1.ListFeaturesRequest, v1.ListFeaturesResponse](
+			httpClient,
+			baseURL+FeatureServiceListFeaturesProcedure,
+			connect.WithSchema(featureServiceMethods.ByName("ListFeatures")),
+			connect.WithClientOptions(opts...),
+		),
+		getDefinitions: connect.NewClient[v1.GetDefinitionsRequest, v1.GetDefinitionsResponse](
+			httpClient,
+			baseURL+FeatureServiceGetDefinitionsProcedure,
+			connect.WithSchema(featureServiceMethods.ByName("GetDefinitions")),
+			connect.WithClientOptions(opts...),
+		),
+		reloadDefinitions: connect.NewClient[v1.ReloadDefinitionsRequest, v1.ReloadDefinitionsResponse](
+			httpClient,
+			baseURL+FeatureServiceReloadDefinitionsProcedure,
+			connect.WithSchema(featureServiceMethods.ByName("ReloadDefinitions")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// featureServiceClient implements FeatureServiceClient.
+type featureServiceClient struct {
+	listFeatures      *connect.Client[v1.ListFeaturesRequest, v1.ListFeaturesResponse]
+	getDefinitions    *connect.Client[v1.GetDefinitionsRequest, v1.GetDefinitionsResponse]
+	reloadDefinitions *connect.Client[v1.ReloadDefinitionsRequest, v1.ReloadDefinitionsResponse]
+}
+
+// ListFeatures calls kaidoku.ui.v1.FeatureService.ListFeatures.
+func (c *featureServiceClient) ListFeatures(ctx context.Context, req *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error) {
+	return c.listFeatures.CallUnary(ctx, req)
+}
+
+// GetDefinitions calls kaidoku.ui.v1.FeatureService.GetDefinitions.
+func (c *featureServiceClient) GetDefinitions(ctx context.Context, req *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error) {
+	return c.getDefinitions.CallUnary(ctx, req)
+}
+
+// ReloadDefinitions calls kaidoku.ui.v1.FeatureService.ReloadDefinitions.
+func (c *featureServiceClient) ReloadDefinitions(ctx context.Context, req *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error) {
+	return c.reloadDefinitions.CallUnary(ctx, req)
+}
+
+// FeatureServiceHandler is an implementation of the kaidoku.ui.v1.FeatureService service.
+type FeatureServiceHandler interface {
+	// ListFeatures は、コンポーネントごとに、使える機能と、選んだ候補、足りない事実を返す（usecase.FeatureView）。参照先は、
+	// 最後の起動で選んだもの。ビルドできなかった参照先でも返す。事実を集めるのに、ソースとバイナリを読み、--help を実行し、
+	// 動いているクラスタに聞くので、数秒かかることがある。調べられなかった事実は、誤りにせず missing に理由と一緒に入れる。
+	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
+	// GetDefinitions は、最後に読んだ外の定義の、種類ごとのファイル、置き換えた定義、誤りを返す。
+	GetDefinitions(context.Context, *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error)
+	// ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
+	ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error)
+}
+
+// NewFeatureServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewFeatureServiceHandler(svc FeatureServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	featureServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("FeatureService").Methods()
+	featureServiceListFeaturesHandler := connect.NewUnaryHandler(
+		FeatureServiceListFeaturesProcedure,
+		svc.ListFeatures,
+		connect.WithSchema(featureServiceMethods.ByName("ListFeatures")),
+		connect.WithHandlerOptions(opts...),
+	)
+	featureServiceGetDefinitionsHandler := connect.NewUnaryHandler(
+		FeatureServiceGetDefinitionsProcedure,
+		svc.GetDefinitions,
+		connect.WithSchema(featureServiceMethods.ByName("GetDefinitions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	featureServiceReloadDefinitionsHandler := connect.NewUnaryHandler(
+		FeatureServiceReloadDefinitionsProcedure,
+		svc.ReloadDefinitions,
+		connect.WithSchema(featureServiceMethods.ByName("ReloadDefinitions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.FeatureService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case FeatureServiceListFeaturesProcedure:
+			featureServiceListFeaturesHandler.ServeHTTP(w, r)
+		case FeatureServiceGetDefinitionsProcedure:
+			featureServiceGetDefinitionsHandler.ServeHTTP(w, r)
+		case FeatureServiceReloadDefinitionsProcedure:
+			featureServiceReloadDefinitionsHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedFeatureServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedFeatureServiceHandler struct{}
+
+func (UnimplementedFeatureServiceHandler) ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.ListFeatures is not implemented"))
+}
+
+func (UnimplementedFeatureServiceHandler) GetDefinitions(context.Context, *connect.Request[v1.GetDefinitionsRequest]) (*connect.Response[v1.GetDefinitionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.GetDefinitions is not implemented"))
+}
+
+func (UnimplementedFeatureServiceHandler) ReloadDefinitions(context.Context, *connect.Request[v1.ReloadDefinitionsRequest]) (*connect.Response[v1.ReloadDefinitionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.FeatureService.ReloadDefinitions is not implemented"))
 }
 
 // GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.

@@ -81,22 +81,15 @@ func (k Kind[T]) fileError(f File, err error) domain.DefinitionError {
 	return out
 }
 
-// Report は、1つの種類の外の定義を重ねた結果のうち、画面に出すもの。
-type Report struct {
-	Kind domain.DefinitionKind
-	// Files は、読んだファイル。
-	Files []File
-	// Replaced と Added は、外の定義で置き換えた・足した定義の ID。
-	Replaced, Added []string
-	// Errors は、外の定義の誤り。空でなければ、この種類は同梱の定義だけを使う。
-	Errors []domain.DefinitionError
-}
-
 // Report は、Overlay の結果を、画面に出す形で返す。
-func (k Kind[T]) Report(s Set) (Report, error) {
+func (k Kind[T]) Report(s Set) (domain.DefinitionKindReport, error) {
 	o, err := k.Overlay(s)
 	if err != nil {
-		return Report{}, err
+		return domain.DefinitionKindReport{}, err
 	}
-	return Report{Kind: k.Name, Files: slices.Clone(s.files[k.Name]), Replaced: o.Replaced, Added: o.Added, Errors: o.Errors}, nil
+	r := domain.DefinitionKindReport{Kind: k.Name, Replaced: o.Replaced, Added: o.Added, Errors: o.Errors}
+	for _, f := range s.files[k.Name] {
+		r.Files = append(r.Files, f.DefinitionFile)
+	}
+	return r, nil
 }

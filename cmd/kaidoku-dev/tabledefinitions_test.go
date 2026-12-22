@@ -33,11 +33,11 @@ func TestTablesCanBeReplaced(t *testing.T) {
 	dir := writeDefinitions(t, map[string]string{
 		"featuregates/x.yaml": layoutYAML, "docs/x.yaml": docsYAML, "binary/x.yaml": binaryYAML,
 	})
-	reports, unused, err := definitionReport(definitions.Read(dir))
+	report, err := definitionReport(definitions.Read(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	used, problems := definitionLines(reports, unused)
+	used, problems := definitionLines(report)
 	if len(used) != 3 || len(problems) != 0 {
 		t.Fatalf("used %q, problems %q, want three replaced kinds", used, problems)
 	}
