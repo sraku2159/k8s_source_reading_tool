@@ -1,0 +1,13 @@
+# Kubernetes のソースコードの、依存のバージョンの読み方（api/catalog/v1/dependency.proto の DependencyCatalog）。
+# 参照先の書き方が増えたら、ここに足す（docs/decisions/0035-version-differences.md）。
+files:
+  # v1.16 以降。
+  - path: build/dependencies.yaml
+    format: dependencies-yaml
+  # v1.15 以前には build/dependencies.yaml がない。etcd のバージョンだけを、hack/lib/etcd.sh の
+  # 「ETCD_VERSION=${ETCD_VERSION:-3.3.10}」の行のデフォルトから読む
+  # （https://github.com/kubernetes/kubernetes/blob/v1.15.0/hack/lib/etcd.sh?plain=1#L19）。
+  - path: hack/lib/etcd.sh
+    format: line
+    name: etcd
+    pattern: '^ETCD_VERSION=\$\{ETCD_VERSION:-([0-9][0-9A-Za-z.-]*)\}'

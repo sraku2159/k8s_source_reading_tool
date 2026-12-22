@@ -149,6 +149,9 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		"linker as a make variable": {"kubernetes-build/x.yaml", strings.Replace(kubernetesBuildYAML, "DBG=1", "GOLDFLAGS=-extld=sh", 1), "-extld=sh"},
 		"etcd out of the tree":      {"etcd-build/x.yaml", strings.Replace(etcdBuildYAML, "cmd/etcd", "../x", 1), "not a path inside the source"},
 		"Delve from elsewhere":      {"delve/x.yaml", strings.Replace(delveYAML, "version: v1.26.3", "version: v1.26.3/../x", 1), "in the form v1.2.3"},
+		"Go version from outside":   {"go-version/x.yaml", "files: [{path: ../secret, format: plain}]\n", "not a file inside"},
+		"unknown version reader":    {"kubernetes-version/x.yaml", "rules: [{name: a, reader: shell, path: a, pattern: '(.)'}]\n", `unknown reader "shell"`},
+		"dependency from outside":   {"dependencies/x.yaml", "files: [{path: /etc/passwd, format: dependencies-yaml}]\n", "not a file inside"},
 		"unknown gopls mode":        {"gopls/x.yaml", strings.Replace(goplsYAML, "module", "shell", 1), `unknown mode "shell"`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -244,6 +247,63 @@ func TestExternalToolDefinitionsReachTheAdapters(t *testing.T) {
 	}
 	if used, problems := definitionLines(report); len(used) != 4 || len(problems) != 0 {
 		t.Errorf("used %q, problems %q, want 4 kinds in use", used, problems)
+	}
+}
+
+// バージョンの読み方も、外の定義で置き換えられ、読み直したあとの定義で読む。
+func TestExternalVersionDefinitionsReachTheReaders(t *testing.T) {
+	dir := writeDefinitions(t, nil)
+	env := Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)}
+	goVersions, err := definitions.CurrentWhole(goVersionDefinition, env.Definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kubeVersions, err := definitions.CurrentWhole(kubernetesVersionDefinition, env.Definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers, err := dependencyReaders.All(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 同梱の定義が読む場所には何もなく、外の定義が読む versions.txt だけにバージョンがある。
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "versions.txt"), []byte("1.26\netcd=3.6.8\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	readFile := func(name string) ([]byte, error) {
+		b, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", err, domain.ErrNotFound)
+		}
+		return b, nil
+	}
+	noFiles := func(string) ([]domain.DirEntry, error) { return nil, nil }
+	check := func(ok bool) {
+		t.Helper()
+		if _, err := goVersions().Read(func(string) ([]byte, error) { return []byte("1.26"), nil }); err != nil {
+			t.Errorf("Go version: %v", err)
+		}
+		if v, err := kubeVersions().Read(readFile, noFiles); (err == nil) != ok || ok && v.String() != "1.26" {
+			t.Errorf("Kubernetes version = %v, %v, want it to be read: %v", v, err, ok)
+		}
+		if v, err := readers["kubernetes"].Read(t.Context(), src, "etcd"); (err == nil) != ok || ok && v.Version != "3.6.8" {
+			t.Errorf("etcd version = %+v, %v, want it to be read: %v", v, err, ok)
+		}
+	}
+	check(false)
+	external := writeDefinitions(t, map[string]string{
+		"go-version/x.yaml":         "files: [{path: versions.txt, format: plain}]\n",
+		"kubernetes-version/x.yaml": "rules: [{name: a, reader: file-text, path: versions.txt, pattern: '(?m)^([0-9.]+)$'}]\n",
+		"dependencies/x.yaml":       "files: [{path: versions.txt, format: line, name: etcd, pattern: '^etcd=(.+)$'}]\n",
+	})
+	if err := os.CopyFS(dir, os.DirFS(external)); err != nil {
+		t.Fatal(err)
+	}
+	env.Definitions.Reload()
+	check(true)
+	if got := goVersions(); len(got) != 1 || got[0].Path != "versions.txt" {
+		t.Errorf("Go version files = %+v, want the external one", got)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/source"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -39,7 +40,7 @@ var links = source.Reader{Kind: "links", Read: func(tree fs.FS, key domain.FactK
 
 func newSource(t *testing.T, dir string, err error) source.Source {
 	t.Helper()
-	s, newErr := source.New(func(context.Context, domain.FactTarget) (string, error) { return dir, err }, links)
+	s, newErr := source.New(func(context.Context, domain.FactTarget) (string, error) { return dir, err }, sourceversion.KubeVersionRules, links)
 	if newErr != nil {
 		t.Fatal(newErr)
 	}
@@ -89,7 +90,11 @@ func TestFactsBeforeFetch(t *testing.T) {
 	if !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("Facts = %v, want ErrNotReady", err)
 	}
-	if _, err := source.New(nil); !errors.Is(err, domain.ErrInvalidArgument) {
-		t.Errorf("New(nil) = %v, want ErrInvalidArgument", err)
+	if _, err := source.New(nil, sourceversion.KubeVersionRules); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New without locate = %v, want ErrInvalidArgument", err)
+	}
+	locate := func(context.Context, domain.FactTarget) (string, error) { return "", nil }
+	if _, err := source.New(locate, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New without kubeVersions = %v, want ErrInvalidArgument", err)
 	}
 }

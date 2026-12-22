@@ -109,7 +109,7 @@ YAML の kind とフィールド、feature gate、起動オプションのどれ
 
 推し: 1。一次情報をバージョンを合わせて画面の中で読める。
 
-決定: 1（2026-12-21、本人）。英語のまま出す。取り方、探し方、並べ方は #773 に書く。release-1.36 で測ると、`content/en/docs` の `.md` は 1672 ファイルで約 20MB、部分クローンの `.git` は約 17MB で、上の「数百 MB」より小さい。Kubernetes のバージョンは参照先の `DefaultKubeBinaryVersion` から決め（それがない v1.30 以前は CHANGELOG のファイルの名前から決める。#804、`domain.ReadKubeVersion`）、ブランチは `release-1.<minor>`、`dev-1.<minor>`、`main` の順に探す（`internal/adapter/docsformat` の `docs.yaml`）。core には取り出し元の `port.DocsSource` を足す。
+決定: 1（2026-12-21、本人）。英語のまま出す。取り方、探し方、並べ方は #773 に書く。release-1.36 で測ると、`content/en/docs` の `.md` は 1672 ファイルで約 20MB、部分クローンの `.git` は約 17MB で、上の「数百 MB」より小さい。Kubernetes のバージョンは参照先の `DefaultKubeBinaryVersion` から決め（それがない v1.30 以前は CHANGELOG のファイルの名前から決める。#804、`domain.KubeVersionRules` と、`internal/adapter/sourceversion` の `kubeversion.yaml`）、ブランチは `release-1.<minor>`、`dev-1.<minor>`、`main` の順に探す（`internal/adapter/docsformat` の `docs.yaml`）。core には取り出し元の `port.DocsSource` を足す。
 
 ### B. 関連（その kind を watch するコントローラ）の出し方
 

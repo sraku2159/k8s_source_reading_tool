@@ -18,7 +18,7 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("NewCluster accepted a config without ports")
 	}
-	for _, name := range []string{"Fetcher", "Catalog", "SourceCatalog", "Builds", "Processes", "Data", "DataVersions", "Events", "Builders"} {
+	for _, name := range []string{"Fetcher", "Catalog", "SourceCatalog", "Builds", "Processes", "Data", "DataVersions", "Events", "Builders", "GoVersions"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not name the missing %s", err, name)
 		}
@@ -44,11 +44,12 @@ func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 	}
 }
 
-// readGoVersion は、渡された読み方で dir の .go-version と go.mod を読む。ないファイルは空とみなし、ほかの読み誤りは
+// readGoVersion は、渡された読み方で dir の表のファイルを読む。ないファイルは空とみなし、ほかの読み誤りは
 // そのまま返す。
 func TestReadGoVersion(t *testing.T) {
 	const dir = "/work/source/etcd/0123abcd"
 	errRead := errors.New("disk on fire")
+	table := domain.GoVersionFiles{{Path: ".go-version", Format: domain.GoVersionPlain}, {Path: "go.mod", Format: domain.GoVersionGoMod}}
 	files := func(m map[string]string, fail map[string]bool) func(string) ([]byte, error) {
 		return func(name string) ([]byte, error) {
 			rel, err := filepath.Rel(dir, name)
@@ -78,7 +79,7 @@ func TestReadGoVersion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := readGoVersion(files(tt.files, tt.fail), dir)
+			got, err := readGoVersion(table, files(tt.files, tt.fail), dir)
 			switch {
 			case tt.wantErr != nil:
 				if !errors.Is(err, tt.wantErr) {

@@ -164,7 +164,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
-| ビルドの Go を読むファイル | `internal/core/domain/source.go` の `goVersionFiles` | Go の表（パスと読み方の関数） | 出せる。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`）にする |
+| ビルドの Go を読むファイル | `internal/adapter/sourceversion` の `goversion.yaml` | 同梱の定義（`api/catalog/v1/goversion.proto`、#829） | 移した。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`） |
 | DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。圧縮したセクションの展開は、標準ライブラリの `debug/elf` がする（#877） |
 | runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
 | goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
@@ -172,7 +172,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | Delve の待ち受け | `internal/adapter/delve/server.go`（`--listen=unix:`） | Go のコード | 出せる（`unix` か `tcp-localhost`。どちらで動かすかの処理はコード） |
 | Kubernetes のデバッグ用のビルド | `internal/adapter/builder/kubernetes/kubernetes.go`（`DBG=1`、`_output/bin`） | Go のコード | 出せる（`hack/lib/golang.sh` の手がかりの文字列と、make に渡す変数の組） |
 | etcd のビルド | `internal/adapter/builder/etcd/etcd.go`（`go build -C server`、GitSHA の変数） | Go のコード | 出せる（あるべきファイル、ビルドするディレクトリ、GitSHA の変数の組）。シェルは書かせない |
-| 依存の etcd のバージョン | `internal/adapter/dependencyreader/kubernetes/kubernetes.go`（`build/dependencies.yaml`） | Go のコード | 出せる（パスと読み方の名前） |
+| 依存の etcd のバージョン | `internal/adapter/dependencyreader/kubernetes` の `dependencies.yaml` | 同梱の定義（`api/catalog/v1/dependency.proto`、#829） | 移した。パスと、読み方の名前（`dependencies-yaml`・`line`）と、`line` の依存の名前と正規表現 |
 | デフォルトの参照先と etcd の決め方 | `internal/adapter/sourcecatalog/builtin/builtin.go`（`v1.36.0`、`RefPrefix: "v"`） | Go の値 | 出せる |
 | Kubernetes のバージョンの読み方 | `internal/core/domain/docs.go`（`KubeBinaryVersionFile`、`DocsBranches`） | Go の値 | 出せる |
 | docs のショートコード | `internal/core/domain/docmarkdown.go`（`code_sample`、`codenew`） | Go の分岐 | 出せる（名前の候補） |
@@ -187,7 +187,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 | PR | 増える違い | 形 | 外に出せるか |
 |---|---|---|---|
-| #807 | Kubernetes のバージョンの読み方（`DefaultKubeBinaryVersion` → `CHANGELOG/CHANGELOG-1.<minor>.md` → `CHANGELOG-1.<minor>.md`） | `internal/core/domain/kubeversion.go` の `kubeVersionRules` | 出せる（ファイルの形と読み方の名前） |
+| #807 | Kubernetes のバージョンの読み方（`DefaultKubeBinaryVersion` → `CHANGELOG/CHANGELOG-1.<minor>.md` → `CHANGELOG-1.<minor>.md`） | `internal/adapter/sourceversion` の `kubeversion.yaml` | 移した（#829）。パスと、読み方の名前（`file-text`・`file-names`）と正規表現 |
 | #808 | etcd のビルドのディレクトリと GitSHA の変数 | `builder/etcd` の `buildScript`（定数のシェル） | 出せる（あるべきファイル、ディレクトリ、変数の組）。シェルはコードに残す |
 | #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は、`codenavigator/gopls/gopls.yaml`（`gopls.proto`）に出した（#832）。GOPATH の作り方はコードに残し、`mode` の名前で選ぶ |
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
@@ -195,7 +195,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
 | #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した |
 | #816 | `build/build-image/cross/VERSION` の読み方 | `domain/source.go` | パスは出せる。タグの読み方はコードの実装（名前で選ぶ） |
-| #817 | `hack/lib/etcd.sh` の `ETCD_VERSION` | `dependencyreader/kubernetes/kubernetes.go` | 出せる（パスと RE2 の正規表現） |
+| #817 | `hack/lib/etcd.sh` の `ETCD_VERSION` | `dependencyreader/kubernetes` の `dependencies.yaml` | 移した（#829。パスと RE2 の正規表現） |
 | #819 | 観測の定義の `variants` と `requires` | `probes.yaml`、`probe.proto` | もうデータ |
 
 ### データで書けず、コードの実装を名前で選ぶもの
@@ -227,7 +227,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `up` は、置き場をどのコンテナにも `/etc/kaidoku/definitions` に読み取り専用で見せる。バックエンドは、クラスタの起動、コンポーネントのビルドし直し、リーダーを失ったコンポーネントの起動し直しの前に読み直し、報告をログに出す。コンポーネントのコンテナのエージェントは、コンポーネントを起動するたびに読み直す。どちらも同じディレクトリを別々に読むので、起動の途中でファイルを変えると、バックエンドのログに出たものと違う中身で起動することがある。
 - 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
 - `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
-- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls` は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#830・#831・#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くと誤りにする。
+- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls`、バージョンの読み方（`go-version`・`kubernetes-version`・`dependencies`）は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#829〜#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くと誤りにする。
 - `delve` は、ビルドのコンテナ（Delve を入れる側）と、コンポーネントのコンテナ（取り付ける側）が、同じ定義を使う必要がある。ビルドのコンテナは Delve を入れる前に、コンポーネントのコンテナは起動のたびに読み直す。前のビルドを使い回すと新しい Delve が入らないので、選んだ Delve のバージョンをビルドの計画に書き（環境変数 `KAIDOKU_DELVE_VERSION`）、変わったらビルドし直す。ファイルを直したあと、画面からクラスタを起動し直さないうちに、リーダーを失ったコンポーネントが自動で起動し直すと、まだ入っていない Delve を選び、取り付けに失敗することがある。
 - `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。

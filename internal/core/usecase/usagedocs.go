@@ -13,13 +13,15 @@ import (
 // UsageDocs は、説明パネルの「使い方」のタブのために、kind、feature gate、起動オプションの名前が出てくる公式
 // ドキュメントのページを探して並べ、ページの本文を返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明
 // パネル」と「A. 公式ドキュメントの取り方」、#773）。docs のバージョンは、そのコンポーネントを最後にビルドした参照先の
-// ファイルから決める（domain.ReadKubeVersion）。
+// ファイルから決める（domain.KubeVersionRules）。
 type UsageDocs struct {
 	sources SourceLister
 	browser port.SourceBrowser
 	docs    port.DocsSource
 	// format は、いまの読み方を返す。
 	format func() domain.DocsFormat
+	// versions は、参照先の Kubernetes のバージョンの、いまの読み方を返す。
+	versions func() domain.KubeVersionRules
 
 	mu sync.Mutex
 	// site は、最後に読んだバージョンの docs を読んだもの。バージョン、コミット、読み方のどれかが変わったら読み直す。
@@ -64,16 +66,19 @@ type UsagePage struct {
 	Link string
 }
 
-// NewUsageDocs は、docs のページを format の返す読み方で直す UsageDocs を返す。format は docs を読むたびに呼ぶので、読み方が
-// 変わったら、次から新しい読み方で直す。入力に欠けか誤りがあれば error を返す。
-func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format func() domain.DocsFormat) (*UsageDocs, error) {
-	if sources == nil || browser == nil || docs == nil || format == nil {
-		return nil, errors.New("usage docs: sources, browser, docs and format are required")
+// NewUsageDocs は、参照先のバージョンを versions の返す読み方で決め、docs のページを format の返す読み方で直す UsageDocs を
+// 返す。どちらも docs を読むたびに呼ぶので、読み方が変わったら、次から新しい読み方を使う。入力に欠けか誤りがあれば error を返す。
+func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format func() domain.DocsFormat, versions func() domain.KubeVersionRules) (*UsageDocs, error) {
+	if sources == nil || browser == nil || docs == nil || format == nil || versions == nil {
+		return nil, errors.New("usage docs: sources, browser, docs, format and versions are required")
 	}
 	if err := format().Validate(); err != nil {
 		return nil, fmt.Errorf("usage docs: %w", err)
 	}
-	return &UsageDocs{sources: sources, browser: browser, docs: docs, format: format}, nil
+	if err := versions().Validate(); err != nil {
+		return nil, fmt.Errorf("usage docs: %w", err)
+	}
+	return &UsageDocs{sources: sources, browser: browser, docs: docs, format: format, versions: versions}, nil
 }
 
 // Kind は、種類 gvk が出てくるページを、KindComponent の参照先のバージョンの docs から探す。KindComponent をまだ
@@ -142,7 +147,7 @@ func (u *UsageDocs) version(ctx context.Context, component domain.ComponentName)
 	if err != nil {
 		return domain.KubeVersion{}, fmt.Errorf("usage docs: %w", err)
 	}
-	v, err := domain.ReadKubeVersion(
+	v, err := u.versions().Read(
 		func(path string) ([]byte, error) { return u.browser.ReadFile(ctx, build.Resolved, path) },
 		func(dir string) ([]domain.DirEntry, error) { return u.browser.ListDir(ctx, build.Resolved, dir) },
 	)

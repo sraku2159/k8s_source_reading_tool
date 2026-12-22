@@ -1,12 +1,9 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"path"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -35,147 +32,6 @@ type ResolvedSource struct {
 	// Dirty は、解決した時点で作業ツリーにコミットしていない変更（追跡していないファイルを含む）が
 	// あったかどうか。true のとき、ビルドしたソースコードの行番号は Commit の permalink とずれうる。
 	Dirty bool
-}
-
-// goVersionFile は、参照先のビルドに使う Go のバージョンを書いたファイルと、その読み方。
-type goVersionFile struct {
-	// path は、参照先の直下からの相対パス（/ 区切り）。
-	path string
-	// parse は、中身からバージョンを返す。バージョンが書かれていなければ "" と nil を返す。
-	parse func([]byte) (string, error)
-}
-
-// goVersionFiles は、Go のバージョンを読むファイルを、読む順に並べた表。最初にバージョンが取れたファイルのバージョンを使う。
-// 参照先の書き方が増えたら、ここに1行足す（docs/decisions/0035-version-differences.md）。
-var goVersionFiles = []goVersionFile{
-	// Kubernetes はバージョンをリポジトリの直下の .go-version に書き、ビルドはそのバージョンを使う
-	// （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527）。
-	{path: ".go-version", parse: parseGoVersionFile},
-	// 古い Kubernetes（v1.26.0 など）は .go-version がなく、ビルドに使うイメージのタグにバージョンを書く。go.mod の go の行は、ビルドの最低の
-	// Go より古いことがあるので、こちらを先に読む（v1.23.0 は go.mod が 1.16、イメージが 1.17.3、最低が go1.17.0。
-	// https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh?plain=1#L483）。
-	{path: "build/build-image/cross/VERSION", parse: parseCrossVersion},
-	{path: "go.mod", parse: parseGoModVersion},
-}
-
-// ReadGoVersion は、参照先のビルドに使う Go のバージョンを返す。read で goVersionFiles のファイルを順に読み、最初にバージョンが
-// 取れたファイルのバージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは
-// fs.ErrNotExist か syscall.ENOTDIR を包んだ誤り（os.ReadFile の誤りなど）を返せば、飛ばして次のファイルを読む。そのほかの
-// 誤りはそのまま返す。
-//
-// どのファイルからもバージョンが取れないとき、バージョンの形でないときは error を返す。返すバージョンは、mise や GOTOOLCHAIN にそのまま
-// 渡せる形になる。
-func ReadGoVersion(read func(path string) ([]byte, error)) (string, error) {
-	names := make([]string, 0, len(goVersionFiles))
-	for _, f := range goVersionFiles {
-		names = append(names, f.path)
-		b, err := read(f.path)
-		// ENOTDIR は、途中のディレクトリの名前のファイルがあること。etcd 3.5 以前は build がファイルなので、
-		// build/build-image/cross/VERSION を読むとこの誤りになる（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-			continue
-		}
-		if err != nil {
-			return "", fmt.Errorf("read %s: %w", f.path, err)
-		}
-		v, err := f.parse(b)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", f.path, err)
-		}
-		if v != "" {
-			return v, nil
-		}
-	}
-	return "", fmt.Errorf("no Go version in %s", strings.Join(names, " or "))
-}
-
-// parseGoVersionFile は、.go-version の中身（バージョンだけを書いた1行）を読む。空なら "" を返す。
-func parseGoVersionFile(b []byte) (string, error) {
-	v := strings.TrimSpace(string(b))
-	if v == "" {
-		return "", nil
-	}
-	if _, err := parseGoVersion(v); err != nil {
-		return "", err
-	}
-	return v, nil
-}
-
-// parseCrossVersion は、Kubernetes の build/build-image/cross/VERSION（ビルドに使う kube-cross のイメージのタグ）から
-// Go のバージョンを読む。空なら "" を返す。タグの形は2つある。
-//   - 新しい形（v1.23.0 など）: "v1.23.0-go1.17.3-bullseye.0"。go の後ろが Go のバージョン。
-//   - 古い形（v1.22.0 など）: "v1.16.6-1"、"v1.15.0-rc.1-1"。v の後ろが Go のバージョン。Go 1.20 までの最初のリリースは 1.15.0 でなく 1.15、
-//     リリース候補は 1.15rc1 と書くので（https://go.dev/doc/toolchain）、その形に直す。
-func parseCrossVersion(b []byte) (string, error) {
-	tag := strings.TrimSpace(string(b))
-	if tag == "" {
-		return "", nil
-	}
-	v := crossGoVersion(tag)
-	if _, err := parseGoVersion(v); err != nil {
-		return "", fmt.Errorf("image tag %q: %w", tag, err)
-	}
-	return v, nil
-}
-
-// crossGoVersion は、kube-cross のイメージのタグから Go のバージョンの部分を取り出す。バージョンの形かどうかは確かめない。
-func crossGoVersion(tag string) string {
-	if _, rest, ok := strings.Cut(tag, "-go"); ok {
-		v, _, _ := strings.Cut(rest, "-")
-		return v
-	}
-	v, rest, _ := strings.Cut(strings.TrimPrefix(tag, "v"), "-")
-	v = strings.TrimSuffix(v, ".0")
-	if rc, ok := strings.CutPrefix(rest, "rc."); ok {
-		n, _, _ := strings.Cut(rc, "-")
-		v += "rc" + n
-	}
-	return v
-}
-
-// parseGoModVersion は、go.mod の go と toolchain の行を読み、Go の仕様（https://go.dev/doc/toolchain 、
-// https://go.dev/ref/mod#go-mod-file-toolchain）に合わせて次のようにバージョンを決める。どちらの行もなければ "" を返す。
-//   - 行の末尾の // コメントは無視する。
-//   - toolchain の名前 go<V> と go<V>-<suffix> からは、V の部分を取る。toolchain default は、ないものとして go の行に戻す。
-//   - go と toolchain の両方があれば、Go のバージョンの順序（CompareGoVersions）で新しいほうを使う。
-func parseGoModVersion(goMod []byte) (string, error) {
-	var goLine, toolchain string
-	for line := range strings.SplitSeq(string(goMod), "\n") {
-		if i := strings.Index(line, "//"); i >= 0 {
-			line = line[:i]
-		}
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		switch fields[0] {
-		case "go":
-			goLine = fields[1]
-		case "toolchain":
-			if fields[1] == "default" {
-				toolchain = ""
-				continue
-			}
-			name, ok := strings.CutPrefix(fields[1], "go")
-			if !ok {
-				return "", fmt.Errorf("invalid toolchain name %q", fields[1])
-			}
-			toolchain, _, _ = strings.Cut(name, "-")
-		}
-	}
-	var newest string
-	for _, v := range []string{goLine, toolchain} {
-		if v == "" {
-			continue
-		}
-		if _, err := parseGoVersion(v); err != nil {
-			return "", err
-		}
-		if newest == "" || CompareGoVersions(v, newest) > 0 {
-			newest = v
-		}
-	}
-	return newest, nil
 }
 
 // goVersion は、版を比べるために分けたもの。kind は、言語の版（1.N）、beta、rc、リリース（1.N.P）の順に大きい。

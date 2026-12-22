@@ -44,12 +44,16 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
+		kubeVersions, err := definitions.CurrentWhole(kubernetesVersionDefinition, env.Definitions)
+		if err != nil {
+			return nil, err
+		}
 		read := func(tree fs.FS, key domain.FactKey) (string, bool, error) { return current().Fact(tree, key) }
 		var readers []source.Reader
 		for _, kind := range gopls.FactKinds() {
 			readers = append(readers, source.Reader{Kind: kind, Read: read})
 		}
-		return source.New(locateSource(planner), readers...)
+		return source.New(locateSource(planner), kubeVersions, readers...)
 	})
 	factSources.Register(probes.Name, func(env Env) (port.FactSource, error) {
 		catalog, err := probeCatalogs.Select(env, env.Use)

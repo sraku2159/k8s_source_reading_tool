@@ -31,10 +31,14 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
+		goVersions, err := definitions.CurrentWhole(goVersionDefinition, env.Definitions)
+		if err != nil {
+			return nil, err
+		}
 		return func(root string) (port.CodeNavigator, error) {
 			// 定義は、作業ツリーを開くときに1回だけ読む（Go の選び方と読ませ方を、同じ定義で決める）。
 			def := current()
-			return goplsFactory(def, dirs, os.ReadFile, goplsGoRoot(def, miseGoRoot, pathGo), os.Getenv("PATH"))(root)
+			return goplsFactory(def, goVersions(), dirs, os.ReadFile, goplsGoRoot(def, miseGoRoot, pathGo), os.Getenv("PATH"))(root)
 		}, nil
 	})
 }
@@ -42,11 +46,12 @@ func init() {
 // goplsDirs は、gopls のために使うディレクトリ。cache は gopls のキャッシュ、gopath は GOPATH モードで読む参照先の GOPATH。
 type goplsDirs struct{ cache, gopath string }
 
-// goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義。
+// goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義、
+// goVersions は参照先の Go のバージョンの読み方。
 // readFile は作業ツリーのファイルを読み、goRoot は Go の版からその GOROOT を返す。path は今の PATH。
-func goplsFactory(def gopls.Definition, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
+func goplsFactory(def gopls.Definition, goVersions domain.GoVersionFiles, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
 	return func(root string) (port.CodeNavigator, error) {
-		version, err := rootGoVersion(readFile, root)
+		version, err := rootGoVersion(goVersions, readFile, root)
 		if err != nil {
 			return nil, fmt.Errorf("gopls: Go version of %s: %w", root, err)
 		}
@@ -58,9 +63,9 @@ func goplsFactory(def gopls.Definition, dirs goplsDirs, readFile func(string) ([
 	}
 }
 
-// rootGoVersion は、作業ツリーのファイルから参照先の Go のバージョンを決める（domain.ReadGoVersion）。
-func rootGoVersion(readFile func(string) ([]byte, error), root string) (string, error) {
-	return domain.ReadGoVersion(func(name string) ([]byte, error) {
+// rootGoVersion は、作業ツリーのファイルから参照先の Go のバージョンを、files の読み方で決める。
+func rootGoVersion(files domain.GoVersionFiles, readFile func(string) ([]byte, error), root string) (string, error) {
+	return files.Read(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(root, filepath.FromSlash(name)))
 	})
 }

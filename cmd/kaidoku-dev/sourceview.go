@@ -58,7 +58,12 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 		_ = view.Close()
 		return sourceParts{}, err
 	}
-	usage, err := usecase.NewUsageDocs(cluster, browser, docs, format)
+	kubeVersions, err := definitions.CurrentWhole(kubernetesVersionDefinition, env.Definitions)
+	if err != nil {
+		_ = view.Close()
+		return sourceParts{}, err
+	}
+	usage, err := usecase.NewUsageDocs(cluster, browser, docs, format, kubeVersions)
 	if err != nil {
 		_ = view.Close()
 		return sourceParts{}, err

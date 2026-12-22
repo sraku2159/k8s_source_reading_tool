@@ -7,7 +7,7 @@
 //	KAIDOKU_ETCD_SOURCES='3.6.8=/path/to/etcd-v3.6.8,3.7.0=/path/to/etcd-v3.7.0' \
 //	  go test -tags integration -count=1 -v ./internal/adapter/builder/etcd/
 //
-// 各ディレクトリは、そのバージョンのタグをチェックアウトした etcd のリポジトリ。Go のバージョンは domain.ReadGoVersion で
+// 各ディレクトリは、そのバージョンのタグをチェックアウトした etcd のリポジトリ。Go のバージョンは sourceversion.GoVersionFiles で
 // 読む（.go-version、なければ go.mod）。etcd 3.5 以降（server/ のモジュール）と 3.4（直下の main）のどちらも確かめる。
 // mise がない環境では、KAIDOKU_ETCD_USE_GOTOOLCHAIN=1 を付けると、`mise exec go@<バージョン> --` を
 // `env GOTOOLCHAIN=go<バージョン>` に置き換えて実行する（同じバージョンの Go になる。GOTOOLCHAIN が取ってこられるのは
@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/etcd"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -38,7 +39,7 @@ func TestBuildMatchesPlan(t *testing.T) {
 			t.Fatalf("bad KAIDOKU_ETCD_SOURCES item %q", item)
 		}
 		t.Run("v"+version, func(t *testing.T) {
-			goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
+			goVersion, err := sourceversion.GoVersionFiles().Read(func(name string) ([]byte, error) {
 				return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 			})
 			if err != nil {

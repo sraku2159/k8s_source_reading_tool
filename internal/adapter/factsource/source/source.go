@@ -31,18 +31,21 @@ type Reader struct {
 
 // Source は port.FactSource の実装。
 type Source struct {
-	locate  Locate
-	readers []Reader
+	locate Locate
+	// kubeVersions は、Kubernetes のバージョンの、いまの読み方を返す。
+	kubeVersions func() domain.KubeVersionRules
+	readers      []Reader
 }
 
 var _ port.FactSource = Source{}
 
-// New は、locate の返すディレクトリを読む Source を返す。readers は、足す事実の種類とその読み方。
-func New(locate Locate, readers ...Reader) (Source, error) {
-	if locate == nil {
-		return Source{}, fmt.Errorf("source facts: no locate: %w", domain.ErrInvalidArgument)
+// New は、locate の返すディレクトリを読む Source を返す。kubeVersions は Kubernetes のバージョンの、いまの読み方を返す関数、readers は
+// 足す事実の種類とその読み方。
+func New(locate Locate, kubeVersions func() domain.KubeVersionRules, readers ...Reader) (Source, error) {
+	if locate == nil || kubeVersions == nil {
+		return Source{}, fmt.Errorf("source facts: locate and kubeVersions are required: %w", domain.ErrInvalidArgument)
 	}
-	return Source{locate: locate, readers: slices.Clone(readers)}, nil
+	return Source{locate: locate, kubeVersions: kubeVersions, readers: slices.Clone(readers)}, nil
 }
 
 // Kinds は port.FactSource を満たす。
@@ -92,7 +95,7 @@ func (s Source) fact(root *os.Root, k domain.FactKey) (string, error) {
 	kind, subject := k.Split()
 	switch {
 	case k == domain.FactKubeVersion:
-		v, err := domain.ReadKubeVersion(
+		v, err := s.kubeVersions().Read(
 			func(path string) ([]byte, error) {
 				b, err := root.ReadFile(path)
 				return b, notFound(err)

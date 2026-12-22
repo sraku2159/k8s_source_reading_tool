@@ -1,0 +1,23 @@
+# 参照先の Kubernetes のバージョンの読み方（api/catalog/v1/kubeversion.proto の KubeVersionCatalog）。
+# 参照先の書き方が増えたら、ここに足す（docs/decisions/0035-version-differences.md）。
+rules:
+  # Kubernetes は 1.31 から DefaultKubeBinaryVersion を持つ
+  # （https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/component-base/version/base.go#L60-L63）。
+  - name: DefaultKubeBinaryVersion
+    reader: file-text
+    path: staging/src/k8s.io/component-base/version/base.go
+    pattern: '(?m)^\s*DefaultKubeBinaryVersion\s*=\s*"([^"]*)"'
+  # v1.30 以前は、ソースの中でバージョンの番号を持つファイルが決まっていない（gitVersion はビルドのときに入れる）ので、リリースごとに
+  # 足される変更履歴のファイルの名前を使う（https://github.com/kubernetes/kubernetes/tree/v1.30.0/CHANGELOG の
+  # CHANGELOG-1.30.md）。リリースのブランチとタグではそのバージョンになる。リリースの直後の master では、1つ前のバージョンになる。
+  # etcd も CHANGELOG-3.6.md の形のファイルを持つので（https://github.com/etcd-io/etcd/tree/v3.6.8/CHANGELOG）、major は 1 だけ
+  # にする。
+  - name: CHANGELOG/CHANGELOG-1.<minor>.md
+    reader: file-names
+    path: CHANGELOG
+    pattern: '^CHANGELOG-(1\.[0-9]+)\.md$'
+  # v1.17.0 などの古いタグは、変更履歴をリポジトリの直下に置く
+  # （https://github.com/kubernetes/kubernetes/blob/v1.17.0/CHANGELOG-1.17.md）。
+  - name: CHANGELOG-1.<minor>.md
+    reader: file-names
+    pattern: '^CHANGELOG-(1\.[0-9]+)\.md$'
