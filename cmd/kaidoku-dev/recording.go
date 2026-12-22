@@ -101,6 +101,22 @@ func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
 	return tr.ID, err
 }
 
+func (r recordingControl) RecordStart(ctx context.Context, run func(context.Context) error) error {
+	return r.tracing.RecordStart(ctx, func() (domain.TraceHeader, []usecase.Target) {
+		targets := startTargets(r.cluster.Sources())
+		return traceHeader(domain.SubmittedObject{}, targets, r.cluster.ComponentSettings), targets
+	}, run)
+}
+
+// startTargets は、これから起動するコンポーネントのソース sources から、起動の記録の対象を作る。プロセスはまだない。
+func startTargets(sources []usecase.ComponentSource) []usecase.Target {
+	targets := make([]usecase.Target, len(sources))
+	for i, s := range sources {
+		targets[i] = usecase.Target{Process: domain.Process{Component: s.Component}, Source: s.Source.Build.Resolved, Edit: s.Source.Build.Edit}
+	}
+	return targets
+}
+
 func (r recordingControl) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
 // newOverheadMeter は、追跡の重さの測定（usecase.OverheadMeter、#396）を組み立てる。追跡ありの回は recording と同じ
