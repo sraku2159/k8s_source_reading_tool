@@ -91,3 +91,39 @@ func TestRebuildDoesNotRestartWhenTheVersionCannotBeRecorded(t *testing.T) {
 		}
 	}
 }
+
+// データを消して起動すると、すべてのビルドが成功してから消し、書いたバージョンも新しいものだけになる。ビルドに失敗したら消さない。
+func TestStartResetsTheDataOnlyWhenAsked(t *testing.T) {
+	h := newHarness(t, failBuildOf(kcm, commit136))
+	ctx := testContext(t)
+	etcd369, kube137 := [3]string{"etcd", "v3.6.9", commitEtcd369}, [3]string{"kubernetes", "v1.37.0", commit137}
+	start := func(ref string, reset bool) error {
+		_, err := h.cluster.Start(ctx, domain.StartSpec{Pins: kubernetesAt(ref), ResetData: reset})
+		return err
+	}
+	for range 2 {
+		if err := start("v1.37.0", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := h.runtime.DataResets(etcd); n != 0 {
+		t.Errorf("the data was reset %d times without asking", n)
+	}
+	if err := start("v1.36.0", true); err == nil {
+		t.Fatal("Start succeeded, want the build of kube-controller-manager to fail")
+	}
+	if n := h.runtime.DataResets(etcd); n != 0 {
+		t.Errorf("the data was reset %d times though the build failed", n)
+	}
+	// 前に書いたものが、消して起動したあとに残らないことを見分けられるように、別のバージョンの記録を足しておく。
+	if err := h.runtime.RecordDataWriter(ctx, etcd, domain.DataWriter{Source: "kubernetes", Ref: "v1.35.0", Commit: "old", Time: statusTime}); err != nil {
+		t.Fatal(err)
+	}
+	if err := start("v1.37.0", true); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.runtime.DataResets(etcd); n != 1 {
+		t.Errorf("the data of etcd was reset %d times, want once", n)
+	}
+	h.expectWriters(ctx, etcd369, kube137)
+}

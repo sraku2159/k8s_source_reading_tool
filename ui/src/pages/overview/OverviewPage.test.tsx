@@ -561,12 +561,45 @@ describe("OverviewPage cluster controls", () => {
         .map((r) => within(r).getAllByRole("cell")[1]?.textContent),
     ).toEqual(["v3.6.8 → 起動してから決まる", "v1.36.0 → v1.35.0"]);
     const data = dialog.getByRole("region", { name: "残っているデータ" });
-    expect(data.textContent).toContain("etcd のデータは消さずに、そのまま使います。");
+    expect(within(data).getByRole<HTMLInputElement>("radio", { name: "残して起動" }).checked).toBe(true);
     expect(within(data).getByRole("alert").textContent).toContain("それより古い v1.35.0 で開きます");
     expect(data.textContent).toContain("記録していないデータもあります");
     expect(previewStart).toHaveBeenCalledTimes(1);
     expect(previewStart.mock.calls[0]?.[0].plan?.pins.kubernetes?.ref).toBe("v1.35.0");
     expect(startCluster).not.toHaveBeenCalled();
+  });
+
+  it("deletes the data only when it is chosen in that confirmation", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({
+      startCluster,
+      previewStart: () => ({
+        data: [
+          {
+            component: "etcd",
+            sources: [{ source: "etcd", newestRef: "v3.6.8", planned: { ref: "v3.6.8" }, order: "not-older" }],
+          },
+        ],
+      }),
+    });
+    const confirm = async () => {
+      const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+      await vi.waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+      const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+      await dialog.findByText("etcd v3.6.8 が書いたデータを v3.6.8 で開きます。");
+      return dialog;
+    };
+    const first = await confirm();
+    fireEvent.click(first.getByRole("radio", { name: "消して起動" }));
+    expect(first.queryByText(/が書いたデータを/)).toBeNull();
+    fireEvent.click(first.getByRole("button", { name: "データを消して起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const second = await confirm();
+    fireEvent.click(second.getByRole("button", { name: "この内容で起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(2));
+    expect(startCluster.mock.calls.map(([req]) => req.resetData)).toEqual([true, false]);
   });
 
   it("can start even when it cannot tell what happens", async () => {

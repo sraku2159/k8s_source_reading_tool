@@ -255,6 +255,8 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // Status と RelayStates で知らせる。以降の Rebuild も同じ渡し方にする。
 //
 // ビルドがすべて済んでから、依存する側から順に Stop を呼んで前のプロセスを止め、依存の順に起動し直す。
+// spec.ResetData なら、すべて止めたあとで保存したデータを消してから起動する。ビルドに失敗したときは消さない。消せなければ、
+// 起動せずにエラーを返す。
 // すべて起動したら、Nodes があれば模擬する Node をそろえる（送信より前に Pod を割り当てられるように。
 // docs/experiments/0001-node-simulation.md の「準備の順序」）。そろえられなければエラーを返す（コンポーネントは動いたまま）。
 // 参照先の解決、取り出し、依存の情報の読み取り、ビルドのどれかに失敗したら、動いているコンポーネントは止めずに
@@ -294,6 +296,11 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 	c.setView(view)
 	if err := c.stopAll(ctx, order); err != nil {
 		return nil, err
+	}
+	if spec.ResetData {
+		if err := c.resetData(ctx, order); err != nil {
+			return nil, err
+		}
 	}
 	for _, name := range order {
 		if err := c.removeLease(ctx, defs[name]); err != nil {
@@ -962,6 +969,11 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 		}
 		return fmt.Errorf("reset data: stop the cluster first (%s): %w", strings.Join(running, ", "), domain.ErrNotReady)
 	}
+	return c.resetData(ctx, order)
+}
+
+// resetData は、order のコンポーネントが保存したデータを消す。すべて止めてから呼ぶ。
+func (c *Cluster) resetData(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range order {
 		if err := c.step(ctx, StepResetData, string(name), func() error {
 			return c.data.ResetData(ctx, name)

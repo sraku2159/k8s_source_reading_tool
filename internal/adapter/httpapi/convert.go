@@ -46,7 +46,7 @@ func launchArgsToProto(e *usecase.LaunchArgsEvent) *uiv1.LaunchArgs {
 
 // startSpecFromProto は、起動の要求を起動の指定に直す。知らない渡し方は domain.ErrInvalidArgument にする。
 func startSpecFromProto(m *uiv1.StartClusterRequest) (domain.StartSpec, error) {
-	spec := domain.StartSpec{Pins: pinsFromProto(m)}
+	spec := domain.StartSpec{Pins: pinsFromProto(m), ResetData: m.GetResetData()}
 	switch mode := m.GetLaunchMode(); mode {
 	case uiv1.LaunchMode_LAUNCH_MODE_UNSPECIFIED:
 	case uiv1.LaunchMode_LAUNCH_MODE_FITTED:

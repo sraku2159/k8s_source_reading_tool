@@ -4024,7 +4024,10 @@ type StartClusterRequest struct {
 	// step が record、status が failed のもので知らせる（target はコンポーネントの名前。空ならどれも記録していない）。
 	Record bool `protobuf:"varint,2,opt,name=record,proto3" json:"record,omitempty"`
 	// launch_mode は、起動の引数の渡し方。以降の RebuildComponent も同じ渡し方になる。
-	LaunchMode    LaunchMode `protobuf:"varint,4,opt,name=launch_mode,json=launchMode,proto3,enum=kaidoku.ui.v1.LaunchMode" json:"launch_mode,omitempty"`
+	LaunchMode LaunchMode `protobuf:"varint,4,opt,name=launch_mode,json=launchMode,proto3,enum=kaidoku.ui.v1.LaunchMode" json:"launch_mode,omitempty"`
+	// reset_data は、すべてのビルドが成功したあと、起動する前に、保存したデータ（etcd のデータなど）をすべて消す。戻せない。
+	// ビルドに失敗したら消さない。
+	ResetData     bool `protobuf:"varint,5,opt,name=reset_data,json=resetData,proto3" json:"reset_data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4085,6 +4088,13 @@ func (x *StartClusterRequest) GetLaunchMode() LaunchMode {
 		return x.LaunchMode
 	}
 	return LaunchMode_LAUNCH_MODE_UNSPECIFIED
+}
+
+func (x *StartClusterRequest) GetResetData() bool {
+	if x != nil {
+		return x.ResetData
+	}
+	return false
 }
 
 type StartClusterResponse struct {
@@ -14713,13 +14723,15 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\astep_id\x18\x02 \x01(\tR\x06stepId\"M\n" +
 	"\x15GetStepValuesResponse\x124\n" +
-	"\x06values\x18\x01 \x01(\v2\x1c.kaidoku.trace.v1.StepValuesR\x06values\"\xc2\x03\n" +
+	"\x06values\x18\x01 \x01(\v2\x1c.kaidoku.trace.v1.StepValuesR\x06values\"\xe1\x03\n" +
 	"\x13StartClusterRequest\x12@\n" +
 	"\x04pins\x18\x01 \x03(\v2,.kaidoku.ui.v1.StartClusterRequest.PinsEntryR\x04pins\x12\\\n" +
 	"\x0ecomponent_pins\x18\x03 \x03(\v25.kaidoku.ui.v1.StartClusterRequest.ComponentPinsEntryR\rcomponentPins\x12\x16\n" +
 	"\x06record\x18\x02 \x01(\bR\x06record\x12:\n" +
 	"\vlaunch_mode\x18\x04 \x01(\x0e2\x19.kaidoku.ui.v1.LaunchModeR\n" +
-	"launchMode\x1aV\n" +
+	"launchMode\x12\x1d\n" +
+	"\n" +
+	"reset_data\x18\x05 \x01(\bR\tresetData\x1aV\n" +
 	"\tPinsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.kaidoku.common.v1.SourceSpecR\x05value:\x028\x01\x1a_\n" +

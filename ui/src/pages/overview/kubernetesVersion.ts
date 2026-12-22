@@ -14,13 +14,15 @@ export const versionsWithLineProbes: readonly string[] = ["v1.36.0", "v1.37.0"];
 
 /**
  * 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、launch は選んだ起動
- * オプションの渡し方（まだ選んでいなければ undefined）、record は最初から記録するか。
+ * オプションの渡し方（まだ選んでいなければ undefined）、record は最初から記録するか、resetData は保存したデータを消してから
+ * 起動するか。
  */
 export interface StartInput {
   version: string;
   pins?: ComponentPins;
   launch?: LaunchChoice;
   record?: boolean;
+  resetData?: boolean;
 }
 
 /**
@@ -32,6 +34,7 @@ export function startRequest({
   pins = {},
   launch,
   record = false,
+  resetData = false,
 }: StartInput): MessageInitShape<typeof StartClusterRequestSchema> {
   const ref = version.trim();
   const written = Object.entries(writtenPins(pins));
@@ -42,6 +45,7 @@ export function startRequest({
       : {}),
     ...(canChooseLaunch(pins) ? { launchMode: findLaunchChoice(launchChoice(pins, launch))?.mode } : {}),
     ...(record ? { record } : {}),
+    ...(resetData ? { resetData } : {}),
   };
 }
 

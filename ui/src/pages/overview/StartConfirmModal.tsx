@@ -1,5 +1,5 @@
-import { Alert, Button, Group, Loader, Stack, Table, Text } from "@mantine/core";
-import type { ReactNode } from "react";
+import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantine/core";
+import { useState, type ReactNode } from "react";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
@@ -12,26 +12,32 @@ import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
- * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方を選ばせる。見込みを読めなくても、起動はできる。
- * input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は起動を選んだとき。
+ * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データを残すか消すかを選ばせる。見込みを
+ * 読めなくても、データを残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
+ * 起動を選んだとき（resetData は、データを消してから起動すること）。
  */
-export function StartConfirmModal({
-  opened,
-  input,
-  onLaunchChange,
-  onStart,
-  onClose,
-}: {
-  opened: boolean;
+export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
+  return (
+    <AppModal opened={opened} title="起動の前の確認" onClose={body.onClose}>
+      <Confirm {...body} />
+    </AppModal>
+  );
+}
+
+interface ConfirmProps {
   input: StartInput;
   onLaunchChange: (choice: LaunchChoice) => void;
-  onStart: () => void;
+  onStart: (resetData: boolean) => void;
   onClose: () => void;
-}) {
+}
+
+/** 確認の中身。閉じると消えるので、データを消す選択は、開くたびに「残す」に戻る。 */
+function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
+  const [resetData, setResetData] = useState(false);
   return (
-    <AppModal opened={opened} title="起動の前の確認" onClose={onClose}>
-      <Preview input={input} />
+    <>
+      <Preview input={input} resetData={resetData} onResetDataChange={setResetData} />
       <BuildSpaceNotice />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
@@ -40,15 +46,21 @@ export function StartConfirmModal({
         <Button variant="default" onClick={onClose}>
           起動しない
         </Button>
-        <Button data-autofocus onClick={onStart}>
-          この内容で起動
+        <Button data-autofocus color={resetData ? "danger" : undefined} onClick={() => onStart(resetData)}>
+          {resetData ? "データを消して起動" : "この内容で起動"}
         </Button>
       </Group>
-    </AppModal>
+    </>
   );
 }
 
-function Preview({ input }: { input: StartInput }) {
+/** データを残すか消すかの選択と、選んだとき。 */
+interface ResetChoice {
+  resetData: boolean;
+  onResetDataChange: (reset: boolean) => void;
+}
+
+function Preview({ input, ...reset }: { input: StartInput } & ResetChoice) {
   const value = useStartPreview(input);
   switch (value.state) {
     case "loading":
@@ -68,7 +80,7 @@ function Preview({ input }: { input: StartInput }) {
       return (
         <>
           <Builds components={value.preview.components} />
-          <Data data={value.preview.data} />
+          <Data data={value.preview.data} {...reset} />
         </>
       );
   }
@@ -116,7 +128,7 @@ function Builds({ components }: { components: readonly ComponentPreview[] }) {
   );
 }
 
-function Data({ data }: { data: readonly DataPreview[] }) {
+function Data({ data, resetData, onResetDataChange }: { data: readonly DataPreview[] } & ResetChoice) {
   if (data.length === 0) {
     return (
       <Part title="残っているデータ">
@@ -144,11 +156,22 @@ function Data({ data }: { data: readonly DataPreview[] }) {
   );
   return (
     <Part title="残っているデータ">
-      <Text size="sm">
-        {data.map((d) => d.component).join("、")}{" "}
-        のデータは消さずに、そのまま使います。消してから起動するときは、この確認を閉じ、「クラスタを停止」のあとに「データを初期化」を押してください。
-      </Text>
-      {opensOlder(data) ? (
+      <Radio.Group
+        label={`${data.map((d) => d.component).join("、")} のデータ`}
+        name="reset-data"
+        value={resetData ? "reset" : "keep"}
+        onChange={(v) => onResetDataChange(v === "reset")}
+      >
+        <Stack gap="xs" mt="xs">
+          <Radio value="keep" label="残して起動" description="いまのデータを、起動するバージョンでそのまま開きます。" />
+          <Radio
+            value="reset"
+            label="消して起動"
+            description="ビルドがすべて成功したあと、作成した Deployment や Pod などのオブジェクトをすべて消し、空の状態から起動します。元には戻せません。トレースとスナップショットは残ります。"
+          />
+        </Stack>
+      </Radio.Group>
+      {resetData ? null : opensOlder(data) ? (
         <Alert color="warning" title="データを書いたバージョンより古いバージョンで開きます">
           {details}
         </Alert>
