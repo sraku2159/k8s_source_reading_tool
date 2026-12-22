@@ -27,7 +27,11 @@ func TestFeatureView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts := factfake.New(domain.FactFlag, domain.FactGo, domain.FactProbes, domain.FactKube)
+	facts := factfake.New(domain.FactFlag, domain.FactGo, domain.FactProbes, domain.FactKube, domain.FactDWARFField)
+	const parentGoid = domain.FactKey("dwarf-field:runtime.g#parentGoid")
+	probesOf := map[domain.ComponentName][]domain.Probe{
+		apiserver.Name: {{ID: "a", Extract: []domain.Extraction{{Name: "parent", Expr: "runtime.curg.parentGoid"}}}},
+	}
 	facts.Set(apiserver.Name, domain.FactGoVersion, "go1.26.2")
 	facts.Set(apiserver.Name, "flag:--secure-port", "")
 	facts.Set(apiserver.Name, "flag:--v", "")
@@ -49,7 +53,7 @@ func TestFeatureView(t *testing.T) {
 		Candidates: func(def domain.ComponentDefinition) []domain.FeatureCandidates {
 			// 並びは一覧の順と違ってよい。ビルドなどの候補は、ここでは渡さない。
 			return []domain.FeatureCandidates{usecase.SubmitCandidates(def.Name), usecase.UsageCandidates([]string{"release-{version}", "main"}),
-				usecase.ProbeCandidates(), usecase.ReadyCandidates(def), usecase.StartCandidates(def)}
+				usecase.ProbeCandidates(probesOf[def.Name]), usecase.ReadyCandidates(def), usecase.StartCandidates(def)}
 		},
 	})
 	if err != nil {
@@ -86,8 +90,8 @@ func TestFeatureView(t *testing.T) {
 		}
 	}
 	probes := got[0].Features[3]
-	if len(probes.Missing) != 1 || probes.Missing[0].Actual != "c" {
-		t.Errorf("probes miss %v, want the unplaced probe c", probes.Missing)
+	if len(probes.Missing) != 2 || probes.Missing[0].Actual != "c" || probes.Missing[1].Condition.Fact != parentGoid || probes.Missing[1].State != domain.FactAbsent {
+		t.Errorf("probes miss %v, want the unplaced probe c and %s, which the binary does not have", probes.Missing, parentGoid)
 	}
 	if submit := got[0].Features[7]; len(submit.Missing) != 1 || submit.Missing[0].Reason() == "" || submit.Missing[0].State != domain.FactUnknown {
 		t.Errorf("submit misses %v, want the unknown api:v1 with the reason", submit.Missing)

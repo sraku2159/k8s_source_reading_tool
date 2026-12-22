@@ -189,11 +189,17 @@ func ReadyCandidates(def domain.ComponentDefinition) domain.FeatureCandidates {
 	return onlyCandidate(domain.FeatureReady, "http-get", use, when...)
 }
 
-// ProbeCandidates は、観測する箇所を置く候補を返す。1つでも置ければ使え、置けなかったものは足りない事実に出す。
-func ProbeCandidates() domain.FeatureCandidates {
+// ProbeCandidates は、観測する箇所を置く候補を返す。1つでも置ければ使え、置けなかったものは足りない事実に出す。probes は、
+// コンポーネントの観測する箇所の定義。その式が読む runtime.curg の項目（domain.GoroutineFacts）がバイナリになければ、記録は
+// できるがその値を取り出さないので（domain.FitProbes）、これも足りない事実に出す。
+func ProbeCandidates(probes []domain.Probe) domain.FeatureCandidates {
+	wants := []domain.Condition{{Fact: domain.FactProbesUnplaced, Op: domain.OpAbsent}}
+	for _, k := range domain.GoroutineFacts(probes) {
+		wants = append(wants, isPresent(k))
+	}
 	return onlyCandidate(domain.FeatureProbes, "source-check", domain.FeatureUse{
 		Description: "参照先のソースにある関数と行にだけ付けます。",
-		Wants:       []domain.Condition{{Fact: domain.FactProbesUnplaced, Op: domain.OpAbsent}},
+		Wants:       wants,
 	}, isPresent(domain.FactProbesPlaced))
 }
 

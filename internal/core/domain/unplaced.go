@@ -35,7 +35,8 @@ func (r UnplacedReason) Known() bool {
 	return false
 }
 
-// UnplacedProbe は、参照先のソースに置けなかった観測する箇所の定義と、その理由。
+// UnplacedProbe は、参照先のソースに置けなかった観測する箇所の定義と、その理由。条件が読む runtime.curg の項目が、ビルドした
+// バイナリにないので使わない定義（FitProbes）も、UnplacedVariableMissing として表す。
 type UnplacedProbe struct {
 	// Probe は置けなかった定義。行の定義は、行が決まらないので Line が 0。
 	Probe Probe

@@ -85,7 +85,13 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 	if err != nil {
 		return nil, err
 	}
+	catalog, err := probeCatalogs.Select(env, env.Use)
+	if err != nil {
+		return nil, err
+	}
 	return func(def domain.ComponentDefinition) []domain.FeatureCandidates {
+		// 参照先を決めずに引くので、ソースは読まない。定義の式が読むものを知るためだけに使う。引けなければ、置けたかだけで決める。
+		probes, _ := catalog.ProbesFor(context.Background(), def.Name, domain.ResolvedSource{})
 		build := domain.FeatureCandidates{Feature: domain.FeatureBuild}
 		if candidates, ok := builds[def.Builder]; ok {
 			build.Candidates = candidates()
@@ -94,7 +100,7 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 			build,
 			usecase.StartCandidates(def),
 			usecase.ReadyCandidates(def),
-			usecase.ProbeCandidates(),
+			usecase.ProbeCandidates(probes),
 			{Feature: domain.FeatureDelve, Candidates: delves()},
 			{Feature: domain.FeatureDefinitions, Candidates: readings()},
 			usecase.UsageCandidates(docs().Branches),

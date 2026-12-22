@@ -464,7 +464,7 @@ func TestBreakpointsErrors(t *testing.T) {
 	}{
 		{name: "no location", component: kcm, want: domain.ErrInvalidArgument},
 		{name: "file without line", component: kcm, loc: domain.Location{File: "a.go"}, want: domain.ErrInvalidArgument},
-		{name: "not running", component: "kube-scheduler", loc: bpLocation, want: domain.ErrNotReady},
+		{name: "not running", component: "kube-scheduler", loc: bpLocation, want: domain.ErrComponentNotRunning},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

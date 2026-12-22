@@ -217,6 +217,8 @@ service ProbeService {
   // なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
   rpc SetProbe(SetProbeRequest) returns (SetProbeResponse);
   // RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+  // component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
+  // 確かめられず、マークだけを付ける。
   rpc RemoveProbe(RemoveProbeRequest) returns (RemoveProbeResponse);
   // RestoreProbe は、外した組み込みの定義を戻す。外していなければ not_found を返す。
   rpc RestoreProbe(RestoreProbeRequest) returns (RestoreProbeResponse);

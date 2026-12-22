@@ -49,6 +49,9 @@ func TestHeaderAndObjectRoundTrip(t *testing.T) {
 		Settings:  map[domain.ComponentName]domain.Settings{"etcd": {Flags: map[string]string{"quota-backend-bytes": "1"}}},
 		Edits:     map[domain.ComponentName]domain.EditVersionID{"kube-apiserver": "e1"},
 		StartedAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC),
+		MissingValues: map[domain.ComponentName][]domain.MissingValue{
+			"kube-scheduler": {{Probe: "scheduler-bind", Name: "parentGoroutine", Expr: "runtime.curg.parentGoid", Fact: "dwarf-field:runtime.g#parentGoid"}},
+		},
 	}
 	for _, want := range []domain.TraceHeader{h, {Startup: []domain.ComponentName{"etcd", "kube-apiserver"}}, {}} {
 		p, err := HeaderToProto(want)
