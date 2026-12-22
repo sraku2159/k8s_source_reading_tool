@@ -119,6 +119,24 @@ func (r *Runtime) Start(ctx context.Context, name domain.ComponentName) (domain.
 	return a.Start(ctx, name)
 }
 
+// StartHeld は port.ProcessSupervisor を満たす。返す domain.Process の PID はコンテナの中の PID。
+func (r *Runtime) StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	a, err := r.agent(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return a.StartHeld(ctx, name)
+}
+
+// Release は port.ProcessSupervisor を満たす。
+func (r *Runtime) Release(ctx context.Context, name domain.ComponentName) error {
+	a, err := r.agent(name)
+	if err != nil {
+		return err
+	}
+	return a.Release(ctx, name)
+}
+
 // Stop は port.ProcessSupervisor を満たす。
 func (r *Runtime) Stop(ctx context.Context, name domain.ComponentName) error {
 	a, err := r.agent(name)

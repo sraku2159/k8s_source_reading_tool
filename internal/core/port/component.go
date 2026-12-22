@@ -84,7 +84,21 @@ type ProcessSupervisor interface {
 	// 起動するのは、そのビルドで BuildRunner.Build が複製したバイナリで、返す domain.Process の BinaryPath はその
 	// 複製の絶対パスにする。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Start(ctx context.Context, name domain.ComponentName) (domain.Process, error)
-	// Stop はコンポーネントを止め、止まるまで待つ。止まっていれば何もしない。
+	// StartHeld は、Start と同じビルドでコンポーネントを起動するが、最初の命令を実行する前で待たせて返す。返した
+	// プロセスには、動いているプロセスと同じに追跡とデバッガを取り付けられる。起動してすぐ終わるコンポーネントを
+	// main の始めから観測するのに使う（docs/decisions/0037-hold-at-start.md）。続けて Release を呼ぶ。
+	//
+	// 状態は、Release が動かして準備ができるまで domain.StateInitializing のままにする。すでに起動していれば（待たせて
+	// いるものも）、そのプロセスを返す。待たせられない環境では、待たせずに起動して返し、理由を動いているあいだのログ
+	// （domain.LogRun）に残す。Release を呼ばないまま実装が決めた時間が過ぎたら動き出す（待ち続けて残らないように）。
+	// 成功したビルドが一度もなければ domain.ErrNotReady を返す。
+	StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error)
+	// Release は、StartHeld で待たせたプロセスを動かし、準備ができるまで待つ。準備ができる前にプロセスが終わったら
+	// 誤りを返し、状態は domain.StateFailed になる。準備ができていれば（待たせずに起動したものも）何もしない。
+	// StartHeld で起動したプロセスがなければ（止めたあとなど）、domain.ErrNotReady を返す。
+	// Start は、StartHeld のあとに Release を呼ぶのと同じ結果になる。
+	Release(ctx context.Context, name domain.ComponentName) error
+	// Stop はコンポーネントを止め、止まるまで待つ。StartHeld で待たせているものも止める。止まっていれば何もしない。
 	Stop(ctx context.Context, name domain.ComponentName) error
 	// Restart は止めてから、最後に成功したビルドで起動し直す。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error)

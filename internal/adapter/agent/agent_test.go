@@ -80,6 +80,8 @@ func TestOnlyComponentsInTheBox(t *testing.T) {
 	}
 	_, calls["LastBuild"] = a.LastBuild(ctx, other)
 	_, calls["Start"] = a.Start(ctx, other)
+	_, calls["StartHeld"] = a.StartHeld(ctx, other)
+	calls["Release"] = a.Release(ctx, other)
 	_, calls["Restart"] = a.Restart(ctx, other)
 	_, calls["State"] = a.State(ctx, other)
 	_, calls["LoadedSettings"] = a.LoadedSettings(ctx, other)
