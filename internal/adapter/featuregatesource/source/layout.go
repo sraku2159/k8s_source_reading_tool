@@ -42,7 +42,7 @@ func Layouts() []Layout {
 // 誤りにする。置き場所の集まりの確かめ（名前、条件、パス）は New がする。
 func LoadLayouts(b []byte) ([]Layout, error) {
 	var c catalogv1.FeatureGateCatalog
-	if err := catalogpb.UnmarshalYAML(b, &c); err != nil {
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("feature gate layouts: %w", err)
 	}
 	out := make([]Layout, len(c.GetLayouts()))

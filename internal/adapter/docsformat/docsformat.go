@@ -31,7 +31,7 @@ func Builtin() domain.DocsFormat {
 // domain.DocsFormat の Validate を通らないものは誤りにする。
 func Load(b []byte) (domain.DocsFormat, error) {
 	var c catalogv1.DocsCatalog
-	if err := catalogpb.UnmarshalYAML(b, &c); err != nil {
+	if err := catalogpb.Unmarshal(b, &c); err != nil {
 		return domain.DocsFormat{}, fmt.Errorf("docs format: %w", err)
 	}
 	f := domain.DocsFormat{Branches: c.GetBranches()}
