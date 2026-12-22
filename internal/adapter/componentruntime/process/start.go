@@ -105,11 +105,15 @@ func settingsArgs(s domain.Settings) []string {
 type readyAnswer int
 
 const (
-	// readyNo は、まだ準備ができていない（つながらない、2xx でも 404 でもない）。
+	// readyNo は、まだ準備ができていない（つながらない、2xx でも 404 でも 403 でもない）。
 	readyNo readyAnswer = iota
 	// readyYes は、2xx が返った。
 	readyYes
-	// readyMissing は、404 が返った（コンポーネントにその口がない）。
+	// readyMissing は、404 か 403 が返った（コンポーネントにその口がない、または認可がその口を許していない）。
+	// 古い kube-apiserver は /readyz を持たず、匿名の問い合わせは認可で 403 になる（v1.15 の system:public-info-viewer は
+	// /healthz と /version だけを許す。https://github.com/kubernetes/kubernetes/blob/v1.15.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L220-L222）。
+	// 新しい kube-apiserver が起動の途中で 403 を返しても、/readyz と /healthz は同じロールで許されるので、予備も 403 になり
+	// 準備ができたとはみなさない（https://github.com/kubernetes/kubernetes/blob/v1.16.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L221-L223）。
 	readyMissing
 )
 
@@ -143,15 +147,15 @@ func answerOf(status int) readyAnswer {
 	switch {
 	case status >= 200 && status < 300:
 		return readyYes
-	case status == http.StatusNotFound:
+	case status == http.StatusNotFound, status == http.StatusForbidden:
 		return readyMissing
 	default:
 		return readyNo
 	}
 }
 
-// firstAnswering は、probes を順に問い合わせ、404（readyMissing）でない最初の答えで準備ができたかを返す関数を返す。
-// どれも 404 なら、準備はできていないとする。probes が空なら nil を返す（準備の確認をしない）。
+// firstAnswering は、probes を順に問い合わせ、404 か 403（readyMissing）でない最初の答えで準備ができたかを返す関数を返す。
+// どれも 404 か 403 なら、準備はできていないとする。probes が空なら nil を返す（準備の確認をしない）。
 // ReadyURL の口がない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の答えで決まる
 // （docs/decisions/0035-version-differences.md）。
 func firstAnswering(probes []func(context.Context) readyAnswer) func(context.Context) bool {
