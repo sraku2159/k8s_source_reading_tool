@@ -18,7 +18,7 @@
   - どの箱にも: `kaidoku-dev`（PID 1 のエージェント、バックエンドの箱ではバックエンドも）。
   - バックエンドの箱: git（ソースの取得 sourcefetcher=git と行の履歴 lineinfosource=git が呼ぶ。決めた時点では見落としていて、#327 で足した）。gopls と mise（定義、実装、呼び出し元 codenavigator=gopls が呼び、参照先の Go はビルドの箱が共有の置き場に入れたものを mise で引く。これも見落としていて、#389 で足した）。
   - ビルドの箱: mise、git、make と、Kubernetes と etcd のビルドに要るもの。Go は、ビルドの方法がすでに `mise exec go@<版> -- ...` で呼ぶので、版ごとに mise が入れる。入れた Go は共有の置き場に置けば、作り直しても入れ直さない。
-  - コンポーネントの箱: gdb（gcore でスナップショットのダンプを取る）、Delve。Delve は、ビルドした Go の版に合う版が要る。`internal/adapter/delve/version.go` の表では、Go 1.25〜1.27 は v1.27.2、Go 1.24〜1.26 は v1.26.3。実験 0016 で、etcd v3.6.8（Go 1.24.13）は v1.27.2 では開けなかった。参照先を変えると Go の版も変わるので、表にあるすべての版を入れておく必要がある。
+  - コンポーネントの箱: gdb（gcore でスナップショットのダンプを取る）、Delve。Delve は、ビルドした Go の版に合う版が要る。`internal/adapter/delve/delve.yaml` の表では、Go 1.25〜1.27 は v1.27.2、Go 1.24〜1.26 は v1.26.3。実験 0016 で、etcd v3.6.8（Go 1.24.13）は v1.27.2 では開けなかった。参照先を変えると Go の版も変わるので、表にあるすべての版を入れておく必要がある。
   - eBPF の記録は `kaidoku-dev` の中（cilium/ebpf）で行うので、道具は要らない（権限は 0007、#125）。
 - ソースとビルドの出力は共有の置き場に置き、どの箱でも同じパスに見せる（#232）。イメージには入れない。
 - 箱の提供者の口（`port.Environment`）とバックエンドは、イメージの作り方に頼らない。イメージの名前は構成の定義の `Box.Image` に書く。
@@ -78,4 +78,4 @@
    - ビルドの箱: 1つ。`kaidoku-dev`、mise、git、make、gcc、rsync（Kubernetes の v1.34 以前の make がバイナリの複製に使う。[v1.34.0 の hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.34.0/hack/lib/golang.sh?plain=1#L687)。#796 で足した）を入れる。
    - バックエンドの箱: 1つ。`kaidoku-dev` と git（ソースの取得と行の履歴が呼ぶ。#327 で足した）、gopls と mise（定義、実装、呼び出し元が呼ぶ。#389 で足した）を入れる。
    - Dockerfile は1つにし、共通の土台の段の上に、ビルド用、バックエンド用、コンポーネント用の段を置く。コンポーネント用の段は Delve の版を引数にして、コンポーネントの数だけ作る。
-   - Delve の版は、起動のコマンドが、その時点の参照先のソースの Go の版から（`internal/adapter/delve/version.go` の表で）選ぶ。参照先を変えて Go の版が変わったときだけ、そのコンポーネントのイメージを作り直す。
+   - Delve の版は、起動のコマンドが、その時点の参照先のソースの Go の版から（`internal/adapter/delve/delve.yaml` の表で）選ぶ。参照先を変えて Go の版が変わったときだけ、そのコンポーネントのイメージを作り直す。

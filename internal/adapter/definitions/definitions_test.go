@@ -196,6 +196,25 @@ func TestCurrentFollowsReload(t *testing.T) {
 	}
 }
 
+// 1つのファイルに全部を書く種類は、外のファイルで同梱の定義をまるごと置き換える。2つ置くと、同梱の定義のままにする。
+func TestWhole(t *testing.T) {
+	kind := definitions.Whole("tool", func() string { return "builtin" }, func(b []byte) (string, error) { return strings.TrimSpace(string(b)), nil })
+	dir := write(t, t.TempDir(), map[string]string{"tool/a.yaml": "external"})
+	store := definitions.Open(dir)
+	current, err := definitions.CurrentWhole(kind, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := kind.Report(store.Set()); err != nil || current() != "external" || !slices.Equal(r.Replaced, []string{"tool"}) || len(r.Errors) != 0 {
+		t.Errorf("one file: got %q, report %+v, %v", current(), r, err)
+	}
+	write(t, dir, map[string]string{"tool/b.yaml": "second"})
+	store.Reload()
+	if r, err := kind.Report(store.Set()); err != nil || current() != "builtin" || len(r.Errors) != 1 {
+		t.Errorf("two files: got %q, report %+v, %v; want the built-in one with an error", current(), r, err)
+	}
+}
+
 // 確かめのない種類は使えない。
 func TestKindNeedsValidate(t *testing.T) {
 	k := tableKind()

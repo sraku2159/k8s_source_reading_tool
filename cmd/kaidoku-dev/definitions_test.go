@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	etcdbuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/etcd"
+	kubebuilder "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
@@ -49,6 +51,19 @@ const (
     args: ["--kubeconfig={{certs}}/kube-scheduler.kubeconfig", "--v=4"]
     dependsOn: [kube-apiserver]
     readyUrl: https://127.0.0.1:10259/healthz
+`
+	delveYAML = `versions:
+  - version: v1.26.3
+    conditions: [{fact: "go:version", op: go-at-least, value: "1.26"}]
+    listen: unix
+`
+	kubernetesBuildYAML = `debugVariants: [{id: a, vars: ["DBG=1", "GOGCFLAGS=-trimpath="]}]
+overlays: [{id: a, mode: unsupported}]
+`
+	etcdBuildYAML = `layouts: [{id: a, dir: cmd/etcd, gitShaVariable: example.com/v.SHA}]
+`
+	goplsYAML = `oldestGo: "1.25"
+readings: [{id: a, mode: module}]
 `
 )
 
@@ -114,23 +129,27 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		return "sources:\n  - name: kubernetes\n    default: {location: \"" + location + "\", ref: \"" + ref + "\"}\n"
 	}
 	for name, tc := range map[string]struct{ file, body, reason string }{
-		"file location":            {"sources/x.yaml", source("/etc", "main"), "https URL"},
-		"command transport":        {"sources/x.yaml", source("ext::sh -c id", "main"), "https URL"},
-		"plain http":               {"sources/x.yaml", source("http://github.com/kubernetes/kubernetes", "main"), "https URL"},
-		"other host":               {"sources/x.yaml", source("https://github.com.example.com/k", "main"), "https URL"},
-		"password in the URL":      {"sources/x.yaml", source("https://u:p@github.com/k/k", "main"), "https URL"},
-		"option as a ref":          {"sources/x.yaml", source(github, "--upload-pack=id"), "default.ref"},
-		"unknown reader":           {"sources/x.yaml", "sources:\n  - name: etcd\n    follow: {from: kubernetes, reader: shell, name: etcd, location: https://github.com/etcd-io/etcd}\n", `"shell" is not registered`},
-		"new component":            {"components/x.yaml", strings.Replace(schedulerYAML, "name: kube-scheduler", "name: other", 1), "not supported yet"},
-		"undefined source":         {"components/x.yaml", schedulerYAML, `undefined source "kubernetes-old"`},
-		"unknown builder":          {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
-		"make function as target":  {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
-		"target out of the tree":   {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
-		"ready URL elsewhere":      {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
-		"other API server port":    {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
-		"API server port twice":    {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=6443\", \"--secure-port=8443\"]\n", "--secure-port=6443"},
-		"template in a shared key": {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n  - name: kube-proxy\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-proxy\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n", "must not contain"},
-		"other shared key":         {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: service-account, commonName: x, usage: server}]\n", "service-account"},
+		"file location":             {"sources/x.yaml", source("/etc", "main"), "https URL"},
+		"command transport":         {"sources/x.yaml", source("ext::sh -c id", "main"), "https URL"},
+		"plain http":                {"sources/x.yaml", source("http://github.com/kubernetes/kubernetes", "main"), "https URL"},
+		"other host":                {"sources/x.yaml", source("https://github.com.example.com/k", "main"), "https URL"},
+		"password in the URL":       {"sources/x.yaml", source("https://u:p@github.com/k/k", "main"), "https URL"},
+		"option as a ref":           {"sources/x.yaml", source(github, "--upload-pack=id"), "default.ref"},
+		"unknown reader":            {"sources/x.yaml", "sources:\n  - name: etcd\n    follow: {from: kubernetes, reader: shell, name: etcd, location: https://github.com/etcd-io/etcd}\n", `"shell" is not registered`},
+		"new component":             {"components/x.yaml", strings.Replace(schedulerYAML, "name: kube-scheduler", "name: other", 1), "not supported yet"},
+		"undefined source":          {"components/x.yaml", schedulerYAML, `undefined source "kubernetes-old"`},
+		"unknown builder":           {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
+		"make function as target":   {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
+		"target out of the tree":    {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
+		"ready URL elsewhere":       {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
+		"other API server port":     {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
+		"API server port twice":     {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=6443\", \"--secure-port=8443\"]\n", "--secure-port=6443"},
+		"template in a shared key":  {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n  - name: kube-proxy\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-proxy\n    certificates: [{name: shared, commonName: \"{{host:etcd}}\", usage: server}]\n", "must not contain"},
+		"other shared key":          {"components/x.yaml", "components:\n  - name: kube-scheduler\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-scheduler\n    certificates: [{name: service-account, commonName: x, usage: server}]\n", "service-account"},
+		"linker as a make variable": {"kubernetes-build/x.yaml", strings.Replace(kubernetesBuildYAML, "DBG=1", "GOLDFLAGS=-extld=sh", 1), "-extld=sh"},
+		"etcd out of the tree":      {"etcd-build/x.yaml", strings.Replace(etcdBuildYAML, "cmd/etcd", "../x", 1), "not a path inside the source"},
+		"Delve from elsewhere":      {"delve/x.yaml", strings.Replace(delveYAML, "version: v1.26.3", "version: v1.26.3/../x", 1), "in the form v1.2.3"},
+		"unknown gopls mode":        {"gopls/x.yaml", strings.Replace(goplsYAML, "module", "shell", 1), `unknown mode "shell"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := writeDefinitions(t, map[string]string{tc.file: tc.body})
@@ -161,6 +180,71 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 			t.Errorf("sources = %v, components = %v", sources, components)
 		}
 	})
+}
+
+// 1つのファイルに表の全部を書く種類（ビルド、Delve、gopls）も、外の定義で置き換えられ、読み直したあとの定義で動く。
+func TestExternalToolDefinitionsReachTheAdapters(t *testing.T) {
+	dir := writeDefinitions(t, nil)
+	env := Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)}
+	all, err := builders.All(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := domain.BuildSource{Dir: t.TempDir(), GoVersion: "1.26.2"}
+	src.Resolved.Commit = strings.Repeat("a", 40)
+	for name, body := range map[string]string{"go.mod": "module go.etcd.io/etcd/v3\n", "hack/lib/golang.sh": "goldflags=\"all=-s -w ${GOLDFLAGS:-}\"\n"} {
+		p := filepath.Join(src.Dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := delveConfig(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// uses は、いまの定義で動いているものが外の定義なら、その種類の名前を返す。
+	uses := func() (kinds []string) {
+		if p, err := all[kubebuilder.Name].Plan(src, "cmd/kube-proxy"); err == nil && slices.Contains(p.Command.Args, "GOGCFLAGS=-trimpath=") {
+			kinds = append(kinds, "kubernetes-build")
+		}
+		if p, err := all[etcdbuilder.Name].Plan(src, etcdbuilder.Target); err == nil && slices.Contains(p.Command.Args, "./cmd/etcd") {
+			kinds = append(kinds, "etcd-build")
+		}
+		if v, err := cfg.Definition().VersionFor("go1.26.2"); err == nil && v == "v1.26.3" {
+			kinds = append(kinds, "delve")
+		}
+		return kinds
+	}
+	if got := uses(); len(got) != 0 {
+		t.Errorf("without external definitions: %q", got)
+	}
+	external := writeDefinitions(t, map[string]string{
+		"kubernetes-build/x.yaml": kubernetesBuildYAML, "etcd-build/x.yaml": etcdBuildYAML, "delve/x.yaml": delveYAML, "gopls/x.yaml": goplsYAML,
+	})
+	if err := os.CopyFS(dir, os.DirFS(external)); err != nil {
+		t.Fatal(err)
+	}
+	env.Definitions.Reload()
+	if got, want := uses(), []string{"kubernetes-build", "etcd-build", "delve"}; !slices.Equal(got, want) {
+		t.Errorf("after the reload: external definitions of %q, want %q", got, want)
+	}
+	gopls, err := definitions.CurrentWhole(goplsDefinition, env.Definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := gopls(); d.OldestGo != "1.25" || len(d.Readings) != 1 {
+		t.Errorf("gopls definition = %+v", d)
+	}
+	reports, unused, err := definitionReport(env.Definitions.Set())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used, problems := definitionLines(reports, unused); len(used) != 4 || len(problems) != 0 {
+		t.Errorf("used %q, problems %q, want 4 kinds in use", used, problems)
+	}
 }
 
 // 登録した種類はすべて、外の定義がないときに同梱の定義で通る（必須の項目と同梱の定義の確かめ）。

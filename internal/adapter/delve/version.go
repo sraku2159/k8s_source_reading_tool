@@ -10,55 +10,32 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// delveVersion は、1つの Delve のバージョンと、それが追える Go のマイナーバージョンの範囲（両端を含む）、待ち受け方。
+// delveVersion は、使う Delve のバージョンと、その待ち受け方。
 type delveVersion struct {
-	Version      string
-	MinGo, MaxGo int
-	Listen       listenKind
+	Version string
+	Listen  listenKind
 }
 
-// delveVersions は、使う Delve の版を新しい順に並べたもの。範囲は各版の pkg/goversion/compat.go の
-// MinSupportedVersionOfGoMinor と MaxSupportedVersionOfGoMinor から写した（docs/decisions/0005 の「決めたこと」の2）。
-//
-//   - v1.27.2: https://github.com/go-delve/delve/blob/v1.27.2/pkg/goversion/compat.go（Go 1.25〜1.27）
-//   - v1.26.3: https://github.com/go-delve/delve/blob/v1.26.3/pkg/goversion/compat.go（Go 1.24〜1.26）
-//   - v1.25.0: https://github.com/go-delve/delve/blob/v1.25.0/pkg/goversion/compat.go（Go 1.21〜1.24）
-//   - v1.22.1: https://github.com/go-delve/delve/blob/v1.22.1/pkg/goversion/compat.go（Go 1.19〜1.22）
-//   - v1.21.0: https://github.com/go-delve/delve/blob/v1.21.0/pkg/goversion/compat.go（Go 1.18〜1.21）
-//   - v1.7.3: https://github.com/go-delve/delve/blob/v1.7.3/pkg/goversion/compat.go（Go 1.15〜1.17）
-//   - v1.5.0: https://github.com/go-delve/delve/blob/v1.5.0/pkg/goversion/compat.go（Go 1.12〜1.15）
-//
-// 範囲が重なる Go のバージョンには、新しいほうの Delve を使う。バージョンを足すときは、契約テスト
-// （contract_delve_test.go）にもそのバージョンを足す。Unix ドメインソケットで待ち受けられるのは v1.22.1 から
-// （https://github.com/go-delve/delve/blob/v1.22.1/CHANGELOG.md の #3655）なので、それより前は listenTCPLocalhost にする。
-var delveVersions = []delveVersion{
-	{Version: "v1.27.2", MinGo: 25, MaxGo: 27, Listen: listenUnix},
-	{Version: "v1.26.3", MinGo: 24, MaxGo: 26, Listen: listenUnix},
-	{Version: "v1.25.0", MinGo: 21, MaxGo: 24, Listen: listenUnix},
-	{Version: "v1.22.1", MinGo: 19, MaxGo: 22, Listen: listenUnix},
-	{Version: "v1.21.0", MinGo: 18, MaxGo: 21, Listen: listenTCPLocalhost},
-	{Version: "v1.7.3", MinGo: 15, MaxGo: 17, Listen: listenTCPLocalhost},
-	{Version: "v1.5.0", MinGo: 12, MaxGo: 15, Listen: listenTCPLocalhost},
-}
-
-// DelveVersionFor は、goVersion（例: go1.26.2）でビルドしたバイナリを追える Delve の版を返す。
-func DelveVersionFor(goVersion string) (string, error) {
-	v, err := delveFor(goVersion)
+// VersionFor は、goVersion（例: go1.26.2）でビルドしたバイナリを追える Delve のバージョンを返す。
+func (d Definition) VersionFor(goVersion string) (string, error) {
+	v, err := d.delveFor(goVersion)
 	return v.Version, err
 }
 
-// delveFor は、goVersion でビルドしたバイナリを追える Delve を delveVersions から選ぶ。
-func delveFor(goVersion string) (delveVersion, error) {
+// delveFor は、goVersion でビルドしたバイナリを追える Delve を選ぶ。Delve はマイナーバージョンの範囲で追える Go を決めるので、
+// マイナーバージョンだけを見る（リリース候補や、独自に付けた後ろの文字によらない）。
+func (d Definition) delveFor(goVersion string) (delveVersion, error) {
 	minor, err := goMinor(goVersion)
 	if err != nil {
 		return delveVersion{}, err
 	}
-	for _, v := range delveVersions {
-		if v.MinGo <= minor && minor <= v.MaxGo {
-			return v, nil
-		}
+	var facts domain.Facts
+	facts.Set(domain.FactGoVersion, fmt.Sprintf("1.%d", minor))
+	sel := domain.SelectCandidate(d.versions, facts)
+	if sel.Chosen == nil {
+		return delveVersion{}, fmt.Errorf("no Delve version supports %s: %w", goVersion, domain.ErrInvalidArgument)
 	}
-	return delveVersion{}, fmt.Errorf("no Delve version supports %s: %w", goVersion, domain.ErrInvalidArgument)
+	return delveVersion{Version: sel.Chosen.ID, Listen: sel.Chosen.Value}, nil
 }
 
 // goMinor は go1.N または go1.N.M の N を返す。go1.27rc1 のような版も受け付ける。
