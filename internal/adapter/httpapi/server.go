@@ -35,7 +35,7 @@ import (
 
 // Cluster は、API が使うクラスタの操作。usecase.Cluster が満たす。
 type Cluster interface {
-	Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error)
+	Start(ctx context.Context, spec domain.StartSpec) ([]domain.PreparedSource, error)
 	Stop(ctx context.Context) error
 	ResetData(ctx context.Context) error
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
@@ -323,13 +323,15 @@ func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) erro
 
 // StartCluster は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.StartClusterRequest]) (*connect.Response[uiv1.StartClusterResponse], error) {
-	pins := pinsFromProto(req.Msg)
+	spec, err := startSpecFromProto(req.Msg)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
 	start := func(ctx context.Context) error {
-		_, err := s.cfg.Cluster.Start(ctx, pins)
+		_, err := s.cfg.Cluster.Start(ctx, spec)
 		return err
 	}
 	if req.Msg.GetRecord() {
-		var err error
 		if start, err = recordedStart(s.cfg.Recording, "", start); err != nil {
 			return nil, toConnectError(err)
 		}

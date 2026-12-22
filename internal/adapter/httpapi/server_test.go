@@ -33,7 +33,7 @@ import (
 // stubCluster は httpapi.Cluster の、呼ばれたことを覚えるだけの実装。
 type stubCluster struct {
 	mu      sync.Mutex
-	started chan domain.SourcePins
+	started chan domain.StartSpec
 	release chan struct{}
 	stops   int
 	stopErr error
@@ -52,14 +52,14 @@ type rebuildCall struct {
 
 func newStub() *stubCluster {
 	return &stubCluster{
-		started: make(chan domain.SourcePins, 4),
+		started: make(chan domain.StartSpec, 4),
 		release: make(chan struct{}),
 		rebuilt: make(chan rebuildCall, 4),
 	}
 }
 
-func (c *stubCluster) Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error) {
-	c.started <- pins
+func (c *stubCluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.PreparedSource, error) {
+	c.started <- spec
 	select {
 	case <-c.release:
 	case <-ctx.Done():
@@ -293,12 +293,17 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 	_, err := client.StartCluster(ctx, connect.NewRequest(&uiv1.StartClusterRequest{
 		Pins:          map[string]*commonv1.SourceSpec{"kubernetes": {Location: "/src/k8s", WorkingTree: true}},
 		ComponentPins: map[string]*commonv1.SourceSpec{"kube-scheduler": {Ref: "v1.35.0"}},
+		LaunchMode:    uiv1.LaunchMode_LAUNCH_MODE_FITTED,
 	}))
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	select {
-	case pins := <-f.cluster.started:
+	case spec := <-f.cluster.started:
+		pins := spec.Pins
+		if spec.Launch != domain.LaunchFitted {
+			t.Errorf("launch = %q, want %q", spec.Launch, domain.LaunchFitted)
+		}
 		want := domain.SourceSpec{Location: "/src/k8s", WorkingTree: true}
 		if len(pins.Sources) != 1 || pins.Sources["kubernetes"] != want {
 			t.Errorf("pins = %+v, want kubernetes: %+v", pins, want)
@@ -327,12 +332,21 @@ func TestStartWithoutPinsUsesDefaults(t *testing.T) {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 	select {
-	case pins := <-f.cluster.started:
-		if len(pins.Sources) != 0 || len(pins.Components) != 0 {
-			t.Errorf("pins = %+v, want none", pins)
+	case spec := <-f.cluster.started:
+		if len(spec.Pins.Sources) != 0 || len(spec.Pins.Components) != 0 || spec.Launch != "" {
+			t.Errorf("spec = %+v, want none", spec)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Start was not called")
+	}
+}
+
+// 知らない渡し方は、起動せずに断る。
+func TestStartRejectsUnknownLaunchMode(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.clusterClient().StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{LaunchMode: 99}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("err = %v, want invalid_argument", err)
 	}
 }
 

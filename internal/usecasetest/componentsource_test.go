@@ -68,7 +68,7 @@ func (h *harness) resolved(from int) []string {
 func TestStartMixesVersions(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)
-	sources, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.37.0")}})
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.37.0")}}})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -93,11 +93,11 @@ func TestStartMixesVersions(t *testing.T) {
 	}
 
 	// もう一度同じ指定で起動しても、ビルドし直さない。
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.37.0")}}); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.37.0")}}}); err != nil {
 		t.Fatalf("Start again: %v", err)
 	}
 	h.expectCommits(commit136, mixed)
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{}); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{}}); err != nil {
 		t.Fatalf("Start without the pin: %v", err)
 	}
 	h.expectCommits(commit136, map[domain.ComponentName]string{etcd: commitEtcd368})
@@ -117,9 +117,9 @@ func TestStartMixesVersions(t *testing.T) {
 func TestStartResolvesTheSameReferenceOnce(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{
 		kcm: tag("release-1.37"), schedulerName: tag("release-1.37"), apiserverName: tag("v1.36.0"),
-	}}); err != nil {
+	}}}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	h.expectCommits(commit136, map[domain.ComponentName]string{kcm: commit137, schedulerName: commit137, etcd: commitEtcd368})
@@ -136,7 +136,7 @@ func TestStartResolvesTheSameReferenceOnce(t *testing.T) {
 func TestStartPinsTheEtcdComponent(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)
-	sources, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{etcd: tag("v3.7.0")}})
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{etcd: tag("v3.7.0")}}})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -159,9 +159,9 @@ func TestStartPinsTheEtcdComponent(t *testing.T) {
 func TestRebuildKeepsTheComponentReference(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{
 		kcm: {Location: h.workTree, WorkingTree: true},
-	}}); err != nil {
+	}}}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	path := filepath.Join(h.workTree, filepath.FromSlash(kcmSource))
@@ -192,7 +192,7 @@ func TestRebuildKeepsTheComponentReference(t *testing.T) {
 func TestStartRecordsTheComponentVersionInTheData(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{apiserverName: tag("v1.37.0")}}); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{Components: map[domain.ComponentName]domain.SourceSpec{apiserverName: tag("v1.37.0")}}}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	h.expectWriters(ctx, [3]string{"etcd", "v3.6.8", commitEtcd368}, [3]string{"kubernetes", "v1.37.0", commit137})
@@ -214,7 +214,7 @@ func TestStartRejectsComponentReferences(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			p := domain.SourcePins{Sources: whole.Sources, Components: map[domain.ComponentName]domain.SourceSpec{tt.component: tt.spec}}
-			if _, err := h.cluster.Start(testContext(t), p); !errors.Is(err, tt.want) || !strings.Contains(err.Error(), string(tt.component)) {
+			if _, err := h.cluster.Start(testContext(t), domain.StartSpec{Pins: p}); !errors.Is(err, tt.want) || !strings.Contains(err.Error(), string(tt.component)) {
 				t.Errorf("Start: got %v, want %v that names %s", err, tt.want, tt.component)
 			}
 			for _, n := range names() {

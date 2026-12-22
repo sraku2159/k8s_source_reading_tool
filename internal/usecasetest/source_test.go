@@ -29,7 +29,7 @@ func pins(kubernetes, etcdSpec domain.SourceSpec) domain.SourcePins {
 func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
-	sources, err := h.cluster.Start(ctx, pins(domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, domain.SourceSpec{}))
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, domain.SourceSpec{})})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestChangingKubernetesRefFollowsEtcd(t *testing.T) {
 	}
 
 	// v1.37.0 は etcd 3.6.9 を指すので、etcd をビルドし直す。
-	sources, err := h.cluster.Start(ctx, pins(domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}, domain.SourceSpec{}))
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}, domain.SourceSpec{})})
 	if err != nil {
 		t.Fatalf("Start v1.37.0: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestPinnedEtcdShowsDifference(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	k8s := domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}
-	sources, err := h.cluster.Start(ctx, pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: "v3.7.0"}))
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: "v3.7.0"})})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestPinnedEtcdShowsDifference(t *testing.T) {
 		t.Errorf("etcd evidence = %+v, want a difference from v3.6.8 (%s)", d, commitEtcd368)
 	}
 
-	sources, err = h.cluster.Start(ctx, pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: commitEtcd368}))
+	sources, err = h.cluster.Start(ctx, domain.StartSpec{Pins: pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: commitEtcd368})})
 	if err != nil {
 		t.Fatalf("Start with the commit of v3.6.8: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestPinnedEtcdStartsWithoutDependencyInformation(t *testing.T) {
 	}
 	k8s := domain.SourceSpec{Location: h.workTree, WorkingTree: true}
 
-	_, err := h.cluster.Start(ctx, pins(k8s, domain.SourceSpec{}))
+	_, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(k8s, domain.SourceSpec{})})
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Start without dependency information: got %v, want ErrNotFound", err)
 	}
@@ -214,7 +214,7 @@ func TestPinnedEtcdStartsWithoutDependencyInformation(t *testing.T) {
 		t.Errorf("failed progress = %+v, want a failed read-dependency step with the reason", failed)
 	}
 
-	sources, err := h.cluster.Start(ctx, pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: "v3.6.9"}))
+	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(k8s, domain.SourceSpec{Location: etcdRepo, Ref: "v3.6.9"})})
 	if err != nil {
 		t.Fatalf("Start with a pinned etcd: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
 	etcdSpec := domain.SourceSpec{Location: h.etcdWorkTree, WorkingTree: true}
-	if _, err := h.cluster.Start(ctx, pins(domain.SourceSpec{Location: upstream, Ref: "master"}, etcdSpec)); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(domain.SourceSpec{Location: upstream, Ref: "master"}, etcdSpec)}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	path := filepath.Join(h.etcdWorkTree, filepath.FromSlash(etcdSource))
@@ -270,7 +270,7 @@ func TestRebuildComparesTheWorkingTreeAgain(t *testing.T) {
 	h := newHarness(t, failBuildOf(etcd, commitEtcd368))
 	ctx := testContext(t)
 	etcdSpec := domain.SourceSpec{Location: h.etcdWorkTree, WorkingTree: true}
-	if _, err := h.cluster.Start(ctx, pins(domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}, etcdSpec)); err != nil {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(domain.SourceSpec{Location: upstream, Ref: "v1.37.0"}, etcdSpec)}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if d := h.view(etcd).Dependency; d == nil || d.Differs {
@@ -353,10 +353,10 @@ func TestStartRejectsUnknownOrMissingReferences(t *testing.T) {
 	ctx := testContext(t)
 	unknown := pins(domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, domain.SourceSpec{})
 	unknown.Sources["containerd"] = domain.SourceSpec{Location: "https://github.com/containerd/containerd", Ref: "v2.1.0"}
-	if _, err := h.cluster.Start(ctx, unknown); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: unknown}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Start with an unknown source: got %v, want ErrNotFound", err)
 	}
-	if _, err := h.cluster.Start(ctx, domain.SourcePins{}); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: domain.SourcePins{}}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Start without the kubernetes reference: got %v, want ErrInvalidArgument", err)
 	}
 	for _, n := range names() {

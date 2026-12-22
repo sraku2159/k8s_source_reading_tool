@@ -1,0 +1,162 @@
+package domain
+
+import "slices"
+
+// このファイルは、コンポーネントの定義の起動の引数を、ビルドしたバイナリに合わせる決まりをまとめる
+// （docs/decisions/0036-dynamic-capabilities.md の「合わせて起動するか、そのまま起動するか」）。
+
+// LaunchMode は、起動の引数の渡し方。
+type LaunchMode string
+
+const (
+	// LaunchFitted は、定義の引数を、ビルドしたバイナリに合わせて変えて渡す（合わせて起動）。
+	LaunchFitted LaunchMode = "fitted"
+	// LaunchAsDefined は、定義の引数をそのまま渡す（そのまま起動）。バイナリが受け取らなければ、コンポーネントが失敗する。
+	LaunchAsDefined LaunchMode = "as-defined"
+)
+
+// StartSpec は、クラスタの起動の指定。
+type StartSpec struct {
+	Pins SourcePins
+	// Launch は、起動の引数の渡し方。空なら、コンポーネントごとに参照先を指定していれば LaunchAsDefined（合わないときの
+	// 失敗を見られるように）、していなければ LaunchFitted にする。
+	Launch LaunchMode
+}
+
+// LaunchMode は、指定がないときのデフォルトを補った、起動の引数の渡し方を返す。
+func (s StartSpec) LaunchMode() LaunchMode {
+	switch {
+	case s.Launch != "":
+		return s.Launch
+	case len(s.Pins.Components) > 0:
+		return LaunchAsDefined
+	default:
+		return LaunchFitted
+	}
+}
+
+// ExtraArgs は、バイナリに合わせるときに、条件が成り立てば足す引数。
+type ExtraArgs struct {
+	// Args は、足す引数（--名前=値）。
+	Args []string
+	// Reason は、足す理由（画面に出す文）。
+	Reason string
+}
+
+// ArgAction は、引数の変え方。
+type ArgAction string
+
+const (
+	ArgRemoved ArgAction = "removed"
+	ArgAdded   ArgAction = "added"
+)
+
+// ArgAdjustment は、ツールが変えた引数1つ。
+type ArgAdjustment struct {
+	Action ArgAction
+	// Arg は、外したか足した引数（ひな形のまま）。
+	Arg string
+	// Reason は、足した理由（ExtraArgs.Reason）。外したときは空で、理由はいつも、バイナリがその起動オプションを受け取らないこと。
+	Reason string
+}
+
+// UndecidedArgs は、合わせるかを決められず、定義のままにした引数と、その理由。
+type UndecidedArgs struct {
+	Args   []string
+	Reason string
+}
+
+// ArgFit は、起動の引数をバイナリに合わせた結果。ゼロ値は、何も変えないこと。
+type ArgFit struct {
+	Adjustments []ArgAdjustment
+	Undecided   []UndecidedArgs
+}
+
+// Changes は、定義の引数に加える変更を返す。
+func (f ArgFit) Changes() ArgChanges {
+	var c ArgChanges
+	for _, a := range f.Adjustments {
+		switch a.Action {
+		case ArgRemoved:
+			if name, ok := FlagName(a.Arg); ok {
+				c.Remove = append(c.Remove, name)
+			}
+		case ArgAdded:
+			c.Add = append(c.Add, a.Arg)
+		}
+	}
+	return c
+}
+
+// ArgFitKeys は、def の引数を合わせるのに要る事実の名前を返す。
+func ArgFitKeys(def ComponentDefinition) []FactKey {
+	var keys []FactKey
+	for _, arg := range def.Args {
+		if name, ok := FlagName(arg); ok {
+			keys = append(keys, acceptedKey(name))
+		}
+	}
+	return append(keys, CandidateFactKeys(def.ExtraArgs)...)
+}
+
+func acceptedKey(name string) FactKey { return NewFactKey(FactFlagAccepted, "--"+name) }
+
+// FitArgs は、事実 facts から、def の引数をバイナリに合わせる。
+//   - バイナリが受け取らないと分かった起動オプションを外す。分からなければ外さず、理由を Undecided に残す。
+//   - def.ExtraArgs のうち、条件がすべて成り立つものを足す（SelectCandidate と違い、最初の1つに限らない）。条件の事実が
+//     分からないために成り立たなかったものは、足さずに理由を Undecided に残す。
+func FitArgs(def ComponentDefinition, facts Facts) ArgFit {
+	var fit ArgFit
+	for _, arg := range def.Args {
+		name, ok := FlagName(arg)
+		if !ok {
+			continue
+		}
+		switch state, reason := facts.State(acceptedKey(name)); state {
+		case FactAbsent:
+			fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgRemoved, Arg: arg})
+		case FactUnknown:
+			fit.undecided(reason, arg)
+		}
+	}
+	for _, extra := range def.ExtraArgs {
+		switch holds, unknown := checkAll(extra.When, facts); {
+		case holds:
+			for _, arg := range extra.Value.Args {
+				fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgAdded, Arg: arg, Reason: extra.Value.Reason})
+			}
+		case unknown != "":
+			fit.undecided(unknown, extra.Value.Args...)
+		}
+	}
+	return fit
+}
+
+// checkAll は、条件 when がすべて成り立つかを返す。成り立たないのが、事実の分からない条件だけのときは、その最初の理由を返す。
+func checkAll(when []Condition, facts Facts) (holds bool, unknown string) {
+	holds = true
+	for _, w := range when {
+		r := w.Check(facts)
+		switch {
+		case r.Holds:
+		case r.State == FactUnknown:
+			holds = false
+			if unknown == "" {
+				unknown = r.Actual
+			}
+		default:
+			return false, ""
+		}
+	}
+	return holds, unknown
+}
+
+// undecided は、理由 reason で決められなかった引数を足す。同じ理由のものは1つにまとめる（--help が動かないときなど）。
+func (f *ArgFit) undecided(reason string, args ...string) {
+	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool { return u.Reason == reason })
+	if i < 0 {
+		f.Undecided = append(f.Undecided, UndecidedArgs{Reason: reason})
+		i = len(f.Undecided) - 1
+	}
+	f.Undecided[i].Args = append(f.Undecided[i].Args, args...)
+}

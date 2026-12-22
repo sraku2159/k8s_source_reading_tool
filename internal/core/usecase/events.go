@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -80,9 +81,42 @@ type ComponentStateEvent struct {
 	Edit string `json:"edit,omitempty"`
 	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
 	Failure *ProcessFailure `json:"failure,omitempty"`
+	// LaunchArgs は、最後の起動での引数の渡し方と、ツールが変えた引数。まだ起動していなければ nil。
+	LaunchArgs *LaunchArgsEvent `json:"launchArgs,omitempty"`
 }
 
-func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string, failure *ProcessFailure) ComponentStateEvent {
+// LaunchArgsEvent は、最後の起動での引数の渡し方（domain.LaunchMode）と、合わせた結果（domain.ArgFit）。
+type LaunchArgsEvent struct {
+	Mode        string               `json:"mode"`
+	Adjustments []ArgAdjustmentEvent `json:"adjustments,omitempty"`
+	Undecided   []UndecidedArgsEvent `json:"undecided,omitempty"`
+}
+
+// ArgAdjustmentEvent は、ツールが変えた引数1つ（domain.ArgAdjustment）。
+type ArgAdjustmentEvent struct {
+	Action string `json:"action"`
+	Arg    string `json:"arg"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// UndecidedArgsEvent は、合わせるかを決められなかった引数と理由（domain.UndecidedArgs）。
+type UndecidedArgsEvent struct {
+	Args   []string `json:"args"`
+	Reason string   `json:"reason"`
+}
+
+func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit) *LaunchArgsEvent {
+	e := &LaunchArgsEvent{Mode: string(mode)}
+	for _, a := range fit.Adjustments {
+		e.Adjustments = append(e.Adjustments, ArgAdjustmentEvent{Action: string(a.Action), Arg: a.Arg, Reason: a.Reason})
+	}
+	for _, u := range fit.Undecided {
+		e.Undecided = append(e.Undecided, UndecidedArgsEvent{Args: slices.Clone(u.Args), Reason: u.Reason})
+	}
+	return e
+}
+
+func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string, failure *ProcessFailure, args *LaunchArgsEvent) ComponentStateEvent {
 	return ComponentStateEvent{
 		Edit:       string(edit),
 		Component:  string(name),
@@ -93,6 +127,7 @@ func componentStateEvent(name domain.ComponentName, state domain.ComponentState,
 		Time:       at,
 		Reason:     reason,
 		Failure:    failure,
+		LaunchArgs: args,
 	}
 }
 
@@ -171,7 +206,7 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
-		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, "", c.currentFailure(name, state, build)))
+		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, "", c.currentFailure(name, state, build), c.currentFit(name)))
 	}
 	return out, nil
 }
@@ -195,7 +230,7 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		for change := range changes {
 			failure := c.recordFailure(change)
 			err := c.publish(ctx, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason, failure))
+				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason, failure, c.currentFit(change.Component)))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

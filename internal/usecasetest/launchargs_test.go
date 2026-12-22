@@ -1,0 +1,149 @@
+package usecasetest_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+)
+
+const (
+	bindArg = "--bind-address=0.0.0.0"
+	// goneArg は、テストのバイナリが受け取らない引数。
+	goneArg  = "--service-account-issuer=https://kubernetes.default.svc"
+	etcd3Arg = "--storage-backend=etcd3"
+)
+
+// definedArgs は、テストの kube-apiserver の定義の引数。
+var definedArgs = []string{bindArg, goneArg, "--v=2"}
+
+// launchArgsHarness は、kube-apiserver のバイナリが、--storage-backend のデフォルトを etcd2 とし、定義の引数のうち goneArg だけを
+// 受け取らないクラスタ。
+type launchArgsHarness struct {
+	*harness
+	accepted *factfake.Source
+}
+
+func newLaunchArgsHarness(t *testing.T) launchArgsHarness {
+	t.Helper()
+	flags, accepted := factfake.New(domain.FactFlag), factfake.New(domain.FactFlagAccepted)
+	flags.Set(apiserverName, "flag:--storage-backend", "Options: 'etcd2' (default), 'etcd3'")
+	accepted.Set(apiserverName, "flag-accepted:--bind-address", "")
+	accepted.Set(apiserverName, "flag-accepted:--v", "")
+	facts, err := usecase.NewFactCollector(flags, accepted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	define := func(def *domain.ComponentDefinition) {
+		if def.Name != apiserverName {
+			return
+		}
+		def.Args = definedArgs
+		def.ExtraArgs = []domain.Candidate[domain.ExtraArgs]{{
+			ID:    "etcd3",
+			When:  []domain.Condition{{Fact: "flag:--storage-backend", Op: domain.OpContains, Value: "'etcd2' (default)"}},
+			Value: domain.ExtraArgs{Args: []string{etcd3Arg}, Reason: "etcd v3 で保存する"},
+		}}
+	}
+	return launchArgsHarness{harness: newHarness(t, upstreamDefault(), withFacts(facts), withDefinitions(define)), accepted: accepted}
+}
+
+// state は、name の今の起動の引数の知らせを返す。
+func (h launchArgsHarness) state(name domain.ComponentName) *usecase.LaunchArgsEvent {
+	h.t.Helper()
+	list, err := h.cluster.Status(testContext(h.t))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	i := slices.IndexFunc(list, func(e usecase.ComponentStateEvent) bool { return e.Component == string(name) })
+	return list[i].LaunchArgs
+}
+
+// TestStartFitsTheArguments は、合わせて起動すると、バイナリが受け取らない引数を外し、要る引数を足して起動し、変えたことを
+// 状態で知らせることを確かめる。ビルドし直しても同じ渡し方のままにする。
+func TestStartFitsTheArguments(t *testing.T) {
+	h := newLaunchArgsHarness(t)
+	ctx := testContext(t)
+	if got := h.state(apiserverName); got != nil {
+		t.Errorf("launch arguments before the first start = %+v, want none", got)
+	}
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{bindArg, "--v=2", etcd3Arg}
+	check := func(when string) {
+		t.Helper()
+		if got := h.runtime.LaunchedArgs(apiserverName); !slices.Equal(got, want) {
+			t.Errorf("%s: kube-apiserver got %q, want %q", when, got, want)
+		}
+		got := h.state(apiserverName)
+		if got == nil || got.Mode != "fitted" || !slices.Equal(got.Adjustments, []usecase.ArgAdjustmentEvent{
+			{Action: "removed", Arg: goneArg}, {Action: "added", Arg: etcd3Arg, Reason: "etcd v3 で保存する"},
+		}) || len(got.Undecided) != 0 {
+			t.Errorf("%s: launch arguments = %+v", when, got)
+		}
+	}
+	check("after Start")
+	if got := h.state(kcm); got == nil || len(got.Adjustments) != 0 {
+		t.Errorf("launch arguments of %s = %+v, want nothing changed", kcm, got)
+	}
+	if _, err := h.cluster.Rebuild(ctx, apiserverName, domain.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	check("after Rebuild")
+	if err := h.runtime.Exit(apiserverName, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, restarted, err := h.cluster.RestartFailed(ctx, apiserverName); err != nil || !restarted {
+		t.Fatalf("RestartFailed = %v, %v", restarted, err)
+	}
+	check("after RestartFailed")
+}
+
+// TestStartAsDefined は、そのまま起動すると、バイナリに合わなくても定義の引数を渡すことを確かめる。コンポーネントごとに参照先を
+// 指定したときは、指定がなければこうなる。
+func TestStartAsDefined(t *testing.T) {
+	for name, spec := range map[string]domain.StartSpec{
+		"chosen": {Launch: domain.LaunchAsDefined},
+		"default of mixed versions": {Pins: domain.SourcePins{
+			Components: map[domain.ComponentName]domain.SourceSpec{kcm: tag("v1.37.0")},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newLaunchArgsHarness(t)
+			ctx := testContext(t)
+			// 前に合わせて起動していても、その変更を残さない。
+			for _, s := range []domain.StartSpec{{}, spec} {
+				if _, err := h.cluster.Start(ctx, s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := h.runtime.LaunchedArgs(apiserverName); !slices.Equal(got, definedArgs) {
+				t.Errorf("kube-apiserver got %q, want the definition %q", got, definedArgs)
+			}
+			if got := h.state(apiserverName); got == nil || got.Mode != "as-defined" || len(got.Adjustments) != 0 {
+				t.Errorf("launch arguments = %+v, want as-defined without changes", got)
+			}
+		})
+	}
+}
+
+// TestStartWithoutFacts は、バイナリを調べられなければ、引数を外さずに起動し、調べられなかった理由を知らせることを確かめる。
+func TestStartWithoutFacts(t *testing.T) {
+	h := newLaunchArgsHarness(t)
+	h.accepted.Fail(errors.New("the binary does not run"))
+	if _, err := h.cluster.Start(testContext(t), domain.StartSpec{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.runtime.LaunchedArgs(apiserverName); !slices.Contains(got, goneArg) {
+		t.Errorf("kube-apiserver got %q, want %q kept", got, goneArg)
+	}
+	got := h.state(apiserverName)
+	if got == nil || len(got.Undecided) != 1 || !slices.Contains(got.Undecided[0].Args, goneArg) || !strings.Contains(got.Undecided[0].Reason, "the binary does not run") {
+		t.Errorf("launch arguments = %+v, want %q undecided with the reason", got, goneArg)
+	}
+}
