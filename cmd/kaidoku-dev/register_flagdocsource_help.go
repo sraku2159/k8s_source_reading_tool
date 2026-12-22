@@ -58,22 +58,9 @@ func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, 
 	if !ok {
 		return domain.BuildPlan{}, fmt.Errorf("builder %q: %w", def.Builder, domain.ErrNotFound)
 	}
-	var dir string
-	if src.WorkTree != "" {
-		if !filepath.IsAbs(src.WorkTree) {
-			return domain.BuildPlan{}, fmt.Errorf("working tree %q is not an absolute path: %w", src.WorkTree, domain.ErrInvalidPath)
-		}
-		dir = filepath.Clean(src.WorkTree)
-	} else {
-		for _, part := range []string{string(def.Source), src.Commit} {
-			if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) || strings.ContainsRune(part, 0) {
-				return domain.BuildPlan{}, fmt.Errorf("source %q at commit %q cannot be a directory name: %w", def.Source, src.Commit, domain.ErrInvalidArgument)
-			}
-		}
-		dir = filepath.Join(p.workDir, "source", string(def.Source), src.Commit)
-	}
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return domain.BuildPlan{}, fmt.Errorf("source of %s is not fetched yet (%s): %w", component, dir, domain.ErrNotReady)
+	dir, err := p.sourceDir(def.Source, src)
+	if err != nil {
+		return domain.BuildPlan{}, fmt.Errorf("source of %s: %w", component, err)
 	}
 	goVersion, err := domain.ReadGoVersion(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
@@ -82,4 +69,44 @@ func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, 
 		return domain.BuildPlan{}, err
 	}
 	return b.Plan(domain.BuildSource{Resolved: src, Dir: dir, GoVersion: goVersion}, def.BuildTarget)
+}
+
+// sourceDir は、参照先 src のソースのディレクトリを返す。定義のソースの名前 name は、動いているクラスタをビルドした
+// あとに変わりうる（外の定義の読み直し）。name の下になければ、同じコミットを取り出したほかのソースのディレクトリを使う
+// （コミットが同じなら中身は同じ）。どこにもなければ domain.ErrNotReady を返す。
+func (p buildPlanner) sourceDir(name domain.SourceName, src domain.ResolvedSource) (string, error) {
+	if src.WorkTree != "" {
+		if !filepath.IsAbs(src.WorkTree) {
+			return "", fmt.Errorf("working tree %q is not an absolute path: %w", src.WorkTree, domain.ErrInvalidPath)
+		}
+		return existingDir(filepath.Clean(src.WorkTree))
+	}
+	for _, part := range []string{string(name), src.Commit} {
+		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) || strings.ContainsRune(part, 0) {
+			return "", fmt.Errorf("source %q at commit %q cannot be a directory name: %w", name, src.Commit, domain.ErrInvalidArgument)
+		}
+	}
+	root := filepath.Join(p.workDir, "source")
+	dir, err := existingDir(filepath.Join(root, string(name), src.Commit))
+	if !errors.Is(err, domain.ErrNotReady) {
+		return dir, err
+	}
+	names, readErr := os.ReadDir(root)
+	if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+		return "", readErr
+	}
+	for _, n := range names {
+		if other, err := existingDir(filepath.Join(root, n.Name(), src.Commit)); err == nil {
+			return other, nil
+		}
+	}
+	return "", err
+}
+
+// existingDir は、dir があれば dir を、なければ domain.ErrNotReady を返す。
+func existingDir(dir string) (string, error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("not fetched yet (%s): %w", dir, domain.ErrNotReady)
+	}
+	return dir, nil
 }

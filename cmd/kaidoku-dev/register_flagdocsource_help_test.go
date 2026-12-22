@@ -53,6 +53,15 @@ func TestBuildPlanner(t *testing.T) {
 	if plan.Source.Dir != dir || plan.Source.GoVersion != "1.26.2" || filepath.Dir(filepath.Dir(filepath.Dir(plan.Binary))) != dir {
 		t.Errorf("Plan = %+v, want the source in %s", plan, dir)
 	}
+	// ビルドしたあとで、外の定義がソースの名前を変えても、同じコミットのソースを見つける。
+	def.Source, def.DependsOn, def.Connections = "renamed", nil, nil
+	renamed, err := catalogfake.New(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := (buildPlanner{catalog: renamed, builders: builderSet, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Source.Dir != dir {
+		t.Errorf("Plan after the source was renamed = %+v, %v, want the source in %s", plan, err, dir)
+	}
 	if _, err := p.Plan(ctx, "kube-apiserver", domain.ResolvedSource{Commit: "../x"}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Plan with a commit that is not a directory name: %v", err)
 	}

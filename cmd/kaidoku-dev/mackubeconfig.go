@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	kubex509 "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetescredentialsource/x509"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -38,7 +39,7 @@ func runKubeconfig(ctx context.Context, args []string, stdout, stderr io.Writer)
 
 // writeMacKubeconfig は、state の Kubernetes の認証局で Mac の kubectl の kubeconfig を作り、そのパスを返す。
 func writeMacKubeconfig(ctx context.Context, state string) (string, error) {
-	def, catalog, err := phase1(phase1ImageNames())
+	def, catalog, err := phase1(phase1ImageNames(), definitions.Set{})
 	if err != nil {
 		return "", err
 	}

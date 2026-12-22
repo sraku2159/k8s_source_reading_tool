@@ -1,0 +1,34 @@
+// コンテナのイメージの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
+//
+// kaidoku-dev up は、組み込みのイメージの定義を YAML のファイル（internal/adapter/environment/container/images/images.yaml）で持ち、役割ごとに、Dockerfile の
+// ステージから作るか、作り済みのイメージを使う。YAML は読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は
+// lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// ImageCatalog は、イメージの定義のファイルの中身。
+message ImageCatalog {
+  // images は、ファイルに書いた順のイメージ。役割が ID で、外の定義は同じ役割のイメージを置き換える。
+  repeated ImageDefinition images = 1;
+}
+
+// ImageDefinition は、1つの役割のコンテナのイメージ。build と image は、どちらか一方だけを書く。
+message ImageDefinition {
+  // role は、イメージの役割（layout.yaml の image に書く名前。component、build、backend）。
+  string role = 1;
+  // build は、Dockerfile のステージから作るときの作り方。
+  ImageBuild build = 2;
+  // image は、作り済みのイメージの名前（例: registry.example.com/kaidoku-build:go1.4）。
+  string image = 3;
+}
+
+// ImageBuild は、イメージの作り方。Dockerfile の中身やコマンドは書けない。
+message ImageBuild {
+  // dockerfile は、使う Dockerfile の、リポジトリ（up の -context）からの相対パス。空なら Dockerfile。
+  string dockerfile = 1;
+  // target は、Dockerfile のステージの名前。
+  string target = 2;
+  // args は、Dockerfile の ARG の値（GO_VERSION など、Dockerfile の先頭にあるバージョンだけ）。
+  map<string, string> args = 3;
+}

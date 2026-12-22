@@ -1,8 +1,6 @@
 package gopls
 
 import (
-	"bufio"
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,11 +11,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // 参照先のソースは、書かれた時期によって gopls に読ませる形が違う（docs/decisions/0035-version-differences.md、#805）。
+// どの参照先をどの形で読むかは定義（gopls.yaml の readings）にあり、ここには、事実を集める処理と、形ごとの作り方を置く。
 //
-//   - モジュールモード: 作業ツリーをそのまま開く。go.work のある Kubernetes（v1.30 から）と、vendor/ のない etcd（3.5 から）。
+//   - モジュールモード: 作業ツリーをそのまま開く。
 //   - GOPATH モード: GOPATH の src/<import パス> に作業ツリーへのシンボリックリンクを置き、GO111MODULE=off で開く。古い
 //     Kubernetes のビルドと同じ形（https://github.com/kubernetes/kubernetes/blob/v1.25.0/hack/lib/init.sh#L25-L29）。
 //     新しい go コマンドは、古い go.mod と vendor/modules.txt を矛盾とみなして読まない（v1.20.0、etcd 3.4.13）。読めても、
@@ -78,11 +79,11 @@ func cutDir(file, dir string) (string, bool) {
 	return strings.CutPrefix(file, dir+"/")
 }
 
-// newLayout は、作業ツリー root（シンボリックリンクを解いた絶対パス）の読ませ方を決める。GOPATH モードなら、
+// newLayout は、作業ツリー root（シンボリックリンクを解いた絶対パス）の読ませ方を、定義 d で決める。GOPATH モードなら、
 // gopathDir の下に作業ツリーごとの GOPATH を作る。作業ツリーには何も書かない。
-func newLayout(root, gopathDir string) (layout, error) {
+func newLayout(d Definition, root, gopathDir string) (layout, error) {
 	tree := os.DirFS(root)
-	p, ok, err := planGOPATH(tree)
+	p, ok, err := d.planGOPATH(tree)
 	if err != nil {
 		return layout{}, err
 	}
@@ -92,7 +93,7 @@ func newLayout(root, gopathDir string) (layout, error) {
 	if gopathDir == "" {
 		return layout{}, errors.New("GOPATHDir is empty, but the source has to be read in GOPATH mode")
 	}
-	links, err := vendorLinks(tree)
+	links, err := innerLinks(tree, vendorLinks)
 	if err != nil {
 		return layout{}, err
 	}
@@ -111,7 +112,7 @@ type gopathPlan struct {
 	target     string // link が指す、作業ツリーの中のディレクトリ（"" は直下）
 }
 
-// layout は、GOPATH を gopath に置いたときの layout を返す。links は vendorLinks の答え。
+// layout は、GOPATH を gopath に置いたときの layout を返す。links は vendor/ の中のリンク（innerLinks の答え）。
 func (p gopathPlan) layout(gopath string, links []mount) layout {
 	dir := filepath.Join(gopath, "src", filepath.FromSlash(p.importPath))
 	mounts := make([]mount, 0, len(links)+2)
@@ -130,95 +131,106 @@ func (p gopathPlan) layout(gopath string, links []mount) layout {
 	}
 }
 
-// gopathRules は、GOPATH モードで読むソースの見分け方を、試す順に並べた表。どれにも合わなければモジュールモードで読む。
-// バージョンの番号ではなく、作業ツリーにあるもので分ける。書き方が増えたら、ここに1行足す。
-var gopathRules = []func(tree fs.FS) (gopathPlan, bool, error){
-	planCmdVendor,
-	planVendor,
+// planGOPATH は、作業ツリー tree を GOPATH モードで読むなら、その形を返す。モジュールモードで読むなら ok を false にする。
+func (d Definition) planGOPATH(tree fs.FS) (p gopathPlan, ok bool, err error) {
+	r, err := d.reading(tree)
+	if err != nil {
+		return gopathPlan{}, false, err
+	}
+	switch r.Mode {
+	case ModeModule:
+		return gopathPlan{}, false, nil
+	case ModeGOPATH:
+		importPath := r.ImportPath
+		if importPath == "" {
+			if importPath, _, err = rootImportPath(tree, d.ImportPaths); err != nil {
+				return gopathPlan{}, false, err
+			}
+		}
+		if !validSubpath(importPath) {
+			return gopathPlan{}, false, fmt.Errorf("invalid import path %q of the source", importPath)
+		}
+		return gopathPlan{importPath: importPath, link: "src/" + importPath}, true, nil
+	case ModeGOPATHVendor:
+		return gopathPlan{importPath: r.ImportPath, link: "src", target: r.VendorDir}, true, nil
+	default:
+		return gopathPlan{}, false, fmt.Errorf("unknown mode %q", r.Mode)
+	}
 }
 
-// planGOPATH は、作業ツリー tree を GOPATH モードで読むなら、その形を返す。
-func planGOPATH(tree fs.FS) (gopathPlan, bool, error) {
-	for _, rule := range gopathRules {
-		if p, ok, err := rule(tree); err != nil || ok {
-			return p, ok, err
+// reading は、作業ツリー tree の読ませ方を、d.Readings の条件で選ぶ。事実は候補と条件の順に集め、条件が
+// 1つ外れたら次の候補に移る。先に決まれば、残りの条件のファイルは読まない。読めないファイルは「ない」とみなさず、誤りにする。
+func (d Definition) reading(tree fs.FS) (Reading, error) {
+	var (
+		facts domain.Facts
+		sel   domain.Selection[Reading]
+	)
+	for i, c := range d.Readings {
+		for _, w := range c.When {
+			v, ok, err := d.fact(tree, w.Fact)
+			switch {
+			case err != nil:
+				return Reading{}, fmt.Errorf("%s: %w", w.Fact, err)
+			case ok:
+				facts.Set(w.Fact, v)
+			default:
+				facts.SetAbsent(w.Fact)
+			}
+			if !w.Check(facts).Holds {
+				break
+			}
+		}
+		if sel = domain.SelectCandidate(d.Readings[:i+1], facts); sel.Chosen != nil {
+			return sel.Chosen.Value, nil
 		}
 	}
-	return gopathPlan{}, false, nil
+	return Reading{}, fmt.Errorf("how to read the source: %s", sel.Reason())
 }
 
-// planCmdVendor は、依存を cmd/vendor に置く etcd（3.3 以前）の形を返す。cmd/vendor の中に作業ツリーへのリンクが
-// あり、etcd のビルドは cmd/vendor を GOPATH の src にする
-// （https://github.com/etcd-io/etcd/blob/v3.3.10/build#L47-L57）。
-func planCmdVendor(tree fs.FS) (gopathPlan, bool, error) {
-	const importPath, vendor = "github.com/coreos/etcd", "cmd/vendor"
-	ok, err := exists(tree, vendor+"/"+importPath)
-	return gopathPlan{importPath: importPath, link: "src", target: vendor}, ok, err
+// fact は、事実 key の値を tree から読む。なければ ok を false にする。
+func (d Definition) fact(tree fs.FS, key domain.FactKey) (value string, ok bool, err error) {
+	switch kind, subject := key.Split(); kind {
+	case factFile:
+		return readFile(tree, subject)
+	case factLinks:
+		links, err := innerLinks(tree, subject)
+		names := make([]string, len(links))
+		for i, l := range links {
+			names[i] = l.at
+		}
+		return strings.Join(names, " "), len(links) > 0, err
+	case factImportPath:
+		return rootImportPath(tree, d.ImportPaths)
+	default:
+		return "", false, errors.New("unknown fact")
+	}
 }
 
-// planVendor は、go.work がなく、新しい go コマンドがモジュールモードで読めない vendor/ を持つソース（Kubernetes の
-// v1.29 以前、etcd 3.4）の形を返す。
-func planVendor(tree fs.FS) (gopathPlan, bool, error) {
-	old, err := hasOldVendor(tree)
-	if err != nil || !old {
-		return gopathPlan{}, false, err
-	}
-	importPath, err := rootImportPath(tree)
-	if err != nil || importPath == "" {
-		return gopathPlan{}, false, err
-	}
-	return gopathPlan{importPath: importPath, link: "src/" + importPath}, true, nil
-}
-
-// hasOldVendor は、vendor/ がモジュールモードの新しい go コマンドに合わないことを返す。go.work がなく、vendor/ に
-// staging へのリンクがあるか、vendor/modules.txt に「## explicit」（Go 1.14 から）がないとき。
-func hasOldVendor(tree fs.FS) (bool, error) {
-	if ok, err := exists(tree, "vendor"); err != nil || !ok {
-		return false, err
-	}
-	if ok, err := exists(tree, "go.work"); err != nil || ok {
-		return false, err
-	}
-	links, err := vendorLinks(tree)
-	if err != nil || len(links) > 0 {
-		return len(links) > 0, err
-	}
-	modules, err := readOptional(tree, "vendor/modules.txt")
-	return !bytes.Contains(modules, []byte("\n## explicit")), err
-}
-
-// rootImportPath は、作業ツリーの直下の import パスを、go.mod の module の行から返す。go.mod のない Kubernetes
-// （v1.14 以前）は、ビルドのスクリプトの KUBE_GO_PACKAGE の値にする
-// （https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh#L18）。どちらもなければ "" を返す。
-func rootImportPath(tree fs.FS) (string, error) {
-	for _, r := range []struct{ file, prefix string }{
-		{"go.mod", "module "},
-		{"hack/lib/golang.sh", "readonly KUBE_GO_PACKAGE="},
-	} {
-		b, err := readOptional(tree, r.file)
+// rootImportPath は、作業ツリーの直下の import パスを、lines の最初に見つかった行から返す。どの行もなければ ok を false に
+// する。import パスの形は確かめない。
+func rootImportPath(tree fs.FS, lines []ImportPathLine) (importPath string, ok bool, err error) {
+	for _, l := range lines {
+		text, _, err := readFile(tree, l.File)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
-		for s := bufio.NewScanner(bytes.NewReader(b)); s.Scan(); {
-			v, ok := strings.CutPrefix(s.Text(), r.prefix)
-			if !ok {
-				continue
+		for line := range strings.Lines(text) {
+			if v, ok := strings.CutPrefix(line, l.Prefix); ok {
+				v, _, _ = strings.Cut(v, "//")
+				return strings.Trim(strings.TrimSpace(v), `"`), true, nil
 			}
-			v, _, _ = strings.Cut(v, "//")
-			v = strings.Trim(strings.TrimSpace(v), `"`)
-			if !fs.ValidPath(v) || v == "." {
-				return "", fmt.Errorf("%s: invalid import path %q", r.file, v)
-			}
-			return v, nil
 		}
 	}
-	return "", nil
+	return "", false, nil
 }
 
-// vendorLinks は、vendor/<ホスト>/<名前> のうち、作業ツリーの中のディレクトリを指すシンボリックリンクを、リンクの名前の
-// 順に返す（Kubernetes の vendor/k8s.io/api から staging/src/k8s.io/api など）。at は作業ツリーからの相対パス。
-func vendorLinks(tree fs.FS) ([]mount, error) {
-	names, err := fs.Glob(tree, "vendor/*/*")
+// vendorLinks は、vendor/<ホスト>/<名前> に合う glob。GOPATH モードで、staging のファイルを開くパスを決めるのに使う。
+const vendorLinks = "vendor/*/*"
+
+// innerLinks は、glob に合うもののうち、作業ツリーの中のディレクトリを指すシンボリックリンクを、リンクの名前の順に返す
+// （Kubernetes の vendor/k8s.io/api から staging/src/k8s.io/api など）。at は作業ツリーからの相対パス。
+func innerLinks(tree fs.FS, glob string) ([]mount, error) {
+	names, err := fs.Glob(tree, glob)
 	if err != nil {
 		return nil, err
 	}
@@ -245,22 +257,20 @@ func vendorLinks(tree fs.FS) ([]mount, error) {
 	return out, nil
 }
 
-// exists は、name（ディレクトリかファイル）が tree にあることを返す。
-func exists(tree fs.FS, name string) (bool, error) {
-	_, err := fs.Stat(tree, name)
+// readFile は、tree の name の中身を返す。ディレクトリの中身は空にする。name がなければ ok を false にする。
+func readFile(tree fs.FS, name string) (text string, ok bool, err error) {
+	info, err := fs.Stat(tree, name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return "", false, nil
 	}
-	return err == nil, err
-}
-
-// readOptional は、name の中身を返す。なければ空を返す。
-func readOptional(tree fs.FS, name string) ([]byte, error) {
+	if err != nil {
+		return "", false, err
+	}
+	if info.IsDir() {
+		return "", true, nil
+	}
 	b, err := fs.ReadFile(tree, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return b, err
+	return string(b), err == nil, err
 }
 
 // ensureSymlink は、link を target へのシンボリックリンクにする。すでに同じリンクがあれば何もしない。

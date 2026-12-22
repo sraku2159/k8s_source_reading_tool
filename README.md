@@ -19,7 +19,7 @@ go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
 
 ### バージョンごとの違いを、ビルドし直さずに変える
 
-ソースの取得元やコンポーネントの起動の引数は、同梱の定義で決まっています。`-definitions <ディレクトリ>` を渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 にするには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
+ソースの取得元やコンポーネントの起動の引数は、同梱の定義で決まっています。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 にするには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
 
 ```yaml
 sources:
@@ -29,8 +29,9 @@ sources:
       ref: v1.30.0
 ```
 
-- 置けるのは `sources/`（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）と `components/`（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）です。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
-- 誤りがあれば、その種類は同梱の定義のまま動き、ログにファイルの名前、項目、理由を出します。
+- 置けるのは `sources/`（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）、`components/`（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）、`images/`（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）です。同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
+- ファイルを直したら、画面からクラスタを起動し直すと効きます。`up` をやり直すのは、`images/` を変えたときだけです。`components/` の変更は、コンポーネントを1つだけビルドし直したときにも効きます（`sources/` の変更は、クラスタの起動し直しからです）。
+- 誤りがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」
 
 初めて試すときの手順と確かめ方: [experiments/mac-up/README.md](experiments/mac-up/README.md)

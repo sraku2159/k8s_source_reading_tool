@@ -27,11 +27,17 @@ type DocSite struct {
 	pages map[string]string
 	// examples は、例のファイルの DocsExamplesDir からのパスから中身へ。
 	examples map[string]string
+	// shortcodes と headings は、DocsFormat の名前から引く表。
+	shortcodes map[string]DocShortcode
+	headings   map[string]string
 }
 
-// NewDocSite は、docs の全体から DocSite を作る。
-func NewDocSite(docs Docs) DocSite {
-	s := DocSite{Version: docs.Version, pages: map[string]string{}, examples: map[string]string{}}
+// NewDocSite は、docs の全体と読み方 format から DocSite を作る。format は Validate を通っている前提。
+func NewDocSite(docs Docs, format DocsFormat) DocSite {
+	s := DocSite{
+		Version: docs.Version, pages: map[string]string{}, examples: map[string]string{},
+		shortcodes: format.shortcodeTable(), headings: format.headingTable(),
+	}
 	for _, f := range docs.Pages {
 		s.pages[docURLPath(f.Path)] = f.Path
 	}
@@ -80,33 +86,14 @@ func (s DocSite) resolveLink(from, target string) string {
 	return DocsSiteURL + key + suffix
 }
 
-// headingNames は、ショートコード heading の名前から、英語の見出しへ（kubernetes/website の i18n/en/en.toml）。
-var headingNames = map[string]string{
-	"prerequisites": "Before you begin",
-	"whatsnext":     "What's next",
-	"objectives":    "Objectives",
-	"cleanup":       "Clean up",
-	"synopsis":      "Synopsis",
-	"options":       "Options",
-	"seealso":       "See Also",
-	"parentoptions": "Options inherited from parent commands",
-	"examples":      "Examples",
-	"envvars":       "Environment variables",
-}
-
-// calloutNames は、引用にするショートコードと、その頭に付ける言葉。
-var calloutNames = map[string]string{"note": "Note", "caution": "Caution", "warning": "Warning", "alert": "Note"}
-
 // DocMarkdown は、ページ p の本文を、画面が描ける Markdown に直す。
 //   - HTML のコメントを外す。
-//   - ショートコードを直す: glossary_tooltip は text、heading は英語の見出し、note・caution・warning は引用、
-//     code_sample は例のファイルを中に入れたコードブロック、mermaid と highlight はコードブロック、ref は
-//     リンク先、feature-state と skew と param はバージョンの文字、tab は名前の強調にする。そのほかは外す。
+//   - ショートコードを、DocsFormat.Shortcodes で名前ごとに選んだ直し方（DocRender）で直す。そこにないものは外す。
 //   - リンク先を、docs の中のページなら DocLinkScheme の形に、サイトのほかの場所なら DocsSiteURL の URL にする。
 //   - 起動オプションの一覧（content_type: tool-reference）の HTML の表を、起動オプションごとの見出しと説明にする。
 //     そのほかの HTML のタグは外す。
 //
-// コードブロックの中は、バージョンの文字（skew と param）のほかは変えない。
+// コードブロックの中は、バージョンの文字（RenderVersionSkew と RenderSiteParam）のほかは変えない。
 func (s DocSite) DocMarkdown(p DocPage) string {
 	body := htmlComment.ReplaceAllString(p.Body, "")
 	// 改行をまたぐショートコードのタグを1行にする（行ごとに直すため）。
@@ -118,7 +105,7 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 	fence, quote := "", false
 	for line := range strings.SplitSeq(body, "\n") {
 		if fence != "" {
-			if strings.HasPrefix(strings.TrimSpace(line), fence) || isShortcodeClose(line, "mermaid") || isShortcodeClose(line, "highlight") {
+			if strings.HasPrefix(strings.TrimSpace(line), fence) || s.closesCodeBlock(line) {
 				out = append(out, prefixQuote(quote, fence))
 				fence = ""
 				continue
@@ -142,21 +129,21 @@ func (s DocSite) convertLine(p DocPage, line string, quote *bool, fence *string)
 	wasQuote := *quote
 	text := shortcode.ReplaceAllStringFunc(line, func(tag string) string {
 		sc := parseShortcode(tag)
-		if label, ok := calloutNames[sc.name]; ok {
+		def := s.shortcodes[sc.name]
+		switch def.Render {
+		case RenderCallout:
 			*quote = !sc.closing
 			if sc.closing {
 				return ""
 			}
-			return "**" + label + ":** "
-		}
-		switch sc.name {
-		case "mermaid", "highlight":
+			return "**" + def.Label + ":** "
+		case RenderCodeBlock:
 			if !sc.closing {
 				*fence = "```"
-				return "\n```" + cmp.Or(firstOf(sc.positional), sc.args["lang"], map[string]string{"mermaid": "mermaid"}[sc.name])
+				return "\n```" + cmp.Or(firstOf(sc.positional), sc.args["lang"], def.Language)
 			}
 			return ""
-		case "code_sample", "codenew":
+		case RenderCodeSample:
 			return "\n" + s.codeSample(sc) + "\n"
 		}
 		return s.inlineShortcode(p, sc)
@@ -177,14 +164,15 @@ func (s DocSite) convertLine(p DocPage, line string, quote *bool, fence *string)
 	return out
 }
 
-// versionShortcodes は、コードブロックの中のバージョンの文字のショートコード（skew と param）だけを直す。
+// versionShortcodes は、コードブロックの中のバージョンの文字のショートコード（RenderVersionSkew と RenderSiteParam）だけを直す。
 func (s DocSite) versionShortcodes(line string) string {
 	return shortcode.ReplaceAllStringFunc(line, func(tag string) string {
 		sc := parseShortcode(tag)
-		if sc.name != "skew" && sc.name != "param" {
-			return tag
+		switch s.shortcodes[sc.name].Render {
+		case RenderVersionSkew, RenderSiteParam:
+			return s.inlineShortcode(DocPage{}, sc)
 		}
-		return s.inlineShortcode(DocPage{}, sc)
+		return tag
 	})
 }
 
@@ -200,14 +188,14 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 	if sc.closing {
 		return ""
 	}
-	switch sc.name {
-	case "glossary_tooltip":
-		return cmp.Or(sc.args["text"], sc.args["term_id"])
-	case "heading":
-		return headingNames[firstOf(sc.positional)]
-	case "ref", "relref":
+	switch s.shortcodes[sc.name].Render {
+	case RenderGlossary:
+		return sc.glossaryText()
+	case RenderHeading:
+		return s.headings[firstOf(sc.positional)]
+	case RenderLink:
 		return s.resolveLink(p.Path, firstOf(sc.positional))
-	case "feature-state":
+	case RenderFeatureState:
 		state := cmp.Or(sc.args["state"], "")
 		if v := sc.args["for_k8s_version"]; v != "" {
 			return fmt.Sprintf("*FEATURE STATE: `Kubernetes %s [%s]`*", v, state)
@@ -216,24 +204,24 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 			return fmt.Sprintf("*FEATURE STATE: `%s`*", g)
 		}
 		return ""
-	case "skew":
+	case RenderVersionSkew:
 		return s.skew(sc.positional)
-	case "param":
+	case RenderSiteParam:
 		if firstOf(sc.positional) == "version" {
 			return "v" + s.Version.String()
 		}
 		return ""
-	case "tab":
+	case RenderTab:
 		if name := sc.args["name"]; name != "" {
 			return "\n**" + name + "**\n"
 		}
 		return ""
-	case "figure":
+	case RenderFigure:
 		if c := cmp.Or(sc.args["caption"], sc.args["alt"], sc.args["title"]); c != "" {
 			return "*(Figure: " + c + ")*"
 		}
 		return ""
-	case "api-reference":
+	case RenderAPILink:
 		page := sc.args["page"]
 		if page == "" {
 			return ""
@@ -248,7 +236,7 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 	return ""
 }
 
-// skew は、ショートコード skew（バージョンの文字）を、ページのバージョンから作る。分からない引数には空を返す。
+// skew は、RenderVersionSkew のバージョンの文字を、ページのバージョンから作る。分からない引数には空を返す。
 func (s DocSite) skew(args []string) string {
 	minor := func(d int) string { return fmt.Sprintf("%d.%d", s.Version.Major, s.Version.Minor+d) }
 	switch firstOf(args) {
@@ -271,7 +259,7 @@ func (s DocSite) skew(args []string) string {
 	return ""
 }
 
-// codeSample は、ショートコード code_sample を、例のファイルを中に入れたコードブロックにする。ファイルがなければ
+// codeSample は、RenderCodeSample のショートコードを、例のファイルを中に入れたコードブロックにする。ファイルがなければ
 // ファイルの名前だけを書く。
 func (s DocSite) codeSample(sc shortcodeTag) string {
 	file := sc.args["file"]
@@ -286,9 +274,10 @@ func (s DocSite) codeSample(sc shortcodeTag) string {
 	return "`" + file + "`\n\n```" + lang + "\n" + strings.TrimRight(content, "\n") + "\n```"
 }
 
-func isShortcodeClose(line, name string) bool {
+// closesCodeBlock は、line に RenderCodeBlock のショートコードの終わりのタグがあるかを返す。
+func (s DocSite) closesCodeBlock(line string) bool {
 	for _, tag := range shortcode.FindAllString(line, -1) {
-		if sc := parseShortcode(tag); sc.closing && sc.name == name {
+		if sc := parseShortcode(tag); sc.closing && s.shortcodes[sc.name].Render == RenderCodeBlock {
 			return true
 		}
 	}

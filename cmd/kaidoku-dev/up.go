@@ -1,19 +1,24 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	agentx509 "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agentcredentialissuer/x509"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container/images"
 	kubex509 "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetescredentialsource/x509"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -27,20 +32,15 @@ const (
 	downCommand = "down"
 )
 
-// phase1ImageTag は、起動のコマンドが作るイメージのタグ。作るたびに同じ名前に付け直す。
-const phase1ImageTag = "local"
+// imageDefinitions は、外から置き換えることのできるイメージの定義（役割は3つ、0015 の「決めたこと」の1）。
+var imageDefinitions = registerDefinitions(images.Kind())
 
-// phase1Stages は、Dockerfile の段の名前（0015 の「決めたこと」の1。イメージは3つ）。
-const (
-	stageComponent = "component"
-	stageBuild     = "build"
-	stageBackend   = "backend"
-)
+// imageTag は、役割 role のイメージを作るときに付ける名前。作るたびに同じ名前に付け直す。
+func imageTag(role string) string { return "kaidoku-dev-" + role + ":local" }
 
-// phase1ImageNames は、起動のコマンドが作るイメージの名前。
+// phase1ImageNames は、組み込みの定義で起動のコマンドが作るイメージの名前。
 func phase1ImageNames() phase1Images {
-	name := func(stage string) string { return "kaidoku-dev-" + stage + ":" + phase1ImageTag }
-	return phase1Images{Component: name(stageComponent), Build: name(stageBuild), Backend: name(stageBackend)}
+	return phase1Images{Component: imageTag(images.Component), Build: imageTag(images.Build), Backend: imageTag(images.Backend)}
 }
 
 // upOptions は、up と down の設定。
@@ -49,6 +49,8 @@ type upOptions struct {
 	docker string
 	// context は、Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）。up だけが使う。
 	context string
+	// definitions は、外の定義の置き場（絶対パス。シンボリックリンクはたどったもの）。空なら渡さない。up だけが使う。
+	definitions string
 	// state は、Mac に残すもの（Kubernetes の認証局と鍵（0014）と、エージェントの通信の認証局と証明書と鍵（0010））を
 	// 置くディレクトリ（絶対パス）。
 	state string
@@ -65,6 +67,7 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	}
 	if command == upCommand {
 		fs.StringVar(&opts.context, "context", ".", "Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）")
+		definitionsFlag(fs, &opts.definitions)
 	}
 	if command == downCommand {
 		fs.BoolVar(&opts.data, "data", false, "置き場（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
@@ -95,43 +98,94 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 		if _, err := os.Stat(filepath.Join(opts.context, "Dockerfile")); err != nil {
 			return upOptions{}, fmt.Errorf("%s: -context %q has no Dockerfile (run in the kaidoku-dev repository or pass -context): %w", command, opts.context, err)
 		}
+		if opts.definitions, err = definitionsSource(opts.definitions); err != nil {
+			return upOptions{}, fmt.Errorf("%s: -definitions: %w", command, err)
+		}
 	}
 	return opts, nil
 }
 
-// imageBuilder は、Dockerfile の段 target を作り、tag を付ける。
-type imageBuilder func(ctx context.Context, target, tag string) error
+// definitionsSource は、外の定義の置き場の指定 dir を、コンテナに見せるディレクトリの絶対パスに直す。空なら空を返す。
+func definitionsSource(dir string) (string, error) {
+	if dir == "" {
+		return "", nil
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if abs, err = filepath.EvalSymlinks(abs); err != nil {
+		return "", err
+	}
+	if info, err := os.Stat(abs); err != nil {
+		return "", err
+	} else if !info.IsDir() {
+		return "", fmt.Errorf("%q is not a directory: %w", dir, domain.ErrInvalidArgument)
+	}
+	return abs, nil
+}
 
-// dockerBuilder は、docker build で段を作る imageBuilder を返す。キャッシュが効くので、変わっていなければすぐ終わる。
+// imageBuilder は、定義 d のとおりに Dockerfile のステージを作り、tag を付ける。作り済みのイメージの定義なら、手元に用意する。
+type imageBuilder func(ctx context.Context, d images.Definition, tag string) error
+
+// dockerBuilder は、docker build でステージを作り、作り済みのイメージは docker pull で取る imageBuilder を返す。キャッシュが効くので、変わっていなければすぐ終わる。
 func dockerBuilder(docker, contextDir string, stdout, stderr io.Writer) imageBuilder {
-	return func(ctx context.Context, target, tag string) error {
-		cmd := exec.CommandContext(ctx, docker, "build", "--target", target, "--tag", tag, "--", contextDir)
+	run := func(ctx context.Context, stdout, stderr io.Writer, args ...string) error {
+		cmd := exec.CommandContext(ctx, docker, args...)
 		cmd.Stdout, cmd.Stderr = stdout, stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("docker build --target %s: %w", target, err)
+		return cmd.Run()
+	}
+	return func(ctx context.Context, d images.Definition, tag string) error {
+		if d.Image != "" {
+			if run(ctx, io.Discard, io.Discard, "image", "inspect", "--", d.Image) == nil {
+				return nil
+			}
+			if err := run(ctx, stdout, stderr, "pull", "--", d.Image); err != nil {
+				return fmt.Errorf("docker pull %s: %w", d.Image, err)
+			}
+			return nil
+		}
+		if err := run(ctx, stdout, stderr, dockerBuildArgs(contextDir, d, tag)...); err != nil {
+			return fmt.Errorf("docker build --target %s: %w", d.Target, err)
 		}
 		return nil
 	}
 }
 
-// buildPhase1Images は、フェーズ1のイメージを3つ作り、その名前を返す。
-func buildPhase1Images(ctx context.Context, build imageBuilder) (phase1Images, error) {
-	images := phase1ImageNames()
-	for _, s := range []struct{ stage, tag string }{
-		{stageBuild, images.Build},
-		{stageBackend, images.Backend},
-		{stageComponent, images.Component},
-	} {
-		if err := build(ctx, s.stage, s.tag); err != nil {
+// dockerBuildArgs は、定義 d のステージを contextDir から作る docker の引数を返す。
+func dockerBuildArgs(contextDir string, d images.Definition, tag string) []string {
+	args := []string{"build", "--file", filepath.Join(contextDir, d.Dockerfile), "--target", d.Target, "--tag", tag}
+	for _, k := range slices.Sorted(maps.Keys(d.Args)) {
+		args = append(args, "--build-arg", k+"="+d.Args[k])
+	}
+	return append(args, "--", contextDir)
+}
+
+// buildPhase1Images は、フェーズ1のイメージを、組み込みの定義に外の定義 external を重ねたとおりに用意し、その名前を
+// 返す。作り済みのイメージも、コンテナに触る前に手元にそろえる（取れない名前で、動いているコンテナを消さない）。
+func buildPhase1Images(ctx context.Context, build imageBuilder, external definitions.Set) (phase1Images, error) {
+	overlay, err := imageDefinitions.Overlay(external)
+	if err != nil {
+		return phase1Images{}, err
+	}
+	names := map[string]string{}
+	for _, d := range overlay.Items {
+		names[d.Role] = cmp.Or(d.Image, imageTag(d.Role))
+		if err := build(ctx, d, names[d.Role]); err != nil {
 			return phase1Images{}, err
 		}
 	}
-	return images, nil
+	return phase1Images{Component: names[images.Component], Build: names[images.Build], Backend: names[images.Backend]}, nil
 }
 
-// phase1 は、組み込みのコントロールプレーンの4つを置くフェーズ1の構成と、そのコンポーネントの定義を返す。
-func phase1(images phase1Images) (domain.RuntimeDefinition, port.ComponentCatalog, error) {
-	defs := componentbuiltin.ControlPlane()
+// phase1 は、コントロールプレーンの4つと kube-proxy を置くフェーズ1の構成と、そのコンポーネントの定義（同梱の定義に
+// 外の定義 external を重ねたもの）を返す。
+func phase1(images phase1Images, external definitions.Set) (domain.RuntimeDefinition, port.ComponentCatalog, error) {
+	overlay, err := componentDefinitions.Overlay(external)
+	if err != nil {
+		return domain.RuntimeDefinition{}, nil, err
+	}
+	defs := overlay.Items
 	catalog, err := componentbuiltin.New(defs...)
 	if err != nil {
 		return domain.RuntimeDefinition{}, nil, err
@@ -147,9 +201,20 @@ func phase1(images phase1Images) (domain.RuntimeDefinition, port.ComponentCatalo
 	return def, catalog, nil
 }
 
-// containerEnvironment は、フェーズ1の箱を作るコンテナの提供者を返す。
-func containerEnvironment(docker string) (port.Environment, error) {
-	return container.New(container.Config{Docker: docker, Command: boxCommand, WriteCredentials: agentrpc.WriteCredentials})
+// containerEnvironment は、フェーズ1の箱を作るコンテナの提供者を返す。external が空でなければ、その外の定義の置き場を、
+// どの箱にも読み取り専用で見せ、箱のコマンドに渡す。
+func containerEnvironment(docker, external string) (port.Environment, error) {
+	cfg := container.Config{Docker: docker, Command: boxCommand, WriteCredentials: agentrpc.WriteCredentials}
+	if external != "" {
+		cfg.HostDirs = []container.HostDir{{Source: external, Path: definitionsDir}}
+		cfg.Command = boxCommandWithDefinitions
+	}
+	return container.New(cfg)
+}
+
+// boxCommandWithDefinitions は、boxCommand に、definitionsDir を外の定義の置き場として渡したもの。
+func boxCommandWithDefinitions(set domain.BoxSet, box domain.Box) []string {
+	return append(boxCommand(set, box), "-definitions", definitionsDir)
 }
 
 // newProvisioner は、env で箱を作る Provisioner を返す。手順の進み具合は out に1行ずつ書く。
@@ -177,11 +242,15 @@ func progressLine(e usecase.ProgressEvent) string {
 
 // up は、イメージを作り、フェーズ1の箱を用意して、UI のアドレスを out に書く。
 func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Environment, out io.Writer) error {
-	images, err := buildPhase1Images(ctx, build)
+	external := definitions.Read(opts.definitions)
+	if err := printDefinitions(out, external); err != nil {
+		return err
+	}
+	names, err := buildPhase1Images(ctx, build, external)
 	if err != nil {
 		return err
 	}
-	def, catalog, err := phase1(images)
+	def, catalog, err := phase1(names, external)
 	if err != nil {
 		return err
 	}
@@ -201,7 +270,7 @@ func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Enviro
 // 保存したデータを含む）も消し、そうでなければ残す（次の up がそのまま使う）。イメージと、Mac に残した Kubernetes と
 // エージェントの通信の認証局は消さない。
 func down(ctx context.Context, opts upOptions, env port.Environment, out io.Writer) error {
-	def, catalog, err := phase1(phase1ImageNames())
+	def, catalog, err := phase1(phase1ImageNames(), definitions.Set{})
 	if err != nil {
 		return err
 	}
@@ -224,7 +293,7 @@ func runUpDown(ctx context.Context, command string, args []string, stdout, stder
 		}
 		return err
 	}
-	env, err := containerEnvironment(opts.docker)
+	env, err := containerEnvironment(opts.docker, opts.definitions)
 	if err != nil {
 		return err
 	}

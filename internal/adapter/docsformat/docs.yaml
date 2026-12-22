@@ -1,0 +1,42 @@
+# 組み込みの、公式ドキュメント（kubernetes/website）の読み方（api/catalog/v1/docs.proto の DocsCatalog）。
+
+# リリースのブランチ（release-1.36）、リリース前のブランチ（dev-1.37）、最新（main）の順に探す。
+branches:
+  - release-{version}
+  - dev-{version}
+  - main
+
+# ここにないショートコードは、本文から外す。
+shortcodes:
+  - {name: note, render: callout, label: Note}
+  - {name: caution, render: callout, label: Caution}
+  - {name: warning, render: callout, label: Warning}
+  - {name: alert, render: callout, label: Note}
+  - {name: mermaid, render: code-block, language: mermaid}
+  - {name: highlight, render: code-block}
+  # 古いブランチは codenew、新しいブランチは code_sample と書く。
+  - {name: code_sample, render: code-sample}
+  - {name: codenew, render: code-sample}
+  - {name: glossary_tooltip, render: glossary}
+  - {name: heading, render: heading}
+  - {name: ref, render: link}
+  - {name: relref, render: link}
+  - {name: feature-state, render: feature-state}
+  - {name: skew, render: version-skew}
+  - {name: param, render: site-param}
+  - {name: tab, render: tab}
+  - {name: figure, render: figure}
+  - {name: api-reference, render: api-link}
+
+# kubernetes/website の i18n/en/en.toml にある見出し。
+headings:
+  - {name: prerequisites, text: Before you begin}
+  - {name: whatsnext, text: What's next}
+  - {name: objectives, text: Objectives}
+  - {name: cleanup, text: Clean up}
+  - {name: synopsis, text: Synopsis}
+  - {name: options, text: Options}
+  - {name: seealso, text: See Also}
+  - {name: parentoptions, text: Options inherited from parent commands}
+  - {name: examples, text: Examples}
+  - {name: envvars, text: Environment variables}

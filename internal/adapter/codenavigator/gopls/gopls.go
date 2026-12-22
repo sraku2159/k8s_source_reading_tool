@@ -14,7 +14,7 @@
 //   - gopls は PATH の go コマンドでソースを読み込むので、参照先が求める Go を PATH に置き、GOROOT もその Go に
 //     そろえる。Config.Env で渡す。gopls のキャッシュの場所（GOPLSCACHE）も Config.Env で渡す。
 //
-// 古い参照先は、GOPATH モードで読む（layout.go、#805）。
+// 古い参照先は、GOPATH モードで読む（gopls.yaml、layout.go、#805）。
 //
 // 結果のうち、作業ツリーの外のもの（標準ライブラリ、module cache の中など）は返さない。domain.Position は
 // リポジトリからの相対パスで、ほかのリポジトリを指せないため。Kubernetes の外部の依存は作業ツリーの vendor/ に
@@ -59,6 +59,8 @@ type Config struct {
 	// GOPATHDir は、GOPATH モードで読む古い参照先のために、作業ツリーごとの GOPATH（作業ツリーへのシンボリックリンク）を
 	// 作るディレクトリ。その参照先を読まないなら空でよい。
 	GOPATHDir string
+	// Definition は、参照先の読ませ方の定義。Readings が空なら Builtin()。
+	Definition Definition
 	// BuildTags は gopls の build.buildFlags に渡すビルドタグ。nil なら selinux,notest（Kubernetes のビルドと同じ）。
 	BuildTags []string
 	// Stderr は gopls の標準エラー出力の行き先。nil なら捨てる。
@@ -82,12 +84,6 @@ type Navigator struct {
 
 var _ port.CodeNavigator = (*Navigator)(nil)
 
-// OldestGo は、PATH に置く go コマンドのバージョンのうち、gopls v0.24.0 が警告なしで受け付けるいちばん古いもの
-// （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/internal/util/goversion/goversion.go の Supported）。gopls は、
-// これより古い Go で書かれたソースも、新しい go コマンドで読める
-// （https://github.com/golang/tools/blob/gopls/v0.24.0/gopls/doc/index.md の「Supported Go versions」）。
-const OldestGo = "1.21"
-
 // New は Navigator を作る。gopls はまだ起動しない。
 func New(cfg Config) (*Navigator, error) {
 	if cfg.Root == "" {
@@ -109,7 +105,10 @@ func New(cfg Config) (*Navigator, error) {
 	if cfg.BuildTags == nil {
 		cfg.BuildTags = []string{"selinux", "notest"}
 	}
-	l, err := newLayout(root, cfg.GOPATHDir)
+	if len(cfg.Definition.Readings) == 0 {
+		cfg.Definition = Builtin()
+	}
+	l, err := newLayout(cfg.Definition, root, cfg.GOPATHDir)
 	if err != nil {
 		return nil, fmt.Errorf("gopls: layout of %s: %w", root, err)
 	}

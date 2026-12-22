@@ -3,6 +3,7 @@ package fake_test
 import (
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docssource/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -22,6 +23,6 @@ func TestContract(t *testing.T) {
 			},
 			Examples: []domain.DocFile{{Path: "content/en/examples/pods/simple-pod.yaml", Content: []byte("kind: Pod\n")}},
 		})
-		return contract.DocsSourceFixture{Source: s, Version: v}
+		return contract.DocsSourceFixture{Source: s, Format: docsformat.Builtin(), Version: v}
 	})
 }

@@ -18,6 +18,14 @@ describe("startRequest", () => {
     expect(startRequest("  ")).toEqual({});
   });
 
+  it("pins only the components whose version was written", () => {
+    expect(startRequest("v1.36.0", false, { "kube-scheduler": " v1.35.0", etcd: "" })).toEqual({
+      pins: { kubernetes: { ref: "v1.36.0" } },
+      componentPins: { "kube-scheduler": { ref: "v1.35.0" } },
+    });
+    expect(startRequest("", false, { etcd: " " })).toEqual({});
+  });
+
   it("asks to record the start only when chosen", () => {
     expect(startRequest("", true)).toEqual({ record: true });
     expect(startRequest("v1.37.0", true)).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } }, record: true });
@@ -25,6 +33,19 @@ describe("startRequest", () => {
 });
 
 describe("lastStartedVersion", () => {
+  it("skips the components with their own version", () => {
+    const own = source("kubernetes", "v1.35.0");
+    if (own.source) {
+      own.source.rule = "component-pinned";
+    }
+    expect(lastStartedVersion([own, source("kubernetes", "v1.36.0")])).toBe("v1.36.0");
+    const etcd = create(ComponentSourceSchema, {
+      component: "etcd",
+      source: { name: "etcd", dependency: { from: "kubernetes", fromCommit: "abc123" } },
+    });
+    expect(lastStartedVersion([etcd, own])).toBe("abc123");
+  });
+
   it("reads the kubernetes reference of the last start", () => {
     expect(lastStartedVersion([source("etcd", "v3.6.8"), source("kubernetes", "v1.36.0")])).toBe("v1.36.0");
   });

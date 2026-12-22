@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 )
 
 // layoutCommand は、up が作るフェーズ1の構成の定義を JSON で書き出すサブコマンド。並べ方の型（layout.yaml）には
@@ -26,7 +28,7 @@ func runLayout(args []string, stdout, stderr io.Writer) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("kaidoku-dev %s: unexpected arguments %v", layoutCommand, fs.Args())
 	}
-	def, _, err := phase1(phase1ImageNames())
+	def, _, err := phase1(phase1ImageNames(), definitions.Set{})
 	if err != nil {
 		return err
 	}

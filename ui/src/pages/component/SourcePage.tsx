@@ -8,7 +8,11 @@ import { Loading } from "./Loading";
 import { useComponentSource } from "./useComponentSource";
 
 /** 参照先の決め方の表示名（domain.SourceRule）。 */
-const ruleLabels: Record<string, string> = { pinned: "指定", followed: "依存に従う" };
+const ruleLabels: Record<string, string> = {
+  pinned: "指定",
+  followed: "依存に従う",
+  "component-pinned": "指定（このコンポーネントだけ）",
+};
 
 /** 参照先の指定を1行で表す。 */
 export function describeSpec(spec: SourceSpec | undefined): string {
