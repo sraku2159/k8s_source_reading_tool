@@ -101,7 +101,7 @@ func sectionNamings(ps []*catalogv1.DebugSectionNaming) ([]sectionNaming, error)
 		if !strings.HasPrefix(n.prefix, ".") {
 			return nil, fmt.Errorf("debugSections[%d]: prefix %q does not start with a dot: %w", i, n.prefix, domain.ErrInvalidArgument)
 		}
-		if _, ok := sectionDecoders[n.decode]; !ok {
+		if n.decode != decodePlain {
 			return nil, fmt.Errorf("debugSections[%d] %q: unknown decode %q: %w", i, n.prefix, n.decode, domain.ErrInvalidArgument)
 		}
 		if slices.ContainsFunc(out[:i], func(o sectionNaming) bool { return o.prefix == n.prefix }) {
