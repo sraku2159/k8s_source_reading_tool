@@ -34,7 +34,8 @@ const KubeAPIServerSecurePort = 6443
 
 // Catalog は port.ComponentCatalog の実装。
 type Catalog struct {
-	defs []domain.ComponentDefinition
+	// current は、いまの定義を返す。返した値は書き換えない。
+	current func() []domain.ComponentDefinition
 }
 
 var _ port.ComponentCatalog = (*Catalog)(nil)
@@ -47,17 +48,24 @@ func New(defs ...domain.ComponentDefinition) (*Catalog, error) {
 	if err := domain.ValidateCatalog(defs); err != nil {
 		return nil, err
 	}
-	return &Catalog{defs: slices.Clone(defs)}, nil
+	fixed := slices.Clone(defs)
+	return NewFrom(func() []domain.ComponentDefinition { return fixed }), nil
+}
+
+// NewFrom は、呼ばれるたびに current の返す定義で答える Catalog を作る。外の定義を重ねた、いまの定義
+// （definitions.Kind.Current）を渡すのに使う。current の返す定義は、domain.ValidateCatalog を通っていること。
+func NewFrom(current func() []domain.ComponentDefinition) *Catalog {
+	return &Catalog{current: current}
 }
 
 // List は port.ComponentCatalog を満たす。
 func (c *Catalog) List(context.Context) ([]domain.ComponentDefinition, error) {
-	return slices.Clone(c.defs), nil
+	return slices.Clone(c.current()), nil
 }
 
 // Get は port.ComponentCatalog を満たす。
 func (c *Catalog) Get(_ context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
-	for _, d := range c.defs {
+	for _, d := range c.current() {
 		if d.Name == name {
 			return d, nil
 		}
