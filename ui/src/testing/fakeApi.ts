@@ -117,6 +117,7 @@ const emptyFeatures: ServiceImpl<typeof FeatureService> = {
 const emptyDisk: ServiceImpl<typeof DiskService> = {
   getDiskUsage: () => ({}),
   getBuildSpace: () => ({}),
+  removeDiskVersions: () => ({}),
 };
 
 const emptySources: ServiceImpl<typeof SourceService> = {

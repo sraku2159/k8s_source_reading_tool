@@ -260,6 +260,9 @@ const (
 	// DiskServiceGetBuildSpaceProcedure is the fully-qualified name of the DiskService's GetBuildSpace
 	// RPC.
 	DiskServiceGetBuildSpaceProcedure = "/kaidoku.ui.v1.DiskService/GetBuildSpace"
+	// DiskServiceRemoveDiskVersionsProcedure is the fully-qualified name of the DiskService's
+	// RemoveDiskVersions RPC.
+	DiskServiceRemoveDiskVersionsProcedure = "/kaidoku.ui.v1.DiskService/RemoveDiskVersions"
 	// GoalServiceCreateGoalProcedure is the fully-qualified name of the GoalService's CreateGoal RPC.
 	GoalServiceCreateGoalProcedure = "/kaidoku.ui.v1.GoalService/CreateGoal"
 	// GoalServiceGetGoalProcedure is the fully-qualified name of the GoalService's GetGoal RPC.
@@ -2768,6 +2771,10 @@ type DiskServiceClient interface {
 	// GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
 	// 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
 	GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error)
+	// RemoveDiskVersions は、取り出したソースのバージョンの、ビルドのキャッシュか、ソースごとを消す（usecase.DiskReports.Remove）。
+	// ビルドのキャッシュを先に消す。消してよいかを消す直前に確かめ直し、残すもの（DiskVersion.keep）が1つでも入っていれば
+	// 何も消さずに failed_precondition を、クラスタの操作の途中なら aborted を返す。途中で失敗したら、そこで止めて誤りを返す。
+	RemoveDiskVersions(context.Context, *connect.Request[v1.RemoveDiskVersionsRequest]) (*connect.Response[v1.RemoveDiskVersionsResponse], error)
 }
 
 // NewDiskServiceClient constructs a client for the kaidoku.ui.v1.DiskService service. By default,
@@ -2793,13 +2800,20 @@ func NewDiskServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(diskServiceMethods.ByName("GetBuildSpace")),
 			connect.WithClientOptions(opts...),
 		),
+		removeDiskVersions: connect.NewClient[v1.RemoveDiskVersionsRequest, v1.RemoveDiskVersionsResponse](
+			httpClient,
+			baseURL+DiskServiceRemoveDiskVersionsProcedure,
+			connect.WithSchema(diskServiceMethods.ByName("RemoveDiskVersions")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // diskServiceClient implements DiskServiceClient.
 type diskServiceClient struct {
-	getDiskUsage  *connect.Client[v1.GetDiskUsageRequest, v1.GetDiskUsageResponse]
-	getBuildSpace *connect.Client[v1.GetBuildSpaceRequest, v1.GetBuildSpaceResponse]
+	getDiskUsage       *connect.Client[v1.GetDiskUsageRequest, v1.GetDiskUsageResponse]
+	getBuildSpace      *connect.Client[v1.GetBuildSpaceRequest, v1.GetBuildSpaceResponse]
+	removeDiskVersions *connect.Client[v1.RemoveDiskVersionsRequest, v1.RemoveDiskVersionsResponse]
 }
 
 // GetDiskUsage calls kaidoku.ui.v1.DiskService.GetDiskUsage.
@@ -2812,6 +2826,11 @@ func (c *diskServiceClient) GetBuildSpace(ctx context.Context, req *connect.Requ
 	return c.getBuildSpace.CallUnary(ctx, req)
 }
 
+// RemoveDiskVersions calls kaidoku.ui.v1.DiskService.RemoveDiskVersions.
+func (c *diskServiceClient) RemoveDiskVersions(ctx context.Context, req *connect.Request[v1.RemoveDiskVersionsRequest]) (*connect.Response[v1.RemoveDiskVersionsResponse], error) {
+	return c.removeDiskVersions.CallUnary(ctx, req)
+}
+
 // DiskServiceHandler is an implementation of the kaidoku.ui.v1.DiskService service.
 type DiskServiceHandler interface {
 	// GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
@@ -2819,6 +2838,10 @@ type DiskServiceHandler interface {
 	// GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
 	// 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
 	GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error)
+	// RemoveDiskVersions は、取り出したソースのバージョンの、ビルドのキャッシュか、ソースごとを消す（usecase.DiskReports.Remove）。
+	// ビルドのキャッシュを先に消す。消してよいかを消す直前に確かめ直し、残すもの（DiskVersion.keep）が1つでも入っていれば
+	// 何も消さずに failed_precondition を、クラスタの操作の途中なら aborted を返す。途中で失敗したら、そこで止めて誤りを返す。
+	RemoveDiskVersions(context.Context, *connect.Request[v1.RemoveDiskVersionsRequest]) (*connect.Response[v1.RemoveDiskVersionsResponse], error)
 }
 
 // NewDiskServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2840,12 +2863,20 @@ func NewDiskServiceHandler(svc DiskServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(diskServiceMethods.ByName("GetBuildSpace")),
 		connect.WithHandlerOptions(opts...),
 	)
+	diskServiceRemoveDiskVersionsHandler := connect.NewUnaryHandler(
+		DiskServiceRemoveDiskVersionsProcedure,
+		svc.RemoveDiskVersions,
+		connect.WithSchema(diskServiceMethods.ByName("RemoveDiskVersions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.DiskService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DiskServiceGetDiskUsageProcedure:
 			diskServiceGetDiskUsageHandler.ServeHTTP(w, r)
 		case DiskServiceGetBuildSpaceProcedure:
 			diskServiceGetBuildSpaceHandler.ServeHTTP(w, r)
+		case DiskServiceRemoveDiskVersionsProcedure:
+			diskServiceRemoveDiskVersionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2861,6 +2892,10 @@ func (UnimplementedDiskServiceHandler) GetDiskUsage(context.Context, *connect.Re
 
 func (UnimplementedDiskServiceHandler) GetBuildSpace(context.Context, *connect.Request[v1.GetBuildSpaceRequest]) (*connect.Response[v1.GetBuildSpaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DiskService.GetBuildSpace is not implemented"))
+}
+
+func (UnimplementedDiskServiceHandler) RemoveDiskVersions(context.Context, *connect.Request[v1.RemoveDiskVersionsRequest]) (*connect.Response[v1.RemoveDiskVersionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DiskService.RemoveDiskVersions is not implemented"))
 }
 
 // GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.

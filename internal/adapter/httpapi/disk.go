@@ -13,10 +13,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み（usecase.DiskReports が満たす、#843）。
+// Disk は、ディスクの使用量の一覧、ビルドの前の空きの見込み、バージョンを消す操作（usecase.DiskReports が満たす、#843）。
 type Disk interface {
 	Report(ctx context.Context) (usecase.DiskReport, error)
 	BuildSpace(ctx context.Context) (usecase.BuildSpace, error)
+	Remove(ctx context.Context, removals []usecase.DiskRemoval) error
 }
 
 var _ Disk = (*usecase.DiskReports)(nil)
@@ -71,6 +72,20 @@ func (s diskService) GetBuildSpace(ctx context.Context, _ *connect.Request[uiv1.
 	}), nil
 }
 
+// RemoveDiskVersions は uiv1connect.DiskServiceHandler を満たす。
+func (s diskService) RemoveDiskVersions(ctx context.Context, req *connect.Request[uiv1.RemoveDiskVersionsRequest]) (*connect.Response[uiv1.RemoveDiskVersionsResponse], error) {
+	if s.disk == nil {
+		return nil, toConnectError(errNoDisk)
+	}
+	removals := commonproto.Map(req.Msg.GetRemovals(), func(r *uiv1.DiskRemoval) usecase.DiskRemoval {
+		return usecase.DiskRemoval{Kind: domain.DiskKind(r.GetKind()), Source: domain.SourceName(r.GetSource()), Commit: r.GetCommit()}
+	})
+	if err := s.disk.Remove(ctx, removals); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.RemoveDiskVersionsResponse{}), nil
+}
+
 func diskSpaceToProto(s domain.DiskSpace) *uiv1.DiskSpace {
 	return &uiv1.DiskSpace{TotalBytes: s.Total, FreeBytes: s.Free}
 }
@@ -87,6 +102,7 @@ func diskVersionToProto(v usecase.DiskVersion) *uiv1.DiskVersion {
 		Goals: commonproto.Map(v.Goals, func(g usecase.DiskGoal) *uiv1.DiskGoal {
 			return &uiv1.DiskGoal{Id: string(g.ID), Title: g.Title}
 		}),
+		Keep: string(v.Keep),
 	}
 }
 

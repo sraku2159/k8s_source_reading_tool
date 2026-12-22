@@ -60,7 +60,12 @@ describe("DiskPage", () => {
 
   it("does not call a version unused when it cannot tell, and says why the snapshots are missing", async () => {
     openDisk({
-      getDiskUsage: () => ({ ...usage(gib), componentsKnown: false, snapshotsError: "agent is unreachable" }),
+      getDiskUsage: () => ({
+        ...usage(gib),
+        versions: [{ source: "etcd", commit: "fedcba9876543210", sourceBytes: gib, keep: "unknown" }],
+        componentsKnown: false,
+        snapshotsError: "agent is unreachable",
+      }),
     });
     const row = (await screen.findByText("etcd fedcba987654")).closest("tr");
     expect(row?.textContent).toContain("分かりません");
@@ -78,6 +83,103 @@ describe("DiskPage", () => {
       },
     });
     expect(await screen.findByText(/ディスクの使用量の取得に失敗しました/)).toBeTruthy();
+  });
+});
+
+describe("removing versions", () => {
+  const old = { source: "kubernetes", commit: "0ld", tags: ["v1.20.0"], sourceBytes: gib, cacheBytes: 3n * gib };
+  const goal = { ...old, commit: "g0al", tags: ["v1.21.0"], keep: "goal-source" };
+  const used = { ...old, commit: "us3d", tags: ["v1.36.0"], components: ["etcd"], keep: "in-use" };
+
+  /** 消した頼みを removals に覚え、頼まれたら一覧から除く偽の DiskService。 */
+  function fakeDisk(fail?: ConnectError) {
+    let versions = [used, goal, old];
+    const removals: string[] = [];
+    const service: FakeServices["disk"] = {
+      getDiskUsage: () => ({ ...usage(gib), versions }),
+      removeDiskVersions: (req) => {
+        removals.push(...req.removals.map((r) => `${r.kind} ${r.commit}`));
+        if (fail) {
+          throw fail;
+        }
+        versions = versions.filter((v) => !req.removals.some((r) => r.kind === "source" && r.commit === v.commit));
+        return {};
+      },
+    };
+    return { service, removals };
+  }
+  const choose = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+  const removeButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "消す" });
+
+  it("shows what disappears before anything is removed", async () => {
+    const { service, removals } = fakeDisk();
+    openDisk(service);
+    await screen.findByText("kubernetes v1.20.0");
+    const panel = screen.getByRole("region", { name: "消えるもの" });
+    expect(panel.textContent).toContain("バージョンを選ぶと");
+    expect(removeButton().disabled).toBe(true);
+
+    choose("kubernetes v1.20.0 を消す");
+    choose("kubernetes v1.21.0 を消す");
+    choose("取り出したソースも消す");
+    const items = within(screen.getByRole("list", { name: "消えるものの一覧" }))
+      .getAllByRole("listitem")
+      .map((i) => i.textContent);
+    expect(items).toEqual([
+      "kubernetes v1.21.0: ビルドのキャッシュ（3.0 GiB）ゴールに結んだトレースのソースなので、取り出したソースは残します",
+      "kubernetes v1.20.0: 取り出したソースとビルドのキャッシュ（4.0 GiB）",
+    ]);
+    expect(panel.textContent).toContain("トレース、スナップショット、etcd のデータは消しません");
+
+    fireEvent.click(removeButton());
+    expect(screen.getByLabelText("削除の確認").textContent).toContain("2 件を消します。約 7.0 GiB 空きます");
+    expect(removals).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
+    await waitFor(() => expect(screen.queryByText("kubernetes v1.20.0")).toBeNull());
+    expect(removals).toEqual(["build-cache g0al", "source 0ld"]);
+    expect(panel.textContent).toContain("バージョンを選ぶと");
+  });
+
+  it("asks again after the choice changed, and goes back to the build cache after a removal", async () => {
+    openDisk(fakeDisk().service);
+    await screen.findByText("kubernetes v1.20.0");
+    choose("kubernetes v1.20.0 を消す");
+    choose("取り出したソースも消す");
+    fireEvent.click(removeButton());
+    choose("kubernetes v1.20.0 を消す");
+    choose("kubernetes v1.21.0 を消す");
+    expect(screen.queryByRole("button", { name: "消してよい" })).toBeNull();
+    fireEvent.click(removeButton());
+    fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "取り出したソースも消す" }).checked).toBe(false);
+    await waitFor(() => expect(removeButton().hasAttribute("data-loading")).toBe(false));
+  });
+
+  it("removes only the build cache by default", async () => {
+    const { service, removals } = fakeDisk();
+    openDisk(service);
+    await screen.findByText("kubernetes v1.20.0");
+    choose("kubernetes v1.20.0 を消す");
+    fireEvent.click(removeButton());
+    fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
+    await waitFor(() => expect(removals).toEqual(["build-cache 0ld"]));
+  });
+
+  it("does not let a version in use be chosen, and says why", async () => {
+    openDisk(fakeDisk().service);
+    await screen.findByText("kubernetes v1.36.0");
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "kubernetes v1.36.0 を消す" });
+    expect(box.disabled).toBe(true);
+    expect(box.closest("tr")?.textContent).toContain("コンポーネントが使っているので、消せません");
+  });
+
+  it("says that nothing was removed when a version came into use", async () => {
+    openDisk(fakeDisk(new ConnectError("kept", Code.FailedPrecondition)).service);
+    await screen.findByText("kubernetes v1.20.0");
+    choose("kubernetes v1.20.0 を消す");
+    fireEvent.click(removeButton());
+    fireEvent.click(screen.getByRole("button", { name: "消してよい" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("何も消していません");
   });
 });
 

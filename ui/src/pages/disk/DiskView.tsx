@@ -1,12 +1,15 @@
 import { Alert, Button, Group, Paper, Progress, Stack, Text, Title } from "@mantine/core";
+import { useState } from "react";
 import type { Loadable } from "../../api/loadable";
-import type { GetDiskUsageResponse } from "../../gen/ui/v1/ui_pb";
+import type { DiskVersion, GetDiskUsageResponse } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { Loading } from "../component/Loading";
 import { formatBytes } from "../snapshot/snapshots";
 import { formatDateTime } from "../trace/traceView";
 import { usedPercent } from "./disk";
+import { versionKey, type Removal } from "./removal";
+import { RemovalPanel } from "./RemovalPanel";
 import { DiskOthersTable, DiskVersionsTable } from "./DiskTables";
 
 /** ディスクの使用量の一覧のページの中身。counting は、数え直している途中か。 */
@@ -14,11 +17,12 @@ export function DiskView({
   list,
   counting,
   onCount,
+  ...removal
 }: {
   list: Loadable<{ usage: GetDiskUsageResponse }>;
   counting: boolean;
   onCount: () => void;
-}) {
+} & RemovalProps) {
   return (
     <Stack component="section" gap="lg">
       <Group justify="space-between" align="flex-start">
@@ -43,16 +47,61 @@ export function DiskView({
             数え直す
           </Button>
           <Text size="xs" c="dimmed">
-            数えるだけで、何も消しません。
+            数えるだけで、何も消しません。消すのは下の表からです。
           </Text>
         </Stack>
       </Group>
-      <DiskUsage list={list} />
+      <DiskUsage list={list} {...removal} />
     </Stack>
   );
 }
 
-function DiskUsage({ list }: { list: Loadable<{ usage: GetDiskUsageResponse }> }) {
+/** 選んだバージョンを消す操作。removing は、消している途中か。 */
+interface RemovalProps {
+  removing: boolean;
+  removeError?: string;
+  onRemove: (removals: Removal[]) => void;
+}
+
+/** バージョンごとの表と、選んだものを消すと消えるもの。 */
+function Versions({ usage, removing, removeError, onRemove }: { usage: GetDiskUsageResponse } & RemovalProps) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [withSource, setWithSource] = useState(false);
+  const select = (v: DiskVersion, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) {
+        next.add(versionKey(v));
+      } else {
+        next.delete(versionKey(v));
+      }
+      return next;
+    });
+  return (
+    <DiskVersionsTable
+      versions={usage.versions}
+      componentsKnown={usage.componentsKnown}
+      selected={selected}
+      onSelect={select}
+    >
+      <RemovalPanel
+        versions={usage.versions}
+        selected={selected}
+        withSource={withSource}
+        removing={removing}
+        error={removeError}
+        onWithSource={setWithSource}
+        onRemove={(removals) => {
+          setSelected(new Set());
+          setWithSource(false);
+          onRemove(removals);
+        }}
+      />
+    </DiskVersionsTable>
+  );
+}
+
+function DiskUsage({ list, ...removal }: { list: Loadable<{ usage: GetDiskUsageResponse }> } & RemovalProps) {
   switch (list.state) {
     case "loading":
       return <Loading>大きさを数えています。バージョンが多いと、時間がかかることがあります</Loading>;
@@ -67,7 +116,7 @@ function DiskUsage({ list }: { list: Loadable<{ usage: GetDiskUsageResponse }> }
               下の合計にスナップショットは入っていません。理由: {list.usage.snapshotsError}
             </Alert>
           ) : null}
-          <DiskVersionsTable versions={list.usage.versions} componentsKnown={list.usage.componentsKnown} />
+          <Versions usage={list.usage} {...removal} />
           <DiskOthersTable entries={list.usage.others} />
         </>
       );
