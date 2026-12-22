@@ -46,14 +46,14 @@ type ComponentDefinition struct {
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
-//   - 起動する前に Lease を消す。kube-controller-manager は終わるときに Lease を手放さないので、消さないと
+//   - 起動する前にロック（Lease）を消す。kube-controller-manager は終わるときに Lease を手放さないので、消さないと
 //     起動し直したプロセスは古い Lease の期限が切れるまで待つ（リースの期間を延ばす案B では最大で期間いっぱい）。
-//   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLog を含むログと終了コード1）、起動し直して
+//   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLog を含むログと、終了コード1か255）、起動し直して
 //     トレースにマーク（RestartMark）を残す（案C）。
 //   - Delve で長く止めたい人のために、リースの期間を延ばす設定値（LongPauseFlags）を、設定のページから1回で
 //     入れられるようにする（案B）。デフォルトの設定は変えない。
 type LeaderElection struct {
-	// Lease は、コンポーネントがリーダーを取るのに使う Lease。
+	// Lease は、コンポーネントがリーダーを取るのに使うロックの場所。
 	Lease LeaseRef
 	// LostLog は、リーダーを失って終わるときに動いているあいだのログ（LogRun）に出る文。大文字と小文字を区別せずに、
 	// ログの行に含まれるかで見分ける（例: kube-scheduler の "Leaderelection lost"、kube-controller-manager の
@@ -64,7 +64,8 @@ type LeaderElection struct {
 	LongPauseFlags map[string]string
 }
 
-// LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
+// LeaseRef は、leader election のロックの場所。いまのバージョンのロックは Lease（coordination.k8s.io）で、v1.19 以前は
+// 同じ Namespace と Name の Endpoints も使う（port.LeaseRemover）。
 type LeaseRef struct {
 	Namespace string
 	Name      string
