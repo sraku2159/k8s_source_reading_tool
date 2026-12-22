@@ -32,7 +32,7 @@ type BinaryCatalog struct {
 	// debug_sections は、DWARF のセクションの名前の付け方。書いた順に探し、最初に見つかったものを使う。
 	DebugSections []*DebugSectionNaming `protobuf:"bytes,1,rep,name=debug_sections,json=debugSections,proto3" json:"debug_sections,omitempty"`
 	// goroutine_registers は、今の goroutine（runtime.g）を指すレジスタ。書いた順に見て、arch と conditions が成り立つ最初の
-	// ものを使う。
+	// ものを使う。amd64 と arm64 のそれぞれに、1つ以上書く。
 	GoroutineRegisters []*GoroutineRegister `protobuf:"bytes,2,rep,name=goroutine_registers,json=goroutineRegisters,proto3" json:"goroutine_registers,omitempty"`
 	// runtime_fields は、Go の runtime の型の項目。
 	RuntimeFields []*RuntimeField `protobuf:"bytes,3,rep,name=runtime_fields,json=runtimeFields,proto3" json:"runtime_fields,omitempty"`

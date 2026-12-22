@@ -13,7 +13,7 @@ message BinaryCatalog {
   // debug_sections は、DWARF のセクションの名前の付け方。書いた順に探し、最初に見つかったものを使う。
   repeated DebugSectionNaming debug_sections = 1;
   // goroutine_registers は、今の goroutine（runtime.g）を指すレジスタ。書いた順に見て、arch と conditions が成り立つ最初の
-  // ものを使う。
+  // ものを使う。amd64 と arm64 のそれぞれに、1つ以上書く。
   repeated GoroutineRegister goroutine_registers = 2;
   // runtime_fields は、Go の runtime の型の項目。
   repeated RuntimeField runtime_fields = 3;

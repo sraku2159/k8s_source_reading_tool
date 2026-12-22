@@ -49,6 +49,7 @@ goroutineRegisters:
     arch: amd64
     conditions: [{fact: "go:version", op: go-at-least, value: "1.17"}]
     register: 0
+  - {name: other, arch: arm64, register: 27}
 runtimeFields:
   - {name: itab-type, names: [{type: a.Itab, field: T}]}
   - {name: type-size, names: [{type: a.Type, field: S}]}
@@ -63,10 +64,13 @@ func TestRegisterChecksTheGoVersion(t *testing.T) {
 	if got, err := d.register(AMD64, "go1.17.3"); err != nil || got != 0 {
 		t.Errorf("register(amd64, go1.17.3) = %d, %v; want 0", got, err)
 	}
+	if got, err := d.register(ARM64, "go1.16.15"); err != nil || got != 27 {
+		t.Errorf("register(arm64, go1.16.15) = %d, %v; want 27", got, err)
+	}
 	for _, tc := range []struct {
 		arch      Arch
 		goVersion string
-	}{{AMD64, "go1.16.15"}, {AMD64, ""}, {ARM64, "go1.17.3"}} {
+	}{{AMD64, "go1.16.15"}, {AMD64, ""}} {
 		if got, err := d.register(tc.arch, tc.goVersion); !errors.Is(err, ErrNotFound) {
 			t.Errorf("register(%s, %q) = %d, %v; want ErrNotFound", tc.arch, tc.goVersion, got, err)
 		}
@@ -82,6 +86,7 @@ func TestLoadDefinitionsRejectsInvalidFiles(t *testing.T) {
 		"unknown arch":          {"arch: amd64", "arch: riscv64"},
 		"no register":           {"    register: 0\n", ""},
 		"register out of range": {"register: 0", "register: 32"},
+		"no register for arm64": {"  - {name: other, arch: arm64, register: 27}\n", ""},
 		"no register name":      {"name: new", `name: ""`},
 		"other fact":            {"go:version", "file:go.mod"},
 		"invalid condition":     {`value: "1.17"`, `value: "new"`},

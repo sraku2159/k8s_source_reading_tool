@@ -131,6 +131,11 @@ func goroutineRegisters(ps []*catalogv1.GoroutineRegister) ([]domain.Candidate[g
 	if err := domain.ValidateCandidates(out); err != nil {
 		return nil, fmt.Errorf("goroutineRegisters: %w", err)
 	}
+	for _, arch := range []Arch{AMD64, ARM64} {
+		if !slices.ContainsFunc(out, func(c domain.Candidate[goroutineRegister]) bool { return c.Value.arch == arch }) {
+			return nil, fmt.Errorf("goroutineRegisters: no register for %s: %w", arch, domain.ErrInvalidArgument)
+		}
+	}
 	return out, nil
 }
 

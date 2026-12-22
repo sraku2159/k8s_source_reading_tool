@@ -16,11 +16,12 @@ goroutineRegisters:
 runtimeFields:
   - name: itab-type
     names:
-      # Go 1.22 から。
+      # Go 1.23 から（https://github.com/golang/go/blob/go1.23.0/src/internal/abi/iface.go?plain=1#L14）。
       - {type: internal/abi.ITab, field: Type}
       - {type: runtime.itab, field: _type}
   - name: type-size
     names:
+      # Go 1.21 から（https://github.com/golang/go/blob/go1.21.0/src/internal/abi/type.go?plain=1#L20）。
       - {type: internal/abi.Type, field: Size_}
       - {type: runtime._type, field: size}
   - name: pointer-elem
