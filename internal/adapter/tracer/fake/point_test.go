@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -29,7 +30,7 @@ func TestPointsHaveTheirOwnTime(t *testing.T) {
 		{ID: "line", Component: "c", Function: "f", File: "a.go", Line: 3},
 		{ID: "entry", Component: "c", Function: "f"},
 	}
-	if err := s.SetProbes(ctx, probes); err != nil {
+	if err := contract.SetProbes(ctx, s, probes); err != nil {
 		t.Fatal(err)
 	}
 	tr.Run(target, Call{Function: "f", Lines: []Line{{"a.go", 3}, {"a.go", 4}, {"a.go", 3}}})

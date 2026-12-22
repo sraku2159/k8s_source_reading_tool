@@ -279,11 +279,14 @@ export const whenEffectiveNote =
 export const linePinNote =
   "行を観測する定義は、今のビルドのコミットと結びつけて持ちます。ビルドのコミットが変わると、その定義は使いません。";
 
-/** 変更は持ったが記録の途中のトレースに反映できなかったときの文。reason が空なら undefined。 */
+/**
+ * 変更は持ったが、記録の途中のトレースに反映できなかったものがあるときの文。reason が空なら undefined。定義の誤りで外れたときは、
+ * 次の記録でも外れるので、直す必要があることも出す。
+ */
 export function notAppliedNote(reason: string): string | undefined {
   return reason === ""
     ? undefined
-    : `変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（${reason}）`;
+    : `変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（${reason}）`;
 }
 
 /** 操作の誤りの種類ごとの説明。 */
@@ -299,7 +302,12 @@ export function describeProbeError(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
 }
 
+/** component の観測する箇所のページのリンク先。 */
+export function componentProbesLink(component: string): string {
+  return `/components/${encodeURIComponent(component)}/probes`;
+}
+
 /** 観測する箇所のページを、file の line を観測する定義が入った状態で開くリンク先。 */
 export function probeLineLink(component: string, file: string, line: number): string {
-  return `/components/${encodeURIComponent(component)}/probes?${new URLSearchParams({ file, line: String(line) }).toString()}`;
+  return `${componentProbesLink(component)}?${new URLSearchParams({ file, line: String(line) }).toString()}`;
 }

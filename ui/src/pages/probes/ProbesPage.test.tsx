@@ -162,7 +162,7 @@ describe("ProbesPage", () => {
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
 
     expect((await screen.findByRole("alert", { name: "反映できなかった変更" })).textContent).toBe(
-      "変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
+      "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（agent unreachable）",
     );
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
   });

@@ -89,22 +89,15 @@ func TestRecordBuiltinProbes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("attach %s: %v", comp, err)
 		}
-		// まとめて置けなければ1つずつ置き、置けないものを記録に残す（定義を直す手がかり）。
-		if err := s.SetProbes(ctx, probes); err != nil {
-			t.Logf("%s: SetProbes: %v", comp, err)
-			var ok []domain.Probe
-			for _, p := range probes {
-				if err := s.SetProbes(ctx, []domain.Probe{p}); err != nil {
-					t.Logf("%s: cannot place %s: %v", comp, p.ID, err)
-					continue
-				}
-				ok = append(ok, p)
-			}
-			if err := s.SetProbes(ctx, ok); err != nil {
-				t.Fatal(err)
-			}
-			probes = ok
+		// 置けないものは記録に残す（定義を直す手がかり）。
+		rejected, err := s.SetProbes(ctx, probes)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, r := range rejected {
+			t.Logf("%s: cannot place %s: %s", comp, r.ID, r.Reason)
+		}
+		probes, _ = domain.SplitRejected(probes, rejected)
 		for _, p := range probes {
 			t.Logf("%s: placed %s", comp, p.ID)
 		}

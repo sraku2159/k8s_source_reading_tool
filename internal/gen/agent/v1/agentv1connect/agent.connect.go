@@ -224,7 +224,7 @@ type AgentServiceClient interface {
 	DataHistory(context.Context, *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error)
 	// AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
 	AttachTrace(context.Context, *connect.Request[v1.AttachTraceRequest]) (*connect.Response[v1.AttachTraceResponse], error)
-	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。
+	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。観測できない定義だけを外し、理由と一緒に返す。
 	SetProbes(context.Context, *connect.Request[v1.SetProbesRequest]) (*connect.Response[v1.SetProbesResponse], error)
 	// TraceEvents は、取り付けた追跡のイベントを流す。取り付けを外すと流れは終わる。
 	TraceEvents(context.Context, *connect.Request[v1.TraceEventsRequest]) (*connect.ServerStreamForClient[v1.TraceEventsResponse], error)
@@ -972,7 +972,7 @@ type AgentServiceHandler interface {
 	DataHistory(context.Context, *connect.Request[v1.DataHistoryRequest]) (*connect.Response[v1.DataHistoryResponse], error)
 	// AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
 	AttachTrace(context.Context, *connect.Request[v1.AttachTraceRequest]) (*connect.Response[v1.AttachTraceResponse], error)
-	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。
+	// SetProbes は、取り付けた追跡の観測する箇所を置き換える。観測できない定義だけを外し、理由と一緒に返す。
 	SetProbes(context.Context, *connect.Request[v1.SetProbesRequest]) (*connect.Response[v1.SetProbesResponse], error)
 	// TraceEvents は、取り付けた追跡のイベントを流す。取り付けを外すと流れは終わる。
 	TraceEvents(context.Context, *connect.Request[v1.TraceEventsRequest], *connect.ServerStream[v1.TraceEventsResponse]) error

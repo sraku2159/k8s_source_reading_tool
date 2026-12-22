@@ -37,7 +37,7 @@ func TestCoexistsWithForkSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer fs.Close(ctx)
-			if err := s.SetProbes(ctx, []domain.Probe{probe()}); err != nil {
+			if err := contract.SetProbes(ctx, s, []domain.Probe{probe()}); err != nil {
 				t.Fatal(err)
 			}
 			if err := fs.SetFunctions(ctx, []forksnap.Target{{Function: probeFunction, Limit: 1}}); err != nil {

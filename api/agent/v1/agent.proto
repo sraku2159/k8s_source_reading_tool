@@ -62,7 +62,7 @@ service AgentService {
 
   // AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
   rpc AttachTrace(AttachTraceRequest) returns (AttachTraceResponse);
-  // SetProbes は、取り付けた追跡の観測する箇所を置き換える。
+  // SetProbes は、取り付けた追跡の観測する箇所を置き換える。観測できない定義だけを外し、理由と一緒に返す。
   rpc SetProbes(SetProbesRequest) returns (SetProbesResponse);
   // TraceEvents は、取り付けた追跡のイベントを流す。取り付けを外すと流れは終わる。
   rpc TraceEvents(TraceEventsRequest) returns (stream TraceEventsResponse);
@@ -611,7 +611,16 @@ message SetProbesRequest {
   string trace_id = 1;
   repeated Probe probes = 2;
 }
-message SetProbesResponse {}
+message SetProbesResponse {
+  // rejected は、追跡の方式が観測できないので外した定義。残りの定義は観測している（port.TraceSession.SetProbes）。
+  repeated RejectedProbe rejected = 1;
+}
+
+// RejectedProbe は、外した定義の ID と理由（domain.RejectedProbe）。
+message RejectedProbe {
+  string id = 1;
+  string reason = 2;
+}
 
 message TraceEventsRequest {
   string trace_id = 1;

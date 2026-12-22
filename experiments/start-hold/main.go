@@ -123,7 +123,11 @@ func run(start func(string) (*held, error), bin, dlv string, useEBPF, useDelve b
 			for _, f := range []string{"load", "setup", "main", "step"} {
 				ps = append(ps, domain.Probe{ID: domain.ProbeID(f), Component: "target", Function: "main." + f, StepKind: "x"})
 			}
-			if err := s.SetProbes(ctx, ps); err != nil {
+			rejected, err := s.SetProbes(ctx, ps)
+			if len(rejected) > 0 {
+				err = errors.Join(err, fmt.Errorf("外れた観測: %v", rejected))
+			}
+			if err != nil {
 				o.err = errors.Join(o.err, err)
 			}
 			defer func() {

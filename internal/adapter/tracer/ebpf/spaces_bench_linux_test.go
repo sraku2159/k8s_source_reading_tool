@@ -111,7 +111,7 @@ func spacesMatchBench(t *testing.T, bin string) {
 			t.Errorf("Detach: %v", err)
 		}
 	}()
-	if err := s.SetProbes(ctx, []domain.Probe{{ID: "probePtr", Component: "bench", Function: "main.probePtr", Detail: domain.DetailStep}}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{{ID: "probePtr", Component: "bench", Function: "main.probePtr", Detail: domain.DetailStep}}); err != nil {
 		t.Fatal(err)
 	}
 	var rows []benchRow

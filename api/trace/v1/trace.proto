@@ -52,8 +52,8 @@ message Header {
   // edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版の ID（domain.EditVersionID）。版を重ねずに
   // ビルドしたコンポーネントは入れない（docs/decisions/0029-source-edit-versions.md）。
   map<string, string> edits = 5;
-  // unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
-  // 定義（domain.TraceHeader.Unplaced、#786）。置けなかった定義がないコンポーネントは入れない。版 6 で足した。
+  // unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったか、追跡の方式が断ったので
+  // 観測しなかった定義（domain.TraceHeader.Unplaced、#786）。観測しなかった定義がないコンポーネントは入れない。版 6 で足した。
   map<string, UnplacedProbes> unplaced = 6;
   // sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
   // #839）。バージョン 7 で足した。6 までのトレースにはない。
@@ -101,7 +101,7 @@ message UnplacedProbe {
   // point は観測するはずだった位置（domain.ProbePoint の値: entry、line、return）。
   string point = 5;
   // reason は置けなかった理由（domain.UnplacedReason の値: file-missing、function-missing、line-not-found、
-  // line-ambiguous、variable-missing、uncommitted-changes、source-unreadable）。読む側は、知らない値も置けなかった
+  // line-ambiguous、variable-missing、uncommitted-changes、source-unreadable、rejected）。読む側は、知らない値も置けなかった
   // こととして扱う。
   string reason = 6;
   // lines は、reason が line-ambiguous のときの候補の行（1から数える）。
@@ -109,6 +109,8 @@ message UnplacedProbe {
   // variables は、reason が variable-missing のときの、見えない変数の名前。条件が読む今の goroutine の項目がビルドした
   // バイナリにないときは、その項目（例: runtime.curg.parentGoid）。
   repeated string variables = 8;
+  // detail は、reason が rejected（追跡の方式が定義を断った）のときの、追跡の方式の理由（domain.UnplacedProbe.Detail）。
+  string detail = 9;
 }
 
 // GroupVersionKind は、オブジェクトの種類（domain.GroupVersionKind）。
@@ -275,6 +277,9 @@ message Result {
   // start_error は、起動の記録（Header.startup）で、起動の操作が失敗したときの理由（domain.TraceResult.StartError）。足すだけの
   // 項目なのでバージョンは 7 のまま。
   string start_error = 9;
+  // unplaced は、記録を始めたあとに観測しない定義が Header.unplaced から変わったコンポーネントの、最後に置いたときの観測しない
+  // 定義のすべて（domain.TraceResult.Unplaced）。なくなったコンポーネントも空で入れる。足すだけの項目なのでバージョンは 7 のまま。
+  map<string, UnplacedProbes> unplaced = 10;
 }
 
 // CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの

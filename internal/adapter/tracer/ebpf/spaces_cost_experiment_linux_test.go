@@ -25,6 +25,7 @@ import (
 
 	tracer "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -59,7 +60,7 @@ func TestSpacesKernelCost(t *testing.T) {
 			t.Errorf("Detach: %v", err)
 		}
 	}()
-	if err := s.SetProbes(ctx, []domain.Probe{{ID: "probe", Component: "bench", Function: "main.probe", Detail: domain.DetailStep}}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{{ID: "probe", Component: "bench", Function: "main.probe", Detail: domain.DetailStep}}); err != nil {
 		t.Fatal(err)
 	}
 	events := 0

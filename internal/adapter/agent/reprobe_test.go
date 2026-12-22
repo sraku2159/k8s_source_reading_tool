@@ -46,7 +46,7 @@ type setProbesSession struct {
 	tracer *setProbesTracer
 }
 
-func (s *setProbesSession) SetProbes(ctx context.Context, probes []domain.Probe) error {
+func (s *setProbesSession) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	r := s.tracer
 	r.mu.Lock()
 	ids := []domain.ProbeID{}
@@ -57,7 +57,7 @@ func (s *setProbesSession) SetProbes(ctx context.Context, probes []domain.Probe)
 	fail := r.failAfter > 0 && len(r.calls) > r.failAfter
 	r.mu.Unlock()
 	if fail {
-		return errors.New("set probes failed")
+		return nil, errors.New("set probes failed")
 	}
 	return s.TraceSession.SetProbes(ctx, probes)
 }
@@ -72,7 +72,7 @@ func TestReprobeAfterTheDebuggerRestoresInstructions(t *testing.T) {
 	ctx := t.Context()
 	tid, err := a.AttachTrace(ctx, p)
 	must(t, err)
-	must(t, a.SetProbes(ctx, tid, []domain.Probe{reprobeProbe}))
+	mustSetProbes(t, a, tid, reprobeProbe)
 	did, err := a.AttachDebug(ctx, p)
 	must(t, err)
 	bp, err := a.SetBreakpoint(ctx, did, domain.Location{Function: "main.handle"})
@@ -86,7 +86,7 @@ func TestReprobeAfterTheDebuggerRestoresInstructions(t *testing.T) {
 	expectCalls(t, tracer.taken(), "DetachDebug", []domain.ProbeID{}, []domain.ProbeID{"p1"})
 
 	// 観測する箇所を外したあとは、置き直すものがない。
-	must(t, a.SetProbes(ctx, tid, nil))
+	mustSetProbes(t, a, tid)
 	tracer.taken()
 	did, err = a.AttachDebug(ctx, p)
 	must(t, err)
@@ -112,7 +112,7 @@ func TestReprobeFailureGoesToOnError(t *testing.T) {
 	ctx := t.Context()
 	tid, err := a.AttachTrace(ctx, p)
 	must(t, err)
-	must(t, a.SetProbes(ctx, tid, []domain.Probe{reprobeProbe}))
+	mustSetProbes(t, a, tid, reprobeProbe)
 	did, err := a.AttachDebug(ctx, p)
 	must(t, err)
 	if err := a.DetachDebug(ctx, did); err != nil {
@@ -122,6 +122,37 @@ func TestReprobeFailureGoesToOnError(t *testing.T) {
 	defer mu.Unlock()
 	if len(got) != 1 {
 		t.Fatalf("OnError got %v, want one error", got)
+	}
+}
+
+// 追跡の方式が断った定義は、置き直しでは渡さない（渡すたびに断られるため）。
+func TestReprobeSkipsRejectedProbes(t *testing.T) {
+	tracer := &setProbesTracer{Tracer: tracerfake.New(agenttest.Process)}
+	tracer.Reject("broken", "no such variable")
+	a, p := agenttest.Start(t, tracer, debuggerfake.New(agenttest.Process))
+	ctx := t.Context()
+	tid, err := a.AttachTrace(ctx, p)
+	must(t, err)
+	broken := reprobeProbe
+	broken.ID = "broken"
+	rejected, err := a.SetProbes(ctx, tid, []domain.Probe{broken, reprobeProbe})
+	must(t, err)
+	if want := []domain.RejectedProbe{{ID: "broken", Reason: "no such variable"}}; !slices.Equal(rejected, want) {
+		t.Errorf("rejected = %+v, want %+v", rejected, want)
+	}
+	did, err := a.AttachDebug(ctx, p)
+	must(t, err)
+	tracer.taken()
+	must(t, a.DetachDebug(ctx, did))
+	expectCalls(t, tracer.taken(), "DetachDebug", []domain.ProbeID{}, []domain.ProbeID{"p1"})
+}
+
+// mustSetProbes は、probes を、どれも断られずに置く。
+func mustSetProbes(t *testing.T, a *agent.Agent, id agent.TraceID, probes ...domain.Probe) {
+	t.Helper()
+	rejected, err := a.SetProbes(t.Context(), id, probes)
+	if err != nil || len(rejected) > 0 {
+		t.Fatalf("SetProbes = %+v, %v, want no rejected probe", rejected, err)
 	}
 }
 

@@ -1,4 +1,4 @@
-import type { Header, MissingValue, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
+import type { Header, MissingValue, Result, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
 import { absentGoroutineField } from "../features/features";
 import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes";
 
@@ -6,6 +6,8 @@ import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes
 export interface UnplacedGroup {
   component: string;
   items: UnplacedItem[];
+  /** トレーサーが外した定義があるか。式や位置の誤りなので、定義を直せば次の記録から観測できる。 */
+  fixable: boolean;
 }
 
 /** 置けなかった1つの定義の、ID・観測するはずだった位置・理由の文。 */
@@ -15,22 +17,45 @@ export interface UnplacedItem {
   reason: string;
 }
 
+/** トレーサーが定義を外したことを表す理由（domain.UnplacedRejected）。 */
+const rejectedReason = "rejected";
+
 /**
- * トレースの見出しの置けなかった定義（#786）を、コンポーネントの名前の順に並べる。置けなかった定義がなければ空を返す。
+ * 観測しなかった定義（#786）を、コンポーネントの名前の順に並べる。result.unplaced は、記録を始めたあとに変わったコンポーネントの
+ * 最後の状態なので、見出しと比べて、途中で直したか外した定義と、途中から外した定義には、そのことを書く。なければ空を返す。
  */
-export function unplacedGroups(header: Header | undefined): UnplacedGroup[] {
-  return Object.entries(header?.unplaced ?? {})
-    .filter(([, group]) => group.probes.length > 0)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([component, group]) => ({ component, items: group.probes.map(unplacedItem) }));
+export function unplacedGroups(header: Header | undefined, result?: Result): UnplacedGroup[] {
+  const atStart = header?.unplaced ?? {};
+  const later = result?.unplaced ?? {};
+  return [...new Set([...Object.keys(atStart), ...Object.keys(later)])]
+    .sort((a, b) => a.localeCompare(b))
+    .map((component) => {
+      const before = atStart[component]?.probes ?? [];
+      const after = later[component]?.probes ?? before;
+      const has = (probes: readonly UnplacedProbe[], id: string) => probes.some((p) => p.id === id);
+      return {
+        component,
+        items: [
+          ...before.filter((p) => !has(after, p.id)).map((p) => unplacedItem(p, endedNote)),
+          ...after.map((p) => unplacedItem(p, has(before, p.id) ? "" : startedNote)),
+        ],
+        fixable: after.some((p) => p.reason === rejectedReason),
+      };
+    })
+    .filter((group) => group.items.length > 0);
 }
 
-function unplacedItem(p: UnplacedProbe): UnplacedItem {
-  return {
-    id: p.id,
-    where: where(p),
-    reason: unplacedReasonSentence(unplacedReasonFromName(p.reason), p.file, p.lines, p.variables),
-  };
+/** 記録を始めたときは外していて、途中で直すか定義をなくしたことの文。 */
+const endedNote = "記録の途中で定義を変えたので、そのあとは外していません。";
+/** 記録を始めたあとに外したことの文。起動し直しや定義の変更の前は、観測していたことがある。 */
+const startedNote = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
+
+function unplacedItem(p: UnplacedProbe, note: string): UnplacedItem {
+  const reason =
+    p.reason === rejectedReason
+      ? `トレーサーがこの定義を観測できないので外しました（${p.detail}）。`
+      : unplacedReasonSentence(unplacedReasonFromName(p.reason), p.file, p.lines, p.variables);
+  return { id: p.id, where: where(p), reason: reason + note };
 }
 
 /** 観測するはずだった位置（例: f の入口、f の pkg/a.go の行）。 */

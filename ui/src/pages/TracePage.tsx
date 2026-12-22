@@ -160,7 +160,7 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />
-      <UnplacedProbesNote header={trace.header} />
+      <UnplacedProbesNote header={trace.header} result={trace.result} />
       <MissingValuesNote header={trace.header} />
       <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} />
       {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}

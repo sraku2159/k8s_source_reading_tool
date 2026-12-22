@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -51,7 +53,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		if s.Events() != s.Events() {
 			t.Fatal("Events must return the same channel every time")
 		}
-		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
+		mustSetProbes(t, s, []domain.Probe{f.Probe}, "SetProbes")
 		f.Trigger(t)
 		e := receiveEvent(t, s.Events(), WaitTimeout, "event for the probe")
 		if e.Probe != f.Probe.ID {
@@ -98,7 +100,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		for _, detail := range []domain.DetailLevel{domain.DetailStep, domain.DetailFull} {
 			p := f.Probe
 			p.Detail = detail
-			must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes with detail "+string(detail))
+			mustSetProbes(t, s, []domain.Probe{p}, "SetProbes with detail "+string(detail))
 			f.Trigger(t)
 			e := receiveEvent(t, s.Events(), WaitTimeout, "event with detail "+string(detail))
 			if e.Probe != p.ID {
@@ -123,7 +125,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		must(t, s.SetProbes(ctx, []domain.Probe{p}), "SetProbes on an inlined function")
+		mustSetProbes(t, s, []domain.Probe{p}, "SetProbes on an inlined function")
 		f.Trigger(t)
 		e := receiveEvent(t, s.Events(), WaitTimeout, "event for the inlined function")
 		if e.Probe != p.ID || e.Function != p.Function {
@@ -150,7 +152,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		for name, mutate := range invalid {
 			p := f.Probe
 			mutate(&p)
-			expectErrorIs(t, s.SetProbes(ctx, []domain.Probe{p}), domain.ErrInvalidArgument, "SetProbes with "+name)
+			expectRejected(t, s, p, "SetProbes with "+name)
 		}
 	})
 
@@ -176,8 +178,31 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		for name, mutate := range invalid {
 			p := f.Probe
 			mutate(&p)
-			expectErrorIs(t, s.SetProbes(ctx, []domain.Probe{p}), domain.ErrInvalidArgument, "SetProbes with "+name)
+			expectRejected(t, s, p, "SetProbes with "+name)
 		}
+	})
+
+	// 1つの定義が誤っていても、残りの定義で観測する。
+	t.Run("SetProbesKeepsTheRestOfTheProbes", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		s, err := f.Tracer.Attach(ctx, f.Target)
+		must(t, err, "Attach")
+		t.Cleanup(func() { _ = s.Detach(ctx) })
+		before, after := f.Probe, f.Probe
+		before.ID, before.Condition = f.Probe.ID+"-bad-condition", "x = 1"
+		after.ID, after.Extract = f.Probe.ID+"-bad-value", []domain.Extraction{{Name: "v", Expr: "x * 2"}}
+		rejected, err := s.SetProbes(ctx, []domain.Probe{before, f.Probe, after})
+		must(t, err, "SetProbes with invalid probes")
+		if len(rejected) != 2 || rejected[0].ID != before.ID || rejected[1].ID != after.ID || rejected[0].Reason == "" || rejected[1].Reason == "" {
+			t.Fatalf("rejected = %+v, want %q and %q with reasons", rejected, before.ID, after.ID)
+		}
+		f.Trigger(t)
+		if e := receiveEvent(t, s.Events(), WaitTimeout, "event for the valid probe"); e.Probe != f.Probe.ID {
+			t.Errorf("event for %q, want %q", e.Probe, f.Probe.ID)
+		}
+		// 誤りを直して置き直せば、すべて観測できる。
+		mustSetProbes(t, s, []domain.Probe{f.Probe}, "SetProbes after fixing")
 	})
 
 	t.Run("EventsForLineAndReturn", func(t *testing.T) {
@@ -205,7 +230,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		must(t, s.SetProbes(ctx, probes), "SetProbes")
+		mustSetProbes(t, s, probes, "SetProbes")
 		f.Trigger(t)
 		// 同じ goroutine の1回の実行なので、入口、行、戻りの順に届き、時刻も戻らない。
 		var prev domain.Event
@@ -241,8 +266,8 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
-		must(t, s.SetProbes(ctx, nil), "SetProbes(nil)")
+		mustSetProbes(t, s, []domain.Probe{f.Probe}, "SetProbes")
+		mustSetProbes(t, s, nil, "SetProbes(nil)")
 		f.Trigger(t)
 		expectQuiet(t, s.Events(), "event after removing all probes")
 	})
@@ -256,7 +281,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		must(t, s.SetProbes(ctx, []domain.Probe{f.Probe}), "SetProbes")
+		mustSetProbes(t, s, []domain.Probe{f.Probe}, "SetProbes")
 		fired := f.Overflow(t)
 		var observed, lost int
 		count := func(e domain.TracerEvent) {
@@ -293,6 +318,35 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		expectClosed(t, s.Events(), "Events after Detach")
 		must(t, s.Detach(ctx), "second Detach")
 	})
+}
+
+// SetProbes は、s に probes を置き、追跡の方式が外した定義があれば、理由を並べた domain.ErrInvalidArgument を返す。どの定義も
+// 観測できるはずのテストで使う。
+func SetProbes(ctx context.Context, s port.TraceSession, probes []domain.Probe) error {
+	rejected, err := s.SetProbes(ctx, probes)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, r := range rejected {
+		errs = append(errs, fmt.Errorf("probe %q rejected: %s: %w", r.ID, r.Reason, domain.ErrInvalidArgument))
+	}
+	return errors.Join(errs...)
+}
+
+func mustSetProbes(t *testing.T, s port.TraceSession, probes []domain.Probe, what string) {
+	t.Helper()
+	must(t, SetProbes(testContext(t), s, probes), what)
+}
+
+// expectRejected は、定義 p だけが、理由と一緒に外されることを確かめる。
+func expectRejected(t *testing.T, s port.TraceSession, p domain.Probe, what string) {
+	t.Helper()
+	rejected, err := s.SetProbes(testContext(t), []domain.Probe{p})
+	must(t, err, what)
+	if len(rejected) != 1 || rejected[0].ID != p.ID || rejected[0].Reason == "" {
+		t.Errorf("%s: rejected = %+v, want only %q with a reason", what, rejected, p.ID)
+	}
 }
 
 // DebuggerFixture は Debugger の契約テストの入力。

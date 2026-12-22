@@ -3,7 +3,9 @@ package fake
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -43,6 +45,7 @@ type Tracer struct {
 	processes map[int]domain.Process
 	sessions  []*session
 	now       func() time.Time
+	rejects   map[domain.ProbeID]string
 }
 
 var _ port.Tracer = (*Tracer)(nil)
@@ -56,6 +59,17 @@ func New(processes ...domain.Process) *Tracer {
 	return t
 }
 
+// Reject は、これから取り付けるセッションの SetProbes に、定義 id を理由 reason で外させる（本物の追跡の方式が、バイナリと
+// 合わない式を断るのと同じ）。
+func (t *Tracer) Reject(id domain.ProbeID, reason string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rejects == nil {
+		t.rejects = map[domain.ProbeID]string{}
+	}
+	t.rejects[id] = reason
+}
+
 // Attach は port.Tracer を満たす。
 func (t *Tracer) Attach(_ context.Context, p domain.Process) (port.TraceSession, error) {
 	t.mu.Lock()
@@ -65,7 +79,7 @@ func (t *Tracer) Attach(_ context.Context, p domain.Process) (port.TraceSession,
 		return nil, fmt.Errorf("fake tracer: process %d (%s): %w", p.PID, p.Component, domain.ErrNotFound)
 	}
 	events := make(chan domain.TracerEvent, bufferSize)
-	s := &session{process: known, events: events, out: lossy.ForTracer(events, known.Component, time.Now)}
+	s := &session{process: known, rejects: maps.Clone(t.rejects), events: events, out: lossy.ForTracer(events, known.Component, time.Now)}
 	t.sessions = append(t.sessions, s)
 	return s, nil
 }
@@ -84,6 +98,7 @@ func (t *Tracer) Run(p domain.Process, call Call) {
 
 type session struct {
 	process domain.Process
+	rejects map[domain.ProbeID]string
 	mu      sync.Mutex
 	probes  []domain.Probe
 	events  chan domain.TracerEvent
@@ -92,22 +107,29 @@ type session struct {
 	out *lossy.Sender[domain.TracerEvent]
 }
 
-func (s *session) SetProbes(_ context.Context, probes []domain.Probe) error {
+func (s *session) SetProbes(_ context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return fmt.Errorf("fake tracer: session is detached: %w", domain.ErrNotReady)
+		return nil, fmt.Errorf("fake tracer: session is detached: %w", domain.ErrNotReady)
 	}
+	var rejected []domain.RejectedProbe
 	for _, p := range probes {
-		if err := p.ValidatePoint(); err != nil {
-			return fmt.Errorf("fake tracer: %w", err)
-		}
-		if err := p.ValidateExprs(); err != nil {
-			return fmt.Errorf("fake tracer: %w", err)
+		if reason, ok := s.reject(p); ok {
+			rejected = append(rejected, domain.RejectedProbe{ID: p.ID, Reason: reason})
 		}
 	}
-	s.probes = append([]domain.Probe(nil), probes...)
-	return nil
+	s.probes, _ = domain.SplitRejected(probes, rejected)
+	return rejected, nil
+}
+
+// reject は、定義 p を外す理由を返す。外さなければ false。
+func (s *session) reject(p domain.Probe) (string, bool) {
+	if err := errors.Join(p.ValidatePoint(), p.ValidateExprs()); err != nil {
+		return fmt.Sprintf("fake tracer: %v", err), true
+	}
+	reason, ok := s.rejects[p.ID]
+	return reason, ok
 }
 
 func (s *session) Events() <-chan domain.TracerEvent { return s.events }

@@ -504,6 +504,10 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 			WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond,
 			Runs: []domain.OverheadRun{{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond}},
 		},
+		Unplaced: map[domain.ComponentName][]domain.UnplacedProbe{"kube-scheduler": {{
+			Probe: domain.Probe{ID: "scheduler-bind", Component: "kube-scheduler", Function: "scheduler.(*Scheduler).bind", StepKind: "bind"},
+			Point: domain.ProbeEntry, Reason: domain.UnplacedRejected, Detail: "no variable pdo",
+		}}, "etcd": nil}, // 途中で直したコンポーネントは空で残す
 		FinishedAt: sampleTime(0).Add(time.Second),
 	}
 }

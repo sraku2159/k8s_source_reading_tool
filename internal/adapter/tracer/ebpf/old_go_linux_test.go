@@ -52,7 +52,7 @@ func oldGoValues(t *testing.T, bin string) {
 	line, ret := probe, probe
 	line.ID, line.File, line.Line = "line", strings.Replace(targetFile, "/target/", "/oldgo/", 1), testtarget.OldGoLine(t)
 	ret.ID, ret.Return = "return", true
-	if err := s.SetProbes(ctx, []domain.Probe{probe, line, ret}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{probe, line, ret}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := io.WriteString(stdin, "default/web\n"); err != nil {

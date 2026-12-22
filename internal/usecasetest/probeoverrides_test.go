@@ -362,12 +362,12 @@ type failingSession struct {
 	f *failingSetProbes
 }
 
-func (s failingSession) SetProbes(ctx context.Context, probes []domain.Probe) error {
+func (s failingSession) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	s.f.mu.Lock()
 	failing := s.f.failing
 	s.f.mu.Unlock()
 	if failing {
-		return errors.New("probes refused")
+		return nil, errors.New("probes refused")
 	}
 	return s.TraceSession.SetProbes(ctx, probes)
 }

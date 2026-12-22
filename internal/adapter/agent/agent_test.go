@@ -175,12 +175,12 @@ func TestUnknownAndDetachedIDs(t *testing.T) {
 		did agent.DebugID
 	}{{"unknown", "unknown"}, {tid, did}} {
 		errs := map[string]error{
-			"SetProbes":       a.SetProbes(ctx, tc.tid, nil),
 			"DetachTrace":     a.DetachTrace(ctx, tc.tid),
 			"ClearBreakpoint": a.ClearBreakpoint(ctx, tc.did, "1"),
 			"Continue":        a.Continue(ctx, tc.did),
 			"DetachDebug":     a.DetachDebug(ctx, tc.did),
 		}
+		_, errs["SetProbes"] = a.SetProbes(ctx, tc.tid, nil)
 		_, errs["TraceEvents"] = a.TraceEvents(ctx, tc.tid)
 		_, errs["SetBreakpoint"] = a.SetBreakpoint(ctx, tc.did, domain.Location{Function: "main.f"})
 		_, _, errs["Stack"] = a.Stack(ctx, tc.did, 1, 0)

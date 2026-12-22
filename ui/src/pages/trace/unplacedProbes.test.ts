@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { HeaderSchema } from "../../gen/trace/v1/trace_pb";
+import { HeaderSchema, ResultSchema } from "../../gen/trace/v1/trace_pb";
 import { unplacedGroups } from "./unplacedProbes";
 
 describe("unplacedGroups", () => {
@@ -42,6 +42,7 @@ describe("unplacedGroups", () => {
     expect(unplacedGroups(header)).toEqual([
       {
         component: "kube-controller-manager",
+        fixable: false,
         items: [
           {
             id: "kcm-workqueue-push",
@@ -58,6 +59,7 @@ describe("unplacedGroups", () => {
       },
       {
         component: "kube-scheduler",
+        fixable: false,
         items: [
           {
             id: "scheduler-assume",
@@ -67,6 +69,40 @@ describe("unplacedGroups", () => {
           },
         ],
       },
+    ]);
+  });
+
+  it("途中で直した定義と、途中から外した定義には、そのことを書く", () => {
+    const entry = (id: string, detail: string) => ({ id, function: "f", point: "entry", reason: "rejected", detail });
+    const header = create(HeaderSchema, {
+      unplaced: {
+        etcd: { probes: [entry("fixed", "first")] },
+        "kube-apiserver": { probes: [entry("kept", "first"), entry("removed", "first")] },
+        "kube-proxy-0": { probes: [entry("same", "first")] },
+      },
+    });
+    const result = create(ResultSchema, {
+      unplaced: {
+        etcd: { probes: [] },
+        "kube-apiserver": { probes: [entry("kept", "second"), entry("new", "third")] },
+      },
+    });
+    const rejected = (detail: string) => `トレーサーがこの定義を観測できないので外しました（${detail}）。`;
+    const ended = "記録の途中で定義を変えたので、そのあとは外していません。";
+    const started = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
+    const groups = unplacedGroups(header, result);
+    expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => [i.id, i.reason])])).toEqual([
+      ["etcd", false, [["fixed", rejected("first") + ended]]],
+      [
+        "kube-apiserver",
+        true,
+        [
+          ["removed", rejected("first") + ended],
+          ["kept", rejected("second")],
+          ["new", rejected("third") + started],
+        ],
+      ],
+      ["kube-proxy-0", true, [["same", rejected("first")]]],
     ]);
   });
 

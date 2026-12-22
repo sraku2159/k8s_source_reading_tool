@@ -199,7 +199,7 @@ describe("messages and links", () => {
   it("explains a change that was kept but not applied", () => {
     expect(notAppliedNote("")).toBeUndefined();
     expect(notAppliedNote("agent unreachable")).toBe(
-      "変更は受け付けましたが、記録の途中のトレースには反映できませんでした。次の記録から効きます（agent unreachable）",
+      "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。定義の誤りなら、直すまで観測しません。それ以外なら、次の記録から効きます（agent unreachable）",
     );
   });
 

@@ -107,9 +107,11 @@ type failingSession struct {
 	events chan domain.TracerEvent
 }
 
-func (s failingSession) SetProbes(context.Context, []domain.Probe) error { return s.err }
-func (s failingSession) Events() <-chan domain.TracerEvent               { return s.events }
-func (s failingSession) Detach(context.Context) error                    { return nil }
+func (s failingSession) SetProbes(context.Context, []domain.Probe) ([]domain.RejectedProbe, error) {
+	return nil, s.err
+}
+func (s failingSession) Events() <-chan domain.TracerEvent { return s.events }
+func (s failingSession) Detach(context.Context) error      { return nil }
 
 // 箱の中の Tracer の誤りは、通信越しでも理由（domain の誤り）を保ち、どのコンポーネントで起きたかを
 // domain.ComponentError で添える（docs/decisions/0020-submit-when-recording-fails.md）。
@@ -135,7 +137,7 @@ func TestErrorsCarryComponentAndReason(t *testing.T) {
 							t.Fatalf("Attach: %v", err)
 						}
 						t.Cleanup(func() { _ = s.Detach(context.Background()) })
-						err = s.SetProbes(t.Context(), nil)
+						_, err = s.SetProbes(t.Context(), nil)
 					}
 					if !errors.Is(err, tt.reason) {
 						t.Errorf("got %v, want it to wrap %v", err, tt.reason)

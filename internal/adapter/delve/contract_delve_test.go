@@ -268,7 +268,7 @@ func TestDelveSession(t *testing.T) {
 
 	full := probe()
 	full.Detail = domain.DetailFull
-	if err := s.SetProbes(ctx, []domain.Probe{full}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{full}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tg.send(t, "web-1"); got != "handled web-1 6" {
@@ -332,7 +332,7 @@ func TestDelveLineAndReturn(t *testing.T) {
 	defer func() { _ = s.Detach(ctx) }()
 
 	line, ret := lineProbe(t), returnProbe()
-	if err := s.SetProbes(ctx, []domain.Probe{line, ret}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{line, ret}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tg.send(t, "web-1"); got != "handled web-1 6" {
@@ -358,7 +358,7 @@ func TestDelveLineAndReturn(t *testing.T) {
 	// リポジトリのルートの外のパスに置いたとき（ほかのモジュールのファイル）を、末尾で決まるパスで代わりに確かめる。
 	suffix := line
 	suffix.File = "testdata/target/main.go"
-	if err := s.SetProbes(ctx, []domain.Probe{suffix}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{suffix}); err != nil {
 		t.Fatalf("SetProbes with a path that only its suffix matches: %v", err)
 	}
 	tg.send(t, "web-2")
@@ -380,11 +380,11 @@ func TestDelveLineAndReturn(t *testing.T) {
 	for name, mutate := range invalid {
 		p := line
 		mutate(&p)
-		if err := s.SetProbes(ctx, []domain.Probe{p}); !errors.Is(err, domain.ErrInvalidArgument) {
+		if err := contract.SetProbes(ctx, s, []domain.Probe{p}); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("SetProbes with %s = %v, want ErrInvalidArgument", name, err)
 		}
 	}
-	if err := s.SetProbes(ctx, []domain.Probe{line}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{line}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "web-3")
@@ -443,7 +443,7 @@ func TestDelveTargetExits(t *testing.T) {
 	case <-time.After(contract.WaitTimeout):
 		t.Fatal("Events was not closed after the target exited")
 	}
-	if err := s.SetProbes(ctx, []domain.Probe{probe()}); err == nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{probe()}); err == nil {
 		t.Error("SetProbes succeeded after the target exited")
 	}
 	if err := s.Detach(ctx); err != nil {
@@ -476,7 +476,7 @@ func TestDelveSameResultWithAndWithoutTracing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Detach(ctx) }()
-	if err := s.SetProbes(ctx, []domain.Probe{probe()}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{probe()}); err != nil {
 		t.Fatal(err)
 	}
 	traced, tracedTime := run()

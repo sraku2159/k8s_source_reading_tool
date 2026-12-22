@@ -86,40 +86,24 @@ type planned struct {
 	site  site
 }
 
-// SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。定義が誤っているときは、
-// 前の観測する箇所を残したまま domain.ErrInvalidArgument を包んだ誤りを返す。付け直しに失敗したときは、観測する
-// 箇所を空にして誤りを返す。
-func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
+// SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。付ける番地と読む手順を決められない
+// 定義は、どの理由でも外す（デバッグ情報の一部を読めないときも、ほかの定義は観測できるため）。付け直しに失敗したときは、
+// 観測する箇所を空にして誤りを返す。
+func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.detached {
-		return fmt.Errorf("ebpf: session is detached: %w", domain.ErrNotReady)
+		return nil, fmt.Errorf("ebpf: session is detached: %w", domain.ErrNotReady)
 	}
-	var plan []planned
-	perAddr := map[uint64]int{}
-	for _, p := range probes {
-		if p.Component != s.process.Component {
-			continue
-		}
-		ps, err := s.plan(p)
-		if err != nil {
-			return err
-		}
-		for _, x := range ps {
-			if perAddr[x.addr]++; perAddr[x.addr] > uprobe.MaxPerAddress {
-				return fmt.Errorf("ebpf: probe %q: more than %d probes at %#x: %w", p.ID, uprobe.MaxPerAddress, x.addr, domain.ErrInvalidArgument)
-			}
-		}
-		plan = append(plan, ps...)
-	}
+	plan, rejected := s.planAll(probes)
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.apply(plan); err != nil {
 		_ = s.apply(nil)
-		return err
+		return nil, err
 	}
-	return nil
+	return rejected, nil
 }
 
 // lookupError は、関数が見つからない誤りを定義の誤りとして domain.ErrInvalidArgument も包む。

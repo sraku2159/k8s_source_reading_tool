@@ -207,7 +207,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	ret := returnProbe()
 	ret.Extract = append(ret.Extract, domain.Extraction{Name: "replicas", Expr: "r.Replicas"})
-	if err := s.SetProbes(ctx, []domain.Probe{probe(), lineProbe(t, b), ret}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{probe(), lineProbe(t, b), ret}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tg.send(t, "web-1"); got != "handled web-1 13" {
@@ -272,7 +272,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	}
 	// interface の中身の型と値（中身の欄がポインタそのものの型と、値を指す型）。
 	desc := domain.Probe{ID: "describe", Component: "target", Function: "main.describe", Detail: domain.DetailFull}
-	if err := s.SetProbes(ctx, []domain.Probe{desc}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{desc}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "desc")
@@ -310,7 +310,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	// 詳しく記録する関数の観測（DetailFull）は、指す先を深く写す（#598）。カーネルのプログラムで写した値を確かめる。
 	deep := probe()
 	deep.Detail = domain.DetailFull
-	if err := s.SetProbes(ctx, []domain.Probe{deep}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{deep}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "deep")
@@ -330,7 +330,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	// 条件を満たさない呼び出しはイベントにしない。
 	cond := probe()
 	cond.Condition = `r.Name == "match"`
-	if err := s.SetProbes(ctx, []domain.Probe{cond}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{cond}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "other")
@@ -349,7 +349,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2段目は戻り番地から同じ行になる）。
 	inl := inlinedProbe()
 	inl.Extract = []domain.Extraction{{Name: "owner", Expr: "o.Name"}}
-	if err := s.SetProbes(ctx, []domain.Probe{inl}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{inl}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "inl")
@@ -377,7 +377,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 
 	// ownerName は label の中に埋め込まれ、その label が handle に埋め込まれる。スタックは内側から順に並ぶ。
 	nestedProbe := domain.Probe{ID: "owner-name", Component: "target", Function: "main.ownerName", Detail: domain.DetailStep}
-	if err := s.SetProbes(ctx, []domain.Probe{nestedProbe}); err != nil {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{nestedProbe}); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "nested")
@@ -407,7 +407,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 				File: targetFile, Line: testtarget.Line(t, "// probe:generic"),
 				Extract: []domain.Extraction{{Name: "item", Expr: "item"}}})
 	}
-	if err := s.SetProbes(ctx, shapes); err != nil {
+	if err := contract.SetProbes(ctx, s, shapes); err != nil {
 		t.Fatal(err)
 	}
 	tg.send(t, "shape")
@@ -430,7 +430,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	// 入口では名前のある戻り値を読めない。
 	bad := probe()
 	bad.Extract = []domain.Extraction{{Name: "total", Expr: "total"}}
-	if err := s.SetProbes(ctx, []domain.Probe{bad}); !errors.Is(err, domain.ErrInvalidArgument) {
+	if err := contract.SetProbes(ctx, s, []domain.Probe{bad}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("SetProbes reading a named result at the entry: %v, want ErrInvalidArgument", err)
 	}
 

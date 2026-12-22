@@ -87,11 +87,12 @@ func (s *session) isDetached() bool {
 	return s.detached
 }
 
-func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) error {
+func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	if s.isDetached() {
-		return fmt.Errorf("agent tracer: session is detached: %w", domain.ErrNotReady)
+		return nil, fmt.Errorf("agent tracer: session is detached: %w", domain.ErrNotReady)
 	}
-	return inComponent(s.component, s.agent.SetProbes(ctx, s.id, probes))
+	rejected, err := s.agent.SetProbes(ctx, s.id, probes)
+	return rejected, inComponent(s.component, err)
 }
 
 func (s *session) Events() <-chan domain.TracerEvent { return s.events }
