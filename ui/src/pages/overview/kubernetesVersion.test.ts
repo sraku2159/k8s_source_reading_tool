@@ -17,6 +17,11 @@ describe("startRequest", () => {
   it("pins nothing when the version is blank, so the default is used", () => {
     expect(startRequest("  ")).toEqual({});
   });
+
+  it("asks to record the start only when chosen", () => {
+    expect(startRequest("", true)).toEqual({ record: true });
+    expect(startRequest("v1.37.0", true)).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } }, record: true });
+  });
 });
 
 describe("lastStartedVersion", () => {
