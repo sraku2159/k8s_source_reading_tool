@@ -1,4 +1,5 @@
 import type { TablerIcon } from "@tabler/icons-react";
+import IconDatabase from "@tabler/icons-react/icons/IconDatabase";
 import IconListCheck from "@tabler/icons-react/icons/IconListCheck";
 import IconRoute from "@tabler/icons-react/icons/IconRoute";
 import IconSend from "@tabler/icons-react/icons/IconSend";
@@ -50,6 +51,7 @@ export const navGroups: readonly NavGroup[] = [
     items: [
       { to: "/", label: "全体図", icon: IconTopologyStar3 },
       { to: "/features", label: "使える機能", icon: IconListCheck },
+      { to: "/disk", label: "ディスク", icon: IconDatabase },
     ],
   },
 ];

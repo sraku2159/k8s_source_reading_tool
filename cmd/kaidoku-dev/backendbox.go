@@ -309,7 +309,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
 	if err != nil {
 		return err
 	}

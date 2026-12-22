@@ -310,6 +310,16 @@ service FeatureService {
   rpc ReloadDefinitions(ReloadDefinitionsRequest) returns (ReloadDefinitionsResponse);
 }
 
+// DiskService は、ツールの置き場のディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md
+// の「ディスク管理」、#843）。何も消さない。
+service DiskService {
+  // GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
+  rpc GetDiskUsage(GetDiskUsageRequest) returns (GetDiskUsageResponse);
+  // GetBuildSpace は、まだビルドしていないバージョンを1つビルドするときの、空きと見込みを返す（usecase.BuildSpace）。
+  // 大きさは数え直さず、最後の GetDiskUsage の結果から見込みを出すので、すぐに答える。
+  rpc GetBuildSpace(GetBuildSpaceRequest) returns (GetBuildSpaceResponse);
+}
+
 // GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
 // そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。置き場がない起動の
 // しかたでは failed_precondition を返す。
@@ -1920,4 +1930,79 @@ message DefinitionError {
   string file = 2;
   string field = 3;
   string reason = 4;
+}
+
+message GetDiskUsageRequest {}
+message GetDiskUsageResponse {
+  DiskSpace space = 1;
+  // versions は、取り出したソースのバージョン。最後に使った新しいものから並べる。
+  repeated DiskVersion versions = 2;
+  // others は、バージョンで分かれないもの。
+  repeated DiskEntry others = 3;
+  // used_bytes は、versions と others の大きさの合計。
+  int64 used_bytes = 4;
+  // measured_at は、数え終えた時刻。
+  google.protobuf.Timestamp measured_at = 5;
+  // components_known は、DiskVersion.components が分かっていること。バックエンドを起動し直してからクラスタを起動する
+  // までは false で、動いているコンポーネントがあっても components は空になる。
+  bool components_known = 6;
+  // snapshots_error は、スナップショットの大きさを数えられなかった理由。数えられたら空。
+  string snapshots_error = 7;
+}
+
+// DiskSpace は、置き場のあるディスクの大きさ（バイト、domain.DiskSpace）。free_bytes は、ツールが使える空き。
+message DiskSpace {
+  int64 total_bytes = 1;
+  int64 free_bytes = 2;
+}
+
+// DiskVersion は、取り出したソースのバージョン1つの使用量と、使っているか（usecase.DiskVersion）。
+message DiskVersion {
+  // source はソースの名前（kubernetes、etcd）、commit はコミット。
+  string source = 1;
+  string commit = 2;
+  // tags は、commit に付いたタグ（v1.36.0 など）。なければ空。
+  repeated string tags = 3;
+  // source_bytes は取り出したソース、cache_bytes はビルドの出力とキャッシュの大きさ。
+  int64 source_bytes = 4;
+  int64 cache_bytes = 5;
+  // used_at は、最後に使った時刻（最後に取り出した時刻と、最後に記録を始めた時刻の新しいほう）。
+  google.protobuf.Timestamp used_at = 6;
+  // components は、いまこのバージョンを使っているコンポーネント。名前の順。
+  repeated string components = 7;
+  // goals は、このバージョンで記録したトレースを結んだゴール（閉じたゴールを含む）。
+  repeated DiskGoal goals = 8;
+}
+
+// DiskGoal は、バージョンを使っているゴール。
+message DiskGoal {
+  string id = 1;
+  string title = 2;
+}
+
+// DiskEntry は、バージョンで分かれないもの1つの使用量（domain.DiskEntry）。
+message DiskEntry {
+  // kind は種類（domain.DiskKind の値。binary、go、delve、tool-cache、repository、navigator、edits、traces、snapshots）。
+  string kind = 1;
+  // name は、同じ種類の中で見分ける名前。種類に1つしかなければ空。
+  string name = 2;
+  int64 bytes = 3;
+}
+
+message GetBuildSpaceRequest {}
+message GetBuildSpaceResponse {
+  DiskSpace space = 1;
+  // estimates は、ソースごとの見込み。ソースの名前の順。
+  repeated DiskEstimate estimates = 2;
+  // needed_bytes は、見込みの合計。short は、空きがそれに足りないこと。
+  int64 needed_bytes = 3;
+  bool short = 4;
+}
+
+// DiskEstimate は、新しいバージョンを1つビルドするときに、ソース source が使う大きさの見込み（usecase.DiskEstimate）。
+message DiskEstimate {
+  string source = 1;
+  int64 bytes = 2;
+  // measured は、前にビルドしたバージョンの大きさから出したこと。false なら参考値。
+  bool measured = 3;
 }

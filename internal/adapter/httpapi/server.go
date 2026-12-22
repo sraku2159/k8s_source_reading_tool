@@ -116,6 +116,8 @@ type Config struct {
 	Features Features
 	// Definitions は、外の定義の報告と読み直し。nil なら failed_precondition を返す。
 	Definitions Definitions
+	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。
+	Disk Disk
 	// SourceEdits は、ソースを書き換えた版を残し、返す。nil なら SourceEditService と、版を重ねる RebuildComponent は
 	// failed_precondition を返す。
 	SourceEdits SourceEdits
@@ -222,6 +224,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, names: cfg.NameDefinitions, refs: cfg.NameReferences, usage: cfg.UsageDocs}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{features: cfg.Features, definitions: cfg.Definitions}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{goals: cfg.Goals, current: cfg.CurrentGoal}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle("/", http.NotFoundHandler())

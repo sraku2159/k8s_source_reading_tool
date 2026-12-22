@@ -4,6 +4,7 @@ import {
   BreakpointService,
   CaptureService,
   DetailedFunctionService,
+  DiskService,
   ClusterService,
   EventService,
   FeatureService,
@@ -88,6 +89,13 @@ export type ProbeClient = Client<typeof ProbeService>;
 
 export function createProbeClient(transport: Transport): ProbeClient {
   return createClient(ProbeService, transport);
+}
+
+/** ディスクの使用量の一覧と、ビルドの前の空きの見込み（api/ui/v1 の DiskService）。 */
+export type DiskClient = Client<typeof DiskService>;
+
+export function createDiskClient(transport: Transport): DiskClient {
+  return createClient(DiskService, transport);
 }
 
 /** 使える機能の一覧と、外の定義（api/ui/v1 の FeatureService）。一覧、外の定義の報告、読み直し。 */

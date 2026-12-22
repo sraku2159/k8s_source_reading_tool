@@ -3,6 +3,7 @@ import { BreakpointPage } from "./pages/BreakpointPage";
 import { CaptureDumpPage } from "./pages/CaptureDumpPage";
 import { DetailedFunctionPage } from "./pages/DetailedFunctionPage";
 import { DevComponentsRoute } from "./pages/dev/DevComponentsRoute";
+import { DiskPage } from "./pages/disk/DiskPage";
 import { FeaturesPage } from "./pages/features/FeaturesPage";
 import { GoalListPage } from "./pages/GoalListPage";
 import { GoalPage } from "./pages/GoalPage";
@@ -75,6 +76,7 @@ export const routes: PageRoute[] = [
         ],
       },
       { id: "features", path: "features", Component: FeaturesPage, goal: () => "使える機能を確かめる" },
+      { id: "disk", path: "disk", Component: DiskPage, goal: () => "ディスクの使用量を見る" },
       { id: "submit", path: "submit", Component: SubmitPage, goal: () => "データを送る" },
       { id: "breakpoints", path: "breakpoints", Component: BreakpointPage, goal: () => "ブレークポイントを置く" },
       {
