@@ -308,6 +308,9 @@ service FeatureService {
   rpc GetDefinitions(GetDefinitionsRequest) returns (GetDefinitionsResponse);
   // ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
   rpc ReloadDefinitions(ReloadDefinitionsRequest) returns (ReloadDefinitionsResponse);
+  // CheckVersionSkew は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを返す
+  // （usecase.SkewView、#841）。範囲から外れていても、起動はできる。
+  rpc CheckVersionSkew(CheckVersionSkewRequest) returns (CheckVersionSkewResponse);
 }
 
 // DiskService は、ツールの置き場のディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md
@@ -402,6 +405,37 @@ message ComponentState {
   // failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗
   // （build_error）では載せない。
   ProcessFailure failure = 9;
+  // launch_args は、最後の起動での引数の渡し方と、ツールが変えた引数。まだ起動していなければ載せない。
+  LaunchArgs launch_args = 10;
+}
+
+// LaunchArgs は、最後の起動での引数の渡し方（docs/decisions/0036-dynamic-capabilities.md の「合わせて起動するか、
+// そのまま起動するか」）。
+message LaunchArgs {
+  // mode は、fitted（ビルドしたバイナリに合わせた）か as-defined（定義のまま渡した）。
+  string mode = 1;
+  // adjustments は、合わせて起動したときに、ツールが変えた引数。
+  repeated ArgAdjustment adjustments = 2;
+  // undecided は、合わせて起動したが、バイナリを調べられず、変えるかを決められなかった引数。
+  repeated UndecidedArgs undecided = 3;
+}
+
+// ArgAdjustment は、ツールが変えた引数1つ。
+message ArgAdjustment {
+  // action は、removed（バイナリが受け取らないので外した）か added（足した）。
+  string action = 1;
+  // arg は、外したか足した引数。
+  string arg = 2;
+  // reason は、足した理由。外したときは空。
+  string reason = 3;
+}
+
+// UndecidedArgs は、変えるかを決められなかった引数と、その理由。
+message UndecidedArgs {
+  repeated string args = 1;
+  string reason = 2;
+  // action は、決められなかった変え方。removed なら外さずに渡し、added なら足さなかった。
+  string action = 3;
 }
 
 // ProcessFailure は、コンポーネントのプロセスの起動か実行の失敗（usecase.ProcessFailure）。
@@ -839,8 +873,20 @@ message StartClusterRequest {
   // already_exists を返し、起動しない。起動は受け付けたが記録できなかったコンポーネントは、cluster-progress のイベントの、
   // step が record、status が failed のもので知らせる（target はコンポーネントの名前。空ならどれも記録していない）。
   bool record = 2;
+  // launch_mode は、起動の引数の渡し方。以降の RebuildComponent も同じ渡し方になる。
+  LaunchMode launch_mode = 4;
 }
 message StartClusterResponse {}
+
+// LaunchMode は、起動の引数の渡し方（domain.LaunchMode）。
+enum LaunchMode {
+  // 指定がなければ、component_pins があれば AS_DEFINED、なければ FITTED にする。
+  LAUNCH_MODE_UNSPECIFIED = 0;
+  // FITTED は、ビルドしたバイナリが受け取らない起動オプションを外し、要るものを足す（合わせて起動）。
+  LAUNCH_MODE_FITTED = 1;
+  // AS_DEFINED は、定義の引数をそのまま渡す（そのまま起動）。合わなければ、コンポーネントが自分で失敗する。
+  LAUNCH_MODE_AS_DEFINED = 2;
+}
 
 message StopClusterRequest {}
 message StopClusterResponse {}
@@ -1891,6 +1937,44 @@ message MissingFact {
   string state = 4;
   // actual は、あったときの値か、調べられなかった理由。ファイルの中身は入れない。
   string actual = 5;
+}
+
+message CheckVersionSkewRequest {
+  // plan は、これから起動するときの参照先の指定。なければ、最後の起動で選んだ参照先を調べる。
+  StartPlan plan = 1;
+}
+message CheckVersionSkewResponse {
+  // results は、比べたコンポーネントの組ごとの結果。範囲に入っているものも含む。まだ起動していなければ空。
+  repeated VersionSkew results = 1;
+}
+
+// StartPlan は、起動するときの参照先の指定（domain.SourcePins）。どちらも StartClusterRequest の同じ名前の項目と同じ形。
+message StartPlan {
+  map<string, kaidoku.common.v1.SourceSpec> pins = 1;
+  map<string, kaidoku.common.v1.SourceSpec> component_pins = 2;
+}
+
+// VersionSkew は、コンポーネントの組1つを比べた結果（domain.SkewResult）。
+message VersionSkew {
+  // component は範囲を決めるコンポーネント、reference は比べる相手の名前。
+  string component = 1;
+  string reference = 2;
+  ComponentVersion component_version = 3;
+  ComponentVersion reference_version = 4;
+  // state は、within、too-new、too-old、unknown のどれか（domain.SkewState の値）。
+  string state = 5;
+  // max_newer と max_older は、component が reference よりいくつまで新しくて、または古くてよいか（マイナーバージョンの差）。
+  // state が too-new か too-old のときだけ意味を持つ。
+  int32 max_newer = 6;
+  int32 max_older = 7;
+}
+
+// ComponentVersion は、比べたコンポーネントの Kubernetes のバージョン（domain.ComponentVersion）。
+message ComponentVersion {
+  // version は 1.36 の形。分からなければ空。
+  string version = 1;
+  // unknown_reason は、バージョンが分からない理由。分かっていれば空。
+  string unknown_reason = 2;
 }
 
 message GetDefinitionsRequest {}

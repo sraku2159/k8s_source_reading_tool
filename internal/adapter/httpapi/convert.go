@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"fmt"
+
 	"google.golang.org/protobuf/proto"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
@@ -23,7 +25,38 @@ func componentStateToProto(e usecase.ComponentStateEvent) *uiv1.ComponentState {
 		Reason:     e.Reason,
 		Edit:       e.Edit,
 		Failure:    processFailureToProto(e.Failure),
+		LaunchArgs: launchArgsToProto(e.LaunchArgs),
 	}
+}
+
+func launchArgsToProto(e *usecase.LaunchArgsEvent) *uiv1.LaunchArgs {
+	if e == nil {
+		return nil
+	}
+	return &uiv1.LaunchArgs{
+		Mode: e.Mode,
+		Adjustments: commonproto.Map(e.Adjustments, func(a usecase.ArgAdjustmentEvent) *uiv1.ArgAdjustment {
+			return &uiv1.ArgAdjustment{Action: a.Action, Arg: a.Arg, Reason: a.Reason}
+		}),
+		Undecided: commonproto.Map(e.Undecided, func(u usecase.UndecidedArgsEvent) *uiv1.UndecidedArgs {
+			return &uiv1.UndecidedArgs{Action: u.Action, Args: u.Args, Reason: u.Reason}
+		}),
+	}
+}
+
+// startSpecFromProto は、起動の要求を起動の指定に直す。知らない渡し方は domain.ErrInvalidArgument にする。
+func startSpecFromProto(m *uiv1.StartClusterRequest) (domain.StartSpec, error) {
+	spec := domain.StartSpec{Pins: pinsFromProto(m)}
+	switch mode := m.GetLaunchMode(); mode {
+	case uiv1.LaunchMode_LAUNCH_MODE_UNSPECIFIED:
+	case uiv1.LaunchMode_LAUNCH_MODE_FITTED:
+		spec.Launch = domain.LaunchFitted
+	case uiv1.LaunchMode_LAUNCH_MODE_AS_DEFINED:
+		spec.Launch = domain.LaunchAsDefined
+	default:
+		return domain.StartSpec{}, fmt.Errorf("launch mode %d: %w", mode, domain.ErrInvalidArgument)
+	}
+	return spec, nil
 }
 
 func processFailureToProto(f *usecase.ProcessFailure) *uiv1.ProcessFailure {
@@ -83,7 +116,10 @@ func dependencyEvidenceToProto(d *domain.DependencyEvidence) *uiv1.DependencyEvi
 }
 
 // pinsFromProto は、起動の指定を domain.SourcePins にする。指定のない名前は持たない。
-func pinsFromProto(r *uiv1.StartClusterRequest) domain.SourcePins {
+func pinsFromProto(r interface {
+	GetPins() map[string]*commonv1.SourceSpec
+	GetComponentPins() map[string]*commonv1.SourceSpec
+}) domain.SourcePins {
 	return domain.SourcePins{
 		Sources:    specsFromProto[domain.SourceName](r.GetPins()),
 		Components: specsFromProto[domain.ComponentName](r.GetComponentPins()),

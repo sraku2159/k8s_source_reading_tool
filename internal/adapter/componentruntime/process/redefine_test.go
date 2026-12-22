@@ -4,10 +4,7 @@ package process_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
@@ -39,9 +36,7 @@ func TestStartUsesTheCurrentDefinition(t *testing.T) {
 		t.Helper()
 		p, err := r.Start(ctx, good)
 		must(t, err, "Start")
-		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.PID))
-		must(t, err, "read cmdline")
-		return strings.Split(string(b), "\x00")
+		return runningArgs(t, p)
 	}
 	if got := args(); !slices.Contains(got, "--first") {
 		t.Errorf("args = %q, want --first", got)

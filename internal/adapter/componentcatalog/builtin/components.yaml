@@ -75,6 +75,14 @@ components:
       - "--requestheader-extra-headers-prefix=X-Remote-Extra-"
       - "--proxy-client-cert-file={{certs}}/auth-proxy.crt"
       - "--proxy-client-key-file={{certs}}/auth-proxy.key"
+    # v1.3 から v1.5 は、保存の方式のデフォルトが etcd v2 で、etcd v3 も選べる
+    # （https://github.com/kubernetes/kubernetes/blob/v1.5.0/staging/src/k8s.io/apiserver/pkg/server/options/etcd.go）。
+    extraArgs:
+      - id: etcd3-storage
+        conditions:
+          - {fact: "flag:--storage-backend", op: contains, value: "'etcd2' (default)"}
+        args: ["--storage-backend=etcd3"]
+        reason: このバージョンは、指定しないと etcd v2 の API で保存します。起動する etcd に合わせて、etcd v3 の API で保存させます。
     dependsOn: [etcd]
     readyUrl: https://127.0.0.1:6443/readyz
     # /readyz は v1.16 から（https://github.com/kubernetes/kubernetes/blob/v1.16.0/staging/src/k8s.io/apiserver/pkg/server/healthz.go#L104）。

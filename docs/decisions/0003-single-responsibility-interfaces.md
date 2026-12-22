@@ -86,4 +86,5 @@
   - #27（コンポーネントの定義）: `internal/adapter/componentcatalog/builtin/` と `internal/adapter/sourcecatalog/builtin/`。
   - #28（プロセスの管理）: `internal/adapter/componentruntime/process/`。`port.ComponentRuntime` を満たし、`RunBuildRunner`、`RunProcessSupervisor`、`RunLogSource`、`RunDataResetter` を通す。
 - #837 で、保存したデータに書いたソースのバージョンを残して返す `DataVersions`（`RecordDataWriter`、`DataHistory`）を `ComponentRuntime` に足し、5つにした。記録はデータと一緒に消える（`ResetData`）ので状態を共有する。使う側は `usecase.Cluster`。
+- #840 で、次の起動の引数を変える `LaunchArgs`（`SetArgChanges`）を `ComponentRuntime` に足し、6つにした。変えた引数は、次に起動するプロセスに効くので状態を共有する。使う側は `usecase.Cluster`。
 - ほかの interface で責務が混ざっている候補（`Environment`、`TraceStore`）は、#56 で相談した。1つの責務の定義を [0004](0004-single-responsibility.md) で決め、2つとも分けないことにした。

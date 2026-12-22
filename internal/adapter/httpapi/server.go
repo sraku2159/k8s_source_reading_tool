@@ -35,7 +35,7 @@ import (
 
 // Cluster は、API が使うクラスタの操作。usecase.Cluster が満たす。
 type Cluster interface {
-	Start(ctx context.Context, pins domain.SourcePins) ([]domain.PreparedSource, error)
+	Start(ctx context.Context, spec domain.StartSpec) ([]domain.PreparedSource, error)
 	Stop(ctx context.Context) error
 	ResetData(ctx context.Context) error
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
@@ -116,6 +116,8 @@ type Config struct {
 	Features Features
 	// Definitions は、外の定義の報告と読み直し。nil なら failed_precondition を返す。
 	Definitions Definitions
+	// VersionSkews は、バージョンの組み合わせが公式の範囲に入るかを調べる。nil なら failed_precondition を返す。
+	VersionSkews VersionSkews
 	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。
 	Disk Disk
 	// SourceEdits は、ソースを書き換えた版を残し、返す。nil なら SourceEditService と、版を重ねる RebuildComponent は
@@ -223,7 +225,7 @@ func New(cfg Config) (*Server, error) {
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, names: cfg.NameDefinitions, refs: cfg.NameReferences, usage: cfg.UsageDocs}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{features: cfg.Features, definitions: cfg.Definitions}, connect.WithReadMaxBytes(maxRequestBytes)))
+	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{features: cfg.Features, definitions: cfg.Definitions, skews: cfg.VersionSkews}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{goals: cfg.Goals, current: cfg.CurrentGoal}, connect.WithReadMaxBytes(maxRequestBytes)))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
@@ -326,13 +328,15 @@ func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) erro
 
 // StartCluster は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.StartClusterRequest]) (*connect.Response[uiv1.StartClusterResponse], error) {
-	pins := pinsFromProto(req.Msg)
+	spec, err := startSpecFromProto(req.Msg)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
 	start := func(ctx context.Context) error {
-		_, err := s.cfg.Cluster.Start(ctx, pins)
+		_, err := s.cfg.Cluster.Start(ctx, spec)
 		return err
 	}
 	if req.Msg.GetRecord() {
-		var err error
 		if start, err = recordedStart(s.cfg.Recording, "", start); err != nil {
 			return nil, toConnectError(err)
 		}

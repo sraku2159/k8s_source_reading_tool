@@ -26,6 +26,8 @@ type ComponentDefinition struct {
 	BuildTarget string
 	// Args は起動の引数のひな形。
 	Args []string
+	// ExtraArgs は、バイナリに合わせて起動するとき（LaunchFitted）に、条件が成り立てば Args の後ろに足す引数（FitArgs）。
+	ExtraArgs []Candidate[ExtraArgs]
 	// DependsOn は、先に起動しておく必要があるコンポーネント。
 	DependsOn []ComponentName
 	// ReadyURL は、準備ができたかを確かめる URL。
@@ -126,6 +128,17 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 		for _, c := range d.Connections {
 			if _, ok := byName[c.To]; !ok {
 				return fmt.Errorf("component %q connects to undefined component %q", d.Name, c.To)
+			}
+		}
+		if err := ValidateCandidates(d.ExtraArgs); err != nil {
+			return fmt.Errorf("component %q: extra args: %w", d.Name, err)
+		}
+		for _, extra := range d.ExtraArgs {
+			if len(extra.Value.Args) == 0 || extra.Value.Reason == "" {
+				return fmt.Errorf("component %q: extra args %q need arguments and a reason: %w", d.Name, extra.ID, ErrInvalidArgument)
+			}
+			if err := (ArgChanges{Add: extra.Value.Args}).Validate(); err != nil {
+				return fmt.Errorf("component %q: extra args %q: %w", d.Name, extra.ID, err)
 			}
 		}
 		if d.ReadyURL == "" && len(d.ReadyFallbackURLs) > 0 {

@@ -2,11 +2,15 @@ import { Alert, Anchor, Badge, Code, Drawer, Group, NavLink, Stack, Text } from 
 import IconChevronRight from "@tabler/icons-react/icons/IconChevronRight";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import type { Loadable } from "../../api/loadable";
 import { stateLabel } from "../../cluster/componentState";
+import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath, componentPages } from "../component/componentPageLinks";
+import { LaunchArgsDetail } from "./LaunchArgsDetail";
 import { ProcessFailureAlert } from "./ProcessFailureAlert";
 import { stateColor } from "./stateColor";
 import { summarySearch, type ComponentSummary, type Neighbor } from "./summary";
+import { VersionSkewAlert } from "./VersionSkewAlert";
 
 /** 処理の位置の役割ごとの書き方。全体図のノードと同じ言葉にする。 */
 const positionLabels = { current: "処理が通過中", previous: "直前に通過" } as const;
@@ -14,15 +18,18 @@ const positionLabels = { current: "処理が通過中", previous: "直前に通�
 /**
  * 全体図でノードを押すと右から出るパネル。ページを移らずにコンポーネントの要約を出し、そこから各ページへ進める
  * （docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）。name は開いているコンポーネントで、
- * 閉じているときは undefined。summary は全体図にないコンポーネントなら undefined。
+ * 閉じているときは undefined。summary は全体図にないコンポーネントなら undefined。skew は、このコンポーネントが出てくる
+ * バージョンの組み合わせの結果。
  */
 export function ComponentSummaryPanel({
   name,
   summary,
+  skew,
   onClose,
 }: {
   name: string | undefined;
   summary: ComponentSummary | undefined;
+  skew: Loadable<{ results: readonly VersionSkew[] }>;
   onClose: () => void;
 }) {
   return (
@@ -39,13 +46,19 @@ export function ComponentSummaryPanel({
       {summary === undefined ? (
         <Text size="sm">全体図に {name} はありません。</Text>
       ) : (
-        <SummaryBody summary={summary} />
+        <SummaryBody summary={summary} skew={skew} />
       )}
     </Drawer>
   );
 }
 
-function SummaryBody({ summary }: { summary: ComponentSummary }) {
+function SummaryBody({
+  summary,
+  skew,
+}: {
+  summary: ComponentSummary;
+  skew: Loadable<{ results: readonly VersionSkew[] }>;
+}) {
   const { name, state } = summary;
   return (
     <Stack gap="lg">
@@ -73,8 +86,14 @@ function SummaryBody({ summary }: { summary: ComponentSummary }) {
             </Anchor>
           </Alert>
         ) : null}
-        {state?.failure ? <ProcessFailureAlert name={name} failure={state.failure} /> : null}
+        {state?.failure ? (
+          <ProcessFailureAlert name={name} failure={state.failure} launchArgs={state.launchArgs} />
+        ) : null}
+        <VersionSkewAlert skew={skew} />
       </Stack>
+      <Part title="起動オプション">
+        <LaunchArgsDetail args={state?.launchArgs} />
+      </Part>
       <Part title="つながる先">
         <Neighbors neighbors={summary.outgoing} />
       </Part>

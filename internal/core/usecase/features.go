@@ -152,7 +152,7 @@ func StartCandidates(def domain.ComponentDefinition) domain.FeatureCandidates {
 		when = append(when, isPresent(domain.NewFactKey(domain.FactFlag, f)))
 	}
 	return onlyCandidate(domain.FeatureStart, "definition-args",
-		domain.FeatureUse{Description: fmt.Sprintf("定義に書いた %d 個の起動オプションをそのまま渡します。", len(flags))}, when...)
+		domain.FeatureUse{Description: fmt.Sprintf("定義に書いた %d 個の起動オプションを渡します。「合わせて起動」では、バイナリが受け取らないものを外してから渡します。", len(flags))}, when...)
 }
 
 // argFlags は、起動の引数のひな形 args にある起動オプションの名前（先頭の -- を含む）を、重ならないように返す。

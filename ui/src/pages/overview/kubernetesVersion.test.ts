@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { ComponentSourceSchema } from "../../gen/ui/v1/ui_pb";
+import { ComponentSourceSchema, LaunchMode } from "../../gen/ui/v1/ui_pb";
 import { lastStartedVersion, lineProbeNotice, startRequest } from "./kubernetesVersion";
 
 const source = (name: string, ref: string, workingTree = false) =>
@@ -11,24 +11,35 @@ const source = (name: string, ref: string, workingTree = false) =>
 
 describe("startRequest", () => {
   it("pins only the kubernetes tag, without a location", () => {
-    expect(startRequest(" v1.37.0 ")).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } } });
+    expect(startRequest({ version: " v1.37.0 " })).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } } });
   });
 
   it("pins nothing when the version is blank, so the default is used", () => {
-    expect(startRequest("  ")).toEqual({});
+    expect(startRequest({ version: "  " })).toEqual({});
   });
 
   it("pins only the components whose version was written", () => {
-    expect(startRequest("v1.36.0", false, { "kube-scheduler": " v1.35.0", etcd: "" })).toEqual({
+    expect(startRequest({ version: "v1.36.0", pins: { "kube-scheduler": " v1.35.0", etcd: "" } })).toEqual({
       pins: { kubernetes: { ref: "v1.36.0" } },
       componentPins: { "kube-scheduler": { ref: "v1.35.0" } },
+      launchMode: LaunchMode.AS_DEFINED,
     });
-    expect(startRequest("", false, { etcd: " " })).toEqual({});
+    expect(startRequest({ version: "", pins: { etcd: " " } })).toEqual({});
   });
 
   it("asks to record the start only when chosen", () => {
-    expect(startRequest("", true)).toEqual({ record: true });
-    expect(startRequest("v1.37.0", true)).toEqual({ pins: { kubernetes: { ref: "v1.37.0" } }, record: true });
+    expect(startRequest({ version: "", record: true })).toEqual({ record: true });
+    expect(startRequest({ version: "v1.37.0", record: true })).toEqual({
+      pins: { kubernetes: { ref: "v1.37.0" } },
+      record: true,
+    });
+  });
+
+  it("sends the chosen way to pass the flags only when the versions differ", () => {
+    expect(startRequest({ version: "", pins: { etcd: "v3.5.0" }, launch: "fitted" }).launchMode).toBe(
+      LaunchMode.FITTED,
+    );
+    expect(startRequest({ version: "", launch: "as-defined" })).toEqual({});
   });
 });
 

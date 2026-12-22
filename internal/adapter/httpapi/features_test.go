@@ -10,6 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
@@ -105,5 +106,51 @@ func TestFeatureServiceWithoutConfiguration(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("%s = %v, want failed_precondition", name, err)
 		}
+	}
+}
+
+// stubSkews は、最後の起動を調べると started、これからの起動を調べると、渡された指定を planned に残して返す。
+type stubSkews struct {
+	started []domain.SkewResult
+	planned *domain.SourcePins
+}
+
+func (s stubSkews) Started(context.Context) ([]domain.SkewResult, error) { return s.started, nil }
+func (s stubSkews) Planned(_ context.Context, pins domain.SourcePins) ([]domain.SkewResult, error) {
+	*s.planned = pins
+	return nil, nil
+}
+
+func TestCheckVersionSkew(t *testing.T) {
+	skews := stubSkews{planned: new(domain.SourcePins), started: []domain.SkewResult{{
+		Component: "kube-proxy", Reference: "kube-apiserver",
+		ComponentVersion: domain.ComponentVersion{Version: domain.KubeVersion{Major: 1, Minor: 32}},
+		ReferenceVersion: domain.ComponentVersion{Unknown: "unreadable"},
+		State:            domain.SkewTooOld, Limit: domain.SkewLimit{MaxNewer: 1, MaxOlder: 3},
+	}}}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.VersionSkews = skews }).featureClient()
+	res, err := client.CheckVersionSkew(t.Context(), connect.NewRequest(&uiv1.CheckVersionSkewRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &uiv1.VersionSkew{
+		Component: "kube-proxy", Reference: "kube-apiserver", State: "too-old", MaxNewer: 1, MaxOlder: 3,
+		ComponentVersion: &uiv1.ComponentVersion{Version: "1.32"}, ReferenceVersion: &uiv1.ComponentVersion{UnknownReason: "unreadable"},
+	}
+	if got := res.Msg.GetResults(); len(got) != 1 || !proto.Equal(got[0], want) {
+		t.Errorf("results = %v, want %v", got, want)
+	}
+	if res, err = client.CheckVersionSkew(t.Context(), connect.NewRequest(&uiv1.CheckVersionSkewRequest{Plan: &uiv1.StartPlan{
+		Pins:          map[string]*commonv1.SourceSpec{"kubernetes": {Ref: "v1.36.0"}},
+		ComponentPins: map[string]*commonv1.SourceSpec{"kube-proxy": {Ref: "v1.32.0"}},
+	}})); err != nil || len(res.Msg.GetResults()) != 0 {
+		t.Fatalf("plan = %v, %v, want no result", res, err)
+	}
+	if skews.planned.Sources["kubernetes"].Ref != "v1.36.0" || skews.planned.Components["kube-proxy"].Ref != "v1.32.0" {
+		t.Errorf("planned pins = %+v", *skews.planned)
+	}
+	_, err = newFixture(t).featureClient().CheckVersionSkew(t.Context(), connect.NewRequest(&uiv1.CheckVersionSkewRequest{}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("without a checker: %v, want failed_precondition", err)
 	}
 }

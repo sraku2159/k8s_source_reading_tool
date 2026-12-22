@@ -192,6 +192,12 @@ func (c *Client) ResetData(ctx context.Context, name domain.ComponentName) error
 	return err
 }
 
+// SetArgChanges は port.LaunchArgs を満たす。
+func (c *Client) SetArgChanges(ctx context.Context, name domain.ComponentName, changes domain.ArgChanges) error {
+	_, err := call(ctx, c.rpc.SetArgChanges, &agentv1.SetArgChangesRequest{Component: string(name), Remove: changes.Remove, Add: changes.Add})
+	return err
+}
+
 // RecordDataWriter は port.DataVersions を満たす。
 func (c *Client) RecordDataWriter(ctx context.Context, name domain.ComponentName, w domain.DataWriter) error {
 	_, err := call(ctx, c.rpc.RecordDataWriter, &agentv1.RecordDataWriterRequest{Component: string(name), Writer: dataWriterToProto(w)})

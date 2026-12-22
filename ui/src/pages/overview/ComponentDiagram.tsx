@@ -86,18 +86,18 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
           <Badge component="span" size="sm" variant="light" color={color} aria-label={`${data.name} の状態`}>
             {label}
           </Badge>
-          {data.pinned === undefined ? null : (
+          <VersionBadge name={data.name} pinned={data.pinned} outside={data.outside} />
+          {data.adjusted === 0 ? null : (
             <Badge
               component="span"
               size="sm"
               variant="outline"
-              color="neutral"
-              tt="none"
+              color="warning"
               miw={0}
-              title={`このコンポーネントだけ ${data.pinned} でビルドしました`}
-              aria-label={`${data.name} だけのバージョン`}
+              title={`このツールが起動オプションを ${data.adjusted} 個変えて起動しました。押すと何を変えたかを読めます`}
+              aria-label={`${data.name} の起動オプション`}
             >
-              {data.pinned}
+              オプション変更
             </Badge>
           )}
           {data.position === undefined ? null : (
@@ -112,6 +112,31 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
   );
 }
 
+/**
+ * このコンポーネントだけのバージョン pinned と、バージョンの組み合わせが公式の範囲から外れること（outside はその理由）。
+ * ノードの幅に収まるよう、1つにまとめる。理由の全文は、ノードを押して出るパネルにもある。
+ */
+function VersionBadge({ name, pinned, outside }: { name: string; pinned?: string; outside?: string }) {
+  if (pinned === undefined && outside === undefined) {
+    return null;
+  }
+  const built = pinned === undefined ? [] : [`このコンポーネントだけ ${pinned} でビルドしました。`];
+  return (
+    <Badge
+      component="span"
+      size="sm"
+      variant="outline"
+      color={outside === undefined ? "neutral" : "warning"}
+      tt="none"
+      miw={0}
+      title={[...built, ...(outside === undefined ? [] : [outside])].join("")}
+      aria-label={pinned === undefined ? `${name} のバージョンの組み合わせ` : `${name} だけのバージョン`}
+    >
+      {[...(pinned === undefined ? [] : [pinned]), ...(outside === undefined ? [] : ["範囲外"])].join(" ")}
+    </Badge>
+  );
+}
+
 /** 遅れていないこと。 */
 const noDelay: PaceSummary = { waiting: 0, skipped: 0 };
 
@@ -122,7 +147,8 @@ const edgeTypes: EdgeTypes = { [passingEdgeType]: PassingEdge };
  * コンポーネントとそのつながりの図。配置は依存の順から決め、利用者には動かさせない。処理が今通っているコンポーネントと、
  * 直前のコンポーネントとのつながりを強調し、通っている関数を図の上に書く。pace は、強調が処理にどれだけ遅れているか
  * （useCurrentPosition。強調は通った順に少しずつ進めるので、実際の処理より遅れることがある）。
- * pins のコンポーネントには、そのコンポーネントだけのバージョンを添える。
+ * pins のコンポーネントには、そのコンポーネントだけのバージョンを添える。outside は、バージョンの組み合わせが公式の範囲から外れる
+ * コンポーネントと、その理由。
  */
 export function ComponentDiagram({
   components,
@@ -130,14 +156,16 @@ export function ComponentDiagram({
   position,
   pace = noDelay,
   pins,
+  outside,
 }: {
   components: readonly Component[];
   states: readonly ComponentState[];
   position: PositionState;
   pace?: PaceSummary;
   pins?: ComponentPins;
+  outside?: Readonly<Record<string, string>>;
 }) {
-  const placed = useMemo(() => toNodes(components, states, pins), [components, states, pins]);
+  const placed = useMemo(() => toNodes(components, states, pins, outside), [components, states, pins, outside]);
   const nodes = useMemo(() => highlightNodes(placed, position), [placed, position]);
   const lines = useMemo(() => toEdges(components), [components]);
   const edges = useMemo(() => highlightEdges(lines, position), [lines, position]);

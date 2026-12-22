@@ -77,6 +77,9 @@ const (
 	AgentServiceLogsProcedure = "/kaidoku.agent.v1.AgentService/Logs"
 	// AgentServiceResetDataProcedure is the fully-qualified name of the AgentService's ResetData RPC.
 	AgentServiceResetDataProcedure = "/kaidoku.agent.v1.AgentService/ResetData"
+	// AgentServiceSetArgChangesProcedure is the fully-qualified name of the AgentService's
+	// SetArgChanges RPC.
+	AgentServiceSetArgChangesProcedure = "/kaidoku.agent.v1.AgentService/SetArgChanges"
 	// AgentServiceRecordDataWriterProcedure is the fully-qualified name of the AgentService's
 	// RecordDataWriter RPC.
 	AgentServiceRecordDataWriterProcedure = "/kaidoku.agent.v1.AgentService/RecordDataWriter"
@@ -205,6 +208,9 @@ type AgentServiceClient interface {
 	Logs(context.Context, *connect.Request[v1.LogsRequest]) (*connect.ServerStreamForClient[v1.LogsResponse], error)
 	// ResetData は、コンポーネントのデータを初期化する。
 	ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error)
+	// SetArgChanges は、コンポーネントの次の起動から、定義の引数を変えて渡すようにする。動いているプロセスは変えない。
+	// エージェントを起動し直すと消えるので、起動する前に毎回呼ぶ。
+	SetArgChanges(context.Context, *connect.Request[v1.SetArgChangesRequest]) (*connect.Response[v1.SetArgChangesResponse], error)
 	// RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
 	// データを持たないコンポーネントでは何もしない。
 	RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error)
@@ -380,6 +386,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceResetDataProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("ResetData")),
+			connect.WithClientOptions(opts...),
+		),
+		setArgChanges: connect.NewClient[v1.SetArgChangesRequest, v1.SetArgChangesResponse](
+			httpClient,
+			baseURL+AgentServiceSetArgChangesProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetArgChanges")),
 			connect.WithClientOptions(opts...),
 		),
 		recordDataWriter: connect.NewClient[v1.RecordDataWriterRequest, v1.RecordDataWriterResponse](
@@ -600,6 +612,7 @@ type agentServiceClient struct {
 	loadedSettings     *connect.Client[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse]
 	logs               *connect.Client[v1.LogsRequest, v1.LogsResponse]
 	resetData          *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
+	setArgChanges      *connect.Client[v1.SetArgChangesRequest, v1.SetArgChangesResponse]
 	recordDataWriter   *connect.Client[v1.RecordDataWriterRequest, v1.RecordDataWriterResponse]
 	dataHistory        *connect.Client[v1.DataHistoryRequest, v1.DataHistoryResponse]
 	attachTrace        *connect.Client[v1.AttachTraceRequest, v1.AttachTraceResponse]
@@ -708,6 +721,11 @@ func (c *agentServiceClient) Logs(ctx context.Context, req *connect.Request[v1.L
 // ResetData calls kaidoku.agent.v1.AgentService.ResetData.
 func (c *agentServiceClient) ResetData(ctx context.Context, req *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error) {
 	return c.resetData.CallUnary(ctx, req)
+}
+
+// SetArgChanges calls kaidoku.agent.v1.AgentService.SetArgChanges.
+func (c *agentServiceClient) SetArgChanges(ctx context.Context, req *connect.Request[v1.SetArgChangesRequest]) (*connect.Response[v1.SetArgChangesResponse], error) {
+	return c.setArgChanges.CallUnary(ctx, req)
 }
 
 // RecordDataWriter calls kaidoku.agent.v1.AgentService.RecordDataWriter.
@@ -910,6 +928,9 @@ type AgentServiceHandler interface {
 	Logs(context.Context, *connect.Request[v1.LogsRequest], *connect.ServerStream[v1.LogsResponse]) error
 	// ResetData は、コンポーネントのデータを初期化する。
 	ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error)
+	// SetArgChanges は、コンポーネントの次の起動から、定義の引数を変えて渡すようにする。動いているプロセスは変えない。
+	// エージェントを起動し直すと消えるので、起動する前に毎回呼ぶ。
+	SetArgChanges(context.Context, *connect.Request[v1.SetArgChangesRequest]) (*connect.Response[v1.SetArgChangesResponse], error)
 	// RecordDataWriter は、これからコンポーネントのデータに書くソースのバージョンを残す。書くプロセスを起動する前に呼ぶ。
 	// データを持たないコンポーネントでは何もしない。
 	RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error)
@@ -1081,6 +1102,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceResetDataProcedure,
 		svc.ResetData,
 		connect.WithSchema(agentServiceMethods.ByName("ResetData")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceSetArgChangesHandler := connect.NewUnaryHandler(
+		AgentServiceSetArgChangesProcedure,
+		svc.SetArgChanges,
+		connect.WithSchema(agentServiceMethods.ByName("SetArgChanges")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceRecordDataWriterHandler := connect.NewUnaryHandler(
@@ -1313,6 +1340,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceLogsHandler.ServeHTTP(w, r)
 		case AgentServiceResetDataProcedure:
 			agentServiceResetDataHandler.ServeHTTP(w, r)
+		case AgentServiceSetArgChangesProcedure:
+			agentServiceSetArgChangesHandler.ServeHTTP(w, r)
 		case AgentServiceRecordDataWriterProcedure:
 			agentServiceRecordDataWriterHandler.ServeHTTP(w, r)
 		case AgentServiceDataHistoryProcedure:
@@ -1446,6 +1475,10 @@ func (UnimplementedAgentServiceHandler) Logs(context.Context, *connect.Request[v
 
 func (UnimplementedAgentServiceHandler) ResetData(context.Context, *connect.Request[v1.ResetDataRequest]) (*connect.Response[v1.ResetDataResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ResetData is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetArgChanges(context.Context, *connect.Request[v1.SetArgChangesRequest]) (*connect.Response[v1.SetArgChangesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.SetArgChanges is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) RecordDataWriter(context.Context, *connect.Request[v1.RecordDataWriterRequest]) (*connect.Response[v1.RecordDataWriterResponse], error) {
