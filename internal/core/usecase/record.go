@@ -394,7 +394,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	}
 	// 起動の記録では、続くコンポーネントで観測できることがあるので始める。
 	if observed == 0 && len(header.Startup) == 0 {
-		return fail(fmt.Errorf("record trace: the tracer can observe none of the probes: %s: %w", unreadOf(fitted), domain.ErrInvalidArgument))
+		return fail(fmt.Errorf("record trace: the tracer can observe none of the probes: %w", newNotObservedError(allUnreadParts(fitted), nil)))
 	}
 	components := componentsOf(all)
 	for _, c := range components {
@@ -586,6 +586,12 @@ func notObserved(unread []unreadPart, other error) error {
 	if len(unread) == 0 {
 		return other
 	}
+	return newNotObservedError(unread, other)
+}
+
+// newNotObservedError は、外した値と定義 unread と、ほかの誤り other から誤りを作る。domain.ErrInvalidArgument は Unwrap で
+// 返し、文には足さない。追跡の方式の理由（domain.UnplacedProbe.Detail）の末尾にもう入っていることがあり、重なるため。
+func newNotObservedError(unread []unreadPart, other error) *NotObservedError {
 	e := &NotObservedError{Other: other}
 	texts := make([]string, len(unread))
 	for i, p := range unread {
@@ -597,7 +603,7 @@ func notObserved(unread []unreadPart, other error) error {
 			e.Missing = append(e.Missing, *p.missing)
 		}
 	}
-	e.text = fmt.Sprintf("%s: %v", strings.Join(texts, "; "), domain.ErrInvalidArgument)
+	e.text = strings.Join(texts, "; ")
 	return e
 }
 
@@ -643,15 +649,13 @@ func setProbes(ctx context.Context, s port.TraceSession, f domain.FittedProbes) 
 	return f, nil
 }
 
-// unreadOf は、どのコンポーネントの定義がなぜ外れたかを、コンポーネントの名前の順に並べた文を返す。純粋な関数。
-func unreadOf(fitted map[domain.ComponentName]domain.FittedProbes) string {
-	var parts []string
+// allUnreadParts は、すべてのコンポーネントの外した値と定義を、コンポーネントの名前の順に並べて返す。純粋な関数。
+func allUnreadParts(fitted map[domain.ComponentName]domain.FittedProbes) []unreadPart {
+	var parts []unreadPart
 	for _, c := range slices.Sorted(maps.Keys(fitted)) {
-		for _, part := range unreadParts(c, fitted[c]) {
-			parts = append(parts, fmt.Sprintf("%s: %s", c, part.text))
-		}
+		parts = append(parts, unreadParts(c, fitted[c])...)
 	}
-	return strings.Join(parts, "; ")
+	return parts
 }
 
 // changedUnplaced は、観測しない定義の移り変わり unplaced のうち、declared から変わったコンポーネントの分を返す。変わったものが

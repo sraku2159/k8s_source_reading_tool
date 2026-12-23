@@ -3,6 +3,7 @@ import { findState } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { ComponentPins } from "./componentPins";
 import type { PositionState } from "./currentPosition";
+import { countChanges, type LaunchChanges } from "./launchMode";
 import { layoutComponents } from "./layout";
 
 /** 処理の位置から見たノードの役割。current は今通っているノード、previous はその前に通ったノード。 */
@@ -11,7 +12,7 @@ export type NodePosition = "current" | "previous";
 /**
  * 全体図のコンポーネントのノードに渡すもの。state は、まだ状態が届いていなければ undefined。position は、処理が今
  * 通っているか直前に通ったノードなら、その役割。pinned は、このコンポーネントだけに指定したバージョン（componentPins.ts）。
- * adjusted は、最後の起動でこのツールが変えた起動オプションと渡した環境変数の数（変えていなければ0）。
+ * changes は、最後の起動でこのツールが変えた起動オプションの数と、渡した環境変数の数。
  * outside は、バージョンの組み合わせが公式の範囲から外れるときの理由（versionSkew.ts）。
  */
 export type ComponentNodeData = {
@@ -19,7 +20,7 @@ export type ComponentNodeData = {
   state?: string;
   position?: NodePosition;
   pinned?: string;
-  adjusted: number;
+  changes: LaunchChanges;
   outside?: string;
 };
 
@@ -88,7 +89,7 @@ export function toNodes(
         name: cell.name,
         state: state?.state,
         pinned: pins[cell.name],
-        adjusted: state?.launchArgs?.adjustments.length ?? 0,
+        changes: countChanges(state?.launchArgs?.adjustments ?? []),
         outside: outside[cell.name],
       },
     };

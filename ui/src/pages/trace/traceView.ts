@@ -214,7 +214,7 @@ export type MarkLine = SnapshotLine | RestartLine | AccessLine | LossLine;
 export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
-const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
+export const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
 /**
  * マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻、捨てた数の知らせは

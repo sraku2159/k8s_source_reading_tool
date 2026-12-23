@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -63,6 +65,18 @@ func TestFitArgs(t *testing.T) {
 			want: domain.ArgFit{Undecided: []domain.UndecidedArgs{
 				{Action: domain.ArgKept, Args: []string{"--secure-port=6443", "--issuer=https://x"}, Reason: "the binary does not run"},
 				{Action: domain.ArgNotAdded, Args: []string{"--storage-backend=etcd3"}, Reason: "the binary does not run"},
+			}},
+			args: def.Args,
+		},
+		{
+			name: "every flag has its own error with a cause",
+			facts: facts(func(f *domain.Facts) {
+				f.SetUnknownError("flag-accepted:--secure-port", &domain.UnknownError{Cause: domain.UnknownTimedOut, Err: errors.New("--secure-port= --help did not finish")})
+				f.SetUnknownError("flag:--storage-backend", fmt.Errorf("flag facts: %w", &domain.UnknownError{Cause: domain.UnknownNotBuilt, Err: errors.New("not built yet")}))
+			}),
+			want: domain.ArgFit{Undecided: []domain.UndecidedArgs{
+				{Action: domain.ArgKept, Args: []string{"--secure-port=6443"}, Reason: "--secure-port= --help did not finish", Cause: domain.UnknownTimedOut},
+				{Action: domain.ArgNotAdded, Args: []string{"--storage-backend=etcd3"}, Reason: "flag facts: not built yet", Cause: domain.UnknownNotBuilt},
 			}},
 			args: def.Args,
 		},

@@ -39,7 +39,7 @@ func launchArgsToProto(e *usecase.LaunchArgsEvent) *uiv1.LaunchArgs {
 			return &uiv1.ArgAdjustment{Action: a.Action, Arg: a.Arg, Reason: a.Reason}
 		}),
 		Undecided: commonproto.Map(e.Undecided, func(u usecase.UndecidedArgsEvent) *uiv1.UndecidedArgs {
-			return &uiv1.UndecidedArgs{Action: u.Action, Args: u.Args, Reason: u.Reason}
+			return &uiv1.UndecidedArgs{Action: u.Action, Args: u.Args, Reason: u.Reason, Cause: u.Cause}
 		}),
 	}
 }

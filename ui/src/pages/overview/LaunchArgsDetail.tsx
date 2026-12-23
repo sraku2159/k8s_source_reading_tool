@@ -1,6 +1,8 @@
 import { Code, List, Stack, Text } from "@mantine/core";
 import type { ArgAdjustment, LaunchArgs } from "../../gen/ui/v1/ui_pb";
-import { envSetAction, findLaunchChoice } from "./launchMode";
+import { ErrorDetail } from "../../ui/ErrorDetail";
+import { countChanges, envSetAction, findLaunchChoice } from "./launchMode";
+import { undecidedGroups, type UndecidedGroup } from "./undecidedArgs";
 
 /**
  * 最後の起動での起動オプションの渡し方と、このツールが変えたものと渡した環境変数、調べられずに変えなかったもの。args は、まだ
@@ -29,11 +31,8 @@ export function LaunchArgsDetail({ args }: { args: LaunchArgs | undefined }) {
           ))}
         </List>
       ) : null}
-      {undecided.map(({ action, args: unchanged, reason }) => (
-        <Text key={`${action} ${reason}`} size="sm" aria-label="調べられなかったもの">
-          {undecidedTexts[action] ?? action}: <Code style={{ overflowWrap: "anywhere" }}>{unchanged.join(" ")}</Code>
-          （理由: {reason}）
-        </Text>
+      {undecidedGroups(undecided).map((g) => (
+        <Undecided key={`${g.action} ${g.reason}`} group={g} />
       ))}
     </Stack>
   );
@@ -41,8 +40,7 @@ export function LaunchArgsDetail({ args }: { args: LaunchArgs | undefined }) {
 
 /** 変えた起動オプションと、渡した環境変数の数。 */
 function summarize(adjustments: readonly ArgAdjustment[]): string {
-  const env = adjustments.filter((a) => a.action === envSetAction).length;
-  const options = adjustments.length - env;
+  const { options, env } = countChanges(adjustments);
   const changed =
     options > 0
       ? `このツールが、定義の起動オプションを ${options} 個変えました。`
@@ -50,12 +48,18 @@ function summarize(adjustments: readonly ArgAdjustment[]): string {
   return env > 0 ? `${changed}環境変数を ${env} 個渡しました。` : changed;
 }
 
-/** 調べられなかったときに、実際にしたこと（UndecidedArgs.action の値ごと）。 */
-const undecidedTexts: Record<string, string> = {
-  kept: "バイナリが受け取るかを調べられなかったので、外さずに渡しました",
-  "not-added": "足す必要があるかを調べられなかったので、足しませんでした",
-  "env-not-set": "この環境変数が要るかを調べられなかったので、渡しませんでした",
-};
+/** 調べられずに変えなかったものと、したこと、原因、開くと見られる元の誤り。 */
+function Undecided({ group: { action, args, reason, detail } }: { group: UndecidedGroup }) {
+  return (
+    <Stack gap={2} role="group" aria-label="調べられなかったもの">
+      <Text size="sm">
+        {action}: <Code style={{ overflowWrap: "anywhere" }}>{args.join(" ")}</Code>
+      </Text>
+      <Text size="sm">理由: {reason}</Text>
+      <ErrorDetail text={detail} />
+    </Stack>
+  );
+}
 
 /** 変えたことの名前（ArgAdjustment.action の値ごと）。 */
 const adjustmentNames: Record<string, string> = {

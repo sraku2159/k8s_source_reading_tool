@@ -821,12 +821,16 @@ func (x *ArgAdjustment) GetReason() string {
 
 // UndecidedArgs は、変えるかを決められなかった引数か環境変数と、その理由。
 type UndecidedArgs struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Args   []string               `protobuf:"bytes,1,rep,name=args,proto3" json:"args,omitempty"`
-	Reason string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Args  []string               `protobuf:"bytes,1,rep,name=args,proto3" json:"args,omitempty"`
+	// reason は、決められなかった理由の説明（元の誤りの文）。
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// action は、実際にしたこと。kept（外さずに渡した）、not-added（足さなかった）、env-not-set（環境変数を渡さなかった）の
 	// どれか。
-	Action        string `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	Action string `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	// cause は、決められなかった原因の種類（domain.UnknownCause の値: not-built、not-run、timed-out、unreadable-answer）。
+	// 分からなければ空。読む側は、知らない値を空と同じに扱う。
+	Cause         string `protobuf:"bytes,4,opt,name=cause,proto3" json:"cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -878,6 +882,13 @@ func (x *UndecidedArgs) GetReason() string {
 func (x *UndecidedArgs) GetAction() string {
 	if x != nil {
 		return x.Action
+	}
+	return ""
+}
+
+func (x *UndecidedArgs) GetCause() string {
+	if x != nil {
+		return x.Cause
 	}
 	return ""
 }
@@ -14749,11 +14760,12 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\rArgAdjustment\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x10\n" +
 	"\x03arg\x18\x02 \x01(\tR\x03arg\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"S\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"i\n" +
 	"\rUndecidedArgs\x12\x12\n" +
 	"\x04args\x18\x01 \x03(\tR\x04args\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
-	"\x06action\x18\x03 \x01(\tR\x06action\"X\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\x12\x14\n" +
+	"\x05cause\x18\x04 \x01(\tR\x05cause\"X\n" +
 	"\x0eProcessFailure\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12 \n" +
 	"\texit_code\x18\x02 \x01(\x05H\x00R\bexitCode\x88\x01\x01B\f\n" +

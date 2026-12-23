@@ -116,7 +116,7 @@ func (f Facts) Merge(g Facts) Facts {
 			case FactAbsent:
 				out.SetAbsent(k)
 			case FactUnknown:
-				out.SetUnknown(k, detail)
+				out.setUnknown(k, from.unknown[k])
 			}
 		}
 	}

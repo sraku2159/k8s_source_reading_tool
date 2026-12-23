@@ -364,13 +364,16 @@ describe("OverviewPage diagram", () => {
               adjustments: [
                 { action: "removed", arg: "--gone=1" },
                 { action: "added", arg: "--storage-backend=etcd3", reason: "etcd v3 で保存します。" },
+                { action: "env-set", arg: "A=1", reason: "このマシンで要ります。" },
               ],
             },
           },
         ],
       }),
     });
-    expect((await screen.findByLabelText("kube-apiserver の起動設定")).textContent).toBe("起動設定に変更あり");
+    const badge = await screen.findByLabelText("kube-apiserver の起動設定");
+    expect(badge.textContent).toBe("起動設定に変更あり");
+    expect(badge.title).toContain("起動オプションを 2 個変えました。環境変数を 1 個渡しました。");
     expect(screen.queryByLabelText("etcd の起動設定")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /^kube-apiserver/ }));
     const panel = await screen.findByRole("dialog", { name: "kube-apiserver" });
@@ -383,6 +386,7 @@ describe("OverviewPage diagram", () => {
     ).toEqual([
       "外した: --gone=1 ビルドしたバイナリに、この起動オプションがありません。",
       "足した: --storage-backend=etcd3 etcd v3 で保存します。",
+      "渡した環境変数: A=1 このマシンで要ります。",
     ]);
     expect(within(panel).getByLabelText("失敗の種類").textContent).toContain("変えたあとの失敗です");
   });
@@ -402,6 +406,10 @@ describe("OverviewPage diagram", () => {
         ],
       }),
     });
+    // 環境変数を渡しただけなら、全体図では、起動オプションを変えたことと分けて出す。
+    const badge = await screen.findByLabelText("etcd の起動設定");
+    expect(badge.textContent).toBe("環境変数を渡した");
+    expect(badge.title).toContain("起動のときに環境変数を 1 個渡しました。");
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
     const part = await within(panel).findByRole("region", { name: "起動オプションと環境変数" });
@@ -423,8 +431,9 @@ describe("OverviewPage diagram", () => {
             launchArgs: {
               mode: "fitted",
               undecided: [
-                { action: "kept", args: ["--a=1", "--b"], reason: "--help failed" },
-                { action: "not-added", args: ["--c=2"], reason: "--help failed" },
+                { action: "kept", args: ["--a=1"], reason: "--a= --help failed", cause: "unreadable-answer" },
+                { action: "kept", args: ["--b"], reason: "--b= --help failed", cause: "unreadable-answer" },
+                { action: "not-added", args: ["--c=2"], reason: "--help failed", cause: "timed-out" },
                 { action: "env-not-set", args: ["X=1"], reason: "--help failed" },
               ],
             },
@@ -434,12 +443,26 @@ describe("OverviewPage diagram", () => {
     });
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
-    const texts = (await within(panel).findAllByLabelText("調べられなかったもの")).map((e) => e.textContent);
+    const groups = await within(panel).findAllByLabelText("調べられなかったもの");
+    const texts = groups.map((e) => [...e.querySelectorAll("p")].map((p) => p.textContent));
     expect(texts).toEqual([
-      "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b（理由: --help failed）",
-      "足す必要があるかを調べられなかったので、足しませんでした: --c=2（理由: --help failed）",
-      "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1（理由: --help failed）",
+      [
+        "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b",
+        "理由: 調べるために実行したバイナリの答えを、このツールが読み取れませんでした。",
+      ],
+      [
+        "足す必要があるかを調べられなかったので、足しませんでした: --c=2",
+        "理由: 調べるために実行したバイナリが、時間内に終わりませんでした。",
+      ],
+      [
+        "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1",
+        "理由: 原因の種類は分かりません。元の誤りで確かめられます。",
+      ],
     ]);
+    // 元の誤りは、閉じた詳細に1行ずつ並べる。
+    const detail = within(groups[0]!).getByText("元の誤りを見る").closest("details");
+    expect(detail?.open).toBe(false);
+    expect(detail?.textContent).toContain("--a= --help failed\n--b= --help failed");
   });
 
   it("shows when the components cannot be read", async () => {

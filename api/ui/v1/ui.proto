@@ -439,10 +439,14 @@ message ArgAdjustment {
 // UndecidedArgs は、変えるかを決められなかった引数か環境変数と、その理由。
 message UndecidedArgs {
   repeated string args = 1;
+  // reason は、決められなかった理由の説明（元の誤りの文）。
   string reason = 2;
   // action は、実際にしたこと。kept（外さずに渡した）、not-added（足さなかった）、env-not-set（環境変数を渡さなかった）の
   // どれか。
   string action = 3;
+  // cause は、決められなかった原因の種類（domain.UnknownCause の値: not-built、not-run、timed-out、unreadable-answer）。
+  // 分からなければ空。読む側は、知らない値を空と同じに扱う。
+  string cause = 4;
 }
 
 // ProcessFailure は、コンポーネントのプロセスの起動か実行の失敗（usecase.ProcessFailure）。

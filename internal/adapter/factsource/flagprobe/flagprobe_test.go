@@ -116,6 +116,9 @@ func TestUnreadableAnswer(t *testing.T) {
 	if state, reason := facts.State(accepted("issuer")); state != domain.FactUnknown || !strings.Contains(reason, "cannot load a library") {
 		t.Errorf("issuer: %s %q, want unknown with the first line of the output", state, reason)
 	}
+	if cause := facts.UnknownCause(accepted("issuer")); cause != domain.UnknownUnreadableAnswer {
+		t.Errorf("cause of issuer = %q, want %q", cause, domain.UnknownUnreadableAnswer)
+	}
 	if state, _ := facts.State(accepted("a=b")); state != domain.FactUnknown {
 		t.Errorf("a name with a value is %s, want unknown", state)
 	}
@@ -162,7 +165,19 @@ func TestErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{accepted("v")}); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("Facts before the build = %v, want ErrNotReady", err)
+	var unknown *domain.UnknownError
+	if _, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{accepted("v")}); !errors.Is(err, domain.ErrNotReady) || !errors.As(err, &unknown) || unknown.Cause != domain.UnknownNotBuilt {
+		t.Errorf("Facts before the build = %v, want ErrNotReady with the cause %q", err, domain.UnknownNotBuilt)
+	}
+	// 実行できないファイル。
+	if err := os.WriteFile(missing, []byte("not a program"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{accepted("v")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cause := facts.UnknownCause(accepted("v")); cause != domain.UnknownNotRun {
+		t.Errorf("cause for a file that cannot run = %q, want %q", cause, domain.UnknownNotRun)
 	}
 }

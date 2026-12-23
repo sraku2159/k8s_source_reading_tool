@@ -102,11 +102,12 @@ type ArgAdjustmentEvent struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// UndecidedArgsEvent は、変えるかを決められなかった引数か環境変数と理由（domain.UndecidedArgs）。
+// UndecidedArgsEvent は、変えるかを決められなかった引数か環境変数と理由（domain.UndecidedArgs）。Cause は、原因の種類が分からなければ空。
 type UndecidedArgsEvent struct {
 	Action string   `json:"action"`
 	Args   []string `json:"args"`
 	Reason string   `json:"reason"`
+	Cause  string   `json:"cause,omitempty"`
 }
 
 func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit) *LaunchArgsEvent {
@@ -115,7 +116,7 @@ func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit) *LaunchArgsEv
 		e.Adjustments = append(e.Adjustments, ArgAdjustmentEvent{Action: string(a.Action), Arg: a.Arg, Reason: a.Reason})
 	}
 	for _, u := range fit.Undecided {
-		e.Undecided = append(e.Undecided, UndecidedArgsEvent{Action: string(u.Action), Args: slices.Clone(u.Args), Reason: u.Reason})
+		e.Undecided = append(e.Undecided, UndecidedArgsEvent{Action: string(u.Action), Args: slices.Clone(u.Args), Reason: u.Reason, Cause: string(u.Cause)})
 	}
 	return e
 }

@@ -1,5 +1,5 @@
 import type { LaunchArgs, ProcessFailure } from "../../gen/ui/v1/ui_pb";
-import { envSetAction } from "./launchMode";
+import { countChanges } from "./launchMode";
 
 /** パネルに出す、プロセスの失敗の説明。heading は何が起きたか、detail はだれが終わらせたかと、次に見る所。 */
 export interface FailureText {
@@ -59,7 +59,7 @@ export function failureKind(
   if ((launch?.undecided.length ?? 0) > 0) {
     return "unsupported";
   }
-  if (launch?.adjustments.some((a) => a.action !== envSetAction)) {
+  if (countChanges(launch?.adjustments ?? []).options > 0) {
     return "adjusted";
   }
   return exitCode === undefined ? "undetermined" : "component";

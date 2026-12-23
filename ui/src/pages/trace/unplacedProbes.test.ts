@@ -1,15 +1,17 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
-import { HeaderSchema, ResultSchema, UnplacedProbeSchema } from "../../gen/trace/v1/trace_pb";
+import { HeaderSchema, ResultSchema, StepSchema, UnplacedProbeSchema } from "../../gen/trace/v1/trace_pb";
 import { formatClock } from "./traceView";
 import { unplacedGroups, unplacedItem } from "./unplacedProbes";
 
 describe("unplacedGroups", () => {
   it("置けなかった定義がなければ空にする", () => {
     const none = { unobserved: [], observedLater: [] };
-    expect(unplacedGroups(undefined)).toEqual(none);
-    expect(unplacedGroups(create(HeaderSchema, { unplaced: { "kube-scheduler": { probes: [] } } }))).toEqual(none);
+    expect(unplacedGroups(undefined, undefined, [])).toEqual(none);
+    expect(
+      unplacedGroups(create(HeaderSchema, { unplaced: { "kube-scheduler": { probes: [] } } }), undefined, []),
+    ).toEqual(none);
   });
 
   it("コンポーネントの名前の順に、位置と理由の文をつける", () => {
@@ -42,7 +44,7 @@ describe("unplacedGroups", () => {
         },
       },
     });
-    expect(unplacedGroups(header).unobserved).toEqual([
+    expect(unplacedGroups(header, undefined, []).unobserved).toEqual([
       {
         component: "kube-controller-manager",
         fixable: false,
@@ -95,8 +97,9 @@ describe("unplacedGroups", () => {
     });
     const rejected = "トレーサーがこの定義を観測できないので外しました。";
     const ended = "記録の途中で定義を変えたので、そのあとは外していません。";
-    const started = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
-    const groups = unplacedGroups(header, result).unobserved;
+    const started = "記録を始めたあとに外しました。その前にこの ID で観測した処理は、トレースに残っています。";
+    const steps = [create(StepSchema, { component: "kube-apiserver", probe: "new" })];
+    const groups = unplacedGroups(header, result, steps).unobserved;
     expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => [i.id, i.reason])])).toEqual([
       ["etcd", false, [["fixed", rejected + ended]]],
       [
@@ -116,7 +119,7 @@ describe("unplacedGroups", () => {
     const header = create(HeaderSchema, {
       unplaced: { etcd: { probes: [{ id: "x", function: "f", point: "return", reason: "something-new" }] } },
     });
-    expect(unplacedGroups(header).unobserved[0]?.items[0]).toEqual({
+    expect(unplacedGroups(header, undefined, []).unobserved[0]?.items[0]).toEqual({
       id: "x",
       where: "f の戻り",
       reason: "ソースを読めなかったので、確かめられませんでした。",
@@ -149,17 +152,25 @@ describe("unplacedGroups", () => {
         },
       },
     });
-    const groups = unplacedGroups(header, result);
+    const step = (probe: string, time: string, component = "etcd") =>
+      create(StepSchema, { component, probe, time: at(time) });
+    // later は外す前に観測していて、mid は足した時点で誤っていたので、外す前の観測がない。
+    const steps = [
+      step("later", "2026-12-23T01:00:09.999Z"),
+      step("mid", "2026-12-23T01:00:21Z"),
+      step("mid", "2026-12-23T01:00:05Z", "kube-apiserver"),
+    ];
+    const groups = unplacedGroups(header, result, steps);
     const reasons = (g: typeof groups.unobserved) =>
       g[0]?.items.map((i) => [i.id, i.reason.split("ない関数です。")[1]]);
-    const since = `${formatClock(first)} に外しました。その前の処理はトレースに出ていることがあります。`;
+    const since = `${formatClock(first)} に外しました。その前にこの ID で観測した処理は、`;
     expect(reasons(groups.observedLater)).toEqual([
       ["start", `${formatClock(second)} に観測を始めました。`],
-      ["mid", `${since}${formatClock(second)} に観測を始めました。`],
+      ["mid", `${since}トレースにありません。${formatClock(second)} に観測を始めました。`],
     ]);
     expect(reasons(groups.unobserved)).toEqual([
       ["removed", `${formatClock(second)} に定義を外したか、使わない状態になりました。そのあとも観測していません。`],
-      ["later", since],
+      ["later", `${since}トレースに残っています。`],
     ]);
     expect(groups.unobserved[0]?.fixable).toBe(true);
     expect(groups.observedLater[0]?.items[0]?.detail).toBe("raw");

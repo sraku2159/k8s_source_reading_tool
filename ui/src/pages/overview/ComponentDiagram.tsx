@@ -16,6 +16,7 @@ import {
   type ComponentNode,
   type NodePosition,
 } from "./flow";
+import type { LaunchChanges } from "./launchMode";
 import { paceNote, type PaceSummary } from "./pacing";
 import { PassingEdge } from "./PassingEdge";
 import { stateColor } from "./stateColor";
@@ -87,19 +88,7 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
             {label}
           </Badge>
           <VersionBadge name={data.name} pinned={data.pinned} outside={data.outside} />
-          {data.adjusted === 0 ? null : (
-            <Badge
-              component="span"
-              size="sm"
-              variant="outline"
-              color="warning"
-              miw={0}
-              title={`このツールが、起動オプションの変更と環境変数を合わせて ${data.adjusted} 個加えて起動しました。押すと内容を読めます`}
-              aria-label={`${data.name} の起動設定`}
-            >
-              起動設定に変更あり
-            </Badge>
-          )}
+          <LaunchBadge name={data.name} changes={data.changes} />
           {data.position === undefined ? null : (
             <Text component="span" size="xs" fw={600} c="flow" aria-label={`${data.name} の処理`}>
               {positionLabels[data.position]}
@@ -133,6 +122,35 @@ function VersionBadge({ name, pinned, outside }: { name: string; pinned?: string
       aria-label={pinned === undefined ? `${name} のバージョンの組み合わせ` : `${name} だけのバージョン`}
     >
       {[...(pinned === undefined ? [] : [pinned]), ...(outside === undefined ? [] : ["範囲外"])].join(" ")}
+    </Badge>
+  );
+}
+
+/**
+ * 最後の起動で、このツールがしたこと。起動オプションを変えたら、本来の動きと違うことがあるので警告の色で出す。環境変数を渡した
+ * だけなら、動かすマシンの都合で要るものなので灰色で出す（docs/decisions/0036-dynamic-capabilities.md の「流れ」）。両方なら
+ * 起動オプションのほうを出し、環境変数の数は title に添える。
+ */
+function LaunchBadge({ name, changes: { options, env } }: { name: string; changes: LaunchChanges }) {
+  if (options === 0 && env === 0) {
+    return null;
+  }
+  const changed = options > 0;
+  const done = [
+    ...(changed ? [`起動オプションを ${options} 個変えました。`] : []),
+    ...(env > 0 ? [`環境変数を ${env} 個渡しました。`] : []),
+  ].join("");
+  return (
+    <Badge
+      component="span"
+      size="sm"
+      variant="outline"
+      color={changed ? "warning" : "neutral"}
+      miw={0}
+      title={`このツールが、起動のときに${done}押すと内容を読めます。`}
+      aria-label={`${name} の起動設定`}
+    >
+      {changed ? "起動設定に変更あり" : "環境変数を渡した"}
     </Badge>
   );
 }

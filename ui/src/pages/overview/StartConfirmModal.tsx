@@ -108,7 +108,8 @@ function Builds({ components }: { components: readonly ComponentPreview[] }) {
         {summary.process}
       </Text>
       <Table>
-        <Table.Thead>
+        {/* 見出しは折り返さない。文の列が長いと、「バージョン」が途中で折れて読みにくくなる。 */}
+        <Table.Thead style={{ whiteSpace: "nowrap" }}>
           <Table.Tr>
             <Table.Th>コンポーネント</Table.Th>
             <Table.Th>バージョン</Table.Th>

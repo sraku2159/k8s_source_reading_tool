@@ -1,6 +1,6 @@
 import { Alert, Anchor, List, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
-import type { Header, Result } from "../../gen/trace/v1/trace_pb";
+import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { componentProbesLink } from "../probes/probes";
 import { UnplacedItemList } from "./UnplacedItemList";
 import { unplacedGroups, type UnplacedGroup } from "./unplacedProbes";
@@ -8,10 +8,11 @@ import { unplacedGroups, type UnplacedGroup } from "./unplacedProbes";
 /**
  * 参照先のソースに置けなかったか、トレーサーが外したので観測しなかった定義（#786）。観測しなかったことを隠さず、どの定義か、
  * なぜか、関連付けがどうなるか、直せるならどこで直すかを出す。記録の途中から観測した定義は、いつからかと一緒に分けて出す。
- * 観測しなかった定義がなければ何も出さない。result がなければ記録の途中。
+ * 観測しなかった定義がなければ何も出さない。trace.result がなければ記録の途中。
  */
-export function UnplacedProbesNote({ header, result }: { header: Header | undefined; result?: Result }) {
-  const { unobserved, observedLater } = unplacedGroups(header, result);
+export function UnplacedProbesNote({ trace }: { trace: Pick<Trace, "header" | "result" | "steps"> }) {
+  const { header, result, steps } = trace;
+  const { unobserved, observedLater } = unplacedGroups(header, result, steps);
   return (
     <>
       {unobserved.length > 0 ? (

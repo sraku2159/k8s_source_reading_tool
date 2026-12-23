@@ -1,4 +1,4 @@
-import { LaunchMode } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode, type ArgAdjustment } from "../../gen/ui/v1/ui_pb";
 import { writtenPins, type ComponentPins } from "./componentPins";
 
 /** 起動オプションの渡し方（domain.LaunchMode）。fitted は合わせて起動、as-defined はそのまま起動。 */
@@ -22,6 +22,18 @@ export const launchChoices: readonly { value: LaunchChoice; label: string; note:
 
 /** 環境変数を渡したことを表す ArgAdjustment.action（domain.EnvSet）。 */
 export const envSetAction = "env-set";
+
+/** 起動のときにこのツールが変えた起動オプションの数と、渡した環境変数の数。 */
+export interface LaunchChanges {
+  options: number;
+  env: number;
+}
+
+/** 起動のときに変えたものの一覧を、起動オプションと環境変数に分けて数える。 */
+export function countChanges(adjustments: readonly Pick<ArgAdjustment, "action">[]): LaunchChanges {
+  const env = adjustments.filter((a) => a.action === envSetAction).length;
+  return { options: adjustments.length - env, env };
+}
 
 /** 名前 value の選択肢を返す。知らない名前なら undefined。 */
 export function findLaunchChoice(value: string) {
