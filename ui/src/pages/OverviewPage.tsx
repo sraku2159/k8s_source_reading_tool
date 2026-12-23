@@ -39,7 +39,7 @@ export function OverviewPage() {
       <Title order={1} size="h2">
         全体図
       </Title>
-      <ClusterControls components={list.state === "loaded" ? list.components : []} clusterSources={clusterSources} />
+      <ClusterControls list={list} clusterSources={clusterSources} />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />
       <SummaryPanel list={list} states={states} position={position} skew={skew} />

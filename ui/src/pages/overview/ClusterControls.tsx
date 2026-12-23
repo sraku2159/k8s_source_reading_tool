@@ -20,7 +20,7 @@ import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
-import { LaunchMode, type ClusterProgress, type Component } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode, type ClusterProgress } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { describePlannedVersion, lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
@@ -28,6 +28,7 @@ import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { StartConfirmModal } from "./StartConfirmModal";
 import type { ClusterSources } from "./useClusterSources";
+import type { ComponentList } from "./useComponentList";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -78,19 +79,13 @@ export function describeProgress(p: ClusterProgress): string {
 
 /**
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
- * 入力と、起動の前の確認、手順の進み具合。components はバージョンを選べるコンポーネント、clusterSources は最後の起動の
+ * 入力と、起動の前の確認、手順の進み具合。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
  * 参照先と渡し方と、デフォルトのバージョン。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
  * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。
  */
-export function ClusterControls({
-  components,
-  clusterSources,
-}: {
-  components: readonly Component[];
-  clusterSources: ClusterSources;
-}) {
+export function ClusterControls({ list, clusterSources }: { list: ComponentList; clusterSources: ClusterSources }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -106,6 +101,7 @@ export function ClusterControls({
       setProgress(p);
     }
   });
+  const components = list.state === "loaded" ? list.components : [];
   const loading = clusterSources.state === "loading";
   const { lastStarted, lastLaunchMode, defaultVersion } =
     clusterSources.state === "loaded"
@@ -172,6 +168,7 @@ export function ClusterControls({
           components={components}
           sources={lastStarted}
           pins={pins}
+          unchecked={list.state === "failed"}
           disabled={pending || loading}
           onChange={setTypedPins}
         />

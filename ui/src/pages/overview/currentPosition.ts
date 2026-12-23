@@ -8,17 +8,19 @@ export interface Position {
 
 /**
  * 全体図で強調する処理の位置。追っているトレースの今の位置と、その前に通ったコンポーネント（あれば）を持つ。
- * retired は、追うのをやめたトレースの ID（新しい順、上限 retiredLimit 件）。
+ * retired は、追うのをやめたトレースの ID（新しい順、上限 retiredLimit 件）。interrupted は、current のあとにイベントが
+ * 欠けたこと（次の位置とのあいだに、ほかのコンポーネントを通ったかもしれない）。
  */
 export interface PositionState {
   traceId?: string;
   current?: Position;
   previous?: string;
   retired: readonly string[];
+  interrupted?: true;
 }
 
-/** current-position のイベントが届いたことと、しばらくイベントが届かなかったこと。 */
-export type PositionAction = { type: "position"; position: CurrentPosition } | { type: "idle" };
+/** current-position のイベントが届いたことと、しばらくイベントが届かなかったこと、イベントが欠けたこと。 */
+export type PositionAction = { type: "position"; position: CurrentPosition } | { type: "idle" } | { type: "dropped" };
 
 /** 覚えておく、追うのをやめたトレースの数。古いものから忘れる。 */
 export const retiredLimit = 32;
@@ -33,11 +35,15 @@ export const initialPositionState: PositionState = { retired: [] };
  *   追うのをやめたトレースの位置は無視する。
  * - 同じトレースで別のコンポーネントに移ったら、移る前のコンポーネントを previous に残す。同じコンポーネントの中で
  *   進んだときは、関数だけを替え、previous はそのままにする（どこから来たかを見せ続けるため）。
+ * - イベントが欠けたあとの最初の位置では、previous を残さない（欠けたあいだに、どこを通ったか分からないため）。
  * - idle では強調を消す。追っているトレースは覚えておき、同じトレースの位置がまた届いたら強調し直す。
  */
 export function reducePosition(state: PositionState, action: PositionAction): PositionState {
   if (action.type === "idle") {
     return state.current === undefined ? state : { traceId: state.traceId, retired: state.retired };
+  }
+  if (action.type === "dropped") {
+    return state.current === undefined || state.interrupted ? state : { ...state, interrupted: true };
   }
   const { traceId, component, frame } = action.position;
   if (component === "" || state.retired.includes(traceId)) {
@@ -48,6 +54,9 @@ export function reducePosition(state: PositionState, action: PositionAction): Po
     const retired =
       state.traceId === undefined ? state.retired : [state.traceId, ...state.retired].slice(0, retiredLimit);
     return { traceId, current, retired };
+  }
+  if (state.interrupted) {
+    return { traceId, current, retired: state.retired };
   }
   const previous =
     state.current === undefined || state.current.component === component ? state.previous : state.current.component;

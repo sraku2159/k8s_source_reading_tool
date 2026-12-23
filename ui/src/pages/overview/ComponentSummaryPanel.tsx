@@ -7,6 +7,7 @@ import { stateLabel } from "../../cluster/componentState";
 import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath, componentPages } from "../component/componentPageLinks";
 import { LaunchArgsDetail } from "./LaunchArgsDetail";
+import { launchArgsStatus } from "./launchArgsStatus";
 import { ProcessFailureAlert } from "./ProcessFailureAlert";
 import { stateColor } from "./stateColor";
 import { summarySearch, type ComponentSummary, type Neighbor } from "./summary";
@@ -92,7 +93,7 @@ function SummaryBody({
         <VersionSkewAlert skew={skew} />
       </Stack>
       <Part title="起動オプションと環境変数">
-        <LaunchArgsDetail args={state?.launchArgs} />
+        <LaunchArgsDetail status={launchArgsStatus(state)} />
       </Part>
       <Part title="つながる先">
         <Neighbors neighbors={summary.outgoing} />

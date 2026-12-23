@@ -1,21 +1,31 @@
 import { Code, List, Stack, Text } from "@mantine/core";
 import type { ArgAdjustment, LaunchArgs } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
+import type { LaunchArgsStatus } from "./launchArgsStatus";
 import { countChanges, envSetAction, findLaunchChoice } from "./launchMode";
 import { undecidedGroups, type UndecidedGroup } from "./undecidedArgs";
 
-/**
- * 最後の起動での起動オプションの渡し方と、このツールが変えたものと渡した環境変数、調べられずに変えなかったもの。args は、まだ
- * 起動していなければ undefined。
- */
-export function LaunchArgsDetail({ args }: { args: LaunchArgs | undefined }) {
-  if (args === undefined) {
-    return (
-      <Text size="sm" c="dimmed">
-        まだ起動していません。
-      </Text>
-    );
-  }
+/** 最後の起動での起動オプションの渡し方（status）。分からなければ、分からないことと理由を出す。 */
+export function LaunchArgsDetail({ status }: { status: LaunchArgsStatus }) {
+  return status.kind === "known" ? (
+    <Known args={status.args} />
+  ) : (
+    <Text size="sm" c="dimmed">
+      {missingTexts[status.kind]}
+    </Text>
+  );
+}
+
+/** 渡し方を出せないときの文。 */
+const missingTexts: Record<Exclude<LaunchArgsStatus["kind"], "known">, string> = {
+  unread: "状態をまだ読めていません。読めると、最後の起動での渡し方をここに出します。",
+  "not-started": "まだ起動していません。",
+  unknown:
+    "最後の起動での渡し方は分かりません。渡し方はこのツールが動いているあいだだけ覚えているので、コンポーネントを起動したあとに、このツールを起動し直したと見られます。クラスタを起動し直すと、ここに出ます。",
+};
+
+/** 起動オプションの渡し方と、このツールが変えたものと渡した環境変数、調べられずに変えなかったもの。 */
+function Known({ args }: { args: LaunchArgs }) {
   const { mode, adjustments, undecided } = args;
   return (
     <Stack gap="xs">

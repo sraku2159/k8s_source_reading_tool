@@ -1,6 +1,6 @@
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { useEffect, useReducer } from "react";
-import { useEvents } from "../../api/ApiProvider";
+import { useDropped, useEvents } from "../../api/ApiProvider";
 import { initialPositionState, reducePosition, type PositionAction, type PositionState } from "./currentPosition";
 import {
   advance,
@@ -35,14 +35,15 @@ export interface DisplayState {
   paced: PacedState;
 }
 
-/** 位置のイベント・しばらく届かなかったこと・待ち時間が過ぎたことに、そのときの時刻 now（ms）を添えたもの。 */
+/** 位置のイベント・しばらく届かなかったこと・イベントが欠けたこと・待ち時間が過ぎたことに、そのときの時刻 now（ms）を添えたもの。 */
 export type DisplayAction = (PositionAction | { type: "tick" }) & { now: number };
 
 export const initialDisplayState: DisplayState = { truth: initialPositionState, paced: initialPacedState };
 
 /**
  * 届いたことを1つ重ねた新しい状態を返す。位置のイベントと idle は処理の位置そのものを進め（reducePosition）、
- * 位置が変わったら待ち行列に並べる（enqueue）。tick は待ち行列の先頭を出せるなら出す（advance）。
+ * 位置が変わったら待ち行列に並べる（enqueue）。dropped は強調を変えないので並べない。tick は待ち行列の先頭を出せるなら
+ * 出す（advance）。
  */
 export function reduceDisplay(state: DisplayState, action: DisplayAction, options: PacingOptions): DisplayState {
   if (action.type === "tick") {
@@ -50,6 +51,9 @@ export function reduceDisplay(state: DisplayState, action: DisplayAction, option
     return paced === state.paced ? state : { ...state, paced };
   }
   const truth = reducePosition(state.truth, action);
+  if (action.type === "dropped") {
+    return truth === state.truth ? state : { ...state, truth };
+  }
   return truth === state.truth ? state : { truth, paced: enqueue(state.paced, truth, action.now, options) };
 }
 
@@ -81,6 +85,7 @@ export function useCurrentPosition(pacing: Partial<PacingOptions> = {}): Display
       dispatch({ type: "position", position, now });
     }
   });
+  useDropped(() => dispatch({ type: "dropped", now: Date.now() }));
   const { current } = state.truth;
   useEffect(() => {
     if (current === undefined) {
