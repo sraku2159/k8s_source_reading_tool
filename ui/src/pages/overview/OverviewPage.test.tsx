@@ -648,6 +648,7 @@ describe("OverviewPage cluster controls", () => {
             build: "build",
             reason: "changed",
             running: true,
+            go: { version: "1.8.7", declared: "1.7.5", reason: "arm64 用の配布がありません。" },
           },
         ],
         data: [
@@ -676,6 +677,10 @@ describe("OverviewPage cluster controls", () => {
         .slice(1)
         .map((r) => within(r).getAllByRole("cell")[1]?.textContent),
     ).toEqual(["v3.6.8 → 起動してから決まる", "v1.36.0 → v1.35.0"]);
+    expect(within(builds).getByRole("alert").textContent).toContain(
+      "kube-apiserver は、ソースに書かれた Go 1.7.5 の代わりに、Go 1.8.7 でビルドします。arm64 用の配布がありません。",
+    );
+    expect(builds.textContent).toContain("etcd のビルドに使う Go のバージョンは、起動してソースを読むまで決まりません");
     const data = dialog.getByRole("region", { name: "残っているデータ" });
     expect(within(data).getByRole<HTMLInputElement>("radio", { name: "残して起動" }).checked).toBe(true);
     expect(within(data).getByRole("alert").textContent).toContain("それより古い v1.35.0 で開きます");

@@ -49,7 +49,7 @@ func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 func TestReadGoVersion(t *testing.T) {
 	const dir = "/work/source/etcd/0123abcd"
 	errRead := errors.New("disk on fire")
-	table := domain.GoVersionFiles{{Path: ".go-version", Format: domain.GoVersionPlain}, {Path: "go.mod", Format: domain.GoVersionGoMod}}
+	rules := domain.GoVersionRules{Files: domain.GoVersionFiles{{Path: ".go-version", Format: domain.GoVersionPlain}, {Path: "go.mod", Format: domain.GoVersionGoMod}}}
 	files := func(m map[string]string, fail map[string]bool) func(string) ([]byte, error) {
 		return func(name string) ([]byte, error) {
 			rel, err := filepath.Rel(dir, name)
@@ -79,18 +79,18 @@ func TestReadGoVersion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := readGoVersion(table, files(tt.files, tt.fail), dir)
+			got, err := readGoVersion(rules, files(tt.files, tt.fail), dir)
 			switch {
 			case tt.wantErr != nil:
 				if !errors.Is(err, tt.wantErr) {
-					t.Errorf("got %q, %v; want %v", got, err, tt.wantErr)
+					t.Errorf("got %+v, %v; want %v", got, err, tt.wantErr)
 				}
 			case tt.want == "":
 				if err == nil {
-					t.Errorf("got %q, want an error (no version anywhere)", got)
+					t.Errorf("got %+v, want an error (no version anywhere)", got)
 				}
-			case err != nil || got != tt.want:
-				t.Errorf("got %q, %v; want %q", got, err, tt.want)
+			case err != nil || got.Version != tt.want:
+				t.Errorf("got %+v, %v; want %q", got, err, tt.want)
 			}
 		})
 	}

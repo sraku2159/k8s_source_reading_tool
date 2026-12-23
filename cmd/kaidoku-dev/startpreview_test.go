@@ -15,12 +15,20 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// 起動の前の確認は、取得の実装（sourcefetcher=git）が前に取り込んだクローンから、etcd のバージョンを読む。クローンになければ
+// 起動の前の確認は、取得の実装（sourcefetcher=git）が前に取り込んだクローンから、etcd と Go のバージョンを読む。クローンになければ
 // 読めない。
 func TestLocalDependencyReadsTheFetcherClone(t *testing.T) {
 	repo := newKubernetesRepo(t)
 	env := Env{WorkDir: t.TempDir(), Use: map[string]string{"sourcefetcher": "git"}}
-	local, err := newLocalDependency(env)
+	read, err := newLocalReader(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := newLocalDependency(env, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	localGo, err := newLocalGo(env, read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +36,9 @@ func TestLocalDependencyReadsTheFetcherClone(t *testing.T) {
 	from := domain.SourceSpec{Location: repo, Ref: "v1.20.15"}
 	if got, err := local(t.Context(), rule, from); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("before the clone = %+v, %v, want ErrNotFound", got, err)
+	}
+	if got, err := localGo(t.Context(), from); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Go before the clone = %+v, %v, want ErrNotFound", got, err)
 	}
 	fetcher, err := sourceFetchers.Select(env, env.Use)
 	if err != nil {
@@ -39,22 +50,30 @@ func TestLocalDependencyReadsTheFetcherClone(t *testing.T) {
 	if got, err := local(t.Context(), rule, from); err != nil || got.Version != "3.4.13" {
 		t.Errorf("after the clone = %+v, %v, want 3.4.13", got, err)
 	}
+	if got, err := localGo(t.Context(), from); err != nil || got.Version != "1.8.7" || got.Declared != "1.7.5" {
+		t.Errorf("Go after the clone = %+v, %v, want 1.8.7 instead of 1.7.5", got, err)
+	}
 	rule.Reader = "unknown"
 	if _, err := local(t.Context(), rule, from); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("with an unknown reader = %v, want ErrNotReady", err)
 	}
 }
 
-// newKubernetesRepo は、etcd 3.4.13 を使うと書いた v1.20.15 のタグを持つリポジトリを作る。
+// newKubernetesRepo は、etcd 3.4.13 と Go 1.7.5 を使うと書いた v1.20.15 のタグを持つリポジトリを作る。
 func newKubernetesRepo(t *testing.T) string {
 	t.Helper()
 	repo, git := newGitRepo(t)
-	path := filepath.Join(repo, "build", "dependencies.yaml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("dependencies:\n  - name: \"etcd\"\n    version: 3.4.13\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		"build/dependencies.yaml":         "dependencies:\n  - name: \"etcd\"\n    version: 3.4.13\n",
+		"build/build-image/cross/VERSION": "v1.7.5-2\n",
+	} {
+		path := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	git("add", "-A")
 	git("commit", "--quiet", "-m", "tagged")

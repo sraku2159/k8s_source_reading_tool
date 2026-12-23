@@ -48,15 +48,15 @@ func TestGoVersion(t *testing.T) {
 			if c.goMod != "" {
 				files["go.mod"] = c.goMod
 			}
-			got, err := sourceversion.GoVersionFiles().Read(readFiles(files, nil))
+			got, err := sourceversion.GoVersionRules().Read(readFiles(files, nil))
 			if c.shouldError {
 				if err == nil {
-					t.Errorf("Read = %q, want an error", got)
+					t.Errorf("Read = %+v, want an error", got)
 				}
 				return
 			}
-			if err != nil || got != c.want {
-				t.Errorf("Read = %q, %v, want %q", got, err, c.want)
+			if err != nil || got.Version != c.want {
+				t.Errorf("Read = %+v, %v, want %q", got, err, c.want)
 			}
 		})
 	}
@@ -87,15 +87,15 @@ func TestGoVersionFromCrossImage(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := sourceversion.GoVersionFiles().Read(readFiles(c.files, nil))
+			got, err := sourceversion.GoVersionRules().Read(readFiles(c.files, nil))
 			if c.want == "" {
 				if err == nil {
-					t.Errorf("Read = %q, want an error", got)
+					t.Errorf("Read = %+v, want an error", got)
 				}
 				return
 			}
-			if err != nil || got != c.want {
-				t.Errorf("Read = %q, %v, want %q", got, err, c.want)
+			if err != nil || got.Version != c.want {
+				t.Errorf("Read = %+v, %v, want %q", got, err, c.want)
 			}
 		})
 	}
@@ -118,7 +118,7 @@ func readFiles(files map[string]string, errs map[string]error) func(string) ([]b
 func TestGoVersionReadError(t *testing.T) {
 	broken := errors.New("permission denied")
 	// .go-version を読めないときは、go.mod にバージョンがあっても誤りにする（ないファイルとは見分ける）。
-	_, err := sourceversion.GoVersionFiles().Read(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
+	_, err := sourceversion.GoVersionRules().Read(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
 	if !errors.Is(err, broken) {
 		t.Errorf("got %v, want an error wrapping %v", err, broken)
 	}
@@ -133,11 +133,11 @@ func TestGoVersionWhenBuildIsAFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := sourceversion.GoVersionFiles().Read(func(name string) ([]byte, error) {
+	got, err := sourceversion.GoVersionRules().Read(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
-	if err != nil || got != "1.16" {
-		t.Errorf("Read = %q, %v, want 1.16", got, err)
+	if err != nil || got.Version != "1.16" {
+		t.Errorf("Read = %+v, %v, want 1.16", got, err)
 	}
 }
 
@@ -156,17 +156,63 @@ func TestGoVersionFromMakefile(t *testing.T) {
 		"not a version":            {map[string]string{"Makefile": "GO_VERSION = latest\n"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := sourceversion.GoVersionFiles().Read(readFiles(c.files, nil))
-			if got != c.want || (err != nil) != (c.want == "") {
-				t.Errorf("Read = %q, %v, want %q", got, err, c.want)
+			got, err := sourceversion.GoVersionRules().Read(readFiles(c.files, nil))
+			if got.Version != c.want || (err != nil) != (c.want == "") {
+				t.Errorf("Read = %+v, %v, want %q", got, err, c.want)
 			}
 		})
 	}
 }
 
 func TestGoVersionNoFiles(t *testing.T) {
-	_, err := sourceversion.GoVersionFiles().Read(readFiles(nil, nil))
-	if err == nil || !strings.Contains(err.Error(), ".go-version or build/build-image/cross/VERSION or go.mod or Makefile") {
+	_, err := sourceversion.GoVersionRules().Read(readFiles(nil, nil))
+	if err == nil || !strings.Contains(err.Error(), ".go-version or build/build-image/cross/VERSION or go.mod or Makefile or .travis.yml") {
 		t.Errorf("got %v, want an error naming every file", err)
+	}
+}
+
+// Makefile のない etcd v3.2.18 以前は、.travis.yml から読む。中身は、書いたタグの
+// https://github.com/etcd-io/etcd/blob/<タグ>/.travis.yml の、go の項目の前後。
+func TestGoVersionFromTravis(t *testing.T) {
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string // ソースに書かれたバージョン。空なら誤り。
+	}{
+		"etcd v3.0.17":               {map[string]string{".travis.yml": "sudo: false\n\ngo:\n  - 1.6.4\n\nenv:\n  matrix:\n   - TARGET=amd64\n"}, "1.6.4"},
+		"etcd v3.1.12":               {map[string]string{".travis.yml": "services: docker\n\ngo:\n- \"1.8.7\"\n- tip\n\nnotifications:\n  on_success: never\n"}, "1.8.7"},
+		"tip comes first":            {map[string]string{".travis.yml": "go:\n  - tip\n  - 1.x\n  - 1.9.7 # stable\n"}, "1.9.7"},
+		"one value":                  {map[string]string{".travis.yml": "language: go\ngo: '1.10'\n"}, "1.10"},
+		"list in one line":           {map[string]string{".travis.yml": "go: [master, \"1.8.7\"]\r\n"}, "1.8.7"},
+		"go of a nested item":        {map[string]string{".travis.yml": "matrix:\n  include:\n  - go: 1.8.7\n"}, ""},
+		"other lists are not read":   {map[string]string{".travis.yml": "go:\n  - tip\nenv:\n  - 1.8.7\n"}, ""},
+		"other keys are not read":    {map[string]string{".travis.yml": "go_import_path: github.com/coreos/etcd\n"}, ""},
+		"the Makefile is read first": {map[string]string{"Makefile": "GO_VERSION ?= 1.10.3\n", ".travis.yml": "go:\n- 1.10.4\n"}, "1.10.3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := sourceversion.GoVersionRules().Read(readFiles(c.files, nil))
+			if got.Declared != c.want || (err != nil) != (c.want == "") {
+				t.Errorf("Read = %+v, %v, want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
+// arm64 の公式の配布がない Go は 1.8.7 に置き換え、理由を持たせる。配布のある Go はそのまま使う。
+func TestGoVersionReplacement(t *testing.T) {
+	for _, c := range []struct{ name, tag, declared, want string }{
+		{"Kubernetes v1.6.0", "v1.7.5-2", "1.7.5", "1.8.7"},
+		{"Kubernetes v1.8.0", "v1.8.3-2", "1.8.3", "1.8.7"},
+		{"the oldest arm64 release", "v1.8.5-1", "1.8.5", "1.8.5"},
+		{"Kubernetes v1.9.0", "v1.9.2-1", "1.9.2", "1.9.2"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := sourceversion.GoVersionRules().Read(readFiles(map[string]string{"build/build-image/cross/VERSION": c.tag + "\n"}, nil))
+			if err != nil || got.Version != c.want || got.Declared != c.declared {
+				t.Errorf("Read = %+v, %v, want Go %s instead of %s", got, err, c.want, c.declared)
+			}
+			if replaced := c.want != c.declared; got.Replaced() != replaced || (got.Reason != "") != replaced {
+				t.Errorf("Read = %+v (replaced %v), want a reason only if it is replaced", got, got.Replaced())
+			}
+		})
 	}
 }
