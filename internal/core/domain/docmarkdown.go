@@ -20,38 +20,55 @@ const DocLinkScheme = "docs:"
 // DocsSiteURL は、docs の中にないページへのリンクに付ける、公式のサイトの URL。
 const DocsSiteURL = "https://kubernetes.io"
 
-// DocSite は、DocMarkdown がページを直すのに使う、同じバージョンの docs の全体。
+// DocSite は、同じバージョンの docs の全体を、1つの読み方で読んだもの。
 type DocSite struct {
 	Version KubeVersion
+	// Layout は、ページの置き場所と書き方。
+	Layout DocsLayout
+	// Pages は、docs のページ。SyntaxJekyll の本文は、Hugo のショートコードと Markdown に直してある（docjekyll.go）。
+	Pages []DocPage
 	// pages は、サイトの URL のパス（/docs/concepts/workloads/pods/）からページのパスへ。
 	pages map[string]string
-	// examples は、例のファイルの DocsExamplesDir からのパスから中身へ。
+	// examples は、例のファイルの DocsLayout.ExamplesDir からのパスから中身へ。
 	examples map[string]string
-	// shortcodes と headings は、DocsFormat の名前から引く表。
+	// shortcodes と headings は、DocsLayout の名前から引く表。
 	shortcodes map[string]DocShortcode
 	headings   map[string]string
 }
 
 // NewDocSite は、docs の全体と読み方 format から DocSite を作る。format は Validate を通っている前提。
 func NewDocSite(docs Docs, format DocsFormat) DocSite {
+	layout := format.LayoutOf(docs.Pages)
 	s := DocSite{
-		Version: docs.Version, pages: map[string]string{}, examples: map[string]string{},
-		shortcodes: format.shortcodeTable(), headings: format.headingTable(),
-	}
-	for _, f := range docs.Pages {
-		s.pages[docURLPath(f.Path)] = f.Path
+		Version: docs.Version, Layout: layout, Pages: make([]DocPage, len(docs.Pages)),
+		pages: map[string]string{}, examples: map[string]string{},
+		shortcodes: layout.shortcodeTable(), headings: layout.headingTable(),
 	}
 	for _, f := range docs.Examples {
-		s.examples[strings.TrimPrefix(f.Path, DocsExamplesDir+"/")] = string(f.Content)
+		s.examples[strings.TrimPrefix(f.Path, layout.ExamplesDir+"/")] = string(f.Content)
+	}
+	for i, f := range docs.Pages {
+		s.pages[layout.urlPath(f.Path)] = f.Path
+		s.Pages[i] = ParseDocPage(f)
+	}
+	if layout.Syntax == SyntaxJekyll {
+		jekyll := newJekyllSite(s, docs)
+		for i, f := range docs.Pages {
+			s.Pages[i].Body = jekyll.pageBody(f)
+		}
 	}
 	return s
 }
 
-// docURLPath は、ページのパスをサイトの URL のパスにする（content/en/docs/a/b.md → /docs/a/b/、
-// content/en/docs/a/_index.md → /docs/a/）。
-func docURLPath(p string) string {
-	p = strings.TrimSuffix(strings.TrimPrefix(p, "content/en"), ".md")
-	p = strings.TrimSuffix(p, "_index")
+// urlPath は、ページのパスをサイトの URL のパスにする（content/en/docs/a/b.md → /docs/a/b/、
+// content/en/docs/a/_index.md → /docs/a/。SyntaxJekyll では docs/a/index.md → /docs/a/）。
+func (l DocsLayout) urlPath(p string) string {
+	p = "/docs" + strings.TrimSuffix(strings.TrimPrefix(p, l.PagesDir), ".md")
+	if l.Syntax == SyntaxJekyll {
+		p = strings.TrimSuffix(p, "/index")
+	} else {
+		p = strings.TrimSuffix(p, "_index")
+	}
 	return strings.ToLower(strings.TrimSuffix(p, "/") + "/")
 }
 
@@ -70,7 +87,7 @@ func (s DocSite) resolveLink(from, target string) string {
 		if strings.HasPrefix(ref, "docs/") {
 			ref = "/" + ref
 		} else {
-			ref = path.Join(docURLPath(from), ref)
+			ref = path.Join(s.Layout.urlPath(from), ref)
 		}
 	}
 	ref = strings.TrimSuffix(strings.TrimSuffix(ref, ".md"), "_index")
@@ -88,7 +105,7 @@ func (s DocSite) resolveLink(from, target string) string {
 
 // DocMarkdown は、ページ p の本文を、画面が描ける Markdown に直す。
 //   - HTML のコメントを外す。
-//   - ショートコードを、DocsFormat.Shortcodes で名前ごとに選んだ直し方（DocRender）で直す。そこにないものは外す。
+//   - ショートコードを、DocsLayout.Shortcodes で名前ごとに選んだ直し方（DocRender）で直す。そこにないものは外す。
 //   - リンク先を、docs の中のページなら DocLinkScheme の形に、サイトのほかの場所なら DocsSiteURL の URL にする。
 //   - 起動オプションの一覧（content_type: tool-reference）の HTML の表を、起動オプションごとの見出しと説明にする。
 //     そのほかの HTML のタグは外す。
@@ -106,7 +123,10 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 	for line := range strings.SplitSeq(body, "\n") {
 		if fence != "" {
 			if strings.HasPrefix(strings.TrimSpace(line), fence) || s.closesCodeBlock(line) {
-				out = append(out, prefixQuote(quote, fence))
+				// 字下げを残す。リストの項目の中のコードブロックは、終わりに字下げがないと、項目がそこで終わったことになり、
+				// 続きの文がコードとして表示される。
+				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+				out = append(out, prefixQuote(quote, indent+fence))
 				fence = ""
 				continue
 			}
@@ -118,6 +138,8 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 			out = append(out, prefixQuote(quote, line))
 			continue
 		}
+		// 1行の中で閉じている ``` は、画面がコードブロックの始まりと読むので、` に直す。
+		line = inlineFence.ReplaceAllString(line, "`$1`")
 		converted := s.convertLine(p, line, &quote, &fence)
 		out = append(out, converted...)
 	}
@@ -196,7 +218,7 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 	case RenderLink:
 		return s.resolveLink(p.Path, firstOf(sc.positional))
 	case RenderFeatureState:
-		state := cmp.Or(sc.args["state"], "")
+		state := cmp.Or(sc.args["state"], s.shortcodes[sc.name].Label)
 		if v := sc.args["for_k8s_version"]; v != "" {
 			return fmt.Sprintf("*FEATURE STATE: `Kubernetes %s [%s]`*", v, state)
 		}
@@ -284,11 +306,12 @@ func (s DocSite) closesCodeBlock(line string) bool {
 	return false
 }
 
-// fenceOf は、line がコードブロックの始まり（``` か ~~~）なら、その囲みの記号を返す。
+// fenceOf は、line がコードブロックの始まり（``` か ~~~）なら、その囲みの記号を返す。1行の中で閉じている ```...``` は、
+// 文の中のコードなので、始まりと数えない。
 func fenceOf(line string) string {
 	t := strings.TrimSpace(line)
 	for _, f := range []string{"```", "~~~"} {
-		if strings.HasPrefix(t, f) {
+		if strings.HasPrefix(t, f) && !inlineFence.MatchString(t) {
 			return f
 		}
 	}

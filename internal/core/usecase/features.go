@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -176,23 +178,50 @@ func argFlags(args []string) []string {
 }
 
 // ReadyCandidates は、定義 def の URL で準備を確かめる候補を返す。どの URL が答えるかは、起動して試すまで分からない
-// （0036 の案C）ので、条件はビルドしてあることと、待ち受けるポートの起動オプションがあることだけにする。
+// （0036 の案C）ので、条件はビルドしてあることと、待ち受けるポートの起動オプションがあることだけにする。その起動オプションが
+// なくても、別のポートの予備の URL があれば使える。
 func ReadyCandidates(def domain.ComponentDefinition) domain.FeatureCandidates {
 	if def.ReadyURL == "" {
 		return domain.FeatureCandidates{Feature: domain.FeatureReady, NotApplicable: true}
 	}
 	use := domain.FeatureUse{Description: def.ReadyURL + " に聞きます。"}
 	if len(def.ReadyFallbackURLs) > 0 {
-		use.Description += "404 か 403 なら、続けて " + strings.Join(def.ReadyFallbackURLs, "、") + " に聞きます。"
+		use.Description += "404 か 403 を返すか、接続を拒否したら、続けて " + strings.Join(def.ReadyFallbackURLs, "、") + " に聞きます。"
 	}
-	when := []domain.Condition{isPresent(domain.FactGoVersion)}
+	built := isPresent(domain.FactGoVersion)
 	const securePort = "--secure-port"
-	for _, f := range argFlags(def.Args) {
-		if f == securePort {
-			when = append(when, isPresent(domain.NewFactKey(domain.FactFlag, securePort)))
+	if !slices.Contains(argFlags(def.Args), securePort) {
+		return onlyCandidate(domain.FeatureReady, "http-get", use, built)
+	}
+	secure := domain.NewFactKey(domain.FactFlag, securePort)
+	out := onlyCandidate(domain.FeatureReady, "http-get", use, built, isPresent(secure))
+	if others := urlsOnOtherPorts(def.ReadyURL, def.ReadyFallbackURLs); len(others) > 0 {
+		out.Candidates = append(out.Candidates, domain.Candidate[domain.FeatureUse]{
+			ID:   "http-get-other-port",
+			When: []domain.Condition{built, {Fact: secure, Op: domain.OpAbsent}},
+			Value: domain.FeatureUse{Description: fmt.Sprintf("このバージョンには %s がなく、%s では待ち受けないので、%s に聞きます。",
+				securePort, def.ReadyURL, strings.Join(others, "、"))},
+		})
+	}
+	return out
+}
+
+// urlsOnOtherPorts は、urls のうち、ready と違うポートのものを返す。
+func urlsOnOtherPorts(ready string, urls []string) []string {
+	port := func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return ""
+		}
+		return u.Port()
+	}
+	var out []string
+	for _, u := range urls {
+		if port(u) != port(ready) {
+			out = append(out, u)
 		}
 	}
-	return onlyCandidate(domain.FeatureReady, "http-get", use, when...)
+	return out
 }
 
 // ProbeCandidates は、観測する箇所を置く候補を返す。1つでも置ければ使え、置けなかったものは足りない事実に出す。probes は、
@@ -209,10 +238,15 @@ func ProbeCandidates(probes []domain.Probe) domain.FeatureCandidates {
 	}, isPresent(domain.FactProbesPlaced))
 }
 
-// UsageCandidates は、docs のブランチ branches（docs の読み方の表の書き方のまま）を探す候補を返す。
-func UsageCandidates(branches []string) domain.FeatureCandidates {
+// UsageCandidates は、公式ドキュメントの読み方 docs（ブランチは表の書き方のまま出す）で docs を探す候補を返す。
+func UsageCandidates(docs domain.DocsFormat) domain.FeatureCandidates {
+	layouts := make([]string, len(docs.Layouts))
+	for i, l := range docs.Layouts {
+		layouts[i] = fmt.Sprintf("%s（%s の書き方）", l.PagesDir, l.Syntax)
+	}
 	return onlyCandidate(domain.FeatureUsage, "website", domain.FeatureUse{
-		Description: "公式ドキュメントのブランチ " + strings.Join(branches, "、") + " を順に探します。",
+		Description: "公式ドキュメントのブランチ " + strings.Join(docs.Branches, "、") + " を順に探します。ページは " +
+			strings.Join(layouts, "、") + "の順に探し、先に見つかったほうを読みます。",
 	}, isPresent(domain.FactKubeVersion))
 }
 
@@ -229,5 +263,7 @@ func SubmitCandidates(name domain.ComponentName) domain.FeatureCandidates {
 			Value: domain.FeatureUse{Description: kinds + "テンプレートと項目の説明は /openapi/v3 から作り、なければ /openapi/v2 から作ります。"}},
 		{ID: "openapi-v2", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "v2"))},
 			Value: domain.FeatureUse{Description: kinds + "このクラスタには /openapi/v3 がないので、テンプレートと項目の説明は /openapi/v2 から作ります。"}},
+		{ID: "swagger-json", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "swagger.json"))},
+			Value: domain.FeatureUse{Description: kinds + "このクラスタには /openapi/v3 も /openapi/v2 もないので、テンプレートと項目の説明は /swagger.json から作ります。"}},
 	}}
 }

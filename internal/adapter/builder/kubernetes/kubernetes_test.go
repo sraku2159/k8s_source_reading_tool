@@ -187,9 +187,21 @@ func TestPlanRejectsUnknownBuildScripts(t *testing.T) {
 	}
 }
 
+// v1.9 以前の kube-scheduler は plugin/cmd の下にある。make には対象をそのまま渡し、バイナリの場所は cmd の下のものと同じ。
+func TestPlanTargetUnderAnotherDirectory(t *testing.T) {
+	dir := sourceDir(t, "v1.36.0")
+	p, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: "1.9.7"}, "plugin/cmd/kube-scheduler")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.Command.Args, "WHAT=plugin/cmd/kube-scheduler") || p.Binary != filepath.Join(dir, "_output", "bin", "kube-scheduler") {
+		t.Errorf("args = %q, binary = %q", p.Command.Args, p.Binary)
+	}
+}
+
 func TestPlanRejectsTargetsMakeCannotBuildHere(t *testing.T) {
 	src := domain.BuildSource{Dir: t.TempDir(), GoVersion: "1.26.2"}
-	for _, target := range []string{"kube-apiserver", "cmd", "cmd/", "cmd/a/b", "pkg/x", "/cmd/kube-apiserver", "../cmd/x", "cmd/../cmd/x", "cmd/x y", "cmd/x=1", "./cmd/x"} {
+	for _, target := range []string{"kube-apiserver", "cmd", "cmd/", "cmd/a/b", "pkg/x", "/cmd/kube-apiserver", "../cmd/x", "cmd/../cmd/x", "cmd/x y", "cmd/x=1", "./cmd/x", "plugin/x", "a b/cmd/x", "a=b/cmd/x"} {
 		_, err := kubernetes.Builder{}.Plan(src, target)
 		if !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Plan(%q) error = %v, want ErrInvalidArgument", target, err)

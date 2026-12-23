@@ -7,7 +7,6 @@
 package binfo
 
 import (
-	"debug/buildinfo"
 	"debug/dwarf"
 	"debug/elf"
 	"debug/gosym"
@@ -21,6 +20,8 @@ import (
 	"github.com/go-delve/delve/pkg/dwarf/frame"
 	"github.com/go-delve/delve/pkg/dwarf/godwarf"
 	"github.com/go-delve/delve/pkg/dwarf/loclist"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gobinary"
 )
 
 // ErrNotFound は、関数、行、型などがバイナリのデバッグ情報にないことを表す。
@@ -57,6 +58,9 @@ type Binary struct {
 	types   map[string]dwarf.Offset
 	rtypes  map[uint64]dwarf.Offset // 型の記述子の runtime.types からの位置から、その型の項目
 	files   map[string]bool         // 行の表に出てくるファイルの絶対パス
+	// descriptors は、型の項目から、型の記述子の runtime.types からの位置。DW_AT_go_runtime_type のないバイナリでだけ作る
+	// （descriptors.go）。
+	descriptors map[dwarf.Offset]uint64
 }
 
 // Func は、本体を持つ関数（埋め込まれていない関数）。
@@ -136,7 +140,7 @@ func (b *Binary) load(path string) error {
 		return err
 	}
 	b.Arch = arch
-	if info, err := buildinfo.ReadFile(path); err == nil {
+	if info, err := gobinary.ReadInfo(path); err == nil {
 		b.GoVersion = info.GoVersion
 	}
 	if err := b.loadDWARF(); err != nil {
@@ -152,6 +156,9 @@ func (b *Binary) load(path string) error {
 	b.funcs, b.inlined, b.types, b.rtypes, b.files = ix.funcs, ix.inlined, ix.types, ix.rtypes, ix.files
 	if syms, err := b.f.Symbols(); err == nil {
 		b.typesBase = symbolValue(syms, "runtime.types")
+	}
+	if b.typesBase != 0 && len(b.rtypes) == 0 {
+		b.readDescriptors()
 	}
 	return nil
 }

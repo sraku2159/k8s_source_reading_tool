@@ -36,13 +36,14 @@ func TestLeaderRun(t *testing.T) {
 		{"log of an earlier run", []event{ln(lost(0)), st(initializing), st(exit(1))}, false},
 		{"exit code of klog.Fatalf", []event{st(initializing), ln(lost(4)), st(exit(255))}, true},
 		{"another exit code", []event{st(initializing), ln(lost(4)), st(exit(2))}, false},
+		{"another text for the same loss", []event{st(initializing), ln(domain.LogLine{Time: at(4), Text: "E1223 server.go:252] Lost master"}), st(exit(1))}, true},
 		{"another log line", []event{st(initializing), ln(other), st(exit(1))}, false},
 		{"started again after the exit", []event{st(initializing), ln(lost(4)), st(exit(1)), st(domain.StateChange{State: domain.StateInitializing, Time: at(6)})}, false},
 		{"stopped after the exit", []event{st(initializing), ln(lost(4)), st(exit(1)), st(domain.StateChange{State: domain.StateStopped, Time: at(6)})}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := leaderRun{lostLog: "leaderelection lost"}
+			r := leaderRun{lostLogs: []string{"leaderelection lost", "lost master"}}
 			for _, e := range tc.events {
 				if e.state != nil {
 					r = r.withState(*e.state)

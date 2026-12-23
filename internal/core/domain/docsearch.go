@@ -37,18 +37,10 @@ type DocAPIMetadata struct {
 func ParseDocPage(f DocFile) DocPage {
 	text := strings.ReplaceAll(string(f.Content), "\r\n", "\n")
 	p := DocPage{Path: f.Path, Body: text}
-	rest, ok := strings.CutPrefix(text, "---\n")
+	front, body, ok := cutFrontMatter(text)
 	if !ok {
 		p.Title = fileTitle(f.Path)
 		return p
-	}
-	front, body, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
-		front, ok = strings.CutSuffix(rest, "\n---")
-		if !ok {
-			p.Title = fileTitle(f.Path)
-			return p
-		}
 	}
 	p.Body = body
 	inAPIMetadata := false
@@ -92,6 +84,21 @@ func ParseDocPage(f DocFile) DocPage {
 	return p
 }
 
+// cutFrontMatter は、ページの文を front matter と本文に分ける。front matter がなければ false を返す。
+func cutFrontMatter(text string) (front, body string, ok bool) {
+	rest, ok := strings.CutPrefix(text, "---\n")
+	if !ok {
+		return "", text, false
+	}
+	if front, body, ok = strings.Cut(rest, "\n---\n"); ok {
+		return front, body, true
+	}
+	if front, ok = strings.CutSuffix(rest, "\n---"); ok {
+		return front, "", true
+	}
+	return "", text, false
+}
+
 func unquote(s string) string {
 	if len(s) >= 2 && (s[0] == '"' && s[len(s)-1] == '"' || s[0] == '\'' && s[len(s)-1] == '\'') {
 		return s[1 : len(s)-1]
@@ -132,8 +139,9 @@ type DocQuery struct {
 	// preferred は、本文の中で、文章の切り出しに先に使う出てくる位置の型（起動オプションの一覧の、その起動オプションの
 	// 行）。なければ最初に出てくる位置を使う。
 	preferred *regexp.Regexp
-	// primary は、ページがその名前そのものを説明するページなら、その中での順（小さいほど先）と true を返す。
-	primary func(DocPage) (int, bool)
+	// primary は、置き場所と書き方が DocsLayout のページが、その名前そのものを説明するページなら、その中での順（小さいほど先）と
+	// true を返す。
+	primary func(DocPage, DocsLayout) (int, bool)
 }
 
 // Name は、探す名前（起動オプションは先頭に -- を付けた形）。
@@ -154,7 +162,7 @@ func KindDocQuery(gvk GroupVersionKind) (DocQuery, error) {
 		name:    gvk.Kind,
 		literal: strings.TrimSuffix(gvk.Kind, "y"),
 		pattern: regexp.MustCompile(`\b(?:` + strings.Join(forms, "|") + `)\b`),
-		primary: func(p DocPage) (int, bool) {
+		primary: func(p DocPage, _ DocsLayout) (int, bool) {
 			best, found := 0, false
 			for _, m := range p.APIMetadata {
 				group, version := splitAPIVersion(m.APIVersion)
@@ -177,37 +185,49 @@ func KindDocQuery(gvk GroupVersionKind) (DocQuery, error) {
 	}, nil
 }
 
-// FeatureGateDocQuery は、feature gate name を探す。feature gate ごとのページ
-// （reference/command-line-tools-reference/feature-gates/<name>.md）を先に並べる。name が識別子の形でなければ
-// ErrInvalidArgument を返す。
+// FeatureGateDocQuery は、feature gate name を探す。feature gate のページ（DocsLayout.FeatureGatePages）を先に並べる。
+// name が識別子の形でなければ ErrInvalidArgument を返す。
 func FeatureGateDocQuery(name string) (DocQuery, error) {
 	if !isIdentifier(name) {
 		return DocQuery{}, fmt.Errorf("feature gate %q: %w", name, ErrInvalidArgument)
 	}
-	page := DocsPagesDir + "/reference/command-line-tools-reference/feature-gates/" + name + ".md"
+	pattern := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
 	return DocQuery{
 		name:    name,
 		literal: name,
-		pattern: regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`),
-		primary: func(p DocPage) (int, bool) { return 0, p.Path == page },
+		pattern: pattern,
+		primary: func(p DocPage, l DocsLayout) (int, bool) {
+			i := l.pageIndex(l.FeatureGatePages, docsNamePlaceholder, name, p.Path)
+			// すべての feature gate を並べたページは、その名前があるときだけ、その名前を説明するページになる。
+			return i, i >= 0 && (strings.Contains(l.FeatureGatePages[i], docsNamePlaceholder) || pattern.MatchString(p.Body))
+		},
 	}, nil
 }
 
 // FlagDocQuery は、component の起動オプション name（先頭の -- を付けない）を探す。--name のうしろに英数字と - が
-// 続かないものを数える。コンポーネントの起動オプションの一覧（reference/command-line-tools-reference/<component>.md）
-// を先に並べる。name が空か、英数字、-、. と _ のほかの文字を含むなら ErrInvalidArgument を返す。
+// 続かないものを数える。コンポーネントの起動オプションの一覧（DocsLayout.FlagPages）を先に並べる。name が空か、英数字、-、. と _ のほかの文字を含むなら ErrInvalidArgument を返す。
 func FlagDocQuery(component ComponentName, name string) (DocQuery, error) {
 	if name == "" || strings.TrimLeft(strings.ToLower(name), "abcdefghijklmnopqrstuvwxyz0123456789-._") != "" || strings.HasPrefix(name, "-") {
 		return DocQuery{}, fmt.Errorf("flag %q: %w", name, ErrInvalidArgument)
 	}
-	page := DocsPagesDir + "/reference/command-line-tools-reference/" + string(component) + ".md"
 	return DocQuery{
 		name:      "--" + name,
 		literal:   "--" + name,
 		preferred: regexp.MustCompile(`<td colspan="2">(--` + regexp.QuoteMeta(name) + `)(?:[^A-Za-z0-9-]|$)`),
 		pattern:   regexp.MustCompile(`(?:^|[^A-Za-z0-9-])(--` + regexp.QuoteMeta(name) + `)(?:[^A-Za-z0-9-]|$)`),
-		primary:   func(p DocPage) (int, bool) { return 0, p.Path == page },
+		primary: func(p DocPage, l DocsLayout) (int, bool) {
+			i := l.pageIndex(l.FlagPages, docsComponentPlaceholder, string(component), p.Path)
+			return i, i >= 0
+		},
 	}, nil
+}
+
+// pageIndex は、pages（PagesDir からの相対パス）の placeholder を value に置き換えたもののうち、p を指すものの番号を返す。
+// なければ -1。
+func (l DocsLayout) pageIndex(pages []string, placeholder, value, p string) int {
+	return slices.IndexFunc(pages, func(rel string) bool {
+		return p == l.PagesDir+"/"+strings.ReplaceAll(rel, placeholder, value)
+	})
 }
 
 var identifier = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*$`)
@@ -227,9 +247,9 @@ func splitAPIVersion(apiVersion string) (group, version string) {
 //  2. 題名に名前が出てくるページ（Pod のようによく出る名前で、関係の薄いページが上に来ないように）
 //  3. そのほか。出てくる回数の多い順
 //
-// 同じ順のものはパスの順にする。format は、文章の切り出しで、用語のショートコードを文字に直すのに使う。
-func (q DocQuery) Search(pages []DocPage, format DocsFormat) []DocMatch {
-	shortcodes := format.shortcodeTable()
+// 同じ順のものはパスの順にする。layout は、pages の置き場所と書き方。
+func (q DocQuery) Search(pages []DocPage, layout DocsLayout) []DocMatch {
+	shortcodes := layout.shortcodeTable()
 	type ranked struct {
 		m           DocMatch
 		tier, order int
@@ -240,7 +260,7 @@ func (q DocQuery) Search(pages []DocPage, format DocsFormat) []DocMatch {
 		if strings.Contains(p.Body, q.literal) {
 			locs = q.locations(p.Body)
 		}
-		order, primary := q.primary(p)
+		order, primary := q.primary(p, layout)
 		inTitle := q.pattern.MatchString(p.Title)
 		if len(locs) == 0 && !primary && !inTitle {
 			continue
@@ -376,6 +396,7 @@ func truncateRunes(s string, center, n int) string {
 // docPlainText は、Markdown とショートコードと HTML を外した、一続きの文章を返す。用語（RenderGlossary）は文字を残す。
 func docPlainText(s string, shortcodes map[string]DocShortcode) string {
 	s = htmlComment.ReplaceAllString(s, " ")
+	s = omittedLine.ReplaceAllString(s, " ")
 	s = shortcode.ReplaceAllStringFunc(s, func(m string) string {
 		sc := parseShortcode(m)
 		if shortcodes[sc.name].Render == RenderGlossary && !sc.closing {
@@ -393,11 +414,12 @@ func docPlainText(s string, shortcodes map[string]DocShortcode) string {
 
 var (
 	// shortcode は、Hugo のショートコードの1つのタグ（{{< name args >}}、{{% name args %}}、{{< /name >}}）。
-	shortcode    = regexp.MustCompile(`\{\{[<%]\s*/?\s*[\w-]+(?:\s[^}]*?)?\s*/?[>%]\}\}`)
+	shortcode    = regexp.MustCompile(`\{\{[<%]\s*/?\s*[\w.-]+(?:\s[^}]*?)?\s*/?[>%]\}\}`)
+	omittedLine  = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(omittedMark) + `.*$`)
 	mdLink       = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
 	htmlTag      = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>`)
 	headingMark  = regexp.MustCompile(`(?m)^\s*#{1,6}\s+`)
-	scName       = regexp.MustCompile(`^\{\{[<%]\s*(/?)\s*([\w-]+)`)
+	scName       = regexp.MustCompile(`^\{\{[<%]\s*(/?)\s*([\w.-]+)`)
 	scKeyValue   = regexp.MustCompile(`([\w-]+)\s*=\s*"([^"]*)"`)
 	scPositional = regexp.MustCompile(`"([^"]*)"|([^\s"]+)`)
 )

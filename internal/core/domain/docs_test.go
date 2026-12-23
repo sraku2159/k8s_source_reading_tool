@@ -34,24 +34,48 @@ func TestParseKubeVersion(t *testing.T) {
 	}
 }
 
-func TestDocsPaths(t *testing.T) {
-	for _, tc := range []struct {
-		path          string
-		page, example bool
-	}{
-		{"content/en/docs/concepts/workloads/pods/_index.md", true, false},
-		{"content/en/docs/images/a.svg", false, false},
-		{"content/en/docs/../docs/a.md", false, false},
-		{"content/en/docs.md", false, false},
-		{"content/en/examples/pods/simple-pod.yaml", false, true},
-		{"/content/en/examples/a.yaml", false, false},
-		{"content/ja/docs/a.md", false, false},
+func TestIsDocsPagePath(t *testing.T) {
+	for path, want := range map[string]bool{
+		"content/en/docs/a.md": true, "docs/a.md": true,
+		"docs/a.yaml": false, "docs/../docs/a.md": false, "/docs/a.md": false, "": false,
 	} {
-		if got := domain.IsDocsPagePath(tc.path); got != tc.page {
-			t.Errorf("IsDocsPagePath(%q) = %v, want %v", tc.path, got, tc.page)
+		if got := domain.IsDocsPagePath(path); got != want {
+			t.Errorf("IsDocsPagePath(%q) = %v, want %v", path, got, want)
 		}
-		if got := domain.IsDocsExamplePath(tc.path); got != tc.example {
-			t.Errorf("IsDocsExamplePath(%q) = %v, want %v", tc.path, got, tc.example)
+	}
+}
+
+func TestDocsLayoutPaths(t *testing.T) {
+	hugo := domain.DocsLayout{PagesDir: "content/en/docs", ExamplesDir: "content/en/examples"}
+	jekyll := domain.DocsLayout{
+		PagesDir: "docs", ExamplesDir: "docs", ExampleFiles: []string{"*.yaml", "Dockerfile*"},
+		IncludesDir: "_includes", GlossaryDir: "_data/glossary", ExcludedDirs: []string{"node_modules"},
+	}
+	for _, tc := range []struct {
+		layout                 domain.DocsLayout
+		path                   string
+		page, example, partial bool
+	}{
+		{hugo, "content/en/docs/concepts/workloads/pods/_index.md", true, false, false},
+		{hugo, "content/en/docs/images/a.svg", false, false, false},
+		{hugo, "content/en/docs/../docs/a.md", false, false, false},
+		{hugo, "content/en/docs.md", false, false, false},
+		{hugo, "content/en/examples/pods/simple-pod.yaml", false, true, false},
+		{hugo, "/content/en/examples/a.yaml", false, false, false},
+		{hugo, "content/ja/docs/a.md", false, false, false},
+		{jekyll, "docs/tasks/a.md", true, false, false},
+		{jekyll, "docs/tasks/a.yaml", false, true, false},
+		{jekyll, "docs/tasks/Dockerfile.v2", false, true, false},
+		{jekyll, "docs/tasks/a.svg", false, false, false},
+		{jekyll, "docs/node_modules/x/README.md", false, false, false},
+		{jekyll, "docs/node_modules/x/a.yaml", false, false, false},
+		{jekyll, "_includes/task-tutorial-prereqs.md", false, false, true},
+		{jekyll, "_includes/head.html", false, false, false},
+		{jekyll, "_data/glossary/pod.yaml", false, false, true},
+	} {
+		page, example, partial := tc.layout.IsPage(tc.path), tc.layout.IsExample(tc.path), tc.layout.IsPartial(tc.path)
+		if page != tc.page || example != tc.example || partial != tc.partial {
+			t.Errorf("%q: IsPage, IsExample, IsPartial = %v, %v, %v, want %v, %v, %v", tc.path, page, example, partial, tc.page, tc.example, tc.partial)
 		}
 	}
 }

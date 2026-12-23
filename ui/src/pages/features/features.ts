@@ -98,7 +98,8 @@ const factNames: Readonly<Record<string, (subject: string) => string>> = {
   "dwarf-type": (s) => `デバッグ情報の型 ${s}`,
   "dwarf-field": (s) => `デバッグ情報の項目 ${s}`,
   api: (s) => `クラスタの API ${s}`,
-  openapi: (s) => `クラスタの OpenAPI ${s}（/openapi/${s}）`,
+  openapi: (s) =>
+    s === "swagger.json" ? "クラスタの OpenAPI v2（/swagger.json）" : `クラスタの OpenAPI ${s}（/openapi/${s}）`,
   file: (s) => `ソースの ${s}`,
   links: (s) => `ソースのシンボリックリンク ${s}`,
   "import-path": () => "ソースの import パス",

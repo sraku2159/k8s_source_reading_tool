@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/source"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/help"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -37,8 +38,8 @@ func init() {
 type buildPlanner struct {
 	catalog  port.ComponentCatalog
 	builders map[string]port.Builder
-	// goVersions は、参照先のビルドに使う Go のバージョンの読み方。
-	goVersions func() domain.GoVersionFiles
+	// goVersions は、参照先のビルドに使う Go のバージョンの決め方。
+	goVersions func() domain.GoVersionRules
 	workDir    string
 }
 
@@ -73,13 +74,31 @@ func (p buildPlanner) Plan(ctx context.Context, component domain.ComponentName, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("source of %s: %w", component, err)
 	}
-	goVersion, err := p.goVersions().Read(func(name string) ([]byte, error) {
+	goChoice, err := p.goVersions().Read(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
 	if err != nil {
 		return domain.BuildPlan{}, err
 	}
-	return b.Plan(domain.BuildSource{Resolved: src, Dir: dir, GoVersion: goVersion}, def.BuildTarget)
+	target, err := buildTarget(def, dir)
+	if err != nil {
+		return domain.BuildPlan{}, err
+	}
+	return b.Plan(domain.BuildSource{Resolved: src, Dir: dir, GoVersion: goChoice.Version}, target)
+}
+
+// buildTarget は、def のビルドの対象を、dir に取り出したソースから選ぶ。決まりは usecase.Cluster と同じ
+// （domain.ChooseBuildTarget）。
+func buildTarget(def domain.ComponentDefinition, dir string) (string, error) {
+	keys := domain.BuildTargetFactKeys(def)
+	if len(keys) == 0 {
+		return def.BuildTarget, nil
+	}
+	facts, err := source.FileFacts(dir, keys)
+	if err != nil {
+		return "", fmt.Errorf("build target of %s: %w", def.Name, err)
+	}
+	return domain.ChooseBuildTarget(def, facts)
 }
 
 // sourceDir は、参照先 src のソースのディレクトリを返す。定義のソースの名前 name は、動いているクラスタをビルドした

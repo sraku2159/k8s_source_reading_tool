@@ -33,6 +33,14 @@ var oldKubernetesQueries = []textQuery{
 	{"references", "staging/src/k8s.io/api/apps/v1/types.go", "type Deployment struct", "Deployment", deploymentController},
 }
 
+// 説明パネルの「関連」のタブが使う問い合わせ（usecase.NameReferences.Kind）。k8s.io/api のない v1.7 以前では、コントローラーは
+// pkg/client の informer を使う（#912）。
+var v16KubernetesQueries = []textQuery{
+	{"references", "pkg/client/informers/informers_generated/externalversions/extensions/v1beta1/interface.go",
+		"Deployments() DeploymentInformer", "Deployments", "cmd/kube-controller-manager/app/extensions.go"},
+	{"definition", "pkg/apis/extensions/v1beta1/types.go", "Spec DeploymentSpec", "DeploymentSpec", "pkg/apis/extensions/v1beta1/types.go"},
+}
+
 // oldEtcdQueries は、サーバーのパッケージを server（etcd 3.5 では server/、3.4 以前では直下）に置く etcd の問い合わせ。
 func oldEtcdQueries(server string) []textQuery {
 	txn := server + "mvcc/kvstore_txn.go"
@@ -52,6 +60,7 @@ func TestAcceptanceOldSources(t *testing.T) {
 		{"KAIDOKU_K8S_V1_25_0", oldKubernetesQueries},
 		{"KAIDOKU_K8S_V1_20_0", oldKubernetesQueries},
 		{"KAIDOKU_K8S_V1_15_0", oldKubernetesQueries},
+		{"KAIDOKU_K8S_V1_6_0", v16KubernetesQueries},
 		{"KAIDOKU_ETCD_V3_5_4", oldEtcdQueries("server/")},
 		{"KAIDOKU_ETCD_V3_4_13", oldEtcdQueries("")},
 		{"KAIDOKU_ETCD_V3_3_10", oldEtcdQueries("")},

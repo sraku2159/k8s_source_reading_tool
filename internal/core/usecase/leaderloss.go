@@ -66,7 +66,7 @@ type LeaderLossConfig struct {
 // マークを残すユースケース（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」の案C、#124）。
 //
 // リーダーを失って終わったとみなすのは、leaderLostExitCodes のどれかで終わり（domain.StateChange.Exit）、そのプロセスを起動して
-// から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLog を含む行が出たとき。
+// から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLogs のどれかを含む行が出たとき。
 // 状態の変化とログは別々に届き、エージェントとの流れを求め直すあいだはログが何秒も遅れることがあるので、
 // ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
 // Cluster が追跡の対象を新しいプロセスに替える（ブレークポイントは Breakpoints.Follow が置き直す）。
@@ -134,10 +134,11 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 
 // leaderRun は、1つのコンポーネントについて、リーダーを失ったかを見分けるのに覚えておくこと。
 type leaderRun struct {
-	lostLog string
+	// lostLogs は、リーダーを失って終わるときのログの文（domain.LeaderElection.LostLogs）を小文字にしたもの。加わらなければ空。
+	lostLogs []string
 	// started は、最後に起動を始めた時刻（initializing の変化の時刻）。
 	started time.Time
-	// lost は、最後に LostLog を含むログの行が出た時刻。
+	// lost は、最後に lostLogs のどれかを含むログの行が出た時刻。
 	lost time.Time
 	// exited は、leaderLostExitCodes のどれかで終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
 	exited bool
@@ -167,7 +168,9 @@ func (r leaderRun) withState(c domain.StateChange) leaderRun {
 
 // withLog は、動いているあいだのログの行 line を受けたあとの r を返す。
 func (r leaderRun) withLog(line domain.LogLine) leaderRun {
-	if r.lostLog != "" && strings.Contains(strings.ToLower(line.Text), strings.ToLower(r.lostLog)) && line.Time.After(r.lost) {
+	text := strings.ToLower(line.Text)
+	saysLost := slices.ContainsFunc(r.lostLogs, func(lost string) bool { return strings.Contains(text, lost) })
+	if saysLost && line.Time.After(r.lost) {
 		r.lost = line.Time
 	}
 	return r
@@ -214,7 +217,7 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
 // （定義、状態、ログを読めなければ）誤りを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
 // （起動し直している途中のものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
-// 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、LostLog は起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
+// 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文は起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	defs, err := l.catalog.List(ctx)
 	if err != nil {
@@ -232,7 +235,7 @@ func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 		if d.LeaderElection == nil {
 			continue
 		}
-		runs[d.Name] = leaderRun{lostLog: d.LeaderElection.LostLog, started: start}
+		runs[d.Name] = leaderRun{lostLogs: lostLogs(d.LeaderElection), started: start}
 		ch, err := l.logs.Logs(ctx, d.Name, domain.LogRun)
 		if err != nil {
 			return fail(fmt.Errorf("leader loss: logs of %s: %w", d.Name, err))
@@ -267,7 +270,7 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			}
 			if r, watched := runs[c.Component]; watched {
 				if c.State == domain.StateInitializing {
-					r.lostLog = l.lostLog(ctx, c.Component, r.lostLog)
+					r.lostLogs = l.currentLostLogs(ctx, c.Component, r.lostLogs)
 				}
 				runs[c.Component] = r.withState(c)
 			}
@@ -305,18 +308,27 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 	}
 }
 
-// lostLog は、name のいまの定義の LostLog を返す。leader election に加わらない定義になっていれば空を、定義を読めなければ
+// lostLogs は、e のログの文を小文字にして返す。e が nil（leader election に加わらない）なら nil を返す。
+func lostLogs(e *domain.LeaderElection) []string {
+	if e == nil {
+		return nil
+	}
+	texts := e.LostLogs()
+	for i, s := range texts {
+		texts[i] = strings.ToLower(s)
+	}
+	return texts
+}
+
+// currentLostLogs は、name のいまの定義の lostLogs を返す。leader election に加わらない定義になっていれば空を、定義を読めなければ
 // old を返す。定義は起動のたびに変わりうるので、起動を始めたときに読む。
-func (l *LeaderLoss) lostLog(ctx context.Context, name domain.ComponentName, old string) string {
+func (l *LeaderLoss) currentLostLogs(ctx context.Context, name domain.ComponentName, old []string) []string {
 	def, err := l.catalog.Get(ctx, name)
-	switch {
-	case err != nil:
+	if err != nil {
 		l.onError(fmt.Errorf("leader loss: definition of %s: %w", name, err))
 		return old
-	case def.LeaderElection == nil:
-		return ""
 	}
-	return def.LeaderElection.LostLog
+	return lostLogs(def.LeaderElection)
 }
 
 // restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。

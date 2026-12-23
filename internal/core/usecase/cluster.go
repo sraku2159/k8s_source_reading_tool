@@ -39,8 +39,8 @@ type ClusterConfig struct {
 	// DependencyReaders は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
-	// GoVersions は、参照先のビルドに使う Go のバージョンの、いまの読み方を返す。参照先を用意するたびに呼ぶ。
-	GoVersions func() domain.GoVersionFiles
+	// GoVersions は、参照先のビルドに使う Go のバージョンの、いまの決め方を返す。参照先を用意するたびに呼ぶ。
+	GoVersions func() domain.GoVersionRules
 	// Leases は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）を起動する前に、
 	// 前のプロセスのロック（Lease など）を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
 	Leases port.LeaseRemover
@@ -98,7 +98,7 @@ type Cluster struct {
 	events        port.EventPublisher
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
-	goVersions    func() domain.GoVersionFiles
+	goVersions    func() domain.GoVersionRules
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)
@@ -572,13 +572,32 @@ func (c *Cluster) definitions(ctx context.Context) ([]domain.ComponentName, map[
 	return order, defs, sources, nil
 }
 
-// plan は、コンポーネント def を src からビルドする計画を、def.Builder のビルドの方法で作る。
-func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (domain.BuildPlan, error) {
+// plan は、コンポーネント def を src からビルドする計画を、def.Builder のビルドの方法で作る。ビルドの対象は、src のソースの事実から
+// 選ぶ（domain.ChooseBuildTarget）。
+func (c *Cluster) plan(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource) (domain.BuildPlan, error) {
 	b, ok := c.builders[def.Builder]
 	if !ok {
 		return domain.BuildPlan{}, fmt.Errorf("builder %q: %w", def.Builder, domain.ErrNotFound)
 	}
-	return b.Plan(src, def.BuildTarget)
+	target, err := c.buildTarget(ctx, def, src)
+	if err != nil {
+		return domain.BuildPlan{}, err
+	}
+	return b.Plan(src, target)
+}
+
+// buildTarget は、def のビルドの対象を、src のソースの事実から選ぶ。候補がないか、事実を集められない Cluster なら
+// def.BuildTarget を返す。
+func (c *Cluster) buildTarget(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource) (string, error) {
+	keys := domain.BuildTargetFactKeys(def)
+	if c.facts == nil || len(keys) == 0 {
+		return def.BuildTarget, nil
+	}
+	facts, err := c.facts.Collect(ctx, domain.FactTarget{Component: def.Name, Source: src.Resolved}, keys)
+	if err != nil {
+		return "", err
+	}
+	return domain.ChooseBuildTarget(def, facts)
 }
 
 // buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドなら、
@@ -587,7 +606,7 @@ func (c *Cluster) plan(def domain.ComponentDefinition, src domain.BuildSource) (
 // doc）。ビルドの出力は、別の Box の中にあって、ここからは見えないこともある。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
-	plan, err := c.plan(def, src)
+	plan, err := c.plan(ctx, def, src)
 	if err != nil {
 		return c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
@@ -691,7 +710,7 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 			return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
 		}
 	}
-	plan, err := c.plan(def, used.Build)
+	plan, err := c.plan(ctx, def, used.Build)
 	if err != nil {
 		return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
 	}

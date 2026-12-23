@@ -1,0 +1,14 @@
+# 組み込みの、起動オプションの定義の行を並べる順（api/catalog/v1/flagdefinition.proto の FlagDefinitionPlaces）。
+commandDirs:
+  - cmd/{component}
+  # v1.9 以前の kube-scheduler（https://github.com/kubernetes/kubernetes/tree/v1.9.0/plugin/cmd/kube-scheduler）。
+  - plugin/cmd/{component}
+laterDirs:
+  - cmd
+  - plugin/cmd
+  - test
+  - hack
+  # サンプルのプログラム。v1.13 以前のソースにあり、同じ名前の起動オプション（port など）を定義している。
+  - examples
+  # Federation のコンポーネント。v1.8 以前のソースにある。
+  - federation

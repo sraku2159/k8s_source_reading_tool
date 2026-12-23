@@ -91,16 +91,25 @@ func (s Source) Facts(ctx context.Context, _ domain.FactTarget, keys []domain.Fa
 	return out, nil
 }
 
+// openAPIPaths は、OpenAPI の文書の名前（openapi:<名前>）から、kube-apiserver が返すパスへ。
+var openAPIPaths = map[string]string{
+	"v3": "/openapi/v3",
+	"v2": "/openapi/v2",
+	// v1.9 以前は、OpenAPI v2 の文書をこのパスだけで返す。
+	"swagger.json": "/swagger.json",
+}
+
 // question は、事実 k の値を kube-apiserver に聞く関数を返す。k の名前の形が違えば error を返す。
 func question(k domain.FactKey) (func(context.Context, rest.Interface) (string, error), error) {
 	kind, subject := k.Split()
 	if kind == domain.FactOpenAPI {
-		if subject != "v2" && subject != "v3" {
-			return nil, fmt.Errorf("%q is not an OpenAPI version (v2 or v3)", subject)
+		path, ok := openAPIPaths[subject]
+		if !ok {
+			return nil, fmt.Errorf("%q is not an OpenAPI document (v3, v2 or swagger.json)", subject)
 		}
 		return func(ctx context.Context, client rest.Interface) (string, error) {
 			// v2 の文書は数 MB あるので、中身を読まずに、あるかだけを聞く。
-			return "", client.Verb(http.MethodHead).MaxRetries(0).AbsPath("/openapi/" + subject).Do(ctx).Error()
+			return "", client.Verb(http.MethodHead).MaxRetries(0).AbsPath(path).Do(ctx).Error()
 		}, nil
 	}
 	path, err := discoveryPath(subject)

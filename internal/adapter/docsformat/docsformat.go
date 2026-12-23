@@ -40,19 +40,40 @@ func Load(b []byte) (domain.DocsFormat, error) {
 		return domain.DocsFormat{}, fmt.Errorf("docs format: %w", err)
 	}
 	f := domain.DocsFormat{Branches: c.GetBranches()}
-	for _, p := range c.GetShortcodes() {
-		f.Shortcodes = append(f.Shortcodes, domain.DocShortcode{
-			Name:     p.GetName(),
-			Render:   domain.DocRender(p.GetRender()),
-			Label:    p.GetLabel(),
-			Language: p.GetLanguage(),
-		})
-	}
-	for _, p := range c.GetHeadings() {
-		f.Headings = append(f.Headings, domain.DocHeading{Name: p.GetName(), Text: p.GetText()})
+	for _, l := range c.GetLayouts() {
+		f.Layouts = append(f.Layouts, layoutFromProto(l))
 	}
 	if err := f.Validate(); err != nil {
 		return domain.DocsFormat{}, fmt.Errorf("docs format: %w", err)
 	}
 	return f, nil
+}
+
+func layoutFromProto(p *catalogv1.DocsLayout) domain.DocsLayout {
+	l := domain.DocsLayout{
+		Syntax:           domain.DocSyntax(p.GetSyntax()),
+		PagesDir:         p.GetPagesDir(),
+		ExamplesDir:      p.GetExamplesDir(),
+		ExampleFiles:     p.GetExampleFiles(),
+		IncludesDir:      p.GetIncludesDir(),
+		GlossaryDir:      p.GetGlossaryDir(),
+		ExcludedDirs:     p.GetExcludedDirs(),
+		FlagPages:        p.GetFlagPages(),
+		FeatureGatePages: p.GetFeatureGatePages(),
+	}
+	for _, sc := range p.GetShortcodes() {
+		l.Shortcodes = append(l.Shortcodes, domain.DocShortcode{
+			Name:     sc.GetName(),
+			Render:   domain.DocRender(sc.GetRender()),
+			Label:    sc.GetLabel(),
+			Language: sc.GetLanguage(),
+		})
+	}
+	for _, h := range p.GetHeadings() {
+		l.Headings = append(l.Headings, domain.DocHeading{Name: h.GetName(), Text: h.GetText()})
+	}
+	for _, v := range p.GetVariables() {
+		l.Variables = append(l.Variables, domain.DocVariable{Name: v.GetName(), Value: v.GetValue()})
+	}
+	return l
 }

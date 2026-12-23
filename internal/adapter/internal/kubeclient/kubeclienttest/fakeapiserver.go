@@ -26,7 +26,7 @@ var (
 	Widget     = domain.GroupVersionKind{Group: "example.com", Version: "v1alpha1", Kind: "Widget"}
 )
 
-// FakeAPIServer は、テストのための小さな kube-apiserver。discovery（legacy の形）、OpenAPI v3 と v2、
+// FakeAPIServer は、テストのための小さな kube-apiserver。discovery（グループとバージョンごとの形）、OpenAPI v3 と v2、
 // 3つのリソースの作成、置き換え、削除、patch、apply だけに答える（patch と apply は fakepatch.go）。
 //
 //   - v1 ConfigMap（configmaps、namespace あり）
@@ -44,6 +44,10 @@ type FakeAPIServer struct {
 	audits  []string
 	// withoutOpenAPIV3 なら、/openapi/v3 に 404 を返す。
 	withoutOpenAPIV3 bool
+	// old なら、v1.9 以前の kube-apiserver のように答える（BehaveLikeV1Dot6）。
+	old bool
+	// paths は、受け取ったリクエストのパスを受け取った順に並べたもの。
+	paths []string
 	// overrideAuditID が空でなければ、応答の Audit-ID をこの値にする。
 	overrideAuditID string
 }
@@ -78,6 +82,21 @@ func (s *FakeAPIServer) DisableOpenAPIV3() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.withoutOpenAPIV3 = true
+}
+
+// BehaveLikeV1Dot6 は、v1.6 の kube-apiserver のように答えるようにする。aggregated discovery を求められると 406 を返し、OpenAPI の
+// 文書は /swagger.json だけで返す。
+func (s *FakeAPIServer) BehaveLikeV1Dot6() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.withoutOpenAPIV3, s.old = true, true
+}
+
+// ReceivedPaths は、リクエストのパスを受け取った順に返す。
+func (s *FakeAPIServer) ReceivedPaths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.paths...)
 }
 
 // Kubeconfig は、このサーバーを指す kubeconfig を書いてパスを返す。
@@ -137,12 +156,19 @@ func (s *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	if s.overrideAuditID != "" {
 		audit = s.overrideAuditID
 	}
-	withoutV3 := s.withoutOpenAPIV3
+	withoutV3, old := s.withoutOpenAPIV3, s.old
+	s.paths = append(s.paths, r.URL.Path)
 	s.mu.Unlock()
 	w.Header().Set("Audit-Id", audit)
 
 	path := r.URL.Path
 	switch {
+	case old && (path == "/api" || path == "/apis") && strings.Contains(r.Header.Get("Accept"), "apidiscovery.k8s.io"):
+		WriteStatus(w, http.StatusNotAcceptable, "NotAcceptable", "only the following media types are accepted: application/json")
+		return
+	case old && path == "/openapi/v2", !old && path == "/swagger.json":
+		notFound(w, path)
+		return
 	case path == "/api":
 		WriteJSON(w, http.StatusOK, map[string]any{"kind": "APIVersions", "versions": []string{"v1"},
 			"serverAddressByClientCIDRs": []any{map[string]any{"clientCIDR": "0.0.0.0/0", "serverAddress": r.Host}}})
@@ -152,7 +178,7 @@ func (s *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 			apiGroup("apps", "v1"), apiGroup("example.com", "v1alpha1"),
 		}})
 		return
-	case path == "/openapi/v2":
+	case path == "/openapi/v2", path == "/swagger.json":
 		WriteJSON(w, http.StatusOK, map[string]any{"swagger": "2.0", "definitions": openAPIV2Definitions()})
 		return
 	case withoutV3 && strings.HasPrefix(path, "/openapi/v3"):

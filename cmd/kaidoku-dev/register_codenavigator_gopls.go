@@ -47,9 +47,9 @@ func init() {
 type goplsDirs struct{ cache, gopath string }
 
 // goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義、
-// goVersions は参照先の Go のバージョンの読み方。
+// goVersions は参照先の Go のバージョンの決め方。
 // readFile は作業ツリーのファイルを読み、goRoot は Go の版からその GOROOT を返す。path は今の PATH。
-func goplsFactory(def gopls.Definition, goVersions domain.GoVersionFiles, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
+func goplsFactory(def gopls.Definition, goVersions domain.GoVersionRules, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
 	return func(root string) (port.CodeNavigator, error) {
 		version, err := rootGoVersion(goVersions, readFile, root)
 		if err != nil {
@@ -63,11 +63,12 @@ func goplsFactory(def gopls.Definition, goVersions domain.GoVersionFiles, dirs g
 	}
 }
 
-// rootGoVersion は、作業ツリーのファイルから参照先の Go のバージョンを、files の読み方で決める。
-func rootGoVersion(files domain.GoVersionFiles, readFile func(string) ([]byte, error), root string) (string, error) {
-	return files.Read(func(name string) ([]byte, error) {
+// rootGoVersion は、作業ツリーのファイルから参照先の Go のバージョンを、rules で決める。ビルドと同じ Go にする。
+func rootGoVersion(rules domain.GoVersionRules, readFile func(string) ([]byte, error), root string) (string, error) {
+	choice, err := rules.Read(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(root, filepath.FromSlash(name)))
 	})
+	return choice.Version, err
 }
 
 // goplsGoRoot は、参照先の Go のバージョンから、gopls に渡す Go の GOROOT を返す関数を作る。gopls が受け付けるバージョン

@@ -1,4 +1,4 @@
-// Package sourceversion は、参照先のビルドに使う Go のバージョン（domain.GoVersionFiles）と、Kubernetes のバージョン
+// Package sourceversion は、参照先のビルドに使う Go のバージョン（domain.GoVersionRules）と、Kubernetes のバージョン
 // （domain.KubeVersionRules）の読み方の組み込みの定義を、同梱のファイル（goversion.yaml、kubeversion.yaml）で持つ
 // （docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 package sourceversion
@@ -25,8 +25,8 @@ var kubeVersionYAML []byte
 
 // GoVersionKind は、Go のバージョンの読み方を外から置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
 // 「外部注入」）。外のファイルは、組み込みの読み方をまるごと置き換える。
-func GoVersionKind() definitions.Kind[domain.GoVersionFiles] {
-	return definitions.Whole("go-version", GoVersionFiles, LoadGoVersionFiles)
+func GoVersionKind() definitions.Kind[domain.GoVersionRules] {
+	return definitions.Whole("go-version", GoVersionRules, LoadGoVersionRules)
 }
 
 // KubeVersionKind は、Kubernetes のバージョンの読み方を外から置き換えるときの決まり。
@@ -34,9 +34,9 @@ func KubeVersionKind() definitions.Kind[domain.KubeVersionRules] {
 	return definitions.Whole("kubernetes-version", KubeVersionRules, LoadKubeVersionRules)
 }
 
-// GoVersionFiles は、Go のバージョンの組み込みの読み方（goversion.yaml）を返す。呼ぶたびに新しい値を返す。
-func GoVersionFiles() domain.GoVersionFiles {
-	return builtin("goversion.yaml", goVersionYAML, LoadGoVersionFiles)
+// GoVersionRules は、Go のバージョンの組み込みの決め方（goversion.yaml）を返す。呼ぶたびに新しい値を返す。
+func GoVersionRules() domain.GoVersionRules {
+	return builtin("goversion.yaml", goVersionYAML, LoadGoVersionRules)
 }
 
 // KubeVersionRules は、Kubernetes のバージョンの組み込みの読み方（kubeversion.yaml）を返す。呼ぶたびに新しい値を返す。
@@ -54,21 +54,24 @@ func builtin[T any](name string, b []byte, load func([]byte) (T, error)) T {
 	return v
 }
 
-// LoadGoVersionFiles は、GoVersionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目と、
-// domain.GoVersionFiles の Validate を通らないものは誤りにする。
-func LoadGoVersionFiles(b []byte) (domain.GoVersionFiles, error) {
+// LoadGoVersionRules は、GoVersionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目と、
+// domain.GoVersionRules の Validate を通らないものは誤りにする。
+func LoadGoVersionRules(b []byte) (domain.GoVersionRules, error) {
 	var c catalogv1.GoVersionCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {
-		return nil, fmt.Errorf("go version: %w", err)
+		return domain.GoVersionRules{}, fmt.Errorf("go version: %w", err)
 	}
-	files := make(domain.GoVersionFiles, 0, len(c.GetFiles()))
+	var rules domain.GoVersionRules
 	for _, f := range c.GetFiles() {
-		files = append(files, domain.GoVersionFile{Path: f.GetPath(), Format: domain.GoVersionFormat(f.GetFormat())})
+		rules.Files = append(rules.Files, domain.GoVersionFile{Path: f.GetPath(), Format: domain.GoVersionFormat(f.GetFormat())})
 	}
-	if err := files.Validate(); err != nil {
-		return nil, fmt.Errorf("go version: %w", err)
+	for _, r := range c.GetReplacements() {
+		rules.Replacements = append(rules.Replacements, domain.GoReplacement{Before: r.GetBefore(), Use: r.GetUse(), Reason: r.GetReason()})
 	}
-	return files, nil
+	if err := rules.Validate(); err != nil {
+		return domain.GoVersionRules{}, fmt.Errorf("go version: %w", err)
+	}
+	return rules, nil
 }
 
 // LoadKubeVersionRules は、KubeVersionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない

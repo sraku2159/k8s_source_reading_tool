@@ -17,8 +17,11 @@ func TestBuiltinBranches(t *testing.T) {
 }
 
 // 組み込みのショートコードと見出し（docs.yaml）。読み方にない名前は黙って外すので、消し忘れと誤字に気づけるよう、すべて比べる。
-func TestBuiltinNames(t *testing.T) {
-	f := docsformat.Builtin()
+func TestBuiltinHugoNames(t *testing.T) {
+	f := docsformat.Builtin().Layouts[0]
+	if f.Syntax != domain.SyntaxHugo || f.PagesDir != "content/en/docs" || f.ExamplesDir != "content/en/examples" {
+		t.Errorf("Layouts[0] = %s %s %s", f.Syntax, f.PagesDir, f.ExamplesDir)
+	}
 	wantShortcodes := []domain.DocShortcode{
 		{Name: "note", Render: domain.RenderCallout, Label: "Note"},
 		{Name: "caution", Render: domain.RenderCallout, Label: "Caution"},
@@ -63,7 +66,8 @@ func TestLoadRejectsInvalidFiles(t *testing.T) {
 	for name, b := range map[string]string{
 		"unknown field":   "branches: [main]\nbranch: main\n",
 		"duplicate field": "branches: [main]\nbranches: [dev]\n",
-		"invalid format":  "branches: [main]\nshortcodes:\n  - {name: note, render: shell}\n",
+		"invalid format":  "branches: [main]\nlayouts:\n  - {syntax: hugo, pagesDir: docs, shortcodes: [{name: note, render: shell}]}\n",
+		"no layout":       "branches: [main]\n",
 		"empty":           "",
 		"not yaml":        "branches: [",
 	} {

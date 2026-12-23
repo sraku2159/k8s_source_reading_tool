@@ -24,6 +24,9 @@ message ComponentDefinition {
   string builder = 3;
   // build_target は、ビルドの方法に渡すビルドの対象（例: cmd/kube-apiserver）。形はビルドの方法ごとに決める。
   string build_target = 4;
+  // build_targets は、ビルドの対象がバージョンで違うときに、build_target の代わりに使う候補。書いた順に見て、条件がすべて
+  // 成り立つ最初の候補を使い、なければ build_target を使う。
+  repeated BuildTargetCandidate build_targets = 15;
   // args は起動の引数のひな形（{{data}}、{{certs}}、{{bind}}、{{advertise}}、{{host:<コンポーネント>}}）。
   repeated string args = 5;
   // extra_args は、ビルドしたバイナリに合わせて起動するときに、条件が成り立てば args の後ろに足す引数。
@@ -34,8 +37,10 @@ message ComponentDefinition {
   repeated string depends_on = 6;
   // ready_url は、準備ができたかを確かめる URL。
   string ready_url = 7;
-  // ready_fallback_urls は、ready_url が 404 か 403 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
-  // ready_url の口がないとき（例: kube-proxy の /livez は v1.28 から）に使う（docs/decisions/0035-version-differences.md）。
+  // ready_fallback_urls は、ready_url が 404 か 403 を返したときと、接続を拒否したときに、書いた順に試す URL。古いバージョンの
+  // コンポーネントに ready_url のパスがないとき（例: kube-proxy の /livez は v1.28 から）や、ポートがないとき（例:
+  // kube-controller-manager の 10257）に使う（docs/decisions/0035-version-differences.md）。接続を拒否したときの答えは、起動した
+  // プロセスがそのポートで待ち受けているときだけ使う。
   // ready_url がなければ書かない。
   repeated string ready_fallback_urls = 12;
   // certificates は、起動に要る証明書。
@@ -46,6 +51,16 @@ message ComponentDefinition {
   string probe_set = 10;
   // leader_election は、leader election に加わるコンポーネントの情報。加わらないコンポーネントでは書かない。
   LeaderElection leader_election = 11;
+}
+
+// BuildTargetCandidate は、条件がすべて成り立つときのビルドの対象。
+message BuildTargetCandidate {
+  // id は、コンポーネントの中で重ならない名前。
+  string id = 1;
+  // conditions は、使う条件。ビルドする前に決めるので、file:<パス> の事実だけを使える。
+  repeated Condition conditions = 2;
+  // target は、ビルドの対象。形は build_target と同じ。
+  string target = 3;
 }
 
 // ExtraArgs は、条件がすべて成り立つときに足す引数（docs/decisions/0036-dynamic-capabilities.md の「機能ごとの決め方」）。
@@ -75,7 +90,7 @@ message LaunchEnv {
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
-// Delve で止めているあいだにリーダーを失って終わったら（lost_log を含むログと終了コード1）起動し直す。
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、終了コード1か255）起動し直す。
 message LeaderElection {
   // lease は、コンポーネントがリーダーを取るのに使う Lease。
   LeaseRef lease = 1;
@@ -85,6 +100,8 @@ message LeaderElection {
   // long_pause_flags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
   // "--" を付けない）。設定のページに、これらの値を入れるボタンを出す（0005 の案B）。デフォルトの設定は変えない。
   map<string, string> long_pause_flags = 3;
+  // other_lost_logs は、バージョンによって文が違うときの、lost_log のほかの文。どれか1つを含めば、リーダーを失ったとみなす。
+  repeated string other_lost_logs = 4;
 }
 
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。

@@ -3,10 +3,10 @@
 //   - 種類の一覧は discovery で取る。サブリソースを除き、create できるリソースの種類を、提供されているすべての
 //     版について並べる。CRD で足した種類も同じように並ぶ。
 //   - フィールドの木は OpenAPI v3（/openapi/v3）の、その group と version の文書から作る。
-//     /openapi/v3 がないクラスタ（v1.23 以前）では /openapi/v2 から作る。$ref と allOf をたどり、自分を含む型（CRD の
+//     /openapi/v3 がないクラスタ（v1.23 以前）では /openapi/v2 から、それもないクラスタ（v1.9 以前）では /swagger.json から作る。$ref と allOf をたどり、自分を含む型（CRD の
 //     JSONSchemaProps など）は、同じ型が祖先にあればそこで止める（openapi.go）。
 //   - テンプレートは、フィールドの木の必須のフィールドから作る。Deployment のようにそれでは送れない種類には、
-//     組み込みの例を使う（template.go）。
+//     定義に書いたテンプレートを使う（templates.go、組み込みは templates.yaml）。
 //
 // クラスタへの接続は internal/adapter/internal/kubeclient と共有する。
 package kubernetes
@@ -33,17 +33,29 @@ type Config = kubeclient.Config
 type TypeSource struct {
 	conn *kubeclient.Connection
 	docs openAPIDocuments
+	// templates は、いまのテンプレートの定義を返す。返した値は書き換えない。
+	templates func() []Template
 }
 
 var _ port.ObjectTypeSource = (*TypeSource)(nil)
 
-// NewTypeSource は TypeSource を返す。作るだけではクラスタに接続しない。
+// NewTypeSource は、組み込みのテンプレート（Templates）を使う TypeSource を返す。作るだけではクラスタに接続しない。
 func NewTypeSource(cfg Config) (*TypeSource, error) {
+	builtin := Templates()
+	return NewTypeSourceFrom(cfg, func() []Template { return builtin })
+}
+
+// NewTypeSourceFrom は、呼ばれるたびに templates の返すテンプレートを使う TypeSource を返す。外の定義を重ねた、いまの
+// テンプレート（definitions.Kind.Current）を渡すのに使う。
+func NewTypeSourceFrom(cfg Config, templates func() []Template) (*TypeSource, error) {
+	if templates == nil {
+		return nil, fmt.Errorf("kubernetes: no templates: %w", domain.ErrInvalidArgument)
+	}
 	conn, err := kubeclient.NewConnection(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &TypeSource{conn: conn}, nil
+	return &TypeSource{conn: conn, templates: templates}, nil
 }
 
 // ListKinds は port.ObjectTypeSource を満たす。応答しない拡張 API サーバーの group は飛ばし、
@@ -122,8 +134,8 @@ func (s *TypeSource) Template(ctx context.Context, gvk domain.GroupVersionKind) 
 	if err != nil {
 		return nil, err
 	}
-	if t, ok := examples[gvk]; ok {
-		return []byte(t), nil
+	if m, ok := manifestFor(s.templates(), gvk); ok {
+		return m, nil
 	}
 	sch, err := s.schema(ctx, cl, gvk)
 	if err != nil {

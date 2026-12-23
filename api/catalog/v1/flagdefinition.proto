@@ -1,0 +1,17 @@
+// 起動オプションの定義の行を探すときの、置き場所の順の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#912）。
+//
+// flagdefinitionsource/gitgrep は、組み込みの順を YAML のファイル（places.yaml）で持つ。YAML は読むときに JSON に直し、
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// FlagDefinitionPlaces は、置き場所の順のファイルの中身。候補の行は、command_dirs の下、どちらでもない場所、later_dirs の下の順に
+// 並べる。両方に当てはまるファイルは command_dirs とみなす。
+message FlagDefinitionPlaces {
+  // command_dirs は、コンポーネントのコマンドのディレクトリ（参照先の直下からの相対パス）。{component} は、コンポーネントの名前
+  // （例: kube-scheduler）に置き換わる。参照先にないディレクトリは飛ばす。
+  repeated string command_dirs = 1;
+  // later_dirs は、ほかのコマンド、テスト、開発用のツールなど、後ろに並べるディレクトリ（参照先の直下からの相対パス）。
+  repeated string later_dirs = 2;
+}

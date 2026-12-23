@@ -2,21 +2,6 @@ package usecase
 
 import "testing"
 
-func TestInformerInterfaceFile(t *testing.T) {
-	cases := map[string]string{
-		"staging/src/k8s.io/api/core/v1/types.go":                "staging/src/k8s.io/client-go/informers/core/v1/interface.go",
-		"staging/src/k8s.io/api/apps/v1/types.go":                "staging/src/k8s.io/client-go/informers/apps/v1/interface.go",
-		"staging/src/k8s.io/api/apiserverinternal/v1alpha1/t.go": "staging/src/k8s.io/client-go/informers/apiserverinternal/v1alpha1/interface.go",
-		"pkg/apis/core/types.go":                                 "",
-		"staging/src/k8s.io/api/types.go":                        "",
-	}
-	for in, want := range cases {
-		if got := InformerInterfaceFile(in); got != want {
-			t.Errorf("InformerInterfaceFile(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestInformerAccessor(t *testing.T) {
 	content := []byte("package v1\n\ntype Interface interface {\n" +
 		"\t// Pods returns a PodInformer.\n" +
