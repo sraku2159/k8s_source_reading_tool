@@ -24,6 +24,8 @@ import { useDefinition } from "../explain/useDefinition";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { goalParam, goalUrl } from "../goal/goals";
+import { PausedRecordingNote } from "../trace/PausedRecordingNote";
+import { RecordingEndNote } from "../trace/RecordingEndNote";
 import { traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
@@ -413,7 +415,7 @@ function RecordingModePicker({ value, onChange }: { value: RecordingMode; onChan
 }
 
 /**
- * 記録の途中なら、記録が終わるまで送信を待つことと、止めるボタンを出す。記録の途中に送ると、2つ目以降の送信は
+ * 記録の途中なら、記録が終わるまで送信を待つことと、止めるボタンを出す。記録していなければ、最後の記録が終わった理由を出す。記録の途中に送ると、2つ目以降の送信は
  * 1つ目の記録に入り、送信したデータに関係しない処理として隠れる（1回の送信を1つのトレースにするため）。
  */
 function RecordingNotice({
@@ -441,8 +443,10 @@ function RecordingNotice({
               記録を止める
             </Button>
           </Group>
+          <PausedRecordingNote />
         </Paper>
       ) : null}
+      {status.state === "idle" && status.last ? <RecordingEndNote end={status.last} linkToTrace /> : null}
       {stopError ? <Alert color="danger">{stopError}</Alert> : null}
     </>
   );

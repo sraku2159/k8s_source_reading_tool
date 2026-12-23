@@ -15,6 +15,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
@@ -30,6 +31,14 @@ type stubRecording struct {
 	stuck   bool
 	// recordedStarts は RecordStart に渡ったコンポーネント。渡った順。
 	recordedStarts []domain.ComponentName
+	// last は、最後に終わった記録。まだなければゼロ値。
+	last usecase.EndedRecording
+}
+
+func (r *stubRecording) LastEnded() (usecase.EndedRecording, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last, r.last != usecase.EndedRecording{}
 }
 
 // RecordStart は、run のあいだだけ記録の途中にする。
@@ -155,6 +164,34 @@ func TestRecordingStartStop(t *testing.T) {
 	}
 	if state.Msg.GetRecording() || state.Msg.GetTraceId() != "" {
 		t.Errorf("GetRecording after stop = %v, want not recording", state.Msg)
+	}
+}
+
+// GetRecording は、最後に終わった記録と、終わった理由を返す。まだ終わった記録がなければ空にする。
+func TestGetRecordingReturnsLastEnded(t *testing.T) {
+	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	for reason, want := range map[usecase.StopReason]uiv1.RecordingEndReason{
+		"":                       uiv1.RecordingEndReason_RECORDING_END_REASON_UNSPECIFIED,
+		usecase.StopRequested:    uiv1.RecordingEndReason_RECORDING_END_REASON_REQUESTED,
+		usecase.StopByStarter:    uiv1.RecordingEndReason_RECORDING_END_REASON_BY_STARTER,
+		usecase.StopStartDone:    uiv1.RecordingEndReason_RECORDING_END_REASON_START_DONE,
+		usecase.StopQuiet:        uiv1.RecordingEndReason_RECORDING_END_REASON_QUIET,
+		usecase.StopMaxDuration:  uiv1.RecordingEndReason_RECORDING_END_REASON_MAX_DURATION,
+		usecase.StopTargetsEnded: uiv1.RecordingEndReason_RECORDING_END_REASON_TARGETS_ENDED,
+	} {
+		rec := &stubRecording{last: usecase.EndedRecording{ID: "t1", Reason: reason, At: at, Err: errors.New("disk is full")}}
+		res, err := newFixtureWith(t, nil, withRecording(rec)).traceClient().GetRecording(t.Context(), connect.NewRequest(&uiv1.GetRecordingRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := res.Msg.GetLastEnded()
+		if last.GetTraceId() != "t1" || last.GetReason() != want || !last.GetEndedAt().AsTime().Equal(at) || last.GetError() != "disk is full" {
+			t.Errorf("%q: last ended = %v, want t1 with %s at %s and the error", reason, last, want, at)
+		}
+	}
+	res, err := newFixtureWith(t, nil, withRecording(&stubRecording{})).traceClient().GetRecording(t.Context(), connect.NewRequest(&uiv1.GetRecordingRequest{}))
+	if err != nil || res.Msg.GetLastEnded() != nil {
+		t.Errorf("GetRecording = %v, %v, want no last recording", res, err)
 	}
 }
 

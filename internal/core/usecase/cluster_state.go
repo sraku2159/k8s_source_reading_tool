@@ -11,7 +11,7 @@ import (
 // 書き換えるのは、Cluster.lock を取った操作だけにする。failures だけは、RelayStates が書き換える。どのメソッドも中で
 // ロックを取り、待たせるものを呼ばずに放すので、同時に呼んでよい。newClusterState で作る。
 type clusterState struct {
-	// mu は、watchers のほかのすべてを守る。
+	// mu は、changes のほかのすべてを守る。
 	mu sync.Mutex
 	// sources は、コンポーネントごとに、最後に成功したビルドのソース（Cluster.Sources）。起動の順に並べる。
 	sources []ComponentSource
@@ -33,9 +33,8 @@ type clusterState struct {
 	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。
 	fits map[domain.ComponentName]launchFit
 
-	// watchMu は watchers を守る。mu と一緒には取らない。
-	watchMu  sync.Mutex
-	watchers map[chan struct{}]struct{}
+	// changes は、targets が返すものが変わりうることを知らせる。受け手がすぐ targets を読み直せるよう、mu を放してから使う。
+	changes notifier
 }
 
 // newClusterState は、最後の起動の内容が last で、ほかは何も覚えていない clusterState を返す。
@@ -48,7 +47,6 @@ func newClusterState(last LastStart) *clusterState {
 		launched:    map[domain.ComponentName]domain.PreparedSource{},
 		failures:    map[domain.ComponentName]ProcessFailure{},
 		fits:        map[domain.ComponentName]launchFit{},
-		watchers:    map[chan struct{}]struct{}{},
 	}
 }
 
@@ -235,32 +233,10 @@ func (s *clusterState) recordFailure(change domain.StateChange) *ProcessFailure 
 }
 
 // watch は、targets が返すものが変わりうるときに知らせるチャネルを返す（Cluster.WatchTargets）。
-func (s *clusterState) watch(ctx context.Context) <-chan struct{} {
-	ch := make(chan struct{}, 1)
-	s.watchMu.Lock()
-	s.watchers[ch] = struct{}{}
-	s.watchMu.Unlock()
-	go func() {
-		<-ctx.Done()
-		s.watchMu.Lock()
-		defer s.watchMu.Unlock()
-		delete(s.watchers, ch)
-		close(ch)
-	}()
-	return ch
-}
+func (s *clusterState) watch(ctx context.Context) <-chan struct{} { return s.changes.watch(ctx) }
 
-// notify は、watch のすべての受け手に知らせる。受け手がすぐ targets を読み直せるよう、mu を放してから呼ぶ。
-func (s *clusterState) notify() {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
-	for ch := range s.watchers {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-}
+// notify は、watch のすべての受け手に知らせる。mu を放してから呼ぶ。
+func (s *clusterState) notify() { s.changes.notify() }
 
 // sourceOf は、list から name のソースを返す。なければ false。
 func sourceOf(list []ComponentSource, name domain.ComponentName) (domain.PreparedSource, bool) {

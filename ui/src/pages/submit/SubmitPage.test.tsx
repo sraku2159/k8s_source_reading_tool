@@ -6,6 +6,7 @@ import { ApiProvider } from "../../api/ApiProvider";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   CaptureSizeSource,
+  RecordingEndReason,
   RecordingFailureReason,
   RecordingStartFailureSchema,
   type GetKindRequest,
@@ -473,6 +474,33 @@ describe("SubmitPage", () => {
     expect(screen.queryByLabelText("記録の状態")).toBeNull();
   });
 
+  it("tells that the recording goes on while a component is stopped, and why it ended", async () => {
+    let recording = true;
+    renderPage({
+      objects: fakeObjects().objects,
+      breakpoints: { listBreakpoints: () => ({ stops: [{ component: "kube-apiserver" }] }) },
+      traces: {
+        getRecording: () =>
+          recording
+            ? { recording, traceId: "t1" }
+            : { lastEnded: { traceId: "t1", reason: RecordingEndReason.REQUESTED, endedAt: { seconds: 1n } } },
+        stopRecording: () => {
+          recording = false;
+          return { traceId: "t1" };
+        },
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    const notice = await screen.findByLabelText("記録の状態");
+    expect((await within(notice).findByLabelText("止まっているあいだの記録")).textContent).toContain(
+      "kube-apiserver がブレークポイントで止まっているので、記録を続けています。",
+    );
+    fireEvent.click(within(notice).getByRole("button", { name: "記録を止める" }));
+    expect((await screen.findByLabelText("記録が終わった理由")).textContent).toContain("記録を終える操作をしたか");
+  });
+
   it("says the recording still finishes when stopping it ran out of time", async () => {
     renderPage({
       objects: fakeObjects().objects,
@@ -621,7 +649,7 @@ describe("SubmitPage", () => {
   describe("while the submission gets no answer", () => {
     afterEach(() => vi.useRealTimers());
 
-    /** 応答のない送信をして、送信中の表示に理由が足されるまで待つ。 */
+    /** 応答のない送信をして、送信中の表示が出るまで待つ。 */
     async function sendWithoutAnswer(breakpoints: FakeServices["breakpoints"]) {
       const fake = fakeObjects({ submitObject: () => new Promise(() => {}) });
       renderPage({ objects: fake.objects, breakpoints });
@@ -631,23 +659,23 @@ describe("SubmitPage", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       fireEvent.click(sendButton());
       await screen.findByText("送信中");
-      expect(screen.queryByLabelText("送信を待っている理由")).toBeNull();
-      await act(() => vi.advanceTimersByTimeAsync(3000));
-      return screen.findByLabelText("送信を待っている理由");
     }
 
-    it("names the components stopped at a breakpoint", async () => {
-      const reason = await sendWithoutAnswer({
+    it("names the components stopped at a breakpoint without waiting", async () => {
+      await sendWithoutAnswer({
         listBreakpoints: () => ({ stops: [{ component: "kube-apiserver" }, { component: "etcd" }] }),
       });
-      await vi.waitFor(() =>
-        expect(reason.textContent).toContain("etcd、kube-apiserver がブレークポイントで止まっています。"),
-      );
+      const reason = await screen.findByLabelText("送信を待っている理由");
+      expect(reason.textContent).toContain("etcd、kube-apiserver がブレークポイントで止まっています。");
       expect(within(reason).getByRole("link").getAttribute("href")).toBe("/breakpoints");
     });
 
-    it("tells the possible reasons when nothing is stopped", async () => {
-      const reason = await sendWithoutAnswer({});
+    it("tells the possible reasons only after an ordinary submission would have ended", async () => {
+      await sendWithoutAnswer({});
+      await act(() => vi.advanceTimersByTimeAsync(8000));
+      expect(screen.queryByLabelText("送信を待っている理由")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      const reason = await screen.findByLabelText("送信を待っている理由");
       expect(reason.textContent).toBe(
         "まだ応答がありません。ほかのタブなどから先に送ったものが終わるのを待っているか、コンポーネントの処理に時間がかかっている可能性があります。",
       );

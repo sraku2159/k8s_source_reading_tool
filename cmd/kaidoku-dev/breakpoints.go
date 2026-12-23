@@ -40,6 +40,14 @@ func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, probes 
 	})
 }
 
+// pausesOf は、b で止まっていた時間を返すものとして b を返す。b を組み立てていなければ nil。
+func pausesOf(b *usecase.Breakpoints) usecase.PauseSource {
+	if b == nil {
+		return nil
+	}
+	return b
+}
+
 // followBreakpoints は、記録の対象が変わるたびに b にブレークポイントを置き直させ（usecase.Breakpoints.Follow、
 // 起動し直したプロセスに取り付け直す）、終えるときにそれを止めてから b を閉じる io.Closer を返す。
 // 閉じたあとに置き直しが走って取り付け直さないよう、Follow が戻るのを待ってから閉じる。

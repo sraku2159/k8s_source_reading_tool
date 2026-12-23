@@ -22,13 +22,13 @@ type recordingParts struct {
 
 // newRecordingAPI は、トレースとその記録の設定を組み立て、古いバージョンのトレースを消す処理を始める（0029 の案2）。
 // 起動したときと、記録を終えるたびに消す。
-func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterParts, shared sharedParts, log *slog.Logger) (recordingParts, error) {
+func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterParts, shared sharedParts, pauses usecase.PauseSource, log *slog.Logger) (recordingParts, error) {
 	retention, err := newTraceRetention(opts, parts.cluster, shared.traces, shared.goals, opts.captures)
 	if err != nil {
 		return recordingParts{}, err
 	}
 	prune, pruning := prunePeriodically(ctx, retention, log)
-	control, editor, err := newRecording(env, opts, parts.cluster, shared.traces, shared.probes, shared.lines, shared.detailed, parts.events, log, prune)
+	control, editor, err := newRecording(env, opts, parts.cluster, shared.traces, shared.probes, shared.lines, shared.detailed, parts.events, pauses, log, prune)
 	if err != nil {
 		return recordingParts{}, err
 	}
@@ -53,8 +53,9 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 // lines は、書き換えた版を重ねてビルドしたプロセスで行の観測を版の行に移す（版の置き場がなければ nil で、移さない）。
 // 詳しく記録する関数の一覧は detailed から記録を始めるときに読み、opts.captures があれば、その関数の入口で
 // プロセスを写す（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil なら写さない。
+// pauses は、ブレークポイントで止まっていた時間で、記録を自動で終える時間に数えない。ブレークポイントを組み立てなければ nil。
 // afterStop は、記録を終えるたびに呼ぶ（古い版のトレースを消すきっかけ）。待たずに戻る関数を渡す。
-func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
+func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, pauses usecase.PauseSource, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
 		if _, ok := opts.use[tracers.point]; !ok {
@@ -104,6 +105,7 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{
 		Recorder: recorder,
 		Targets:  cluster,
+		Pauses:   pauses,
 		OnStop: func(r usecase.StopResult) {
 			afterStop()
 			if r.Err != nil {
@@ -167,6 +169,8 @@ func startTargets(sources []usecase.ComponentSource, component domain.ComponentN
 }
 
 func (r recordingControl) Current() (domain.TraceID, bool) { return r.tracing.Current() }
+
+func (r recordingControl) LastEnded() (usecase.EndedRecording, bool) { return r.tracing.LastEnded() }
 
 // newOverheadMeter は、追跡の重さの測定（usecase.OverheadMeter、#396）を組み立てる。追跡ありの回は recording と同じ
 // usecase.Tracing で記録し、送信は submitter、変更の受け取りは -use で選んだ objectwatcher。記録を組み立てて

@@ -277,14 +277,11 @@ type Recording struct {
 	// readers は、イベントを読み終えていない追跡のセッションの数。
 	readers int
 	// nets は、Start で取り付けた接続の観測。netReaders は、そのうち読み終えていないものの数。接続の観測は記録を
-	// 続ける理由にしない（idle は readers だけで決める）が、in を閉じるのは両方を読み終えてから。
+	// 続ける理由にしない（sessionCounts は追跡のセッションだけで決める）が、in を閉じるのは両方を読み終えてから。
 	nets       []port.NetSession
 	netReaders int
-	// idle は、readers が 0 のあいだ閉じている（どのセッションのイベントも終わった）。Attach で読み手が増えたら
-	// 新しいチャネルに替える。
-	idle chan struct{}
-	// attached は、記録の途中の Attach で読み手が増えるたびに、空いていれば1つ送る。
-	attached chan struct{}
+	// sessionsChanged は、sessionCounts の結果が変わりうるたびに、空いていれば1つ送る。
+	sessionsChanged chan struct{}
 	// closed は、Stop を始めたこと。以降は Attach で取り付けない。inClosed は、in を閉じたこと。
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
@@ -363,9 +360,9 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), kinds: plan.kinds,
 		unread:   map[domain.ComponentName][]unreadPart{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
-		captures: r.startCaptures(ctx, targets),
-		idle:     make(chan struct{}), attached: make(chan struct{}, 1),
-		done: make(chan struct{}), stepped: make(chan struct{}, 1),
+		captures:        r.startCaptures(ctx, targets),
+		sessionsChanged: make(chan struct{}, 1),
+		done:            make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
 	rec.mu.Lock()
 	for i, s := range att.sessions {
@@ -385,7 +382,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 // Attach は、記録の途中に target のプロセスへ追跡を取り付け、そのイベントも同じトレースに足す。記録の途中に
 // 起動し直したコンポーネント（#124）の新しいプロセスを追い続けるのに使う。観測する箇所の定義がなければ何もしない。
 //
-// どのセッションのイベントも終わったあと（Idle）でも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
+// どのセッションのイベントも終わったあとでも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
 // 新しいプロセスができるため）。Stop を始めたあとは取り付けず、domain.ErrTraceFinished を返す。定義の取得、
 // 取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。追跡の方式が断った定義は
 // それだけを外し、完了するときにトレースに残す（TraceResult.Unplaced）。
@@ -429,19 +426,33 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 	}
 	rec.setKindsLocked(t.Process.Component, probes)
 	rec.addLocked(s, t)
-	select {
-	case rec.attached <- struct{}{}:
-	default:
-	}
+	rec.signalSessions()
 	return unread, nil
 }
 
-// Idle は、どのセッションのイベントも終わったら閉じるチャネルを返す。Attach でセッションが増えると、
-// 次に呼んだときは新しい（開いた）チャネルを返す。
-func (rec *Recording) Idle() <-chan struct{} {
+// sessionCounts は、取り付けたセッションの数を返す。
+func (rec *Recording) sessionCounts() sessionCounts {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	return rec.idle
+	live := map[domain.ComponentName]bool{}
+	for _, b := range rec.sessions {
+		live[b.target.Process.Component] = live[b.target.Process.Component] || !b.ended
+	}
+	counts := sessionCounts{attached: len(rec.sessions), live: rec.readers}
+	for _, l := range live {
+		if !l {
+			counts.lost++
+		}
+	}
+	return counts
+}
+
+// signalSessions は、sessionCounts の結果が変わりうることを知らせる。
+func (rec *Recording) signalSessions() {
+	select {
+	case rec.sessionsChanged <- struct{}{}:
+	default:
+	}
 }
 
 // Reload は、記録の途中に観測する箇所の定義が変わったとき（#399）、targets のプロセスごとに定義を引き直して反映する。
@@ -581,13 +592,8 @@ func (rec *Recording) setKindsLocked(component domain.ComponentName, probes []do
 }
 
 // addLocked は、セッションを足し、そのイベントを in に流す読み手を始める。rec.mu を持って呼ぶ。最後の読み手が
-// 読み終えたら、Stop を始めていれば in を閉じ、そうでなければ idle を閉じる。
+// 読み終えたら、Stop を始めていれば in を閉じる。
 func (rec *Recording) addLocked(s port.TraceSession, t Target) {
-	select {
-	case <-rec.idle: // どのセッションのイベントも終わったあとに足すので、開いたチャネルに替える。
-		rec.idle = make(chan struct{})
-	default:
-	}
 	b := &boundSession{s: s, target: t}
 	rec.sessions = append(rec.sessions, b)
 	rec.readers++
@@ -598,13 +604,8 @@ func (rec *Recording) addLocked(s port.TraceSession, t Target) {
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
 		b.ended = true
+		rec.signalSessions()
 		rec.readers--
-		if rec.readers > 0 {
-			return
-		}
-		if !rec.closed {
-			close(rec.idle)
-		}
 		rec.closeInIfDrainedLocked()
 	}()
 }

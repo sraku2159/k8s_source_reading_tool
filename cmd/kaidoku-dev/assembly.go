@@ -88,7 +88,11 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	if err != nil {
 		return appFeatures{}, err
 	}
-	recording, err := newRecordingAPI(ctx, env, opts, parts, shared, log)
+	breakpoints, err := newBreakpoints(env, opts, parts.cluster, shared.probes, shared.lines, parts.events, log)
+	if err != nil {
+		return appFeatures{}, err
+	}
+	recording, err := newRecordingAPI(ctx, env, opts, parts, shared, pausesOf(breakpoints), log)
 	if err != nil {
 		return appFeatures{}, err
 	}
@@ -97,10 +101,6 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 		return appFeatures{}, err
 	}
 	snapshots, err := newSnapshotAPI(opts, parts.cluster, shared, recording.api.Control, log)
-	if err != nil {
-		return appFeatures{}, err
-	}
-	breakpoints, err := newBreakpoints(env, opts, parts.cluster, shared.probes, shared.lines, parts.events, log)
 	if err != nil {
 		return appFeatures{}, err
 	}

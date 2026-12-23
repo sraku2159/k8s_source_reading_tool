@@ -790,8 +790,9 @@ type TraceServiceClient interface {
 	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
 	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
 	// ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+	// ブレークポイントで止まっているコンポーネントがあるあいだは、自動では終わらない。止まっていた時間は、どの時間にも数えない。
 	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
-	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+	// GetRecording は、記録の途中のトレースの ID と、最後に終わった記録を返す。記録していなければ recording は false。
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
 	// MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
 	// オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る
@@ -936,8 +937,9 @@ type TraceServiceHandler interface {
 	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
 	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
 	// ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+	// ブレークポイントで止まっているコンポーネントがあるあいだは、自動では終わらない。止まっていた時間は、どの時間にも数えない。
 	StopRecording(context.Context, *connect.Request[v1.StopRecordingRequest]) (*connect.Response[v1.StopRecordingResponse], error)
-	// GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+	// GetRecording は、記録の途中のトレースの ID と、最後に終わった記録を返す。記録していなければ recording は false。
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
 	// MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
 	// オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る

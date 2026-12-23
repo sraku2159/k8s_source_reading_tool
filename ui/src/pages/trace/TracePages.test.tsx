@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Operation } from "../../gen/trace/v1/trace_pb";
-import type { ListTracesRequest, TraceSchema } from "../../gen/ui/v1/ui_pb";
+import { RecordingEndReason, type ListTracesRequest, type TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -244,6 +244,64 @@ describe("TracePage", () => {
     // 記録の状態は間隔を置いて読むので、少し待つ。
     expect(await screen.findByRole("region", { name: "関連付けられなかった処理" }, { timeout: 4000 })).toBeTruthy();
     expect(reads).toEqual(["trace", "trace"]);
+  });
+
+  it("tells why the recording ended only when it is the last recording", async () => {
+    const lastEnded = { traceId: "t1", reason: RecordingEndReason.QUIET, endedAt: { seconds: 1n } };
+    let reads = 0;
+    open("/traces/t1", {
+      getTrace: () => ({ trace: finishedTrace }),
+      getRecording: () => {
+        reads++;
+        return { recording: true, traceId: "t2", lastEnded };
+      },
+    });
+    const note = await screen.findByLabelText("記録が終わった理由");
+    expect(note.textContent).toMatch(/^この記録は.+ に終わりました。新しいステップが10秒以上届かなかったためです。$/);
+    cleanup();
+
+    lastEnded.traceId = "t2";
+    open("/traces/t1", {
+      getTrace: () => ({ trace: finishedTrace }),
+      getRecording: () => {
+        reads++;
+        return { lastEnded };
+      },
+    });
+    await vi.waitFor(() => expect(reads).toBe(2)); // 終わったトレースでは1回ずつ読む。
+    await screen.findByRole("list", { name: "ステップ" });
+    expect(screen.queryByLabelText("記録が終わった理由")).toBeNull();
+  });
+
+  it("tells why the trace could not be finished, not that the recording goes on", async () => {
+    const lastEnded = { traceId: "t1", reason: RecordingEndReason.QUIET, error: "disk is full" };
+    renderAt(
+      routes,
+      "/traces/t1",
+      createFakeTransport({
+        traces: { getTrace: () => ({ trace: { id: "t1" } }), getRecording: () => ({ lastEnded }) },
+        breakpoints: { listBreakpoints: () => ({ stops: [{ component: "etcd" }] }) },
+      }),
+    );
+    expect((await screen.findByLabelText("記録が終わった理由")).textContent).toContain(
+      "終えるときに誤りが起きたので、トレースがそろっていないことがあります: disk is full",
+    );
+    expect(screen.queryByLabelText("止まっているあいだの記録")).toBeNull();
+  });
+
+  it("tells that the recording goes on while a component is stopped at a breakpoint", async () => {
+    renderAt(
+      routes,
+      "/traces/t1",
+      createFakeTransport({
+        traces: {
+          getTrace: () => ({ trace: { id: "t1" } }),
+          getRecording: () => ({ recording: true, traceId: "t1" }),
+        },
+        breakpoints: { listBreakpoints: () => ({ stops: [{ component: "etcd" }] }) },
+      }),
+    );
+    expect((await screen.findByLabelText("止まっているあいだの記録")).textContent).toContain("etcd がブレークポイント");
   });
 
   it("hides the steps unrelated to the submitted data by default, and shows them when asked", async () => {

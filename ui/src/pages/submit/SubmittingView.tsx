@@ -5,12 +5,15 @@ import { Loading } from "../../ui/Loading";
 import { sortedStops } from "../breakpoint/breakpoints";
 import { useBreakpoints } from "../breakpoint/useBreakpoints";
 
-/** 送信中の表示に、待っている理由を足すまでの時間（ミリ秒）。ふつうの送信は、これより早く終わる。 */
-const slowAfterMs = 3000;
+/**
+ * 止まっているコンポーネントがないときに、送信中の表示に、考えられる理由を足すまでの時間（ミリ秒）。ふつうの送信は4〜6秒で
+ * 終わるので、それより長くする。
+ */
+const slowAfterMs = 10_000;
 
 /**
- * 送信中の表示。応答がしばらく返らなければ、待っている理由を足す。ブレークポイントで止まっているコンポーネントがあればそれを、
- * なければ考えられる理由を出す（どれを待っているかは、バックエンドの応答からは分からない）。
+ * 送信中の表示。ブレークポイントで止まっているコンポーネントがあれば、すぐにそれを出す。なければ、応答がしばらく返らない
+ * ときに、考えられる理由を足す（どれを待っているかは、バックエンドの応答からは分からない）。
  */
 export function SubmittingView() {
   const [slow, setSlow] = useState(false);
@@ -21,18 +24,21 @@ export function SubmittingView() {
   return (
     <Stack gap="xs">
       <Loading>送信中</Loading>
-      {slow ? <WaitingReason /> : null}
+      <WaitingReason slow={slow} />
     </Stack>
   );
 }
 
-function WaitingReason() {
+function WaitingReason({ slow }: { slow: boolean }) {
   const { list, stops } = useBreakpoints();
   // 止まっているものを読み終えるまでは、理由を出さない（あとで別の理由に変わらないように）。
   if (list.state === "loading") {
     return null;
   }
   const components = sortedStops(stops).map((s) => s.component);
+  if (components.length === 0 && !slow) {
+    return null;
+  }
   return (
     <Text size="sm" role="status" aria-label="送信を待っている理由">
       {components.length > 0 ? (
