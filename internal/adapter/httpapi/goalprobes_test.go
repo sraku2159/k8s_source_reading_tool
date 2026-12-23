@@ -51,9 +51,9 @@ func TestGoalServiceOpenGoalWithUnsavedProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Goals = goals
+		c.Goals.Store = goals
 		c.Breakpoints = current
-		c.CurrentGoal = current
+		c.Goals.Current = current
 	})
 	client := f.goalClient()
 	ctx := t.Context()

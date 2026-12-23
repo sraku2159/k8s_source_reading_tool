@@ -18,6 +18,24 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
+// ObjectConfig は、オブジェクトの送信（ObjectService）に使うもの。
+type ObjectConfig struct {
+	// Types は、送信できるオブジェクトの種類、テンプレート、スキーマ。
+	Types port.ObjectTypeSource
+	// Submitter は、オブジェクトの送信先。
+	Submitter port.ObjectSubmitter
+}
+
+func (c ObjectConfig) check() error {
+	switch {
+	case c.Types == nil:
+		return errors.New("httpapi: Objects.Types is required")
+	case c.Submitter == nil:
+		return errors.New("httpapi: Objects.Submitter is required")
+	}
+	return nil
+}
+
 // objectService は ObjectService の実装。種類の一覧、テンプレートとスキーマ、送信を、それぞれのポートに渡す。
 type objectService struct {
 	types     port.ObjectTypeSource

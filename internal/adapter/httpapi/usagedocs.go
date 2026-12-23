@@ -33,10 +33,10 @@ func (s sourceService) FindNameDocs(ctx context.Context, req *connect.Request[ui
 	if err != nil {
 		return nil, err
 	}
-	if s.usage == nil {
+	if s.cfg.UsageDocs == nil {
 		return nil, toConnectError(errNoUsageDocs)
 	}
-	pages, err := find(ctx, s.usage)
+	pages, err := find(ctx, s.cfg.UsageDocs)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -88,10 +88,10 @@ func (s sourceService) GetDocPage(ctx context.Context, req *connect.Request[uiv1
 	if !domain.IsDocsPagePath(req.Msg.GetPath()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("path %q is not a Markdown file", req.Msg.GetPath()))
 	}
-	if s.usage == nil {
+	if s.cfg.UsageDocs == nil {
 		return nil, toConnectError(errNoUsageDocs)
 	}
-	p, err := s.usage.Page(ctx, version, req.Msg.GetPath())
+	p, err := s.cfg.UsageDocs.Page(ctx, version, req.Msg.GetPath())
 	if err != nil {
 		return nil, toConnectError(err)
 	}

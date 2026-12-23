@@ -39,7 +39,7 @@ func TestPreviewStart(t *testing.T) {
 			Planned: domain.PlannedReference{Spec: planned, Known: true}, Order: domain.DataOlder,
 		}}}},
 	}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.StartPreviews = stub }).clusterClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Cluster.StartPreviews = stub }).clusterClient()
 	resp, err := client.PreviewStart(t.Context(), connect.NewRequest(&uiv1.PreviewStartRequest{
 		Plan: &uiv1.StartPlan{Pins: map[string]*commonv1.SourceSpec{"kubernetes": {Ref: "v1.35.0"}}},
 	}))

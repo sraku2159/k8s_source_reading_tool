@@ -59,7 +59,7 @@ func TestSourceEditService(t *testing.T) {
 			CreatedAt: created, Files: []domain.EditedFile{{Path: "cmd/main.go", Content: []byte("package main\n")}},
 		},
 	}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.SourceEdits = stub }).sourceEditClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Edits = stub }).sourceEditClient()
 	ctx := t.Context()
 
 	for _, tc := range []struct {
@@ -109,7 +109,7 @@ func TestSourceEditService(t *testing.T) {
 // 指定の誤りは SourceEdits に届く前に invalid_argument を返し、SourceEdits の誤りはその種類の code で返る。
 func TestSourceEditServiceErrors(t *testing.T) {
 	stub := &stubEdits{}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.SourceEdits = stub }).sourceEditClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Edits = stub }).sourceEditClient()
 	ctx := t.Context()
 	human := uiv1.SourceEditAuthor_SOURCE_EDIT_AUTHOR_HUMAN
 	save := func(r *uiv1.SaveSourceEditRequest) error {
@@ -176,7 +176,7 @@ func TestSourceEditsNotConfigured(t *testing.T) {
 
 // RebuildComponent の edit は、その版を重ねてビルドし直す。
 func TestRebuildComponentWithEdit(t *testing.T) {
-	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.SourceEdits = &stubEdits{} })
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Edits = &stubEdits{} })
 	f.built("kube-apiserver")
 	if _, err := f.clusterClient().RebuildComponent(t.Context(), connect.NewRequest(&uiv1.RebuildComponentRequest{Component: "kube-apiserver", Edit: "e1"})); err != nil {
 		t.Fatalf("rebuild: %v", err)

@@ -26,14 +26,14 @@ func (s *Server) WatchLogs(ctx context.Context, req *connect.Request[uiv1.WatchL
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	lines, err := s.cfg.Logs.Logs(ctx, domain.ComponentName(req.Msg.GetComponent()), kind)
+	lines, err := s.cluster.Logs.Logs(ctx, domain.ComponentName(req.Msg.GetComponent()), kind)
 	if err != nil {
 		return toConnectError(err)
 	}
 	if err := stream.Send(&uiv1.WatchLogsResponse{}); err != nil {
 		return err
 	}
-	tick := time.NewTicker(s.logHeartbeat)
+	tick := time.NewTicker(s.cluster.LogHeartbeat)
 	defer tick.Stop()
 	for {
 		select {
@@ -54,7 +54,7 @@ func (s *Server) WatchLogs(ctx context.Context, req *connect.Request[uiv1.WatchL
 			if !open {
 				return nil
 			}
-			tick.Reset(s.logHeartbeat)
+			tick.Reset(s.cluster.LogHeartbeat)
 		}
 	}
 }

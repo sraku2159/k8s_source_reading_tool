@@ -32,7 +32,7 @@ func newGoalClient(t *testing.T, now time.Time) uiv1connect.GoalServiceClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Goals = goals }).goalClient()
+	return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Goals.Store = goals }).goalClient()
 }
 
 // 作ったゴールが、すべての項目を保ったまま読め、一覧に出て、閉じて書き換えられ、消せる。
@@ -212,9 +212,9 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Goals = goals
+		c.Goals.Store = goals
 		c.Breakpoints = current
-		c.CurrentGoal = current
+		c.Goals.Current = current
 	})
 	client, bps := f.goalClient(), f.breakpointClient()
 	ctx := t.Context()

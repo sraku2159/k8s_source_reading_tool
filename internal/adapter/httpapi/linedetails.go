@@ -62,7 +62,7 @@ func (s sourceService) lineRequest(ctx context.Context, traceID, component, path
 	if path == "" {
 		return nil, "", connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
 	}
-	if s.lines == nil {
+	if s.cfg.Lines == nil {
 		return nil, "", toConnectError(errNoLineDetails)
 	}
 	_, lines, _, err := s.reader(ctx, traceID, component)

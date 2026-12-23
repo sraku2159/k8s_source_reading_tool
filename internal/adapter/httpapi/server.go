@@ -6,6 +6,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,93 +62,28 @@ const APIPrefix = "/api"
 // maxRequestBytes は、API のリクエストの本文の上限。
 const maxRequestBytes = 1 << 20
 
-// Config は Server を組み立てる入力。
+// Config は Server を組み立てる入力。機能ごとの構造体に分け、項目はその機能のサービスのファイルに置く。
 type Config struct {
-	Cluster Cluster
-	// Components は、全体図に描くコンポーネントの定義。
-	Components port.ComponentCatalog
-	// SourceCatalog は、ソースの定義。起動の画面に、指定しなければ使うバージョンを出す。nil なら出さない。
-	SourceCatalog port.SourceCatalog
-	// Settings は、詳細ページに並べる設定値と feature gate。
-	Settings SettingsView
-	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
-	Logs port.LogSource
-	// Objects は、送信できるオブジェクトの種類、テンプレート、スキーマ。
-	Objects port.ObjectTypeSource
-	// Submitter は、オブジェクトの送信先。
-	Submitter port.ObjectSubmitter
-	// Traces は、保存したトレースの読み出し元（トレースの一覧、取得、ステップの値）。
-	Traces port.TraceStore
-	// Recording は、記録の開始と停止。nil なら記録の操作は failed_precondition を返し、送信しても記録を始めない。
-	Recording Recording
-	// Overhead は追跡の重さの測定（usecase.OverheadMeter）。nil なら測る要求は failed_precondition を返す。
-	// 測定は Context の寿命で裏で続ける。
-	Overhead OverheadMeter
-	// Snapshots は、スナップショットを取り、一覧し、消す。nil なら取ると消すは failed_precondition、一覧は空を返す。
-	Snapshots Snapshots
-	// SnapshotReader は、スナップショットのダンプを開いて中を見る。nil ならダンプの中を見る要求は
-	// failed_precondition を返す。開いたダンプは、どの要求にも使われないまま SnapshotViewIdle が過ぎるか、
-	// スナップショットを消すか、Context が終わったら閉じる。
-	SnapshotReader port.SnapshotReader
-	// SnapshotViewIdle は、開いたダンプ（Captures で開いたスナップショットも）を使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
-	SnapshotViewIdle time.Duration
-	// Captures は、詳しく記録する関数の入口で取ったスナップショットの目録と、開く・消す操作。nil なら一覧は空、
-	// ほかは failed_precondition を返す。開いたスナップショットは、どの要求にも使われないまま SnapshotViewIdle が
-	// 過ぎるか、消すか、Context が終わったら閉じる。
-	Captures port.CaptureStore
-	// CaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
-	// （docs/decisions/0033-capture-space.md）。nil か Captures が nil なら、EstimateCaptureSpace は空を返し、
-	// 送信と記録の開始の evict_captures は何もしない。
-	CaptureSpace CaptureSpace
+	// Cluster は、クラスタの起動と停止、全体図、コンポーネントの詳細ページ。
+	Cluster ClusterConfig
+	// Objects は、オブジェクトの送信。
+	Objects ObjectConfig
+	// Recording は、トレースとその記録、記録するものの指定。
+	Recording RecordingConfig
+	// Snapshots は、スナップショット。
+	Snapshots SnapshotConfig
 	// Breakpoints は、ブレークポイントの操作。nil なら一覧は空、ほかは failed_precondition を返す。
 	Breakpoints Breakpoints
-	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
-	DetailedFunctions DetailedFunctions
-	// Sources は、スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧。nil なら failed_precondition を返す。
-	Sources Sources
-	// LineDetails は、ソースコードで選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）。
-	// nil なら failed_precondition を返す。
-	LineDetails LineDetails
-	// TraceReadings は、トレースを記録したときのソース（usecase.TraceReadings）。nil なら、trace_id を添えた要求に
-	// failed_precondition を返す。
-	TraceReadings TraceReadings
-	// NameDefinitions は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition を返す。
-	NameDefinitions NameDefinitions
-	// NameReferences は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition を返す。
-	NameReferences NameReferences
-	// UsageDocs は、名前が出てくる公式ドキュメントのページ（説明パネルの使い方）。nil なら failed_precondition を返す。
-	UsageDocs UsageDocs
-	// Probes は、観測する箇所の一覧と、足す・外す・戻す。nil なら failed_precondition を返す。
-	Probes Probes
-	// Features は、選んだ参照先で使える機能の一覧。nil なら failed_precondition を返す。
-	Features Features
-	// Definitions は、外の定義の報告と読み直し。nil なら failed_precondition を返す。
-	Definitions Definitions
-	// StartPreviews は、起動すると何が起きるかの見込みを返す。nil なら failed_precondition を返す。
-	StartPreviews StartPreviews
-	// VersionSkews は、バージョンの組み合わせが公式の範囲に入るかを調べる。nil なら failed_precondition を返す。
-	VersionSkews VersionSkews
+	// Sources は、ソースコードの閲覧と書き換え。
+	Sources SourceConfig
+	// Goals は、ゴール。
+	Goals GoalConfig
+	// Features は、選んだ参照先で使える機能と、バージョンの組み合わせ、外の定義。
+	Features FeatureConfig
 	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。
 	Disk Disk
-	// SourceEdits は、ソースを書き換えた版を残し、返す。nil なら SourceEditService と、版を重ねる RebuildComponent は
-	// failed_precondition を返す。
-	SourceEdits SourceEdits
-	// Goals は、ゴールを作り、読み、書き換え、消す（usecase.Goals）。nil なら GoalService は failed_precondition を返す。
-	// 送信と記録の開始で goal_id を添えたときも、これでトレースをゴールに足す（nil なら failed_precondition）。
-	Goals Goals
-	// GoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを返す。nil なら、goal_id を添えた
-	// ListCaptures は空を返す。
-	GoalCaptures GoalCaptures
-	// CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints）。Breakpoints にも同じものを渡すと、置く・外すが
-	// 今のゴールに残る。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
-	CurrentGoal CurrentGoal
-	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
-	LogHeartbeat time.Duration
-	// Events は EventService の実装（eventpublisher/eventrpc の Publisher）。
-	Events uiv1connect.EventServiceHandler
-	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
-	// 手順に入る前の失敗（指定の誤りなど）は、手順の進み具合としては配信されないので、ここで補う。
-	Publisher port.EventPublisher
+	// Events は、イベントの配信。
+	Events EventConfig
 	// UI はビルドした UI のファイル。index.html がなければ、UI を開いたときにビルドが要ることを知らせる。
 	UI fs.FS
 	// Port は待ち受けているポート。Host と Origin の検査に使う。
@@ -158,103 +94,154 @@ type Config struct {
 	Logger  *slog.Logger
 }
 
+// check は、要る項目が欠けていれば誤りを返す。nil でよい項目は、その機能を使えないだけなので確かめない。
+func (c Config) check() error {
+	if err := cmp.Or(c.Cluster.check(), c.Objects.check(), c.Recording.check(), c.Events.check()); err != nil {
+		return err
+	}
+	switch {
+	case c.UI == nil:
+		return errors.New("httpapi: UI is required")
+	case c.Port == "":
+		return errors.New("httpapi: Port is required")
+	case c.Context == nil:
+		return errors.New("httpapi: Context is required")
+	}
+	return nil
+}
+
+// ClusterConfig は、クラスタの起動と停止、全体図、コンポーネントの詳細ページ（ClusterService）に使うもの。
+type ClusterConfig struct {
+	// Operations は、クラスタの操作。
+	Operations Cluster
+	// Components は、全体図に描くコンポーネントの定義。
+	Components port.ComponentCatalog
+	// SourceCatalog は、ソースの定義。起動の画面に、指定しなければ使うバージョンを出す。nil なら出さない。
+	SourceCatalog port.SourceCatalog
+	// StartPreviews は、起動すると何が起きるかの見込みを返す。nil なら failed_precondition を返す。
+	StartPreviews StartPreviews
+	// Settings は、詳細ページに並べる設定値と feature gate。
+	Settings SettingsView
+	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
+	Logs port.LogSource
+	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
+	LogHeartbeat time.Duration
+}
+
+func (c ClusterConfig) check() error {
+	switch {
+	case c.Operations == nil:
+		return errors.New("httpapi: Cluster.Operations is required")
+	case c.Components == nil:
+		return errors.New("httpapi: Cluster.Components is required")
+	case c.Settings == nil:
+		return errors.New("httpapi: Cluster.Settings is required")
+	case c.Logs == nil:
+		return errors.New("httpapi: Cluster.Logs is required")
+	}
+	return nil
+}
+
+// EventConfig は、イベントの配信（EventService）に使うもの。
+type EventConfig struct {
+	// Handler は EventService の実装（eventpublisher/eventrpc の Publisher）。
+	Handler uiv1connect.EventServiceHandler
+	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
+	// 手順に入る前の失敗（指定の誤りなど）は、手順の進み具合としては配信されないので、ここで補う。
+	Publisher port.EventPublisher
+}
+
+func (c EventConfig) check() error {
+	switch {
+	case c.Handler == nil:
+		return errors.New("httpapi: Events.Handler is required")
+	case c.Publisher == nil:
+		return errors.New("httpapi: Events.Publisher is required")
+	}
+	return nil
+}
+
 // Server は API と UI を配信する。API の ClusterService を実装する。
 type Server struct {
-	cfg Config
+	cluster ClusterConfig
+	// recording は、起動と再ビルドを最初から記録するときに使う。nil なら記録できない。
+	recording Recording
+	// edits は、書き換えたバージョンを重ねる再ビルドを受けるかを決める。nil なら受けない。
+	edits     SourceEdits
+	publisher port.EventPublisher
+	files     fs.FS
+	port      string
+	// ctx は、裏で続ける操作の寿命（Config.Context）。
+	ctx context.Context
 	log *slog.Logger
 	mux *http.ServeMux
 	// op は進行中のクラスタの操作の名前。進行中の操作がなければ nil。
-	op atomic.Pointer[string]
-	// logHeartbeat は、cfg.LogHeartbeat が 0 ならデフォルトにしたもの。
-	logHeartbeat time.Duration
-	pending      sync.WaitGroup
+	op      atomic.Pointer[string]
+	pending sync.WaitGroup
 }
 
 var _ uiv1connect.ClusterServiceHandler = (*Server)(nil)
 
 // New は Server を返す。
 func New(cfg Config) (*Server, error) {
-	switch {
-	case cfg.Cluster == nil:
-		return nil, errors.New("httpapi: Cluster is required")
-	case cfg.Components == nil:
-		return nil, errors.New("httpapi: Components is required")
-	case cfg.Settings == nil:
-		return nil, errors.New("httpapi: Settings is required")
-	case cfg.Logs == nil:
-		return nil, errors.New("httpapi: Logs is required")
-	case cfg.Objects == nil:
-		return nil, errors.New("httpapi: Objects is required")
-	case cfg.Submitter == nil:
-		return nil, errors.New("httpapi: Submitter is required")
-	case cfg.Traces == nil:
-		return nil, errors.New("httpapi: Traces is required")
-	case cfg.Events == nil:
-		return nil, errors.New("httpapi: Events is required")
-	case cfg.Publisher == nil:
-		return nil, errors.New("httpapi: Publisher is required")
-	case cfg.UI == nil:
-		return nil, errors.New("httpapi: UI is required")
-	case cfg.Port == "":
-		return nil, errors.New("httpapi: Port is required")
-	case cfg.Context == nil:
-		return nil, errors.New("httpapi: Context is required")
+	if err := cfg.check(); err != nil {
+		return nil, err
 	}
-	s := &Server{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux(), logHeartbeat: cfg.LogHeartbeat}
-	if s.logHeartbeat <= 0 {
-		s.logHeartbeat = DefaultLogHeartbeat
+	s := &Server{
+		cluster: cfg.Cluster, recording: cfg.Recording.Control, edits: cfg.Sources.Edits, publisher: cfg.Events.Publisher,
+		files: cfg.UI, port: cfg.Port, ctx: cfg.Context, log: cfg.Logger, mux: http.NewServeMux(),
+	}
+	if s.cluster.LogHeartbeat <= 0 {
+		s.cluster.LogHeartbeat = DefaultLogHeartbeat
 	}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
-	api := http.NewServeMux()
-	api.Handle(uiv1connect.NewClusterServiceHandler(s, connect.WithReadMaxBytes(maxRequestBytes)))
-	// スナップショットの見積もりと記録の前に消す操作は、スナップショットの目録があるときだけ使う。
-	var space CaptureSpace
-	if cfg.Captures != nil {
-		space = cfg.CaptureSpace
-	}
-	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{types: cfg.Objects, submitter: cfg.Submitter, recording: cfg.Recording, goals: cfg.Goals, space: space}, connect.WithReadMaxBytes(maxRequestBytes)))
-	traces := traceService{store: cfg.Traces, recording: cfg.Recording, goals: cfg.Goals, space: space}
-	if cfg.Overhead != nil {
-		traces.overhead = newOverheadJob(cfg.Overhead, cfg.Context, &s.pending)
-	}
-	api.Handle(uiv1connect.NewTraceServiceHandler(traces, connect.WithReadMaxBytes(maxRequestBytes)))
-	snapshots := snapshotService{snapshots: cfg.Snapshots}
-	if cfg.SnapshotReader != nil {
-		snapshots.views = newOpenViews(openSnapshotDump(cfg.SnapshotReader), cfg.SnapshotViewIdle)
-		context.AfterFunc(cfg.Context, snapshots.views.closeAll)
-	}
-	api.Handle(uiv1connect.NewSnapshotServiceHandler(snapshots, connect.WithReadMaxBytes(maxRequestBytes)))
-	captures := newCaptureService(cfg.Captures, cfg.GoalCaptures, space, cfg.SnapshotViewIdle)
-	context.AfterFunc(cfg.Context, captures.closeAll)
-	api.Handle(uiv1connect.NewCaptureServiceHandler(captures, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.DetailedFunctions}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Probes, sources: cfg.Cluster.Sources}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{sources: cfg.Sources, lines: cfg.LineDetails, traces: cfg.TraceReadings, names: cfg.NameDefinitions, refs: cfg.NameReferences, usage: cfg.UsageDocs}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.SourceEdits}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{features: cfg.Features, definitions: cfg.Definitions, skews: cfg.VersionSkews}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{goals: cfg.Goals, current: cfg.CurrentGoal}, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events, connect.WithReadMaxBytes(maxRequestBytes)))
-	api.Handle("/", http.NotFoundHandler())
-	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, api))
+	s.mux.Handle(APIPrefix+"/", http.StripPrefix(APIPrefix, s.services(cfg)))
 	s.mux.HandleFunc("/", s.ui)
 	return s, nil
 }
 
-// Handler は Host と Origin を検査したうえでリクエストを処理する。
-func (s *Server) Handler() http.Handler { return guard(s.cfg.Port, s.mux) }
+// services は、API のサービスをすべて置いたハンドラーを返す。
+func (s *Server) services(cfg Config) http.Handler {
+	api := http.NewServeMux()
+	limit := connect.WithReadMaxBytes(maxRequestBytes)
+	api.Handle(uiv1connect.NewClusterServiceHandler(s, limit))
+	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{
+		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter,
+		recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
+	}, limit))
+	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space()}
+	if cfg.Recording.Overhead != nil {
+		traces.overhead = newOverheadJob(cfg.Recording.Overhead, s.ctx, &s.pending)
+	}
+	api.Handle(uiv1connect.NewTraceServiceHandler(traces, limit))
+	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.Recording.DetailedFunctions}, limit))
+	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Recording.Probes, sources: s.cluster.Operations.Sources}, limit))
+	api.Handle(uiv1connect.NewSnapshotServiceHandler(newSnapshotService(s.ctx, cfg.Snapshots), limit))
+	api.Handle(uiv1connect.NewCaptureServiceHandler(newCaptureService(s.ctx, cfg.Snapshots, cfg.Goals.Captures), limit))
+	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, limit))
+	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{cfg: cfg.Sources}, limit))
+	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.Sources.Edits}, limit))
+	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{cfg: cfg.Features}, limit))
+	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, limit))
+	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals}, limit))
+	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events.Handler, limit))
+	api.Handle("/", http.NotFoundHandler())
+	return api
+}
 
-// Wait は、進行中の操作が終わるのを待つ。cfg.Context を終わらせてから呼ぶ。
+// Handler は Host と Origin を検査したうえでリクエストを処理する。
+func (s *Server) Handler() http.Handler { return guard(s.port, s.mux) }
+
+// Wait は、進行中の操作が終わるのを待つ。Config.Context を終わらせてから呼ぶ。
 func (s *Server) Wait() { s.pending.Wait() }
 
 // GetStatus は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) GetStatus(ctx context.Context, _ *connect.Request[uiv1.GetStatusRequest]) (*connect.Response[uiv1.GetStatusResponse], error) {
 	// 操作の名前を状態より先に読む。空なら、操作は状態を読む前に終わっているので、状態は操作のあとのもの。
 	op := s.operation()
-	states, err := s.cfg.Cluster.Status(ctx)
+	states, err := s.cluster.Operations.Status(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -263,7 +250,7 @@ func (s *Server) GetStatus(ctx context.Context, _ *connect.Request[uiv1.GetStatu
 
 // ListComponents は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.ListComponentsRequest]) (*connect.Response[uiv1.ListComponentsResponse], error) {
-	defs, err := s.cfg.Components.List(ctx)
+	defs, err := s.cluster.Components.List(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -272,14 +259,14 @@ func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.Lis
 
 // ListSources は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) ListSources(ctx context.Context, _ *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
-	last := s.cfg.Cluster.LastStarted()
+	last := s.cluster.Operations.LastStarted()
 	resp := &uiv1.ListSourcesResponse{
-		Sources:        componentSourcesToProto(s.cfg.Cluster.Sources()),
+		Sources:        componentSourcesToProto(s.cluster.Operations.Sources()),
 		LastStarted:    componentSourcesToProto(last.Sources),
 		LastLaunchMode: launchModeToProto(last.Launch),
 	}
-	if s.cfg.SourceCatalog != nil {
-		defs, err := s.cfg.SourceCatalog.Sources(ctx)
+	if s.cluster.SourceCatalog != nil {
+		defs, err := s.cluster.SourceCatalog.Sources(ctx)
 		if err != nil {
 			return nil, toConnectError(err)
 		}
@@ -305,7 +292,7 @@ func (s *Server) GetComponentSettings(ctx context.Context, req *connect.Request[
 	if err := s.checkBuilt(ctx, name); err != nil {
 		return nil, err
 	}
-	report, err := s.cfg.Settings.Get(ctx, name)
+	report, err := s.cluster.Settings.Get(ctx, name)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -320,20 +307,20 @@ func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1
 	}
 	settings := commonproto.SettingsFromProto(req.Msg.GetSettings())
 	edit := domain.EditVersionID(req.Msg.GetEdit())
-	if edit != "" && s.cfg.SourceEdits == nil {
+	if edit != "" && s.edits == nil {
 		return nil, toConnectError(errNoSourceEdits)
 	}
 	rebuild := func(ctx context.Context) error {
 		if edit == "" {
-			_, err := s.cfg.Cluster.Rebuild(ctx, name, settings)
+			_, err := s.cluster.Operations.Rebuild(ctx, name, settings)
 			return err
 		}
-		_, err := s.cfg.Cluster.RebuildEdited(ctx, name, settings, edit)
+		_, err := s.cluster.Operations.RebuildEdited(ctx, name, settings, edit)
 		return err
 	}
 	if req.Msg.GetRecord() {
 		var err error
-		if rebuild, err = recordedStart(s.cfg.Recording, name, rebuild); err != nil {
+		if rebuild, err = recordedStart(s.recording, name, rebuild); err != nil {
 			return nil, toConnectError(err)
 		}
 	}
@@ -346,10 +333,10 @@ func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1
 // checkBuilt は、name が定義にあって、最後の起動でビルドされていることを確かめる。定義になければ not_found を、
 // まだビルドしていなければ failed_precondition を返す（裏で始めてから失敗を配信するより、すぐに知らせるため）。
 func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) error {
-	if slices.ContainsFunc(s.cfg.Cluster.Sources(), func(c usecase.ComponentSource) bool { return c.Component == name }) {
+	if slices.ContainsFunc(s.cluster.Operations.Sources(), func(c usecase.ComponentSource) bool { return c.Component == name }) {
 		return nil
 	}
-	defs, err := s.cfg.Components.List(ctx)
+	defs, err := s.cluster.Components.List(ctx)
 	if err != nil {
 		return toConnectError(err)
 	}
@@ -366,11 +353,11 @@ func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.Start
 		return nil, toConnectError(err)
 	}
 	start := func(ctx context.Context) error {
-		_, err := s.cfg.Cluster.Start(ctx, spec)
+		_, err := s.cluster.Operations.Start(ctx, spec)
 		return err
 	}
 	if req.Msg.GetRecord() {
-		if start, err = recordedStart(s.cfg.Recording, "", start); err != nil {
+		if start, err = recordedStart(s.recording, "", start); err != nil {
 			return nil, toConnectError(err)
 		}
 	}
@@ -382,7 +369,7 @@ func (s *Server) StartCluster(_ context.Context, req *connect.Request[uiv1.Start
 
 // StopCluster は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) StopCluster(context.Context, *connect.Request[uiv1.StopClusterRequest]) (*connect.Response[uiv1.StopClusterResponse], error) {
-	if err := s.accept("stop", s.cfg.Cluster.Stop); err != nil {
+	if err := s.accept("stop", s.cluster.Operations.Stop); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&uiv1.StopClusterResponse{}), nil
@@ -390,7 +377,7 @@ func (s *Server) StopCluster(context.Context, *connect.Request[uiv1.StopClusterR
 
 // ResetData は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) ResetData(context.Context, *connect.Request[uiv1.ResetDataRequest]) (*connect.Response[uiv1.ResetDataResponse], error) {
-	if err := s.accept("reset-data", s.cfg.Cluster.ResetData); err != nil {
+	if err := s.accept("reset-data", s.cluster.Operations.ResetData); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&uiv1.ResetDataResponse{}), nil
@@ -409,7 +396,7 @@ func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
 	go func() {
 		defer s.pending.Done()
 		defer s.op.Store(nil)
-		if err := fn(s.cfg.Context); err != nil {
+		if err := fn(s.ctx); err != nil {
 			s.log.Error("cluster operation failed", "op", op, "err", err)
 			s.reportFailure(op, err)
 		}
@@ -432,7 +419,7 @@ func (s *Server) reportFailure(op string, cause error) {
 		return
 	}
 	// 終了のときに ctx が終わっていても、失敗は配信先に残す。
-	if _, err := s.cfg.Publisher.Publish(context.WithoutCancel(s.cfg.Context), domain.UIEventClusterProgress, data); err != nil {
+	if _, err := s.publisher.Publish(context.WithoutCancel(s.ctx), domain.UIEventClusterProgress, data); err != nil {
 		s.log.Error("publish failure", "op", op, "err", err)
 	}
 }
@@ -448,10 +435,10 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "index.html"
 	}
-	if info, err := fs.Stat(s.cfg.UI, name); err != nil || info.IsDir() {
+	if info, err := fs.Stat(s.files, name); err != nil || info.IsDir() {
 		name = "index.html"
 	}
-	f, err := s.cfg.UI.Open(name)
+	f, err := s.files.Open(name)
 	if err != nil {
 		http.Error(w, "UI is not embedded in this binary: run `mise run build` (it builds the UI before Go), then start the rebuilt binary", http.StatusServiceUnavailable)
 		return

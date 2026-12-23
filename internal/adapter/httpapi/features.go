@@ -38,12 +38,18 @@ type VersionSkews interface {
 
 var _ VersionSkews = (*usecase.SkewView)(nil)
 
-// featureService は FeatureService の実装。
-type featureService struct {
-	features    Features
-	definitions Definitions
-	skews       VersionSkews
+// FeatureConfig は、使える機能、外の定義、バージョンの組み合わせ（FeatureService）に使うもの。
+type FeatureConfig struct {
+	// List は、選んだ参照先で使える機能の一覧。nil なら failed_precondition を返す。
+	List Features
+	// Definitions は、外の定義の報告と読み直し。nil なら failed_precondition を返す。
+	Definitions Definitions
+	// VersionSkews は、バージョンの組み合わせが公式の範囲に入るかを調べる。nil なら failed_precondition を返す。
+	VersionSkews VersionSkews
 }
+
+// featureService は FeatureService の実装。
+type featureService struct{ cfg FeatureConfig }
 
 var _ uiv1connect.FeatureServiceHandler = featureService{}
 
@@ -55,10 +61,10 @@ var (
 
 // ListFeatures は uiv1connect.FeatureServiceHandler を満たす。
 func (s featureService) ListFeatures(ctx context.Context, _ *connect.Request[uiv1.ListFeaturesRequest]) (*connect.Response[uiv1.ListFeaturesResponse], error) {
-	if s.features == nil {
+	if s.cfg.List == nil {
 		return nil, toConnectError(errNoFeatures)
 	}
-	list, err := s.features.List(ctx)
+	list, err := s.cfg.List.List(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -85,10 +91,10 @@ func (s featureService) ReloadDefinitions(context.Context, *connect.Request[uiv1
 
 // report は、read で得た報告を API の形で返す。
 func (s featureService) report(read func(Definitions) (domain.DefinitionReport, error)) (*uiv1.DefinitionReport, error) {
-	if s.definitions == nil {
+	if s.cfg.Definitions == nil {
 		return nil, toConnectError(errNoDefinitions)
 	}
-	r, err := read(s.definitions)
+	r, err := read(s.cfg.Definitions)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -146,7 +152,7 @@ func definitionErrorToProto(e domain.DefinitionError) *uiv1.DefinitionError {
 
 // CheckVersionSkew は uiv1connect.FeatureServiceHandler を満たす。
 func (s featureService) CheckVersionSkew(ctx context.Context, req *connect.Request[uiv1.CheckVersionSkewRequest]) (*connect.Response[uiv1.CheckVersionSkewResponse], error) {
-	if s.skews == nil {
+	if s.cfg.VersionSkews == nil {
 		return nil, toConnectError(errNoSkews)
 	}
 	results, err := s.checkVersionSkew(ctx, req.Msg.GetPlan())
@@ -158,9 +164,9 @@ func (s featureService) CheckVersionSkew(ctx context.Context, req *connect.Reque
 
 func (s featureService) checkVersionSkew(ctx context.Context, plan *uiv1.StartPlan) ([]domain.SkewResult, error) {
 	if plan == nil {
-		return s.skews.Started(ctx)
+		return s.cfg.VersionSkews.Started(ctx)
 	}
-	return s.skews.Planned(ctx, pinsFromProto(plan))
+	return s.cfg.VersionSkews.Planned(ctx, pinsFromProto(plan))
 }
 
 func skewResultToProto(r domain.SkewResult) *uiv1.VersionSkew {

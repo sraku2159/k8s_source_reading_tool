@@ -42,7 +42,7 @@ func TestListFeatures(t *testing.T) {
 			Missing: []domain.ConditionResult{missing},
 		}}},
 	}
-	res, err := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Features = list }).featureClient().ListFeatures(t.Context(), connect.NewRequest(&uiv1.ListFeaturesRequest{}))
+	res, err := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Features.List = list }).featureClient().ListFeatures(t.Context(), connect.NewRequest(&uiv1.ListFeaturesRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestDefinitions(t *testing.T) {
 			Unused: []domain.DefinitionError{{File: "x", Reason: "unknown kind"}},
 		},
 	}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Definitions = stub }).featureClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Features.Definitions = stub }).featureClient()
 	got, err := client.GetDefinitions(t.Context(), connect.NewRequest(&uiv1.GetDefinitionsRequest{}))
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func TestCheckVersionSkew(t *testing.T) {
 		ReferenceVersion: domain.ComponentVersion{Unknown: "unreadable"},
 		State:            domain.SkewTooOld, Limit: domain.SkewLimit{MaxNewer: 1, MaxOlder: 3},
 	}}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.VersionSkews = skews }).featureClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Features.VersionSkews = skews }).featureClient()
 	res, err := client.CheckVersionSkew(t.Context(), connect.NewRequest(&uiv1.CheckVersionSkewRequest{}))
 	if err != nil {
 		t.Fatal(err)

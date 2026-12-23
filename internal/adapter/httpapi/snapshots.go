@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -24,6 +25,35 @@ type Snapshots interface {
 	Delete(ctx context.Context, id domain.SnapshotID) error
 }
 
+// SnapshotConfig は、スナップショット（SnapshotService）と、詳しく記録する関数の入口で取ったスナップショット（CaptureService）に
+// 使うもの。
+type SnapshotConfig struct {
+	// Control は、スナップショットを取り、一覧し、消す。nil なら取ると消すは failed_precondition、一覧は空を返す。
+	Control Snapshots
+	// Reader は、スナップショットのダンプを開いて中を見る。nil ならダンプの中を見る要求は
+	// failed_precondition を返す。開いたダンプは、どの要求にも使われないまま ViewIdle が過ぎるか、
+	// スナップショットを消すか、Config.Context が終わったら閉じる。
+	Reader port.SnapshotReader
+	// ViewIdle は、開いたダンプ（Captures で開いたスナップショットも）を使われないまま開いておく時間。0 なら DefaultSnapshotViewIdle。
+	ViewIdle time.Duration
+	// Captures は、詳しく記録する関数の入口で取ったスナップショットの目録と、開く・消す操作。nil なら一覧は空、
+	// ほかは failed_precondition を返す。開いたスナップショットは、どの要求にも使われないまま ViewIdle が
+	// 過ぎるか、消すか、Config.Context が終わったら閉じる。
+	Captures port.CaptureStore
+	// CaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
+	// （docs/decisions/0033-capture-space.md）。nil か Captures が nil なら、EstimateCaptureSpace は空を返し、
+	// 送信と記録の開始の evict_captures は何もしない。
+	CaptureSpace CaptureSpace
+}
+
+// space は CaptureSpace を返す。見積もりと、記録の前に消す操作は、スナップショットの目録（Captures）があるときだけ使う。
+func (c SnapshotConfig) space() CaptureSpace {
+	if c.Captures == nil {
+		return nil
+	}
+	return c.CaptureSpace
+}
+
 // snapshotService は SnapshotService の実装。
 type snapshotService struct {
 	snapshots Snapshots
@@ -32,6 +62,16 @@ type snapshotService struct {
 }
 
 var _ uiv1connect.SnapshotServiceHandler = snapshotService{}
+
+// newSnapshotService は、cfg を使う snapshotService を返す。開いたダンプは、ctx が終わったら閉じる。
+func newSnapshotService(ctx context.Context, cfg SnapshotConfig) snapshotService {
+	s := snapshotService{snapshots: cfg.Control}
+	if cfg.Reader != nil {
+		s.views = newOpenViews(openSnapshotDump(cfg.Reader), cfg.ViewIdle)
+		context.AfterFunc(ctx, s.views.closeAll)
+	}
+	return s
+}
 
 var errNoSnapshots = fmt.Errorf("snapshots are not configured: %w", domain.ErrNotReady)
 

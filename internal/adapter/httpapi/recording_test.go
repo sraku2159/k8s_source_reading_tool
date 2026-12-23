@@ -86,7 +86,7 @@ func (r *stubRecording) startsRecorded() []domain.ComponentName {
 }
 
 func withRecording(r httpapi.Recording) func(*httpapi.Config) {
-	return func(c *httpapi.Config) { c.Recording = r }
+	return func(c *httpapi.Config) { c.Recording.Control = r }
 }
 
 // 記録は、送信を待たずに始めて、終えられる（kubectl など UI 以外から送るとき）。

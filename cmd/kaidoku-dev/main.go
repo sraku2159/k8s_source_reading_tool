@@ -77,9 +77,9 @@ type options struct {
 	node simulatedNode
 	// tools は、ビルドのコンテナがこの置き場に入れたツールとバイナリ（ディスクの使用量の一覧に出す）。空なら出さない。
 	tools []diskinventory.Dir
-	// lastStarted は、前のバックエンドが残した、最後の起動の内容（usecase.ClusterConfig.LastStarted）。newApp が読む。
+	// lastStarted は、前のバックエンドが残した、最後の起動の内容（usecase.ClusterConfig.LastStarted）。withLastStart が読む。
 	lastStarted usecase.LastStart
-	// saveLastStarted は、最後の起動の内容を残す（usecase.ClusterConfig.SaveLastStarted）。newApp が決める。
+	// saveLastStarted は、最後の起動の内容を残す（usecase.ClusterConfig.SaveLastStarted）。withLastStart が決める。
 	saveLastStarted func(usecase.LastStart) error
 }
 
@@ -226,12 +226,14 @@ func closeAll(closers []io.Closer) error {
 // newApp は、登録された実装から選んで組み立てる。ctx は、起動、停止などの操作と配信の寿命。
 // 選んだ実装が io.Closer を満たせば、app の Close で閉じる。
 func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger) (_ *app, err error) {
-	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
-	if err := logDefinitions(log, env.Definitions.Set()); err != nil {
+	env, err := newEnv(opts, log)
+	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
-		return nil, fmt.Errorf("create work directory: %w", err)
+	opts = withLastStart(env, opts, log)
+	parts, err := newCluster(ctx, env, opts)
+	if err != nil {
+		return nil, err
 	}
 	var closers []io.Closer
 	defer func() {
@@ -239,238 +241,32 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 			err = errors.Join(err, closeAll(closers))
 		}
 	}()
-	lastStart := lastStartFile(env)
-	opts.saveLastStarted = saveLastStart(lastStart, log)
-	if opts.lastStarted, err = lastStart.Load(); err != nil {
-		// 読めなくても、起動の入力に最後のバージョンと渡し方が出ないだけなので、続ける。
-		log.Warn("ignore the record of the last start", "error", err)
-	}
-	parts, err := newCluster(ctx, env, opts)
-	if err != nil {
-		return nil, err
-	}
 	if c, ok := parts.runtime.(io.Closer); ok {
 		closers = append(closers, c)
 	}
-	cluster, catalog, runtime, nodes, events := parts.cluster, parts.catalog, parts.runtime, parts.nodes, parts.events
-	env.Catalog = catalog
-	flagDocs, err := flagDocSources.Select(env, opts.use)
+	env.Catalog = parts.catalog
+	shared, err := newSharedParts(env, opts, parts.edits)
 	if err != nil {
 		return nil, err
 	}
-	featureGates, err := featureGateSources.Select(env, opts.use)
+	features, err := newFeatures(ctx, env, opts, parts, shared, log)
 	if err != nil {
 		return nil, err
 	}
-	objectTypes, err := objectTypeSources.Select(env, opts.use)
+	closers = append(closers, features.closers...)
+	relay, err := parts.cluster.RelayStates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	submitter, err := objectSubmitters.Select(env, opts.use)
+	cfg := features.api
+	if _, cfg.Port, err = net.SplitHostPort(ln.Addr().String()); err != nil {
+		return nil, err
+	}
+	cfg.UI, cfg.Context, cfg.Logger = web.UI(), ctx, log
+	api, err := httpapi.New(cfg)
 	if err != nil {
 		return nil, err
 	}
-	traces, err := traceStores.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	// 観測する箇所の定義。組み込みに、使う人が UI で足した・外した定義を重ねる（#399）。記録とブレークポイントに同じものを渡す。
-	builtinProbes, err := probeCatalogs.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	probes := usecase.NewProbeOverrides(builtinProbes)
-	// 参照先の読み方。ソースコードの閲覧と、書き換えた版で行の観測を移すのに同じものを使う。
-	browser, err := sourceBrowsers.Select(env, opts.use)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := editedProbeLines(parts.edits, browser)
-	if err != nil {
-		return nil, err
-	}
-	// 起動時に読み込んだ値は、上で選んだ runtime から読む。feature gate の定義の位置は、ソースコードの閲覧と同じ
-	// browser と版の置き場で、書き換えた版の中身の行に移す。
-	settings, err := usecase.NewComponentSettingsView(cluster, catalog, flagDocs, featureGates, runtime, usecase.WithSettingsEdits(browser, parts.edits))
-	if err != nil {
-		return nil, err
-	}
-	// 詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んでスナップショットを取る。API と記録に同じものを渡す。
-	detailed := usecase.NewDetailedFunctions()
-	goals, err := newGoals(env, opts)
-	if err != nil {
-		return nil, err
-	}
-	// 古い版のトレースを消す（0029 の案2）。起動したときと、記録を終えるたびに消す。
-	retention, err := newTraceRetention(opts, cluster, traces, goals, opts.captures)
-	if err != nil {
-		return nil, err
-	}
-	prune, pruning := prunePeriodically(ctx, retention, log)
-	recording, probeEditor, err := newRecording(env, opts, cluster, traces, probes, lines, detailed, events, log, prune)
-	if err != nil {
-		return nil, err
-	}
-	overhead, err := newOverheadMeter(env, opts, recording, submitter)
-	if err != nil {
-		return nil, err
-	}
-	var probesAPI httpapi.Probes
-	if probeEditor != nil {
-		probesAPI = probeEditor
-	}
-	watchingLeader, err := watchLeaderLoss(ctx, cluster, catalog, env.Definitions, runtime, recording, log)
-	if err != nil {
-		return nil, err
-	}
-	snapshots, err := newSnapshots(opts.snapshots, cluster, traces, recording, goals)
-	if err != nil {
-		return nil, err
-	}
-	breakpoints, err := newBreakpoints(env, opts, cluster, probes, lines, events, log)
-	if err != nil {
-		return nil, err
-	}
-	parts.attach.set(recording, breakpoints, log)
-	var breakpointsAPI httpapi.Breakpoints
-	if breakpoints != nil {
-		closers = append(closers, followBreakpoints(ctx, breakpoints, cluster))
-		breakpointsAPI = breakpoints
-	}
-	sources, err := newSourceView(env, opts, cluster, browser, featureGates, parts.edits)
-	if err != nil {
-		return nil, err
-	}
-	closers = append(closers, sources.view)
-	traceReadings, err := usecase.NewTraceReadings(usecase.TraceReadingsConfig{Traces: traces, Locator: cluster, Sources: sources.view, Lines: sources.lines, DirExists: dirExists})
-	if err != nil {
-		return nil, err
-	}
-	// 版の置き場がないときは、nil の *SourceEditor を interface に入れない（nil でない interface になるため）。
-	var sourceEdits httpapi.SourceEdits
-	if sources.editor != nil {
-		sourceEdits = sources.editor
-	}
-	// ブレークポイントを使えるときは、置く・外すを今のゴールに残す（docs/decisions/0031-goal-store.md の案B）。観測する箇所も、
-	// ゴールを開くとそのゴールのものに入れ替え、足す・外す・戻すを今のゴールに残す（0031 の「観測する箇所をゴールごとに持つ形」）。
-	var currentGoal httpapi.CurrentGoal
-	if breakpoints != nil {
-		goalBreakpoints, err := usecase.NewGoalBreakpoints(usecase.GoalBreakpointsConfig{Goals: goals, Breakpoints: breakpoints, Probes: probeEditor})
-		if err != nil {
-			return nil, err
-		}
-		breakpointsAPI = goalBreakpoints
-		currentGoal = goalBreakpoints
-		if probeEditor != nil {
-			goalProbes, err := usecase.NewGoalProbeEditor(probeEditor, goalBreakpoints)
-			if err != nil {
-				return nil, err
-			}
-			probesAPI = goalProbes
-		}
-	}
-	goalCaptures, err := newGoalCaptures(goals, traces, opts.captures)
-	if err != nil {
-		return nil, err
-	}
-	captureSpace, err := newCaptureSpace(opts.captures, traces, goals, detailed, cluster, log)
-	if err != nil {
-		return nil, err
-	}
-	features, err := newFeatureView(env, cluster, catalog)
-	if err != nil {
-		return nil, err
-	}
-	skews, err := newSkewView(env, cluster, catalog)
-	if err != nil {
-		return nil, err
-	}
-	disk, err := newDiskReports(ctx, env, opts, cluster, catalog, traces, goals)
-	if err != nil {
-		return nil, err
-	}
-	startPreviews, err := newStartPreviewer(env, parts)
-	if err != nil {
-		return nil, err
-	}
-	relay, err := cluster.RelayStates(ctx)
-	if err != nil {
-		return nil, err
-	}
-	_, port, err := net.SplitHostPort(ln.Addr().String())
-	if err != nil {
-		return nil, err
-	}
-	api, err := httpapi.New(httpapi.Config{
-		Cluster:    rereadingCluster{Cluster: cluster, store: env.Definitions, log: log},
-		Components: catalog,
-		// 起動の画面に、指定しなければ使うバージョンを出す。
-		SourceCatalog: parts.sourceCatalog,
-		Settings:      settings,
-		Logs:          runtime,
-		Objects:       objectTypes,
-		Submitter:     submitter,
-		Traces:        traces,
-		Recording:     recording,
-		Snapshots:     snapshots,
-		// ダンプの中を見る口。opts.snapshots が nil なら nil（中を見る要求は failed_precondition）。
-		SnapshotReader: opts.snapshots,
-		// 詳しく記録する関数の入口で取ったスナップショットの一覧と、開く・消す操作（#372、#400）。opts.captures が nil なら nil。
-		Captures:    opts.captures,
-		Breakpoints: breakpointsAPI,
-		Events:      events,
-		Publisher:   events,
-		UI:          web.UI(),
-		Port:        port,
-		Context:     ctx,
-		Logger:      log,
-
-		// 詳しく記録する関数の一覧（#372）。記録にも同じ一覧を渡している。
-		DetailedFunctions: detailed,
-
-		// スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧（#373、#380）。
-		Sources: sources.view,
-		// ソースコードで選んだ行の周辺情報（#380）。
-		LineDetails: sources.lines,
-		// トレースのステップから開くときは、記録したときに動いていたビルドのソースで答える。
-		TraceReadings:   traceReadings,
-		NameDefinitions: sources.names,
-		NameReferences:  sources.refs,
-		// 説明パネルの使い方のタブ（公式ドキュメントのページ、#773）。
-		UsageDocs: sources.usage,
-		// ソースを書き換えた版を残し、返す（docs/decisions/0029-source-edit-versions.md）。
-		SourceEdits: sourceEdits,
-		// ゴールを作り、読み、書き換え、消す（docs/decisions/0031-goal-store.md）。
-		Goals: goals,
-		// ゴールに結んだトレースに付いた、関数の入口で取ったスナップショット（0031）。opts.captures が nil なら nil。
-		GoalCaptures: goalCaptures,
-		CaptureSpace: captureSpace,
-		// 今のゴールを開くとブレークポイントを置き直す（0031 の案B）。ブレークポイントを使えないときは nil。
-		CurrentGoal: currentGoal,
-		// 観測する箇所の一覧と、足す・外す・戻す（#399）。記録を組み立てないときは nil。
-		Probes: probesAPI,
-		// 選んだ参照先で使える機能の一覧と、外の定義の報告と読み直し（docs/decisions/0036-dynamic-capabilities.md、#844）。
-		Features:    features,
-		Definitions: definitionControl{store: env.Definitions, log: log},
-		// バージョンの組み合わせが公式の範囲に入るか（docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。
-		VersionSkews: skews,
-		// ディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md の「ディスク管理」、#843）。
-		Disk: disk,
-		// 起動すると何が起きるかの見込み（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」、#842）。
-		StartPreviews: startPreviews,
-		// 追跡の重さの測定（#396）。記録を組み立てないときは nil。
-		Overhead: overhead,
-	})
-	if err != nil {
-		return nil, err
-	}
-	// 起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す。opts.pods があれば、
-	// 続けて Node に割り当てられた Pod を動かす。
-	keeping := make(chan struct{})
-	go func() {
-		defer close(keeping)
-		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{Nodes: nodes, Pods: opts.pods, Targets: cluster, OnChange: logNodeChange(log)})
-	}()
 	return &app{
 		server: &http.Server{
 			Handler:           api.Handler(),
@@ -480,34 +276,50 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		},
 		api:            api,
 		relay:          relay,
-		keeping:        keeping,
-		watchingLeader: watchingLeader,
-		pruning:        pruning,
+		keeping:        keepNodes(ctx, parts, opts.pods, log),
+		watchingLeader: features.watchingLeader,
+		pruning:        features.pruning,
 		address:        ln.Addr().String(),
 		closers:        closers,
 	}, nil
 }
 
-// newGoals は、登録された置き場からゴールの操作（usecase.Goals）を組み立てる。
-func newGoals(env Env, opts options) (*usecase.Goals, error) {
-	store, err := goalStores.Select(env, opts.use)
+// newEnv は、opts から実装に渡す設定を作り、外の定義の報告をログに出し、作業用のディレクトリを用意する。
+func newEnv(opts options, log *slog.Logger) (Env, error) {
+	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
+	if err := logDefinitions(log, env.Definitions.Set()); err != nil {
+		return Env{}, err
+	}
+	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
+		return Env{}, fmt.Errorf("create work directory: %w", err)
+	}
+	return env, nil
+}
+
+// withLastStart は、前のバックエンドが残した最後の起動の内容と、これからの起動の内容を残す関数を入れた opts を返す。
+func withLastStart(env Env, opts options, log *slog.Logger) options {
+	file := lastStartFile(env)
+	last, err := file.Load()
 	if err != nil {
-		return nil, err
+		// 読めなくても、起動の入力に最後のバージョンと渡し方が出ないだけなので、続ける。
+		log.Warn("ignore the record of the last start", "error", err)
 	}
-	return usecase.NewGoals(usecase.GoalsConfig{Store: store})
+	opts.lastStarted, opts.saveLastStarted = last, saveLastStart(file, log)
+	return opts
 }
 
-// newGoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを集める操作を組み立てる。
-// captures が nil なら（関数の入口でスナップショットを取らない起動）組み立てず nil を返す。
-// nil の *usecase.GoalCaptures を interface に入れない（nil でない interface になるため）よう、httpapi の型で返す。
-func newGoalCaptures(goals *usecase.Goals, traces port.TraceStore, captures port.CaptureStore) (httpapi.GoalCaptures, error) {
-	if captures == nil {
-		return nil, nil
-	}
-	return usecase.NewGoalCaptures(usecase.GoalCapturesConfig{Goals: goals, Traces: traces, Captures: captures})
+// keepNodes は、起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す処理を始め、
+// 終わると閉じるチャネルを返す。ctx が終わると終わる。pods があれば、続けて Node に割り当てられた Pod を動かす。
+func keepNodes(ctx context.Context, parts clusterParts, pods port.PodSimulator, log *slog.Logger) <-chan struct{} {
+	keeping := make(chan struct{})
+	go func() {
+		defer close(keeping)
+		usecase.KeepNodes(ctx, usecase.NodeKeepingConfig{Nodes: parts.nodes, Pods: pods, Targets: parts.cluster, OnChange: logNodeChange(log)})
+	}()
+	return keeping
 }
 
-// clusterParts は、newCluster が組み立てた、クラスタの操作とそれが使う実装のうち、newApp がほかの組み立てにも使うもの。
+// clusterParts は、newCluster が組み立てた、クラスタの操作とそれが使う実装のうち、ほかの機能の組み立てにも使うもの。
 type clusterParts struct {
 	cluster *usecase.Cluster
 	catalog port.ComponentCatalog
@@ -519,7 +331,7 @@ type clusterParts struct {
 	events  *eventrpc.Publisher
 	// edits は書き換えた版の置き場。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
 	edits port.SourceEdits
-	// attach は、コンポーネントを動かす前に取り付けるもの。newApp が、記録とブレークポイントを組み立てたあとに入れる。
+	// attach は、コンポーネントを動かす前に取り付けるもの。newFeatures が、記録とブレークポイントを組み立てたあとに入れる。
 	attach *startAttachments
 }
 

@@ -51,7 +51,7 @@ func (m *stubMeter) requests() []usecase.OverheadRequest {
 }
 
 func withOverhead(m httpapi.OverheadMeter) func(*httpapi.Config) {
-	return func(c *httpapi.Config) { c.Overhead = m }
+	return func(c *httpapi.Config) { c.Recording.Overhead = m }
 }
 
 const overheadManifest = `apiVersion: apps/v1

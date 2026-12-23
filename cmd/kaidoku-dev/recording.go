@@ -10,6 +10,39 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
+// recordingParts は、newRecordingAPI が組み立てた記録の設定と、ほかの機能が使うもの。
+type recordingParts struct {
+	// api は記録の設定。Probes は、今のゴールと結ぶので newGoalAPI が作る。
+	api httpapi.RecordingConfig
+	// editor は、観測する箇所を変える操作。記録を組み立てないときは nil。
+	editor *usecase.ProbeEditor
+	// pruning は、古いバージョンのトレースを消す処理が終わると閉じる。
+	pruning <-chan struct{}
+}
+
+// newRecordingAPI は、トレースとその記録の設定を組み立て、古いバージョンのトレースを消す処理を始める（0029 の案2）。
+// 起動したときと、記録を終えるたびに消す。
+func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterParts, shared sharedParts, log *slog.Logger) (recordingParts, error) {
+	retention, err := newTraceRetention(opts, parts.cluster, shared.traces, shared.goals, opts.captures)
+	if err != nil {
+		return recordingParts{}, err
+	}
+	prune, pruning := prunePeriodically(ctx, retention, log)
+	control, editor, err := newRecording(env, opts, parts.cluster, shared.traces, shared.probes, shared.lines, shared.detailed, parts.events, log, prune)
+	if err != nil {
+		return recordingParts{}, err
+	}
+	overhead, err := newOverheadMeter(env, opts, control, shared.submitter)
+	if err != nil {
+		return recordingParts{}, err
+	}
+	return recordingParts{
+		api:     httpapi.RecordingConfig{Traces: shared.traces, Control: control, Overhead: overhead, DetailedFunctions: shared.detailed},
+		editor:  editor,
+		pruning: pruning,
+	}, nil
+}
+
 // newRecording は、トレースの記録（usecase.Recorder と usecase.Tracing）を組み立てて、httpapi の記録の操作として返す。
 // 追跡の方式は opts.tracer、なければ -use で選んだ tracer。どちらもなければ記録を組み立てず nil を返す
 // （UI の記録の操作は failed_precondition になり、送信しても記録を始めない）。

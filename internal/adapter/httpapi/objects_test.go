@@ -6,14 +6,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"connectrpc.com/connect"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
-	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
-	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -219,21 +215,6 @@ func TestSubmitObjectMapsSubmitterErrors(t *testing.T) {
 		if connect.CodeOf(err) != tc.want || !strings.Contains(fmt.Sprint(err), tc.err.Error()) {
 			t.Errorf("submitter error %v: err = %v, want %v", tc.err, err, tc.want)
 		}
-	}
-}
-
-func TestNewRequiresObjectsAndSubmitter(t *testing.T) {
-	events := eventrpc.New(eventrpc.Config{})
-	base := httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()}
-	noObjects := base
-	noObjects.Submitter = objectsubmitterfake.New()
-	if _, err := httpapi.New(noObjects); err == nil || !strings.Contains(err.Error(), "Objects") {
-		t.Errorf("err = %v, want Objects is required", err)
-	}
-	noSubmitter := base
-	noSubmitter.Objects = objecttypesourcefake.New()
-	if _, err := httpapi.New(noSubmitter); err == nil || !strings.Contains(err.Error(), "Submitter") {
-		t.Errorf("err = %v, want Submitter is required", err)
 	}
 }
 

@@ -1,10 +1,41 @@
 package main
 
 import (
+	"errors"
+	"io"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
+
+// newSourceAPI は、ソースコードの閲覧と書き換えの設定を組み立てる。返す io.Closer（開いた CodeNavigator を持つ閲覧）は、
+// 呼び出し側が閉じる。
+func newSourceAPI(env Env, opts options, parts clusterParts, shared sharedParts) (httpapi.SourceConfig, io.Closer, error) {
+	sources, err := newSourceView(env, opts, parts.cluster, shared.browser, shared.featureGates, parts.edits)
+	if err != nil {
+		return httpapi.SourceConfig{}, nil, err
+	}
+	// トレースのステップから開くときは、記録したときに動いていたビルドのソースで答える。
+	traces, err := usecase.NewTraceReadings(usecase.TraceReadingsConfig{Traces: shared.traces, Locator: parts.cluster, Sources: sources.view, Lines: sources.lines, DirExists: dirExists})
+	if err != nil {
+		return httpapi.SourceConfig{}, nil, errors.Join(err, sources.view.Close())
+	}
+	cfg := httpapi.SourceConfig{
+		View:        sources.view,
+		Lines:       sources.lines,
+		Traces:      traces,
+		Definitions: sources.names,
+		References:  sources.refs,
+		UsageDocs:   sources.usage,
+	}
+	// 書き換えたソースの置き場がないときは、nil の *SourceEditor を interface に入れない（nil でない interface になるため）。
+	if sources.editor != nil {
+		cfg.Edits = sources.editor
+	}
+	return cfg, sources.view, nil
+}
 
 // newSourceView は、スタックのフレームからソースコードを開き、定義と実装と呼び出し元の一覧を返すユースケース（#373）と、
 // 選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）を返すユースケース（#380）と、説明パネルの

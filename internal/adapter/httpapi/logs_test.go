@@ -6,16 +6,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"connectrpc.com/connect"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
-	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
-	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
-	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
@@ -248,13 +242,5 @@ func TestWatchLogsBatchesLines(t *testing.T) {
 	}
 	if strings.Join(got, ",") != strings.Join(texts, ",") {
 		t.Errorf("lines are out of order")
-	}
-}
-
-func TestNewRequiresLogs(t *testing.T) {
-	events := eventrpc.New(eventrpc.Config{})
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Traces: tracestorefake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
-	if err == nil || !strings.Contains(err.Error(), "Logs") {
-		t.Errorf("err = %v, want Logs is required", err)
 	}
 }

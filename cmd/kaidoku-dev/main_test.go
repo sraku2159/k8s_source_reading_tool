@@ -432,7 +432,7 @@ func TestCodeNavigatorRegistry(t *testing.T) {
 	}
 }
 
-// closeRecorder は、Close を呼ばれたかを覚える実行環境。ほかのメソッドは呼ばれない前提で、埋め込んだ nil のまま。
+// closeRecorder は、Close を呼ばれたかを覚える実行環境。ほかのメソッドは、埋め込んだ実行環境が答える（nil なら呼ばれない前提）。
 type closeRecorder struct {
 	port.ComponentRuntime
 	closed bool

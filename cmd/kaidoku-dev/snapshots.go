@@ -1,10 +1,26 @@
 package main
 
 import (
+	"log/slog"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
+
+// newSnapshotAPI は、スナップショットの設定を組み立てる。opts.snapshots が nil ならスナップショットは取れず、中も見られない。
+// opts.captures が nil なら、詳しく記録する関数の入口でスナップショットを取らない（#372、#400）。
+func newSnapshotAPI(opts options, cluster *usecase.Cluster, shared sharedParts, recording httpapi.Recording, log *slog.Logger) (httpapi.SnapshotConfig, error) {
+	control, err := newSnapshots(opts.snapshots, cluster, shared.traces, recording, shared.goals)
+	if err != nil {
+		return httpapi.SnapshotConfig{}, err
+	}
+	space, err := newCaptureSpace(opts.captures, shared.traces, shared.goals, shared.detailed, cluster, log)
+	if err != nil {
+		return httpapi.SnapshotConfig{}, err
+	}
+	return httpapi.SnapshotConfig{Control: control, Reader: opts.snapshots, Captures: opts.captures, CaptureSpace: space}, nil
+}
 
 // newSnapshots は、スナップショットの操作（usecase.Snapshotting と usecase.SnapshotCatalog）を組み立てて、httpapi の
 // スナップショットの操作として返す。snapshots が nil なら組み立てず nil を返す（UI の取る・消すは failed_precondition、一覧は空になる）。

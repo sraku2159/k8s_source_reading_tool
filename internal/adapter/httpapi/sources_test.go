@@ -81,7 +81,7 @@ func TestSourceService(t *testing.T) {
 			Permalink: "https://github.com/kubernetes/kubernetes/blob/abc123/pkg/controller/controller_utils.go#L10",
 		}},
 	}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = stub }).sourceClient()
 	ctx := t.Context()
 
 	res, err := client.OpenSource(ctx, connect.NewRequest(&uiv1.OpenSourceRequest{
@@ -154,7 +154,7 @@ func TestSourceServiceErrors(t *testing.T) {
 	}
 	frame := &uiv1.OpenSourceRequest{Component: "kube-controller-manager", File: "pkg/a.go", Line: 1}
 	withErr := func(err error) uiv1connect.SourceServiceClient {
-		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = &stubSources{err: err} }).sourceClient()
+		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = &stubSources{err: err} }).sourceClient()
 	}
 	cases := []struct {
 		name string
@@ -235,7 +235,7 @@ func TestSourceServiceTokens(t *testing.T) {
 		{Line: 4, Column: 2, Length: 1, Kind: domain.SourceTokenLocalVariable},
 		{Line: 4, Column: 4, Length: 1, Kind: 0}, // 決まった種類でない語は落とす
 	}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = stub }).sourceClient()
 	res, err := client.GetSourceTokens(t.Context(), connect.NewRequest(&uiv1.GetSourceTokensRequest{
 		Component: "kube-controller-manager", Path: "pkg/controller/deployment/sync.go",
 	}))
@@ -259,7 +259,7 @@ func TestSourceServiceTokens(t *testing.T) {
 func TestSourceTokenKindsMatchTheProto(t *testing.T) {
 	for k := domain.SourceTokenKeyword; k.Valid(); k++ {
 		stub := &stubSources{tokens: []domain.SourceToken{{Line: 1, Column: 1, Length: 1, Kind: k}}}
-		client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = stub }).sourceClient()
+		client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = stub }).sourceClient()
 		res, err := client.GetSourceTokens(t.Context(), connect.NewRequest(&uiv1.GetSourceTokensRequest{Component: "etcd", Path: "a.go"}))
 		if err != nil {
 			t.Fatal(err)
@@ -290,7 +290,7 @@ func upperSnake(s string) string {
 func TestSourceServiceTokensErrors(t *testing.T) {
 	ctx := t.Context()
 	withErr := func(err error) uiv1connect.SourceServiceClient {
-		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources = &stubSources{err: err} }).sourceClient()
+		return newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = &stubSources{err: err} }).sourceClient()
 	}
 	get := func(client uiv1connect.SourceServiceClient, req *uiv1.GetSourceTokensRequest) connect.Code {
 		_, err := client.GetSourceTokens(ctx, connect.NewRequest(req))

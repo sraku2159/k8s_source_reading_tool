@@ -66,8 +66,8 @@ func shortEstimate() usecase.CaptureSpaceEstimate {
 
 func withCaptureSpace(space httpapi.CaptureSpace) func(*httpapi.Config) {
 	return func(c *httpapi.Config) {
-		c.Captures = &countingStore{} // 目録を組み立てた起動にするだけ（この試験では呼ばない）
-		c.CaptureSpace = space
+		c.Snapshots.Captures = &countingStore{} // 目録を組み立てた起動にするだけ（この試験では呼ばない）
+		c.Snapshots.CaptureSpace = space
 	}
 }
 

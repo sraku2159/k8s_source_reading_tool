@@ -61,7 +61,7 @@ func TestSnapshotService(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{
+		c.Snapshots.Control = newSnapshotsAPI(t, usecase.SnapshottingConfig{
 			Snapshots: snapshots, Targets: targets{{Process: etcd}, {Process: apiserver}}, Traces: marks, Current: recordingTrace(id),
 		}, snapshots)
 	})
@@ -114,7 +114,7 @@ func TestSnapshotService(t *testing.T) {
 func TestTakeSnapshotWithoutRunningComponents(t *testing.T) {
 	snapshots := snapshotfake.New()
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
+		c.Snapshots.Control = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
 	})
 	if _, err := f.snapshotClient().TakeSnapshot(t.Context(), connect.NewRequest(&uiv1.TakeSnapshotRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("TakeSnapshot = %v, want failed_precondition", err)
@@ -136,7 +136,7 @@ func TestSnapshotServiceWithGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{{Process: etcd}}, Goals: goals}, snapshots)
+		c.Snapshots.Control = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{{Process: etcd}}, Goals: goals}, snapshots)
 	})
 	client := f.snapshotClient()
 
@@ -263,8 +263,8 @@ func TestSnapshotDumpContents(t *testing.T) {
 	snapshots, id := snapshotWithDump(t)
 	reader := &countingReader{SnapshotReader: snapshots}
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) {
-		c.Snapshots = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
-		c.SnapshotReader = reader
+		c.Snapshots.Control = newSnapshotsAPI(t, usecase.SnapshottingConfig{Snapshots: snapshots, Targets: targets{}}, snapshots)
+		c.Snapshots.Reader = reader
 	})
 	client := f.snapshotClient()
 	ctx := t.Context()
