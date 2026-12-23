@@ -34,7 +34,7 @@ func init() {
 
 // buildPlanner は、usecase.Cluster がビルドに使うのと同じ計画を作る。ソースのディレクトリは、作業ツリーなら
 // その作業ツリー、それ以外は usecase.Cluster が取り出す <WorkDir>/source/<ソースの名前>/<コミット>
-// （usecase の Cluster.sourceDir と同じ決まり）。
+// （usecase の sourceDir と同じ決まり）。
 type buildPlanner struct {
 	catalog  port.ComponentCatalog
 	builders map[string]port.Builder

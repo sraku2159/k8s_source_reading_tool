@@ -9,10 +9,22 @@ import (
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// このファイルは、Cluster がコンポーネントをビルドする前にソースを用意する手順（参照先の決定、依存の情報との比較、
-// 解決、取り出し、Go の版）をまとめる。
+// sourcePreparer は、コンポーネントをビルドする前にソースを用意する（参照先の決定、依存の情報との比較、解決、取り出し、Go の
+// バージョン）。用意したものは覚えず、preparedSources で返す。
+type sourcePreparer struct {
+	fetcher port.SourceFetcher
+	// readers は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
+	readers    map[string]port.DependencyReader
+	goVersions func() domain.GoVersionRules
+	readFile   func(name string) ([]byte, error)
+	// workDir は、参照先のファイルを取り出すディレクトリの親（sourceDir）。
+	workDir string
+	// report は、手順の進み具合を配信する。
+	report progressReporter
+}
 
 // preparedSources は、Start で用意したソース。作ったあとは書き換えない（変えるときは with で新しい値を作る）。
 type preparedSources struct {
@@ -45,10 +57,10 @@ func (p preparedSources) with(def domain.ComponentDefinition, ps domain.Prepared
 	return p
 }
 
-// prepareSources は、ソースを依存元が先になる順に用意し（参照先の決定、解決、取り出し、Go の版）、そのあとで、
+// prepareSources は、ソースを依存元が先になる順に用意し（参照先の決定、解決、取り出し、Go のバージョン）、そのあとで、
 // コンポーネントごとに指定したソースを order の順に用意する。用意したものと、クラスタ全体の参照先で用意したソースを
 // 用意した順に並べたものを返す。同じソースの同じ指定は1回だけ解決して取り出す。
-func (c *Cluster) prepareSources(ctx context.Context, order []domain.ComponentName, defs map[domain.ComponentName]domain.ComponentDefinition, sources []domain.SourceDefinition, pins domain.SourcePins) (preparedSources, []domain.PreparedSource, error) {
+func (p sourcePreparer) prepareSources(ctx context.Context, order []domain.ComponentName, defs map[domain.ComponentName]domain.ComponentDefinition, sources []domain.SourceDefinition, pins domain.SourcePins) (preparedSources, []domain.PreparedSource, error) {
 	fail := func(err error) (preparedSources, []domain.PreparedSource, error) { return preparedSources{}, nil, err }
 	names, err := domain.SourceOrder(sources)
 	if err != nil {
@@ -58,17 +70,10 @@ func (c *Cluster) prepareSources(ctx context.Context, order []domain.ComponentNa
 	for _, s := range sources {
 		byName[s.Name] = s
 	}
-	for name := range pins.Sources {
-		if _, ok := byName[name]; !ok {
-			return fail(fmt.Errorf("reference for source %q: %w", name, domain.ErrNotFound))
-		}
+	if err := checkPins(pins, slices.Collect(maps.Values(defs)), sources); err != nil {
+		return fail(err)
 	}
-	for name := range pins.Components {
-		if _, ok := defs[name]; !ok {
-			return fail(fmt.Errorf("reference for component %q: %w", name, domain.ErrNotFound))
-		}
-	}
-	prepare := c.prepareOnce()
+	prepare := p.prepareOnce()
 	out := preparedSources{
 		sources:    make(map[domain.SourceName]domain.PreparedSource, len(names)),
 		components: make(map[domain.ComponentName]domain.PreparedSource, len(pins.Components)),
@@ -78,7 +83,7 @@ func (c *Cluster) prepareSources(ctx context.Context, order []domain.ComponentNa
 		if overridden(byName[name], sources, defs, pins.Components) {
 			continue
 		}
-		ps, err := c.prepareSource(ctx, prepare, byName[name], pins.Sources, out.sources)
+		ps, err := p.prepareSource(ctx, prepare, byName[name], pins.Sources, out.sources)
 		if err != nil {
 			return fail(err)
 		}
@@ -90,7 +95,7 @@ func (c *Cluster) prepareSources(ctx context.Context, order []domain.ComponentNa
 		if !ok {
 			continue
 		}
-		ps, err := c.preparePinned(ctx, prepare, byName[defs[name].Source], spec, domain.SourceComponentPinned, out.sources)
+		ps, err := p.preparePinned(ctx, prepare, byName[defs[name].Source], spec, domain.SourceComponentPinned, out.sources)
 		if err != nil {
 			return fail(fmt.Errorf("reference for component %q: %w", name, err))
 		}
@@ -118,12 +123,12 @@ func overridden(def domain.SourceDefinition, sources []domain.SourceDefinition, 
 	return used
 }
 
-// prepareFunc は、ソースの参照先を解決し、ビルドに使えるようにする（Cluster.prepare）。
+// prepareFunc は、ソースの参照先を解決し、ビルドに使えるようにする（sourcePreparer.prepare）。
 type prepareFunc func(context.Context, domain.SourceName, domain.SourceSpec) (domain.BuildSource, error)
 
-// prepareOnce は、Cluster.prepare と同じ結果を返し、同じソースの同じ指定には前の結果を返す関数を作る。複数の
+// prepareOnce は、sourcePreparer.prepare と同じ結果を返し、同じソースの同じ指定には前の結果を返す関数を作る。複数の
 // コンポーネントに同じブランチを指定したとき、解決し直してコミットがずれることも防ぐ。
-func (c *Cluster) prepareOnce() prepareFunc {
+func (p sourcePreparer) prepareOnce() prepareFunc {
 	type key struct {
 		name domain.SourceName
 		spec domain.SourceSpec
@@ -134,7 +139,7 @@ func (c *Cluster) prepareOnce() prepareFunc {
 		if src, ok := done[k]; ok {
 			return src, nil
 		}
-		src, err := c.prepare(ctx, name, spec)
+		src, err := p.prepare(ctx, name, spec)
 		if err != nil {
 			return domain.BuildSource{}, err
 		}
@@ -145,22 +150,22 @@ func (c *Cluster) prepareOnce() prepareFunc {
 
 // prepareSource は、ソースを1つ、クラスタ全体の参照先（pins の指定か、定義のデフォルト）で用意する。依存元は prepared に
 // すでにある。
-func (c *Cluster) prepareSource(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, pins map[domain.SourceName]domain.SourceSpec, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
+func (p sourcePreparer) prepareSource(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, pins map[domain.SourceName]domain.SourceSpec, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
 	if spec, ok := pins[def.Name]; ok {
-		return c.preparePinned(ctx, prepare, def, spec, domain.SourcePinned, prepared)
+		return p.preparePinned(ctx, prepare, def, spec, domain.SourcePinned, prepared)
 	}
 	if def.Follow != nil {
-		return c.prepareFollowed(ctx, prepare, def.Name, *def.Follow, prepared[def.Follow.From])
+		return p.prepareFollowed(ctx, prepare, def.Name, *def.Follow, prepared[def.Follow.From])
 	}
 	if def.Default.Location == "" {
 		return domain.PreparedSource{}, fmt.Errorf("source %q has no reference: specify one: %w", def.Name, domain.ErrInvalidArgument)
 	}
-	return c.preparePinned(ctx, prepare, def, def.Default, domain.SourcePinned, prepared)
+	return p.preparePinned(ctx, prepare, def, def.Default, domain.SourcePinned, prepared)
 }
 
 // preparePinned は、ソース def を、指定した参照先 spec で用意する。rule は指定のしかた。def に依存の規則があれば、
 // 依存に従ったときの参照先と比べた結果を持たせる。
-func (c *Cluster) preparePinned(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, spec domain.SourceSpec, rule domain.SourceRule, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
+func (p sourcePreparer) preparePinned(ctx context.Context, prepare prepareFunc, def domain.SourceDefinition, spec domain.SourceSpec, rule domain.SourceRule, prepared map[domain.SourceName]domain.PreparedSource) (domain.PreparedSource, error) {
 	spec = withDefaultLocation(spec, def)
 	if spec.Location == "" {
 		return domain.PreparedSource{}, fmt.Errorf("source %q has no location: specify one: %w", def.Name, domain.ErrInvalidArgument)
@@ -171,16 +176,16 @@ func (c *Cluster) preparePinned(ctx context.Context, prepare prepareFunc, def do
 	}
 	ps := domain.PreparedSource{Name: def.Name, Rule: rule, Build: src}
 	if f := def.Follow; f != nil {
-		ps.Dependency = c.compareWithDependency(ctx, *f, prepared[f.From], src)
+		ps.Dependency = p.compareWithDependency(ctx, *f, prepared[f.From], src)
 	}
 	return ps, nil
 }
 
 // prepareFollowed は、ソース name を、依存元 from の依存の情報を規則 f で読んだ参照先で用意する。
-func (c *Cluster) prepareFollowed(ctx context.Context, prepare prepareFunc, name domain.SourceName, f domain.DependencyRule, from domain.PreparedSource) (domain.PreparedSource, error) {
+func (p sourcePreparer) prepareFollowed(ctx context.Context, prepare prepareFunc, name domain.SourceName, f domain.DependencyRule, from domain.PreparedSource) (domain.PreparedSource, error) {
 	target := fmt.Sprintf("%s: %s of %s", name, f.Name, f.From)
-	v, err := stepValue(ctx, c, StepReadDependency, target, func() (domain.DependencyVersion, error) {
-		return c.readDependency(ctx, f, from.Build.Dir)
+	v, err := stepValue(ctx, p.report, StepReadDependency, target, func() (domain.DependencyVersion, error) {
+		return p.readDependency(ctx, f, from.Build.Dir)
 	})
 	if err != nil {
 		return domain.PreparedSource{}, err
@@ -215,15 +220,15 @@ func withDefaultLocation(spec domain.SourceSpec, def domain.SourceDefinition) do
 // compareWithDependency は、指定した参照先でビルドするソース src を、依存の規則 f に従ったときの参照先と比べる。
 // 依存の情報は比べるためだけに読むので、読めなかったときや、従ったときの参照先を解決できなかったときも、
 // 失敗にはせず、理由を CheckError に書いて返す。そのとき Differs は false にする。
-func (c *Cluster) compareWithDependency(ctx context.Context, f domain.DependencyRule, from domain.PreparedSource, src domain.BuildSource) *domain.DependencyEvidence {
+func (p sourcePreparer) compareWithDependency(ctx context.Context, f domain.DependencyRule, from domain.PreparedSource, src domain.BuildSource) *domain.DependencyEvidence {
 	e := &domain.DependencyEvidence{From: f.From, FromCommit: from.Build.Resolved.Commit}
-	v, err := c.readDependency(ctx, f, from.Build.Dir)
+	v, err := p.readDependency(ctx, f, from.Build.Dir)
 	if err != nil {
 		e.CheckError = err.Error()
 		return e
 	}
 	e.Version, e.Expected = v, f.Spec(v.Version)
-	expected, err := c.fetcher.Resolve(ctx, e.Expected)
+	expected, err := p.fetcher.Resolve(ctx, e.Expected)
 	if err != nil {
 		e.CheckError = fmt.Sprintf("resolve %s: %v", describeSpec(e.Expected), err)
 		return e
@@ -233,21 +238,21 @@ func (c *Cluster) compareWithDependency(ctx context.Context, f domain.Dependency
 	return e
 }
 
-// readDependency は、依存元のソースコード dir から、規則 f の名前の版を読む。
-func (c *Cluster) readDependency(ctx context.Context, f domain.DependencyRule, dir string) (domain.DependencyVersion, error) {
-	r, ok := c.readers[f.Reader]
+// readDependency は、依存元のソースコード dir から、規則 f の名前のバージョンを読む。
+func (p sourcePreparer) readDependency(ctx context.Context, f domain.DependencyRule, dir string) (domain.DependencyVersion, error) {
+	r, ok := p.readers[f.Reader]
 	if !ok {
 		return domain.DependencyVersion{}, fmt.Errorf("dependency reader %q: %w", f.Reader, domain.ErrNotFound)
 	}
 	return r.Read(ctx, dir, f.Name)
 }
 
-// prepare は、ソース name の参照先 spec を解決し、ビルドに使うディレクトリと Go の版を決める。作業ツリーでなければ、
+// prepare は、ソース name の参照先 spec を解決し、ビルドに使うディレクトリと Go のバージョンを決める。作業ツリーでなければ、
 // ソースとコミットごとのディレクトリに取り出す（取り出し済みでも Fetch し直す。SourceFetcher.Fetch は、
 // 前に同じコミットを取り出したディレクトリの中身をそのコミットにそろえる）。
-func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec domain.SourceSpec) (domain.BuildSource, error) {
-	resolved, err := stepValue(ctx, c, StepResolveSource, string(name)+": "+describeSpec(spec), func() (domain.ResolvedSource, error) {
-		return c.fetcher.Resolve(ctx, spec)
+func (p sourcePreparer) prepare(ctx context.Context, name domain.SourceName, spec domain.SourceSpec) (domain.BuildSource, error) {
+	resolved, err := stepValue(ctx, p.report, StepResolveSource, string(name)+": "+describeSpec(spec), func() (domain.ResolvedSource, error) {
+		return p.fetcher.Resolve(ctx, spec)
 	})
 	if err != nil {
 		return domain.BuildSource{}, err
@@ -259,17 +264,17 @@ func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec doma
 		}
 		dir = filepath.Clean(resolved.WorkTree)
 	} else {
-		if dir, err = c.sourceDir(name, resolved.Commit); err != nil {
+		if dir, err = sourceDir(p.workDir, name, resolved.Commit); err != nil {
 			return domain.BuildSource{}, err
 		}
-		if err := c.step(ctx, StepFetchSource, string(name)+": "+resolved.Commit, func() error {
-			return c.fetcher.Fetch(ctx, resolved, dir)
+		if err := p.report.step(ctx, StepFetchSource, string(name)+": "+resolved.Commit, func() error {
+			return p.fetcher.Fetch(ctx, resolved, dir)
 		}); err != nil {
 			return domain.BuildSource{}, err
 		}
 	}
-	goChoice, err := stepValue(ctx, c, StepGoVersion, dir, func() (domain.GoChoice, error) {
-		return readGoVersion(c.goVersions(), c.readFile, dir)
+	goChoice, err := stepValue(ctx, p.report, StepGoVersion, dir, func() (domain.GoChoice, error) {
+		return readGoVersion(p.goVersions(), p.readFile, dir)
 	})
 	if err != nil {
 		return domain.BuildSource{}, err
@@ -292,14 +297,14 @@ func readGoVersion(rules domain.GoVersionRules, readFile func(string) ([]byte, e
 }
 
 // sourceDir は、ソース name のコミットのファイルを取り出すディレクトリを返す。名前かコミットが1つのディレクトリの
-// 名前にならないとき（空、区切りを含む、. や ..）は、WorkDir の外を指さないよう error を返す。
-func (c *Cluster) sourceDir(name domain.SourceName, commit string) (string, error) {
+// 名前にならないとき（空、区切りを含む、. や ..）は、workDir の外を指さないよう error を返す。
+func sourceDir(workDir string, name domain.SourceName, commit string) (string, error) {
 	for _, part := range []string{string(name), commit} {
 		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) || strings.ContainsRune(part, 0) {
 			return "", fmt.Errorf("source %q at commit %q cannot be a directory name", name, commit)
 		}
 	}
-	return filepath.Join(c.workDir, "source", string(name), commit), nil
+	return filepath.Join(workDir, "source", string(name), commit), nil
 }
 
 // PreparedAt は、component のソースを参照先 src で用意したときのもの（ソースの名前と、ファイルを取り出すディレクトリ）を返す。
@@ -315,7 +320,7 @@ func (c *Cluster) PreparedAt(ctx context.Context, component domain.ComponentName
 	}
 	name, dir := defs[i].Source, src.WorkTree
 	if dir == "" {
-		if dir, err = c.sourceDir(name, src.Commit); err != nil {
+		if dir, err = sourceDir(c.workDir, name, src.Commit); err != nil {
 			return domain.PreparedSource{}, err
 		}
 	}

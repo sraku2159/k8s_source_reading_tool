@@ -81,10 +81,8 @@ type ClusterConfig struct {
 // それまでに止めたコンポーネントは止まったままになる。
 type Cluster struct {
 	now           func() time.Time
-	readFile      func(name string) ([]byte, error)
 	writeFile     func(name string, data []byte) error
 	edits         port.SourceEdits
-	fetcher       port.SourceFetcher
 	catalog       port.ComponentCatalog
 	sourceCatalog port.SourceCatalog
 	builds        port.BuildRunner
@@ -95,13 +93,15 @@ type Cluster struct {
 	dataVersions  port.DataVersions
 	events        port.EventPublisher
 	builders      map[string]port.Builder
-	readers       map[string]port.DependencyReader
-	goVersions    func() domain.GoVersionRules
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)
 	saveStarted   func(LastStart) error
 	workDir       string
+	// preparer は、ビルドの前にソースを用意する。
+	preparer sourcePreparer
+	// report は、手順の進み具合を UI に配信する。
+	report progressReporter
 
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、built と launchMode を読み書きする。
 	running chan struct{}
@@ -153,12 +153,14 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	if now == nil {
 		now = time.Now
 	}
+	workDir := filepath.Clean(cfg.WorkDir)
+	report := progressReporter(func(ctx context.Context, e ProgressEvent) error {
+		return publish(ctx, cfg.Events, domain.UIEventClusterProgress, e)
+	})
 	return &Cluster{
 		now:           now,
-		readFile:      cfg.ReadFile,
 		writeFile:     cfg.WriteFile,
 		edits:         cfg.Edits,
-		fetcher:       cfg.Fetcher,
 		catalog:       cfg.Catalog,
 		sourceCatalog: cfg.SourceCatalog,
 		builds:        cfg.Builds,
@@ -169,15 +171,22 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		dataVersions:  cfg.DataVersions,
 		events:        cfg.Events,
 		builders:      maps.Clone(cfg.Builders),
-		readers:       maps.Clone(cfg.DependencyReaders),
-		goVersions:    cfg.GoVersions,
 		nodes:         cfg.Nodes,
 		leases:        cfg.Leases,
 		beforeRun:     cfg.BeforeRun,
 		saveStarted:   cfg.SaveLastStarted,
-		workDir:       filepath.Clean(cfg.WorkDir),
-		running:       make(chan struct{}, 1),
-		state:         newClusterState(cfg.LastStarted),
+		workDir:       workDir,
+		preparer: sourcePreparer{
+			fetcher:    cfg.Fetcher,
+			readers:    maps.Clone(cfg.DependencyReaders),
+			goVersions: cfg.GoVersions,
+			readFile:   cfg.ReadFile,
+			workDir:    workDir,
+			report:     report,
+		},
+		report:  report,
+		running: make(chan struct{}, 1),
+		state:   newClusterState(cfg.LastStarted),
 	}, nil
 }
 
@@ -238,7 +247,7 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 	if err != nil {
 		return nil, err
 	}
-	prepared, list, err := c.prepareSources(ctx, order, defs, sources, spec.Pins)
+	prepared, list, err := c.preparer.prepareSources(ctx, order, defs, sources, spec.Pins)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +283,7 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 		if err := c.removeLease(ctx, defs[name]); err != nil {
 			return nil, err
 		}
-		if err := c.step(ctx, StepStart, string(name), func() error {
+		if err := c.report.step(ctx, StepStart, string(name), func() error {
 			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
 				return err
 			}
@@ -288,7 +297,7 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 		}
 	}
 	if c.nodes != nil {
-		if err := c.step(ctx, StepPrepareNodes, "", func() error { return c.nodes.Sync(ctx) }); err != nil {
+		if err := c.report.step(ctx, StepPrepareNodes, "", func() error { return c.nodes.Sync(ctx) }); err != nil {
 			return nil, err
 		}
 	}
@@ -350,7 +359,7 @@ func (c *Cluster) rememberStart(ctx context.Context, last LastStart) error {
 		return nil
 	}
 	if err := c.saveStarted(last.clone()); err != nil {
-		return c.publish(ctx, domain.UIEventClusterProgress, ProgressEvent{
+		return c.report(ctx, ProgressEvent{
 			Step: StepRememberStart, Status: StatusFailed, Error: fmt.Sprintf("%s: %v", StepRememberStart, err),
 		})
 	}
@@ -455,7 +464,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	name := def.Name
 	plan, err := c.plan(ctx, def, src)
 	if err != nil {
-		return c.step(ctx, StepBuild, string(name), func() error { return err })
+		return c.report.step(ctx, StepBuild, string(name), func() error { return err })
 	}
 	if prev, ok := c.state.plan(name); ok && prev.SameBuild(plan) {
 		last, err := c.builds.LastBuild(ctx, name)
@@ -463,7 +472,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 			return fmt.Errorf("last build of %s: %w", name, err)
 		}
 		if last.Phase == domain.BuildSucceeded {
-			return c.step(ctx, StepReuseBuild, string(name)+": "+plan.Source.Resolved.Commit, func() error { return nil })
+			return c.report.step(ctx, StepReuseBuild, string(name)+": "+plan.Source.Resolved.Commit, func() error { return nil })
 		}
 	}
 	return c.build(ctx, name, plan, settings)
@@ -471,7 +480,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 
 // build は計画どおりにビルドし、成功したら計画を覚える。
 func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
-	if err := c.step(ctx, StepBuild, string(name), func() error {
+	if err := c.report.step(ctx, StepBuild, string(name), func() error {
 		return c.builds.Build(ctx, name, plan, cloneSettings(settings))
 	}); err != nil {
 		return err
@@ -550,12 +559,12 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	used := ps
 	if edit != "" {
 		if used, err = c.withEdit(ctx, ps, edit); err != nil {
-			return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
+			return domain.Process{}, c.report.step(ctx, StepBuild, string(name), func() error { return err })
 		}
 	}
 	plan, err := c.plan(ctx, def, used.Build)
 	if err != nil {
-		return domain.Process{}, c.step(ctx, StepBuild, string(name), func() error { return err })
+		return domain.Process{}, c.report.step(ctx, StepBuild, string(name), func() error { return err })
 	}
 	if err := c.build(ctx, name, plan, settings); err != nil {
 		return domain.Process{}, err
@@ -638,7 +647,7 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 // Lease を消すコンポーネント（removesLease）では、止めてから起動するまでのあいだに消す（動いている前のプロセスは Lease を
 // 更新し続けるので、止める前に消しても作り直される）。again は Launch.Again。
 func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, again bool) (domain.Process, error) {
-	return stepValue(ctx, c, StepStart, string(def.Name), func() (domain.Process, error) {
+	return stepValue(ctx, c.report, StepStart, string(def.Name), func() (domain.Process, error) {
 		// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外しておき、launch が足し直す。前の
 		// プロセスが動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
 		c.state.clearStarted(def.Name)
@@ -805,7 +814,7 @@ func (c *Cluster) removeLease(ctx context.Context, def domain.ComponentDefinitio
 	}
 	target := string(def.Name)
 	report := func(status Status, reason string) error {
-		return c.publish(ctx, domain.UIEventClusterProgress, ProgressEvent{Step: StepRemoveLease, Target: target, Status: status, Error: reason})
+		return c.report(ctx, ProgressEvent{Step: StepRemoveLease, Target: target, Status: status, Error: reason})
 	}
 	if err := report(StatusStarted, ""); err != nil {
 		return err
@@ -819,7 +828,7 @@ func (c *Cluster) removeLease(ctx context.Context, def domain.ComponentDefinitio
 // reprepare は、作業ツリーのソース ps を解決し直し、定義に依存の規則があれば、依存元（最後に Start で用意したもの）の
 // 依存の情報と比べ直したものを返す。作業ツリーは「指定」でしか使わないので、依存に従って決め直すことはない。
 func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (domain.PreparedSource, error) {
-	src, err := c.prepare(ctx, ps.Name, ps.Build.Resolved.Spec)
+	src, err := c.preparer.prepare(ctx, ps.Name, ps.Build.Resolved.Spec)
 	if err != nil {
 		return domain.PreparedSource{}, err
 	}
@@ -830,7 +839,7 @@ func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (doma
 	}
 	for _, def := range sources {
 		if def.Name == ps.Name && def.Follow != nil {
-			out.Dependency = c.compareWithDependency(ctx, *def.Follow, c.built.sources[def.Follow.From], src)
+			out.Dependency = c.preparer.compareWithDependency(ctx, *def.Follow, c.built.sources[def.Follow.From], src)
 		}
 	}
 	return out, nil
@@ -857,7 +866,7 @@ func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) err
 	for _, name := range slices.Backward(order) {
 		// 止める手順を始めたら、成否によらず追跡の対象から外す（失敗しても、動いているとは言えない）。
 		c.state.clearStarted(name)
-		if err := c.step(ctx, StepStop, string(name), func() error {
+		if err := c.report.step(ctx, StepStop, string(name), func() error {
 			return c.processes.Stop(ctx, name)
 		}); err != nil {
 			return err
@@ -897,7 +906,7 @@ func (c *Cluster) ResetData(ctx context.Context) error {
 // resetData は、order のコンポーネントが保存したデータを消す。すべて止めてから呼ぶ。
 func (c *Cluster) resetData(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range order {
-		if err := c.step(ctx, StepResetData, string(name), func() error {
+		if err := c.report.step(ctx, StepResetData, string(name), func() error {
 			return c.data.ResetData(ctx, name)
 		}); err != nil {
 			return err

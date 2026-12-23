@@ -29,16 +29,15 @@ func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
 }
 
 func TestSourceDirStaysInsideWorkDir(t *testing.T) {
-	c := &Cluster{workDir: "/work"}
-	got, err := c.sourceDir("etcd", "0123abcd")
+	got, err := sourceDir("/work", "etcd", "0123abcd")
 	if err != nil || got != filepath.Join("/work", "source", "etcd", "0123abcd") {
 		t.Errorf("sourceDir = %q, %v", got, err)
 	}
 	for _, bad := range []string{"", ".", "..", "../etc", "a/b", `a\b`, "a\x00b"} {
-		if got, err := c.sourceDir("etcd", bad); err == nil {
+		if got, err := sourceDir("/work", "etcd", bad); err == nil {
 			t.Errorf("sourceDir(etcd, %q) = %q, want an error", bad, got)
 		}
-		if got, err := c.sourceDir(domain.SourceName(bad), "0123abcd"); err == nil {
+		if got, err := sourceDir("/work", domain.SourceName(bad), "0123abcd"); err == nil {
 			t.Errorf("sourceDir(%q, 0123abcd) = %q, want an error", bad, got)
 		}
 	}
