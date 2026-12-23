@@ -423,8 +423,9 @@ describe("OverviewPage diagram", () => {
             launchArgs: {
               mode: "fitted",
               undecided: [
-                { action: "kept", args: ["--a=1", "--b"], reason: "--help failed" },
-                { action: "not-added", args: ["--c=2"], reason: "--help failed" },
+                { action: "kept", args: ["--a=1"], reason: "--a= --help failed", cause: "unreadable-answer" },
+                { action: "kept", args: ["--b"], reason: "--b= --help failed", cause: "unreadable-answer" },
+                { action: "not-added", args: ["--c=2"], reason: "--help failed", cause: "timed-out" },
                 { action: "env-not-set", args: ["X=1"], reason: "--help failed" },
               ],
             },
@@ -434,12 +435,26 @@ describe("OverviewPage diagram", () => {
     });
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
-    const texts = (await within(panel).findAllByLabelText("調べられなかったもの")).map((e) => e.textContent);
+    const groups = await within(panel).findAllByLabelText("調べられなかったもの");
+    const texts = groups.map((e) => [...e.querySelectorAll("p")].map((p) => p.textContent));
     expect(texts).toEqual([
-      "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b（理由: --help failed）",
-      "足す必要があるかを調べられなかったので、足しませんでした: --c=2（理由: --help failed）",
-      "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1（理由: --help failed）",
+      [
+        "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b",
+        "理由: 調べるために実行したバイナリの答えを、このツールが読み取れませんでした。",
+      ],
+      [
+        "足す必要があるかを調べられなかったので、足しませんでした: --c=2",
+        "理由: 調べるために実行したバイナリが、時間内に終わりませんでした。",
+      ],
+      [
+        "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1",
+        "理由: 原因の種類は分かりません。元の誤りで確かめられます。",
+      ],
     ]);
+    // 元の誤りは、閉じた詳細に1行ずつ並べる。
+    const detail = within(groups[0]!).getByText("元の誤りを見る").closest("details");
+    expect(detail?.open).toBe(false);
+    expect(detail?.textContent).toContain("--a= --help failed\n--b= --help failed");
   });
 
   it("shows when the components cannot be read", async () => {

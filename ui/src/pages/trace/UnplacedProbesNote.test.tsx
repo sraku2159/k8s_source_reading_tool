@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { HeaderSchema, ResultSchema } from "../../gen/trace/v1/trace_pb";
+import { ResultSchema } from "../../gen/trace/v1/trace_pb";
+import { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { MemoryRouter } from "react-router";
 import { UiProvider } from "../../ui/UiProvider";
 import { UnplacedProbesNote } from "./UnplacedProbesNote";
@@ -12,14 +13,14 @@ describe("UnplacedProbesNote", () => {
   it("置けなかった定義がなければ何も出さない", () => {
     render(
       <UiProvider>
-        <UnplacedProbesNote header={create(HeaderSchema)} />
+        <UnplacedProbesNote trace={create(TraceSchema)} />
       </UiProvider>,
     );
     expect(screen.queryByRole("alert", { name: "観測しなかった定義" })).toBeNull();
   });
 
   it("コンポーネントごとに、観測しなかった定義と理由と関連付けが弱くなることを出す", () => {
-    const header = create(HeaderSchema, {
+    const header = {
       unplaced: {
         "kube-scheduler": {
           probes: [
@@ -27,10 +28,10 @@ describe("UnplacedProbesNote", () => {
           ],
         },
       },
-    });
+    };
     render(
       <UiProvider>
-        <UnplacedProbesNote header={header} />
+        <UnplacedProbesNote trace={create(TraceSchema, { header })} />
       </UiProvider>,
     );
     const note = screen.getByRole("alert", { name: "観測しなかった定義" });
@@ -61,7 +62,7 @@ describe("UnplacedProbesNote", () => {
     });
     render(
       <UiProvider>
-        <UnplacedProbesNote header={create(HeaderSchema)} result={result} />
+        <UnplacedProbesNote trace={create(TraceSchema, { result })} />
       </UiProvider>,
     );
     expect(screen.queryByRole("alert", { name: "観測しなかった定義" })).toBeNull();
@@ -83,7 +84,7 @@ describe("UnplacedProbesNote", () => {
     render(
       <UiProvider>
         <MemoryRouter>
-          <UnplacedProbesNote header={create(HeaderSchema)} result={result} />
+          <UnplacedProbesNote trace={create(TraceSchema, { result })} />
         </MemoryRouter>
       </UiProvider>,
     );

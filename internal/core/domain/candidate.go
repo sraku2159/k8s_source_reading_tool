@@ -19,7 +19,7 @@ type FactKey string
 type Facts struct {
 	values  map[FactKey]string
 	absent  map[FactKey]bool
-	unknown map[FactKey]string
+	unknown map[FactKey]unknownFact
 }
 
 // Set は、事実 key があり、値が value であることを記録する（ファイルがあるだけなら value は空）。
@@ -42,11 +42,19 @@ func (f *Facts) SetAbsent(key FactKey) {
 
 // SetUnknown は、事実 key を調べられなかったことを、理由と一緒に記録する（例: --help が終了コード 2 で終わった）。
 func (f *Facts) SetUnknown(key FactKey, reason string) {
+	f.setUnknown(key, unknownFact{reason: reason})
+}
+
+// SetUnknownError は、事実 key を、誤り err のために調べられなかったことを記録する。err に原因の種類が付いていれば
+// （UnknownError）、UnknownCause で返せるように残す。
+func (f *Facts) SetUnknownError(key FactKey, err error) { f.setUnknown(key, newUnknownFact(err)) }
+
+func (f *Facts) setUnknown(key FactKey, u unknownFact) {
 	f.forget(key)
 	if f.unknown == nil {
-		f.unknown = map[FactKey]string{}
+		f.unknown = map[FactKey]unknownFact{}
 	}
-	f.unknown[key] = reason
+	f.unknown[key] = u
 }
 
 func (f *Facts) forget(key FactKey) {
@@ -83,11 +91,15 @@ func (f Facts) State(key FactKey) (state FactState, detail string) {
 	if f.absent[key] {
 		return FactAbsent, ""
 	}
-	if r, ok := f.unknown[key]; ok {
-		return FactUnknown, r
+	if u, ok := f.unknown[key]; ok {
+		return FactUnknown, u.reason
 	}
 	return FactNotChecked, ""
 }
+
+// UnknownCause は、事実 key を調べられなかった原因の種類を返す。原因の種類が分からないときと、調べられなかった事実で
+// ないときは空。
+func (f Facts) UnknownCause(key FactKey) UnknownCause { return f.unknown[key].cause }
 
 // ConditionOp は、条件の比べ方。
 type ConditionOp string

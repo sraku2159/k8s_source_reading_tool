@@ -961,13 +961,15 @@ func TestRecordWithOnlyRejectedProbes(t *testing.T) {
 	ctx := testContext(t)
 	broken := domain.Probe{ID: "broken", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "broken"}
 	fake := tracerfake.New(kcmProcess)
-	fake.Reject(broken.ID, "no variable kye")
+	fake.Reject(broken.ID, "no variable kye: "+domain.ErrInvalidArgument.Error())
 	tracer := &probesTracer{Tracer: fake}
 	store := storefake.New()
 	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: probefake.New(broken), Store: store})
 	targets := []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}}
 	if _, err := rec.Start(ctx, deploymentHeader, targets); !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "no variable kye") {
 		t.Errorf("Start = %v, want ErrInvalidArgument with the reason", err)
+	} else if n := strings.Count(err.Error(), domain.ErrInvalidArgument.Error()); n != 1 {
+		t.Errorf("Start = %q, want %q once, got %d", err, domain.ErrInvalidArgument, n)
 	}
 	if tracer.detached != 1 {
 		t.Errorf("detached %d sessions, want 1", tracer.detached)
@@ -990,7 +992,8 @@ func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	fixed := domain.Probe{ID: "fixed", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "fixed"}
 	broken := domain.Probe{ID: "broken", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "broken"}
 	tracer := tracerfake.New(kcmProcess, restarted)
-	tracer.Reject(fixed.ID, "no variable a")
+	// 追跡の方式の理由は、domain.ErrInvalidArgument の文で終わることがある。まとめた文では、同じ言葉を重ねない。
+	tracer.Reject(fixed.ID, "no variable a: "+domain.ErrInvalidArgument.Error())
 	tracer.Reject(broken.ID, "no variable b")
 	overrides := usecase.NewProbeOverrides(probefake.New(first))
 	rec := newRecorder(t, usecase.RecorderConfig{Tracer: tracer, Probes: overrides, Store: storefake.New()})
@@ -1001,6 +1004,8 @@ func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	var notObserved *usecase.NotObservedError
 	if err := recording.Reload(ctx, []usecase.Target{target}); !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "no variable a") {
 		t.Errorf("Reload after adding a rejected probe = %v, want ErrInvalidArgument with the reason", err)
+	} else if n := strings.Count(err.Error(), domain.ErrInvalidArgument.Error()); n != 1 {
+		t.Errorf("Reload = %q, want %q once, got %d", err, domain.ErrInvalidArgument, n)
 	} else if !errors.As(err, &notObserved) || len(notObserved.Unplaced) != 1 || notObserved.Unplaced[0].Probe.ID != fixed.ID || notObserved.Other != nil {
 		t.Errorf("Reload after adding a rejected probe = %#v, want a NotObservedError with only %q", err, fixed.ID)
 	}

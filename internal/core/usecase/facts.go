@@ -60,11 +60,20 @@ func (c *FactCollector) Collect(ctx context.Context, target domain.FactTarget, k
 			return domain.Facts{}, fmt.Errorf("facts of %s: %w", target.Component, ctxErr)
 		}
 		if err != nil {
-			facts = unknownFacts(wanted, err.Error())
+			facts = failedFacts(wanted, err)
 		}
 		out = out.Merge(facts)
 	}
 	return out, nil
+}
+
+// failedFacts は、keys をすべて、出どころの誤り err のために分からなかったことにした事実を返す。
+func failedFacts(keys []domain.FactKey, err error) domain.Facts {
+	var f domain.Facts
+	for _, k := range keys {
+		f.SetUnknownError(k, err)
+	}
+	return f
 }
 
 // unknownFacts は、keys をすべて、理由 reason で分からなかったことにした事実を返す。

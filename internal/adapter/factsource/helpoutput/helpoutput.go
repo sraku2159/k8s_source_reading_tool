@@ -52,7 +52,10 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 		return domain.Facts{}, fmt.Errorf("help output: locate %s: %w", target.Component, err)
 	}
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return domain.Facts{}, fmt.Errorf("help output: %s is not built yet (%s): %w", target.Component, path, domain.ErrNotReady)
+		return domain.Facts{}, &domain.UnknownError{
+			Cause: domain.UnknownNotBuilt,
+			Err:   fmt.Errorf("help output: %s is not built yet (%s): %w", target.Component, path, domain.ErrNotReady),
+		}
 	} else if err != nil {
 		return domain.Facts{}, fmt.Errorf("help output: %w", err)
 	}

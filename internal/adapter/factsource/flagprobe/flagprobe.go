@@ -80,7 +80,10 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 		return domain.Facts{}, fmt.Errorf("flag probe: locate %s: %w", target.Component, err)
 	}
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return domain.Facts{}, fmt.Errorf("flag probe: %s is not built yet (%s): %w", target.Component, path, domain.ErrNotReady)
+		return domain.Facts{}, &domain.UnknownError{
+			Cause: domain.UnknownNotBuilt,
+			Err:   fmt.Errorf("flag probe: %s is not built yet (%s): %w", target.Component, path, domain.ErrNotReady),
+		}
 	} else if err != nil {
 		return domain.Facts{}, fmt.Errorf("flag probe: %w", err)
 	}
@@ -149,8 +152,8 @@ func ask(ctx context.Context, path string, env []string, probes []probe, out dom
 	}
 	for i, p := range probes {
 		switch a := answers[i]; {
-		case a.unknown != "":
-			out.SetUnknown(p.key, a.unknown)
+		case a.unknown != nil:
+			out.SetUnknownError(p.key, a.unknown)
 		case a.accepted:
 			out.Set(p.key, "")
 		default:
@@ -160,10 +163,15 @@ func ask(ctx context.Context, path string, env []string, probes []probe, out dom
 	return out, nil
 }
 
-// answer は、起動オプション1つについての答え。unknown が空でなければ、分からなかった理由。
+// answer は、起動オプション1つについての答え。unknown が nil でなければ、分からなかった理由。
 type answer struct {
 	accepted bool
-	unknown  string
+	unknown  error
+}
+
+// unknownAnswer は、原因の種類 cause と理由の文から、分からなかったことの答えを返す。
+func unknownAnswer(cause domain.UnknownCause, format string, args ...any) answer {
+	return answer{unknown: &domain.UnknownError{Cause: cause, Err: fmt.Errorf(format, args...)}}
 }
 
 // run は、env を足して path --name= --help を実行し、出力から答えを読む。作業ディレクトリは一時ディレクトリにする。
@@ -178,11 +186,11 @@ func run(ctx context.Context, path string, env []string, name string) answer {
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return answer{unknown: fmt.Sprintf("--%s= --help did not finish: %v", name, ctx.Err())}
+		return unknownAnswer(domain.UnknownTimedOut, "--%s= --help did not finish: %w", name, ctx.Err())
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		return answer{unknown: fmt.Sprintf("--%s= --help: %v", name, err)}
+		return unknownAnswer(domain.UnknownNotRun, "--%s= --help: %w", name, err)
 	}
 	return classify(name, out.String(), err == nil)
 }
@@ -201,7 +209,7 @@ func classify(name, out string, ok bool) answer {
 		return answer{accepted: true}
 	}
 	first, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	return answer{unknown: fmt.Sprintf("--%s= --help ended with an answer that cannot be read: %q", name, first)}
+	return unknownAnswer(domain.UnknownUnreadableAnswer, "--%s= --help ended with an answer that cannot be read: %q", name, first)
 }
 
 // headBuffer は、先頭の max バイトだけを残す。超えた分は捨てる（書く側は止めない）。

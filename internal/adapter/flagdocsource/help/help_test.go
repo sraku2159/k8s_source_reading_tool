@@ -135,8 +135,9 @@ func TestEnviron(t *testing.T) {
 	for name, c := range map[string]struct {
 		environ help.Environ
 		want    string
+		cause   domain.UnknownCause
 	}{
-		"without it": {want: "needs an environment variable"},
+		"without it": {want: "needs an environment variable", cause: domain.UnknownUnreadableAnswer},
 		"with it": {environ: func(_ context.Context, target domain.FactTarget) ([]string, error) {
 			if target != (domain.FactTarget{Component: "etcd", Source: src}) {
 				t.Errorf("asked for the environment of %+v", target)
@@ -158,6 +159,10 @@ func TestEnviron(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: Flags = %v, want an error with %q", name, err, c.want)
+		}
+		var unknown *domain.UnknownError
+		if errors.As(err, &unknown); c.cause != "" && (unknown == nil || unknown.Cause != c.cause) {
+			t.Errorf("%s: Flags = %v, want the cause %q", name, err, c.cause)
 		}
 	}
 }

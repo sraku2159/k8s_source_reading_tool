@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -45,7 +46,7 @@ func TestFactsMerge(t *testing.T) {
 	var a, b domain.Facts
 	a.Set("flag:--port", "old")
 	a.SetAbsent("api:v1")
-	a.SetUnknown("go:version", "not built")
+	a.SetUnknownError("go:version", &domain.UnknownError{Cause: domain.UnknownNotBuilt, Err: errors.New("not built")})
 	b.SetAbsent("flag:--port")
 	b.Set("go:version", "go1.12.5")
 	got := a.Merge(b)
@@ -68,6 +69,9 @@ func TestFactsMerge(t *testing.T) {
 	}
 	if v, ok := a.Get("flag:--port"); !ok || v != "old" {
 		t.Errorf("Merge changed its receiver: flag:--port = %q, %v", v, ok)
+	}
+	if cause := a.Merge(domain.Facts{}).UnknownCause("go:version"); cause != domain.UnknownNotBuilt {
+		t.Errorf("cause after Merge = %q, want %q", cause, domain.UnknownNotBuilt)
 	}
 	if state, reason := a.Merge(domain.Facts{}).State("go:version"); state != domain.FactUnknown || reason != "not built" {
 		t.Errorf("Merge dropped the reason: %s %q", state, reason)

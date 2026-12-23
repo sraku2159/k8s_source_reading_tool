@@ -81,7 +81,10 @@ type UndecidedArgs struct {
 	// Action は、実際にしたこと。ArgKept、ArgNotAdded、EnvNotSet のどれか。
 	Action ArgAction
 	Args   []string
+	// Reason は、決められなかった理由の説明（元の誤りの文）。
 	Reason string
+	// Cause は、決められなかった原因の種類。分からなければ空。
+	Cause UnknownCause
 }
 
 // ArgFit は、起動の引数と環境変数をバイナリに合わせた結果。ゼロ値は、何も変えないこと。
@@ -140,11 +143,11 @@ func FitArgs(def ComponentDefinition, facts Facts) ArgFit {
 		if !ok {
 			continue
 		}
-		switch state, reason := facts.State(acceptedKey(name)); state {
+		switch state, _ := facts.State(acceptedKey(name)); state {
 		case FactAbsent:
 			fit.Adjustments = append(fit.Adjustments, ArgAdjustment{Action: ArgRemoved, Arg: arg})
 		case FactUnknown:
-			fit.undecided(ArgKept, reason, arg)
+			fit.undecided(ArgKept, facts.unknown[acceptedKey(name)], arg)
 		}
 	}
 	for _, extra := range def.ExtraArgs {
@@ -161,13 +164,14 @@ func (f *ArgFit) addIfHolds(when []Condition, facts Facts, added, skipped ArgAct
 		for _, arg := range args {
 			f.Adjustments = append(f.Adjustments, ArgAdjustment{Action: added, Arg: arg, Reason: reason})
 		}
-	case unknown != "":
-		f.undecided(skipped, unknown, args...)
+	case unknown != nil:
+		f.undecided(skipped, *unknown, args...)
 	}
 }
 
-// checkAll は、条件 when がすべて成り立つかを返す。成り立たないのが、事実の分からない条件だけのときは、その最初の理由を返す。
-func checkAll(when []Condition, facts Facts) (holds bool, unknown string) {
+// checkAll は、条件 when がすべて成り立つかを返す。成り立たないのが、事実の分からない条件だけのときは、最初に分からなかった
+// 事実の理由を返す。そうでなければ unknown は nil。
+func checkAll(when []Condition, facts Facts) (holds bool, unknown *unknownFact) {
 	holds = true
 	for _, w := range when {
 		r := w.Check(facts)
@@ -175,22 +179,25 @@ func checkAll(when []Condition, facts Facts) (holds bool, unknown string) {
 		case r.Holds:
 		case r.State == FactUnknown:
 			holds = false
-			if unknown == "" {
-				unknown = r.Actual
+			if unknown == nil {
+				u := facts.unknown[w.Fact]
+				unknown = &u
 			}
 		default:
-			return false, ""
+			return false, nil
 		}
 	}
 	return holds, unknown
 }
 
-// undecided は、理由 reason で変えるかを決められず、action にした引数を足す。action と理由が同じものは1つにまとめる
+// undecided は、why のために変えるかを決められず、action にした引数を足す。action と理由が同じものは1つにまとめる
 // （--help が動かないときなど）。
-func (f *ArgFit) undecided(action ArgAction, reason string, args ...string) {
-	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool { return u.Action == action && u.Reason == reason })
+func (f *ArgFit) undecided(action ArgAction, why unknownFact, args ...string) {
+	i := slices.IndexFunc(f.Undecided, func(u UndecidedArgs) bool {
+		return u.Action == action && u.Reason == why.reason && u.Cause == why.cause
+	})
 	if i < 0 {
-		f.Undecided = append(f.Undecided, UndecidedArgs{Action: action, Reason: reason})
+		f.Undecided = append(f.Undecided, UndecidedArgs{Action: action, Reason: why.reason, Cause: why.cause})
 		i = len(f.Undecided) - 1
 	}
 	f.Undecided[i].Args = append(f.Undecided[i].Args, args...)

@@ -56,7 +56,8 @@ func TestErrors(t *testing.T) {
 		t.Errorf("New(nil) = %v, want ErrInvalidArgument", err)
 	}
 	s := newSource(t, filepath.Join(t.TempDir(), "component"))
-	if _, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{domain.FactHelpOutput}); !errors.Is(err, domain.ErrNotReady) {
-		t.Errorf("Facts before the build = %v, want ErrNotReady", err)
+	var unknown *domain.UnknownError
+	if _, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{domain.FactHelpOutput}); !errors.Is(err, domain.ErrNotReady) || !errors.As(err, &unknown) || unknown.Cause != domain.UnknownNotBuilt {
+		t.Errorf("Facts before the build = %v, want ErrNotReady with the cause %q", err, domain.UnknownNotBuilt)
 	}
 }

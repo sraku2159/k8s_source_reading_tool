@@ -1,7 +1,8 @@
-import type { Header, MissingValue, Result, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Header, MissingValue, Result, Step, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
 import { absentGoroutineField } from "../features/features";
 import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes";
-import { formatClock } from "./traceView";
+import { formatClock, toNanos } from "./traceView";
 
 /** トレースのページに出す、1つのコンポーネントの観測しなかった定義。 */
 export interface UnplacedGroup {
@@ -28,15 +29,23 @@ export interface UnplacedGroups {
   observedLater: UnplacedGroup[];
 }
 
+/** 定義が観測したかを確かめるのに要る、ステップの項目。 */
+export type ObservedStep = Pick<Step, "component" | "probe" | "time">;
+
 /** トレーサーが定義を外したことを表す理由（domain.UnplacedRejected）。 */
 const rejectedReason = "rejected";
 
 /**
  * 観測しなかった定義（#786）を、コンポーネントの名前の順に並べる。result.unplaced は、記録を始めたあとに変わったコンポーネントの
  * 移り変わりで、途中で観測を始めた時刻（until）を持つ。until を足す前に記録したトレースは、最後の状態だけを持つので、見出しと
- * 比べて、途中で変わったことを書く。
+ * 比べて、途中で変わったことを書く。steps はトレースのすべてのステップで、途中で外した定義が、その前に観測していたかを確かめるのに
+ * 使う（足した時点で誤っていた定義には、その前の観測がない）。
  */
-export function unplacedGroups(header: Header | undefined, result?: Result): UnplacedGroups {
+export function unplacedGroups(
+  header: Header | undefined,
+  result: Result | undefined,
+  steps: readonly ObservedStep[],
+): UnplacedGroups {
   const atStart = header?.unplaced ?? {};
   const later = result?.unplaced ?? {};
   const components = [...new Set([...Object.keys(atStart), ...Object.keys(later)])].sort((a, b) => a.localeCompare(b));
@@ -44,15 +53,21 @@ export function unplacedGroups(header: Header | undefined, result?: Result): Unp
     const before = atStart[component]?.probes ?? [];
     const after = later[component]?.probes ?? before;
     const has = (probes: readonly UnplacedProbe[], id: string) => probes.some((p) => p.id === id);
+    const observed = steps.filter((s) => s.component === component);
     return {
       component,
       unobserved: [
         ...before.filter((p) => !has(after, p.id)).map((p) => unplacedItem(p, endedNote)),
         ...after
           .filter((p) => !observedLater(p))
-          .map((p) => unplacedItem(p, p.since || p.until || has(before, p.id) ? periodNote(p) : startedNote)),
+          .map((p) =>
+            unplacedItem(
+              p,
+              p.since || p.until || has(before, p.id) ? periodNote(p, observed) : startedNote(p, observed),
+            ),
+          ),
       ],
-      observedLater: after.filter(observedLater).map((p) => unplacedItem(p, periodNote(p))),
+      observedLater: after.filter(observedLater).map((p) => unplacedItem(p, periodNote(p, observed))),
       fixable: after.some((p) => p.reason === rejectedReason && !p.until),
     };
   });
@@ -69,11 +84,23 @@ export function unplacedGroups(header: Header | undefined, result?: Result): Unp
 /** 記録の途中から観測したか。 */
 const observedLater = (p: UnplacedProbe) => p.until !== undefined && !p.removed;
 
+/** 定義 p が、記録の途中に外す前に観測したステップが、同じコンポーネントのステップ observed にあるかの文。 */
+function observedBeforeNote(p: UnplacedProbe, observed: readonly ObservedStep[]): string {
+  const found = observed.some((s) => s.probe === p.id && isBefore(s.time, p.since));
+  return found
+    ? "その前にこの ID で観測した処理は、トレースに出ています。"
+    : "その前にこの ID で観測した処理は、トレースにありません。";
+}
+
+/** at が limit より前か。limit がなければ true（since を足す前のトレースでは、外したあとの観測はないので、どの観測も前にある）。 */
+const isBefore = (at: Timestamp | undefined, limit: Timestamp | undefined): boolean =>
+  limit === undefined || (at !== undefined && toNanos(at) < toNanos(limit));
+
 /** 観測しなかった期間の文。記録の始めから終わりまでなら空。 */
-function periodNote(p: UnplacedProbe): string {
+function periodNote(p: UnplacedProbe, observed: readonly ObservedStep[]): string {
   const since = p.since ? `${formatClock(p.since)} ` : undefined;
   const until = p.until ? `${formatClock(p.until)} ` : undefined;
-  const before = since === undefined ? "" : `${since}に外しました。その前の処理はトレースに出ていることがあります。`;
+  const before = since === undefined ? "" : `${since}に外しました。${observedBeforeNote(p, observed)}`;
   if (until === undefined) {
     return before;
   }
@@ -85,7 +112,8 @@ function periodNote(p: UnplacedProbe): string {
 /** 記録を始めたときは外していて、途中で直すか定義をなくしたことの文（until を足す前のトレース）。 */
 const endedNote = "記録の途中で定義を変えたので、そのあとは外していません。";
 /** 記録を始めたあとに外したことの文（since を足す前のトレース）。起動し直しや定義の変更の前は、観測していたことがある。 */
-const startedNote = "記録を始めたあとに外したので、その前の処理はトレースに出ていることがあります。";
+const startedNote = (p: UnplacedProbe, observed: readonly ObservedStep[]) =>
+  `記録を始めたあとに外しました。${observedBeforeNote(p, observed)}`;
 
 /** 観測しなかった1つの定義を画面に出す形にする。note は理由の文のあとに続ける文。 */
 export function unplacedItem(p: UnplacedProbe, note = ""): UnplacedItem {

@@ -94,7 +94,10 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 		return nil, fmt.Errorf("help flag docs: binary %q of %s is not an absolute path: %w", plan.Binary, component, domain.ErrInvalidPath)
 	}
 	if _, err := os.Stat(plan.Binary); errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("help flag docs: %s is not built yet (%s): %w", component, plan.Binary, domain.ErrNotReady)
+		return nil, &domain.UnknownError{
+			Cause: domain.UnknownNotBuilt,
+			Err:   fmt.Errorf("help flag docs: %s is not built yet (%s): %w", component, plan.Binary, domain.ErrNotReady),
+		}
 	} else if err != nil {
 		return nil, fmt.Errorf("help flag docs: %w", err)
 	}
@@ -119,7 +122,10 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 			return flags, nil
 		}
 	}
-	return nil, fmt.Errorf("help flag docs: %s --help has no flags (%s): %s", component, out.Status, cmp.Or(firstLine(out.Stderr), firstLine(out.Stdout)))
+	return nil, &domain.UnknownError{
+		Cause: domain.UnknownUnreadableAnswer,
+		Err:   fmt.Errorf("help flag docs: %s --help has no flags (%s): %s", component, out.Status, cmp.Or(firstLine(out.Stderr), firstLine(out.Stdout))),
+	}
 }
 
 // Output は --help の出力。
@@ -135,7 +141,8 @@ func firstLine(out []byte) string {
 }
 
 // Run は、env の環境変数を足して binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
-// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。
+// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。時間切れと、実行できなかったことの誤りは
+// domain.UnknownError で包む。
 func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -147,14 +154,14 @@ func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return Output{}, ctx.Err()
+		return Output{}, &domain.UnknownError{Cause: domain.UnknownTimedOut, Err: ctx.Err()}
 	}
 	if stdout.over || stderr.over {
 		return Output{}, fmt.Errorf("output is larger than %d bytes", maxOutput)
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		return Output{}, err
+		return Output{}, &domain.UnknownError{Cause: domain.UnknownNotRun, Err: err}
 	}
 	return Output{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Status: cmd.ProcessState.String()}, nil
 }
