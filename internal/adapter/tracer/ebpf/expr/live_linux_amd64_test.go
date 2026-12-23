@@ -156,7 +156,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				vs, err := bin.Vars(f, addr, line)
+				vs, err := bin.Vars(f, addr)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -168,7 +168,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 					t.Fatal(err)
 				}
 				g := fs[0]
-				gvs, err := bin.Vars(g, g.Entry, 0)
+				gvs, err := bin.Vars(g, g.Entry)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -179,7 +179,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, a := range rets {
-				vs, err := bin.Vars(f, a, 0)
+				vs, err := bin.Vars(f, a)
 				if err != nil {
 					t.Fatal(err)
 				}

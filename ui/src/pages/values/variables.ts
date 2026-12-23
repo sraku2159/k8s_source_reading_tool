@@ -1,4 +1,4 @@
-import { Space, type FrameValues, type Value } from "../../gen/common/v1/common_pb";
+import { Space, ValueDoubt, type FrameValues, type Value } from "../../gen/common/v1/common_pb";
 import { describeValueType, hasUnreadContent } from "../trace/stepValues";
 
 /*
@@ -34,6 +34,14 @@ export function frameVariableGroups(values: Pick<FrameValues, "args" | "locals">
   ];
   return groups.filter((g) => g.values.length > 0);
 }
+
+/** 値を出すが、代入する前の値かもしれない理由。 */
+const doubtReasons: Readonly<Partial<Record<ValueDoubt, string>>> = {
+  [ValueDoubt.NO_SOURCE]:
+    "代入する前の値かもしれません。このバイナリのデバッグ情報だけでは、代入が済んでいるかを決められず、ソースも読めませんでした。",
+  [ValueDoubt.SAME_NAME]:
+    "代入する前の値かもしれません。この関数には同じ名前の変数が2つ以上あり、どの変数の値かを、このバイナリのデバッグ情報から決められません。",
+};
 
 /**
  * 値が置かれている空間。core の値（domain.Value）の Space と PointsTo に合わせる（実験 0027、#555）。値（common.v1.Value）の
@@ -174,6 +182,8 @@ export interface VariableRow {
   state: VariableState;
   /** 読めなかった理由。state が read のときは空。 */
   reason: string;
+  /** 代入する前の値かもしれない理由。確かな値では空。 */
+  doubt: string;
   /** 子の値（フィールド、ポインタの先など）があり、開けるか。 */
   expandable: boolean;
   /** まだ読んでいない中身があり、開くと読みに行くか。 */
@@ -194,6 +204,7 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
     type: shortTypeName(fullType),
     fullType,
     fullText: value.text,
+    doubt: doubtReasons[value.doubt] ?? "",
     expandable: value.children.length > 0 || (unread && canLoad),
     loadable: unread && canLoad,
     place: variablePlace(value),

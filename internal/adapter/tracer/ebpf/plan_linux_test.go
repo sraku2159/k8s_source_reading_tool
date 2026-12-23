@@ -5,6 +5,7 @@ package ebpf
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestEntryTargetsReadOnlyArguments(t *testing.T) {
 			}
 			// 根拠: -N -l のビルドの DWARF では、入口の番地でローカル変数 doubled の場所が読めると書かれている。
 			// 場所だけで判定すると、入口でスタックに残った前の値を読んでしまう。
-			all, err := bin.Vars(fs[0], addr, 0)
+			all, err := bin.Vars(fs[0], addr)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,6 +97,49 @@ func TestEntryTargetsReadOnlyArguments(t *testing.T) {
 				if r := domain.NewRejectedProbe(tc.probe.ID, err); r.Cause != tc.want || !slices.Equal(r.Variables, tc.vars) {
 					t.Errorf("plan(%+v) is rejected because of %q %v, want %q %v", tc.probe, r.Cause, r.Variables, tc.want, tc.vars)
 				}
+			}
+		})
+	}
+}
+
+// 同じ名前の変数を中で宣言していても、名前のある戻り値を入口で読まず、関数リテラルが外から受け取った変数を行で読む。前の Go は
+// KAIDOKU_BINFO_GO_VERSIONS に挙げて確かめる。
+func TestTargetsWithShadowedNames(t *testing.T) {
+	for _, tc := range testtarget.Toolchains() {
+		t.Run("go="+tc, func(t *testing.T) {
+			bin, err := binfo.Open(testtarget.OldGo(t, tc, runtime.GOARCH))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = bin.Close() })
+			s := &session{bin: bin}
+			read := func(p domain.Probe) (names []string, doubts map[string]domain.ValueDoubt) {
+				ts, err := s.targets(p)
+				if err != nil || len(ts) != 1 {
+					t.Fatalf("targets(%+v) = %d targets, %v", p, len(ts), err)
+				}
+				doubts = map[string]domain.ValueDoubt{}
+				for _, v := range ts[0].vars {
+					names = append(names, sourceName(v.Name))
+					if v.Doubt != "" {
+						doubts[sourceName(v.Name)] = v.Doubt
+					}
+				}
+				return names, doubts
+			}
+			// 宣言が2行にまたがる関数でも、ソースの宣言と結び付く。
+			names, doubts := read(domain.Probe{ID: "entry", Function: "main.retry"})
+			if !slices.Equal(names, []string{"key", "n"}) || len(doubts) > 0 {
+				t.Errorf("entry reads %v (doubts %v), want key and n without doubts", names, doubts)
+			}
+			names, doubts = read(domain.Probe{ID: "captured", Function: "main.retry.func1", File: "testdata/oldgo/main.go", Line: testtarget.OldGoCapturedLine(t)})
+			for _, name := range []string{"key", "n", "err"} {
+				if !slices.Contains(names, name) {
+					t.Errorf("the literal reads %v, want the captured %s", names, name)
+				}
+			}
+			if doubts["key"] != "" {
+				t.Errorf("the captured key is doubtful: %v", doubts)
 			}
 		})
 	}

@@ -22,7 +22,7 @@ type pod struct {
 
 //go:noinline
 func sync(key string, p *pod, obj interface{}) (total int, err error) {
-	doubled := p.Replicas * 2
+	doubled := p.Replicas * 2 // probe:declare
 	total = doubled + len(key)
 	fmt.Println(key, obj, total) // probe:oldgo
 	return total, nil
@@ -36,11 +36,41 @@ func unnamed(n int) (int, error) { return n, nil }
 //go:noinline
 func blank(n int) (_ int, _ error) { return n, nil }
 
+// retry の宣言は2行にまたがり、戻り値 err と同じ名前の変数を中でも宣言する。中の関数リテラルは、n と err を外から受け取り、同じ名前の
+// 変数も宣言する。
+//
+//go:noinline
+func retry(key string,
+	n int) (err error) {
+	attempt := func() error {
+		err = check(n)
+		fmt.Println(key, n, err) // probe:captured
+		if n := n + 1; n > 1 {
+			err := check(n)
+			fmt.Println(err)
+		}
+		return err
+	}
+	if err := check(n); err != nil {
+		return err
+	}
+	return attempt()
+}
+
+//go:noinline
+func check(n int) error {
+	if n < 0 {
+		return fmt.Errorf("negative: %d", n)
+	}
+	return nil
+}
+
 func main() {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		_, _ = unnamed(1)
 		_, _ = blank(1)
+		_ = retry("retry", 1)
 		_, _ = sync(sc.Text(), &pod{meta: meta{UID: "u-1"}, Name: "web", Replicas: 3}, &pod{meta: meta{UID: "u-2"}, Name: "obj", Replicas: 5})
 	}
 }

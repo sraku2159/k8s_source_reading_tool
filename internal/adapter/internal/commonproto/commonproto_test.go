@@ -42,7 +42,8 @@ func TestRoundTrip(t *testing.T) {
 		func(v []domain.Frame) []domain.Frame { return FramesFromProto(FramesToProto(v)) })
 	roundTrip(t, "no Frames", []domain.Frame(nil), func(v []domain.Frame) []domain.Frame { return FramesFromProto(FramesToProto(v)) })
 	roundTrip(t, "Value", value, func(v domain.Value) domain.Value { return ValueFromProto(ValueToProto(v)) })
-	roundTrip(t, "FrameValues", []domain.FrameValues{{Args: []domain.Value{value}}, {Locals: []domain.Value{{Name: "l"}}}, {}},
+	roundTrip(t, "FrameValues", []domain.FrameValues{{Args: []domain.Value{value}}, {Locals: []domain.Value{{Name: "l", Doubt: domain.DoubtNoSource}, {Name: "m", Doubt: domain.DoubtSameName}}, Point: domain.ProbeLine},
+		{Point: domain.ProbeEntry}, {Point: domain.ProbeReturn}, {}},
 		func(v []domain.FrameValues) []domain.FrameValues { return FrameValuesFromProto(FrameValuesToProto(v)) })
 }
 

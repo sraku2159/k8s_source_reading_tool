@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/common.proto.
  */
 export const file_common_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4ASI1CgVGcmFtZRIQCghmdW5jdGlvbhgBIAEoCRIMCgRmaWxlGAIgASgJEgwKBGxpbmUYAyABKAMi/AEKBVZhbHVlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIVCg1jb25jcmV0ZV90eXBlGAMgASgJEgwKBHRleHQYBCABKAkSKgoIY2hpbGRyZW4YBSADKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZRILCgNyZWYYBiABKAkSEgoKdW5yZWFkYWJsZRgHIAEoCRInCgVzcGFjZRgIIAEoDjIYLmthaWRva3UuY29tbW9uLnYxLlNwYWNlEg8KB2FkZHJlc3MYCSABKAQSKwoJcG9pbnRzX3RvGAogASgOMhgua2FpZG9rdS5jb21tb24udjEuU3BhY2UiXwoLRnJhbWVWYWx1ZXMSJgoEYXJncxgBIAMoCzIYLmthaWRva3UuY29tbW9uLnYxLlZhbHVlEigKBmxvY2FscxgCIAMoCzIYLmthaWRva3UuY29tbW9uLnYxLlZhbHVlKqUBCgVTcGFjZRIVChFTUEFDRV9VTlNQRUNJRklFRBAAEhIKDlNQQUNFX1JFR0lTVEVSEAESDwoLU1BBQ0VfU1RBQ0sQAhIOCgpTUEFDRV9IRUFQEAMSDgoKU1BBQ0VfREFUQRAEEg0KCVNQQUNFX0JTUxAFEhAKDFNQQUNFX1JPREFUQRAGEg4KClNQQUNFX1RFWFQQBxIPCgtTUEFDRV9PVEhFUhAIQtgBChVjb20ua2FpZG9rdS5jb21tb24udjFCC0NvbW1vblByb3RvUAFaTGdpdGh1Yi5jb20vc3Jha3UyMTU5L2s4c19zb3VyY2VfcmVhZGluZ190b29sL2ludGVybmFsL2dlbi9jb21tb24vdjE7Y29tbW9udjGiAgNLQ1iqAhFLYWlkb2t1LkNvbW1vbi5WMcoCEUthaWRva3VcQ29tbW9uXFYx4gIdS2FpZG9rdVxDb21tb25cVjFcR1BCTWV0YWRhdGHqAhNLYWlkb2t1OjpDb21tb246OlYxYgZwcm90bzM");
+  fileDesc("ChZjb21tb24vdjEvY29tbW9uLnByb3RvEhFrYWlkb2t1LmNvbW1vbi52MSJBCgpTb3VyY2VTcGVjEhAKCGxvY2F0aW9uGAEgASgJEgsKA3JlZhgCIAEoCRIUCgx3b3JraW5nX3RyZWUYAyABKAgigwEKDlJlc29sdmVkU291cmNlEisKBHNwZWMYASABKAsyHS5rYWlkb2t1LmNvbW1vbi52MS5Tb3VyY2VTcGVjEg4KBmNvbW1pdBgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEhEKCXdvcmtfdHJlZRgEIAEoCRINCgVkaXJ0eRgFIAEoCCLqAQoIU2V0dGluZ3MSNQoFZmxhZ3MYASADKAsyJi5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GbGFnc0VudHJ5EkQKDWZlYXR1cmVfZ2F0ZXMYAiADKAsyLS5rYWlkb2t1LmNvbW1vbi52MS5TZXR0aW5ncy5GZWF0dXJlR2F0ZXNFbnRyeRosCgpGbGFnc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMwoRRmVhdHVyZUdhdGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgIOgI4ASI1CgVGcmFtZRIQCghmdW5jdGlvbhgBIAEoCRIMCgRmaWxlGAIgASgJEgwKBGxpbmUYAyABKAMiqgIKBVZhbHVlEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIVCg1jb25jcmV0ZV90eXBlGAMgASgJEgwKBHRleHQYBCABKAkSKgoIY2hpbGRyZW4YBSADKAsyGC5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZRILCgNyZWYYBiABKAkSEgoKdW5yZWFkYWJsZRgHIAEoCRInCgVzcGFjZRgIIAEoDjIYLmthaWRva3UuY29tbW9uLnYxLlNwYWNlEg8KB2FkZHJlc3MYCSABKAQSKwoJcG9pbnRzX3RvGAogASgOMhgua2FpZG9rdS5jb21tb24udjEuU3BhY2USLAoFZG91YnQYCyABKA4yHS5rYWlkb2t1LmNvbW1vbi52MS5WYWx1ZURvdWJ0IpABCgtGcmFtZVZhbHVlcxImCgRhcmdzGAEgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWUSKAoGbG9jYWxzGAIgAygLMhgua2FpZG9rdS5jb21tb24udjEuVmFsdWUSLwoFcG9pbnQYAyABKA4yIC5rYWlkb2t1LmNvbW1vbi52MS5PYnNlcnZlZFBvaW50Kl8KClZhbHVlRG91YnQSGwoXVkFMVUVfRE9VQlRfVU5TUEVDSUZJRUQQABIZChVWQUxVRV9ET1VCVF9OT19TT1VSQ0UQARIZChVWQUxVRV9ET1VCVF9TQU1FX05BTUUQAiqlAQoFU3BhY2USFQoRU1BBQ0VfVU5TUEVDSUZJRUQQABISCg5TUEFDRV9SRUdJU1RFUhABEg8KC1NQQUNFX1NUQUNLEAISDgoKU1BBQ0VfSEVBUBADEg4KClNQQUNFX0RBVEEQBBINCglTUEFDRV9CU1MQBRIQCgxTUEFDRV9ST0RBVEEQBhIOCgpTUEFDRV9URVhUEAcSDwoLU1BBQ0VfT1RIRVIQCCp9Cg1PYnNlcnZlZFBvaW50Eh4KGk9CU0VSVkVEX1BPSU5UX1VOU1BFQ0lGSUVEEAASGAoUT0JTRVJWRURfUE9JTlRfRU5UUlkQARIXChNPQlNFUlZFRF9QT0lOVF9MSU5FEAISGQoVT0JTRVJWRURfUE9JTlRfUkVUVVJOEANC2AEKFWNvbS5rYWlkb2t1LmNvbW1vbi52MUILQ29tbW9uUHJvdG9QAVpMZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL2NvbW1vbi92MTtjb21tb252MaICA0tDWKoCEUthaWRva3UuQ29tbW9uLlYxygIRS2FpZG9rdVxDb21tb25cVjHiAh1LYWlkb2t1XENvbW1vblxWMVxHUEJNZXRhZGF0YeoCE0thaWRva3U6OkNvbW1vbjo6VjFiBnByb3RvMw");
 
 /**
  * SourceSpec は、ソースの指定（domain.SourceSpec）。
@@ -200,6 +200,13 @@ export type Value = Message<"kaidoku.common.v1.Value"> & {
    * @generated from field: kaidoku.common.v1.Space points_to = 10;
    */
   pointsTo: Space;
+
+  /**
+   * doubt は、代入する前の値かもしれない理由。確かな値と、doubt を足す前の記録では VALUE_DOUBT_UNSPECIFIED。
+   *
+   * @generated from field: kaidoku.common.v1.ValueDoubt doubt = 11;
+   */
+  doubt: ValueDoubt;
 };
 
 /**
@@ -224,6 +231,14 @@ export type FrameValues = Message<"kaidoku.common.v1.FrameValues"> & {
    * @generated from field: repeated kaidoku.common.v1.Value locals = 2;
    */
   locals: Value[];
+
+  /**
+   * point は、この値を関数のどこで観測したか。分からないとき（ブレークポイント、スナップショット、古い記録）は
+   * OBSERVED_POINT_UNSPECIFIED。
+   *
+   * @generated from field: kaidoku.common.v1.ObservedPoint point = 3;
+   */
+  point: ObservedPoint;
 };
 
 /**
@@ -232,6 +247,38 @@ export type FrameValues = Message<"kaidoku.common.v1.FrameValues"> & {
  */
 export const FrameValuesSchema: GenMessage<FrameValues> = /*@__PURE__*/
   messageDesc(file_common_v1_common, 5);
+
+/**
+ * ValueDoubt は、代入する前の値かもしれない理由（domain.ValueDoubt）。
+ *
+ * @generated from enum kaidoku.common.v1.ValueDoubt
+ */
+export enum ValueDoubt {
+  /**
+   * @generated from enum value: VALUE_DOUBT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * VALUE_DOUBT_NO_SOURCE は、デバッグ情報だけでは代入が済んでいるかを決められず、ソースも読めない。
+   *
+   * @generated from enum value: VALUE_DOUBT_NO_SOURCE = 1;
+   */
+  NO_SOURCE = 1,
+
+  /**
+   * VALUE_DOUBT_SAME_NAME は、同じ名前の変数が関数の中に2つ以上あり、どの変数の値か決められない。
+   *
+   * @generated from enum value: VALUE_DOUBT_SAME_NAME = 2;
+   */
+  SAME_NAME = 2,
+}
+
+/**
+ * Describes the enum kaidoku.common.v1.ValueDoubt.
+ */
+export const ValueDoubtSchema: GenEnum<ValueDoubt> = /*@__PURE__*/
+  enumDesc(file_common_v1_common, 0);
 
 /**
  * Space は、値が置かれているメモリの空間（domain.Space、docs/experiments/0027-memory-space.md）。
@@ -304,5 +351,44 @@ export enum Space {
  * Describes the enum kaidoku.common.v1.Space.
  */
 export const SpaceSchema: GenEnum<Space> = /*@__PURE__*/
-  enumDesc(file_common_v1_common, 0);
+  enumDesc(file_common_v1_common, 1);
+
+/**
+ * ObservedPoint は、関数のどこで値を観測したか（domain.ProbePoint）。
+ *
+ * @generated from enum kaidoku.common.v1.ObservedPoint
+ */
+export enum ObservedPoint {
+  /**
+   * @generated from enum value: OBSERVED_POINT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * OBSERVED_POINT_ENTRY は関数の入口。値があるのは引数だけなので、ローカル変数と名前のある戻り値を入れない。
+   *
+   * @generated from enum value: OBSERVED_POINT_ENTRY = 1;
+   */
+  ENTRY = 1,
+
+  /**
+   * OBSERVED_POINT_LINE は関数の中の行。その行と、その行より後で宣言するローカル変数を入れない。
+   *
+   * @generated from enum value: OBSERVED_POINT_LINE = 2;
+   */
+  LINE = 2,
+
+  /**
+   * OBSERVED_POINT_RETURN は関数の戻り。戻る行より後で宣言するローカル変数を入れない。
+   *
+   * @generated from enum value: OBSERVED_POINT_RETURN = 3;
+   */
+  RETURN = 3,
+}
+
+/**
+ * Describes the enum kaidoku.common.v1.ObservedPoint.
+ */
+export const ObservedPointSchema: GenEnum<ObservedPoint> = /*@__PURE__*/
+  enumDesc(file_common_v1_common, 2);
 

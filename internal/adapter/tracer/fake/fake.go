@@ -200,7 +200,7 @@ func unopenable(frames []domain.FrameValues) []domain.FrameValues {
 	}
 	out := make([]domain.FrameValues, len(frames))
 	for i, f := range frames {
-		out[i] = domain.FrameValues{Args: unopenableValues(f.Args), Locals: unopenableValues(f.Locals)}
+		out[i] = domain.FrameValues{Args: unopenableValues(f.Args), Locals: unopenableValues(f.Locals), Point: f.Point}
 	}
 	return out
 }

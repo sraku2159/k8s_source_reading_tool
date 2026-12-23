@@ -10,6 +10,8 @@ import (
 	"github.com/go-delve/delve/pkg/dwarf/frame"
 	"github.com/go-delve/delve/pkg/dwarf/godwarf"
 	"github.com/go-delve/delve/pkg/dwarf/leb128"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // ErrNoLocation は、変数がその番地で場所を持たないこと（最適化で消えた、名前のない戻り値など）を表す。
@@ -19,8 +21,16 @@ var ErrNoLocation = errors.New("binfo: the variable has no location here")
 type Var struct {
 	Name string
 	Type dwarf.Type
-	// Param は引数（名前のある戻り値を含む）なら true。Return は名前のある戻り値なら true。
+	// Param は引数（戻り値を含む）なら true。Return は戻り値なら true。
 	Param, Return bool
+	// MaybeReturn は、デバッグ情報から引数と戻り値を見分けられないとき（Go 1.9 以前の、名前のある変数）に true。
+	MaybeReturn bool
+	// DeclLine は、ローカル変数を宣言した行。デバッグ情報になければ（Go 1.9 以前）0。
+	DeclLine int
+	// Unassigned は、観測する箇所ではまだ代入していないこと。Doubt は、代入する前の値かもしれない理由。どちらも Vars は埋めず、
+	// 観測する箇所を決める側（ebpf の visible）が埋める。
+	Unassigned bool
+	Doubt      domain.ValueDoubt
 	// Loc はその番地での場所。LocErr が nil でないときは使わない（場所がないときは ErrNoLocation を包む）。
 	Loc    Location
 	LocErr error
@@ -42,9 +52,8 @@ type Piece struct {
 	Size   int
 }
 
-// Vars は、関数 f の番地 pc で見える引数とローカル変数を、宣言の順に返す。line が 0 より大きいときは、
-// その行より後で宣言したローカル変数を除く（Delve と同じく、まだ値の入っていない変数を見せない）。
-func (b *Binary) Vars(f *Func, pc uint64, line int) ([]Var, error) {
+// Vars は、関数 f の番地 pc で見える引数とローカル変数を、宣言の順に返す。スコープの中にあれば、まだ代入していない変数も返す。
+func (b *Binary) Vars(f *Func, pc uint64) ([]Var, error) {
 	if pc < f.Entry || pc >= f.End {
 		return nil, fmt.Errorf("address %#x is outside %s", pc, f.Name)
 	}
@@ -55,7 +64,7 @@ func (b *Binary) Vars(f *Func, pc uint64, line int) ([]Var, error) {
 		return nil, err
 	}
 	var out []Var
-	if err := b.collect(r, f, pc, line, &out); err != nil {
+	if err := b.collect(r, f, pc, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -74,7 +83,7 @@ func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {
 		return nil, err
 	}
 	var out []Var
-	if err := b.collect(r, s.Caller, s.PC, 0, &out); err != nil {
+	if err := b.collect(r, s.Caller, s.PC, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -82,7 +91,7 @@ func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {
 
 // collect は、r の今の位置からの子（同じ深さの項目）を読み、見える変数を out に足す。字句のブロックは、pc を
 // 含むときだけ中に入る。
-func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, line int, out *[]Var) error {
+func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, out *[]Var) error {
 	for {
 		e, err := r.Next()
 		if err != nil {
@@ -93,7 +102,7 @@ func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, line int, out *[]V
 		}
 		switch e.Tag {
 		case dwarf.TagFormalParameter, dwarf.TagVariable:
-			v, ok, err := b.variable(e, f, pc, line)
+			v, ok, err := b.variable(e, f, pc)
 			if err != nil {
 				return err
 			}
@@ -102,7 +111,7 @@ func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, line int, out *[]V
 			}
 		case dwarf.TagLexDwarfBlock:
 			if b.blockContains(e, pc) {
-				if err := b.collect(r, f, pc, line, out); err != nil {
+				if err := b.collect(r, f, pc, out); err != nil {
 					return err
 				}
 				continue
@@ -134,7 +143,7 @@ func unnamedResult(name string) bool {
 	return strings.HasPrefix(name, "~r") || strings.HasPrefix(name, "~b")
 }
 
-func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bool, error) {
+func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64) (Var, bool, error) {
 	// 埋め込まれた関数や、その埋め込まれていない本体の変数は、名前と型を抽象の項目に持つ。
 	decl := e
 	if origin, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset); ok {
@@ -152,12 +161,11 @@ func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bo
 		return Var{}, false, nil
 	}
 	v := Var{Name: name, Param: e.Tag == dwarf.TagFormalParameter}
-	marked, _ := decl.Val(dwarf.AttrVarParam).(bool)
+	marked, known := decl.Val(dwarf.AttrVarParam).(bool)
 	v.Return = marked || v.Param && unnamedResult(name)
-	if !v.Param && line > 0 {
-		if d, ok := decl.Val(dwarf.AttrDeclLine).(int64); ok && int(d) > line {
-			return Var{}, false, nil
-		}
+	v.MaybeReturn = v.Param && !known && !v.Return
+	if d, ok := decl.Val(dwarf.AttrDeclLine).(int64); ok && !v.Param {
+		v.DeclLine = int(d)
 	}
 	t, err := b.typeOf(off)
 	if err != nil {

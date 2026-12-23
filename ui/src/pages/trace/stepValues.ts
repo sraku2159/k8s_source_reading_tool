@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { failureMessage } from "../../api/failure";
-import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
+import { ObservedPoint, ValueDoubt, type FrameValues, type Value } from "../../gen/common/v1/common_pb";
 import type { StepValues } from "../../gen/trace/v1/trace_pb";
 
 /**
@@ -22,10 +22,37 @@ export function stackIndex(depth: number, stackLength: number): number {
   return stackLength - 1 - depth;
 }
 
-/** スタックの添え字 index のフレームの値。値がない（引数もローカル変数もない）フレームは undefined。 */
+/** 記録した値を観測した場所ごとの、出していない変数の案内。観測した場所が分からない値には案内がない。 */
+const omissionNotes: Readonly<Partial<Record<ObservedPoint, string>>> = {
+  [ObservedPoint.ENTRY]:
+    "関数の入口で記録した値です。ローカル変数と名前のある戻り値には、まだ値がないので出していません。",
+  [ObservedPoint.LINE]:
+    "この行に来たときに記録した値です。この行と、この行より後で宣言する変数には、まだ値がないので出していません。",
+  [ObservedPoint.RETURN]:
+    "関数から戻るときに記録した値です。戻る行より後で宣言する変数には、まだ値がないので出していません。",
+};
+
+const unknownNote =
+  "まだ値がない変数は出さないようにしていますが、このフレームには確かめられない変数があるので、「代入前の可能性」と付けて出しています。";
+
+/** フレームの変数のうち、まだ値がないので出していないものの案内。なければ undefined。 */
+export function omissionNote({
+  point,
+  args,
+  locals,
+}: Pick<FrameValues, "point" | "args" | "locals">): string | undefined {
+  const unknown = [...args, ...locals].some((v) => v.doubt === ValueDoubt.NO_SOURCE);
+  return unknown ? unknownNote : omissionNotes[point];
+}
+
+/**
+ * スタックの添え字 index のフレームの値。引数もローカル変数もないフレームは undefined。ただし、まだ値がないので出していない
+ * 変数の案内（omissionNote）があるフレームは、案内を出せるように返す。
+ */
 export function frameValuesAt(values: StepValues, index: number): FrameValues | undefined {
   const frame = values.frames[index];
-  return frame && frame.args.length + frame.locals.length > 0 ? frame : undefined;
+  const shown = frame && (frame.args.length + frame.locals.length > 0 || omissionNote(frame) !== undefined);
+  return shown ? frame : undefined;
 }
 
 /**

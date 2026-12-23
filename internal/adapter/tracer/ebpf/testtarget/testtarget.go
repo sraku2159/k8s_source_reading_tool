@@ -121,6 +121,18 @@ func OldGoLine(t testing.TB) int {
 	return lineOf(t, oldGoSource(), "// probe:oldgo")
 }
 
+// OldGoDeclareLine は testdata/oldgo/main.go の「probe:declare」の行（ローカル変数 doubled を宣言する行）。
+func OldGoDeclareLine(t testing.TB) int {
+	t.Helper()
+	return lineOf(t, oldGoSource(), "// probe:declare")
+}
+
+// OldGoCapturedLine は testdata/oldgo/main.go の「probe:captured」の行（関数リテラルの中で、外から受け取った err に代入した次の行）。
+func OldGoCapturedLine(t testing.TB) int {
+	t.Helper()
+	return lineOf(t, oldGoSource(), "// probe:captured")
+}
+
 // Toolchains は、テストを動かしている Go（空の文字列）と、KAIDOKU_BINFO_GO_VERSIONS に挙げた版。
 func Toolchains() []string {
 	out := []string{""}

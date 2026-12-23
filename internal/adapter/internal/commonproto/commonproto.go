@@ -122,6 +122,7 @@ func ValueToProto(v domain.Value) *commonv1.Value {
 		Space:        SpaceToProto(v.Space),
 		Address:      v.Address,
 		PointsTo:     SpaceToProto(v.PointsTo),
+		Doubt:        doubts[v.Doubt],
 	}
 }
 
@@ -138,6 +139,7 @@ func ValueFromProto(v *commonv1.Value) domain.Value {
 		Space:        SpaceFromProto(v.GetSpace()),
 		Address:      v.GetAddress(),
 		PointsTo:     SpaceFromProto(v.GetPointsTo()),
+		Doubt:        keyOf(doubts, v.GetDoubt()),
 	}
 }
 
@@ -158,12 +160,31 @@ func SpaceToProto(s domain.Space) commonv1.Space { return spaces[s] }
 
 // SpaceFromProto は SpaceToProto の逆。SPACE_UNSPECIFIED と知らない番号（新しい版の記録）は SpaceUnknown にする。
 func SpaceFromProto(p commonv1.Space) domain.Space {
-	for s, q := range spaces {
-		if q == p {
-			return s
+	return keyOf(spaces, p)
+}
+
+// doubts と points は、知らない値を UNSPECIFIED と空にする（どちらも値の付け足しの情報なので、値は残す）。
+var (
+	doubts = map[domain.ValueDoubt]commonv1.ValueDoubt{
+		domain.DoubtNoSource: commonv1.ValueDoubt_VALUE_DOUBT_NO_SOURCE,
+		domain.DoubtSameName: commonv1.ValueDoubt_VALUE_DOUBT_SAME_NAME,
+	}
+	points = map[domain.ProbePoint]commonv1.ObservedPoint{
+		domain.ProbeEntry:  commonv1.ObservedPoint_OBSERVED_POINT_ENTRY,
+		domain.ProbeLine:   commonv1.ObservedPoint_OBSERVED_POINT_LINE,
+		domain.ProbeReturn: commonv1.ObservedPoint_OBSERVED_POINT_RETURN,
+	}
+)
+
+// keyOf は、対応の表 m で value になるキー。なければゼロ値。
+func keyOf[K, V comparable](m map[K]V, value V) K {
+	for k, v := range m {
+		if v == value {
+			return k
 		}
 	}
-	return domain.SpaceUnknown
+	var zero K
+	return zero
 }
 
 // ValuesToProto は domain.Value の並びを変換する。
@@ -175,13 +196,13 @@ func ValuesFromProto(vs []*commonv1.Value) []domain.Value { return Map(vs, Value
 // FrameValuesToProto は domain.FrameValues の並びを変換する。
 func FrameValuesToProto(fvs []domain.FrameValues) []*commonv1.FrameValues {
 	return Map(fvs, func(fv domain.FrameValues) *commonv1.FrameValues {
-		return &commonv1.FrameValues{Args: ValuesToProto(fv.Args), Locals: ValuesToProto(fv.Locals)}
+		return &commonv1.FrameValues{Args: ValuesToProto(fv.Args), Locals: ValuesToProto(fv.Locals), Point: points[fv.Point]}
 	})
 }
 
 // FrameValuesFromProto は FrameValuesToProto の逆。
 func FrameValuesFromProto(fvs []*commonv1.FrameValues) []domain.FrameValues {
 	return Map(fvs, func(fv *commonv1.FrameValues) domain.FrameValues {
-		return domain.FrameValues{Args: ValuesFromProto(fv.GetArgs()), Locals: ValuesFromProto(fv.GetLocals())}
+		return domain.FrameValues{Args: ValuesFromProto(fv.GetArgs()), Locals: ValuesFromProto(fv.GetLocals()), Point: keyOf(points, fv.GetPoint())}
 	})
 }

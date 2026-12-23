@@ -53,7 +53,7 @@ func checkOldGo(t *testing.T, path string, inRegister bool) {
 		if _, _, err := bin.CFA(at.pc); err != nil {
 			t.Errorf("%s: CFA: %v", at.name, err)
 		}
-		vs, err := bin.Vars(f, at.pc, at.line)
+		vs, err := bin.Vars(f, at.pc)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +79,7 @@ func checkOldGo(t *testing.T, path string, inRegister bool) {
 // arguments は、関数 f の入口で見える変数のうち、戻り値でない引数の名前を返す。
 func arguments(t *testing.T, bin *binfo.Binary, f *binfo.Func) []string {
 	t.Helper()
-	vs, err := bin.Vars(f, f.Entry, 0)
+	vs, err := bin.Vars(f, f.Entry)
 	if err != nil {
 		t.Fatal(err)
 	}

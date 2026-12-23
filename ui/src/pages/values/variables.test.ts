@@ -172,6 +172,7 @@ describe("variableRow", () => {
       false,
     );
     expect(row).toEqual({
+      doubt: "",
       name: "pod",
       type: "*v1.Pod",
       fullType: "*k8s.io/api/core/v1.Pod",

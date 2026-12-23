@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { ValueSchema } from "../../gen/common/v1/common_pb";
+import { ObservedPoint, ValueSchema } from "../../gen/common/v1/common_pb";
 import { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
 import { describeValueType, frameValuesAt, hasUnreadContent, stackIndex, stepValuesErrorState } from "./stepValues";
 
@@ -26,6 +26,14 @@ describe("frameValuesAt", () => {
   it("returns undefined for a frame without values and for a frame past the recorded ones", () => {
     expect(frameValuesAt(values, 1)).toBeUndefined();
     expect(frameValuesAt(values, 3)).toBeUndefined();
+  });
+
+  it("returns a frame without values when it omits variables that have no value yet", () => {
+    const entry = create(StepValuesSchema, {
+      frames: [{ point: ObservedPoint.ENTRY }, { point: ObservedPoint.UNSPECIFIED }],
+    });
+    expect(frameValuesAt(entry, 0)).toBeDefined();
+    expect(frameValuesAt(entry, 1)).toBeUndefined();
   });
 });
 
