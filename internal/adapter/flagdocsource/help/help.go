@@ -116,7 +116,10 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 	for _, text := range [][]byte{out.Stdout, out.Stderr} {
 		flags, err := Parse(text)
 		if err != nil {
-			return nil, fmt.Errorf("help flag docs: %s --help: %w", component, err)
+			return nil, &domain.UnknownError{
+				Cause: domain.UnknownUnreadableAnswer,
+				Err:   fmt.Errorf("help flag docs: %s --help: %w", component, err),
+			}
 		}
 		if len(flags) > 0 {
 			return flags, nil
@@ -141,8 +144,8 @@ func firstLine(out []byte) string {
 }
 
 // Run は、env の環境変数を足して binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
-// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。時間切れと、実行できなかったことの誤りは
-// domain.UnknownError で包む。
+// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。読み取れない理由（時間切れ、実行できない、
+// 出力が大きすぎる）は domain.UnknownError で付ける。
 func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -157,7 +160,10 @@ func Run(ctx context.Context, binary string, env []string) (Output, error) {
 		return Output{}, &domain.UnknownError{Cause: domain.UnknownTimedOut, Err: ctx.Err()}
 	}
 	if stdout.over || stderr.over {
-		return Output{}, fmt.Errorf("output is larger than %d bytes", maxOutput)
+		return Output{}, &domain.UnknownError{
+			Cause: domain.UnknownUnreadableAnswer,
+			Err:   fmt.Errorf("output is larger than %d bytes", maxOutput),
+		}
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {

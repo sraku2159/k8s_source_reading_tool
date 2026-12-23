@@ -88,7 +88,7 @@ const observedLater = (p: UnplacedProbe) => p.until !== undefined && !p.removed;
 function observedBeforeNote(p: UnplacedProbe, observed: readonly ObservedStep[]): string {
   const found = observed.some((s) => s.probe === p.id && isBefore(s.time, p.since));
   return found
-    ? "その前にこの ID で観測した処理は、トレースに出ています。"
+    ? "その前にこの ID で観測した処理は、トレースに残っています。"
     : "その前にこの ID で観測した処理は、トレースにありません。";
 }
 

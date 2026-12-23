@@ -178,7 +178,7 @@ export function unplacedNote(p: ListedProbe): string | undefined {
     return undefined;
   }
   if (p.added) {
-    return `${unplacedReasonText(p)}名前や位置の書き間違いなら、「直す」で直せます。直さなくても、ほかの定義の記録には影響しません。記録では、ビルドしたバイナリでもう一度確かめ、観測できなければこの定義だけを外します。`;
+    return `${unplacedReasonText(p)}名前や位置の書き間違いなら、「直す」で直せます。記録では、ビルドしたバイナリでもう一度確かめ、観測できなければこの定義だけを外します。`;
   }
   const effect =
     "この定義は記録に使わないので、この観測を使う関連付けは弱くなります。「直す」からこのバージョンに合う定義を同じ ID で足すと、組み込みの定義の代わりにその定義を使います。";

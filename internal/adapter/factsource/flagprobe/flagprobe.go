@@ -185,6 +185,9 @@ func run(ctx context.Context, path string, env []string, name string) answer {
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // 終了コード 0 で終わったが、子プロセスが出力を開いたままにした。読めた分から答えを読む。
+	}
 	if ctx.Err() != nil {
 		return unknownAnswer(domain.UnknownTimedOut, "--%s= --help did not finish: %w", name, ctx.Err())
 	}

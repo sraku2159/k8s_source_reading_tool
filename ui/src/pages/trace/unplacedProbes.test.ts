@@ -97,7 +97,7 @@ describe("unplacedGroups", () => {
     });
     const rejected = "トレーサーがこの定義を観測できないので外しました。";
     const ended = "記録の途中で定義を変えたので、そのあとは外していません。";
-    const started = "記録を始めたあとに外しました。その前にこの ID で観測した処理は、トレースに出ています。";
+    const started = "記録を始めたあとに外しました。その前にこの ID で観測した処理は、トレースに残っています。";
     const steps = [create(StepSchema, { component: "kube-apiserver", probe: "new" })];
     const groups = unplacedGroups(header, result, steps).unobserved;
     expect(groups.map((g) => [g.component, g.fixable, g.items.map((i) => [i.id, i.reason])])).toEqual([
@@ -170,7 +170,7 @@ describe("unplacedGroups", () => {
     ]);
     expect(reasons(groups.unobserved)).toEqual([
       ["removed", `${formatClock(second)} に定義を外したか、使わない状態になりました。そのあとも観測していません。`],
-      ["later", `${since}トレースに出ています。`],
+      ["later", `${since}トレースに残っています。`],
     ]);
     expect(groups.unobserved[0]?.fixable).toBe(true);
     expect(groups.observedLater[0]?.items[0]?.detail).toBe("raw");
