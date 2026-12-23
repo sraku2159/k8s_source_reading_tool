@@ -57,7 +57,7 @@ describe("parseMarkdown", () => {
   });
 
   it("入れ子のリストと、項目の中のコードを読む", () => {
-    const blocks = parseMarkdown("- one\n  - inner\n- two\n\n  more\n\n  ```shell\n  ls\n  ```\n1. first\n");
+    const blocks = parseMarkdown("- one\n  - inner\n- two\n\n  more\n\n  ```shell\n  ls\n  ```\n\n  after\n1. first\n");
     expect(blocks).toEqual([
       {
         type: "list",
@@ -75,6 +75,7 @@ describe("parseMarkdown", () => {
             { type: "paragraph", children: [{ type: "text", text: "two" }] },
             { type: "paragraph", children: [{ type: "text", text: "more" }] },
             { type: "code", lang: "shell", text: "ls" },
+            { type: "paragraph", children: [{ type: "text", text: "after" }] },
           ],
         ],
       },

@@ -51,6 +51,17 @@ func TestDocMarkdown(t *testing.T) {
 			want: "`pods/simple-pod.yaml`\n\n```yaml\nkind: Pod\n```\n\n*(Example file: `missing.json`)*\n\n```shell\nkubectl get pod <pod-name> 1.36 {{< note >}}\n```\n",
 		},
 		{
+			// 終わりの行の字下げがないと、項目がそこで終わったことになり、続きの文と次の項目がコードとして表示される（#915）。
+			name: "code blocks in a list keep the indent of the closing fence",
+			body: "1. Create it:\n\n   ```shell\n   kubectl apply\n   ```\n\n   The output is:\n\n1. Next.\n",
+			want: "1. Create it:\n\n   ```shell\n   kubectl apply\n   ```\n\n   The output is:\n\n1. Next.\n",
+		},
+		{
+			name: "fences closed on the same line are inline code",
+			body: "```kubectl -A```\n\nLists all namespaces.\n\n```shell\nkubectl get\n```\n",
+			want: "`kubectl -A`\n\nLists all namespaces.\n\n```shell\nkubectl get\n```\n",
+		},
+		{
 			name: "mermaid, feature state, tabs and html",
 			body: "{{< mermaid >}}\ngraph LR; A-->B\n{{< /mermaid >}}\n{{< feature-state for_k8s_version=\"v1.29\" state=\"beta\" >}}\n" +
 				"{{< tabs name=\"t\" >}}\n{{% tab name=\"Linux\" %}}\nRun it.\n{{% /tab %}}\n{{< /tabs >}}\n" +
