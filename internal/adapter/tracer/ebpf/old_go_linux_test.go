@@ -20,7 +20,7 @@ import (
 
 // 古い Go でビルドしたプログラムでも、引数、ローカル変数、戻り値を記録できる。
 //
-//	sudo -E env "PATH=$PATH" KAIDOKU_BINFO_GO_VERSIONS=go1.16.15,go1.17.13,go1.18.10 go test -count=1 -run TestOldGoValues ./internal/adapter/tracer/ebpf/
+//	sudo -E env "PATH=$PATH" KAIDOKU_BINFO_GO_VERSIONS=go1.8.7,go1.9.7,go1.10.8,go1.12.17,go1.16.15,go1.17.13,go1.18.10 go test -count=1 -run TestOldGoValues ./internal/adapter/tracer/ebpf/
 func TestOldGoValues(t *testing.T) {
 	requireEBPF(t)
 	for _, tc := range testtarget.Toolchains() {
@@ -49,6 +49,8 @@ func oldGoValues(t *testing.T, bin string) {
 	}
 	t.Cleanup(func() { _ = s.Detach(context.Background()) })
 	probe := domain.Probe{ID: "entry", Component: "oldgo", Function: "main.sync", Detail: domain.DetailStep}
+	// 埋め込みのフィールドは短い名前で、interface の中身は型を確かめて読む。
+	probe.Extract = []domain.Extraction{{Name: "uid", Expr: "p.meta.UID"}, {Name: "objUID", Expr: "obj.(*main.pod).meta.UID"}}
 	line, ret := probe, probe
 	line.ID, line.File, line.Line = "line", strings.Replace(targetFile, "/target/", "/oldgo/", 1), testtarget.OldGoLine(t)
 	ret.ID, ret.Return = "return", true
@@ -60,14 +62,17 @@ func oldGoValues(t *testing.T, bin string) {
 	}
 	args := map[string]string{
 		"key": `"default/web"`,
-		"p":   "*main.pod {Name: (string len 3, not read), Replicas: 3}",
-		"obj": "interface {}(*main.pod) *main.pod {Name: (string len 3, not read), Replicas: 5}",
+		"p":   "*main.pod {meta: main.meta {...}, Name: (string len 3, not read), Replicas: 3, Hook: nil}",
+		"obj": "interface {}(*main.pod) *main.pod {meta: main.meta {...}, Name: (string len 3, not read), Replicas: 5, Hook: nil}",
 	}
 	body := map[string]string{"doubled": "6", "total": "17", "err": "nil"}
 	for _, want := range []map[string]string{args, merge(args, body), merge(args, body)} {
 		select {
 		case te := <-s.Events():
 			e := eventOf(t, te)
+			if want := map[string]string{"uid": "u-1", "objUID": "u-2"}; !maps.Equal(e.Extracted, want) {
+				t.Errorf("event %q: extracted %v, want %v", e.Probe, e.Extracted, want)
+			}
 			for name, text := range want {
 				if v, ok := value(e, name); !ok || v.Text != text {
 					t.Errorf("event %q: %s = %q (found %v, unreadable %q), want %q", e.Probe, name, v.Text, ok, v.Unreadable, text)

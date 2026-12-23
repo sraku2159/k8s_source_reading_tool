@@ -26,6 +26,7 @@ const (
 	sliceBound = 1 << 40
 
 	reasonNoLocation = "no location at this address (optimized away)"
+	reasonNoSize     = "the size of the type is not in the debug information"
 	reasonBudget     = "too many values to read at this address"
 	reasonMemory     = "could not read memory"
 	reasonTruncated  = "beyond the first 512 bytes recorded"
@@ -125,13 +126,20 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 	}
 	// ヒープに移した変数（"&名前"）は、Delve と同じく名前の変数として中身を見せる。
 	if strings.HasPrefix(v.Name, "&") && kindOf(v.Type) == kPtr {
+		vp.name, vp.t = v.Name[1:], binfo.Underlying(v.Type).(*dwarf.PtrType).Type
+		if _, ok := binfo.SizeOf(vp.t); !ok {
+			vp.reason = reasonNoSize
+			return nil
+		}
 		if x, err = c.deref(x); err != nil {
 			return err
 		}
-		vp.name, vp.t = v.Name[1:], x.t
 	}
 	if x.none {
 		vp.reason = reasonNoLocation
+		if _, ok := binfo.SizeOf(vp.t); !ok {
+			vp.reason = reasonNoSize
+		}
 		return nil
 	}
 	vp.where = whereOf(x.parts)
@@ -232,16 +240,16 @@ func (c *compiler) planFollow(vp *varPlan, x val) error {
 var skip = leafRef{none: true}
 
 // followPtr はポインタの先を記録するための番地と長さを置く。長さは指す先の型の大きさ。
-// 指す先の型が分からないか大きさが 0 なら、何も置かずに skip を返す。
+// 指す先の型かその大きさが分からないか、大きさが 0 なら、何も置かずに skip を返す。
 func (c *compiler) followPtr(x val) (addr, size leafRef, err error) {
-	elem := binfo.Underlying(x.t).(*dwarf.PtrType).Type
-	if elem == nil || elem.Size() <= 0 {
+	n, ok := binfo.SizeOf(binfo.Underlying(x.t).(*dwarf.PtrType).Type)
+	if !ok || n == 0 {
 		return skip, skip, nil
 	}
 	if addr, err = c.word(x, 0, 8); err != nil {
 		return addr, size, err
 	}
-	size.slot, err = c.emit(Op{Code: OpConst, Imm: min(elem.Size(), MaxBytes)})
+	size.slot, err = c.emit(Op{Code: OpConst, Imm: min(n, MaxBytes)})
 	return addr, size, err
 }
 
@@ -255,10 +263,10 @@ func (c *compiler) followString(x val) (addr, size leafRef, err error) {
 }
 
 // followSlice はスライスの中身を記録するための番地と長さを置く。長さは「要素の数×要素の大きさ」を
-// OpIndex（0 + 要素の数×要素の大きさ）で計算する。要素の大きさが 0 なら、何も置かずに skip を返す。
+// OpIndex（0 + 要素の数×要素の大きさ）で計算する。要素の大きさが分からないか 0 なら、何も置かずに skip を返す。
 func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
-	es := elemOf(x.t).Size()
-	if es <= 0 {
+	es, ok := binfo.SizeOf(elemOf(x.t))
+	if !ok || es == 0 {
 		return skip, skip, nil
 	}
 	var n leafRef
@@ -582,7 +590,11 @@ func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *follo
 func (d decoder) valueAt(name string, t dwarf.Type, b []byte, depth int, tg *followed, l loc) domain.Value {
 	out := domain.Value{Name: name, Type: typeName(t)}
 	k := kindOf(t)
-	size := t.Size()
+	size, ok := binfo.SizeOf(t)
+	if !ok {
+		out.Unreadable = reasonNoSize
+		return out
+	}
 	if int64(len(b)) < size && (k != kStruct && k != kArray || len(b) == 0) {
 		out.Unreadable = d.beyond()
 		return out
@@ -631,7 +643,7 @@ func (d decoder) pointer(out *domain.Value, t dwarf.Type, p uint64, depth int, t
 	elem := binfo.Underlying(t).(*dwarf.PtrType).Type
 	child := domain.Value{Type: typeName(elem), Unreadable: reasonMemory}
 	if tg.bytes != nil {
-		child = d.toBoundary(tg.bounded).value("", elem, clip(tg.bytes, elem.Size()), depth+1, nil, d.to(p))
+		child = d.toBoundary(tg.bounded).value("", elem, clip(tg.bytes, elem), depth+1, nil, d.to(p))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = "*" + text(child)
@@ -685,8 +697,8 @@ func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int, l l
 
 // elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。l は先頭の要素の場所。
 func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []domain.Value {
-	es := elem.Size()
-	if es <= 0 || depth+1 >= d.maxDepth() {
+	es, ok := binfo.SizeOf(elem)
+	if !ok || es == 0 || depth+1 >= d.maxDepth() {
 		return nil
 	}
 	var out []domain.Value
@@ -744,12 +756,14 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int,
 		out.Children = make([]domain.Value, 0, len(st.Field))
 	}
 	for _, f := range st.Field {
+		name, fl := binfo.FieldName(f), l.at(f.ByteOffset)
 		if f.ByteOffset >= int64(len(b)) {
-			fl := l.at(f.ByteOffset)
-			out.Children = append(out.Children, domain.Value{Name: f.Name, Type: typeName(f.Type), Unreadable: d.beyond(), Space: fl.space, Address: fl.addr})
+			out.Children = append(out.Children, domain.Value{Name: name, Type: typeName(f.Type), Unreadable: d.beyond(), Space: fl.space, Address: fl.addr})
 			continue
 		}
-		out.Children = append(out.Children, d.value(f.Name, f.Type, b[f.ByteOffset:min(f.ByteOffset+f.Type.Size(), int64(len(b)))], depth+1, nil, l.at(f.ByteOffset)))
+		// 大きさの分からない型では 0 バイトを渡し、value がその理由の読めない値にする。
+		size, _ := binfo.SizeOf(f.Type)
+		out.Children = append(out.Children, d.value(name, f.Type, b[f.ByteOffset:min(f.ByteOffset+size, int64(len(b)))], depth+1, nil, fl))
 	}
 	// 子の Text を1つの文字列にまとめて書く（欄ごとに文字列をつながない。1件の記録で値の数だけ割り当てが増えるので）。
 	var w strings.Builder
@@ -810,7 +824,7 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 		dl := d.to(data)
 		child = domain.Value{Type: out.ConcreteType, Unreadable: reasonMemory, Space: dl.space, Address: dl.addr}
 	default:
-		child = d.toBoundary(tg.bounded).value("", ct, clip(tg.bytes, ct.Size()), depth, nil, d.to(data))
+		child = d.toBoundary(tg.bounded).value("", ct, clip(tg.bytes, ct), depth, nil, d.to(data))
 	}
 	out.Children = []domain.Value{child}
 	out.Text = fmt.Sprintf("%s(%s) %s", out.Type, out.ConcreteType, text(child))
@@ -824,9 +838,9 @@ func pointee(tg *followed) *followed {
 	return &followed{bytes: tg.elem}
 }
 
-// clip は、b を型の大きさ size までにする。境目まで写したバイトは、型より長いことがある。
-func clip(b []byte, size int64) []byte {
-	if size >= 0 && int64(len(b)) > size {
+// clip は、b を型 t の大きさまでにする。境目まで写したバイトは、型より長いことがある。
+func clip(b []byte, t dwarf.Type) []byte {
+	if size, ok := binfo.SizeOf(t); ok && int64(len(b)) > size {
 		return b[:size]
 	}
 	return b
@@ -888,6 +902,9 @@ func typeName(t dwarf.Type) string {
 		if _, void := pt.Type.(*dwarf.VoidType); void {
 			return "unsafe.Pointer"
 		}
+		if name, ok := pointerName(pt); ok {
+			return name
+		}
 	}
 	if n := t.Common().Name; n != "" {
 		return n
@@ -916,9 +933,31 @@ func signed(b []byte, size int64) int64 {
 func pointerShaped(t dwarf.Type) bool {
 	for td, ok := t.(*dwarf.TypedefType); ok; td, ok = t.(*dwarf.TypedefType) {
 		if n := td.Name; strings.HasPrefix(n, "map[") || strings.HasPrefix(n, "chan ") || strings.HasPrefix(n, "func(") {
-			return t.Size() == 8
+			n, _ := binfo.SizeOf(t)
+			return n == 8
 		}
 		t = td.Type
 	}
 	return false
+}
+
+// pointerName は、パッケージで宣言した構造体の型を指すポインタの型の名前（例: *main.pod、**main.pod）。古い
+// リンカーは、指す先を typedef でなく構造体そのものにすることがあり、String() は "*struct main.pod" になる（Go 1.10 以前は
+// どの型も、Go 1.11 から 1.13 は一部の型）。名前のある文字列とスライスの型を指すポインタは、どの Go でも構造体そのものを指すので、
+// 対象にしない。
+func pointerName(pt *dwarf.PtrType) (string, bool) {
+	stars := "*"
+	elem := pt.Type
+	for p, ok := elem.(*dwarf.PtrType); ok; p, ok = elem.(*dwarf.PtrType) {
+		stars, elem = stars+"*", p.Type
+	}
+	st, ok := elem.(*dwarf.StructType)
+	if !ok || kindOf(st) != kStruct {
+		return "", false
+	}
+	dot := strings.LastIndexByte(st.StructName, '.')
+	if dot < 0 || strings.ContainsAny(st.StructName[:dot], "[]{}()<> ") {
+		return "", false
+	}
+	return stars + st.StructName, true
 }

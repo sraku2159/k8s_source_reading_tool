@@ -97,6 +97,9 @@ func invalid(format string, args ...any) error {
 	return fmt.Errorf(format+": %w", append(args, domain.ErrInvalidArgument)...)
 }
 
+// unsized は、大きさがデバッグ情報から分からない型 t の値を、式で読もうとした誤り。
+func unsized(t dwarf.Type) error { return invalid("the size of %s is not in the debug information", t) }
+
 type compiler struct {
 	b     *binfo.Binary
 	vars  map[string]binfo.Var
@@ -277,7 +280,11 @@ func (c *compiler) leaf(v val) (*node, error) {
 	var err error
 	switch kindOf(v.t) {
 	case kInt, kUint:
-		n.vt, n.size, n.signed = vInt, v.t.Size(), kindOf(v.t) == kInt
+		size, ok := binfo.SizeOf(v.t)
+		if !ok {
+			return nil, unsized(v.t)
+		}
+		n.vt, n.size, n.signed = vInt, size, kindOf(v.t) == kInt
 		n.leaf, err = c.word(v, 0, n.size)
 	case kBool:
 		n.vt, n.size = vBool, 1
@@ -381,11 +388,12 @@ func (c *compiler) sub(v val, off, size int64, t dwarf.Type) val {
 // deref はポインタの値をたどる。
 func (c *compiler) deref(v val) (val, error) {
 	elem := binfo.Underlying(v.t).(*dwarf.PtrType).Type
-	if elem == nil || elem.Size() <= 0 {
+	size, ok := binfo.SizeOf(elem)
+	if !ok || size == 0 {
 		return val{}, invalid("cannot follow %s", v.t)
 	}
 	p, err := c.word(v, 0, 8)
-	return val{t: elem, parts: []part{{mem: true, slot: p.slot, size: elem.Size()}}, none: p.none, guards: v.guards}, err
+	return val{t: elem, parts: []part{{mem: true, slot: p.slot, size: size}}, none: p.none, guards: v.guards}, err
 }
 
 // step は 道筋 = 始まり { "." 名前 | "[" 添字 "]" | ".(" 型 ")" } をたどる。
@@ -447,10 +455,14 @@ func (c *compiler) load(v binfo.Var) (val, error) {
 		out.none = true
 		return out, nil
 	}
+	whole, sized := binfo.SizeOf(v.Type)
 	for _, p := range v.Loc.Pieces {
 		size := int64(p.Size)
 		if size == 0 {
-			size = v.Type.Size()
+			if !sized {
+				return val{t: v.Type, none: true}, nil
+			}
+			size = whole
 		}
 		code := OpAddr
 		if p.InReg {
@@ -494,7 +506,11 @@ func (c *compiler) field(v val, name string) (val, error) {
 	if err != nil {
 		return val{}, invalid("%v", err)
 	}
-	return c.sub(v, f.Offset, f.Type.Size(), f.Type), nil
+	size, ok := binfo.SizeOf(f.Type)
+	if !ok {
+		return val{}, unsized(f.Type)
+	}
+	return c.sub(v, f.Offset, size, f.Type), nil
 }
 
 func (c *compiler) index(v val, ix ast.Expr) (val, error) {
@@ -511,7 +527,11 @@ func (c *compiler) index(v val, ix ast.Expr) (val, error) {
 			n, err = c.word(v, 8, 8)
 		}
 	case kArray:
-		s := c.sub(v, 0, v.t.Size(), v.t)
+		size, ok := binfo.SizeOf(v.t)
+		if !ok {
+			return val{}, unsized(v.t)
+		}
+		s := c.sub(v, 0, size, v.t)
 		if s.none || len(s.parts) != 1 || !s.parts[0].mem {
 			base.none = true
 		} else {
@@ -530,8 +550,12 @@ func (c *compiler) index(v val, ix ast.Expr) (val, error) {
 	if out.none {
 		return out, nil
 	}
-	d, err := c.emit(Op{Code: OpIndex, A: base.slot, B: i.leaf.slot, C: n.slot, Imm: elem.Size()})
-	out.parts = []part{{mem: true, slot: d, off: off, size: elem.Size()}}
+	size, ok := binfo.SizeOf(elem)
+	if !ok {
+		return val{}, unsized(elem)
+	}
+	d, err := c.emit(Op{Code: OpIndex, A: base.slot, B: i.leaf.slot, C: n.slot, Imm: size})
+	out.parts = []part{{mem: true, slot: d, off: off, size: size}}
 	return out, err
 }
 
@@ -553,7 +577,7 @@ func (c *compiler) indexValue(ix ast.Expr) (*node, error) {
 		if k := kindOf(v.t); k != kInt && k != kUint {
 			return nil, invalid("index %s is not an integer", v.t)
 		}
-		if v.t.Size() != 8 {
+		if n, _ := binfo.SizeOf(v.t); n != 8 {
 			return nil, invalid("index of type %s: only 8-byte integers are supported", v.t)
 		}
 		return c.leaf(v)
@@ -593,9 +617,13 @@ func (c *compiler) assert(v val, name string) (val, error) {
 	out := val{t: t, none: typ.none || data.none, guards: append(append([]guard{}, v.guards...), guard{slot: typ.slot, want: want})}
 	if direct(t) {
 		out.parts = []part{{slot: data.slot, size: 8}}
-	} else {
-		out.parts = []part{{mem: true, slot: data.slot, size: t.Size()}}
+		return out, err
 	}
+	size, ok := binfo.SizeOf(t)
+	if !ok {
+		return val{}, unsized(t)
+	}
+	out.parts = []part{{mem: true, slot: data.slot, size: size}}
 	return out, err
 }
 
@@ -721,7 +749,8 @@ func elemOf(t dwarf.Type) dwarf.Type {
 }
 
 func isByte(t dwarf.Type) bool {
-	return t != nil && kindOf(t) == kUint && t.Size() == 1
+	n, _ := binfo.SizeOf(t)
+	return n == 1 && kindOf(t) == kUint
 }
 
 // direct は、interface の中身の欄に値そのものを置く型か（Go の runtime の isdirectiface と同じ: ポインタの形の型）。

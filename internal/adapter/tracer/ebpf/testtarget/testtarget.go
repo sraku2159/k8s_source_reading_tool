@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // Build はビルドの組み合わせ。
@@ -87,15 +89,27 @@ func Binary(t testing.TB, b Build) string {
 func OldGo(t testing.TB, toolchain, arch string) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "oldgo")
-	cmd := exec.Command("go", "build", "-gcflags=all=-N -l", "-o", out, ".")
-	cmd.Dir = oldGoSource()
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch)
-	if toolchain != "" {
-		cmd.Env = append(cmd.Env, "GOTOOLCHAIN="+toolchain)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("go", args...)
+		cmd.Dir = oldGoSource()
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch)
+		if toolchain != "" {
+			cmd.Env = append(cmd.Env, "GOTOOLCHAIN="+toolchain)
+		}
+		if o, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go %q with %q for %s: %v\n%s", args, toolchain, arch, err, o)
+		}
 	}
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build oldgo with %q for %s: %v\n%s", toolchain, arch, err, o)
+	if toolchain == "" || domain.CompareGoVersions(strings.TrimPrefix(toolchain, "go"), "1.10") >= 0 {
+		run("build", "-gcflags=all=-N -l", "-o", out, ".")
+		return out
 	}
+	// Go 1.9 以前は all= を付けられず、-gcflags が標準ライブラリにも効く。arm64 の runtime は -N -l ではリンクできないので、
+	// 先に標準ライブラリをふつうにビルドしておき、それを使う。
+	pkgs := filepath.Join(t.TempDir(), "pkg")
+	run("install", "-pkgdir="+pkgs, "std")
+	run("build", "-pkgdir="+pkgs, "-gcflags=-N -l", "-o", out, ".")
 	return out
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,6 +69,27 @@ func checkOldGo(t *testing.T, path string, inRegister bool) {
 			}
 		}
 	}
+	for _, name := range []string{"main.unnamed", "main.blank"} {
+		if got := arguments(t, bin, one(t, bin, name)); !slices.Equal(got, []string{"n"}) {
+			t.Errorf("%s: arguments are %q, want only n", name, got)
+		}
+	}
+}
+
+// arguments は、関数 f の入口で見える変数のうち、戻り値でない引数の名前を返す。
+func arguments(t *testing.T, bin *binfo.Binary, f *binfo.Func) []string {
+	t.Helper()
+	vs, err := bin.Vars(f, f.Entry, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, v := range vs {
+		if v.Param && !v.Return {
+			out = append(out, v.Name)
+		}
+	}
+	return out
 }
 
 // 引数の渡し方が変わる境目（amd64 は Go 1.17、arm64 は Go 1.18 からレジスタ）と、デバッグ情報のセクションの名前が変わる境目

@@ -5,6 +5,7 @@ import (
 	"debug/dwarf"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-delve/delve/pkg/dwarf/frame"
 	"github.com/go-delve/delve/pkg/dwarf/godwarf"
@@ -126,6 +127,13 @@ func (b *Binary) blockContains(e *dwarf.Entry, pc uint64) bool {
 	return false
 }
 
+// unnamedResult は、引数の項目の名前 name が、コンパイラが戻り値に付けた名前か。名前のない戻り値は ~r0、名前が _ の戻り値は
+// ~b1 のようになる。Go 1.9 以前は、戻り値に DW_AT_variable_parameter を付けないので、名前で見分ける。名前のある戻り値は、
+// Go 1.9 以前の DWARF では引数と見分けられない。
+func unnamedResult(name string) bool {
+	return strings.HasPrefix(name, "~r") || strings.HasPrefix(name, "~b")
+}
+
 func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bool, error) {
 	// 埋め込まれた関数や、その埋め込まれていない本体の変数は、名前と型を抽象の項目に持つ。
 	decl := e
@@ -144,9 +152,8 @@ func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64, line int) (Var, bo
 		return Var{}, false, nil
 	}
 	v := Var{Name: name, Param: e.Tag == dwarf.TagFormalParameter}
-	if isRet, ok := decl.Val(dwarf.AttrVarParam).(bool); ok && isRet {
-		v.Return = true
-	}
+	marked, _ := decl.Val(dwarf.AttrVarParam).(bool)
+	v.Return = marked || v.Param && unnamedResult(name)
 	if !v.Param && line > 0 {
 		if d, ok := decl.Val(dwarf.AttrDeclLine).(int64); ok && int(d) > line {
 			return Var{}, false, nil

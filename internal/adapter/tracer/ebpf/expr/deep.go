@@ -92,14 +92,15 @@ func (c *compiler) widen(owner int, vp *varPlan) ([]container, bool) {
 			return nil, true
 		}
 		elem := binfo.Underlying(vp.t).(*dwarf.PtrType).Type
+		size := constSize(elem)
 		m := c.mark()
-		more, err := c.chunks(vp.base.slot, constSize(elem.Size()))
+		more, err := c.chunks(vp.base.slot, size)
 		if err != nil {
 			c.undo(m)
 			return nil, false
 		}
 		vp.more = more
-		return []container{{owner: owner, t: elem, at: vp.base.slot, limit: copied(elem.Size(), 1+len(more)), level: 1}}, true
+		return []container{{owner: owner, t: elem, at: vp.base.slot, limit: copied(size, 1+len(more)), level: 1}}, true
 	case kSlice:
 		if !vp.follow || vp.base.none || vp.count.none {
 			return nil, true
@@ -116,7 +117,7 @@ func (c *compiler) widen(owner int, vp *varPlan) ([]container, bool) {
 		if vp.where.inReg || vp.where.addr.none {
 			return nil, true
 		}
-		return []container{{owner: owner, t: vp.t, at: vp.where.addr.slot, off: vp.where.off, limit: vp.t.Size(), level: 0}}, true
+		return []container{{owner: owner, t: vp.t, at: vp.where.addr.slot, off: vp.where.off, limit: constSize(vp.t), level: 0}}, true
 	}
 	return nil, true
 }
@@ -144,7 +145,7 @@ func (c *compiler) follow(ct container, l leaf) (*kidPlan, []container, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		size, err := c.sliceBytes(n, elemOf(l.t).Size())
+		size, err := c.sliceBytes(n, constSize(elemOf(l.t)))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -157,20 +158,21 @@ func (c *compiler) follow(ct container, l leaf) (*kidPlan, []container, error) {
 		return k, cs, err
 	default: // kPtr
 		elem := binfo.Underlying(l.t).(*dwarf.PtrType).Type
-		chunks, err := c.chunks(p, constSize(elem.Size()))
+		size := constSize(elem)
+		chunks, err := c.chunks(p, size)
 		if err != nil {
 			return nil, nil, err
 		}
 		k.chunks = chunks
-		return k, []container{{owner: ct.owner, t: elem, at: p, limit: copied(elem.Size(), len(chunks)), level: ct.level + 1}}, nil
+		return k, []container{{owner: ct.owner, t: elem, at: p, limit: copied(size, len(chunks)), level: ct.level + 1}}, nil
 	}
 }
 
 // sliceElems は、番地 Slot[p] から Slot[n] 個並んだ elem の、先頭の MaxBytes（写してある）の続きを写し、はじめの
 // deepElems 個の要素を、中をたどる部分として返す。要素の番地は範囲を確かめて（OpIndex）から計算する。
 func (c *compiler) sliceElems(owner int, elem dwarf.Type, p, n uint8, level int) ([]container, []leafRef, error) {
-	es := elem.Size()
-	if es <= 0 {
+	es := constSize(elem)
+	if es == 0 {
 		return nil, nil, nil
 	}
 	size, err := c.sliceBytes(n, es)
@@ -259,8 +261,11 @@ func (c *compiler) chunks(p uint8, size int64) ([]leafRef, error) {
 	return out, nil
 }
 
-// constSize は、型の大きさ（分からなければ 0）。
-func constSize(n int64) int64 { return max(n, 0) }
+// constSize は、型 t の大きさ（分からなければ 0。先を写さないので、中身は読めない値になる）。
+func constSize(t dwarf.Type) int64 {
+	n, _ := binfo.SizeOf(t)
+	return n
+}
 
 // copied は、大きさ size の値を MaxBytes ずつ n 回写したときに写せるバイト数。
 func copied(size int64, n int) int64 { return min(size, int64(n)*MaxBytes) }
@@ -274,7 +279,8 @@ func leaves(t dwarf.Type, limit int64) []leaf {
 		if t == nil || off >= limit {
 			return
 		}
-		fits := off+t.Size() <= limit
+		size, ok := binfo.SizeOf(t)
+		fits := ok && off+size <= limit
 		switch kindOf(t) {
 		case kString, kSlice:
 			if !fits {
@@ -282,7 +288,7 @@ func leaves(t dwarf.Type, limit int64) []leaf {
 			}
 			out = append(out, leaf{t: t, off: off})
 		case kPtr:
-			if e := binfo.Underlying(t).(*dwarf.PtrType).Type; fits && e != nil && e.Size() > 0 {
+			if e := binfo.Underlying(t).(*dwarf.PtrType).Type; fits && constSize(e) > 0 {
 				out = append(out, leaf{t: t, off: off})
 			}
 		case kStruct:
@@ -292,8 +298,9 @@ func leaves(t dwarf.Type, limit int64) []leaf {
 		case kArray:
 			e := elemOf(t)
 			n := binfo.Underlying(t).(*dwarf.ArrayType).Count
-			for i := int64(0); e != nil && e.Size() > 0 && i < n && i < deepElems; i++ {
-				walk(e, off+i*e.Size())
+			es := constSize(e)
+			for i := int64(0); es > 0 && i < n && i < deepElems; i++ {
+				walk(e, off+i*es)
 			}
 		}
 	}
