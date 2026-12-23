@@ -5,8 +5,8 @@
 # 引数を出発点にし（docs/decisions/0001-tech-stack.md の「決めたこと」の6）、次のように変える。
 #
 #   - 証明書は、local-up-cluster.sh が分けて作る CA（client-ca、server-ca、request-header-ca）を、
-#     componentruntime/process の X509Issuer が作る1つの CA（{{certs}}/ca.crt）にまとめる。ファイルの名前は
-#     process のパッケージの doc の「証明書」に従う（<name>.crt、<name>.key、<name>.kubeconfig）。
+#     x509issuer が作る1つの CA（{{certs}}/ca.crt）にまとめる。ファイルの名前は
+#     x509issuer のパッケージの doc に従う（<name>.crt、<name>.key、<name>.kubeconfig）。
 #   - サービスアカウントのトークンの署名の鍵は、openssl で作る RSA の鍵の代わりに、証明書 service-account の
 #     ECDSA の鍵を使う（kube-apiserver の --service-account-signing-key-file は ES256 に対応する）。
 #   - 要件の「デフォルトの設定で起動」に合わせ、つながりに要らない設定（--v、--leader-elect=false、
@@ -19,9 +19,9 @@
 #     （readyUrl）は、そのコンポーネントの箱の中から 127.0.0.1 で確かめる。
 #
 # etcd は local-up-cluster.sh と同じく http で待ち受ける。kube-controller-manager と kube-scheduler の待ち受けには
-# X509Issuer の CA が署名した証明書を渡し、準備の確認（https の readyUrl）をその CA で確かめられるようにする。
+# x509issuer の CA が署名した証明書を渡し、準備の確認（https の readyUrl）をその CA で確かめられるようにする。
 #
-# 同じ名前の証明書（service-account）を複数のコンポーネントが頼むときは、同じ内容にする（X509Issuer は内容の違う
+# 同じ名前の証明書（service-account）を複数のコンポーネントが頼むときは、同じ内容にする（x509issuer は内容の違う
 # 要求で書き直すので、先に起動したコンポーネントの鍵と合わなくなる。builtin_test.go で確かめる）。
 #
 # kube-controller-manager と kube-scheduler は、既定のとおり leader election に加わる（--leader-elect=true）。

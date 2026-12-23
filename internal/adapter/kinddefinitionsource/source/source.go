@@ -22,8 +22,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commitcache"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/derived"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -35,17 +36,10 @@ type Browser interface {
 	ListDir(ctx context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error)
 }
 
-// cacheSize は、読んだ結果を覚えておくコミットの数。
-const cacheSize = 8
-
 // Source は port.KindDefinitionSource の、参照先のソースコードを読む実装。
 type Source struct {
-	files Browser
-	// current は、いまの置き場所を返す。返した値は書き換えない。
-	current func() []Layout
-
-	mu     sync.Mutex
-	reader *reader
+	// reader は、いまの置き場所での読み方。
+	reader *derived.Value[Layout, *reader]
 }
 
 var _ port.KindDefinitionSource = (*Source)(nil)
@@ -55,12 +49,8 @@ type groupVersion struct{ group, version string }
 // reader は、1つの置き場所の集まりでの読み方と、読んだ結果。置き場所が変わったら作り直す。
 type reader struct {
 	files      Browser
-	layouts    []Layout
 	candidates []domain.Candidate[Layout]
-
-	mu    sync.Mutex
-	cache map[string]map[groupVersion]string // コミットのハッシュごとの、グループとバージョンからディレクトリ
-	order []string
+	cache      commitcache.Cache[map[groupVersion]string] // グループとバージョンからディレクトリ
 }
 
 func newReader(files Browser, layouts []Layout) (*reader, error) {
@@ -68,7 +58,7 @@ func newReader(files Browser, layouts []Layout) (*reader, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kind definition source: %w", err)
 	}
-	return &reader{files: files, layouts: layouts, candidates: cands, cache: map[string]map[groupVersion]string{}}, nil
+	return &reader{files: files, candidates: cands}, nil
 }
 
 // New は、files で参照先を読む Source を返す。layouts を省くと組み込みの置き場所（Layouts）を使う。
@@ -86,27 +76,11 @@ func NewFrom(files Browser, current func() []Layout) (*Source, error) {
 	if files == nil || current == nil {
 		return nil, fmt.Errorf("kind definition source: no browser or layouts: %w", domain.ErrInvalidArgument)
 	}
-	r, err := newReader(files, current())
+	r, err := derived.New(current, Layout.equal, func(layouts []Layout) (*reader, error) { return newReader(files, layouts) })
 	if err != nil {
 		return nil, err
 	}
-	return &Source{files: files, current: current, reader: r}, nil
-}
-
-// now は、いまの置き場所で読む reader を返す。
-func (s *Source) now() (*reader, error) {
-	layouts := s.current()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if slices.EqualFunc(layouts, s.reader.layouts, Layout.equal) {
-		return s.reader, nil
-	}
-	r, err := newReader(s.files, layouts)
-	if err != nil {
-		return nil, err
-	}
-	s.reader = r
-	return r, nil
+	return &Source{reader: r}, nil
 }
 
 // Definition は port.KindDefinitionSource を満たす。
@@ -117,7 +91,7 @@ func (s *Source) Definition(ctx context.Context, src domain.ResolvedSource, gvk 
 	if src.Commit == "" {
 		return domain.Position{}, fmt.Errorf("kind definition source: source has no commit: %w", domain.ErrInvalidArgument)
 	}
-	r, err := s.now()
+	r, err := s.reader.Get()
 	if err != nil {
 		return domain.Position{}, err
 	}
@@ -136,7 +110,7 @@ func (s *Source) Definition(ctx context.Context, src domain.ResolvedSource, gvk 
 // 同じグループとバージョンの informer を取り出す Interface のファイルと、informer のファクトリーのディレクトリを返す。
 // informer のない型なら ok が false。usecase.InformerLocator として使う。
 func (s *Source) InformerFile(ctx context.Context, src domain.ResolvedSource, typeFile string) (file, factoryDir string, ok bool, err error) {
-	r, err := s.now()
+	r, err := s.reader.Get()
 	if err != nil {
 		return "", "", false, err
 	}
@@ -149,27 +123,7 @@ func (s *Source) InformerFile(ctx context.Context, src domain.ResolvedSource, ty
 }
 
 func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (map[groupVersion]string, error) {
-	r.mu.Lock()
-	index, ok := r.cache[src.Commit]
-	r.mu.Unlock()
-	if ok {
-		return index, nil
-	}
-	index, err := r.read(ctx, src)
-	if err != nil {
-		return nil, err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, ok := r.cache[src.Commit]; !ok {
-		if len(r.order) >= cacheSize {
-			delete(r.cache, r.order[0])
-			r.order = r.order[1:]
-		}
-		r.cache[src.Commit] = index
-		r.order = append(r.order, src.Commit)
-	}
-	return r.cache[src.Commit], nil
+	return r.cache.Load(src.Commit, func() (map[groupVersion]string, error) { return r.read(ctx, src) })
 }
 
 // read は、参照先に合う置き場所のディレクトリの register.go を読んで、グループとバージョンからディレクトリへの表を作る。前の

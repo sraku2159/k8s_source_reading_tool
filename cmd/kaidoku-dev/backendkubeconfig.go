@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -21,10 +21,10 @@ import (
 // kube-apiserver の箱の中だけにでき、宛先も localhost になる。バックエンドの箱は、Mac が置いた Kubernetes の認証局
 // （docs/decisions/0014-cluster-ca-across-boxes.md）で、自分の admin のクライアントの証明書と kubeconfig を作る。
 const (
-	// adminCertificate は、kube-apiserver の定義が頼む admin のクライアントの証明書の名前。X509Issuer は
+	// adminCertificate は、kube-apiserver の定義が頼む admin のクライアントの証明書の名前。x509issuer は
 	// <名前>.kubeconfig に kubeconfig を書く。
 	adminCertificate = "admin"
-	// kubeCACert と kubeCAKey は、置かれた Kubernetes の認証局のファイルの名前（process.X509Issuer と
+	// kubeCACert と kubeCAKey は、置かれた Kubernetes の認証局のファイルの名前（x509issuer と
 	// kubernetescredentialsource/x509 が使う名前）。
 	kubeCACert = "ca.crt"
 	kubeCAKey  = "ca.key"
@@ -98,7 +98,7 @@ func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, 
 }
 
 // issueAdminKubeconfig は、placed（Kubernetes の認証局の証明書と鍵）の認証局で、dir に plan の admin の証明書と鍵と
-// kubeconfig を作り、kubeconfig のパスを返す。owner は X509Issuer に渡す持ち主の名前。dir には認証局の鍵を書くので、
+// kubeconfig を作り、kubeconfig のパスを返す。owner は x509issuer に渡す持ち主の名前。dir には認証局の鍵を書くので、
 // 持ち主だけが読める置き場にする。
 func issueAdminKubeconfig(ctx context.Context, owner domain.ComponentName, plan adminKubeconfigPlan, placed map[string][]byte, dir string) (string, error) {
 	caCert, caKey := placed[kubeCACert], placed[kubeCAKey]
@@ -113,14 +113,14 @@ func issueAdminKubeconfig(ctx context.Context, owner domain.ComponentName, plan 
 			return "", fmt.Errorf("admin kubeconfig: %w", err)
 		}
 	}
-	issuer, err := process.NewX509Issuer(process.X509IssuerConfig{APIServerURL: plan.server})
+	issuer, err := x509issuer.New(x509issuer.Config{APIServerURL: plan.server})
 	if err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
 	}
 	if err := issuer.Issue(ctx, owner, []domain.CertificateRequest{plan.request}, dir); err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)
 	}
-	// X509Issuer は、認証局が古ければ作り直す。作り直した認証局の証明書は kube-apiserver が信じないので、断る。
+	// x509issuer は、認証局が古ければ作り直す。作り直した認証局の証明書は kube-apiserver が信じないので、断る。
 	got, err := os.ReadFile(filepath.Join(dir, kubeCACert))
 	if err != nil {
 		return "", fmt.Errorf("admin kubeconfig: %w", err)

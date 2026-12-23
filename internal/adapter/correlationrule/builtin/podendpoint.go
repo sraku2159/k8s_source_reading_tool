@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/extracted"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -95,7 +96,7 @@ func (podEndpoint) Select(obs []domain.Observation, links []domain.ObservationLi
 	deleted := func(l domain.ObservationLink) bool {
 		key, ok := podKey(*obs[l.From].Event)
 		return ok && slices.ContainsFunc(deletions, func(d int) bool {
-			return obs[d].Event.Extracted[FieldKey] == key && later(d, l.From) && later(l.To, d)
+			return obs[d].Event.Extracted[extracted.Key] == key && later(d, l.From) && later(l.To, d)
 		})
 	}
 	out := make([]domain.ObservationLink, 0, len(best))
@@ -131,7 +132,7 @@ func podIPOf(o domain.Observation) (netip.Addr, bool) {
 
 // podKey は、Pod の status の更新が指す Pod の etcd のキーを返す。名前空間か名前が読めなければ false。
 func podKey(e domain.Event) (string, bool) {
-	ns, name := e.Extracted[FieldNamespace], e.Extracted[FieldName]
+	ns, name := e.Extracted[extracted.Namespace], e.Extracted[extracted.Name]
 	if ns == "" || name == "" {
 		return "", false
 	}
@@ -140,5 +141,5 @@ func podKey(e domain.Event) (string, bool) {
 
 // podDeletion は、e が Pod の etcd のキーの削除に成功したイベントかを返す。
 func podDeletion(e domain.Event) bool {
-	return e.Probe == ProbeAPIServerEtcdDelete && strings.HasPrefix(e.Extracted[FieldKey], podKeyPrefix) && e.Extracted[FieldSucceeded] == "true"
+	return e.Probe == ProbeAPIServerEtcdDelete && strings.HasPrefix(e.Extracted[extracted.Key], podKeyPrefix) && e.Extracted[extracted.Succeeded] == "true"
 }

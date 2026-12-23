@@ -35,6 +35,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/seqfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	goalv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/goal/v1"
@@ -261,18 +262,12 @@ func (s *Store) read(id domain.GoalID) (*goalv1.Goal, error) {
 // nextSeq は .seq の数に1を足して書き、その数を返す。ロックを持って呼ぶ。.seq がなければ 0 から数える。
 func nextSeq(root string) (int64, error) {
 	path := filepath.Join(root, seqFileName)
-	var seq int64
-	data, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		if seq, err = strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64); err != nil {
-			return 0, fmt.Errorf("file goal store: %s: %w", path, err)
-		}
-	case !errors.Is(err, fs.ErrNotExist):
+	seq, err := seqfile.Read(path)
+	if err != nil {
 		return 0, fmt.Errorf("file goal store: %w", err)
 	}
 	seq++
-	if err := atomicfile.Write(path, []byte(strconv.FormatInt(seq, 10)+"\n")); err != nil {
+	if err := seqfile.Write(path, seq); err != nil {
 		return 0, fmt.Errorf("file goal store: write %s: %w", path, err)
 	}
 	return seq, nil

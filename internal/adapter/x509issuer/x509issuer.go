@@ -1,4 +1,25 @@
-package process
+// Package x509issuer は、crypto/x509 で、コンポーネントの証明書と鍵と kubeconfig を作る（docs/decisions/0001-tech-stack.md の
+// 「決めたこと」の7）。鍵はすべて ECDSA P-256。渡されたディレクトリ（0700）に次のファイルを書く。ファイルはすべて 0600 にする。
+//
+//	ca.crt, ca.key                 自己署名の CA（10年。残りが1年を切ったら作り直す）
+//	<Name>.crt, <Name>.key         定義の Certificates の1つずつ（CA が署名する。1年。残りが30日を切ったら作り直す）
+//	<Name>.kubeconfig              Usage が client の証明書だけ
+//
+// <Name> は domain.CertificateRequest.Name で、英数字、'.'、'_'、'-' だけを使い、"ca" は使えない。
+//
+// Usage が server の証明書の ExtKeyUsage は ServerAuth、client は ClientAuth で、KeyUsage は
+// DigitalSignature。Kubernetes のクライアントの証明書では、CommonName がユーザー名、Organizations がグループになる。
+//
+// Issue は、手元の証明書が今の CA の署名で、CommonName、Organizations、DNSNames、IPAddresses、Usage が要求と
+// 同じで、期限が近くなければ書き直さない。CA を作り直すと、ほかの証明書と kubeconfig は、次にそれを頼む
+// Issue で作り直される。
+//
+// kubeconfig の形は Kubernetes の hack/lib/util.sh の write_client_kubeconfig に合わせる。クラスタ、ユーザー、
+// コンテキストを1つずつ持ち、クラスタとコンテキストの名前は kaidoku-dev、ユーザーの名前は <Name>。
+// クラスタの certificate-authority-data に ca.crt の中身を埋め込み、ユーザーの client-certificate と
+// client-key は <Name>.crt と <Name>.key の絶対パスで指す。server は Config.APIServerURL で
+// 渡し、空なら DefaultAPIServerURL（https://localhost:6443。local-up-cluster.sh のデフォルト）にする。
+package x509issuer
 
 import (
 	"bytes"
@@ -29,7 +50,7 @@ import (
 )
 
 const (
-	// DefaultAPIServerURL は、X509IssuerConfig.APIServerURL の既定。hack/local-up-cluster.sh の既定
+	// DefaultAPIServerURL は、Config.APIServerURL のデフォルト。hack/local-up-cluster.sh のデフォルト
 	// （API_HOST=localhost、API_SECURE_PORT=6443）に合わせる。
 	DefaultAPIServerURL = "https://localhost:6443"
 
@@ -49,36 +70,23 @@ const (
 // certName は、証明書の名前に使える形。ファイルの名前にするので、パスの区切りを含めない。
 var certName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// RootCAProvider は、CertificateIssuer のうち、自分の CA を準備の確認（https の ReadyURL）に信頼させるものが
-// 満たす。dir は Issue に渡すのと同じディレクトリ。CA がまだなければ os.ErrNotExist を包んだエラーを返す。
-// そのときと、Config.Certificates がこれを満たさないときは、システムの CA で確かめる。
-type RootCAProvider interface {
-	RootCAs(dir string) (*x509.CertPool, error)
-}
-
-// X509IssuerConfig は X509Issuer の設定。
-type X509IssuerConfig struct {
+// Config は Issuer の設定。
+type Config struct {
 	// APIServerURL は、クライアントの証明書の kubeconfig に書く server。https の絶対 URL。
 	// 空なら DefaultAPIServerURL。
 	APIServerURL string
 }
 
-// X509Issuer は、crypto/x509 で CA と証明書と kubeconfig を書き出す CertificateIssuer（パッケージの doc の
-// 「証明書」）。1つの値を、同じディレクトリを使うすべてのコンポーネントで共有する。
-type X509Issuer struct {
+// Issuer は、CA と証明書と kubeconfig を書き出す。1つの値を、同じディレクトリを使うすべてのコンポーネントで共有する。
+type Issuer struct {
 	server string
 	now    func() time.Time
 	// mu は、同時に起動するコンポーネントが同じ CA を作り合わないように、Issue を1つずつにする。
 	mu sync.Mutex
 }
 
-var (
-	_ CertificateIssuer = (*X509Issuer)(nil)
-	_ RootCAProvider    = (*X509Issuer)(nil)
-)
-
-// NewX509Issuer は、cfg の X509Issuer を返す。
-func NewX509Issuer(cfg X509IssuerConfig) (*X509Issuer, error) {
+// New は、cfg の Issuer を返す。
+func New(cfg Config) (*Issuer, error) {
 	server := cfg.APIServerURL
 	if server == "" {
 		server = DefaultAPIServerURL
@@ -86,11 +94,11 @@ func NewX509Issuer(cfg X509IssuerConfig) (*X509Issuer, error) {
 	if u, err := url.Parse(server); err != nil || u.Scheme != "https" || u.Host == "" {
 		return nil, fmt.Errorf("x509 issuer: api server URL %q must be an absolute https URL: %w", server, domain.ErrInvalidArgument)
 	}
-	return &X509Issuer{server: server, now: time.Now}, nil
+	return &Issuer{server: server, now: time.Now}, nil
 }
 
-// Issue は CertificateIssuer を満たす。CA と、reqs のうち手元にないか内容の違う証明書だけを書き出す。
-func (i *X509Issuer) Issue(ctx context.Context, component domain.ComponentName, reqs []domain.CertificateRequest, dir string) error {
+// Issue は、component の求める証明書 reqs を dir に書き出す。CA と、reqs のうち手元にないか内容の違う証明書だけを書き出す。
+func (i *Issuer) Issue(ctx context.Context, component domain.ComponentName, reqs []domain.CertificateRequest, dir string) error {
 	if err := validateRequests(reqs); err != nil {
 		return fmt.Errorf("x509 issuer: %q: %w", component, err)
 	}
@@ -119,8 +127,8 @@ func (i *X509Issuer) Issue(ctx context.Context, component domain.ComponentName, 
 	return nil
 }
 
-// RootCAs は RootCAProvider を満たす。
-func (i *X509Issuer) RootCAs(dir string) (*x509.CertPool, error) {
+// RootCAs は、dir の CA を信頼する証明書のプールを返す。CA がまだなければ os.ErrNotExist を包んだ誤りを返す。
+func (i *Issuer) RootCAs(dir string) (*x509.CertPool, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	b, err := os.ReadFile(filepath.Join(dir, caCertFile))
@@ -173,7 +181,7 @@ type keyPair struct {
 }
 
 // ensureCA は、dir の CA を読む。ないか、壊れているか、期限が近ければ作り直す。
-func (i *X509Issuer) ensureCA(dir string) (keyPair, error) {
+func (i *Issuer) ensureCA(dir string) (keyPair, error) {
 	now := i.now()
 	if kp, err := loadKeyPair(dir, "ca"); err == nil && kp.cert.IsCA && fresh(kp.cert, now, caRenew) &&
 		kp.cert.CheckSignatureFrom(kp.cert) == nil {
@@ -191,7 +199,7 @@ func (i *X509Issuer) ensureCA(dir string) (keyPair, error) {
 
 // ensureCert は、req の証明書と鍵が dir にあり、ca が署名し、内容が req と同じで、期限が近くなければ何もしない。
 // そうでなければ作り直す。
-func (i *X509Issuer) ensureCert(dir string, ca keyPair, req domain.CertificateRequest) error {
+func (i *Issuer) ensureCert(dir string, ca keyPair, req domain.CertificateRequest) error {
 	ips, _ := parseIPs(req.IPAddresses) // validateRequests で確かめた。
 	usage := x509.ExtKeyUsageServerAuth
 	if req.Usage == domain.CertificateClient {
@@ -226,7 +234,7 @@ func matches(c *x509.Certificate, req domain.CertificateRequest, ips []net.IP, u
 }
 
 // create は、新しい鍵で tmpl の証明書を作り、parent（nil なら自己署名）で署名して、<name>.key と <name>.crt に書く。
-func (i *X509Issuer) create(dir, name string, tmpl *x509.Certificate, parent *keyPair, validity time.Duration) (keyPair, error) {
+func (i *Issuer) create(dir, name string, tmpl *x509.Certificate, parent *keyPair, validity time.Duration) (keyPair, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return keyPair{}, err
@@ -298,7 +306,7 @@ func loadKeyPair(dir, name string) (keyPair, error) {
 // ensureKubeconfig は、クライアントの証明書 name の kubeconfig を <name>.kubeconfig に書く。中身が同じなら書かない。
 // 形は Kubernetes の hack/lib/util.sh の write_client_kubeconfig に合わせ、CA は中身を埋め込み、
 // クライアントの証明書と鍵はファイルの絶対パスで指す。
-func (i *X509Issuer) ensureKubeconfig(dir string, ca keyPair, name string) error {
+func (i *Issuer) ensureKubeconfig(dir string, ca keyPair, name string) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err

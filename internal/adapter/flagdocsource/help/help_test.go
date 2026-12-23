@@ -411,6 +411,14 @@ func TestFlagsErrors(t *testing.T) {
 	if _, err := help.New(nil, nil); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("New(nil): %v", err)
 	}
+	missing := filepath.Join(t.TempDir(), "etcd")
+	_, err := newSource(t, plan(missing, nil)).Flags(ctx, "etcd", domain.ResolvedSource{})
+	var unknown *domain.UnknownError
+	if !errors.As(err, &unknown) || unknown.Cause != domain.UnknownNotBuilt {
+		t.Errorf("not built: %v, want the cause %q", err, domain.UnknownNotBuilt)
+	} else if want := "help flag docs: etcd is not built yet (" + missing + "): " + domain.ErrNotReady.Error(); err.Error() != want {
+		t.Errorf("not built: %q, want %q", err, want)
+	}
 	empty := filepath.Join(t.TempDir(), "empty.txt")
 	if err := os.WriteFile(empty, nil, 0o600); err != nil {
 		t.Fatal(err)

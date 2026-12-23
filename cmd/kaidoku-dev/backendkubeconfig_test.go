@@ -13,7 +13,7 @@ import (
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -70,10 +70,10 @@ func TestPlanAdminKubeconfig(t *testing.T) {
 	}
 }
 
-// placedCA は、Mac の側と同じ process.X509Issuer で作った認証局を、箱に置かれた形（ファイルの名前から中身）で返す。
+// placedCA は、Mac の側と同じ x509issuer で作った認証局を、箱に置かれた形（ファイルの名前から中身）で返す。
 func placedCA(t *testing.T) map[string][]byte {
 	t.Helper()
-	issuer, err := process.NewX509Issuer(process.X509IssuerConfig{})
+	issuer, err := x509issuer.New(x509issuer.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

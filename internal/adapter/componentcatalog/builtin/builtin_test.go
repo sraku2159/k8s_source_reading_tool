@@ -37,7 +37,7 @@ func TestStartOrder(t *testing.T) {
 	}
 }
 
-// 起動の引数の {{certs}} のファイルは、process の X509Issuer が書く名前（ca.crt、ca.key、定義の Certificates の
+// 起動の引数の {{certs}} のファイルは、x509issuer が書く名前（ca.crt、ca.key、定義の Certificates の
 // <Name>.crt と <Name>.key、client の <Name>.kubeconfig）のどれかを指す。
 func TestArgsReferRequestedCertificates(t *testing.T) {
 	for _, d := range builtin.ControlPlane() {
@@ -57,7 +57,7 @@ func TestArgsReferRequestedCertificates(t *testing.T) {
 	}
 }
 
-// 同じ名前の証明書を複数のコンポーネントが頼むときは、同じ内容にする（違うと X509Issuer が書き直し、
+// 同じ名前の証明書を複数のコンポーネントが頼むときは、同じ内容にする（違うと x509issuer が書き直し、
 // 先に起動したコンポーネントの鍵と合わなくなる）。
 func TestSharedCertificatesAreIdentical(t *testing.T) {
 	seen := map[string]domain.CertificateRequest{}

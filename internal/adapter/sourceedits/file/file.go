@@ -42,6 +42,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/seqfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	sourceeditv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/sourceedit/v1"
@@ -188,18 +189,12 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 // 版の情報を書く前に進めるので、途中で落ちると番号が1つ飛ぶ（並びは変わらない）。
 func nextSeq(dir string) (int64, error) {
 	path := filepath.Join(dir, seqFileName)
-	var seq int64
-	data, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		if seq, err = strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64); err != nil {
-			return 0, fmt.Errorf("file source edits: %s: %w", path, err)
-		}
-	case !errors.Is(err, fs.ErrNotExist):
+	seq, err := seqfile.Read(path)
+	if err != nil {
 		return 0, fmt.Errorf("file source edits: %w", err)
 	}
 	seq++
-	if err := atomicfile.Write(path, []byte(strconv.FormatInt(seq, 10)+"\n")); err != nil {
+	if err := seqfile.Write(path, seq); err != nil {
 		return 0, fmt.Errorf("file source edits: write seq: %w", err)
 	}
 	return seq, nil

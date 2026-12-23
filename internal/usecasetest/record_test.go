@@ -17,6 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
 	rulefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/extracted"
 	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
 	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
@@ -41,11 +42,11 @@ var (
 	kcmProbes = []domain.Probe{
 		{
 			ID: builtin.ProbeKCMWorkqueueAdd, Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep,
-			Extract: []domain.Extraction{{Name: builtin.FieldKey, Expr: "item"}}, StepKind: "workqueue-add",
+			Extract: []domain.Extraction{{Name: extracted.Key, Expr: "item"}}, StepKind: "workqueue-add",
 		},
 		{
 			ID: builtin.ProbeKCMDeploymentSync, Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep,
-			Extract: []domain.Extraction{{Name: builtin.FieldKey, Expr: "key"}}, StepKind: "controller-sync",
+			Extract: []domain.Extraction{{Name: extracted.Key, Expr: "key"}}, StepKind: "controller-sync",
 		},
 		// どのルールも使わない観測する箇所。ここのイベントは関連付けられなかった処理になる。
 		{ID: "kcm-lease-renew", Component: kcm, Function: fnLeaseRenew, Detail: domain.DetailStep, StepKind: "lease-renew"},
@@ -80,7 +81,7 @@ func newRecorder(t *testing.T, cfg usecase.RecorderConfig) *usecase.Recorder {
 }
 
 func workqueueAdd(key string) tracerfake.Call {
-	return tracerfake.Call{Function: fnWorkqueueAdd, Goroutine: 11, Extracted: map[string]string{builtin.FieldKey: key}}
+	return tracerfake.Call{Function: fnWorkqueueAdd, Goroutine: 11, Extracted: map[string]string{extracted.Key: key}}
 }
 
 func syncDeployment(key string) tracerfake.Call {
@@ -92,7 +93,7 @@ func syncDeployment(key string) tracerfake.Call {
 			{Function: "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).processNextWorkItem", File: "pkg/controller/deployment/deployment_controller.go", Line: 476},
 		},
 		Values:    []domain.FrameValues{{Args: []domain.Value{{Name: "key", Type: "string", Text: `"` + key + `"`}}}},
-		Extracted: map[string]string{builtin.FieldKey: key},
+		Extracted: map[string]string{extracted.Key: key},
 	}
 }
 
@@ -568,14 +569,14 @@ func TestRecordNarrowsFromFirstCreatedObject(t *testing.T) {
 	write := domain.Probe{
 		ID: builtin.ProbeAPIServerEtcdWrite, Component: kcm, Function: fnOptimisticPut, Return: true, Detail: domain.DetailStep,
 		Extract: []domain.Extraction{
-			{Name: builtin.FieldKey, Expr: "key"}, {Name: builtin.FieldSucceeded, Expr: "resp.Succeeded"},
-			{Name: builtin.FieldExpectedRevision, Expr: "expectedRevision"},
+			{Name: extracted.Key, Expr: "key"}, {Name: extracted.Succeeded, Expr: "resp.Succeeded"},
+			{Name: extracted.ExpectedRevision, Expr: "expectedRevision"},
 		},
 		StepKind: "etcd-write",
 	}
 	put := func(key, expected string) tracerfake.Call {
 		return tracerfake.Call{Function: fnOptimisticPut, Goroutine: 31, Extracted: map[string]string{
-			builtin.FieldKey: key, builtin.FieldSucceeded: "true", builtin.FieldExpectedRevision: expected,
+			extracted.Key: key, extracted.Succeeded: "true", extracted.ExpectedRevision: expected,
 		}}
 	}
 	header := deploymentHeader
@@ -849,7 +850,7 @@ func TestRecordKeepsUnplacedProbesInHeader(t *testing.T) {
 // 条件がその項目を読む定義は、観測しない定義として残す。バイナリに項目があれば、定義のまま記録する。
 func TestRecordWithoutTheGoroutineFieldOfTheBinary(t *testing.T) {
 	const parentGoid = domain.FactKey("dwarf-field:runtime.g#parentGoid")
-	key := domain.Extraction{Name: builtin.FieldKey, Expr: "key"}
+	key := domain.Extraction{Name: extracted.Key, Expr: "key"}
 	parent := domain.Extraction{Name: "parentGoroutine", Expr: "runtime.curg.parentGoid"}
 	sync := domain.Probe{ID: "sync", Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "controller-sync", Extract: []domain.Extraction{key, parent}}
 	child := domain.Probe{ID: "child", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "child", Condition: "runtime.curg.parentGoid == 1"}

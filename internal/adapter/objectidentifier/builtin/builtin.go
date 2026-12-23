@@ -1,12 +1,12 @@
-// Package builtin は port.ObjectIdentifier の組み込みの実装。組み込みの観測する箇所と相関のルール
-// （internal/adapter/correlationrule/builtin）が取り出す値から、イベントが指すオブジェクトを読む。
+// Package builtin は port.ObjectIdentifier の組み込みの実装。組み込みの観測する箇所が取り出す値
+// （internal/adapter/extracted）から、イベントが指すオブジェクトを読む。
 package builtin
 
 import (
 	"slices"
 	"strings"
 
-	rules "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/correlationrule/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/extracted"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -31,15 +31,15 @@ var _ port.ObjectIdentifier = Identifier{}
 func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 	var out []domain.ObjectRef
 	own := domain.ObjectRef{
-		Namespace: e.Extracted[rules.FieldNamespace],
-		Name:      e.Extracted[rules.FieldName],
-		UID:       e.Extracted[rules.FieldUID],
-		OwnerUID:  e.Extracted[rules.FieldOwnerUID],
+		Namespace: e.Extracted[extracted.Namespace],
+		Name:      e.Extracted[extracted.Name],
+		UID:       e.Extracted[extracted.UID],
+		OwnerUID:  e.Extracted[extracted.OwnerUID],
 	}
 	if own != (domain.ObjectRef{}) {
 		out = append(out, own)
 	}
-	if ref, ok := objectOfKey(e.Extracted[rules.FieldKey]); ok && !slices.ContainsFunc(out, func(r domain.ObjectRef) bool { return r.Namespace == ref.Namespace && r.Name == ref.Name }) {
+	if ref, ok := objectOfKey(e.Extracted[extracted.Key]); ok && !slices.ContainsFunc(out, func(r domain.ObjectRef) bool { return r.Namespace == ref.Namespace && r.Name == ref.Name }) {
 		out = append(out, ref)
 	}
 	return out
@@ -62,10 +62,10 @@ const eventsPrefix = etcdPrefix + "events/"
 // Event（/registry/events/）の作成は返さない。Event は、コンポーネントが処理の結果として作る記録で、送信した
 // データにはならない。記録の最初に作られたオブジェクトを起点にするとき（0016）、関係しない Event を起点にしないため。
 func (Identifier) Created(e domain.Event) (domain.ObjectRef, bool) {
-	if e.Extracted[rules.FieldExpectedRevision] != "0" || e.Extracted[rules.FieldSucceeded] != "true" {
+	if e.Extracted[extracted.ExpectedRevision] != "0" || e.Extracted[extracted.Succeeded] != "true" {
 		return domain.ObjectRef{}, false
 	}
-	key := e.Extracted[rules.FieldKey]
+	key := e.Extracted[extracted.Key]
 	if !strings.HasPrefix(key, etcdPrefix) || strings.HasPrefix(key, eventsPrefix) {
 		return domain.ObjectRef{}, false
 	}

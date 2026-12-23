@@ -13,6 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -31,7 +32,7 @@ func init() {
 
 // processConfig は、env から process.Runtime の設定を作る。
 func processConfig(env Env) (process.Config, error) {
-	issuer, err := process.NewX509Issuer(process.X509IssuerConfig{APIServerURL: apiServerURL(env.Hosts)})
+	issuer, err := x509issuer.New(x509issuer.Config{APIServerURL: apiServerURL(env.Hosts)})
 	if err != nil {
 		return process.Config{}, err
 	}
@@ -55,7 +56,7 @@ func processConfig(env Env) (process.Config, error) {
 }
 
 // apiServerURL は、クライアントの kubeconfig の server を返す。hosts に kube-apiserver の箱の名前があれば
-// （箱に分けたとき）その箱の kube-apiserver を、なければ空（process.DefaultAPIServerURL、1つのマシンの localhost）を返す。
+// （箱に分けたとき）その箱の kube-apiserver を、なければ空（x509issuer.DefaultAPIServerURL、1つのマシンの localhost）を返す。
 func apiServerURL(hosts map[domain.ComponentName]string) string {
 	host := hosts[builtin.KubeAPIServer]
 	if host == "" {
