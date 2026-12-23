@@ -5,7 +5,7 @@
 // 動かし方（クローンにネットワークが要る。ファイルの取り出し（checkout）は要らない）:
 //
 //	git clone --filter=blob:none --no-checkout --depth 1 --branch v1.36.0 https://github.com/kubernetes/kubernetes <k8s>
-//	KAIDOKU_K8S_SOURCE=<k8s> go test -tags integration -count=1 -v ./internal/adapter/kinddefinitionsource/source/
+//	KAIDOKU_K8S_SOURCE=<k8s> KAIDOKU_K8S_V16_SOURCE=<v1.6.0 の k8s> go test -tags integration -count=1 -v ./internal/adapter/kinddefinitionsource/source/
 //
 // ディレクトリは git のリポジトリで、HEAD のコミットを読む。環境変数がなければ skip する。
 package source_test
@@ -21,10 +21,40 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+// realKind は、種類と、その型を定義したファイル。
+type realKind struct {
+	gvk  domain.GroupVersionKind
+	file string
+}
+
 func TestRealKinds(t *testing.T) {
-	dir := os.Getenv("KAIDOKU_K8S_SOURCE")
+	checkRealKinds(t, "KAIDOKU_K8S_SOURCE", []realKind{
+		{domain.GroupVersionKind{Version: "v1", Kind: "Pod"}, "staging/src/k8s.io/api/core/v1/types.go"},
+		{domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}, "staging/src/k8s.io/api/apps/v1/types.go"},
+		{domain.GroupVersionKind{Group: "batch", Version: "v1", Kind: "CronJob"}, "staging/src/k8s.io/api/batch/v1/types.go"},
+		{domain.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"}, "staging/src/k8s.io/api/rbac/v1/types.go"},
+		{domain.GroupVersionKind{Group: "internal.apiserver.k8s.io", Version: "v1alpha1", Kind: "StorageVersion"}, "staging/src/k8s.io/api/apiserverinternal/v1alpha1/types.go"},
+		{domain.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"}, "staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1/types.go"},
+		{domain.GroupVersionKind{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"}, "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go"},
+	})
+}
+
+// k8s.io/api のない古い Kubernetes（v1.6・v1.7）の作業ツリーで確かめる。
+func TestRealKindsBeforeAPIModule(t *testing.T) {
+	checkRealKinds(t, "KAIDOKU_K8S_V16_SOURCE", []realKind{
+		{domain.GroupVersionKind{Version: "v1", Kind: "Pod"}, "pkg/api/v1/types.go"},
+		{domain.GroupVersionKind{Group: "extensions", Version: "v1beta1", Kind: "Deployment"}, "pkg/apis/extensions/v1beta1/types.go"},
+		{domain.GroupVersionKind{Group: "apps", Version: "v1beta1", Kind: "Deployment"}, "pkg/apis/apps/v1beta1/types.go"},
+		{domain.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1beta1", Kind: "ClusterRole"}, "pkg/apis/rbac/v1beta1/types.go"},
+	})
+}
+
+// checkRealKinds は、環境変数 env の指す作業ツリーで、kinds の型が期待するファイルに見つかるかを確かめる。
+func checkRealKinds(t *testing.T, env string, kinds []realKind) {
+	t.Helper()
+	dir := os.Getenv(env)
 	if dir == "" {
-		t.Skip("KAIDOKU_K8S_SOURCE is not set")
+		t.Skip(env + " is not set")
 	}
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
 	if err != nil {
@@ -39,18 +69,7 @@ func TestRealKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := domain.ResolvedSource{Commit: strings.TrimSpace(string(out)), WorkTree: dir}
-	for _, c := range []struct {
-		gvk  domain.GroupVersionKind
-		file string
-	}{
-		{domain.GroupVersionKind{Version: "v1", Kind: "Pod"}, "staging/src/k8s.io/api/core/v1/types.go"},
-		{domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}, "staging/src/k8s.io/api/apps/v1/types.go"},
-		{domain.GroupVersionKind{Group: "batch", Version: "v1", Kind: "CronJob"}, "staging/src/k8s.io/api/batch/v1/types.go"},
-		{domain.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"}, "staging/src/k8s.io/api/rbac/v1/types.go"},
-		{domain.GroupVersionKind{Group: "internal.apiserver.k8s.io", Version: "v1alpha1", Kind: "StorageVersion"}, "staging/src/k8s.io/api/apiserverinternal/v1alpha1/types.go"},
-		{domain.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"}, "staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1/types.go"},
-		{domain.GroupVersionKind{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"}, "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go"},
-	} {
+	for _, c := range kinds {
 		got, err := s.Definition(t.Context(), src, c.gvk)
 		if err != nil {
 			t.Errorf("Definition(%+v): %v", c.gvk, err)

@@ -423,6 +423,7 @@ describe("SubmitPage", () => {
     await act(async () => {});
     toSendStep();
     expect(screen.queryByRole("form", { name: "replicas の数を変える" })).toBeNull();
+    expect(screen.getByText(/scale）は使えません。この種類には spec\.replicas がありません。/)).toBeTruthy();
     toYamlStep();
     await choose("apps/v1 Deployment");
     await act(async () => {});

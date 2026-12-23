@@ -1,21 +1,32 @@
-import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { readManifest, type JsonObject } from "./manifest";
-import { kindKey } from "./submit";
+import type { JsonSchema } from "./schema";
+import type { KindTemplate } from "./useKindTemplate";
+
+/** replicas の数を変えられるか。変えられなければ、その理由。note は、変えられるときに添える注意。 */
+export type ScaleSupport = { ok: true; note?: string } | { ok: false; reason: string };
+
+/** spec.replicas を整数で持つ種類のスキーマか。 */
+function hasReplicas(schema: JsonSchema): boolean {
+  return schema.properties?.spec?.properties?.replicas?.type === "integer";
+}
 
 /**
- * replicas の数を変えられる種類（spec.replicas を持ち、kube-apiserver が strategic merge patch で受け付けるもの）。
- * kubectl scale と同じく、patch で spec.replicas だけを送る。
+ * 選んだ種類の replicas の数を変えられるか。kubectl scale と同じく patch で spec.replicas だけを送るので、クラスタの返した
+ * スキーマに spec.replicas があるかで決める。種類の名前やバージョンでは決めない（Deployment は apps/v1 のほか、古い
+ * Kubernetes では apps/v1beta1 や extensions/v1beta1 にある）。スキーマを読めなかったときは、ないとは言い切れないので止めない。
  */
-const scalableKinds: ReadonlySet<string> = new Set([
-  "apps/v1/Deployment",
-  "apps/v1/ReplicaSet",
-  "apps/v1/StatefulSet",
-  "/v1/ReplicationController",
-]);
-
-/** 種類 kind の replicas の数を変えられるか。 */
-export function canScale(kind: Pick<ObjectKind, "group" | "version" | "kind">): boolean {
-  return scalableKinds.has(kindKey(kind));
+export function scaleSupport(template: KindTemplate): ScaleSupport {
+  switch (template.state) {
+    case "loaded":
+      return hasReplicas(template.schema)
+        ? { ok: true }
+        : { ok: false, reason: "この種類には spec.replicas がありません。" };
+    case "error":
+      return { ok: true, note: "項目の説明を読めなかったので、この種類に spec.replicas があるかは分かりません。" };
+    case "none":
+    case "loading":
+      return { ok: false, reason: "この種類の項目をまだ読み終わっていません。" };
+  }
 }
 
 /** scale の patch を作った結果。作れなければ、その理由。 */

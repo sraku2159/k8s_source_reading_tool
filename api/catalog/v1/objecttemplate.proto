@@ -1,0 +1,25 @@
+// 送信のテンプレートの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#911）。
+//
+// objecttypesource/kubernetes は、組み込みのテンプレートを YAML のファイル（templates.yaml）で持つ。YAML は読むときに JSON に
+// 直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+// ObjectTemplateCatalog は、送信のテンプレートのファイルの中身。
+message ObjectTemplateCatalog {
+  repeated ObjectTemplate templates = 1;
+}
+
+// ObjectTemplate は、1つの種類のテンプレート。OpenAPI の必須の項目だけから作ったマニフェストでは作成できない種類に使う。
+message ObjectTemplate {
+  // name は、テンプレートの名前。名前が ID で、外の定義は同じ名前のテンプレートを置き換える。
+  string name = 1;
+  // kind は、種類の名前（例: Deployment）。
+  string kind = 2;
+  // api_versions は、このテンプレートを使う apiVersion（例: apps/v1、core は v1）。クラスタの discovery が返したものにだけ使う。
+  // 同じ種類と apiVersion の組は、1つのテンプレートにだけ書く。
+  repeated string api_versions = 3;
+  // manifest は、マニフェストの YAML から apiVersion と kind を除いたもの。
+  string manifest = 4;
+}

@@ -1,18 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { canScale, scalePatch } from "./scale";
+import { scalePatch, scaleSupport } from "./scale";
+import type { JsonSchema } from "./schema";
+import type { KindTemplate } from "./useKindTemplate";
 
 const deployment =
   "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: default\nspec:\n  replicas: 2\n";
 
-describe("canScale", () => {
-  it.each([
-    [{ group: "apps", version: "v1", kind: "Deployment" }, true],
-    [{ group: "apps", version: "v1", kind: "StatefulSet" }, true],
-    [{ group: "", version: "v1", kind: "ReplicationController" }, true],
-    [{ group: "", version: "v1", kind: "Pod" }, false],
-    [{ group: "", version: "v1", kind: "ConfigMap" }, false],
-  ])("%o is %s", (kind, want) => {
-    expect(canScale(kind)).toBe(want);
+const loaded = (schema: JsonSchema): KindTemplate => ({ state: "loaded", schema });
+
+describe("scaleSupport", () => {
+  it("follows spec.replicas of the schema the cluster returned, whatever the kind and version are", () => {
+    const withReplicas = { properties: { spec: { properties: { replicas: { type: "integer" } } } } };
+    expect(scaleSupport(loaded(withReplicas))).toEqual({ ok: true });
+  });
+
+  it.each<[string, JsonSchema]>([
+    ["no spec (ConfigMap)", { properties: { data: { type: "object" } } }],
+    ["no replicas (Pod)", { properties: { spec: { properties: { containers: { type: "array" } } } } }],
+    ["replicas that is not a number", { properties: { spec: { properties: { replicas: { type: "object" } } } } }],
+  ])("refuses a schema with %s and says why", (_, schema) => {
+    expect(scaleSupport(loaded(schema))).toEqual({ ok: false, reason: "この種類には spec.replicas がありません。" });
+  });
+
+  it("waits for the schema, and does not refuse when it could not be read", () => {
+    expect(scaleSupport({ state: "loading" }).ok).toBe(false);
+    expect(scaleSupport({ state: "error", message: "x" })).toEqual({
+      ok: true,
+      note: "項目の説明を読めなかったので、この種類に spec.replicas があるかは分かりません。",
+    });
   });
 });
 

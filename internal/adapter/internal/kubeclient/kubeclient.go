@@ -4,6 +4,7 @@
 //
 //   - 接続（Connection）: kubeconfig から作るクライアント。
 //   - Audit-ID（audit.go）: 送信ごとに作ってリクエストのヘッダーに付け、kube-apiserver が返したヘッダーの値を結果にする。
+//   - 一覧の求め方（discovery.go）: aggregated discovery に 406 を返す古い kube-apiserver では、以前の discovery で求め直す。
 //   - リソースの引き当て（resources.go）: 種類を提供するリソースを discovery で引く。
 //   - エラーの変換（errors.go）: kube-apiserver のエラーを domain のエラーで包む。
 //
@@ -107,5 +108,5 @@ func newClients(restConfig *rest.Config, timeout time.Duration) (*Clients, error
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: dynamic client for watch: %w", err)
 	}
-	return &Clients{Discovery: dc, Dynamic: dyn, Watch: watch}, nil
+	return &Clients{Discovery: negotiatedDiscovery{dc}, Dynamic: dyn, Watch: watch}, nil
 }

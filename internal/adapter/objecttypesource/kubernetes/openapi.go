@@ -22,6 +22,9 @@ const (
 	// openAPIV2Path は、すべての group と version を1つにまとめた OpenAPI v2 の文書を返すパス。/openapi/v3 がない古い
 	// kube-apiserver（v1.22 以前と、OpenAPIV3 がアルファの v1.23）で使う。
 	openAPIV2Path = "/openapi/v2"
+	// swaggerPath は、/openapi/v2 がない古い kube-apiserver（v1.9 以前）で、同じ OpenAPI v2 の文書を返すパス
+	// （https://github.com/kubernetes/kubernetes/blob/v1.9.0/staging/src/k8s.io/apiserver/pkg/server/routes/openapi.go#L35）。
+	swaggerPath = "/swagger.json"
 	// schemaRefPrefix と schemaRefPrefixV2 は、文書の中の型を指す $ref の前置き（OpenAPI v3 と v2）。
 	schemaRefPrefix   = "#/components/schemas/"
 	schemaRefPrefixV2 = "#/definitions/"
@@ -66,7 +69,7 @@ type openAPIDocuments struct {
 }
 
 // get は、group と version（apps/v1、core は v1）の型がある文書を返す。なければ domain.ErrNotFound を返す。クラスタに /openapi/v3 が
-// なければ（404）、/openapi/v2 の文書を返す。
+// なければ（404）、OpenAPI v2 の文書（fetchDocumentV2）を返す。
 // 目次に文書の URL を書かない v1.23（OpenAPIV3 を有効にしたとき）でも同じ。
 func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string) (*openAPIDocument, error) {
 	raw, err := rc.Get().AbsPath(openAPIRoot).Do(ctx).Raw()
@@ -145,18 +148,32 @@ func fetchDocument(ctx context.Context, rc rest.Interface, gv, rel string) (*ope
 	return doc, nil
 }
 
-// fetchDocumentV2 は、OpenAPI v2 の文書を読む。すべての group と version の型が入っている。v3 と違って URL に中身のハッシュがなく、
-// CRD を変えたことが分からないので、覚えずに毎回読む。
+// fetchDocumentV2 は、OpenAPI v2 の文書を /openapi/v2 から、なければ（404）/swagger.json から読む。すべての group と version の
+// 型が入っている。v3 と違って URL に中身のハッシュがなく、CRD を変えたことが分からないので、覚えずに毎回読む。
 func fetchDocumentV2(ctx context.Context, rc rest.Interface) (*openAPIDocument, error) {
-	raw, err := rc.Get().AbsPath(openAPIV2Path).SetHeader("Accept", "application/json").Do(ctx).Raw()
-	if err != nil {
-		return nil, fmt.Errorf("kubernetes: get %s (the cluster has no %s): %w", openAPIV2Path, openAPIRoot, err)
+	path, missing := openAPIV2Path, openAPIRoot
+	raw, err := getJSON(ctx, rc, path)
+	if apierrors.IsNotFound(err) {
+		path, missing = swaggerPath, missing+" or "+openAPIV2Path
+		raw, err = getJSON(ctx, rc, path)
 	}
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes: get %s (the cluster has no %s): %w", path, missing, err)
+	}
+	return parseDocumentV2(path, raw)
+}
+
+func getJSON(ctx context.Context, rc rest.Interface, path string) ([]byte, error) {
+	return rc.Get().AbsPath(path).SetHeader("Accept", "application/json").Do(ctx).Raw()
+}
+
+// parseDocumentV2 は、path から読んだ OpenAPI v2 の文書 raw の型の定義を、OpenAPI v3 の形に移す。
+func parseDocumentV2(path string, raw []byte) (*openAPIDocument, error) {
 	var v2 struct {
 		Definitions map[string]*openAPISchema `json:"definitions"`
 	}
 	if err := json.Unmarshal(raw, &v2); err != nil {
-		return nil, fmt.Errorf("kubernetes: parse %s: %w", openAPIV2Path, err)
+		return nil, fmt.Errorf("kubernetes: parse %s: %w", path, err)
 	}
 	doc := &openAPIDocument{}
 	doc.Components.Schemas = v2.Definitions

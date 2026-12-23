@@ -43,6 +43,8 @@ describe("factName", () => {
     expect(factName("flag:--secure-port")).toBe("起動オプション --secure-port");
     expect(factName("file:server/go.mod")).toBe("ソースの server/go.mod");
     expect(factName("dwarf-field:runtime.g#goid")).toBe("デバッグ情報の項目 runtime.g#goid");
+    expect(factName("openapi:v2")).toBe("クラスタの OpenAPI v2（/openapi/v2）");
+    expect(factName("openapi:swagger.json")).toBe("クラスタの OpenAPI v2（/swagger.json）");
     expect(factName("toString:x")).toBe("toString:x");
     expect(factName("other")).toBe("other");
   });

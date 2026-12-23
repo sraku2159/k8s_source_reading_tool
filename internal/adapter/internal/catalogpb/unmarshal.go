@@ -28,7 +28,7 @@ func (e *FieldError) Unwrap() error { return e.Err }
 // 中身のないファイル（コメントだけなど）は、空の m にする。
 func Unmarshal(b []byte, m proto.Message) error {
 	proto.Reset(m)
-	if hasSecondDocument(b) {
+	if HasSecondDocument(b) {
 		return errors.New("parse yaml: a definition file holds one document, but this one has more")
 	}
 	j, err := yaml.YAMLToJSONStrict(b)
@@ -52,9 +52,9 @@ var (
 	documentEnd   = regexp.MustCompile(`^\.\.\.(\s|$)`)
 )
 
-// hasSecondDocument は、最初の文書（空でもよい）のあとに、別の文書があるかを返す。YAML を読む関数は最初の文書だけを
+// HasSecondDocument は、最初の文書（空でもよい）のあとに、別の文書があるかを返す。YAML を読む関数は最初の文書だけを
 // 読み、残りを黙って捨てるため。純粋な関数。
-func hasSecondDocument(b []byte) bool {
+func HasSecondDocument(b []byte) bool {
 	started, ended := false, false
 	for line := range bytes.Lines(bytes.TrimPrefix(b, []byte("\ufeff"))) {
 		switch t := bytes.TrimSpace(line); {

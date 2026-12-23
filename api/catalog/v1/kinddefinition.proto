@@ -1,0 +1,47 @@
+// 種類（Pod、Deployment など）の Go の型の置き場所の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#912）。
+//
+// kinddefinitionsource/source は、組み込みの置き場所を YAML のファイル（layouts.yaml）で持つ。YAML は読むときに JSON に直し、
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+syntax = "proto3";
+
+package kaidoku.catalog.v1;
+
+import "catalog/v1/candidate.proto";
+
+// KindDefinitionCatalog は、種類の型の置き場所のファイルの中身。
+message KindDefinitionCatalog {
+  // layouts は、置き場所の候補。書いた順に見て、conditions がすべて成り立つ最初の候補を使う。
+  repeated KindDefinitionLayout layouts = 1;
+}
+
+// KindDefinitionLayout は、1種類の参照先（リポジトリと、その時期の構成）での、種類の型の置き場所。
+message KindDefinitionLayout {
+  // name は、置き場所の名前。名前が ID で、外の定義は同じ名前の置き場所を置き換える。
+  string name = 1;
+  // conditions は、参照先がこの置き場所かを決める条件。1つ以上書く。使える事実は、参照先にファイルがあるか
+  // （file:<参照先の直下からの相対パス>）だけで、比べ方は present か absent。
+  repeated Condition conditions = 2;
+  // roots は、型を探すディレクトリ。同じグループとバージョンが2つ以上にあれば、前のものを使う。参照先にないものは飛ばす。
+  repeated KindDefinitionRoot roots = 3;
+}
+
+// KindDefinitionRoot は、API の型のディレクトリの場所。型は <グループのディレクトリ>/<バージョン>/ の Go のファイルにあり、
+// グループの名前は、そこの register.go の const GroupName から読む。
+message KindDefinitionRoot {
+  oneof place {
+    // groups_dir は、グループのディレクトリを並べたディレクトリ（例: staging/src/k8s.io/api）。
+    string groups_dir = 1;
+    // group_dir は、1つのグループのディレクトリ（例: v1.7 以前の core の pkg/api）。
+    string group_dir = 2;
+  }
+  // informers は、この型の informer を取り出す Interface の場所。informer がなければ書かない。
+  KindInformers informers = 3;
+}
+
+// KindInformers は、informer を取り出す Interface のファイル（<dir>/<グループ>/<バージョン>/interface.go）の場所。
+message KindInformers {
+  // dir は、informer のファクトリーのディレクトリ（例: staging/src/k8s.io/client-go/informers）。
+  string dir = 1;
+  // group は、dir の下のグループのディレクトリの名前。空なら、型のグループのディレクトリと同じ名前。
+  string group = 2;
+}

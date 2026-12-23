@@ -263,5 +263,7 @@ func SubmitCandidates(name domain.ComponentName) domain.FeatureCandidates {
 			Value: domain.FeatureUse{Description: kinds + "テンプレートと項目の説明は /openapi/v3 から作り、なければ /openapi/v2 から作ります。"}},
 		{ID: "openapi-v2", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "v2"))},
 			Value: domain.FeatureUse{Description: kinds + "このクラスタには /openapi/v3 がないので、テンプレートと項目の説明は /openapi/v2 から作ります。"}},
+		{ID: "swagger-json", When: []domain.Condition{discovery, isPresent(domain.NewFactKey(domain.FactOpenAPI, "swagger.json"))},
+			Value: domain.FeatureUse{Description: kinds + "このクラスタには /openapi/v3 も /openapi/v2 もないので、テンプレートと項目の説明は /swagger.json から作ります。"}},
 	}}
 }

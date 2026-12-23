@@ -39,11 +39,15 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 	if err != nil {
 		return sourceParts{}, err
 	}
+	informers, err := newInformerLocator(env)
+	if err != nil {
+		return sourceParts{}, err
+	}
 	view, err := usecase.NewSourceView(cluster, browser, usecase.CodeNavigatorFactory(navigators), usecase.WithEdits(edits))
 	if err != nil {
 		return sourceParts{}, err
 	}
-	refs, err := usecase.NewNameReferences(cluster, browser, kinds, flags, gates, view, usecase.WithNameReferencesEdits(edits))
+	refs, err := usecase.NewNameReferences(cluster, browser, kinds, flags, gates, view, informers, usecase.WithNameReferencesEdits(edits))
 	if err != nil {
 		_ = view.Close()
 		return sourceParts{}, err

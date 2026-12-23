@@ -28,8 +28,8 @@ func TestOpenAPIDocumentsGet(t *testing.T) {
 	}{
 		{name: "core", gv: "v1", rootBody: root, rootStatus: 200},
 		{name: "group", gv: "apps/v1", rootBody: root, rootStatus: 200},
-		{name: "neither v3 nor v2", gv: "v1", rootBody: `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`, rootStatus: 404, wantErr: "kubernetes: get /openapi/v2 (the cluster has no /openapi/v3): "},
-		{name: "v1.23 root goes on to v2", gv: "v1", rootBody: `{"Paths":["api/v1"]}`, rootStatus: 200, wantErr: "kubernetes: get /openapi/v2 (the cluster has no /openapi/v3): "},
+		{name: "no document", gv: "v1", rootBody: `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`, rootStatus: 404, wantErr: "kubernetes: get /swagger.json (the cluster has no /openapi/v3 or /openapi/v2): "},
+		{name: "v1.23 root goes on to v2 and swagger.json", gv: "v1", rootBody: `{"Paths":["api/v1"]}`, rootStatus: 200, wantErr: "kubernetes: get /swagger.json (the cluster has no /openapi/v3 or /openapi/v2): "},
 		{name: "root fails", gv: "v1", rootBody: `{}`, rootStatus: 500, wantErr: "kubernetes: get /openapi/v3: "},
 		{name: "root is not JSON", gv: "v1", rootBody: `<`, rootStatus: 200, wantErr: "kubernetes: parse /openapi/v3: "},
 		{name: "not in root", gv: "batch/v1", rootBody: root, rootStatus: 200, wantErr: "kubernetes: OpenAPI v3 of batch/v1: " + domain.ErrNotFound.Error(), wantNotFound: true},

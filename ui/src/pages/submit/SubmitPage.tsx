@@ -30,7 +30,7 @@ import { OverheadMeasure } from "../overhead/OverheadMeasure";
 import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
 import { Loading } from "../component/Loading";
 import { ManifestForm } from "./ManifestForm";
-import { canScale } from "./scale";
+import { scaleSupport } from "./scale";
 import { ScaleForm } from "./ScaleForm";
 import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps, type RecordingMode } from "./steps";
 import { CaptureSpaceNotice } from "../capture/CaptureSpaceNotice";
@@ -137,6 +137,7 @@ export function SubmitPage() {
           ) : (
             <SendStep
               selected={selected}
+              template={template}
               manifest={manifest}
               operation={operation}
               onOperationChange={setOperation}
@@ -280,11 +281,12 @@ function YamlStep({
 }
 
 /**
- * 送って記録する手順。選んだ操作で送り、記録の途中なら送信を待つ。replicas を持つ種類なら scale も送れる。
+ * 送って記録する手順。選んだ操作で送り、記録の途中なら送信を待つ。spec.replicas を持つ種類なら scale も送れる。
  * 送信の進み具合と結果もここに出す。
  */
 function SendStep({
   selected,
+  template,
   manifest,
   operation,
   onOperationChange,
@@ -295,6 +297,7 @@ function SendStep({
   captureSpace,
 }: {
   selected: ObjectKind | undefined;
+  template: KindTemplate;
   manifest: string;
   operation: Operation;
   onOperationChange: (op: Operation) => void;
@@ -331,8 +334,9 @@ function SendStep({
         </form>
       </Paper>
       <CaptureSpaceNotice space={captureSpace} />
-      {selected && canScale(selected) ? (
+      {selected ? (
         <ScaleForm
+          support={scaleSupport(template)}
           manifest={manifest}
           disabled={busy || sending}
           onScale={(patch) => submit("patch", patch, false, evict)}

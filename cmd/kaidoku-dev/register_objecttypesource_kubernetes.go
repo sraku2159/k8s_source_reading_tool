@@ -7,10 +7,17 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// オブジェクトの種類: client-go の discovery と OpenAPI v3。作るだけではクラスタに接続しない。
+// objectTemplateDefinitions は、外から足す・置き換えることのできる、送信のテンプレート。
+var objectTemplateDefinitions = registerDefinitions(kubetypes.TemplateKind())
+
+// オブジェクトの種類: client-go の discovery と OpenAPI。作るだけではクラスタに接続しない。
 func init() {
 	objectTypeSources.Register(kubetypes.Name, func(env Env) (port.ObjectTypeSource, error) {
-		return kubetypes.NewTypeSource(kubernetesConfig(env))
+		templates, err := objectTemplateDefinitions.Current(env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		return kubetypes.NewTypeSourceFrom(kubernetesConfig(env), templates)
 	})
 }
 
