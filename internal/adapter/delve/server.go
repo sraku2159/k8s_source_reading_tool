@@ -141,19 +141,21 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		_ = s.cmd.Wait()
 		close(s.exited)
 	}()
-	conn, err := s.dial(ctx, delve.Listen, sock, cfg.StartTimeout)
-	if err != nil {
+	if err := s.connect(ctx, delve.Listen, sock, cfg.StartTimeout); err != nil {
 		s.kill()
 		return nil, fmt.Errorf("%s with Delve %s: %w (dlv output: %s)", args[0], delve.Version, err, s.output)
 	}
-	s.conn = conn
-	s.client = rpc2.NewClientFromConn(conn)
 	return s, nil
 }
 
-// dial は、dlv が待ち受けを始めるまで接続を試す。最初に成功した接続をそのまま使う
-// （--accept-multiclient なしの dlv は、最初の接続が切れると終わるため）。
-func (s *server) dial(ctx context.Context, listen listenKind, sock string, timeout time.Duration) (net.Conn, error) {
+// connect は、dlv が待ち受けを始めるまで接続を試し、dlv が答えた最初の接続を conn と client に入れる。その接続をそのまま使う
+// （--accept-multiclient なしの dlv は、受け付けた接続が切れると終わるため）。
+//
+// つながっても答える前に切られたら、つなぎ直す。v1.5.0 の --only-same-user は、接続元のポートだけでソケットを探すので、同じポートを
+// 使い終えた別の接続（TIME_WAIT。持ち主は root と表示される）を見て、同じユーザーの接続を断ることがある。断ったあとも待ち受けは
+// 続ける（v1.7.1 で直った。https://github.com/go-delve/delve/pull/2642）。
+func (s *server) connect(ctx context.Context, listen listenKind, sock string, timeout time.Duration) error {
+	var refused error // つながったあとに切られたときの、最後の誤り
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -161,16 +163,21 @@ func (s *server) dial(ctx context.Context, listen listenKind, sock string, timeo
 	for {
 		if network, addr, ok := listen.address(sock, s.output.text()); ok {
 			if conn, err := net.Dial(network, addr); err == nil {
-				return conn, nil
+				client := rpc2.NewClientFromConn(conn)
+				if refused = client.CallAPI("GetVersion", api.GetVersionIn{}, &api.GetVersionOut{}); refused == nil {
+					s.conn, s.client = conn, client
+					return nil
+				}
+				_ = conn.Close()
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return errors.Join(ctx.Err(), refused)
 		case <-deadline.C:
-			return nil, errors.New("dlv did not start listening in time")
+			return errors.Join(errors.New("dlv did not start answering in time"), refused)
 		case <-s.exited:
-			return nil, errors.New("dlv exited")
+			return errors.New("dlv exited")
 		case <-tick.C:
 		}
 	}
