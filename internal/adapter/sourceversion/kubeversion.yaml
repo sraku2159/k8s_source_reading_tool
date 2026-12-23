@@ -7,10 +7,11 @@ rules:
     reader: file-text
     path: staging/src/k8s.io/component-base/version/base.go
     pattern: '(?m)^\s*DefaultKubeBinaryVersion\s*=\s*"([^"]*)"'
-  # v1.8 以前は、pkg/version/base.go の gitVersion にそのリリースのバージョンを書く
-  # （https://github.com/kubernetes/kubernetes/blob/v1.8.0/pkg/version/base.go#L54）。v1.6 と v1.7 には変更履歴のファイルがなく、
-  # v1.8.0 には古い変更履歴（CHANGELOG-1.2.md〜CHANGELOG-1.6.md）だけがあるので、変更履歴より先に読む。v1.9 以降は
-  # v0.0.0-master と書いてあり、この規則には当たらない。
+  # v1.6.0、v1.7.0、v1.8.0 などの古いタグは、pkg/version/base.go の gitVersion にそのリリースのバージョンを書く
+  # （https://github.com/kubernetes/kubernetes/blob/v1.8.0/pkg/version/base.go#L54）。これらには、そのバージョンの変更履歴の
+  # ファイルがなく、v1.8.0 には古い変更履歴（CHANGELOG-1.2.md〜CHANGELOG-1.6.md）だけがあるので、変更履歴より先に読む。
+  # v1.9.0 以降と、v1.7 と v1.8 のあとのほうのパッチ（v1.8.15 など）は v0.0.0-master と書いてあり、この規則には当たらない。
+  # それらは、下の変更履歴のファイルの名前で読める。
   - name: gitVersion in pkg/version/base.go
     reader: file-text
     path: pkg/version/base.go

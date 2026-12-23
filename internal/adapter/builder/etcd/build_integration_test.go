@@ -39,12 +39,13 @@ func TestBuildMatchesPlan(t *testing.T) {
 			t.Fatalf("bad KAIDOKU_ETCD_SOURCES item %q", item)
 		}
 		t.Run("v"+version, func(t *testing.T) {
-			goVersion, err := sourceversion.GoVersionRules().Read(func(name string) ([]byte, error) {
+			goChoice, err := sourceversion.GoVersionRules().Read(func(name string) ([]byte, error) {
 				return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
+			goVersion := goChoice.Version
 			toolchain := os.Getenv("KAIDOKU_ETCD_USE_GOTOOLCHAIN")
 			goEnv := "GOTOOLCHAIN=go" + goVersion
 			if toolchain == "local" {

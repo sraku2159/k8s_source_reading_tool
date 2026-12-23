@@ -59,6 +59,12 @@ func TestKubeVersion(t *testing.T) {
 			want:  domain.KubeVersion{Major: 1, Minor: 8},
 		},
 		{
+			name:  "v1.8.15: gitVersion is a placeholder, and the changelog of 1.8 exists",
+			files: map[string]string{oldBaseGoFile: "\tgitVersion   = \"v0.0.0-master+$Format:%h$\"\n"},
+			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.6.md"}, {Name: "CHANGELOG-1.8.md"}}},
+			want:  domain.KubeVersion{Major: 1, Minor: 8},
+		},
+		{
 			name:  "v1.9.0: gitVersion is a placeholder",
 			files: map[string]string{oldBaseGoFile: "\tgitVersion   = \"v0.0.0-master+$Format:%h$\"\n"},
 			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.8.md"}, {Name: "CHANGELOG-1.9.md"}}},

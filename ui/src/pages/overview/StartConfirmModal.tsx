@@ -151,7 +151,7 @@ function GoVersions({ components }: { components: readonly ComponentPreview[] })
       ))}
       {undecided.length > 0 ? (
         <Text size="sm">
-          {undecided.join("、")} のビルドに使う Go のバージョンは、起動してソースを取り出してから決まります。
+          {undecided.join("、")} のビルドに使う Go のバージョンは、起動してソースを読むまで決まりません。
         </Text>
       ) : null}
     </>
