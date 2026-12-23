@@ -234,6 +234,8 @@ func TestTune(t *testing.T) {
 		{"前の見直しより前の見逃し", map[string]any{issues: closed, comments: []any{botComment("7", r)}, pulls: fixes(10, "元の PR: #7")}, ""},
 		{"見直しが開いている", map[string]any{issues: open, comments: []any{botComment("7", r)}, pulls: fixes(10, "元の PR: #7")}, ""},
 		{"誤り4件", map[string]any{comments: []any{person("7", "OWNER", mistakes), botComment("7", r)}}, "誤りが 4 件"},
+		{"開き直したあとのレビューに指摘がない", map[string]any{comments: []any{botComment("7", record.Review{Commit: "def"}), person("7", "OWNER", mistakes), botComment("7", r)}}, "誤りが 4 件"},
+		{"開き直したあとのレビューへの結果", map[string]any{comments: []any{person("7", "OWNER", mistakes), botComment("7", record.Review{Commit: "def"}), botComment("7", r)}}, ""},
 		{"書き込めない人の結果", map[string]any{comments: []any{person("7", "NONE", mistakes), botComment("7", r)}}, ""},
 		{"偽の記録", map[string]any{comments: []any{person("7", "OWNER", mistakes), person("7", "NONE", record.Comment(record.Settle(r)))}}, ""},
 	} {

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,6 +102,14 @@ func TestRunInContainer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// キャッシュのファイルはコンテナの利用者のものなので、root でないと、ここからは消せない。同じ利用者で消す。
+	t.Cleanup(func() {
+		out, err := exec.Command("docker", "run", "--rm", "--network=none", "--user=65534:65534", "--volume="+r.Cache+":/cache", image,
+			"find", "/cache", "-mindepth", "1", "-delete").CombinedOutput()
+		if err != nil {
+			t.Errorf("キャッシュを消せません: %v\n%s", err, out)
+		}
+	})
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "secret-value")
 	t.Setenv("GH_TOKEN", "secret-value")
 	const isolated = `// internal/a/a_test.go

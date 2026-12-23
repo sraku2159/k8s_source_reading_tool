@@ -50,6 +50,20 @@ func TestCommentRoundTrip(t *testing.T) {
 	}
 }
 
+// 長いテストが付いた指摘が並んでも、GitHub の上限（65,536 文字）に収め、指摘と記録は残す。
+func TestCommentFitsInLimit(t *testing.T) {
+	f := found("再現", true)
+	f.Detail.Test = strings.Repeat("x", 12_000)
+	f.Detail.When, f.Detail.Result, f.Detail.Evidence = strings.Repeat("あ", 9_000), strings.Repeat("あ", 9_000), "`x`"
+	c := Comment(review(f, f, f, f, f, f))
+	if n := len([]rune(c)); n > 65_536 {
+		t.Errorf("コメントが %d 文字です", n)
+	}
+	if r, ok := Decode(c); !ok || len(r.Runs[0].Findings) != 6 || !strings.Contains(c, "### F6") || !strings.Contains(c, "テストは長いので省きました") {
+		t.Error("指摘か記録が欠けています")
+	}
+}
+
 func TestPackRoundTrip(t *testing.T) {
 	r := review(found("再現", true))
 	s, err := Pack(r)

@@ -129,45 +129,49 @@ func lastTuning(call api, repo string) (issue, error) {
 }
 
 // collect は、新しい順のコメントから、PR ごとの最新の記録と、書き込める人が付けた指摘の結果を、新しい順に集める。
+// 結果は、そのコメントより前の、いちばん新しいレビューの指摘に付いたものとする（開き直すと、同じ PR をもう一度レビューする）。
 // 記録は bot のコメントからだけ読む（公開のリポジトリでは、だれでもコメントを書ける）。
 func collect(comments []comment) ([]record.Review, map[int]*record.Review, []record.Outcome) {
 	var reviews []record.Review
-	byPR := map[int]*record.Review{}
-	type key struct {
-		pr int
-		id string
-	}
-	var order []key
-	marks := map[key]record.Outcome{}
+	var outcomes []record.Outcome
+	latest := map[int]*record.Review{}
+	waiting := map[int]map[string]record.Outcome{} // PR ごとに、レビューのコメントをまだ見つけていない結果
 	for _, c := range comments {
 		pr, err := strconv.Atoi(path.Base(c.IssueURL))
 		if err != nil {
 			continue
 		}
 		if c.User.Login == bot {
-			if r, ok := record.Decode(c.Body); ok && byPR[pr] == nil {
-				byPR[pr] = &r
+			r, ok := record.Decode(c.Body)
+			if !ok {
+				continue
+			}
+			if latest[pr] == nil {
+				latest[pr] = &r
 				reviews = append(reviews, r)
 			}
+			for id, o := range waiting[pr] {
+				if shown(r, id) {
+					outcomes = append(outcomes, o)
+				}
+			}
+			delete(waiting, pr)
 			continue
 		}
 		if !slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, c.Association) {
 			continue
 		}
 		for id, o := range record.Outcomes(c.Body) {
-			if k := (key{pr, id}); marks[k] == "" {
-				marks[k] = o
-				order = append(order, k)
+			if waiting[pr] == nil {
+				waiting[pr] = map[string]record.Outcome{}
+			}
+			// 同じ指摘に何度も書いたら、新しいほうを使う。
+			if waiting[pr][id] == "" {
+				waiting[pr][id] = o
 			}
 		}
 	}
-	var outcomes []record.Outcome
-	for _, k := range order {
-		if r := byPR[k.pr]; r != nil && shown(*r, k.id) {
-			outcomes = append(outcomes, marks[k])
-		}
-	}
-	return reviews, byPR, outcomes
+	return reviews, latest, outcomes
 }
 
 func shown(r record.Review, id string) bool {

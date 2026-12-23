@@ -52,7 +52,7 @@ func verify(ctx context.Context, repo, work, packed string) error {
 				continue
 			}
 			o, out := box.Run(ctx, f.Detail.Test)
-			fmt.Printf("%s: %s\n%s\n", f.File, o, out)
+			fmt.Printf("== %s: %s\n%s\n-- テスト\n%s\n", f.File, o, out, f.Detail.Test)
 			r.Runs[i].Findings[j].Check, r.Runs[i].Findings[j].Detail.Output = string(o), out
 		}
 	}

@@ -90,14 +90,21 @@ func Settle(r Review) Review {
 
 const mark = "<!-- review-record "
 
+// GitHub のコメントの上限（65,536 文字）に収めるための、コメントの長さ（バイト）と、モデルの文1つの長さ（文字）の上限。
+const (
+	maxComment = 60_000
+	maxText    = 2_000
+)
+
 // Comment は、PR に書くコメントの全文を返す。
 func Comment(r Review) string {
 	var b strings.Builder
+	rec := encode(r)
 	fmt.Fprintf(&b, "## コードレビュー\n\n%s\n\nレビューした commit: `%s`\n", headline(r), r.Commit)
 	for _, run := range r.Runs {
 		for _, f := range run.Findings {
 			if f.Shown {
-				finding(&b, name(run.Lens), f)
+				finding(&b, name(run.Lens), f, maxComment-len(rec))
 			}
 		}
 	}
@@ -121,7 +128,7 @@ func Comment(r Review) string {
 		}
 	}
 	b.WriteString("\n見るのは、上の視点だけです。要件、`CLAUDE.md` の決まり、画面は見ていません。\n")
-	b.WriteString("\n" + encode(r) + "\n")
+	b.WriteString("\n" + rec + "\n")
 	return b.String()
 }
 
@@ -155,12 +162,18 @@ func headline(r Review) string {
 	}
 }
 
-func finding(b *strings.Builder, lensName string, f Finding) {
+// finding は、指摘を1つ書く。テストは、書いた全体が limit バイトに収まるときだけ入れる。
+func finding(b *strings.Builder, lensName string, f Finding, limit int) {
 	fmt.Fprintf(b, "\n### %s `%s`\n\n%s。%s\n\n", f.ID, strings.ReplaceAll(inline(f.File), "`", ""), lensName, checkText(f))
 	fmt.Fprintf(b, "- 起きる条件: %s\n- 起きる結果: %s\n- 根拠: %s\n", inline(f.Detail.When), inline(f.Detail.Result), inline(f.Detail.Evidence))
-	if f.Check == string(sandbox.Failed) {
-		fmt.Fprintf(b, "\n<details><summary>いまのコードで落ちるテスト</summary>\n\n%s\n%s\n</details>\n", block("go", f.Detail.Test), block("text", f.Detail.Output))
+	if f.Check != string(sandbox.Failed) {
+		return
 	}
+	test := fmt.Sprintf("\n<details><summary>いまのコードで落ちるテスト</summary>\n\n%s\n%s\n</details>\n", block("go", f.Detail.Test), block("text", f.Detail.Output))
+	if b.Len()+len(test) > limit {
+		test = "\nテストは長いので省きました。`verify` ジョブのログにあります。\n"
+	}
+	b.WriteString(test)
 }
 
 func checkText(f Finding) string {
@@ -177,6 +190,9 @@ func checkText(f Finding) string {
 // inline は、モデルが書いた文を、コメントの1行に入れられる形にする。改行をなくし、記録との取り違えと、人への通知を防ぐ。
 func inline(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > maxText {
+		s = string(r[:maxText]) + "…"
+	}
 	s = strings.ReplaceAll(s, "<!--", "< !--")
 	return mention.ReplaceAllString(s, "@\u200b$1")
 }
