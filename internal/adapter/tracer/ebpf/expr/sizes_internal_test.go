@@ -46,6 +46,31 @@ func TestDecodeTypesWithoutSize(t *testing.T) {
 	}
 }
 
+// interface の中身の欄に値そのものを置く型。map と chan は、DWARF ではポインタの typedef になる。
+func TestDirect(t *testing.T) {
+	pointer := &dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8}, Type: oldInt}
+	one := func(e dwarf.Type) dwarf.Type {
+		return &dwarf.StructType{CommonType: dwarf.CommonType{ByteSize: 8}, StructName: "main.one", Field: []*dwarf.StructField{{Name: "F", Type: e}}}
+	}
+	for name, tc := range map[string]struct {
+		t    dwarf.Type
+		want bool
+	}{
+		"int":                      {oldInt, false},
+		"pointer":                  {pointer, true},
+		"map":                      {&dwarf.TypedefType{CommonType: dwarf.CommonType{Name: "map[string]int"}, Type: pointer}, true},
+		"func":                     {oldFunc, true},
+		"struct with only a func":  {one(oldFunc), true},
+		"struct with only an int":  {one(oldInt), false},
+		"struct with other fields": {oldPod, false},
+		"array of one func":        {&dwarf.ArrayType{Count: 1, Type: oldFunc}, true},
+	} {
+		if got := direct(tc.t); got != tc.want {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 // 大きさの分からない型の変数、ポインタの先、スライスの要素があっても、手順を作れて、ほかの変数は読める。
 func TestPlanTypesWithoutSize(t *testing.T) {
 	word := func(reg int) binfo.Location { return binfo.Location{Pieces: []binfo.Piece{{InReg: true, Reg: reg}}} }

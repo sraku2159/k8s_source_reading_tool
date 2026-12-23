@@ -760,7 +760,7 @@ func isByte(t dwarf.Type) bool {
 // direct は、interface の中身の欄に値そのものを置く型か（Go の runtime の isdirectiface と同じ: ポインタの形の型）。
 func direct(t dwarf.Type) bool {
 	switch u := binfo.Underlying(t).(type) {
-	case *dwarf.PtrType:
+	case *dwarf.PtrType, *dwarf.FuncType:
 		return true
 	case *dwarf.StructType:
 		return kindOf(t) == kStruct && len(u.Field) == 1 && direct(u.Field[0].Type)
