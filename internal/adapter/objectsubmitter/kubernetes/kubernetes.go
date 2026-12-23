@@ -6,12 +6,16 @@ package kubernetes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"net/http"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -63,15 +67,45 @@ func NewSubmitter(cfg Config) (*Submitter, error) {
 func (s *Submitter) Submit(ctx context.Context, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {
 	cl, err := s.conn.Clients()
 	if err != nil {
-		return domain.SubmitResult{}, err
+		return domain.SubmitResult{}, rejectedError{err}
 	}
 	return submit(ctx, cl, obj, op)
+}
+
+// ResolveNamespace は、obj を Submit で送ると置かれる namespace を返す。マニフェストと obj のどちらにもなければ default、
+// namespace のない種類なら空。Submit と同じ toUnstructured で決めるので、送信した先と食い違わない。
+//
+// 種類を discovery で引くので、kube-apiserver が動いている必要がある。kubeconfig がないか、つながらなければ
+// domain.ErrNotReady を返す。
+func (s *Submitter) ResolveNamespace(_ context.Context, obj domain.Object) (string, error) {
+	cl, err := s.conn.Clients()
+	if err != nil {
+		return "", notReady(err)
+	}
+	res, err := kubeclient.LookupResource(cl.Discovery, obj.GVK)
+	if err != nil {
+		return "", notReady(err)
+	}
+	u, err := toUnstructured(obj, res.Namespaced)
+	if err != nil {
+		return "", err
+	}
+	return u.GetNamespace(), nil
+}
+
+// notReady は、err がクラスタの動いていないことを表すなら（kubeconfig がないか、kube-apiserver が接続を断った）、
+// domain.ErrNotReady で包む。ほかの誤りはそのまま返す。
+func notReady(err error) error {
+	if errors.Is(err, fs.ErrNotExist) || utilnet.IsConnectionRefused(err) {
+		return fmt.Errorf("%w: %w", domain.ErrNotReady, err)
+	}
+	return err
 }
 
 func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {
 	res, err := kubeclient.LookupResource(cl.Discovery, obj.GVK)
 	if err != nil {
-		return domain.SubmitResult{}, err
+		return domain.SubmitResult{}, rejectedError{err} // まだ送っていない。
 	}
 	u, err := toUnstructured(obj, res.Namespaced)
 	if err != nil {
@@ -99,7 +133,7 @@ func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op d
 		return domain.SubmitResult{}, fmt.Errorf("kubernetes: operation %q: %w", op, domain.ErrInvalidArgument)
 	}
 	if err != nil {
-		return domain.SubmitResult{}, fmt.Errorf("kubernetes: %s %s %s: %w", op, obj.GVK.Kind, u.GetName(), kubeclient.MapError(err))
+		return domain.SubmitResult{}, fmt.Errorf("kubernetes: %s %s %s: %w", op, obj.GVK.Kind, u.GetName(), markRejected(kubeclient.MapError(err)))
 	}
 	result := domain.SubmitResult{AuditID: audit.ID()}
 	if out != nil {
@@ -107,6 +141,33 @@ func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op d
 		result.ResourceVersion = out.GetResourceVersion()
 	}
 	return result, nil
+}
+
+// rejectedError は、まだ送っていないか、kube-apiserver が受け付けなかったことが確かな誤り。Rejected で、時間切れなどの、作られたかどうかが
+// 分からない誤りと見分けられる。
+type rejectedError struct{ error }
+
+func (e rejectedError) Unwrap() error { return e.error }
+
+// Rejected は、オブジェクトが作られて（変わって）いないことが確かなら true を返す。
+func (rejectedError) Rejected() bool { return true }
+
+// markRejected は、kube-apiserver が受け付けなかったことが確かなら、err を rejectedError で包む。確かなのは、4xx の応答
+// （権限がない、admission で断られた、更新が衝突したなど）と、接続を断られて届いていないとき。応答が 408 と 429 のときと、
+// 5xx、時間切れ、つながりが切れたときは、確かではないのでそのまま返す。
+func markRejected(err error) error {
+	if utilnet.IsConnectionRefused(err) {
+		return rejectedError{err}
+	}
+	var status apierrors.APIStatus
+	if !errors.As(err, &status) {
+		return err
+	}
+	switch code := status.Status().Code; {
+	case code == http.StatusRequestTimeout, code == http.StatusTooManyRequests, code < 400, code >= 500:
+		return err
+	}
+	return rejectedError{err}
 }
 
 // patch は u を strategic merge patch で送り、kube-apiserver が受け付けなければ merge patch で送り直す。

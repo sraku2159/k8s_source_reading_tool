@@ -20,6 +20,9 @@ type Recording interface {
 	Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error)
 	// Stop は記録を終えて、完了したトレースの ID を返す。記録していなければ domain.ErrNotFound を返す。
 	Stop(ctx context.Context) (domain.TraceID, error)
+	// StopTrace は、トレース id の記録の途中なら終える。id を記録していなければ、ほかの記録を止めずに domain.ErrNotFound を
+	// 返す。ctx が先に終わったら、記録が終わるのを待たずに戻る（記録はそのあとで終わる）。
+	StopTrace(ctx context.Context, id domain.TraceID) error
 	// RecordStart は、コンポーネントを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。
 	// component は run が起動するただ1つのコンポーネントで、空なら、クラスタのすべてのコンポーネントを起動する。run の
 	// 誤りをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。
@@ -90,23 +93,24 @@ func (t traceService) GetRecording(context.Context, *connect.Request[uiv1.GetRec
 }
 
 // startRecordingFor は、UI から送信する前に、記録の途中でなければ、送信するオブジェクトを起点に記録を始める。
-// 記録の途中なら、その記録に任せる（kubectl のために先に始めた記録や、続けて送信したとき）。
-func startRecordingFor(ctx context.Context, r Recording, obj domain.Object, op domain.Operation) error {
+// 記録の途中なら、その記録に任せる（kubectl のために先に始めた記録や、続けて送信したとき）。この送信のために始めた記録の
+// ID を返す。始めなければ空。
+func startRecordingFor(ctx context.Context, r Recording, obj domain.Object, op domain.Operation) (domain.TraceID, error) {
 	if r == nil {
-		return nil
+		return "", nil
 	}
 	if _, ok := r.Current(); ok {
-		return nil
+		return "", nil
 	}
-	_, err := r.Start(ctx, domain.SubmittedObject{GVK: obj.GVK, Namespace: obj.Namespace, Name: obj.Name, Operation: op})
+	id, err := r.Start(ctx, domain.SubmittedObject{GVK: obj.GVK, Namespace: obj.Namespace, Name: obj.Name, Operation: op})
 	if errors.Is(err, domain.ErrAlreadyExists) {
-		// Current を見てから Start するまでに、ほかの送信が記録を始めた。
-		return nil
+		// Current を見てから Start するまでに、本人がほかの記録を始めた。
+		return "", nil
 	}
 	if err != nil {
-		return fmt.Errorf("start recording: %w", err)
+		return "", fmt.Errorf("start recording: %w", err)
 	}
-	return nil
+	return id, nil
 }
 
 var errNoGoalTraces = fmt.Errorf("goals are not configured, so a trace cannot be added to a goal: %w", domain.ErrNotReady)

@@ -24,6 +24,30 @@ type ObjectConfig struct {
 	Types port.ObjectTypeSource
 	// Submitter は、オブジェクトの送信先。
 	Submitter port.ObjectSubmitter
+	// Namespaces は、送信するオブジェクトが置かれる namespace を、送信先と同じ決め方で答える。nil なら、マニフェストに
+	// 書いてある namespace のまま使う。
+	Namespaces NamespaceResolver
+}
+
+// NamespaceResolver は、オブジェクトを送信すると置かれる namespace を答える。省いたときの補い方と、種類が namespace を
+// 持つかは送信先が知っているので、送信先の実装が満たす。
+type NamespaceResolver interface {
+	// ResolveNamespace は、obj が置かれる namespace を返す。namespace のない種類なら空を返す。kube-apiserver に
+	// 聞けなければ（クラスタが動いていないなど）domain.ErrNotReady を返す。
+	ResolveNamespace(ctx context.Context, obj domain.Object) (string, error)
+}
+
+// withNamespace は、obj の namespace を、送信すると置かれるものにして返す。namespaces が nil なら obj のまま返す。
+func withNamespace(ctx context.Context, namespaces NamespaceResolver, obj domain.Object) (domain.Object, error) {
+	if namespaces == nil {
+		return obj, nil
+	}
+	ns, err := namespaces.ResolveNamespace(ctx, obj)
+	if err != nil {
+		return domain.Object{}, fmt.Errorf("decide the namespace: %w", err)
+	}
+	obj.Namespace = ns
+	return obj, nil
 }
 
 func (c ObjectConfig) check() error {
@@ -40,7 +64,11 @@ func (c ObjectConfig) check() error {
 type objectService struct {
 	types     port.ObjectTypeSource
 	submitter port.ObjectSubmitter
-	recording Recording
+	// namespaces は、記録の起点と応答の namespace を、送信した先にそろえる。nil ならマニフェストのまま。
+	namespaces NamespaceResolver
+	recording  Recording
+	// submissions は、送信の順番と、送信に失敗したときの記録の後始末。
+	submissions *submissions
 	// goals は、goal_id を添えて送信したとき、記録したトレースを足すゴールの操作。nil なら goal_id を添えると
 	// failed_precondition。
 	goals GoalTraces
@@ -91,25 +119,42 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 	if err := checkGoal(ctx, o.goals, goal); err != nil {
 		return nil, toConnectError(err)
 	}
+	// 起点の namespace が送信した先と違うと、関係する処理を見つけられない（usecase の relevance.go は名前と namespace の
+	// 両方で比べる）。記録を始める前に決めて、起点、送信、応答で同じものを使う。
+	if obj, err = withNamespace(ctx, o.namespaces, obj); err != nil {
+		return nil, toConnectError(err)
+	}
+	done, err := o.submissions.wait(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	defer done()
 	// デフォルトでは、記録を始められなければ送信しない。without_recording なら記録を始めずに送信する
 	// （docs/decisions/0020-submit-when-recording-fails.md）。
-	var evicted []string
+	var (
+		evicted []string
+		started domain.TraceID
+	)
 	if !req.Msg.GetWithoutRecording() {
+		if err := o.submissions.settle(ctx); err != nil {
+			return nil, err
+		}
 		// 記録を始めるなら、その直前に、空きが足りないコンポーネントで古いスナップショットを消す（docs/decisions/0033-capture-space.md）。
 		if evicted, err = evictBeforeRecording(ctx, o.recording, o.space, req.Msg.GetEvictCaptures(), goal); err != nil {
 			return nil, toConnectError(err)
 		}
-		if err := startRecordingFor(ctx, o.recording, obj, op); err != nil {
+		if started, err = startRecordingFor(ctx, o.recording, obj, op); err != nil {
 			return nil, recordingStartError(err)
 		}
 	}
-	// 記録を始めたトレースか、記録の途中のトレースをゴールに足す（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
+	// 記録を始めたトレースか、記録の途中のトレースをゴールに足す。送信に失敗しても、トレースはゴールに残す
+	// （docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
 	if err := addCurrentTrace(ctx, o.recording, o.goals, goal); err != nil {
-		return nil, toConnectError(err)
+		return nil, o.submissions.abandon(ctx, started, err) // まだ送っていない。
 	}
 	res, err := o.submitter.Submit(ctx, obj, op)
 	if err != nil {
-		return nil, toConnectError(err)
+		return nil, o.submissions.fail(ctx, started, err)
 	}
 	return connect.NewResponse(&uiv1.SubmitObjectResponse{
 		Kind:            objectKindToProto(obj.GVK),

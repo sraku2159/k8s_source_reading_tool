@@ -2,7 +2,7 @@ import { ConnectError } from "@connectrpc/connect";
 import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { RecordingStartFailure, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
-import { describeFailure, recordingFailures, type Operation } from "./submit";
+import { describeFailure, failedRecording, recordingFailures, type FailedRecording, type Operation } from "./submit";
 
 /** 送ったもの。記録を始められなかったとき、同じものを記録なしで送り直すために覚えておく。 */
 export type SubmittedManifest = { operation: Operation; manifest: string };
@@ -12,7 +12,8 @@ export type Submission =
   | { state: "idle" }
   | { state: "submitting" }
   | { state: "done"; operation: Operation; withoutRecording: boolean; result: SubmitObjectResponse }
-  | { state: "failed"; message: string }
+  // recording は、この送信のために始めた記録。
+  | { state: "failed"; message: string; recording?: FailedRecording }
   // 記録を始められなかったので送らなかった（docs/decisions/0020-submit-when-recording-fails.md の案3）。
   // message はバックエンドの誤りの文そのまま。
   | { state: "notRecorded"; failures: RecordingStartFailure[]; message: string; submitted: SubmittedManifest };
@@ -42,5 +43,5 @@ function failed(err: unknown, submitted: SubmittedManifest): Submission {
   if (failures.length > 0) {
     return { state: "notRecorded", failures, message: ConnectError.from(err).rawMessage, submitted };
   }
-  return { state: "failed", message: describeFailure("送信", err) };
+  return { state: "failed", message: describeFailure("送信", err), recording: failedRecording(err) };
 }

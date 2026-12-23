@@ -122,6 +122,45 @@ func TestTracingStartsWithoutSubmission(t *testing.T) {
 	}
 }
 
+// TestTracingStopTrace は、StopTrace が、指したトレースの記録だけを終え、ほかの記録を止めないことを確かめる。
+func TestTracingStopTrace(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	s := newTracing(t, fake, fake, time.Hour, time.Hour)
+
+	first, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr, err := s.tracing.StopTrace(ctx, first); err != nil || tr.ID != first || tr.Result == nil {
+		t.Fatalf("StopTrace(%s) = %s (finished %v), %v, want it finished", first, tr.ID, tr.Result != nil, err)
+	}
+	if _, err := s.tracing.StopTrace(ctx, first); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("StopTrace without a recording = %v, want ErrNotFound", err)
+	}
+	second, err := s.tracing.Start(ctx, deploymentHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.tracing.StopTrace(ctx, first); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("StopTrace(%s) while recording %s = %v, want ErrNotFound", first, second, err)
+	}
+	if cur, ok := s.tracing.Current(); !ok || cur != second {
+		t.Errorf("Current = (%s, %v), want %s still being recorded", cur, ok, second)
+	}
+	// 待つのをやめても、記録は終わる。
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.tracing.StopTrace(canceled, second); err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("StopTrace with a canceled context = %v, want nil or canceled", err)
+	}
+	for _, want := range []domain.TraceID{first, second} {
+		if r := s.waitStopped(t); r.ID != want || r.Reason != usecase.StopRequested {
+			t.Errorf("OnStop = %+v, want requested for %s", r, want)
+		}
+	}
+}
+
 // TestTracingStopsWhenQuiet は、静かな時間を最初のステップから測ること（ステップがないうちは終えないこと）と、
 // ステップが途絶えたら自動で終えることを確かめる。
 func TestTracingStopsWhenQuiet(t *testing.T) {

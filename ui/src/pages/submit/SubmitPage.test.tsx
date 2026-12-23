@@ -560,6 +560,117 @@ describe("SubmitPage", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
   });
 
+  it("tells that the recording started for the failed submission has ended, and reads the recording state again", async () => {
+    let reads = 0;
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError('pods "web" already exists', Code.AlreadyExists, {
+          "Kaidoku-Failed-Recording": "t3",
+          "Kaidoku-Failed-Recording-State": "ended",
+        });
+      },
+    });
+    renderPage({
+      objects: fake.objects,
+      traces: {
+        getRecording: () => {
+          reads++;
+          return { recording: false, traceId: "" };
+        },
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    const before = reads;
+    fireEvent.click(sendButton());
+    const ended = await screen.findByLabelText("失敗した送信の記録");
+    expect(ended.textContent).toBe(
+      "この送信のために始めた記録（トレース t3）は終えました。次に送るオブジェクトは、新しい記録に入ります。",
+    );
+    expect(within(ended).getByRole("link", { name: "トレース t3" }).getAttribute("href")).toBe("/traces/t3");
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it.each([
+    ["incomplete", "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。"],
+    [
+      "continuing",
+      "は続いています。時間切れなどで、オブジェクトが作られたかどうか分からないためです。このあとの処理も、このトレースに入ります。",
+    ],
+    ["ending", "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。"],
+  ])("tells what became of the recording of the failed submission when it is %s", async (state, note) => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError("disk is full", Code.Internal, {
+          "Kaidoku-Failed-Recording": "t3",
+          "Kaidoku-Failed-Recording-State": state,
+        });
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    expect((await screen.findByLabelText("失敗した送信の記録")).textContent).toContain(
+      `この送信のために始めた記録（トレース t3）${note}`,
+    );
+  });
+
+  describe("while the submission gets no answer", () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** 応答のない送信をして、送信中の表示に理由が足されるまで待つ。 */
+    async function sendWithoutAnswer(breakpoints: FakeServices["breakpoints"]) {
+      const fake = fakeObjects({ submitObject: () => new Promise(() => {}) });
+      renderPage({ objects: fake.objects, breakpoints });
+      await choose("v1 Pod");
+      await act(async () => {});
+      toSendStep();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      fireEvent.click(sendButton());
+      await screen.findByText("送信中");
+      expect(screen.queryByLabelText("送信を待っている理由")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      return screen.findByLabelText("送信を待っている理由");
+    }
+
+    it("names the components stopped at a breakpoint", async () => {
+      const reason = await sendWithoutAnswer({
+        listBreakpoints: () => ({ stops: [{ component: "kube-apiserver" }, { component: "etcd" }] }),
+      });
+      await vi.waitFor(() =>
+        expect(reason.textContent).toContain("etcd、kube-apiserver がブレークポイントで止まっています。"),
+      );
+      expect(within(reason).getByRole("link").getAttribute("href")).toBe("/breakpoints");
+    });
+
+    it("tells the possible reasons when nothing is stopped", async () => {
+      const reason = await sendWithoutAnswer({});
+      expect(reason.textContent).toBe(
+        "まだ応答がありません。ほかのタブなどから先に送ったものが終わるのを待っているか、コンポーネントの処理に時間がかかっている可能性があります。",
+      );
+    });
+  });
+
+  it("tells to wait when the recording of the previous failed submission has not ended", async () => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError("the recording t3 of the previous failed submission has not ended", Code.Aborted);
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
+      "送信に失敗しました。前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください（aborted）: the recording t3 of the previous failed submission has not ended",
+    );
+    expect(screen.queryByLabelText("失敗した送信の記録")).toBeNull();
+  });
+
   it("shows why recording could not start, and resends the same manifest without recording on request", async () => {
     const requests: SubmitObjectRequest[] = [];
     const fake = fakeObjects({

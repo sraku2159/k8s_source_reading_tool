@@ -79,12 +79,44 @@ const codeDescriptions: FailureReasons = {
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",
+  // 前の失敗した送信の記録を、待っても終えられなかったとき（docs/decisions/0020-submit-when-recording-fails.md）。
+  [Code.Aborted]: "前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください",
   [Code.Internal]: "バックエンドで誤りが起きました",
 };
 
 /** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
 export function describeFailure(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
+}
+
+/**
+ * 失敗した送信のために始めた記録が、どうなったかの説明。キーは、画面の API が誤りのメタデータで運ぶ状態
+ * （internal/adapter/httpapi/submissions.go の recordingState）。トレースへのリンクのあとに続ける。
+ */
+const failedRecordingNotes: Readonly<Record<string, string>> = {
+  ended: "は終えました。次に送るオブジェクトは、新しい記録に入ります。",
+  incomplete:
+    "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。次に送るオブジェクトは、新しい記録に入ります。",
+  continuing:
+    "は続いています。時間切れなどで、オブジェクトが作られたかどうか分からないためです。このあとの処理も、このトレースに入ります。すぐに次を送るときは、先に「記録を止める」を押してください。",
+  ending: "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。",
+};
+
+/** 失敗した送信のために始めた記録。note は、その記録がどうなったか。 */
+export interface FailedRecording {
+  traceId: string;
+  note: string;
+}
+
+/** 送信の誤り err が運ぶ、その送信のために始めた記録。なければ undefined。 */
+export function failedRecording(err: unknown): FailedRecording | undefined {
+  const { metadata } = ConnectError.from(err);
+  const traceId = metadata.get("Kaidoku-Failed-Recording");
+  const state = metadata.get("Kaidoku-Failed-Recording-State") ?? "";
+  if (!traceId || !Object.hasOwn(failedRecordingNotes, state)) {
+    return undefined;
+  }
+  return { traceId, note: failedRecordingNotes[state] ?? "" };
 }
 
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0020-submit-when-recording-fails.md）。 */

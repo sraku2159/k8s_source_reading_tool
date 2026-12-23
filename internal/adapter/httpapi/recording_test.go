@@ -25,6 +25,9 @@ type stubRecording struct {
 	next     int
 	starts   []domain.SubmittedObject
 	startErr error
+	// stopErr は StopTrace が返す誤り。stuck なら、StopTrace で終えずに記録の途中のままにする。
+	stopErr error
+	stuck   bool
 	// recordedStarts は RecordStart に渡ったコンポーネント。渡った順。
 	recordedStarts []domain.ComponentName
 }
@@ -64,6 +67,29 @@ func (r *stubRecording) Stop(context.Context) (domain.TraceID, error) {
 	id := r.current
 	r.current = ""
 	return id, nil
+}
+
+// StopTrace は、id の記録の途中なら終える。ctx が終わっていれば、終えずにその誤りを返す。
+func (r *stubRecording) StopTrace(ctx context.Context, id domain.TraceID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.current != id {
+		return domain.ErrNotFound
+	}
+	if !r.stuck {
+		r.current = ""
+	}
+	return r.stopErr
+}
+
+// setStop は、StopTrace のふるまいを変える。
+func (r *stubRecording) setStop(err error, stuck bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stopErr, r.stuck = err, stuck
 }
 
 func (r *stubRecording) Current() (domain.TraceID, bool) {
