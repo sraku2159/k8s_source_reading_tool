@@ -182,14 +182,16 @@ const patternFlagsGo = "1.10"
 // go build に足す引数。Go 1.9 以前では、標準ライブラリを専用の GOROOT に用意してからビルドする（goroot.Command）。
 func (l Layout) gopathCommand(goVersion, out, gopath, binary string, flags []string) []string {
 	src := path.Join("..", "..", l.GopathSrc) // _kaidoku/gopath から見た、参照先の中のディレクトリ。
-	build := func(gcflags string) []string {
-		return slices.Concat([]string{"sh", "-c", gopathScript, scriptName, gopath, src, "go", "build", "-gcflags=" + gcflags},
+	build := func(gcflags ...string) []string {
+		return slices.Concat([]string{"sh", "-c", gopathScript, scriptName, gopath, src, "go", "build"}, gcflags,
 			flags, []string{"-o", binary, path.Join(l.ImportPath, l.Dir)})
 	}
 	if domain.CompareGoVersions(goVersion, patternFlagsGo) < 0 {
-		return goroot.Command(filepath.Join(out, "goroot"), "", build("-N -l")...)
+		return goroot.Command(filepath.Join(out, "goroot"), "", build("-gcflags=-N -l")...)
 	}
-	return build("all=-N -l")
+	// Go 1.10 の runtime を -N -l でビルドすると、arm64 では起動してすぐ落ちる（newstack at runtime.(*timespec).set_sec）。
+	// runtime だけはふつうの引数でビルドする。
+	return build("-gcflags=all=-N -l", "-gcflags=runtime=")
 }
 
 // overlayGo は、go build が -overlay を受け取るようになった Go のバージョン（https://go.dev/doc/go1.16#overlay-flag）。

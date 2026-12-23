@@ -201,7 +201,7 @@ func TestBuildScriptGopathLayout(t *testing.T) {
 			t.Errorf("go ran in %q, want %q", ran, dir)
 		}
 		want := []string{
-			"build", "-gcflags=all=-N -l",
+			"build", "-gcflags=all=-N -l", "-gcflags=runtime=",
 			"-ldflags=-X=github.com/coreos/etcd/version.GitSHA=" + commit[:7],
 			"-o", p.Binary, "github.com/coreos/etcd",
 		}
