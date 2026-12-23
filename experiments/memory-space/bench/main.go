@@ -1,7 +1,9 @@
 // bench は、値がどの空間に置かれるかが言語の決まりとエスケープ解析で分かる値を作り、probe に渡す（実験 #555）。
 // 記録の道具（spacerec）が probe の入口で判定した空間を、ここで出した正解（check の出力）と照らす。
 //
-//	bench check <回数>  probe を 5 ミリ秒ごとに呼び、呼ぶたびに渡した番地と正解の空間を JSON で1行ずつ出す
+//	bench check <回数> [hold]
+//	                    probe を 5 ミリ秒ごとに呼び、呼ぶたびに渡した番地と正解の空間を JSON で1行ずつ出す。
+//	                    hold を付けると、呼び終えても標準入力が閉じるまで終わらない
 //	bench cost <秒数>   probe を繰り返し呼び、1秒ごとに1回あたりの時間（ナノ秒）を出す
 //
 // 正解の決め方:
@@ -17,6 +19,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"strconv"
@@ -134,7 +137,7 @@ func call(seq, depth int, ro string, text, mm, oth uintptr) int {
 
 func main() {
 	if len(os.Args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: bench check <回数> | cost <秒数>")
+		fmt.Fprintln(os.Stderr, "usage: bench check <回数> [hold] | cost <秒数>")
 		os.Exit(2)
 	}
 	n, err := strconv.Atoi(os.Args[2])
@@ -156,6 +159,10 @@ func main() {
 			// 深さを 0 から 199 まで変え、途中でスタックが伸びて写される場合も含める
 			call(seq, (seq*37)%200, ro, text, mmAddr, oth)
 			time.Sleep(5 * time.Millisecond)
+		}
+		if len(os.Args) > 3 && os.Args[3] == "hold" {
+			// 終わったプロセスのメモリは読めない。記録の道具が残りの値の空間を決めるまで待つ。
+			_, _ = io.Copy(io.Discard, os.Stdin)
 		}
 	case "cost":
 		var local obj

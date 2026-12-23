@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 
@@ -22,6 +23,9 @@ import (
 // cloneFlags はスナップショットを作る clone の引数。CLONE_PARENT で子プロセスの親を対象の親にし（対象の子のゾンビにしない）、
 // 終わったときに親へ SIGCHLD を送る（ptrace には PTRACE_EVENT_FORK として届く）。
 const cloneFlags = unix.CLONE_PARENT | uint64(unix.SIGCHLD)
+
+// traceOptions は、対象のスレッドに付ける ptrace のオプション。
+const traceOptions = unix.PTRACE_O_TRACECLONE | unix.PTRACE_O_TRACEFORK | unix.PTRACE_O_TRACEVFORK | unix.PTRACE_O_TRACEEXEC
 
 // pollInterval は、SIGCHLD を取りこぼしたときのための見回りの間隔。
 const pollInterval = 20 * time.Millisecond
@@ -227,8 +231,7 @@ func (t *tracer) attach() error {
 			if err != nil || t.threads[tid] {
 				continue
 			}
-			opts := unix.PTRACE_O_TRACECLONE | unix.PTRACE_O_TRACEFORK | unix.PTRACE_O_TRACEVFORK | unix.PTRACE_O_TRACEEXEC
-			if err := seize(tid, opts); err != nil {
+			if err := seize(tid, traceOptions); err != nil {
 				if errors.Is(err, unix.ESRCH) {
 					continue // 読んだあとに終わったスレッド
 				}
@@ -341,19 +344,24 @@ func (t *tracer) trap(tid int) error {
 	return t.cont(tid, 0)
 }
 
-// hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直す。
+// hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直し、続けさせる。
+// スナップショットを作るときは、そのあいだスレッドのシグナルをブロックする（holdSignals）。届いたシグナルで clone が失敗したり、
+// シグナルが届き続けて1命令も進まず、スレッドを長く止めたりしないようにするため（#956）。
 func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	start := time.Now()
 	saved := regs
 	setPC(&saved, addr)
 	h := Hit{Function: bp.function, TID: tid, At: start, Goroutine: t.goroutine(tid, gPointer(&saved))}
-	if !t.quota.exhausted(bp.function) {
-		h.Child, h.Err = t.inject(tid, saved)
-		if h.Child != 0 {
-			t.quota = t.quota.counted(bp.function)
-		}
+	var err error
+	if t.quota.exhausted(bp.function) {
+		err = t.stepOver(tid, saved, addr, bp)
+	} else {
+		err = t.snapshotAndStep(&h, saved, addr, bp)
 	}
-	if err := t.resume(tid, saved, addr, bp); err != nil {
+	if err != nil {
+		return err
+	}
+	if err := t.cont(tid, 0); err != nil {
 		return err
 	}
 	h.Paused = time.Since(start)
@@ -361,9 +369,25 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 	return nil
 }
 
-// resume は、当たったスレッドを当たった瞬間のレジスタに戻し、元の命令を1つ進めてから int3 を置き直して続けさせる。
+// snapshotAndStep は、当たったスレッド h.TID のシグナルをブロックして、スナップショットを作り（h.Child と h.Err に入れる）、
+// 元の命令を1つ進める。ブロックしているあいだにヘルパーが落ちると、対象も終わる（holdSignals）。スレッドが元の命令に
+// 戻れるうちは終わらせないよう、レジスタを clone のものに変えてからブロックする。
+func (t *tracer) snapshotAndStep(h *Hit, saved unix.PtraceRegs, addr uint64, bp *breakpoint) error {
+	if err := t.setCloneRegs(h.TID, saved); err != nil {
+		return err
+	}
+	return holdSignals(h.TID, func(mask signalSet) error {
+		h.Child, h.Err = t.inject(h.TID, saved, mask)
+		if h.Child != 0 {
+			t.quota = t.quota.counted(bp.function)
+		}
+		return t.stepOver(h.TID, saved, addr, bp)
+	})
+}
+
+// stepOver は、当たったスレッドを当たった瞬間のレジスタに戻し、元の命令を1つ進めてから int3 を置き直す。
 // 1命令進めるあいだ int3 は外れているので、ほかのスレッドがその番地を通っても当たらない。
-func (t *tracer) resume(tid int, saved unix.PtraceRegs, addr uint64, bp *breakpoint) error {
+func (t *tracer) stepOver(tid int, saved unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	if err := unix.PtraceSetRegs(tid, &saved); err != nil {
 		return fmt.Errorf("forksnap: restore registers of %d: %w", tid, err)
 	}
@@ -376,15 +400,12 @@ func (t *tracer) resume(tid int, saved unix.PtraceRegs, addr uint64, bp *breakpo
 	if t.quota.exhausted(bp.function) {
 		// 上限に達した。この関数の int3 をすべて外し、それからは止めない（ほかの本体の分も、このスレッドで書く）。
 		delete(t.bps, addr)
-		if err := t.removeFunction(tid, bp.function); err != nil {
-			return err
-		}
-	} else if _, still := t.bps[addr]; still {
-		if err := poke(tid, addr, breakInsn); err != nil {
-			return err
-		}
+		return t.removeFunction(tid, bp.function)
 	}
-	return t.cont(tid, 0)
+	if _, still := t.bps[addr]; still {
+		return poke(tid, addr, breakInsn)
+	}
+	return nil
 }
 
 // removeFunction は、関数 fn の int3 をすべて元の機械語に戻す（止まっているスレッド tid でメモリを書く）。
@@ -401,30 +422,43 @@ func (t *tracer) removeFunction(tid int, fn string) error {
 	return nil
 }
 
-// errRestartNoIntr は ERESTARTNOINTR。clone は、呼んだスレッドにシグナルが届いていると、子プロセスを作らずにこれを返す
-// （Linux v6.12 kernel/fork.c:2199-2201、copy_process）。ふだんはシグナルを渡したあとにカーネルが呼び直すので
+// errRestartNoIntr は ERESTARTNOINTR。clone は、呼んだスレッドに届いているシグナルなどの割り込みがあると、子プロセスを作らずに
+// これを返す（Linux v6.12 kernel/fork.c:2199-2201、copy_process）。ふだんはシグナルを渡したあとにカーネルが呼び直すので
 // ユーザー空間には見えないが、1命令進めた停止では、呼び直す前の戻り値が見える（#556）。
 const errRestartNoIntr = unix.Errno(513)
 
-// cloneAttempts は、clone が errRestartNoIntr を返したときに呼び直す回数を含めた、呼ぶ回数の上限。呼び直す前の 1命令の
-// 停止のあとに、届いていたシグナルは step があとで渡す分として預かるので、2回目はふつう成功する。
+// cloneAttempts は、clone が errRestartNoIntr を返したときに呼び直す回数を含めた、呼ぶ回数の上限。hit はシグナルを
+// ブロックしてから clone を呼ぶので、ふつうは1回で済む。呼び直すのは、ブロックできない割り込み（SIGSTOP や、カーネルが
+// 内部の用事で起こすもの）に当たったとき。
 const cloneAttempts = 3
+
+// heldSignals は、当たったスレッドを1命令ずつ進めるあいだ、ブロックするシグナル。命令そのものが起こすものの
+// ほかのすべて（SIGKILL と SIGSTOP は、カーネルが除く）。命令が起こすシグナルをブロックしていると、カーネルは対象の
+// そのシグナルの処理をデフォルトに戻してしまう（Linux v6.12 kernel/signal.c:1337-1343、force_sig_info_to_task）。
+// 1命令進めた停止も、命令が起こす SIGTRAP になる。
+var heldSignals = ^signalsOf(unix.SIGTRAP, unix.SIGSEGV, unix.SIGBUS, unix.SIGFPE, unix.SIGILL, unix.SIGSYS)
 
 // beforeClone は、テストが clone の直前にシグナルを送るためのもの。ふだんは nil。
 var beforeClone func(pid, tid int)
 
+// afterHold は、テストが、シグナルをブロックした直後にヘルパーを終わらせるためのもの。ふだんは nil。
+var afterHold func()
+
 // inject は、止まっているスレッド tid に clone を実行させてスナップショットを作り、子プロセスを当たった瞬間のレジスタと命令に戻して、
-// 止めたまま外す。
-func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
-	var err error
+// 止めたまま外す。mask は、当たった瞬間にスレッドがブロックしていたシグナル。
+func (t *tracer) inject(tid int, saved unix.PtraceRegs, mask signalSet) (int, error) {
+	child, err := retryClone(func() (int, error) { return t.clone(tid, saved) })
+	if err != nil {
+		return 0, err
+	}
+	return child, t.finishClone(tid, child, saved, mask)
+}
+
+// retryClone は、clone が errRestartNoIntr を返すあいだ、全部で cloneAttempts 回まで呼ぶ。ほかの誤りはすぐに返す。
+func retryClone(clone func() (int, error)) (child int, err error) {
 	for range cloneAttempts {
-		var child int
-		child, err = t.clone(tid, saved)
-		if err == nil {
-			return t.finishClone(tid, child, saved)
-		}
-		if !errors.Is(err, errRestartNoIntr) {
-			return 0, err
+		if child, err = clone(); !errors.Is(err, errRestartNoIntr) {
+			return child, err
 		}
 	}
 	return 0, err
@@ -433,10 +467,8 @@ func (t *tracer) inject(tid int, saved unix.PtraceRegs) (int, error) {
 // clone は、止まっているスレッド tid に clone を1回実行させ、PTRACE_EVENT_FORK の停止で止まった子プロセスの pid を返す。
 // clone が失敗したら、その errno を包んだ誤りを返す。
 func (t *tracer) clone(tid int, saved unix.PtraceRegs) (int, error) {
-	r := saved
-	setupClone(&r, t.syms.syscall+t.bias, cloneFlags)
-	if err := unix.PtraceSetRegs(tid, &r); err != nil {
-		return 0, fmt.Errorf("forksnap: set registers: %w", err)
+	if err := t.setCloneRegs(tid, saved); err != nil {
+		return 0, err
 	}
 	if beforeClone != nil {
 		beforeClone(t.pid, tid)
@@ -462,23 +494,35 @@ func (t *tracer) clone(tid int, saved unix.PtraceRegs) (int, error) {
 	return int(msg), nil
 }
 
-// finishClone は、PTRACE_EVENT_FORK で止まったスレッド tid に clone を終わらせ、子プロセス child を当たった瞬間の
-// レジスタに戻して外す。
-func (t *tracer) finishClone(tid, child int, saved unix.PtraceRegs) (int, error) {
-	if _, err := t.step(tid); err != nil { // syscall を終わらせる
-		return child, err
+// setCloneRegs は、止まっているスレッド tid のレジスタを、次の1命令で clone を呼ぶものに変える。
+func (t *tracer) setCloneRegs(tid int, saved unix.PtraceRegs) error {
+	setupClone(&saved, t.syms.syscall+t.bias, cloneFlags)
+	if err := unix.PtraceSetRegs(tid, &saved); err != nil {
+		return fmt.Errorf("forksnap: set registers: %w", err)
 	}
-	return child, t.prepareChild(child, saved)
+	return nil
 }
 
-// prepareChild は、子プロセスの最初の停止を待ち、レジスタを当たった瞬間に戻し、子プロセスに残った int3 をすべて元の命令に戻して、
-// 止めたまま外す。
-func (t *tracer) prepareChild(child int, saved unix.PtraceRegs) error {
+// finishClone は、PTRACE_EVENT_FORK で止まったスレッド tid に clone を終わらせ、子プロセス child を当たった瞬間の
+// レジスタと、ブロックするシグナル mask に戻して外す。
+func (t *tracer) finishClone(tid, child int, saved unix.PtraceRegs, mask signalSet) error {
+	if _, err := t.step(tid); err != nil { // syscall を終わらせる
+		return err
+	}
+	return t.prepareChild(child, saved, mask)
+}
+
+// prepareChild は、子プロセスの最初の停止を待ち、レジスタとブロックするシグナルを当たった瞬間に戻し（子プロセスは heldSignals を
+// 引き継いでいる）、子プロセスに残った int3 をすべて元の命令に戻して、止めたまま外す。
+func (t *tracer) prepareChild(child int, saved unix.PtraceRegs, mask signalSet) error {
 	if err := waitStopped(child); err != nil {
 		return err
 	}
 	if err := unix.PtraceSetRegs(child, &saved); err != nil {
 		return fmt.Errorf("forksnap: child registers: %w", err)
+	}
+	if err := setBlockedSignals(child, mask); err != nil {
+		return err
 	}
 	if err := t.restoreAll(child); err != nil {
 		return err
@@ -713,6 +757,71 @@ func detachWithSignal(pid int, sig syscall.Signal) error {
 	_, _, e := unix.Syscall6(unix.SYS_PTRACE, unix.PTRACE_DETACH, uintptr(pid), 0, uintptr(sig), 0, 0)
 	if e != 0 {
 		return fmt.Errorf("forksnap: detach %d: %w", pid, e)
+	}
+	return nil
+}
+
+// signalSet は、カーネルの sigset_t。シグナル n は、下から数えて n 番目のビット。
+type signalSet uint64
+
+func signalsOf(sigs ...syscall.Signal) signalSet {
+	var set signalSet
+	for _, sig := range sigs {
+		set |= 1 << (sig - 1)
+	}
+	return set
+}
+
+// holdSignals は、止まっているスレッド tid のシグナルをブロックして（heldSignals）f を呼び、終わったら元に戻す。f には、元の
+// ブロックするシグナルを渡す。そのあいだに届いたシグナルは、カーネルが預かり、戻したあとで対象に渡す。
+//
+// ブロックしているあいだにこのプロセス（ヘルパー）が落ちたら、カーネルが対象を終わらせる（PTRACE_O_EXITKILL）。スレッドが
+// シグナルを受け取れないまま、対象が動き続けることがないようにするため。
+func holdSignals(tid int, f func(mask signalSet) error) error {
+	mask, err := blockedSignals(tid)
+	if err != nil {
+		return err
+	}
+	if err := setOptions(tid, traceOptions|unix.PTRACE_O_EXITKILL); err != nil {
+		return err
+	}
+	if err := setBlockedSignals(tid, heldSignals|mask); err != nil {
+		return errors.Join(err, setOptions(tid, traceOptions))
+	}
+	if afterHold != nil {
+		afterHold()
+	}
+	return errors.Join(f(mask), setBlockedSignals(tid, mask), setOptions(tid, traceOptions))
+}
+
+func setOptions(tid, opts int) error {
+	if err := unix.PtraceSetOptions(tid, opts); err != nil {
+		return fmt.Errorf("forksnap: set the ptrace options of %d: %w", tid, err)
+	}
+	return nil
+}
+
+// blockedSignals は、止まっているスレッド tid がブロックしているシグナルを読む。
+func blockedSignals(tid int) (signalSet, error) {
+	var set signalSet
+	if err := ptraceSignalMask(unix.PTRACE_GETSIGMASK, tid, &set); err != nil {
+		return 0, fmt.Errorf("forksnap: read the signal mask of %d: %w", tid, err)
+	}
+	return set, nil
+}
+
+// setBlockedSignals は、止まっているスレッド tid がブロックするシグナルを set にする。
+func setBlockedSignals(tid int, set signalSet) error {
+	if err := ptraceSignalMask(unix.PTRACE_SETSIGMASK, tid, &set); err != nil {
+		return fmt.Errorf("forksnap: set the signal mask of %d: %w", tid, err)
+	}
+	return nil
+}
+
+func ptraceSignalMask(req, tid int, set *signalSet) error {
+	_, _, e := unix.Syscall6(unix.SYS_PTRACE, uintptr(req), uintptr(tid), unsafe.Sizeof(*set), uintptr(unsafe.Pointer(set)), 0, 0)
+	if e != 0 {
+		return e
 	}
 	return nil
 }

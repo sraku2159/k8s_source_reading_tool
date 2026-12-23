@@ -86,7 +86,12 @@ func TestSpacesMatchBench(t *testing.T) {
 }
 
 func spacesMatchBench(t *testing.T, bin string) {
-	cmd := exec.Command(bin, "check", strconv.Itoa(benchCalls))
+	// Tracer はイベントを受け取ったあとで、対象のメモリを読んで空間を決める。先に bench が終わると読めず、
+	// 最後のほうの「other」が分からない（空）になるので、イベントを読み切るまで bench を生かしておく（hold）。
+	cmd := exec.Command(bin, "check", strconv.Itoa(benchCalls), "hold")
+	if _, err := cmd.StdinPipe(); err != nil { // Cleanup の Wait が閉じる
+		t.Fatal(err)
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +121,7 @@ func spacesMatchBench(t *testing.T, bin string) {
 	}
 	var rows []benchRow
 	sc := bufio.NewScanner(stdout)
-	for sc.Scan() {
+	for len(rows) < benchCalls && sc.Scan() {
 		var r benchRow
 		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
 			t.Fatalf("bench printed %q: %v", sc.Text(), err)
@@ -126,7 +131,7 @@ func spacesMatchBench(t *testing.T, bin string) {
 	if len(rows) != benchCalls {
 		t.Fatalf("bench printed %d rows, want %d", len(rows), benchCalls)
 	}
-	// bench は呼び終えて出力を閉じている。残りのイベントを読み切る。
+	// bench は呼び終えている。残りのイベントを読み切る。
 	var events []domain.Event
 	for len(events) < benchCalls {
 		select {
