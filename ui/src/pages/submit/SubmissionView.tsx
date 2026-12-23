@@ -31,7 +31,18 @@ export function SubmissionView({
     case "failed":
       return (
         <Alert color="danger" aria-label="送信の失敗">
-          {submission.message}
+          <Stack gap="xs">
+            <Text size="sm">{submission.message}</Text>
+            {submission.endedTrace ? (
+              <Text size="sm" aria-label="終えた記録">
+                この送信のために始めた記録（
+                <Anchor component={Link} to={traceUrl(submission.endedTrace)} inherit>
+                  トレース {submission.endedTrace}
+                </Anchor>
+                ）は終えました。次に送るオブジェクトは、新しい記録に入ります。
+              </Text>
+            ) : null}
+          </Stack>
         </Alert>
       );
     case "notRecorded":

@@ -393,6 +393,24 @@ func (t *Tracing) Stop(ctx context.Context) (domain.Trace, error) {
 	if a == nil {
 		return domain.Trace{}, fmt.Errorf("stop recording: nothing is being recorded: %w", domain.ErrNotFound)
 	}
+	return a.end(ctx)
+}
+
+// StopTrace は、記録の途中のトレースが id のときだけ、Stop と同じく終える。ほかのトレースを記録しているか、記録して
+// いなければ domain.ErrNotFound を返す。自分で始めた記録だけを終えたい呼び出し側が、そのあいだに始まった別の記録を
+// 終えないために使う。
+func (t *Tracing) StopTrace(ctx context.Context, id domain.TraceID) (domain.Trace, error) {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a == nil || a.rec.ID() != id {
+		return domain.Trace{}, fmt.Errorf("stop recording: trace %s is not being recorded: %w", id, domain.ErrNotFound)
+	}
+	return a.end(ctx)
+}
+
+// end は、記録を終えるよう watch に求めて、終わるのを ctx が終わるまで待つ。
+func (a *activeRecording) end(ctx context.Context) (domain.Trace, error) {
 	select {
 	case a.stop <- struct{}{}:
 	default:

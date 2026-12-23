@@ -99,7 +99,7 @@ func finishedOverhead(s overheadState, id domain.TraceID, err error, at time.Tim
 
 // MeasureOverhead は uiv1connect.TraceServiceHandler を満たす。マニフェストと回数を確かめてから、測定を裏で始めて
 // すぐに戻る。
-func (t traceService) MeasureOverhead(_ context.Context, req *connect.Request[uiv1.MeasureOverheadRequest]) (*connect.Response[uiv1.MeasureOverheadResponse], error) {
+func (t traceService) MeasureOverhead(ctx context.Context, req *connect.Request[uiv1.MeasureOverheadRequest]) (*connect.Response[uiv1.MeasureOverheadResponse], error) {
 	if t.overhead == nil {
 		return nil, toConnectError(errNoOverheadMeter)
 	}
@@ -120,7 +120,11 @@ func (t traceService) MeasureOverhead(_ context.Context, req *connect.Request[ui
 			return nil, toConnectError(fmt.Errorf("trace %s is being recorded: %w", id, domain.ErrAlreadyExists))
 		}
 	}
-	err = t.overhead.start(usecase.OverheadRequest{Name: obj.Name, Object: renamedObject(manifest), Runs: runs}, runs)
+	// 名前を替えても置かれる namespace は同じなので、一度だけ決める（SubmitObject と同じ決め方）。
+	if obj, err = withNamespace(ctx, t.namespaces, obj); err != nil {
+		return nil, toConnectError(err)
+	}
+	err = t.overhead.start(usecase.OverheadRequest{Name: obj.Name, Object: renamedObject(manifest, obj.Namespace), Runs: runs}, runs)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -148,15 +152,20 @@ func overheadStateToProto(s overheadState) *uiv1.GetOverheadMeasurementResponse 
 	return out
 }
 
-// renamedObject は、manifest の metadata.name を受け取った名前に替えたオブジェクトを返す関数を返す。
+// renamedObject は、manifest の metadata.name を受け取った名前に替え、namespace に置くオブジェクトを返す関数を返す。
 // manifest は objectFromManifest で読めることを確かめたもの。
-func renamedObject(manifest []byte) func(name string) (domain.Object, error) {
+func renamedObject(manifest []byte, namespace string) func(name string) (domain.Object, error) {
 	return func(name string) (domain.Object, error) {
 		renamed, err := renameManifest(manifest, name)
 		if err != nil {
 			return domain.Object{}, err
 		}
-		return objectFromManifest(renamed)
+		obj, err := objectFromManifest(renamed)
+		if err != nil {
+			return domain.Object{}, err
+		}
+		obj.Namespace = namespace
+		return obj, nil
 	}
 }
 

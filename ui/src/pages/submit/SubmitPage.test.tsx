@@ -560,6 +560,52 @@ describe("SubmitPage", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
   });
 
+  it("tells that the recording started for the failed submission has ended, and reads the recording state again", async () => {
+    let reads = 0;
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError('pods "web" already exists', Code.AlreadyExists, { "Kaidoku-Ended-Recording": "t3" });
+      },
+    });
+    renderPage({
+      objects: fake.objects,
+      traces: {
+        getRecording: () => {
+          reads++;
+          return { recording: false, traceId: "" };
+        },
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    const before = reads;
+    fireEvent.click(sendButton());
+    const ended = await screen.findByLabelText("終えた記録");
+    expect(ended.textContent).toBe(
+      "この送信のために始めた記録（トレース t3）は終えました。次に送るオブジェクトは、新しい記録に入ります。",
+    );
+    expect(within(ended).getByRole("link", { name: "トレース t3" }).getAttribute("href")).toBe("/traces/t3");
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it("tells to wait when the recording of the previous failed submission has not ended", async () => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError("the recording t3 of the previous failed submission has not ended", Code.Aborted);
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
+      "送信に失敗しました。前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください（aborted）: the recording t3 of the previous failed submission has not ended",
+    );
+    expect(screen.queryByLabelText("終えた記録")).toBeNull();
+  });
+
   it("shows why recording could not start, and resends the same manifest without recording on request", async () => {
     const requests: SubmitObjectRequest[] = [];
     const fake = fakeObjects({

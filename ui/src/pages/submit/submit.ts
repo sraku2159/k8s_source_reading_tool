@@ -79,12 +79,22 @@ const codeDescriptions: FailureReasons = {
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",
+  // 前の失敗した送信の記録を、待っても終えられなかったとき（docs/decisions/0020-submit-when-recording-fails.md）。
+  [Code.Aborted]: "前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください",
   [Code.Internal]: "バックエンドで誤りが起きました",
 };
 
 /** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
 export function describeFailure(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
+}
+
+/** 送信に失敗したので終えた記録のトレースの ID を、画面の API が誤りのメタデータで運ぶ見出し（internal/adapter/httpapi/submissions.go）。 */
+export const endedRecordingHeader = "Kaidoku-Ended-Recording";
+
+/** 送信の誤り err が運ぶ、送信に失敗したので終えた記録のトレースの ID。その送信のために始めた記録がなければ undefined。 */
+export function endedRecording(err: unknown): string | undefined {
+  return ConnectError.from(err).metadata.get(endedRecordingHeader) ?? undefined;
 }
 
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0020-submit-when-recording-fails.md）。 */

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -90,6 +93,60 @@ func TestSubmitManifestFields(t *testing.T) {
 			_, err := s.Submit(ctx, tc.obj, domain.OperationCreate)
 			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
 				t.Errorf("Submit = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// ResolveNamespace は、Submit が送る先と同じ namespace を答える。
+func TestResolveNamespaceMatchesSubmit(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	s := newSubmitter(t, srv.Kubeconfig(t))
+	for _, tc := range []struct {
+		name     string
+		obj      domain.Object
+		resource string
+		want     string
+	}{
+		{"omitted", domain.Object{GVK: configMap, Name: "a"}, "configmaps", "default"},
+		{"in the object", domain.Object{GVK: configMap, Namespace: "demo", Name: "b"}, "configmaps", "demo"},
+		{"only in the manifest", domain.Object{GVK: configMap, Name: "c", Manifest: []byte("metadata:\n  namespace: demo\n")}, "configmaps", "demo"},
+		{"cluster scoped", domain.Object{GVK: widget, Namespace: "demo", Name: "d", Manifest: []byte("metadata:\n  namespace: demo\n")}, "widgets", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.ResolveNamespace(t.Context(), tc.obj)
+			if err != nil || got != tc.want {
+				t.Errorf("ResolveNamespace = %q, %v, want %q", got, err, tc.want)
+			}
+			if _, err := s.Submit(t.Context(), tc.obj, domain.OperationCreate); err != nil {
+				t.Fatal(err)
+			}
+			if srv.StoredObject(tc.resource, tc.want, tc.obj.Name) == nil {
+				t.Errorf("Submit did not put %s in namespace %q", tc.obj.Name, tc.want)
+			}
+		})
+	}
+}
+
+// クラスタが動いていなければ（kubeconfig がないか、つながらない）ErrNotReady、知らない種類なら ErrNotFound を返す。
+func TestResolveNamespaceErrors(t *testing.T) {
+	stopped := filepath.Join(t.TempDir(), "kubeconfig")
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	kubeclienttest.WriteKubeconfig(t, stopped, closed.URL)
+	for _, tc := range []struct {
+		name, kubeconfig string
+		gvk              domain.GroupVersionKind
+		want             error
+	}{
+		{"no kubeconfig", filepath.Join(t.TempDir(), "missing"), configMap, domain.ErrNotReady},
+		{"kube-apiserver is stopped", stopped, configMap, domain.ErrNotReady},
+		{"unknown kind", kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t), domain.GroupVersionKind{Version: "v1", Kind: "Nope"}, domain.ErrNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newSubmitter(t, tc.kubeconfig).ResolveNamespace(t.Context(), domain.Object{GVK: tc.gvk, Name: "a"})
+			if !errors.Is(err, tc.want) {
+				t.Errorf("ResolveNamespace = %v, want %v", err, tc.want)
 			}
 		})
 	}

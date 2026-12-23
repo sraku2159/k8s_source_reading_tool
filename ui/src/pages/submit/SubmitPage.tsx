@@ -74,12 +74,13 @@ export function SubmitPage() {
   const recordingBusy = recording.status.state === "recording";
   // オーバーヘッドを測っている途中は、測るための送信と混ざらないよう送信を待つ。
   const busy = recordingBusy || measurement.status.state === "running";
-  // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。
+  // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。失敗した
+  // ときも、始めた記録を終えたか、前からの記録が続いているかを出す。
   const refreshRecording = useEffectEvent(recording.refresh);
   // 送信で消したり取ったりするので、スナップショットの空きの見積もりも読み直す。
   const reloadCaptureSpace = useEffectEvent(captureSpace.reload);
   useEffect(() => {
-    if (submission.state === "done") {
+    if (submission.state === "done" || submission.state === "failed") {
       refreshRecording();
       reloadCaptureSpace();
     }

@@ -6,12 +6,15 @@ package kubernetes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -66,6 +69,36 @@ func (s *Submitter) Submit(ctx context.Context, obj domain.Object, op domain.Ope
 		return domain.SubmitResult{}, err
 	}
 	return submit(ctx, cl, obj, op)
+}
+
+// ResolveNamespace は、obj を Submit で送ると置かれる namespace を返す。マニフェストと obj のどちらにもなければ default、
+// namespace のない種類なら空。Submit と同じ toUnstructured で決めるので、送信した先と食い違わない。
+//
+// 種類を discovery で引くので、kube-apiserver が動いている必要がある。kubeconfig がないか、つながらなければ
+// domain.ErrNotReady を返す。
+func (s *Submitter) ResolveNamespace(_ context.Context, obj domain.Object) (string, error) {
+	cl, err := s.conn.Clients()
+	if err != nil {
+		return "", notReady(err)
+	}
+	res, err := kubeclient.LookupResource(cl.Discovery, obj.GVK)
+	if err != nil {
+		return "", notReady(err)
+	}
+	u, err := toUnstructured(obj, res.Namespaced)
+	if err != nil {
+		return "", err
+	}
+	return u.GetNamespace(), nil
+}
+
+// notReady は、err がクラスタの動いていないことを表すなら（kubeconfig がないか、kube-apiserver が接続を断った）、
+// domain.ErrNotReady で包む。ほかの誤りはそのまま返す。
+func notReady(err error) error {
+	if errors.Is(err, fs.ErrNotExist) || utilnet.IsConnectionRefused(err) {
+		return fmt.Errorf("%w: %w", domain.ErrNotReady, err)
+	}
+	return err
 }
 
 func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op domain.Operation) (domain.SubmitResult, error) {

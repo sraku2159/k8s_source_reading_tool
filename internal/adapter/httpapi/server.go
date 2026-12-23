@@ -208,10 +208,10 @@ func (s *Server) services(cfg Config) http.Handler {
 	limit := connect.WithReadMaxBytes(maxRequestBytes)
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, limit))
 	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{
-		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter,
-		recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
+		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter, namespaces: cfg.Objects.Namespaces,
+		recording: cfg.Recording.Control, submissions: newSubmissions(cfg.Recording.Control), goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
 	}, limit))
-	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space()}
+	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces}
 	if cfg.Recording.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Recording.Overhead, s.ctx, &s.pending)
 	}
@@ -461,6 +461,6 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 // 呼び出しの取り消しと期限切れはその種類にし、対応表にない誤りはサーバーの不具合として internal にする。
 // 対応表にある誤りは、誤りのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
 // この名前で誤りを見分ける。
-func toConnectError(err error) error {
+func toConnectError(err error) *connect.Error {
 	return connecterr.New(err, connect.CodeInternal)
 }

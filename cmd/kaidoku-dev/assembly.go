@@ -171,11 +171,13 @@ func newClusterAPI(env Env, opts options, parts clusterParts, shared sharedParts
 	}, nil
 }
 
-// newObjectAPI は、オブジェクトの送信の設定を組み立てる。
+// newObjectAPI は、オブジェクトの送信の設定を組み立てる。送信先の実装が httpapi.NamespaceResolver も満たせば、記録の起点の
+// namespace を送信した先にそろえるのに使う。満たさなければ、マニフェストに書いてある namespace のまま使う。
 func newObjectAPI(env Env, opts options, submitter port.ObjectSubmitter) (httpapi.ObjectConfig, error) {
 	types, err := objectTypeSources.Select(env, opts.use)
 	if err != nil {
 		return httpapi.ObjectConfig{}, err
 	}
-	return httpapi.ObjectConfig{Types: types, Submitter: submitter}, nil
+	namespaces, _ := submitter.(httpapi.NamespaceResolver)
+	return httpapi.ObjectConfig{Types: types, Submitter: submitter, Namespaces: namespaces}, nil
 }

@@ -45,6 +45,8 @@ type traceService struct {
 	goals GoalTraces
 	// space は、evict_captures を添えて記録を始めたとき、その直前に古いスナップショットを消す。nil なら消さない。
 	space CaptureSpace
+	// namespaces は、重さを測るために送るオブジェクトの namespace を、送信した先にそろえる。nil ならマニフェストのまま。
+	namespaces NamespaceResolver
 	// overhead は追跡の重さの測定。RecordingConfig.Overhead がなければ nil。
 	overhead *overheadJob
 }

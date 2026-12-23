@@ -86,6 +86,33 @@ func waitOverhead(t *testing.T, client interface {
 	}
 }
 
+// placedIn は、いつも同じ namespace に置かれると答える httpapi.NamespaceResolver。
+type placedIn string
+
+func (p placedIn) ResolveNamespace(context.Context, domain.Object) (string, error) {
+	return string(p), nil
+}
+
+// 測るために送るオブジェクトの namespace も、送信した先にそろえる（Issue #948）。
+func TestMeasureOverheadUsesTheNamespaceItSubmitsTo(t *testing.T) {
+	meter := newStubMeter(domain.Trace{ID: "t1"}, nil)
+	close(meter.release)
+	f := newFixtureWith(t, nil, withOverhead(meter), withNamespaces(placedIn("default")))
+	client := f.traceClient()
+	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n"
+	if _, err := client.MeasureOverhead(t.Context(), connect.NewRequest(&uiv1.MeasureOverheadRequest{Manifest: manifest})); err != nil {
+		t.Fatal(err)
+	}
+	waitOverhead(t, client, uiv1.OverheadMeasurementState_OVERHEAD_MEASUREMENT_STATE_SUCCEEDED)
+	obj, err := meter.requests()[0].Object("traced-1-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.Name != "traced-1-web" || obj.Namespace != "default" {
+		t.Errorf("object = %s/%s, want default/traced-1-web", obj.Namespace, obj.Name)
+	}
+}
+
 // 測定は待たずに返し、進み具合と結果を問い合わせで読める。測っている途中は重ねて始めない。
 func TestMeasureOverheadRunsInBackground(t *testing.T) {
 	meter := newStubMeter(domain.Trace{ID: "t1"}, nil)

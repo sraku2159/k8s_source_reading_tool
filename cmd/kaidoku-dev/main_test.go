@@ -382,6 +382,21 @@ func TestObjectRegistries(t *testing.T) {
 	if _, err := objectSubmitters.Select(env, map[string]string{"objectsubmitter": Fake}); err != nil {
 		t.Errorf("-use objectsubmitter=fake: %v", err)
 	}
+	// 記録の起点の namespace は、送信先の実装が答えられれば、それにそろえる（Issue #948）。
+	for name, want := range map[string]bool{kubesubmitter.Name: true, Fake: false} {
+		opts := options{use: map[string]string{"objecttypesource": Fake, "objectsubmitter": name}}
+		submitter, err := objectSubmitters.Select(env, opts.use)
+		if err != nil {
+			t.Fatal(err)
+		}
+		api, err := newObjectAPI(env, opts, submitter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := api.Namespaces != nil; got != want {
+			t.Errorf("objectsubmitter=%s: resolves namespaces = %v, want %v", name, got, want)
+		}
+	}
 	// 追跡の重さを測るときの変更の受け取りも、同じ kubeconfig を読む。
 	if got := objectWatchers.Names(); !slices.Equal(got, []string{Fake, kubewatcher.Name}) {
 		t.Errorf("objectWatchers = %v, want [fake kubernetes]", got)
