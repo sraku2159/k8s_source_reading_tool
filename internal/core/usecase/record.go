@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -336,87 +334,33 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 // 接続の観測をすべてに取り付け、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
 // ネットワークを見るので、まだ起動していないコンポーネントを含めてよい。
 func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets, all []Target) (*Recording, error) {
-	kinds := map[probeRef]string{}
-	type plan struct {
-		target Target
-		probes []domain.Probe
-	}
-	var plans []plan
-	fitted := map[domain.ComponentName]domain.FittedProbes{}
-	observed := 0
-	for _, t := range targets {
+	fitted := make([]domain.FittedProbes, len(targets))
+	for i, t := range targets {
 		f, err := r.probesFor(ctx, t)
 		if err != nil {
 			return nil, err
 		}
-		fitted[t.Process.Component] = f
-		probes := f.Probes
-		if len(probes) == 0 {
-			continue
-		}
-		for _, p := range probes {
-			kinds[probeRef{t.Process.Component, p.ID}] = p.StepKind
-		}
-		plans = append(plans, plan{t, probes})
+		fitted[i] = f
 	}
-	if len(plans) == 0 {
-		return nil, fmt.Errorf("record trace: no probes for any target: %w", domain.ErrInvalidArgument)
-	}
-
-	var sessions []port.TraceSession
-	var nets []port.NetSession
-	fail := func(err error) (*Recording, error) {
-		for _, s := range sessions {
-			if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
-				err = fmt.Errorf("%w (and detach: %w)", err, derr)
-			}
-		}
-		for _, s := range nets {
-			if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
-				err = fmt.Errorf("%w (and detach: %w)", err, derr)
-			}
-		}
+	plan, err := planRecording(targets, all, fitted)
+	if err != nil {
 		return nil, err
 	}
-	for _, p := range plans {
-		s, err := r.tracer.Attach(ctx, p.target.Process)
-		if err != nil {
-			return fail(fmt.Errorf("attach to %s (pid %d): %w", p.target.Process.Component, p.target.Process.PID, err))
-		}
-		sessions = append(sessions, s)
-		c := p.target.Process.Component
-		placed, err := setProbes(ctx, s, fitted[c])
-		if err != nil {
-			return fail(fmt.Errorf("set probes for %s: %w", c, err))
-		}
-		fitted[c] = placed
-		observed += len(placed.Probes)
+	att, err := r.attachPlan(ctx, plan, len(header.Startup) > 0)
+	if err != nil {
+		return nil, att.undo(ctx, err)
 	}
-	// 起動の記録では、続くコンポーネントで観測できることがあるので始める。
-	if observed == 0 && len(header.Startup) == 0 {
-		return fail(fmt.Errorf("record trace: the tracer can observe none of the probes: %w", newNotObservedError(allUnreadParts(fitted), nil)))
-	}
-	components := componentsOf(all)
-	for _, c := range components {
-		s, err := r.attachNet(ctx, c)
-		if err != nil {
-			return fail(err)
-		}
-		if s != nil {
-			nets = append(nets, s)
-		}
-	}
-	header = r.withUnobserved(ctx, header, all, fitted)
+	header = r.withUnobserved(ctx, header, all, att.fitted)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
-		return fail(fmt.Errorf("create trace: %w", err))
+		return nil, att.undo(ctx, fmt.Errorf("create trace: %w", err))
 	}
-	if r.net != nil && len(nets) == 0 {
-		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, components, domain.ErrNotFound))
+	if r.net != nil && len(att.nets) == 0 {
+		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, plan.components, domain.ErrNotFound))
 	}
 
 	rec := &Recording{
-		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), kinds: kinds,
+		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), kinds: plan.kinds,
 		unread:   map[domain.ComponentName][]unreadPart{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
 		captures: r.startCaptures(ctx, targets),
@@ -424,13 +368,13 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 		done: make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
 	rec.mu.Lock()
-	for i, s := range sessions {
-		rec.addLocked(s, plans[i].target)
+	for i, s := range att.sessions {
+		rec.addLocked(s, plan.traced[i])
 	}
-	for c, f := range fitted {
+	for c, f := range att.fitted {
 		rec.newUnreadLocked(c, f)
 	}
-	for _, s := range nets {
+	for _, s := range att.nets {
 		rec.addNetLocked(s)
 	}
 	rec.mu.Unlock()
@@ -474,20 +418,14 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 	if err != nil {
 		return nil, fmt.Errorf("attach to %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
 	}
-	detach := func(err error) error {
-		if derr := s.Detach(context.WithoutCancel(ctx)); derr != nil {
-			err = fmt.Errorf("%w (and detach: %w)", err, derr)
-		}
-		return err
-	}
 	if fitted, err = setProbes(ctx, s, fitted); err != nil {
-		return nil, detach(fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
+		return nil, detachAfter(ctx, s, fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
 	}
 	unread = rec.settle(ctx, t, fitted)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if rec.closed {
-		return nil, detach(rec.finished())
+		return nil, detachAfter(ctx, s, rec.finished())
 	}
 	rec.setKindsLocked(t.Process.Component, probes)
 	rec.addLocked(s, t)
@@ -554,59 +492,6 @@ func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error
 	return rec.settle(ctx, t, fitted), nil
 }
 
-// NotObservedError は、記録の途中に替えた定義を反映したときに、新しく観測しなくなった定義か、取り出さなくなった値があること。
-// domain.ErrInvalidArgument を包む。
-type NotObservedError struct {
-	// Unplaced は、読む項目がバイナリにないか、追跡の方式が断ったので外した定義。
-	Unplaced []domain.UnplacedProbe
-	// Missing は、読む項目がバイナリにないので取り出さない値。
-	Missing []domain.MissingValue
-	// Other は、ほかに反映できなかったものの誤り（取り付けの失敗など）。なければ nil。
-	Other error
-	text  string
-}
-
-func (e *NotObservedError) Error() string {
-	if e.Other != nil {
-		return e.Other.Error() + "\n" + e.text
-	}
-	return e.text
-}
-
-func (e *NotObservedError) Unwrap() []error {
-	if e.Other != nil {
-		return []error{e.Other, domain.ErrInvalidArgument}
-	}
-	return []error{domain.ErrInvalidArgument}
-}
-
-// notObserved は、新しく外した値と定義 unread と、ほかの誤り other をまとめた誤りを返す。unread がなければ other を返す。
-// 純粋な関数。
-func notObserved(unread []unreadPart, other error) error {
-	if len(unread) == 0 {
-		return other
-	}
-	return newNotObservedError(unread, other)
-}
-
-// newNotObservedError は、外した値と定義 unread と、ほかの誤り other から誤りを作る。domain.ErrInvalidArgument は Unwrap で
-// 返し、文には足さない。追跡の方式の理由（domain.UnplacedProbe.Detail）の末尾にもう入っていることがあり、重なるため。
-func newNotObservedError(unread []unreadPart, other error) *NotObservedError {
-	e := &NotObservedError{Other: other}
-	texts := make([]string, len(unread))
-	for i, p := range unread {
-		texts[i] = fmt.Sprintf("%s: %s", p.component, p.text)
-		if p.unplaced != nil {
-			e.Unplaced = append(e.Unplaced, *p.unplaced)
-		}
-		if p.missing != nil {
-			e.Missing = append(e.Missing, *p.missing)
-		}
-	}
-	e.text = strings.Join(texts, "; ")
-	return e
-}
-
 // settle は、記録を始めたあとに t の定義を置いた結果 f の、観測しない定義の移り変わりを覚える（unplaced）。外した値と定義の
 // うち、同じコンポーネントで前に覚えたものにない分を返す。
 func (rec *Recording) settle(ctx context.Context, t Target, f domain.FittedProbes) []unreadPart {
@@ -647,66 +532,6 @@ func setProbes(ctx context.Context, s port.TraceSession, f domain.FittedProbes) 
 	accepted, unplaced := domain.SplitRejected(f.Probes, rejected)
 	f.Probes, f.Unplaced = accepted, slices.Concat(f.Unplaced, unplaced)
 	return f, nil
-}
-
-// allUnreadParts は、すべてのコンポーネントの外した値と定義を、コンポーネントの名前の順に並べて返す。純粋な関数。
-func allUnreadParts(fitted map[domain.ComponentName]domain.FittedProbes) []unreadPart {
-	var parts []unreadPart
-	for _, c := range slices.Sorted(maps.Keys(fitted)) {
-		parts = append(parts, unreadParts(c, fitted[c])...)
-	}
-	return parts
-}
-
-// changedUnplaced は、観測しない定義の移り変わり unplaced のうち、declared から変わったコンポーネントの分を返す。変わったものが
-// なければ nil。純粋な関数。
-func changedUnplaced(declared, unplaced map[domain.ComponentName][]domain.UnplacedProbe) map[domain.ComponentName][]domain.UnplacedProbe {
-	same := func(a, b domain.UnplacedProbe) bool {
-		return a.Probe.ID == b.Probe.ID && a.Reason == b.Reason && a.Detail == b.Detail && slices.Equal(a.Lines, b.Lines) &&
-			slices.Equal(a.Variables, b.Variables) && a.Since.Equal(b.Since) && a.Until.Equal(b.Until)
-	}
-	var out map[domain.ComponentName][]domain.UnplacedProbe
-	for c, us := range unplaced {
-		if slices.EqualFunc(declared[c], us, same) {
-			continue
-		}
-		if out == nil {
-			out = map[domain.ComponentName][]domain.UnplacedProbe{}
-		}
-		out[c] = us
-	}
-	return out
-}
-
-// unreadPart は、読む項目がバイナリにないか、追跡の方式が断ったので外した、1つの定義（unplaced）か値（missing）と、その説明の文。
-type unreadPart struct {
-	component domain.ComponentName
-	text      string
-	unplaced  *domain.UnplacedProbe
-	missing   *domain.MissingValue
-}
-
-// same は、p が、前に知らせた k と同じものか。同じ誤りのままでも、定義を直して置き直したら、まだ観測できないことを知らせる
-// ために、違うものとみなす。
-func (p unreadPart) same(k unreadPart) bool {
-	return p.text == k.text && (p.unplaced == nil || k.unplaced == nil || reflect.DeepEqual(p.unplaced.Probe, k.unplaced.Probe))
-}
-
-// unreadParts は、component の定義を直した結果 f で外した値と定義を返す。純粋な関数。
-func unreadParts(component domain.ComponentName, f domain.FittedProbes) []unreadPart {
-	out := make([]unreadPart, 0, len(f.Missing)+len(f.Unplaced))
-	for _, m := range f.Missing {
-		text := fmt.Sprintf("probe %q does not read %q: the binary has no %s", m.Probe, m.Name, m.Expr)
-		out = append(out, unreadPart{component: component, text: text, missing: &m})
-	}
-	for _, u := range f.Unplaced {
-		text := fmt.Sprintf("probe %q is not placed: the binary has no %s", u.Probe.ID, strings.Join(u.Variables, ", "))
-		if u.Reason == domain.UnplacedRejected {
-			text = fmt.Sprintf("probe %q is not observed: %s", u.Probe.ID, u.Detail)
-		}
-		out = append(out, unreadPart{component: component, text: text, unplaced: &u})
-	}
-	return out
 }
 
 // live は、p に取り付けていて、イベントがまだ終わっていないセッションを返す。なければ nil。
@@ -899,33 +724,6 @@ func (rec *Recording) signalStepped() {
 	case rec.stepped <- struct{}{}:
 	default:
 	}
-}
-
-// componentsOf は、targets のコンポーネントを、重ねずに最初に出た順で返す。
-func componentsOf(targets []Target) []domain.ComponentName {
-	var cs []domain.ComponentName
-	for _, t := range targets {
-		if c := t.Process.Component; !slices.Contains(cs, c) {
-			cs = append(cs, c)
-		}
-	}
-	return cs
-}
-
-// attachNet は、コンポーネントに接続の観測を取り付ける。RecorderConfig.Net がないとき、取り付ける先がない
-// （domain.ErrNotFound）ときは nil を返す。
-func (r *Recorder) attachNet(ctx context.Context, c domain.ComponentName) (port.NetSession, error) {
-	if r.net == nil {
-		return nil, nil
-	}
-	s, err := r.net.Attach(ctx, c)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("attach net observer to %s: %w", c, err)
-	}
-	return s, nil
 }
 
 // recorded は、記録の書き手（write）に届くもの。観測（ステップになるイベントかアクセス）と、捨てた数の知らせの
