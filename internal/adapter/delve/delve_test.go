@@ -21,6 +21,9 @@ import (
 
 func TestVersionFor(t *testing.T) {
 	for goVersion, want := range map[string]string{
+		"go1.7.5":   "v1.5.0", // Kubernetes v1.6.0
+		"go1.8.3":   "v1.5.0", // Kubernetes v1.8.0
+		"go1.11.13": "v1.5.0", // Kubernetes v1.13.12
 		"go1.12.5":  "v1.5.0", // Kubernetes v1.15.0
 		"go1.14.15": "v1.5.0",
 		"go1.15.5":  "v1.7.3",  // Kubernetes v1.20.0
@@ -42,7 +45,7 @@ func TestVersionFor(t *testing.T) {
 			t.Errorf("Builtin().VersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
 		}
 	}
-	for _, bad := range []string{"go1.11.13", "go1.28.0", "devel", "go2.0", "go1.x"} {
+	for _, bad := range []string{"go1.6.4", "go1.28.0", "devel", "go2.0", "go1.x"} {
 		if _, err := Builtin().VersionFor(bad); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Builtin().VersionFor(%q) error = %v, want ErrInvalidArgument", bad, err)
 		}

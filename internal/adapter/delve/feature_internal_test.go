@@ -14,7 +14,7 @@ func TestFeatureCandidatesMatchDelveFor(t *testing.T) {
 	if err := domain.ValidateCandidates(cands); err != nil {
 		t.Fatal(err)
 	}
-	for minor := 8; minor <= 30; minor++ {
+	for minor := 6; minor <= 30; minor++ {
 		for _, form := range []string{"go1.%d", "go1.%d.3", "go1.%drc1", "go1.%d.3 X:nodwarf5"} {
 			goVersion := fmt.Sprintf(form, minor)
 			var f domain.Facts

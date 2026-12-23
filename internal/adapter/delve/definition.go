@@ -16,10 +16,37 @@ import (
 //go:embed delve.yaml
 var builtinYAML []byte
 
-// Definition は、使う Delve のバージョンと、それが追える Go のバージョン、待ち受け方。Builtin か LoadDefinition で作る。
+// Definition は、使う Delve のバージョンと、それが追える Go のバージョン、入れ方と動かし方。Builtin か LoadDefinition で作る。
 type Definition struct {
-	// versions は、試す順（新しい順）に並べた候補。ID は Delve のバージョンで、値は待ち受け方。
-	versions []domain.Candidate[listenKind]
+	// versions は、試す順（新しい順）に並べた候補。ID は Delve のバージョン。
+	versions []domain.Candidate[usage]
+}
+
+// usage は、Delve のバージョンごとの、入れ方と動かし方。
+type usage struct {
+	// Listen は待ち受け方。
+	Listen listenKind
+	// MinBuildGo は、dlv をビルドする Go の下限（例: 1.12.17）。空なら下限はない。
+	MinBuildGo string
+	// SkipGoVersionCheck は、Delve の Go のバージョンの検査を外すか。
+	SkipGoVersionCheck bool
+}
+
+// args は、dlv に渡す引数。sock は待ち受けに使うソケットのパス（listenKind.args）。
+func (u usage) args(sock string) []string {
+	args := u.Listen.args(sock)
+	if u.SkipGoVersionCheck {
+		args = append(args, "--check-go-version=false")
+	}
+	return args
+}
+
+// buildGo は、参照先の Go goVersion（例: 1.26.2）のときに、dlv をビルドする Go を返す。
+func (u usage) buildGo(goVersion string) string {
+	if u.MinBuildGo != "" && domain.CompareGoVersions(goVersion, u.MinBuildGo) < 0 {
+		return u.MinBuildGo
+	}
+	return goVersion
 }
 
 // Builtin は、組み込みの定義（delve.yaml）を返す。組み込みの定義が読めないのはプログラムの誤りなので（テストで確かめる）、
@@ -50,7 +77,11 @@ func LoadDefinition(b []byte) (Definition, error) {
 		if err != nil {
 			return Definition{}, fmt.Errorf("delve definition: versions[%d] %q: %w", i, v.GetVersion(), err)
 		}
-		d.versions = append(d.versions, domain.Candidate[listenKind]{ID: v.GetVersion(), When: when, Value: listenKind(v.GetListen())})
+		d.versions = append(d.versions, domain.Candidate[usage]{ID: v.GetVersion(), When: when, Value: usage{
+			Listen:             listenKind(v.GetListen()),
+			MinBuildGo:         v.GetMinBuildGo(),
+			SkipGoVersionCheck: v.GetSkipGoVersionCheck(),
+		}})
 	}
 	if err := d.validate(); err != nil {
 		return Definition{}, fmt.Errorf("delve definition: %w", err)
@@ -63,6 +94,8 @@ var (
 	versionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	// goMinorPattern は、条件に書く Go のバージョンの形（マイナーバージョンまで）。
 	goMinorPattern = regexp.MustCompile(`^1\.[0-9]+$`)
+	// goPatchPattern は、dlv をビルドする Go の形（パッチバージョンまで）。mise の引数に使う。
+	goPatchPattern = regexp.MustCompile(`^1\.[0-9]+\.[0-9]+$`)
 )
 
 // validate は、定義の形を確かめる。
@@ -85,8 +118,11 @@ func (d Definition) validate() error {
 				return fmt.Errorf("version %q: condition %q: write %s with go-at-least or go-below and a value like 1.26: %w", v.ID, w, domain.FactGoVersion, domain.ErrInvalidArgument)
 			}
 		}
-		if v.Value != listenUnix && v.Value != listenTCPLocalhost {
-			return fmt.Errorf("version %q: unknown listen %q: %w", v.ID, v.Value, domain.ErrInvalidArgument)
+		if u := v.Value; u.Listen != listenUnix && u.Listen != listenTCPLocalhost {
+			return fmt.Errorf("version %q: unknown listen %q: %w", v.ID, u.Listen, domain.ErrInvalidArgument)
+		}
+		if g := v.Value.MinBuildGo; g != "" && !goPatchPattern.MatchString(g) {
+			return fmt.Errorf("version %q: minBuildGo %q: write a value like 1.12.17: %w", v.ID, g, domain.ErrInvalidArgument)
 		}
 	}
 	return nil

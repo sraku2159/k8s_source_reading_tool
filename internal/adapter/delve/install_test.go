@@ -53,6 +53,30 @@ func TestInstallPutsTheMatchingDelveOnce(t *testing.T) {
 	}
 }
 
+// dlv をビルドできない古い Go のソースには、定義の下限の Go で入れる。
+func TestInstallBuildsDelveWithAtLeastTheMinimumGo(t *testing.T) {
+	for goVersion, want := range map[string]string{
+		"1.7.6":     "1.12.17 v1.5.0",
+		"1.11.13":   "1.12.17 v1.5.0",
+		"1.13.15":   "1.13.15 v1.5.0",
+		"1.15.15":   "1.15.15 v1.7.3",
+		"1.21rc2":   "1.21rc2 v1.25.0",
+		"1.12beta1": "1.12.17 v1.5.0",
+	} {
+		count := filepath.Join(t.TempDir(), "count")
+		i, err := delve.NewInstaller(delve.InstallerConfig{Dir: t.TempDir(), Command: fakeGoInstall(count)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := i.Install(t.Context(), goVersion, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(count); err != nil || strings.TrimSpace(string(got)) != want {
+			t.Errorf("Install for Go %s ran %q, %v; want %q", goVersion, got, err, want)
+		}
+	}
+}
+
 func TestInstallLeavesNothingWhenItFails(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "delve")
 	i, err := delve.NewInstaller(delve.InstallerConfig{Dir: dir, Command: func(string, string) []string {
@@ -81,8 +105,8 @@ func TestInstallRejectsAnUnsupportedGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Install(t.Context(), "1.11.13", io.Discard); err == nil {
-		t.Error("Install accepted Go 1.11")
+	if _, err := i.Install(t.Context(), "1.6.4", io.Discard); err == nil {
+		t.Error("Install accepted Go 1.6")
 	}
 }
 

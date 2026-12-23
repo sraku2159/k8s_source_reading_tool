@@ -5,8 +5,13 @@
 #   internal/adapter/delve/contract-old.sh [go test の引数...]
 #
 # dlv と対象は、delve.yaml がその Delve を選ぶ Go でビルドする（Go は GOTOOLCHAIN で取るので、初回はネットワークが要る）。
+# 同じ Delve が2回あれば、dlv は1回目にビルドしたものを使う。
 set -euo pipefail
 cd "$(dirname "$0")"
+
+# v1.5.0 で追ういちばん古い Go。arm64 では Go 1.7 の配布物がなく、1.8.5 からなので（golang.org/toolchain）、1.8 にする。
+oldest=go1.7.6
+case $(go env GOARCH) in arm64) oldest=go1.8.7 ;; esac
 
 # <Delve のバージョン> <Go のツールチェーン>。delve.yaml と合わせる。
 versions=(
@@ -15,6 +20,7 @@ versions=(
   "v1.21.0 go1.18.10"
   "v1.7.3 go1.16.15"
   "v1.5.0 go1.12.17"
+  "v1.5.0 $oldest"
 )
 
 tmp=$(mktemp -d)
@@ -26,7 +32,7 @@ for v in "${versions[@]}"; do
   # go install <パッケージ>@<バージョン> は Go 1.16 から（install.go の GoInstall と同じ分け方）。
   install=install
   case $go in go1.1[2-5].*) install=get ;; esac
-  (cd "$tmp" && GOTOOLCHAIN=$go GO111MODULE=on GOWORK=off GOFLAGS= GOBIN="$tmp/$delve" \
+  [ -x "$tmp/$delve/dlv" ] || (cd "$tmp" && GOTOOLCHAIN=$go GO111MODULE=on GOWORK=off GOFLAGS= GOBIN="$tmp/$delve" \
     go "$install" "github.com/go-delve/delve/cmd/dlv@$delve")
   KAIDOKU_DLV="$tmp/$delve/dlv" KAIDOKU_DLV_VERSION=$delve KAIDOKU_TARGET_GO=$go \
     go test -tags delve_old -count=1 "$@" .

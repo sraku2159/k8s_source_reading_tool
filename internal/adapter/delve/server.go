@@ -127,7 +127,7 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		return nil, err
 	}
 	sock := filepath.Join(dir, "dlv.sock")
-	argv := slices.Concat(cfg.Launcher(delve.Version), args, []string{"--headless", "--api-version=2"}, delve.Listen.args(sock))
+	argv := slices.Concat(cfg.Launcher(delve.Version), args, []string{"--headless", "--api-version=2"}, delve.args(sock))
 	s := &server{dir: dir, info: info, exited: make(chan struct{}), output: &tail{max: 4096}}
 	s.cmd = exec.Command(argv[0], argv[1:]...)
 	s.cmd.Stdout, s.cmd.Stderr = s.output, s.output
