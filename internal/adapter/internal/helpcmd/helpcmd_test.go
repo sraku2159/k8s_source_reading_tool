@@ -24,6 +24,11 @@ func TestMain(m *testing.M) {
 		fmt.Println(os.Args[1:], dir)
 		fmt.Fprintln(os.Stderr, "exiting")
 		os.Exit(2)
+	case "flood":
+		block := make([]byte, 1<<20)
+		for range helpcmd.MaxOutput/len(block) + 1 {
+			os.Stdout.Write(block)
+		}
 	}
 }
 
@@ -71,6 +76,7 @@ func TestRunErrors(t *testing.T) {
 		want   domain.UnknownCause
 	}{
 		{"cannot run", t.Context(), notProgram, "", domain.UnknownNotRun},
+		{"too much output", t.Context(), self(t), "flood", domain.UnknownUnreadableAnswer},
 		{"canceled", canceled, self(t), "answer", domain.UnknownTimedOut},
 	} {
 		_, err := helpcmd.Run(c.ctx, c.binary, []string{modeEnv + "=" + c.mode})

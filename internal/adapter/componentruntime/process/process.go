@@ -198,7 +198,10 @@ type component struct {
 	// argChanges は、次の起動から定義の引数に加える変更（SetArgChanges）。
 	argChanges domain.ArgChanges
 	proc       *proc
-	logs       map[domain.LogKind][]domain.LogLine
+	// starting は、起動したが、準備ができたか失敗したかをまだ決めていないプロセス（settleStart か stop まで）。先に終わって
+	// proc が nil になっても残し、release が起動の失敗とその理由を流せるようにする。
+	starting *proc
+	logs     map[domain.LogKind][]domain.LogLine
 }
 
 // proc は起動したプロセス。stopping は Runtime.mu で守る。
@@ -487,17 +490,18 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 }
 
 // release は、create で起動したプロセスを（待たせていれば）動かし、準備ができるまで待って、状態を running か failed に
-// する。待つあいだに失敗したら、プロセスを止める。もう準備ができていれば何もしない。c.procMu を持った状態で呼ぶ。
+// する。待つあいだに失敗したら、プロセスを止める。呼ぶ前に終わっていても、同じく失敗にする。もう準備ができていれば何も
+// しない。c.procMu を持った状態で呼ぶ。
 func (r *Runtime) release(ctx context.Context, c *component) error {
 	name := c.def.Name
 	r.mu.Lock()
-	p, st := c.proc, c.state
+	p, st := c.starting, c.state
 	r.mu.Unlock()
-	switch {
-	case p == nil:
+	if p == nil {
+		if st == domain.StateRunning {
+			return nil
+		}
 		return fmt.Errorf("process runtime: %q is not started (state %s): %w", name, st, domain.ErrNotReady)
-	case st == domain.StateRunning:
-		return nil
 	}
 	if p.hold != nil {
 		if err := p.hold.Release(); err != nil {
@@ -606,6 +610,7 @@ func (r *Runtime) newReadiness(def domain.ComponentDefinition) (readiness, error
 func (r *Runtime) settleStart(c *component, p *proc, err error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	c.starting = nil
 	if err == nil && c.proc != p {
 		err = errors.New("exited right after it became ready")
 	}
@@ -704,7 +709,7 @@ func (r *Runtime) spawn(c *component, l launchCommand, settings domain.Settings,
 	}
 	p.pid = p.cmd.Process.Pid
 	r.mu.Lock()
-	c.proc = p
+	c.proc, c.starting = p, p
 	r.mu.Unlock()
 	go r.wait(c, p, stdout, stderr)
 	return p, nil
@@ -789,6 +794,7 @@ func (r *Runtime) Stop(ctx context.Context, name domain.ComponentName) error {
 // stop は c.procMu を持った状態で呼ぶ。
 func (r *Runtime) stop(ctx context.Context, c *component) {
 	r.mu.Lock()
+	c.starting = nil
 	p := c.proc
 	if p == nil {
 		r.mu.Unlock()

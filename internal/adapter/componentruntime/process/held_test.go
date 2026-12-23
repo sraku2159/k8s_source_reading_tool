@@ -4,6 +4,7 @@ package process_test
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -93,6 +94,50 @@ func TestHeldProcessRunsOnlyAfterRelease(t *testing.T) {
 		if l.Text == "unknown flag" {
 			break
 		}
+	}
+}
+
+// Release を呼ぶ前にプロセスが終わっていても、Release は起動の失敗を返し、終了コードの変化のあとに失敗の理由を流す。
+func TestReleaseReportsAnExitBeforeIt(t *testing.T) {
+	r := runtimeOf(t, exitingSource, process.Config{HoldLimit: time.Millisecond})
+	ctx := testContext(t)
+	states, err := r.States(ctx)
+	must(t, err, "States")
+	startAndExit := func() {
+		t.Helper()
+		_, err := r.StartHeld(ctx, good)
+		must(t, err, "StartHeld")
+		if c := <-states; c.State != domain.StateInitializing {
+			t.Fatalf("got first change %+v, want initializing", c)
+		}
+		if c := <-states; c.State != domain.StateFailed || c.Exit == nil || c.Exit.Code != 3 {
+			t.Fatalf("got second change %+v, want failed with exit code 3", c)
+		}
+	}
+
+	startAndExit()
+	const reason = "exited before it became ready"
+	if err := r.Release(ctx, good); err == nil || errors.Is(err, domain.ErrNotReady) || !strings.Contains(err.Error(), reason) {
+		t.Errorf("Release after the exit = %v, want %q", err, reason)
+	}
+	select {
+	case c := <-states:
+		if c.State != domain.StateFailed || c.Exit != nil || c.Reason != "start: "+reason {
+			t.Errorf("got third change %+v, want failed with the reason %q", c, "start: "+reason)
+		}
+	default:
+		t.Error("Release did not report the failed start")
+	}
+	// 失敗は1回だけ流す。
+	if err := r.Release(ctx, good); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("second Release = %v, want ErrNotReady", err)
+	}
+
+	// 止めたあとは、動かすものがない。
+	startAndExit()
+	must(t, r.Stop(ctx, good), "Stop")
+	if err := r.Release(ctx, good); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("Release after Stop = %v, want ErrNotReady", err)
 	}
 }
 
