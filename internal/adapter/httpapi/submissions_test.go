@@ -67,8 +67,12 @@ func failedRecording(err error) string {
 	return strings.TrimSpace(ce.Meta().Get("Kaidoku-Failed-Recording") + " " + ce.Meta().Get("Kaidoku-Failed-Recording-State"))
 }
 
-// 送信に失敗したら、その送信のために始めた記録を終える。次の送信は、そのオブジェクトを起点にした記録に入る（Issue #944）。
-// 作られたかどうかが分からない失敗でも同じ。
+// refused は、送信先が、作っていないことが確かだと示す誤り。
+type refused struct{ error }
+
+func (refused) Rejected() bool { return true }
+
+// 送信を確かに断られたら、その送信のために始めた記録を終える。次の送信は、そのオブジェクトを起点にした記録に入る（Issue #944）。
 func TestSubmitObjectEndsRecordingOfFailedSubmission(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -76,8 +80,7 @@ func TestSubmitObjectEndsRecordingOfFailedSubmission(t *testing.T) {
 		want connect.Code
 	}{
 		{"already exists", fmt.Errorf("a: %w", domain.ErrAlreadyExists), connect.CodeAlreadyExists},
-		{"connection refused", errors.New("connection refused"), connect.CodeInternal},
-		{"timeout with an unknown outcome", fmt.Errorf("create a: %w", context.DeadlineExceeded), connect.CodeDeadlineExceeded},
+		{"rejected by the submitter", fmt.Errorf("create a: %w", refused{errors.New("forbidden")}), connect.CodeInternal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := &stubRecording{}
@@ -138,12 +141,68 @@ func TestSubmitObjectKeepsRecordingStartedDuringSubmission(t *testing.T) {
 	}
 }
 
-// 送信が途中で取り消されても（画面を閉じたなど）、始めた記録を終える。
-func TestSubmitObjectEndsRecordingOfCanceledSubmission(t *testing.T) {
+// 作られたかどうかが分からない失敗では、始めた記録を続ける（ブレークポイントで長く止めたときなど、続きの処理を記録に
+// 入れるため）。次の送信は、続けていた記録を終えてから、そのオブジェクトを起点にした記録に入る。
+func TestSubmitObjectContinuesRecordingWhenTheOutcomeIsUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want connect.Code
+	}{
+		{"timeout", fmt.Errorf("create a: %w", context.DeadlineExceeded), connect.CodeDeadlineExceeded},
+		{"other error", errors.New("connection reset by peer"), connect.CodeInternal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &stubRecording{}
+			f := newFixtureWith(t, rejecting("a", tc.err), withRecording(rec))
+			err := submitConfigMap(t.Context(), f, "a", "")
+			if connect.CodeOf(err) != tc.want || failedRecording(err) != "t1 continuing" {
+				t.Errorf("submit a = %v (recording %q), want %v with t1 continuing", err, failedRecording(err), tc.want)
+			}
+			if id, ok := rec.Current(); !ok || id != "t1" {
+				t.Errorf("current = (%s, %v), want t1 still being recorded", id, ok)
+			}
+			if err := submitConfigMap(t.Context(), f, "b", ""); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := startedNames(rec), []string{"a", "b"}; !slices.Equal(got, want) {
+				t.Errorf("recordings started for %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// 続けていた記録が終わったあとに本人が始めた記録は、次の送信でも止めない。
+func TestSubmitObjectKeepsRecordingStartedAfterAnUnknownOutcome(t *testing.T) {
+	rec := &stubRecording{}
+	f := newFixtureWith(t, rejecting("a", context.DeadlineExceeded), withRecording(rec))
+	if err := submitConfigMap(t.Context(), f, "a", ""); connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		t.Fatalf("submit a = %v, want deadline_exceeded", err)
+	}
+	if _, err := rec.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rec.Start(t.Context(), domain.SubmittedObject{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := submitConfigMap(t.Context(), f, "b", ""); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := rec.Current(); !ok || id != "t2" {
+		t.Errorf("current = (%s, %v), want t2 still being recorded", id, ok)
+	}
+}
+
+// 送信が途中で取り消されたら（画面を閉じたなど）、作られたかどうかが分からないので記録を続ける。次の送信は、取り消した送信の
+// 記録に入らない。
+func TestSubmitObjectContinuesRecordingOfCanceledSubmission(t *testing.T) {
 	rec := &stubRecording{}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	f := newFixtureWith(t, submitterFunc(func(ctx context.Context, _ domain.Object) error {
+	f := newFixtureWith(t, submitterFunc(func(ctx context.Context, obj domain.Object) error {
+		if obj.Name != "a" {
+			return nil
+		}
 		cancel()
 		<-ctx.Done()
 		return ctx.Err()
@@ -151,17 +210,11 @@ func TestSubmitObjectEndsRecordingOfCanceledSubmission(t *testing.T) {
 	if err := submitConfigMap(ctx, f, "a", ""); connect.CodeOf(err) != connect.CodeCanceled {
 		t.Fatalf("submit a = %v, want canceled", err)
 	}
-	// 呼び出した側は、取り消した時点で戻る。サーバーは、そのあとで記録を終える。
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		id, ok := rec.Current()
-		if !ok {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("trace %s is still being recorded after the submission was canceled", id)
-		}
-		time.Sleep(5 * time.Millisecond)
+	if err := submitConfigMap(t.Context(), f, "b", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := startedNames(rec), []string{"a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("recordings started for %q, want %q", got, want)
 	}
 }
 

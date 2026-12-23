@@ -12,7 +12,7 @@ export type Submission =
   | { state: "idle" }
   | { state: "submitting" }
   | { state: "done"; operation: Operation; withoutRecording: boolean; result: SubmitObjectResponse }
-  // recording は、この送信のために始めて、失敗したので終えた記録。
+  // recording は、この送信のために始めた記録。
   | { state: "failed"; message: string; recording?: FailedRecording }
   // 記録を始められなかったので送らなかった（docs/decisions/0020-submit-when-recording-fails.md の案3）。
   // message はバックエンドの誤りの文そのまま。

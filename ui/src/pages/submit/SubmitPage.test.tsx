@@ -594,6 +594,10 @@ describe("SubmitPage", () => {
 
   it.each([
     ["incomplete", "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。"],
+    [
+      "continuing",
+      "は続いています。時間切れなどで、オブジェクトが作られたかどうか分からないためです。このあとの処理も、このトレースに入ります。",
+    ],
     ["ending", "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。"],
   ])("tells what became of the recording of the failed submission when it is %s", async (state, note) => {
     const fake = fakeObjects({
@@ -612,6 +616,42 @@ describe("SubmitPage", () => {
     expect((await screen.findByLabelText("失敗した送信の記録")).textContent).toContain(
       `この送信のために始めた記録（トレース t3）${note}`,
     );
+  });
+
+  describe("while the submission gets no answer", () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** 応答のない送信をして、送信中の表示に理由が足されるまで待つ。 */
+    async function sendWithoutAnswer(breakpoints: FakeServices["breakpoints"]) {
+      const fake = fakeObjects({ submitObject: () => new Promise(() => {}) });
+      renderPage({ objects: fake.objects, breakpoints });
+      await choose("v1 Pod");
+      await act(async () => {});
+      toSendStep();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      fireEvent.click(sendButton());
+      await screen.findByText("送信中");
+      expect(screen.queryByLabelText("送信を待っている理由")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      return screen.findByLabelText("送信を待っている理由");
+    }
+
+    it("names the components stopped at a breakpoint", async () => {
+      const reason = await sendWithoutAnswer({
+        listBreakpoints: () => ({ stops: [{ component: "kube-apiserver" }, { component: "etcd" }] }),
+      });
+      await vi.waitFor(() =>
+        expect(reason.textContent).toContain("etcd、kube-apiserver がブレークポイントで止まっています。"),
+      );
+      expect(within(reason).getByRole("link").getAttribute("href")).toBe("/breakpoints");
+    });
+
+    it("tells the possible reasons when nothing is stopped", async () => {
+      const reason = await sendWithoutAnswer({});
+      expect(reason.textContent).toBe(
+        "まだ応答がありません。ほかのタブなどから先に送ったものが終わるのを待っているか、コンポーネントの処理に時間がかかっている可能性があります。",
+      );
+    });
   });
 
   it("tells to wait when the recording of the previous failed submission has not ended", async () => {

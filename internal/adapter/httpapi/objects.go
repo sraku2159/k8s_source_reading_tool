@@ -147,9 +147,14 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 			return nil, recordingStartError(err)
 		}
 	}
-	res, err := o.send(ctx, obj, op, goal)
+	// 記録を始めたトレースか、記録の途中のトレースをゴールに足す。送信に失敗しても、トレースはゴールに残す
+	// （docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
+	if err := addCurrentTrace(ctx, o.recording, o.goals, goal); err != nil {
+		return nil, o.submissions.abandon(ctx, started, err) // まだ送っていない。
+	}
+	res, err := o.submitter.Submit(ctx, obj, op)
 	if err != nil {
-		return nil, o.submissions.abandon(ctx, started, err)
+		return nil, o.submissions.fail(ctx, started, err)
 	}
 	return connect.NewResponse(&uiv1.SubmitObjectResponse{
 		Kind:            objectKindToProto(obj.GVK),
@@ -159,15 +164,6 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 		ResourceVersion: res.ResourceVersion,
 		EvictedCaptures: evicted,
 	}), nil
-}
-
-// send は、記録を始めたトレースか、記録の途中のトレースをゴールに足してから、obj を送信する。送信に失敗しても、トレースは
-// ゴールに残す（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
-func (o objectService) send(ctx context.Context, obj domain.Object, op domain.Operation, goal domain.GoalID) (domain.SubmitResult, error) {
-	if err := addCurrentTrace(ctx, o.recording, o.goals, goal); err != nil {
-		return domain.SubmitResult{}, err
-	}
-	return o.submitter.Submit(ctx, obj, op)
 }
 
 func operationFromProto(op string) (domain.Operation, error) {

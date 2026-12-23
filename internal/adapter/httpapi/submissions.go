@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 送信に失敗したので終えた記録を、誤りのメタデータで運ぶ見出し。画面が、記録がどうなったかを知らせるのに使う。
+// 失敗した送信のために始めた記録を、誤りのメタデータで運ぶ見出し。画面が、記録がどうなったかを知らせるのに使う。
 const (
 	// failedRecordingHeader は、その送信のために始めた記録のトレースの ID。
 	failedRecordingHeader = "Kaidoku-Failed-Recording"
@@ -19,7 +19,7 @@ const (
 	failedRecordingStateHeader = "Kaidoku-Failed-Recording-State"
 )
 
-// recordingState は、送信に失敗したので終えるよう求めた記録が、どうなったか。
+// recordingState は、失敗した送信のために始めた記録が、どうなったか。
 type recordingState string
 
 const (
@@ -30,6 +30,8 @@ const (
 	recordingIncomplete recordingState = "incomplete"
 	// recordingEnding は、待っても終わらなかったこと。
 	recordingEnding recordingState = "ending"
+	// recordingContinuing は、作られたかどうかが分からないので、続けていること。
+	recordingContinuing recordingState = "continuing"
 )
 
 // endRecordingTimeout は、失敗した送信の記録が終わるのを待つ時間の上限。記録を終えるときは、届いたステップの関連付けと
@@ -40,13 +42,14 @@ const endRecordingTimeout = 10 * time.Second
 // オブジェクトが入らないように、次のようにする（docs/decisions/0020-submit-when-recording-fails.md の「送信に失敗したとき」）。
 //
 //   - 送信は1つずつ進める。先の送信の成否が決まる前に次を送ると、断られた送信の記録に次の送信が入るため。
-//   - 送信に失敗したら、その送信のために始めた記録だけを終える（abandon）。
-//   - 終えるのを待ちきれなかった記録は覚えておき、次の送信の記録を始める前に、終わるのを待つ（settle）。
+//   - 送信を確かに断られたら、その送信のために始めた記録だけを終える（abandon）。
+//   - 作られたかどうかが分からない失敗では、その記録を続ける（keep）。
+//   - 続けている記録と、終えるのを待ちきれなかった記録は覚えておき、次の送信の記録を始める前に終える（settle）。
 type submissions struct {
 	recording Recording
 	// turn は送信の順番。容量1で、送っているあいだ値が入っている。ctx の取り消しで待つのをやめられるよう、Mutex にしない。
 	turn chan struct{}
-	// unfinished は、終えるよう求めたが、まだ終わっていない記録。なければ空。turn を持って読み書きする。
+	// unfinished は、失敗した送信のために始めて、まだ終わっていないかもしれない記録。なければ空。turn を持って読み書きする。
 	unfinished domain.TraceID
 }
 
@@ -64,7 +67,7 @@ func (s *submissions) wait(ctx context.Context) (done func(), err error) {
 	}
 }
 
-// settle は、前の失敗した送信の記録がまだ終わっていなければ、終わるのを待つ。終わらなければ aborted を返す
+// settle は、前の失敗した送信の記録がまだ終わっていなければ、終えて、終わるのを待つ。終わらなければ aborted を返す
 // （その記録に次の送信を入れないため）。順番を取ってから呼ぶ。
 func (s *submissions) settle(ctx context.Context) error {
 	if s.unfinished == "" {
@@ -78,12 +81,44 @@ func (s *submissions) settle(ctx context.Context) error {
 	return nil
 }
 
-// abandon は、送信の誤り err を Connect の誤りにする。送信のために始めた記録 started があれば（なければ空）、それを終えて、
-// どうなったかを failedRecordingHeader と failedRecordingStateHeader で運ぶ。送信の前から動いていた記録や、送っているあいだに本人が始めた記録は止めない。
-// 順番を取ってから呼ぶ。
-//
-// 作られたかどうかが分からない失敗（時間切れや、送信の取り消し）でも終える。残すと、次に送ったオブジェクトが、失敗した送信を
-// 起点にした記録に入る。そこまでに届いたステップは、トレースに残る。
+// outcomeUnknown は、送信先の誤り err から、オブジェクトが作られた（変わった）かどうかが分からないかを返す。確かに断られたと
+// 分かるのは、domain の誤りで理由が分かるときと、送信先の実装が Rejected で示したとき。時間切れ、取り消し、つながりが切れた
+// ときや、知らない誤りは、分からないとみなす（記録を続けても次の送信が始める前に終えるので、取り違えは起きない）。
+func outcomeUnknown(err error) bool {
+	for _, known := range []error{domain.ErrInvalidArgument, domain.ErrAlreadyExists, domain.ErrNotFound, domain.ErrNotReady} {
+		if errors.Is(err, known) {
+			return false
+		}
+	}
+	var r interface{ Rejected() bool }
+	return !errors.As(err, &r) || !r.Rejected()
+}
+
+// fail は、送信先の誤り err を Connect の誤りにする。確かに断られたなら、送信のために始めた記録 started（なければ空）を
+// 終え（abandon）、作られたかどうかが分からなければ続ける（keep）。順番を取ってから呼ぶ。
+func (s *submissions) fail(ctx context.Context, started domain.TraceID, err error) error {
+	if outcomeUnknown(err) {
+		return s.keep(started, err)
+	}
+	return s.abandon(ctx, started, err)
+}
+
+// keep は、送信のために始めた記録 started（なければ空）を続け、送信の誤り err を、記録がどうなったかと一緒に返す。
+// 作られていれば、続きの処理もトレースに入る（kube-apiserver や etcd をブレークポイントで長く止めて、送信が時間切れになった
+// ときなど）。記録は、いつもの条件で自動で終わるか、次の送信の前に終わる（settle）。
+func (s *submissions) keep(started domain.TraceID, err error) error {
+	if started == "" {
+		return toConnectError(err)
+	}
+	if !s.isCurrent(started) {
+		return failedSubmission(err, started, recordingEnded)
+	}
+	s.unfinished = started
+	return failedSubmission(err, started, recordingContinuing)
+}
+
+// abandon は、送信のために始めた記録 started（なければ空）を終えて、送信の誤り err を、記録がどうなったかと一緒に返す。
+// 送信の前から動いていた記録や、送っているあいだに本人が始めた記録は止めない。順番を取ってから呼ぶ。
 //
 // 記録を終えられなくても、送信の誤りの種類は変えず、理由を文に足す。
 func (s *submissions) abandon(ctx context.Context, started domain.TraceID, err error) error {
@@ -101,6 +136,11 @@ func (s *submissions) abandon(ctx context.Context, started domain.TraceID, err e
 		state = recordingIncomplete
 		err = fmt.Errorf("%w (the recording %s started for this submission ended with an error: %v)", err, started, endErr)
 	}
+	return failedSubmission(err, started, state)
+}
+
+// failedSubmission は、送信の誤り err を、その送信のために始めた記録 started と、それがどうなったかを運ぶ Connect の誤りにする。
+func failedSubmission(err error, started domain.TraceID, state recordingState) error {
 	ce := toConnectError(err)
 	ce.Meta().Set(failedRecordingHeader, string(started))
 	ce.Meta().Set(failedRecordingStateHeader, string(state))
@@ -108,14 +148,18 @@ func (s *submissions) abandon(ctx context.Context, started domain.TraceID, err e
 }
 
 // end は、トレース id の記録を終えて、終わったかを返す。err は、終わるのを待ちきれなかったか、終えるときに
-// 起きた誤り（トレースを保存できなかったなど）。
-// ほかの理由で先に終わっていたら、そのまま終わったと返す。
+// 起きた誤り（トレースを保存できなかったなど）。ほかの理由で先に終わっていたら、そのまま終わったと返す。
 func (s *submissions) end(ctx context.Context, id domain.TraceID) (ended bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, endRecordingTimeout)
 	defer cancel()
 	if err = s.recording.StopTrace(ctx, id); errors.Is(err, domain.ErrNotFound) {
 		err = nil
 	}
+	return !s.isCurrent(id), err
+}
+
+// isCurrent は、トレース id の記録の途中かを返す。
+func (s *submissions) isCurrent(id domain.TraceID) bool {
 	current, recording := s.recording.Current()
-	return !recording || current != id, err
+	return recording && current == id
 }

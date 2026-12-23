@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { Loading } from "../../ui/Loading";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import type { RecordingStatus } from "../trace/useRecording";
+import { SubmittingView } from "./SubmittingView";
 import { FactList } from "../../ui/FactList";
 import { describeRecordingFailure, kindLabel, operations, type Operation } from "./submit";
 import type { Submission, SubmittedManifest } from "./useSubmission";
@@ -27,7 +27,7 @@ export function SubmissionView({
     case "idle":
       return null;
     case "submitting":
-      return <Loading>送信中</Loading>;
+      return <SubmittingView />;
     case "failed":
       return (
         <Alert color="danger" aria-label="送信の失敗">

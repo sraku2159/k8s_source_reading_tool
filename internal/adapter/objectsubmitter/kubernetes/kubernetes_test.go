@@ -6,9 +6,12 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/kubernetes"
@@ -183,6 +186,68 @@ func TestSubmitPatchAndApply(t *testing.T) {
 			got, _ := srv.StoredObject(tc.resource, tc.ns, "p1")[tc.field].(map[string]any)
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("%s after patch = %v, want %v", tc.field, got, tc.want)
+			}
+		})
+	}
+}
+
+// kube-apiserver が受け付けなかったことが確かな誤りだけ、Rejected で見分けられる。時間切れや 5xx では、作られたかどうかが
+// 分からない。
+func TestSubmitTellsWhetherItWasRejected(t *testing.T) {
+	object := domain.Object{GVK: configMap, Name: "a"}
+	// answering は、ConfigMap の作成にだけ handler で答え、discovery には偽の kube-apiserver で答えるサーバーの kubeconfig を返す。
+	answering := func(t *testing.T, handler http.HandlerFunc) string {
+		t.Helper()
+		fake := kubeclienttest.NewFakeAPIServer(t)
+		upstream, err := url.Parse(fake.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proxy := httputil.NewSingleHostReverseProxy(upstream)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				handler(w, r)
+				return
+			}
+			proxy.ServeHTTP(w, r)
+		}))
+		t.Cleanup(srv.Close)
+		path := filepath.Join(t.TempDir(), "kubeconfig")
+		kubeclienttest.WriteKubeconfig(t, path, srv.URL)
+		return path
+	}
+	status := func(code int, reason string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { kubeclienttest.WriteStatus(w, code, reason, "no") }
+	}
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		want    bool
+	}{
+		{"forbidden", status(http.StatusForbidden, "Forbidden"), true},
+		{"conflict", status(http.StatusConflict, "Conflict"), true},
+		{"invalid", status(http.StatusUnprocessableEntity, "Invalid"), true},
+		{"internal error", status(http.StatusInternalServerError, "InternalError"), false},
+		{"server timeout", status(http.StatusGatewayTimeout, "Timeout"), false},
+		{"no answer in time", func(_ http.ResponseWriter, r *http.Request) {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(time.Second):
+			}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := kubernetes.NewSubmitter(kubernetes.Config{Kubeconfig: answering(t, tc.handler), Timeout: 300 * time.Millisecond})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.Submit(t.Context(), object, domain.OperationCreate)
+			if err == nil {
+				t.Fatal("Submit succeeded")
+			}
+			var r interface{ Rejected() bool }
+			if got := errors.As(err, &r) && r.Rejected(); got != tc.want {
+				t.Errorf("%v: rejected = %v, want %v", err, got, tc.want)
 			}
 		})
 	}
