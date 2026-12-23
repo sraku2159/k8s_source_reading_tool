@@ -370,11 +370,11 @@ describe("OverviewPage diagram", () => {
         ],
       }),
     });
-    expect((await screen.findByLabelText("kube-apiserver の起動オプション")).textContent).toBe("オプション変更");
-    expect(screen.queryByLabelText("etcd の起動オプション")).toBeNull();
+    expect((await screen.findByLabelText("kube-apiserver の起動設定")).textContent).toBe("起動設定に変更あり");
+    expect(screen.queryByLabelText("etcd の起動設定")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /^kube-apiserver/ }));
     const panel = await screen.findByRole("dialog", { name: "kube-apiserver" });
-    const flags = within(panel).getByRole("region", { name: "起動オプション" });
+    const flags = within(panel).getByRole("region", { name: "起動オプションと環境変数" });
     expect(flags.textContent).toContain("「合わせて起動」で起動しました。");
     expect(
       within(flags)
@@ -387,6 +387,32 @@ describe("OverviewPage diagram", () => {
     expect(within(panel).getByLabelText("失敗の種類").textContent).toContain("変えたあとの失敗です");
   });
 
+  it("shows the environment variables that the tool passed, whichever way the flags are passed", async () => {
+    open({
+      getStatus: () => ({
+        components: [
+          {
+            component: "etcd",
+            state: "running",
+            launchArgs: {
+              mode: "as-defined",
+              adjustments: [{ action: "env-set", arg: "ETCD_UNSUPPORTED_ARCH=arm64", reason: "arm64 で要ります。" }],
+            },
+          },
+        ],
+      }),
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    const part = await within(panel).findByRole("region", { name: "起動オプションと環境変数" });
+    expect(part.textContent).toContain(
+      "「そのまま起動」で起動しました。定義の起動オプションから変えたものはありません。環境変数を 1 個渡しました。",
+    );
+    expect(within(part).getByRole("listitem").textContent).toBe(
+      "渡した環境変数: ETCD_UNSUPPORTED_ARCH=arm64 arm64 で要ります。",
+    );
+  });
+
   it("shows which flags could not be checked", async () => {
     open({
       getStatus: () => ({
@@ -397,8 +423,9 @@ describe("OverviewPage diagram", () => {
             launchArgs: {
               mode: "fitted",
               undecided: [
-                { action: "removed", args: ["--a=1", "--b"], reason: "--help failed" },
-                { action: "added", args: ["--c=2"], reason: "--help failed" },
+                { action: "kept", args: ["--a=1", "--b"], reason: "--help failed" },
+                { action: "not-added", args: ["--c=2"], reason: "--help failed" },
+                { action: "env-not-set", args: ["X=1"], reason: "--help failed" },
               ],
             },
           },
@@ -407,10 +434,11 @@ describe("OverviewPage diagram", () => {
     });
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
-    const texts = (await within(panel).findAllByLabelText("調べられなかった起動オプション")).map((e) => e.textContent);
+    const texts = (await within(panel).findAllByLabelText("調べられなかったもの")).map((e) => e.textContent);
     expect(texts).toEqual([
       "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b（理由: --help failed）",
       "足す必要があるかを調べられなかったので、足しませんでした: --c=2（理由: --help failed）",
+      "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1（理由: --help failed）",
     ]);
   });
 
@@ -465,8 +493,9 @@ describe("OverviewPage cluster controls", () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     open({
       startCluster,
+      // sources が空なのは、バックエンドを作り直した直後。
       listSources: () => ({
-        sources: [
+        lastStarted: [
           {
             component: "kube-apiserver",
             source: { name: "kubernetes", build: { resolved: { spec: { ref: "v1.37.0" } } } },
@@ -489,7 +518,7 @@ describe("OverviewPage cluster controls", () => {
         await answered;
         return {
           defaults: { kubernetes: { ref: "v1.36.0" } },
-          sources: [
+          lastStarted: [
             {
               component: "kube-apiserver",
               source: { name: "kubernetes", build: { resolved: { spec: { ref: "v1.20.15" } } } },
@@ -684,14 +713,13 @@ describe("OverviewPage cluster controls", () => {
   it("shows the component that was started from its own version, and keeps the version of the others", async () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     const from = (rule: string, ref: string) => ({ name: "kubernetes", rule, build: { resolved: { spec: { ref } } } });
+    const sources = [
+      { component: "kube-apiserver", source: from("component-pinned", "v1.35.0") },
+      { component: "kube-scheduler", source: from("pinned", "v1.36.0") },
+    ];
     open({
       startCluster,
-      listSources: () => ({
-        sources: [
-          { component: "kube-apiserver", source: from("component-pinned", "v1.35.0") },
-          { component: "kube-scheduler", source: from("pinned", "v1.36.0") },
-        ],
-      }),
+      listSources: () => ({ sources, lastStarted: sources, lastLaunchMode: LaunchMode.FITTED }),
     });
     await screen.findByDisplayValue("v1.36.0");
     expect((await screen.findByLabelText("kube-apiserver だけのバージョン")).textContent).toBe("v1.35.0");
@@ -701,6 +729,7 @@ describe("OverviewPage cluster controls", () => {
     const sent = startCluster.mock.calls[0]?.[0];
     expect(sent?.pins.kubernetes?.ref).toBe("v1.36.0");
     expect(sent?.componentPins["kube-apiserver"]?.ref).toBe("v1.35.0");
+    expect(sent?.launchMode).toBe(LaunchMode.FITTED);
   });
 
   it("tells which versions are outside the official range without stopping the start", async () => {

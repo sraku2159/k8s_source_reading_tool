@@ -29,7 +29,8 @@ describe("describeFailure", () => {
 
 describe("failureKind", () => {
   const change = { adjustments: [{ action: "removed", arg: "--gone", reason: "" }], undecided: [] };
-  const unread = { adjustments: [], undecided: [{ action: "removed", args: ["--v=2"], reason: "--help failed" }] };
+  const env = { adjustments: [{ action: "env-set", arg: "A=1", reason: "arch" }], undecided: [] };
+  const unread = { adjustments: [], undecided: [{ action: "kept", args: ["--v=2"], reason: "--help failed" }] };
   const notReady = { exitCode: undefined, reason: "start: not ready within 2m0s" };
   const exited = { exitCode: 1, reason: "exited" };
   it.each([
@@ -38,6 +39,7 @@ describe("failureKind", () => {
     ["the tool could not check the flags and gave up waiting", notReady, unread, "unsupported"],
     ["the tool could not check the flags", exited, unread, "unsupported"],
     ["the tool changed the flags", exited, change, "adjusted"],
+    ["the tool only passed an environment variable", exited, env, "component"],
     ["the tool changed nothing", exited, { adjustments: [], undecided: [] }, "component"],
     ["no start was seen", exited, undefined, "component"],
     ["nothing is left", { exitCode: undefined, reason: "" }, change, "unknown"],

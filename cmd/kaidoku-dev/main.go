@@ -26,6 +26,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi/web"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/laststart"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -76,6 +77,10 @@ type options struct {
 	node simulatedNode
 	// tools は、ビルドのコンテナがこの置き場に入れたツールとバイナリ（ディスクの使用量の一覧に出す）。空なら出さない。
 	tools []diskinventory.Dir
+	// lastStarted は、前のバックエンドが残した、最後の起動の内容（usecase.ClusterConfig.LastStarted）。newApp が読む。
+	lastStarted usecase.LastStart
+	// saveLastStarted は、最後の起動の内容を残す（usecase.ClusterConfig.SaveLastStarted）。newApp が決める。
+	saveLastStarted func(usecase.LastStart) error
 }
 
 // simulatedNode は、模擬する Node の Box の IP と、その Node が Pod に配る IP の範囲。
@@ -234,6 +239,12 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 			err = errors.Join(err, closeAll(closers))
 		}
 	}()
+	lastStart := lastStartFile(env)
+	opts.saveLastStarted = saveLastStart(lastStart, log)
+	if opts.lastStarted, err = lastStart.Load(); err != nil {
+		// 読めなくても、起動の入力に最後のバージョンと渡し方が出ないだけなので、続ける。
+		log.Warn("ignore the record of the last start", "error", err)
+	}
 	parts, err := newCluster(ctx, env, opts)
 	if err != nil {
 		return nil, err
@@ -595,11 +606,29 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		GoVersions:        goVersions,
 		WorkDir:           env.WorkDir,
 		BeforeRun:         attach.beforeRun,
+		LastStarted:       opts.lastStarted,
+		SaveLastStarted:   opts.saveLastStarted,
 	})
 	if err != nil {
 		return clusterParts{}, err
 	}
 	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, edits: edits, attach: attach}, nil
+}
+
+// lastStartFile は、最後の起動の内容を残すファイル。作業用のディレクトリに置くので、バックエンドを作り直しても残る。
+func lastStartFile(env Env) laststart.File {
+	return laststart.File(filepath.Join(env.WorkDir, "last-start.json"))
+}
+
+// saveLastStart は、f に残す関数を返す。残せなければ、画面に出す手順はすぐに次の手順に置き換わるので、ログにも書く。
+func saveLastStart(f laststart.File, log *slog.Logger) func(usecase.LastStart) error {
+	return func(last usecase.LastStart) error {
+		err := f.Save(last)
+		if err != nil {
+			log.Warn("the last start is not remembered after the backend is re-created", "error", err)
+		}
+		return err
+	}
 }
 
 // validateDefinitions は、選んだコンポーネントの定義とソースの定義の組み合わせを、起動のボタンを押す前に確かめる。

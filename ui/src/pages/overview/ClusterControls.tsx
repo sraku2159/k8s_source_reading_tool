@@ -20,11 +20,11 @@ import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
-import type { ClusterProgress, Component } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode, type ClusterProgress, type Component } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import { describePlannedVersion, lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
-import type { LaunchChoice } from "./launchMode";
+import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { StartConfirmModal } from "./StartConfirmModal";
 import type { ClusterSources } from "./useClusterSources";
@@ -79,7 +79,7 @@ export function describeProgress(p: ClusterProgress): string {
 /**
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
  * 入力と、起動の前の確認、手順の進み具合。components はバージョンを選べるコンポーネント、clusterSources は最後の起動の
- * 参照先とデフォルトのバージョン、startedLaunch は最後の起動で選んだ渡し方。
+ * 参照先と渡し方と、デフォルトのバージョン。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
  * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。
@@ -87,11 +87,9 @@ export function describeProgress(p: ClusterProgress): string {
 export function ClusterControls({
   components,
   clusterSources,
-  startedLaunch,
 }: {
   components: readonly Component[];
   clusterSources: ClusterSources;
-  startedLaunch?: LaunchChoice;
 }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
@@ -109,12 +107,15 @@ export function ClusterControls({
     }
   });
   const loading = clusterSources.state === "loading";
-  const { sources, defaultVersion } =
-    clusterSources.state === "loaded" ? clusterSources : { sources: [], defaultVersion: "" };
-  const started = lastStartedVersion(sources);
+  const { lastStarted, lastLaunchMode, defaultVersion } =
+    clusterSources.state === "loaded"
+      ? clusterSources
+      : { lastStarted: [], lastLaunchMode: LaunchMode.UNSPECIFIED, defaultVersion: "" };
+  const started = lastStartedVersion(lastStarted);
   const version = typed ?? started;
-  const pins = typedPins ?? startedPins(sources);
-  const launch = chosenLaunch ?? startedLaunch;
+  const lastPins = startedPins(lastStarted, components);
+  const pins = typedPins ?? lastPins;
+  const launch = chosenLaunch ?? startedLaunchChoice(lastLaunchMode, lastPins);
 
   const input: StartInput = { version, pins, launch, record };
   const run = (op: Operation, resetData = false) => {
@@ -169,7 +170,7 @@ export function ClusterControls({
         </Text>
         <ComponentVersionInputs
           components={components}
-          sources={sources}
+          sources={lastStarted}
           pins={pins}
           disabled={pending || loading}
           onChange={setTypedPins}

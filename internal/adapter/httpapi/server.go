@@ -41,6 +41,7 @@ type Cluster interface {
 	ResetData(ctx context.Context) error
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
 	Sources() []usecase.ComponentSource
+	LastStarted() usecase.LastStart
 	Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error)
 	RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error)
 }
@@ -271,7 +272,12 @@ func (s *Server) ListComponents(ctx context.Context, _ *connect.Request[uiv1.Lis
 
 // ListSources は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) ListSources(ctx context.Context, _ *connect.Request[uiv1.ListSourcesRequest]) (*connect.Response[uiv1.ListSourcesResponse], error) {
-	resp := &uiv1.ListSourcesResponse{Sources: componentSourcesToProto(s.cfg.Cluster.Sources())}
+	last := s.cfg.Cluster.LastStarted()
+	resp := &uiv1.ListSourcesResponse{
+		Sources:        componentSourcesToProto(s.cfg.Cluster.Sources()),
+		LastStarted:    componentSourcesToProto(last.Sources),
+		LastLaunchMode: launchModeToProto(last.Launch),
+	}
 	if s.cfg.SourceCatalog != nil {
 		defs, err := s.cfg.SourceCatalog.Sources(ctx)
 		if err != nil {

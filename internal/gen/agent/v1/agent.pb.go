@@ -3915,7 +3915,9 @@ type SetArgChangesRequest struct {
 	// remove は、定義の引数から外す起動オプションの名前（先頭の -- は付けない）。
 	Remove []string `protobuf:"bytes,2,rep,name=remove,proto3" json:"remove,omitempty"`
 	// add は、定義の引数の後ろに足す引数。ひな形で書ける。
-	Add           []string `protobuf:"bytes,3,rep,name=add,proto3" json:"add,omitempty"`
+	Add []string `protobuf:"bytes,3,rep,name=add,proto3" json:"add,omitempty"`
+	// env は、渡す環境変数（NAME=value）。値はそのまま渡す。
+	Env           []string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3967,6 +3969,13 @@ func (x *SetArgChangesRequest) GetRemove() []string {
 func (x *SetArgChangesRequest) GetAdd() []string {
 	if x != nil {
 		return x.Add
+	}
+	return nil
+}
+
+func (x *SetArgChangesRequest) GetEnv() []string {
+	if x != nil {
+		return x.Env
 	}
 	return nil
 }
@@ -7528,11 +7537,12 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"incomplete\x18\x02 \x01(\bR\n" +
 	"incomplete\x126\n" +
-	"\awriters\x18\x03 \x03(\v2\x1c.kaidoku.agent.v1.DataWriterR\awriters\"^\n" +
+	"\awriters\x18\x03 \x03(\v2\x1c.kaidoku.agent.v1.DataWriterR\awriters\"p\n" +
 	"\x14SetArgChangesRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x16\n" +
 	"\x06remove\x18\x02 \x03(\tR\x06remove\x12\x10\n" +
-	"\x03add\x18\x03 \x03(\tR\x03add\"\x17\n" +
+	"\x03add\x18\x03 \x03(\tR\x03add\x12\x10\n" +
+	"\x03env\x18\x04 \x03(\tR\x03env\"\x17\n" +
 	"\x15SetArgChangesResponse\"m\n" +
 	"\x17RecordDataWriterRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x124\n" +

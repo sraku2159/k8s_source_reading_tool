@@ -10,6 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/discovery"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/flagdoc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/flagprobe"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/helpoutput"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/probes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/source"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -35,7 +36,18 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return flagprobe.New(flags, locate)
+		environ, err := newLaunchEnviron(env)
+		if err != nil {
+			return nil, err
+		}
+		return flagprobe.New(flags, locate, environ)
+	})
+	factSources.Register(helpoutput.Name, func(env Env) (port.FactSource, error) {
+		locate, err := locateBinary(env)
+		if err != nil {
+			return nil, err
+		}
+		return helpoutput.New(locate)
 	})
 	factSources.Register(binary.Name, func(env Env) (port.FactSource, error) {
 		locate, err := locateBinary(env)

@@ -1,6 +1,7 @@
 package usecasetest_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -10,14 +11,18 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// newPreviewer は、h のクラスタの StartPreviewer を作る。
-func newPreviewer(t *testing.T, h *harness) *usecase.StartPreviewer {
+// newPreviewer は、h のクラスタの StartPreviewer を作る。options は、入力を変えるもの。
+func newPreviewer(t *testing.T, h *harness, options ...func(*usecase.StartPreviewConfig)) *usecase.StartPreviewer {
 	t.Helper()
 	sources, err := sourcecatalogfake.New(sourcecatalogfake.ControlPlaneSources()...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := usecase.NewStartPreviewer(usecase.StartPreviewConfig{Cluster: h.cluster, Catalog: h.catalog, Sources: sources, Data: h.runtime})
+	cfg := usecase.StartPreviewConfig{Cluster: h.cluster, Catalog: h.catalog, Sources: sources, Data: h.runtime}
+	for _, o := range options {
+		o(&cfg)
+	}
+	p, err := usecase.NewStartPreviewer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +71,35 @@ func TestPreviewBeforeTheFirstStart(t *testing.T) {
 	checkPreview(t, got, map[domain.ComponentName]outlook{etcd: first}, rest)
 	if len(got.Data) != 0 {
 		t.Errorf("data = %+v, want none", got.Data)
+	}
+}
+
+// まだ起動していなくても、選んだバージョンのソースが手元にあれば、それに書かれた etcd のバージョンまで決まる。ブランチは、起動の
+// ときに進んでいることがあるので、手元にあっても決めない。
+func TestPreviewReadsTheDependencyFromLocalSources(t *testing.T) {
+	h := newHarness(t)
+	var asked []string
+	local := func(cfg *usecase.StartPreviewConfig) {
+		cfg.LocalDependency = func(_ context.Context, rule domain.DependencyRule, from domain.SourceSpec) (domain.DependencyVersion, error) {
+			asked = append(asked, from.Ref)
+			if from.Ref != "v1.20.15" {
+				return domain.DependencyVersion{}, domain.ErrNotFound
+			}
+			return domain.DependencyVersion{Name: rule.Name, Version: "3.4.13"}, nil
+		}
+	}
+	for ref, wantEtcd := range map[string]string{"v1.20.15": "v3.4.13", "v1.19.0": "", "master": ""} {
+		got, err := newPreviewer(t, h, local).Preview(testContext(t), kubernetesAt(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := outlook{build: domain.BuildNeeded, reason: domain.BuildReasonFirst, planned: ref}
+		ofEtcd := first
+		ofEtcd.planned = wantEtcd
+		checkPreview(t, got, map[domain.ComponentName]outlook{etcd: ofEtcd}, first)
+	}
+	if slices.Contains(asked, "master") {
+		t.Errorf("read the dependency of a branch: %q", asked)
 	}
 }
 

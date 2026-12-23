@@ -36,6 +36,9 @@ const (
 	StepRemoveLease Step = "remove-lease"
 	// StepPrepareNodes は、すべて起動したあとに、kubelet の代わりに模擬する Node をそろえること。
 	StepPrepareNodes Step = "prepare-nodes"
+	// StepRememberStart は、最後の起動の内容を残すこと（ClusterConfig.SaveLastStarted）。残せなかったとき（StatusFailed）だけ
+	// 出す。起動は続ける。
+	StepRememberStart Step = "remember-start"
 	// StepRecord は、起動の記録（Tracing.RecordStart）。記録できなかったとき（StatusFailed）だけ出す。起動は続ける。
 	StepRecord Step = "record"
 )
@@ -81,7 +84,7 @@ type ComponentStateEvent struct {
 	Edit string `json:"edit,omitempty"`
 	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
 	Failure *ProcessFailure `json:"failure,omitempty"`
-	// LaunchArgs は、最後の起動での引数の渡し方と、ツールが変えた引数。まだ起動していなければ nil。
+	// LaunchArgs は、最後の起動での引数の渡し方と、ツールが変えた引数と渡した環境変数。まだ起動していなければ nil。
 	LaunchArgs *LaunchArgsEvent `json:"launchArgs,omitempty"`
 }
 
@@ -92,14 +95,14 @@ type LaunchArgsEvent struct {
 	Undecided   []UndecidedArgsEvent `json:"undecided,omitempty"`
 }
 
-// ArgAdjustmentEvent は、ツールが変えた引数1つ（domain.ArgAdjustment）。
+// ArgAdjustmentEvent は、ツールが変えた引数か、渡した環境変数1つ（domain.ArgAdjustment）。
 type ArgAdjustmentEvent struct {
 	Action string `json:"action"`
 	Arg    string `json:"arg"`
 	Reason string `json:"reason,omitempty"`
 }
 
-// UndecidedArgsEvent は、変えるかを決められなかった引数と理由（domain.UndecidedArgs）。
+// UndecidedArgsEvent は、変えるかを決められなかった引数か環境変数と理由（domain.UndecidedArgs）。
 type UndecidedArgsEvent struct {
 	Action string   `json:"action"`
 	Args   []string `json:"args"`

@@ -37,6 +37,7 @@ func newFixture(t *testing.T) contract.ComponentRuntimeFixture {
 		NewSource:   newSource,
 		DefinedArg:  definedArg,
 		RunningArgs: func(_ *testing.T, p domain.Process) []string { return r.LaunchedArgs(p.Component) },
+		RunningEnv:  func(_ *testing.T, p domain.Process) []string { return r.LaunchedEnv(p.Component) },
 		// 偽の実装は、ビルドごとに違う複製のパスで起動する。
 		RunningBinary: func(_ *testing.T, p domain.Process) string { return p.BinaryPath },
 		BrokenSource: domain.BuildSource{

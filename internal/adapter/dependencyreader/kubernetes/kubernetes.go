@@ -40,12 +40,21 @@ func (r Reader) Read(_ context.Context, dir, name string) (domain.DependencyVers
 	if !filepath.IsAbs(dir) {
 		return domain.DependencyVersion{}, fmt.Errorf("kubernetes dependency reader: directory %q: %w", dir, domain.ErrInvalidPath)
 	}
+	return r.ReadFiles(func(path string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(path)))
+	}, name)
+}
+
+// ReadFiles は、Read と同じく name のバージョンを、read で読んだファイル（依存元のソースコードの中の / 区切りのパス）から読む。
+// ディレクトリに取り出していないソースコードを読むのに使う。read は、ないファイルには fs.ErrNotExist か domain.ErrNotFound を
+// 包んだ誤りを返す。
+func (r Reader) ReadFiles(read func(path string) ([]byte, error), name string) (domain.DependencyVersion, error) {
 	files := r.files()
 	paths := make([]string, 0, len(files))
 	for _, f := range files {
 		paths = append(paths, f.Path)
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
-		if errors.Is(err, fs.ErrNotExist) {
+		b, err := read(f.Path)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
 		if err != nil {

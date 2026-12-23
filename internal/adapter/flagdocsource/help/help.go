@@ -22,6 +22,7 @@ package help
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -58,19 +59,25 @@ const (
 	maxOutput = 16 << 20
 )
 
+// Environ は、target のバイナリを実行するときに足す環境変数（NAME=value）を返す。コンポーネントの定義の環境変数
+// （domain.FitEnv）を渡すのに使う。環境変数がないと --help にも答えないバイナリがある（arm64 の etcd v3.4）。
+type Environ func(ctx context.Context, target domain.FactTarget) ([]string, error)
+
 // Source は port.FlagDocSource の、--help を解析する実装。
 type Source struct {
 	planner Planner
+	environ Environ
 }
 
 var _ port.FlagDocSource = Source{}
 
-// New は、planner の計画のバイナリの --help を読む Source を返す。
-func New(planner Planner) (Source, error) {
+// New は、planner の計画のバイナリを、environ の環境変数を足して実行し、--help を読む Source を返す。environ が nil なら
+// 何も足さない。
+func New(planner Planner, environ Environ) (Source, error) {
 	if planner == nil {
 		return Source{}, fmt.Errorf("help flag docs: no planner: %w", domain.ErrInvalidArgument)
 	}
-	return Source{planner: planner}, nil
+	return Source{planner: planner, environ: environ}, nil
 }
 
 // Flags は port.FlagDocSource を満たす。並びは --help の順。バイナリがまだビルドされていなければ
@@ -91,13 +98,19 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 	} else if err != nil {
 		return nil, fmt.Errorf("help flag docs: %w", err)
 	}
-	out, err := runHelp(ctx, plan.Binary)
+	var env []string
+	if s.environ != nil {
+		if env, err = s.environ(ctx, domain.FactTarget{Component: component, Source: src}); err != nil {
+			return nil, fmt.Errorf("help flag docs: environment of %s: %w", component, err)
+		}
+	}
+	out, err := Run(ctx, plan.Binary, env)
 	if err != nil {
 		return nil, fmt.Errorf("help flag docs: %s --help: %w", component, err)
 	}
 	// 標準出力に起動オプションがなければ標準エラーを読む。古いコンポーネントは標準エラーに出し、標準出力には
 	// "pflag: help requested" だけを出すことがある。
-	for _, text := range [][]byte{out.stdout, out.stderr} {
+	for _, text := range [][]byte{out.Stdout, out.Stderr} {
 		flags, err := Parse(text)
 		if err != nil {
 			return nil, fmt.Errorf("help flag docs: %s --help: %w", component, err)
@@ -106,13 +119,13 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 			return flags, nil
 		}
 	}
-	return nil, fmt.Errorf("help flag docs: %s --help has no flags (%s): %s", component, out.status, firstLine(out.stderr))
+	return nil, fmt.Errorf("help flag docs: %s --help has no flags (%s): %s", component, out.Status, cmp.Or(firstLine(out.Stderr), firstLine(out.Stdout)))
 }
 
-// helpOutput は --help の出力。
-type helpOutput struct {
-	stdout, stderr []byte
-	status         string // 終わり方（例: exit status 2）
+// Output は --help の出力。
+type Output struct {
+	Stdout, Stderr []byte
+	Status         string // 終わり方（例: exit status 2）
 }
 
 // firstLine は、誤りの文に添える、out の最初の行を返す。
@@ -121,28 +134,29 @@ func firstLine(out []byte) string {
 	return line
 }
 
-// runHelp は binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
+// Run は、env の環境変数を足して binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
 // 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。
-func runHelp(ctx context.Context, binary string) (helpOutput, error) {
+func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--help")
 	cmd.Dir = filepath.Dir(binary)
+	cmd.Env = append(os.Environ(), env...)
 	stdout := &limitedBuffer{max: maxOutput}
 	stderr := &limitedBuffer{max: maxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return helpOutput{}, ctx.Err()
+		return Output{}, ctx.Err()
 	}
 	if stdout.over || stderr.over {
-		return helpOutput{}, fmt.Errorf("output is larger than %d bytes", maxOutput)
+		return Output{}, fmt.Errorf("output is larger than %d bytes", maxOutput)
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		return helpOutput{}, err
+		return Output{}, err
 	}
-	return helpOutput{stdout: stdout.Bytes(), stderr: stderr.Bytes(), status: cmd.ProcessState.String()}, nil
+	return Output{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Status: cmd.ProcessState.String()}, nil
 }
 
 type limitedBuffer struct {

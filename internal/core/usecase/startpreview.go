@@ -11,13 +11,14 @@ import (
 )
 
 // StartPreviewer は、起動すると何が起きるかの見込みを、起動しないで返す（docs/decisions/0036-dynamic-capabilities.md の
-// 「画面の流れ」の2、#842）。すぐに答えるため、ソースの取り出しもネットワークの読み取りもせず、覚えている値だけから決める。
+// 「画面の流れ」の2、#842）。すぐに答えるため、ソースの取り出しもネットワークの読み取りもせず、覚えている値と手元のソースだけ
+// から決める。
 // 決まらないことは、決まらないと返す。
 type StartPreviewer struct {
 	cfg StartPreviewConfig
 }
 
-// StartPreviewConfig は StartPreviewer の入力。すべて必須。
+// StartPreviewConfig は StartPreviewer の入力。LocalDependency のほかは必須。
 type StartPreviewConfig struct {
 	// Cluster は、最後の起動とビルドのソースと、いまの状態。*Cluster が満たす。
 	Cluster interface {
@@ -28,6 +29,9 @@ type StartPreviewConfig struct {
 	Catalog port.ComponentCatalog
 	Sources port.SourceCatalog
 	Data    port.DataVersions
+	// LocalDependency は、依存元の参照先 from の依存の情報から、規則 rule の依存のバージョンを、手元にあるソースだけで読む。
+	// ネットワークは読まず、手元になければ誤りを返す。nil なら、前の起動で読んだものだけを使う。
+	LocalDependency func(ctx context.Context, rule domain.DependencyRule, from domain.SourceSpec) (domain.DependencyVersion, error)
 }
 
 // StartPreview は、起動すると何が起きるかの見込み。
@@ -97,7 +101,9 @@ func (p *StartPreviewer) Preview(ctx context.Context, pins domain.SourcePins) (S
 		return fail(err)
 	}
 	last := p.cfg.Cluster.Sources()
-	planned := plannedReferences(defs, sources, last, pins)
+	planned := plannedReferences(defs, sources, pins, func(name domain.ComponentName, rule domain.DependencyRule, from domain.SourceSpec) domain.PlannedReference {
+		return p.followed(ctx, name, rule, from, last)
+	})
 	var out StartPreview
 	for _, def := range defs {
 		out.Components = append(out.Components, p.component(def.Name, planned[def.Name], states))
@@ -127,8 +133,9 @@ func checkPins(pins domain.SourcePins, defs []domain.ComponentDefinition, source
 	return nil
 }
 
-// plannedReferences は、pins を指定して起動するときの、コンポーネントごとの参照先の指定を返す。
-func plannedReferences(defs []domain.ComponentDefinition, sources []domain.SourceDefinition, last []ComponentSource, pins domain.SourcePins) map[domain.ComponentName]domain.PlannedReference {
+// plannedReferences は、pins を指定して起動するときの、コンポーネントごとの参照先の指定を返す。依存の規則に従うものは、依存元の
+// 参照先を followed に渡して決める。
+func plannedReferences(defs []domain.ComponentDefinition, sources []domain.SourceDefinition, pins domain.SourcePins, followed func(domain.ComponentName, domain.DependencyRule, domain.SourceSpec) domain.PlannedReference) map[domain.ComponentName]domain.PlannedReference {
 	byName := make(map[domain.SourceName]domain.SourceDefinition, len(sources))
 	for _, s := range sources {
 		byName[s.Name] = s
@@ -139,29 +146,45 @@ func plannedReferences(defs []domain.ComponentDefinition, sources []domain.Sourc
 		if spec := plannedSpec(def, source, pins); spec != (domain.SourceSpec{}) {
 			out[def.Name] = domain.PlannedReference{Spec: spec, Known: true}
 		} else if source.Follow != nil {
-			out[def.Name] = followedReference(def.Name, *source.Follow, byName, last, pins)
+			from := plannedSpec(domain.ComponentDefinition{Source: source.Follow.From}, byName[source.Follow.From], pins)
+			out[def.Name] = followed(def.Name, *source.Follow, from)
 		}
 	}
 	return out
 }
 
-// followedReference は、依存の規則 f に従うコンポーネント name の参照先の指定。依存元が、前のビルドと同じコミットを指すと
-// 分かるときだけ、前に依存の情報から読んだものに決まる。
-func followedReference(name domain.ComponentName, f domain.DependencyRule, sources map[domain.SourceName]domain.SourceDefinition, last []ComponentSource, pins domain.SourcePins) domain.PlannedReference {
-	from := plannedSpec(domain.ComponentDefinition{Source: f.From}, sources[f.From], pins)
+// followed は、依存の規則 rule に従うコンポーネント name の参照先の指定。依存元の参照先 from が、前のビルドと同じコミットを
+// 指すと分かれば、前に依存の情報から読んだものにする。そうでなくても、from の指すコミットが動かず、そのソースが手元にあれば、
+// 依存の情報を読んで決める。
+func (p *StartPreviewer) followed(ctx context.Context, name domain.ComponentName, rule domain.DependencyRule, from domain.SourceSpec, last []ComponentSource) domain.PlannedReference {
+	if spec, ok := followedBefore(name, rule.From, from, last); ok {
+		return domain.PlannedReference{Spec: spec, Known: true}
+	}
+	if p.cfg.LocalDependency == nil || !from.Fixed() {
+		return domain.PlannedReference{}
+	}
+	v, err := p.cfg.LocalDependency(ctx, rule, from)
+	if err != nil {
+		// 手元にない（まだ取り出していないバージョンなど）。起動のときに取り出して読むので、決まらないとする。読めない
+		// 理由がほかにあれば、起動の手順の失敗として出る。
+		return domain.PlannedReference{}
+	}
+	return domain.PlannedReference{Spec: rule.Spec(v.Version), Known: true}
+}
+
+// followedBefore は、依存元 source の参照先 from が、前のビルド last と同じコミットを指すと分かるときに、name が前に依存の情報に
+// 従って決めた参照先を返す。
+func followedBefore(name domain.ComponentName, source domain.SourceName, from domain.SourceSpec, last []ComponentSource) (domain.SourceSpec, bool) {
 	was, ok := lastSource(name, last)
 	if !ok || was.Dependency == nil || was.Dependency.CheckError != "" {
-		return domain.PlannedReference{}
+		return domain.SourceSpec{}, false
 	}
 	same := slices.ContainsFunc(last, func(s ComponentSource) bool {
 		r := s.Source.Build.Resolved
 		same, known := from.PointsAt(r)
-		return s.Source.Name == f.From && same && known && r.Commit == was.Dependency.FromCommit
+		return s.Source.Name == source && same && known && r.Commit == was.Dependency.FromCommit
 	})
-	if !same {
-		return domain.PlannedReference{}
-	}
-	return domain.PlannedReference{Spec: was.Dependency.Expected, Known: true}
+	return was.Dependency.Expected, same
 }
 
 // lastSource は、name の最後に成功したビルドのソースを返す。

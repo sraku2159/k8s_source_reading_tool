@@ -1,4 +1,5 @@
 import type { LaunchArgs, ProcessFailure } from "../../gen/ui/v1/ui_pb";
+import { envSetAction } from "./launchMode";
 
 /** パネルに出す、プロセスの失敗の説明。heading は何が起きたか、detail はだれが終わらせたかと、次に見る所。 */
 export interface FailureText {
@@ -37,9 +38,10 @@ export function describeFailure({ exitCode, reason }: Pick<ProcessFailure, "exit
 
 /**
  * 失敗の種類（docs/decisions/0036-dynamic-capabilities.md の「失敗の種類を分ける」）。
- *   - unsupported: このツールが対応していない（起動オプションを合わせるための事実を、バイナリから読めなかった）。
- *   - adjusted: このツールが起動オプションを変えて起動したあとに、プロセスが終わった。
- *   - component: このツールは何も変えていなくて、コンポーネントのプロセスが自分で終わった。
+ *   - unsupported: このツールが対応していない（起動オプションと環境変数を合わせるための事実を、バイナリから読めなかった）。
+ *   - adjusted: このツールが起動オプションを変えて起動したあとに、プロセスが終わった。環境変数を渡しただけなら、そのマシンで動かすのに
+ *     要るものなので、ここには入れない。
+ *   - component: このツールは起動オプションを変えていなくて、コンポーネントのプロセスが自分で終わった。
  *   - undetermined: 終了コードがなく（プロセスを作れなかったか、準備を待つのをやめた）、ツールとコンポーネントのどちらが
  *     原因かを決められない。
  *   - unknown: 理由も終了コードも残っていない。
@@ -57,7 +59,7 @@ export function failureKind(
   if ((launch?.undecided.length ?? 0) > 0) {
     return "unsupported";
   }
-  if ((launch?.adjustments.length ?? 0) > 0) {
+  if (launch?.adjustments.some((a) => a.action !== envSetAction)) {
     return "adjusted";
   }
   return exitCode === undefined ? "undetermined" : "component";
@@ -69,17 +71,17 @@ export function describeKind(name: string, kind: FailureKind): { label: string; 
     case "unsupported":
       return {
         label: "このツールが対応していない可能性があります",
-        note: "ビルドしたバイナリの起動オプションを調べられず、合わせられないまま起動しました。調べられなかったものと理由は、下の「起動オプション」で確かめられます。",
+        note: "ビルドしたバイナリを調べられず、起動オプションか環境変数を合わせられないまま起動しました。調べられなかったものと理由は、下の「起動オプションと環境変数」で確かめられます。",
       };
     case "adjusted":
       return {
         label: "このツールが起動オプションを変えたあとの失敗です",
-        note: "変えたことが原因の可能性があります。何を変えたかは、下の「起動オプション」で確かめられます。",
+        note: "変えたことが原因の可能性があります。何を変えたかは、下の「起動オプションと環境変数」で確かめられます。",
       };
     case "component":
       return {
         label: `${name} 自体の失敗です`,
-        note: "このツールは起動オプションを変えていません。",
+        note: "このツールは起動オプションを変えていません。渡した環境変数があれば、下の「起動オプションと環境変数」に出ます。",
       };
     case "undetermined":
       return {

@@ -59,6 +59,18 @@ func startSpecFromProto(m *uiv1.StartClusterRequest) (domain.StartSpec, error) {
 	return spec, nil
 }
 
+// launchModeToProto は、起動の引数の渡し方を返す。まだ起動していなければ UNSPECIFIED。
+func launchModeToProto(m domain.LaunchMode) uiv1.LaunchMode {
+	switch m {
+	case domain.LaunchFitted:
+		return uiv1.LaunchMode_LAUNCH_MODE_FITTED
+	case domain.LaunchAsDefined:
+		return uiv1.LaunchMode_LAUNCH_MODE_AS_DEFINED
+	default:
+		return uiv1.LaunchMode_LAUNCH_MODE_UNSPECIFIED
+	}
+}
+
 func processFailureToProto(f *usecase.ProcessFailure) *uiv1.ProcessFailure {
 	if f == nil {
 		return nil

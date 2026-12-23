@@ -1,4 +1,4 @@
-import { LaunchMode, type ComponentState } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode } from "../../gen/ui/v1/ui_pb";
 import { writtenPins, type ComponentPins } from "./componentPins";
 
 /** 起動オプションの渡し方（domain.LaunchMode）。fitted は合わせて起動、as-defined はそのまま起動。 */
@@ -15,10 +15,13 @@ export const launchChoices: readonly { value: LaunchChoice; label: string; note:
   {
     value: "as-defined",
     label: "そのまま起動",
-    note: "このツールの定義に書いた起動オプションを、変えずに渡します。バイナリが受け取らなければ、そのコンポーネントは起動に失敗します。バージョンが合わないときの失敗を見たいときに選びます。",
+    note: "このツールの定義に書いた起動オプションを、変えずに渡します。バイナリが受け取らなければ、そのコンポーネントは起動に失敗します。バージョンが合わないときの失敗を見たいときに選びます。このマシンで動かすのに要る環境変数は、どちらを選んでも渡します。",
     mode: LaunchMode.AS_DEFINED,
   },
 ];
+
+/** 環境変数を渡したことを表す ArgAdjustment.action（domain.EnvSet）。 */
+export const envSetAction = "env-set";
 
 /** 名前 value の選択肢を返す。知らない名前なら undefined。 */
 export function findLaunchChoice(value: string) {
@@ -39,13 +42,9 @@ export function launchChoice(pins: ComponentPins, chosen: LaunchChoice | undefin
 }
 
 /**
- * 最後の起動で選んだ渡し方。started は最後の起動でコンポーネントごとに指定したバージョンで、指定がなければ、選んだのでは
- * なく合わせて起動しただけなので undefined。
+ * 最後の起動で選んだ渡し方。mode は最後の起動での渡し方（ListSources の last_launch_mode）、started は最後の起動でコンポーネント
+ * ごとに指定したバージョン。指定がなければ、選んだのではなく合わせて起動しただけなので undefined。
  */
-export function startedLaunchChoice(
-  states: readonly ComponentState[],
-  started: ComponentPins,
-): LaunchChoice | undefined {
-  const mode = states.find((s) => s.launchArgs !== undefined)?.launchArgs?.mode ?? "";
-  return canChooseLaunch(started) ? findLaunchChoice(mode)?.value : undefined;
+export function startedLaunchChoice(mode: LaunchMode, started: ComponentPins): LaunchChoice | undefined {
+  return canChooseLaunch(started) ? launchChoices.find((c) => c.mode === mode)?.value : undefined;
 }

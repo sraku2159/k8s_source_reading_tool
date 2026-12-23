@@ -178,7 +178,7 @@ func (s *server) ResetData(ctx context.Context, req *connect.Request[agentv1.Res
 
 func (s *server) SetArgChanges(ctx context.Context, req *connect.Request[agentv1.SetArgChangesRequest]) (*connect.Response[agentv1.SetArgChangesResponse], error) {
 	m := req.Msg
-	changes := domain.ArgChanges{Remove: m.GetRemove(), Add: m.GetAdd()}
+	changes := domain.ArgChanges{Remove: m.GetRemove(), Add: m.GetAdd(), Env: m.GetEnv()}
 	return reply(&agentv1.SetArgChangesResponse{}, s.api.SetArgChanges(ctx, domain.ComponentName(m.GetComponent()), changes))
 }
 

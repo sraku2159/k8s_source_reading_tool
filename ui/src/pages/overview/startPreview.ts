@@ -6,11 +6,16 @@ function refText(spec: SourceSpec): string {
   return spec.workingTree ? `作業ツリー（${spec.location}）` : spec.ref;
 }
 
-/** 前のビルドと、これから使うバージョン（例: v1.36.0 → v1.35.0）。変わらなければ1つだけ書く。 */
+/**
+ * 前のビルドと、これから使うバージョン（例: v1.36.0 → v1.35.0）。変わらなければ1つだけ書く。決まらないのは、依存の情報に従う
+ * コンポーネント（etcd）で、Kubernetes のソースがまだ手元にないとき。前のビルドがあれば、理由はビルドの見込みに書いてある。
+ */
 export function describeVersions({ planned, previous }: Pick<ComponentPreview, "planned" | "previous">): string {
   const before = previous === undefined ? undefined : refText(previous);
   if (planned === undefined) {
-    return before === undefined ? "起動してから決まる" : `${before} → 起動してから決まる`;
+    return before === undefined
+      ? "起動してから決まる（Kubernetes のソースを取り出して読む）"
+      : `${before} → 起動してから決まる`;
   }
   const after = refText(planned);
   return before === undefined || before === after ? after : `${before} → ${after}`;

@@ -32,17 +32,17 @@ var (
 `
 }
 
-// 取得の実装（sourcefetcher=git）で Resolve したタグの参照先を、feature gate の登録（featuregatesource=source）が
-// 作った取得元で読める。2つの登録が別のクローンの場所を読むと、作業ツリーでない参照先で feature gate が取れない（#101）。
-func TestFeatureGateSourceReadsFetcherClone(t *testing.T) {
+// newGitRepo は、空の git のリポジトリの場所と、そこで git を実行する関数を返す。git がなければテストを飛ばす。
+func newGitRepo(t *testing.T) (dir string, git func(args ...string)) {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	repo := t.TempDir()
-	git := func(args ...string) {
+	dir = t.TempDir()
+	git = func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
+		cmd.Dir = dir
 		cmd.Env = append(os.Environ(),
 			"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.com",
 			"GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.com",
@@ -51,6 +51,14 @@ func TestFeatureGateSourceReadsFetcherClone(t *testing.T) {
 			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
 	}
+	git("init", "--quiet", "-b", "main")
+	return dir, git
+}
+
+// 取得の実装（sourcefetcher=git）で Resolve したタグの参照先を、feature gate の登録（featuregatesource=source）が
+// 作った取得元で読める。2つの登録が別のクローンの場所を読むと、作業ツリーでない参照先で feature gate が取れない（#101）。
+func TestFeatureGateSourceReadsFetcherClone(t *testing.T) {
+	repo, git := newGitRepo(t)
 	write := func(body string) {
 		t.Helper()
 		path := filepath.Join(repo, "server", "features", "etcd_features.go")
@@ -61,7 +69,6 @@ func TestFeatureGateSourceReadsFetcherClone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	git("init", "--quiet", "-b", "main")
 	git("remote", "add", "origin", "https://github.com/example/etcd.git")
 	write(etcdFeaturesAt("AtTag"))
 	git("add", "-A")

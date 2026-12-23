@@ -92,6 +92,7 @@ export function featureStateInfo(status: Pick<FeatureStatusLike, "state" | "miss
 /** 事実の種類ごとの呼び方。key は事実の名前の「:」の前、subject は後ろ。 */
 const factNames: Readonly<Record<string, (subject: string) => string>> = {
   flag: (s) => `起動オプション ${s}`,
+  help: () => "--help の答え",
   "flag-default": (s) => `起動オプション ${s} のデフォルトの値`,
   go: () => "ビルドに使った Go のバージョン",
   "dwarf-type": (s) => `デバッグ情報の型 ${s}`,

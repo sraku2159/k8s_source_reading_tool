@@ -584,6 +584,8 @@ message SetArgChangesRequest {
   repeated string remove = 2;
   // add は、定義の引数の後ろに足す引数。ひな形で書ける。
   repeated string add = 3;
+  // env は、渡す環境変数（NAME=value）。値はそのまま渡す。
+  repeated string env = 4;
 }
 message SetArgChangesResponse {}
 

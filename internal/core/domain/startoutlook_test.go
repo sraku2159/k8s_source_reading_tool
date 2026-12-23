@@ -78,3 +78,24 @@ func TestCompareData(t *testing.T) {
 		}
 	}
 }
+
+// コミットが動かない参照先は、リリースのタグと、省略していないコミットのハッシュだけ。
+func TestSourceSpecFixed(t *testing.T) {
+	hash := strings.Repeat("a1", 20)
+	for _, c := range []struct {
+		spec domain.SourceSpec
+		want bool
+	}{
+		{domain.SourceSpec{Ref: "v1.20.15"}, true},
+		{domain.SourceSpec{Ref: "v1.37.0-beta.0"}, true},
+		{domain.SourceSpec{Ref: hash}, true},
+		{domain.SourceSpec{Ref: hash[:12]}, false},
+		{domain.SourceSpec{Ref: "master"}, false},
+		{domain.SourceSpec{}, false},
+		{domain.SourceSpec{Ref: "v1.20.15", WorkingTree: true}, false},
+	} {
+		if got := c.spec.Fixed(); got != c.want {
+			t.Errorf("%+v.Fixed() = %v, want %v", c.spec, got, c.want)
+		}
+	}
+}

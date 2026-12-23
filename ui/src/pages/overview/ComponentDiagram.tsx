@@ -94,10 +94,10 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
               variant="outline"
               color="warning"
               miw={0}
-              title={`このツールが起動オプションを ${data.adjusted} 個変えて起動しました。押すと何を変えたかを読めます`}
-              aria-label={`${data.name} の起動オプション`}
+              title={`このツールが、起動オプションの変更と環境変数を合わせて ${data.adjusted} 個加えて起動しました。押すと内容を読めます`}
+              aria-label={`${data.name} の起動設定`}
             >
-              オプション変更
+              起動設定に変更あり
             </Badge>
           )}
           {data.position === undefined ? null : (

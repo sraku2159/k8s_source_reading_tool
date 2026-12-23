@@ -20,6 +20,15 @@ describe("startedPins", () => {
   });
 });
 
+describe("startedPins with the current components", () => {
+  const sources = [row("kube-proxy", { name: "kubernetes", rule: "component-pinned", build: at("v1.35.0") })];
+  it("drops the components that are gone from the definitions", () => {
+    expect(startedPins(sources, [{ name: "etcd" }])).toEqual({});
+    expect(startedPins(sources, [{ name: "kube-proxy" }])).toEqual({ "kube-proxy": "v1.35.0" });
+    expect(startedPins(sources, [])).toEqual({ "kube-proxy": "v1.35.0" });
+  });
+});
+
 describe("writtenPins and describePins", () => {
   it("drop blank inputs and trim the rest", () => {
     const pins = { etcd: " ", "kube-scheduler": " v1.35.0 ", "kube-proxy": "v1.34.0" };

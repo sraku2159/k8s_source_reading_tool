@@ -26,7 +26,8 @@
 // 起動の引数は、定義の Args（domain.ComponentDefinition.Args）のひな形のプレースホルダーを置き換え、その後ろに
 // ビルドのときの設定値（domain.Settings）を足したものにする。プレースホルダーは {{名前}} の形で、引数の中の
 // どこに書いてもよい（例: --data-dir={{data}}、--cert-file={{certs}}/etcd.crt）。SetArgChanges で決めた変更は、ひな形を
-// 埋める前に加える。名前は次のとおり。
+// 埋める前に加える。その環境変数（domain.ArgChanges.Env）は、ひな形として読まずに、このプロセスの環境変数に足して渡す。
+// 名前は次のとおり。
 //
 //	{{name}}   コンポーネントの名前
 //	{{data}}   コンポーネントのデータのディレクトリ（絶対パス。起動の前に作り、ResetData で消す）
@@ -486,7 +487,7 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	r.setState(c, domain.StateInitializing, "")
 	r.mu.Unlock()
 
-	p, err := r.spawn(c, binary, args, settings, ready, held)
+	p, err := r.spawn(c, launchCommand{binary: binary, args: args, env: changes.Env}, settings, ready, held)
 	if err != nil {
 		return domain.Process{}, r.settleStart(c, nil, err)
 	}
@@ -659,24 +660,37 @@ func (r *Runtime) checkDependencies(def domain.ComponentDefinition) error {
 	return nil
 }
 
-// spawn は、binary を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。held なら最初の命令の前で
+// launchCommand は、起動するバイナリと、引数と、このマシンの環境変数に足す環境変数（NAME=value）。
+type launchCommand struct {
+	binary    string
+	args, env []string
+}
+
+// String は、実行のログに残す、シェルに貼れる形に近い1行を返す。
+func (l launchCommand) String() string {
+	return "$ " + strings.Join(slices.Concat(l.env, []string{l.binary}, l.args), " ")
+}
+
+// spawn は、l を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。held なら最初の命令の前で
 // 待たせる。待たせられなければ、理由をログに残して、待たせずに起動する。
-func (r *Runtime) spawn(c *component, binary string, args []string, settings domain.Settings, ready func(context.Context) bool, held bool) (*proc, error) {
+func (r *Runtime) spawn(c *component, l launchCommand, settings domain.Settings, ready func(context.Context) bool, held bool) (*proc, error) {
 	name := c.def.Name
 	if err := os.MkdirAll(r.dataDir(name), 0o700); err != nil {
 		return nil, err
 	}
 	stdout, stderr := r.newLineWriter(c, domain.LogRun), r.newLineWriter(c, domain.LogRun)
-	r.logRun(c, "$ "+strings.Join(append([]string{binary}, args...), " "))
+	r.logRun(c, l.String())
 	command := func() *exec.Cmd {
-		cmd := exec.Command(binary, args...)
+		cmd := exec.Command(l.binary, l.args...)
+		// 同じ名前が2つあれば、後ろのものが使われる（exec.Cmd.Env）。
+		cmd.Env = append(os.Environ(), l.env...)
 		cmd.Dir = r.componentDir(name)
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.WaitDelay = waitDelay
 		return cmd
 	}
-	p := &proc{binary: binary, loaded: settings, ready: ready, done: make(chan struct{})}
+	p := &proc{binary: l.binary, loaded: settings, ready: ready, done: make(chan struct{})}
 	if held {
 		err := retryBusy(func() (err error) {
 			p.cmd = command()

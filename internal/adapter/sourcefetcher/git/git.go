@@ -85,6 +85,27 @@ func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.R
 	return domain.ResolvedSource{Spec: spec, Commit: commit, RemoteURL: gitrepo.WebURL(remote)}, nil
 }
 
+// Local は、spec を、いまのクローンにあるものだけでコミットに解決する。Resolve と違い、リモートに問い合わせず、取り込みが
+// 終わるのも待たないので、すぐに答える。クローンか参照先がなければ domain.ErrNotFound を返す。ブランチは、前に取り込んだときの
+// コミットになる。作業ツリーの指定には domain.ErrInvalidArgument を返す。返す値の RemoteURL は空にする。
+func (f *Fetcher) Local(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error) {
+	if spec.WorkingTree {
+		return domain.ResolvedSource{}, fmt.Errorf("git source fetcher: a working tree has no clone: %w", domain.ErrInvalidArgument)
+	}
+	if err := errors.Join(gitrepo.CheckArg("location", spec.Location), gitrepo.CheckArg("ref", spec.Ref)); err != nil {
+		return domain.ResolvedSource{}, err
+	}
+	dir := gitrepo.CachePath(f.cacheDir, spec.Location)
+	if !isDir(dir) {
+		return domain.ResolvedSource{}, fmt.Errorf("git source fetcher: %s has not been cloned yet: %w", gitrepo.MaskURLs(spec.Location), domain.ErrNotFound)
+	}
+	commit, err := revParse(ctx, dir, spec.Ref)
+	if err != nil {
+		return domain.ResolvedSource{}, err
+	}
+	return domain.ResolvedSource{Spec: spec, Commit: commit}, nil
+}
+
 // syncClone は、location の最新のブランチとタグを dir のクローンに取り込む。ref がコミットのハッシュで、
 // ブランチやタグから届かないときは、そのコミットだけを取り込もうとする。
 func syncClone(ctx context.Context, location, dir, ref string) error {

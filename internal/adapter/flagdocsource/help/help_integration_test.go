@@ -36,7 +36,7 @@ func TestContractRealBinaries(t *testing.T) {
 			contract.RunFlagDocSource(t, func(t *testing.T) contract.FlagDocSourceFixture {
 				s, err := help.New(help.PlannerFunc(func(context.Context, domain.ComponentName, domain.ResolvedSource) (domain.BuildPlan, error) {
 					return domain.BuildPlan{Binary: binary}, nil
-				}))
+				}), nil)
 				if err != nil {
 					t.Fatal(err)
 				}

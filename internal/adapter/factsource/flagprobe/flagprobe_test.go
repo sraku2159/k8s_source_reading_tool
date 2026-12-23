@@ -21,7 +21,14 @@ import (
 // styleEnv が空でなければ、このテストのバイナリは、その読み方で起動オプションを読むコンポーネントの代わりをする。
 const styleEnv = "KAIDOKU_FLAGPROBE_STYLE"
 
+// needEnv が unset なら、起動オプションを読む前に終わる。
+const needEnv = "KAIDOKU_FLAGPROBE_NEED"
+
 func TestMain(m *testing.M) {
+	if os.Getenv(needEnv) == "unset" {
+		fmt.Println("needs an environment variable")
+		os.Exit(1)
+	}
 	switch style := os.Getenv(styleEnv); style {
 	case "":
 		os.Exit(m.Run())
@@ -64,6 +71,11 @@ func accepted(name string) domain.FactKey {
 // newSource は、--help に secure-port だけが出るコンポーネントを調べる Source を返す。
 func newSource(t *testing.T, style string) flagprobe.Source {
 	t.Helper()
+	return newSourceWithEnviron(t, style, nil)
+}
+
+func newSourceWithEnviron(t *testing.T, style string, environ flagprobe.Environ) flagprobe.Source {
+	t.Helper()
 	t.Setenv(styleEnv, style)
 	self, err := os.Executable()
 	if err != nil {
@@ -71,7 +83,7 @@ func newSource(t *testing.T, style string) flagprobe.Source {
 	}
 	flags := fake.New()
 	flags.Add("component", domain.FlagDoc{Name: "secure-port"})
-	s, err := flagprobe.New(flags, func(context.Context, domain.FactTarget) (string, error) { return self, nil })
+	s, err := flagprobe.New(flags, func(context.Context, domain.FactTarget) (string, error) { return self, nil }, environ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,12 +121,44 @@ func TestUnreadableAnswer(t *testing.T) {
 	}
 }
 
+// 定義の環境変数を足して実行する。環境変数が決まらなければ、調べずに誤りを返す。
+func TestEnviron(t *testing.T) {
+	t.Setenv(needEnv, "unset")
+	target := domain.FactTarget{Component: "component"}
+	broken := errors.New("cannot decide the environment")
+	for name, c := range map[string]struct {
+		environ flagprobe.Environ
+		want    domain.FactState
+		err     error
+	}{
+		"without it": {want: domain.FactUnknown},
+		"with it": {want: domain.FactPresent, environ: func(_ context.Context, got domain.FactTarget) ([]string, error) {
+			if got.Component != target.Component {
+				t.Errorf("asked for the environment of %q", got.Component)
+			}
+			return []string{needEnv + "=set"}, nil
+		}},
+		"undecided": {err: broken, environ: func(context.Context, domain.FactTarget) ([]string, error) { return nil, broken }},
+	} {
+		facts, err := newSourceWithEnviron(t, "etcd", c.environ).Facts(t.Context(), target, []domain.FactKey{accepted("issuer")})
+		if !errors.Is(err, c.err) {
+			t.Errorf("%s: Facts = %v, want %v", name, err, c.err)
+		}
+		if err != nil {
+			continue
+		}
+		if got, reason := facts.State(accepted("issuer")); got != c.want {
+			t.Errorf("%s: issuer is %s (%s), want %s", name, got, reason, c.want)
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
-	if _, err := flagprobe.New(nil, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := flagprobe.New(nil, nil, nil); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("New(nil, nil) = %v, want ErrInvalidArgument", err)
 	}
 	missing := filepath.Join(t.TempDir(), "component")
-	s, err := flagprobe.New(fake.New(), func(context.Context, domain.FactTarget) (string, error) { return missing, nil })
+	s, err := flagprobe.New(fake.New(), func(context.Context, domain.FactTarget) (string, error) { return missing, nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

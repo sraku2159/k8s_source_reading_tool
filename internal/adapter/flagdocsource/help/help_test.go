@@ -43,6 +43,8 @@ const (
 	envHelpFile   = "KAIDOKU_TEST_HELP_FILE"
 	envHelpExit   = "KAIDOKU_TEST_HELP_EXIT"
 	envHelpStderr = "KAIDOKU_TEST_HELP_STDERR"
+	// envHelpNeed が unset なら、--help に答えずに終わる。
+	envHelpNeed = "KAIDOKU_TEST_HELP_NEED"
 )
 
 // TestMain は、envHelpFile があれば、このテストのバイナリを「--help に envHelpFile を出すコンポーネント」として
@@ -50,6 +52,10 @@ const (
 // 標準エラーに envHelpFile を出す。
 func TestMain(m *testing.M) {
 	if path := os.Getenv(envHelpFile); path != "" {
+		if os.Getenv(envHelpNeed) == "unset" {
+			fmt.Println("needs an environment variable")
+			os.Exit(1)
+		}
 		b, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -87,7 +93,7 @@ func selfPlanner(t *testing.T, file string, exit int) help.Planner {
 
 func newSource(t *testing.T, p help.Planner) help.Source {
 	t.Helper()
-	s, err := help.New(p)
+	s, err := help.New(p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +123,42 @@ func TestContract(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// 定義の環境変数を足して実行する。環境変数がなければ答えないバイナリでは、その答えの最初の行を誤りの文に出す。
+func TestEnviron(t *testing.T) {
+	planner := selfPlanner(t, etcdHelp, 0)
+	t.Setenv(envHelpNeed, "unset")
+	src := domain.ResolvedSource{Commit: "c0ffee"}
+	broken := errors.New("cannot decide the environment")
+	for name, c := range map[string]struct {
+		environ help.Environ
+		want    string
+	}{
+		"without it": {want: "needs an environment variable"},
+		"with it": {environ: func(_ context.Context, target domain.FactTarget) ([]string, error) {
+			if target != (domain.FactTarget{Component: "etcd", Source: src}) {
+				t.Errorf("asked for the environment of %+v", target)
+			}
+			return []string{envHelpNeed + "=set"}, nil
+		}},
+		"undecided": {want: broken.Error(), environ: func(context.Context, domain.FactTarget) ([]string, error) { return nil, broken }},
+	} {
+		s, err := help.New(planner, c.environ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flags, err := s.Flags(t.Context(), "etcd", src)
+		if c.want == "" {
+			if err != nil || len(flags) == 0 {
+				t.Errorf("%s: Flags = %d flags, %v", name, len(flags), err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: Flags = %v, want an error with %q", name, err, c.want)
+		}
 	}
 }
 
@@ -361,7 +403,7 @@ func TestFlagsErrors(t *testing.T) {
 	if _, err := newSource(t, plan("/x", nil)).Flags(ctx, "", domain.ResolvedSource{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("empty component: %v", err)
 	}
-	if _, err := help.New(nil); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := help.New(nil, nil); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("New(nil): %v", err)
 	}
 	empty := filepath.Join(t.TempDir(), "empty.txt")

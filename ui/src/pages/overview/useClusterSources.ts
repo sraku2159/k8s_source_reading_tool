@@ -2,14 +2,21 @@ import { useCallback } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import { errorText } from "../../api/failure";
 import { useReloadable, type Loadable } from "../../api/loadable";
-import type { ComponentSource } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode, type ComponentSource } from "../../gen/ui/v1/ui_pb";
 import { kubernetesSource } from "./kubernetesVersion";
 
 /**
- * 参照先を読んだ結果。sources はコンポーネントごとの、最後に成功したビルドの参照先（まだなければ空）、defaultVersion は、指定
- * しなければ使う Kubernetes のバージョン（分からなければ空）。
+ * 参照先を読んだ結果。sources はコンポーネントごとの、最後に成功したビルドの参照先（まだなければ空）、lastStarted は、最後の
+ * 起動の参照先（バックエンドを作り直したあとも残る。まだ一度も起動していなければ空）、lastLaunchMode は、そのときの
+ * 起動オプションの渡し方、defaultVersion は、指定しなければ使う
+ * Kubernetes のバージョン（分からなければ空）。
  */
-export type ClusterSources = Loadable<{ sources: readonly ComponentSource[]; defaultVersion: string }>;
+export type ClusterSources = Loadable<{
+  sources: readonly ComponentSource[];
+  lastStarted: readonly ComponentSource[];
+  lastLaunchMode: LaunchMode;
+  defaultVersion: string;
+}>;
 
 /** 参照先を読む。起動の手順が終わるたびに読み直す。 */
 export function useClusterSources(): ClusterSources {
@@ -18,6 +25,8 @@ export function useClusterSources(): ClusterSources {
     (signal: AbortSignal) =>
       cluster.listSources({}, { signal }).then((res) => ({
         sources: res.sources,
+        lastStarted: res.lastStarted,
+        lastLaunchMode: res.lastLaunchMode,
         defaultVersion: res.defaults[kubernetesSource]?.ref ?? "",
       })),
     [cluster],

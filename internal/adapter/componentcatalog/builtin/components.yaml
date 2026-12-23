@@ -48,6 +48,15 @@ components:
       - "--data-dir={{data}}"
       - "--listen-client-urls=http://{{bind}}:2379"
       - "--advertise-client-urls=http://{{host:etcd}}:2379"
+    # v3.4 以前の etcd は、対応していない CPU だと、この環境変数がなければ、--help にも答えずに終わる
+    # （https://github.com/etcd-io/etcd/blob/v3.4.13/etcdmain/etcd.go?plain=1#L604-L619）。arm64 には v3.5 から対応した。どの
+    # バージョンで要るかは書かず、バイナリの答えで決める。答えには、渡す値がそのまま書かれている。
+    env:
+      - id: unsupported-arm64
+        conditions:
+          - {fact: "help:output", op: contains, value: "without ETCD_UNSUPPORTED_ARCH=arm64 set"}
+        vars: {ETCD_UNSUPPORTED_ARCH: arm64}
+        reason: このバージョンの etcd は arm64 に正式には対応していないため、この環境変数がないと起動しません。
     readyUrl: http://127.0.0.1:2379/health
 
   - name: kube-apiserver

@@ -95,6 +95,8 @@ type ComponentRuntimeFixture struct {
 	DefinedArg string
 	// RunningArgs は、動いているプロセス p に渡った引数を返す（本物の実装では /proc/<PID>/cmdline）。
 	RunningArgs func(t *testing.T, p domain.Process) []string
+	// RunningEnv は、動いているプロセス p に渡った環境変数（NAME=value）を返す（本物の実装では /proc/<PID>/environ）。
+	RunningEnv func(t *testing.T, p domain.Process) []string
 	// Settings は Good に渡す設定値。デフォルトと違う値にする。起動時に読み込んだ値として返ってくることを確かめる。
 	Settings domain.Settings
 	// Other は Good と並べて動かすコンポーネント。Good をビルドし直して再起動するあいだも、動き続けることを確かめる。

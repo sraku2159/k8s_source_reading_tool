@@ -28,6 +28,9 @@ type ComponentDefinition struct {
 	Args []string
 	// ExtraArgs は、バイナリに合わせて起動するとき（LaunchFitted）に、条件が成り立てば Args の後ろに足す引数（FitArgs）。
 	ExtraArgs []Candidate[ExtraArgs]
+	// Env は、条件が成り立てば渡す環境変数（FitEnv）。引数の渡し方（LaunchMode）によらず渡す。起動オプションを調べるために
+	// バイナリを実行するとき（FactFlag など）にも渡す。
+	Env []Candidate[LaunchEnv]
 	// DependsOn は、先に起動しておく必要があるコンポーネント。
 	DependsOn []ComponentName
 	// ReadyURL は、準備ができたかを確かめる URL。
@@ -140,6 +143,9 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 			if err := (ArgChanges{Add: extra.Value.Args}).Validate(); err != nil {
 				return fmt.Errorf("component %q: extra args %q: %w", d.Name, extra.ID, err)
 			}
+		}
+		if err := validateLaunchEnv(d.Env); err != nil {
+			return fmt.Errorf("component %q: env: %w", d.Name, err)
 		}
 		if d.ReadyURL == "" && len(d.ReadyFallbackURLs) > 0 {
 			return fmt.Errorf("component %q has ready fallback URLs without a ready URL", d.Name)
