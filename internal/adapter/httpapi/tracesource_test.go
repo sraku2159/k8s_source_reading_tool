@@ -55,8 +55,8 @@ func TestSourceOfTrace(t *testing.T) {
 	for _, block := range []usecase.NavigationBlock{usecase.NavigationAvailable, usecase.NavigationRemoved} {
 		stub, stubLines := &stubSources{}, &stubLineDetails{}
 		client := newFixtureWith(t, nil, func(c *httpapi.Config) {
-			c.Sources, c.LineDetails = stub, stubLines
-			c.TraceReadings = stubReadings{usecase.TraceReading{
+			c.Sources.View, c.Sources.Lines = stub, stubLines
+			c.Sources.Traces = stubReadings{usecase.TraceReading{
 				Origin:  usecase.TraceOrigin{Match: usecase.SourceDifferent, Source: build, Current: &current, Navigation: block},
 				Sources: view, Lines: lines,
 			}}

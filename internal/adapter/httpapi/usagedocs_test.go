@@ -48,7 +48,7 @@ func TestFindNameDocs(t *testing.T) {
 	stub := &stubUsage{pages: usecase.UsagePages{Source: usageSource, Name: "Pod", Pages: []docsite.Match{{
 		Path: "content/en/docs/concepts/workloads/pods/_index.md", Title: "Pods", Snippet: "A Pod runs containers.", Count: 3, Primary: true,
 	}}}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.UsageDocs = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.UsageDocs = stub }).sourceClient()
 	ctx := t.Context()
 	want := &uiv1.FindNameDocsResponse{
 		Source: &uiv1.DocsSource{Version: "1.36", Branch: "release-1.36", Commit: "4808519c"},
@@ -95,7 +95,7 @@ func TestFindNameDocs(t *testing.T) {
 func TestGetDocPage(t *testing.T) {
 	const path = "content/en/docs/concepts/workloads/pods/_index.md"
 	stub := &stubUsage{page: usecase.UsagePage{Source: usageSource, Path: path, Title: "Pods", Markdown: "A Pod.\n", Link: "https://github.com/kubernetes/website/blob/4808519c/" + path}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.UsageDocs = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.UsageDocs = stub }).sourceClient()
 	ctx := t.Context()
 	got, err := client.GetDocPage(ctx, connect.NewRequest(&uiv1.GetDocPageRequest{Version: "1.36", Path: path}))
 	if err != nil {

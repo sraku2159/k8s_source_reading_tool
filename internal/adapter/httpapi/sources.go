@@ -33,20 +33,29 @@ type TraceReadings interface {
 
 var _ TraceReadings = (*usecase.TraceReadings)(nil)
 
-// sourceService は SourceService の実装。
-type sourceService struct {
-	sources Sources
-	// traces は、trace_id を添えた要求に答えるもの。nil なら failed_precondition。
-	traces TraceReadings
-	// lines は、選んだ行の周辺情報（行を変更した PR と、行で判定している feature gate）。nil なら failed_precondition。
-	lines LineDetails
-	// names は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition。
-	names NameDefinitions
-	// refs は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition。
-	refs NameReferences
-	// usage は、名前が出てくる公式ドキュメントのページ（説明パネルの使い方）。nil なら failed_precondition。
-	usage UsageDocs
+// SourceConfig は、ソースコードの閲覧（SourceService）と書き換え（SourceEditService）に使うもの。
+type SourceConfig struct {
+	// View は、スタックのフレームから開くソースコードと、定義と実装と呼び出し元の一覧。nil なら failed_precondition を返す。
+	View Sources
+	// Lines は、ソースコードで選んだ行の周辺情報（行を変更した PR、行で判定している feature gate）。
+	// nil なら failed_precondition を返す。
+	Lines LineDetails
+	// Traces は、トレースを記録したときのソース（usecase.TraceReadings）。nil なら、trace_id を添えた要求に
+	// failed_precondition を返す。
+	Traces TraceReadings
+	// Definitions は、名前から引く定義の位置（説明パネルの定義）。nil なら failed_precondition を返す。
+	Definitions NameDefinitions
+	// References は、名前を使っている箇所（説明パネルの関連）。nil なら failed_precondition を返す。
+	References NameReferences
+	// UsageDocs は、名前が出てくる公式ドキュメントのページ（説明パネルの使い方）。nil なら failed_precondition を返す。
+	UsageDocs UsageDocs
+	// Edits は、書き換えたソースのバージョンを残し、返す。nil なら SourceEditService と、書き換えたバージョンを重ねる RebuildComponent は
+	// failed_precondition を返す。
+	Edits SourceEdits
 }
+
+// sourceService は SourceService の実装。
+type sourceService struct{ cfg SourceConfig }
 
 var _ uiv1connect.SourceServiceHandler = sourceService{}
 
@@ -64,12 +73,12 @@ func errNoNavigation(b usecase.NavigationBlock) error {
 // 空でなければトレースを記録したときのソースで答えるもの。
 func (s sourceService) reader(ctx context.Context, traceID, component string) (Sources, LineDetails, *usecase.TraceOrigin, error) {
 	if traceID == "" {
-		return s.sources, s.lines, nil, nil
+		return s.cfg.View, s.cfg.Lines, nil, nil
 	}
-	if s.traces == nil {
+	if s.cfg.Traces == nil {
 		return nil, nil, nil, toConnectError(errNoTraceReadings)
 	}
-	r, err := s.traces.At(ctx, domain.TraceID(traceID), domain.ComponentName(component))
+	r, err := s.cfg.Traces.At(ctx, domain.TraceID(traceID), domain.ComponentName(component))
 	if err != nil {
 		return nil, nil, nil, toConnectError(err)
 	}
@@ -100,7 +109,7 @@ func traceSourceToProto(o *usecase.TraceOrigin) *uiv1.TraceSource {
 
 // ready は、ソースコードの閲覧がなければ failed_precondition を返す。
 func (s sourceService) ready() error {
-	if s.sources == nil {
+	if s.cfg.View == nil {
 		return toConnectError(errNoSources)
 	}
 	return nil
@@ -157,7 +166,7 @@ func (s sourceService) ListSourceDir(ctx context.Context, req *connect.Request[u
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	entries, err := s.sources.ListDir(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetDir())
+	entries, err := s.cfg.View.ListDir(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetDir())
 	if err != nil {
 		return nil, toConnectError(err)
 	}

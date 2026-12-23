@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -372,5 +373,47 @@ func TestGoalBreakpointsOpenRetriesFailed(t *testing.T) {
 	}
 	if ev := s.waitChanged(t); ev.ID != string(again.Breakpoints[0].ID) || ev.State != string(usecase.BreakpointSet) {
 		t.Fatalf("changed on the second Open = %+v, want set", ev)
+	}
+}
+
+// 今のゴールがあっても、止まった位置、スタック、値、続きは Breakpoints と同じに答える。
+func TestGoalBreakpointsInspectAndContinue(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	id := s.createGoal(t, "g", domain.GoalBreakpoint{Component: kcm, Location: bpLocation})
+	opened, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stops := s.gb.Stops(); len(stops) != 0 {
+		t.Fatalf("Stops before a hit = %+v, want none", stops)
+	}
+
+	resumed := s.debugger.Hit(bpKCM, debuggerfake.Call{
+		Goroutine: 7,
+		Stack:     []domain.Frame{bpFrame, {Function: "processNextWorkItem"}},
+		Values:    []domain.FrameValues{{Args: []domain.Value{{Name: "d", Ref: "ref-d"}}}, {}},
+		Refs:      map[domain.ValueRef]domain.Value{"ref-d": {Name: "d", Text: "nginx"}},
+	})
+	s.waitStopped(t)
+	if stops := s.gb.Stops(); len(stops) != 1 || stops[0].Breakpoint != opened.Breakpoints[0].ID || stops[0].Component != kcm || stops[0].Goroutine != 7 {
+		t.Fatalf("Stops = %+v, want goroutine 7 of %s at %s", stops, kcm, opened.Breakpoints[0].ID)
+	}
+	frames, values, err := s.gb.Stack(ctx, kcm, 1)
+	if err != nil || len(frames) != 1 || frames[0] != bpFrame || len(values) != 1 || values[0].Args[0].Ref != "ref-d" {
+		t.Errorf("Stack(depth 1) = %+v, %+v, %v; want only %+v with d", frames, values, err, bpFrame)
+	}
+	if v, err := s.gb.LoadValue(ctx, kcm, "ref-d"); err != nil || v.Text != "nginx" {
+		t.Errorf("LoadValue = %+v, %v; want nginx", v, err)
+	}
+	if err := s.gb.Continue(ctx, etcd); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("Continue of a component that is not stopped = %v, want ErrNotReady", err)
+	}
+	if err := s.gb.Continue(ctx, kcm); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, resumed, "the process did not resume")
+	if stops := s.gb.Stops(); len(stops) != 0 {
+		t.Errorf("Stops after Continue = %+v, want none", stops)
 	}
 }

@@ -49,13 +49,21 @@ type CurrentGoal interface {
 
 var _ CurrentGoal = (*usecase.GoalBreakpoints)(nil)
 
-// goalService は GoalService の実装。
-type goalService struct {
-	// goals はゴールの操作。nil なら failed_precondition を返す。
-	goals Goals
-	// current は今のゴール。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
-	current CurrentGoal
+// GoalConfig は、ゴール（GoalService）に使うもの。
+type GoalConfig struct {
+	// Store は、ゴールを作り、読み、書き換え、消す（usecase.Goals）。nil なら GoalService は failed_precondition を返す。
+	// 送信と記録の開始で goal_id を添えたときも、これでトレースをゴールに足す（nil なら failed_precondition）。
+	Store Goals
+	// Current は、今のゴールを開き、返す（usecase.GoalBreakpoints）。Config.Breakpoints にも同じものを渡すと、置く・外すが
+	// 今のゴールに残る。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
+	Current CurrentGoal
+	// Captures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを返す。nil なら、goal_id を添えた
+	// ListCaptures は空を返す。
+	Captures GoalCaptures
 }
+
+// goalService は GoalService の実装。
+type goalService struct{ cfg GoalConfig }
 
 var errNoCurrentGoal = fmt.Errorf("breakpoints are not configured, so a goal cannot be opened: %w", domain.ErrNotReady)
 
@@ -64,11 +72,11 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 	if err := requireGoalID(req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	if s.current == nil {
+	if s.cfg.Current == nil {
 		return nil, toConnectError(errNoCurrentGoal)
 	}
 	opts := usecase.GoalOpenOptions{DiscardUnsavedProbes: req.Msg.GetDiscardUnsavedProbes()}
-	opened, err := s.current.Open(ctx, domain.GoalID(req.Msg.GetId()), opts)
+	opened, err := s.cfg.Current.Open(ctx, domain.GoalID(req.Msg.GetId()), opts)
 	if unsaved := (*usecase.UnsavedProbesError)(nil); errors.As(err, &unsaved) {
 		return nil, unsavedProbesError(unsaved)
 	}
@@ -103,10 +111,10 @@ func unsavedProbesError(e *usecase.UnsavedProbesError) error {
 
 // GetCurrentGoal は uiv1connect.GoalServiceHandler を満たす。
 func (s goalService) GetCurrentGoal(ctx context.Context, _ *connect.Request[uiv1.GetCurrentGoalRequest]) (*connect.Response[uiv1.GetCurrentGoalResponse], error) {
-	if s.current == nil {
+	if s.cfg.Current == nil {
 		return connect.NewResponse(&uiv1.GetCurrentGoalResponse{}), nil
 	}
-	g, ok, err := s.current.Current(ctx)
+	g, ok, err := s.cfg.Current.Current(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -122,7 +130,7 @@ var errNoGoals = fmt.Errorf("goal store is not configured: %w", domain.ErrNotRea
 
 // ready は、ゴールの置き場がなければ failed_precondition を返す。
 func (s goalService) ready() error {
-	if s.goals == nil {
+	if s.cfg.Store == nil {
 		return toConnectError(errNoGoals)
 	}
 	return nil
@@ -141,7 +149,7 @@ func (s goalService) CreateGoal(ctx context.Context, req *connect.Request[uiv1.C
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	id, err := s.goals.Create(ctx, goalChangeFromProto(req.Msg.GetGoal()))
+	id, err := s.cfg.Store.Create(ctx, goalChangeFromProto(req.Msg.GetGoal()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -156,7 +164,7 @@ func (s goalService) GetGoal(ctx context.Context, req *connect.Request[uiv1.GetG
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	g, err := s.goals.Get(ctx, domain.GoalID(req.Msg.GetId()))
+	g, err := s.cfg.Store.Get(ctx, domain.GoalID(req.Msg.GetId()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -168,7 +176,7 @@ func (s goalService) ListGoals(ctx context.Context, _ *connect.Request[uiv1.List
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	gs, err := s.goals.List(ctx)
+	gs, err := s.cfg.Store.List(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -188,7 +196,7 @@ func (s goalService) UpdateGoal(ctx context.Context, req *connect.Request[uiv1.U
 	if rev == "" {
 		return nil, toConnectError(fmt.Errorf("goal %q: a revision is required: %w", g.GetId(), domain.ErrInvalidArgument))
 	}
-	if err := s.goals.Update(ctx, domain.GoalID(g.GetId()), usecase.GoalRevision(rev), goalChangeFromProto(g)); err != nil {
+	if err := s.cfg.Store.Update(ctx, domain.GoalID(g.GetId()), usecase.GoalRevision(rev), goalChangeFromProto(g)); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.UpdateGoalResponse{}), nil
@@ -202,7 +210,7 @@ func (s goalService) DeleteGoal(ctx context.Context, req *connect.Request[uiv1.D
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	if err := s.goals.Delete(ctx, domain.GoalID(req.Msg.GetId())); err != nil {
+	if err := s.cfg.Store.Delete(ctx, domain.GoalID(req.Msg.GetId())); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.DeleteGoalResponse{}), nil
@@ -236,8 +244,8 @@ func goalChangeFromProto(g *uiv1.Goal) usecase.GoalChange {
 // 版を入れない（UpdateGoal も failed_precondition を返すので、添える先がない）。
 func (s goalService) goalToProto(g domain.Goal) *uiv1.Goal {
 	m := goalToProto(g)
-	if s.goals != nil {
-		m.Revision = string(s.goals.Revision(g))
+	if s.cfg.Store != nil {
+		m.Revision = string(s.cfg.Store.Revision(g))
 	}
 	return m
 }

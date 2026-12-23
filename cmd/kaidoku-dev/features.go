@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	kubetypes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -42,6 +44,19 @@ func registerBuildCandidates[T any](name string, k definitions.Kind[T], candidat
 		panic(fmt.Sprintf("build candidates of %q are registered twice", name))
 	}
 	buildCandidates[name] = func(env Env) (currentCandidates, error) { return candidatesOf(env, k, candidates) }
+}
+
+// newFeatureAPI は、使える機能、外の定義、バージョンの組み合わせの設定を組み立てる（docs/decisions/0036-dynamic-capabilities.md）。
+func newFeatureAPI(env Env, parts clusterParts, log *slog.Logger) (httpapi.FeatureConfig, error) {
+	list, err := newFeatureView(env, parts.cluster, parts.catalog)
+	if err != nil {
+		return httpapi.FeatureConfig{}, err
+	}
+	skews, err := newSkewView(env, parts.cluster, parts.catalog)
+	if err != nil {
+		return httpapi.FeatureConfig{}, err
+	}
+	return httpapi.FeatureConfig{List: list, Definitions: definitionControl{store: env.Definitions, log: log}, VersionSkews: skews}, nil
 }
 
 // newFeatureView は、登録されたすべての事実の出どころと、機能ごとの表から、使える機能の一覧を組み立てる。

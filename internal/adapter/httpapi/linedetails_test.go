@@ -58,7 +58,7 @@ func TestLineDetails(t *testing.T) {
 			{Name: "SidecarContainers", Default: true, Stage: domain.StageGA, LockToDefault: true},
 		},
 	}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.LineDetails = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Lines = stub }).sourceClient()
 	ctx := t.Context()
 
 	info, err := client.GetLineInfo(ctx, connect.NewRequest(&uiv1.GetLineInfoRequest{
@@ -101,7 +101,7 @@ func TestLineDetails(t *testing.T) {
 func TestLineDetailsErrors(t *testing.T) {
 	ctx := t.Context()
 	at := func(stub *stubLineDetails) (error, error) {
-		client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.LineDetails = stub }).sourceClient()
+		client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Lines = stub }).sourceClient()
 		_, infoErr := client.GetLineInfo(ctx, connect.NewRequest(&uiv1.GetLineInfoRequest{Component: "etcd", Path: "server/a.go", Line: 3}))
 		_, gateErr := client.GetLineFeatureGates(ctx, connect.NewRequest(&uiv1.GetLineFeatureGatesRequest{Component: "etcd", Path: "server/a.go", Line: 3}))
 		return infoErr, gateErr
@@ -125,7 +125,7 @@ func TestLineDetailsErrors(t *testing.T) {
 		}
 	}
 
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.LineDetails = &stubLineDetails{} }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Lines = &stubLineDetails{} }).sourceClient()
 	if _, err := client.GetLineInfo(ctx, connect.NewRequest(&uiv1.GetLineInfoRequest{Path: "a.go", Line: 1})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("no component: code = %v, want invalid_argument", connect.CodeOf(err))
 	}

@@ -15,6 +15,28 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
+// RecordingConfig は、トレースとその記録（TraceService）、記録するものの指定（ProbeService、DetailedFunctionService）に使うもの。
+type RecordingConfig struct {
+	// Traces は、保存したトレースの読み出し元（トレースの一覧、取得、ステップの値）。
+	Traces port.TraceStore
+	// Control は、記録の開始と停止。nil なら記録の操作は failed_precondition を返し、送信しても記録を始めない。
+	Control Recording
+	// Overhead は追跡の重さの測定（usecase.OverheadMeter）。nil なら測る要求は failed_precondition を返す。
+	// 測定は Config.Context の寿命で裏で続ける。
+	Overhead OverheadMeter
+	// Probes は、観測する箇所の一覧と、足す・外す・戻す。nil なら failed_precondition を返す。
+	Probes Probes
+	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
+	DetailedFunctions DetailedFunctions
+}
+
+func (c RecordingConfig) check() error {
+	if c.Traces == nil {
+		return errors.New("httpapi: Recording.Traces is required")
+	}
+	return nil
+}
+
 // traceService は TraceService の実装。一覧、取得、ステップの値を、トレースの保存先にそのまま問い合わせる。
 type traceService struct {
 	store     port.TraceStore
@@ -23,7 +45,7 @@ type traceService struct {
 	goals GoalTraces
 	// space は、evict_captures を添えて記録を始めたとき、その直前に古いスナップショットを消す。nil なら消さない。
 	space CaptureSpace
-	// overhead は追跡の重さの測定。Config.Overhead がなければ nil。
+	// overhead は追跡の重さの測定。RecordingConfig.Overhead がなければ nil。
 	overhead *overheadJob
 }
 

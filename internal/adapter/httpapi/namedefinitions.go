@@ -29,10 +29,10 @@ func (s sourceService) FindKindDefinition(ctx context.Context, req *connect.Requ
 	if k.GetVersion() == "" || k.GetKind() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("kind.version and kind.kind are required"))
 	}
-	if s.names == nil {
+	if s.cfg.Definitions == nil {
 		return nil, toConnectError(errNoNameDefinitions)
 	}
-	d, err := s.names.Kind(ctx, domain.GroupVersionKind{Group: k.GetGroup(), Version: k.GetVersion(), Kind: k.GetKind()})
+	d, err := s.cfg.Definitions.Kind(ctx, domain.GroupVersionKind{Group: k.GetGroup(), Version: k.GetVersion(), Kind: k.GetKind()})
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -49,10 +49,10 @@ func (s sourceService) FindFlagDefinition(ctx context.Context, req *connect.Requ
 	if req.Msg.GetName() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
-	if s.names == nil {
+	if s.cfg.Definitions == nil {
 		return nil, toConnectError(errNoNameDefinitions)
 	}
-	d, err := s.names.Flag(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetName())
+	d, err := s.cfg.Definitions.Flag(ctx, domain.ComponentName(req.Msg.GetComponent()), req.Msg.GetName())
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -105,28 +105,28 @@ func (s sourceService) findNameReferences(ctx context.Context, msg *uiv1.FindNam
 		if k.GetVersion() == "" || k.GetKind() == "" {
 			return usecase.References{}, connect.NewError(connect.CodeInvalidArgument, errors.New("kind.version and kind.kind are required"))
 		}
-		if s.refs == nil {
+		if s.cfg.References == nil {
 			return usecase.References{}, toConnectError(errNoNameReferences)
 		}
-		refs, err = s.refs.Kind(ctx, domain.GroupVersionKind{Group: k.GetGroup(), Version: k.GetVersion(), Kind: k.GetKind()})
+		refs, err = s.cfg.References.Kind(ctx, domain.GroupVersionKind{Group: k.GetGroup(), Version: k.GetVersion(), Kind: k.GetKind()})
 	case *uiv1.FindNameReferencesRequest_FeatureGate:
 		component, name, perr := setting(subject.FeatureGate)
 		if perr != nil {
 			return usecase.References{}, perr
 		}
-		if s.refs == nil {
+		if s.cfg.References == nil {
 			return usecase.References{}, toConnectError(errNoNameReferences)
 		}
-		refs, err = s.refs.FeatureGate(ctx, component, name)
+		refs, err = s.cfg.References.FeatureGate(ctx, component, name)
 	case *uiv1.FindNameReferencesRequest_Flag:
 		component, name, perr := setting(subject.Flag)
 		if perr != nil {
 			return usecase.References{}, perr
 		}
-		if s.refs == nil {
+		if s.cfg.References == nil {
 			return usecase.References{}, toConnectError(errNoNameReferences)
 		}
-		refs, err = s.refs.Flag(ctx, component, name)
+		refs, err = s.cfg.References.Flag(ctx, component, name)
 	default:
 		return usecase.References{}, connect.NewError(connect.CodeInvalidArgument, errors.New("one of kind, feature_gate and flag is required"))
 	}

@@ -26,7 +26,7 @@ func newGoalWithFixture(t *testing.T, rec httpapi.Recording) (*fixture, *usecase
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, nil, withRecording(rec), func(c *httpapi.Config) { c.Goals = goals })
+	f := newFixtureWith(t, nil, withRecording(rec), func(c *httpapi.Config) { c.Goals.Store = goals })
 	f.addKinds()
 	return f, goals, id
 }
@@ -164,7 +164,7 @@ func TestListCapturesOfGoal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Captures, c.GoalCaptures = captures, gc }).captureClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Snapshots.Captures, c.Goals.Captures = captures, gc }).captureClient()
 
 	list, err := client.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{GoalId: string(id)}))
 	if err != nil {
@@ -178,7 +178,7 @@ func TestListCapturesOfGoal(t *testing.T) {
 	}
 
 	// ゴールの集め方を組み込んでいなければ、ゴールを添えた一覧は空になる。
-	plain := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Captures = captures }).captureClient()
+	plain := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Snapshots.Captures = captures }).captureClient()
 	list, err = plain.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{GoalId: string(id)}))
 	if err != nil || len(list.Msg.GetCaptures()) != 0 {
 		t.Errorf("captures of a goal without GoalCaptures = %v, %v, want none", list.Msg.GetCaptures(), err)

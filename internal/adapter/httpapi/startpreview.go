@@ -24,10 +24,10 @@ var errNoStartPreviews = fmt.Errorf("the start preview is not configured: %w", d
 
 // PreviewStart は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) PreviewStart(ctx context.Context, req *connect.Request[uiv1.PreviewStartRequest]) (*connect.Response[uiv1.PreviewStartResponse], error) {
-	if s.cfg.StartPreviews == nil {
+	if s.cluster.StartPreviews == nil {
 		return nil, toConnectError(errNoStartPreviews)
 	}
-	preview, err := s.cfg.StartPreviews.Preview(ctx, pinsFromProto(req.Msg.GetPlan()))
+	preview, err := s.cluster.StartPreviews.Preview(ctx, pinsFromProto(req.Msg.GetPlan()))
 	if err != nil {
 		return nil, toConnectError(err)
 	}

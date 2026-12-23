@@ -40,7 +40,7 @@ func TestNameReferences(t *testing.T) {
 		Link:     usecase.SourceLink{Position: domain.Position{File: "pkg/controller/podgc/gc_controller.go", Line: 3, Column: 1}, Permalink: "https://example.invalid/l3"},
 		Function: "(*PodGCController).gc",
 	}}}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.NameReferences = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.References = stub }).sourceClient()
 	ctx := t.Context()
 	want := &uiv1.FindNameReferencesResponse{Component: "kube-apiserver", Searched: true, References: []*uiv1.NameReference{{
 		Link: &uiv1.SourceLink{

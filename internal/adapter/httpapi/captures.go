@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -25,7 +24,7 @@ type captureService struct {
 	goals GoalCaptures
 	// views は、開いたスナップショット。store が nil でなければ nil でない。
 	views *openViews[domain.CaptureID]
-	// space は、次の記録で要る量の見積もり。nil なら EstimateCaptureSpace は failed_precondition を返す。
+	// space は、次の記録で要る量の見積もり。nil なら EstimateCaptureSpace は空を返す。
 	space CaptureSpace
 }
 
@@ -33,14 +32,15 @@ var _ uiv1connect.CaptureServiceHandler = captureService{}
 
 var errNoCaptures = fmt.Errorf("captures are not configured: %w", domain.ErrNotReady)
 
-// newCaptureService は、store を使う captureService を返す。goal_id を添えた一覧は goals に任せる。開いたスナップショットは、
-// どの要求にも使われないまま idle が過ぎるか、消すか、closeAll で閉じる。
-// 見積もりは space に任せる。
-func newCaptureService(store port.CaptureStore, goals GoalCaptures, space CaptureSpace, idle time.Duration) captureService {
-	if store == nil {
+// newCaptureService は、cfg の目録を使う captureService を返す。goal_id を添えた一覧は goals に任せる。開いたスナップショットは、
+// どの要求にも使われないまま cfg.ViewIdle が過ぎるか、消すか、ctx が終わったら閉じる。
+func newCaptureService(ctx context.Context, cfg SnapshotConfig, goals GoalCaptures) captureService {
+	if cfg.Captures == nil {
 		return captureService{}
 	}
-	return captureService{store: store, goals: goals, space: space, views: newOpenViews(store.Open, idle)}
+	s := captureService{store: cfg.Captures, goals: goals, space: cfg.space(), views: newOpenViews(cfg.Captures.Open, cfg.ViewIdle)}
+	context.AfterFunc(ctx, s.views.closeAll)
+	return s
 }
 
 // ListCaptures は uiv1connect.CaptureServiceHandler を満たす。goal_id を添えると、そのゴールに結んだトレースに付いたもの
@@ -154,13 +154,6 @@ func (s captureService) inCapture(ctx context.Context, id domain.CaptureID, f fu
 		return toConnectError(err)
 	}
 	return nil
-}
-
-// closeAll は、開いたスナップショットをすべて閉じる（サーバーを終えるとき）。
-func (s captureService) closeAll() {
-	if s.views != nil {
-		s.views.closeAll()
-	}
 }
 
 // captureID は、スナップショットを指す要求の ID を検査する。

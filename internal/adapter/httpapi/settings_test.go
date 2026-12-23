@@ -4,16 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"connectrpc.com/connect"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/eventrpc"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
-	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
-	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
-	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
@@ -165,14 +159,5 @@ func TestFailedRebuildIsPublished(t *testing.T) {
 	e := m.GetEvent()
 	if e.GetKind() != "cluster-progress" || !strings.Contains(e.GetData(), `"step":"rebuild"`) || !strings.Contains(e.GetData(), "build broke") {
 		t.Fatalf("event = %v, want a failed rebuild with the reason", m)
-	}
-}
-
-func TestNewRequiresSettings(t *testing.T) {
-	events := eventrpc.New(eventrpc.Config{})
-	catalog := failingCatalog{}
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Traces: tracestorefake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
-	if err == nil || !strings.Contains(err.Error(), "Settings") {
-		t.Errorf("err = %v, want Settings is required", err)
 	}
 }

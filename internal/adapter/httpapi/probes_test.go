@@ -47,7 +47,7 @@ func probeFixture(t *testing.T, reloader *stubReloader) uiv1connect.ProbeService
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Probes = editor })
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Recording.Probes = editor })
 	f.cluster.sources = []usecase.ComponentSource{{
 		Component: kcm,
 		Source:    domain.PreparedSource{Build: domain.BuildSource{Resolved: domain.ResolvedSource{Commit: strings.Repeat("a", 40)}}},

@@ -35,7 +35,7 @@ func TestNameDefinitions(t *testing.T) {
 	stub := &stubNames{defs: usecase.Definitions{Component: "kube-apiserver", Links: []usecase.SourceLink{{
 		Position: domain.Position{File: "staging/src/k8s.io/api/apps/v1/types.go", Line: 40, Column: 6}, Permalink: "https://example.invalid/l40",
 	}}}}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.NameDefinitions = stub }).sourceClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Definitions = stub }).sourceClient()
 	ctx := t.Context()
 	links := []*uiv1.SourceLink{{
 		Position:  &uiv1.SourcePosition{Path: "staging/src/k8s.io/api/apps/v1/types.go", Line: 40, Column: 6},

@@ -89,7 +89,7 @@ func (v countingCaptureView) Close(ctx context.Context) error {
 // not_found。
 func TestCaptureService(t *testing.T) {
 	store := &countingStore{CaptureStore: takenCaptures(t)}
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Captures = store }).captureClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Snapshots.Captures = store }).captureClient()
 	ctx := t.Context()
 
 	list, err := client.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{}))
@@ -178,7 +178,7 @@ func TestCaptureService(t *testing.T) {
 // 項目が欠けていれば invalid_argument。スナップショットの操作がなければ、一覧は空、ほかは failed_precondition。
 func TestCaptureServiceInvalid(t *testing.T) {
 	ctx := t.Context()
-	configured := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Captures = takenCaptures(t) }).captureClient()
+	configured := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Snapshots.Captures = takenCaptures(t) }).captureClient()
 	none := newFixture(t).captureClient()
 	type call struct {
 		name string

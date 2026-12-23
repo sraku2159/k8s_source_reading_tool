@@ -22,7 +22,7 @@ const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*Deployment
 // 指定、スナップショットを取る回数の変更、一覧、解除が usecase.DetailedFunctions に届き、一覧は回数のデフォルトと上限も返す。
 func TestDetailedFunctionService(t *testing.T) {
 	detailed := usecase.NewDetailedFunctions()
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.DetailedFunctions = detailed }).detailedClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Recording.DetailedFunctions = detailed }).detailedClient()
 	ctx := t.Context()
 
 	set := func(limit int32) *uiv1.DetailedFunction {
@@ -63,7 +63,7 @@ func TestDetailedFunctionService(t *testing.T) {
 
 // 範囲の外のスナップショットを取る回数、空の指定、知らない関数の解除、一覧がないときのそれぞれの応答。
 func TestDetailedFunctionServiceErrors(t *testing.T) {
-	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.DetailedFunctions = usecase.NewDetailedFunctions() }).detailedClient()
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Recording.DetailedFunctions = usecase.NewDetailedFunctions() }).detailedClient()
 	unset := newFixtureWith(t, nil).detailedClient()
 	ctx := t.Context()
 	setReq := func(f *uiv1.DetailedFunction) *connect.Request[uiv1.SetDetailedFunctionRequest] {

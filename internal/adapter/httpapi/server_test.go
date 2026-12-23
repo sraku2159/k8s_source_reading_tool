@@ -174,20 +174,16 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...fu
 		t.Fatal(err)
 	}
 	cfg := httpapi.Config{
-		Cluster:       f.cluster,
-		Components:    catalog,
-		SourceCatalog: sources,
-		Settings:      f.settings,
-		Logs:          f.logs,
-		Objects:       f.objects,
-		Submitter:     submitter,
-		Traces:        f.traces.Reopen(),
-		LogHeartbeat:  20 * time.Millisecond,
-		Events:        f.events,
-		Publisher:     f.events,
-		UI:            fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
-		Port:          port,
-		Context:       ctx,
+		Cluster: httpapi.ClusterConfig{
+			Operations: f.cluster, Components: catalog, SourceCatalog: sources,
+			Settings: f.settings, Logs: f.logs, LogHeartbeat: 20 * time.Millisecond,
+		},
+		Objects:   httpapi.ObjectConfig{Types: f.objects, Submitter: submitter},
+		Recording: httpapi.RecordingConfig{Traces: f.traces.Reopen()},
+		Events:    httpapi.EventConfig{Handler: f.events, Publisher: f.events},
+		UI:        fstest.MapFS{"index.html": {Data: []byte("<html>index</html>")}, "assets/app.js": {Data: []byte("js")}},
+		Port:      port,
+		Context:   ctx,
 	}
 	for _, o := range opts {
 		o(&cfg)
@@ -204,6 +200,48 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...fu
 		f.srv.Close()
 	})
 	return f
+}
+
+// requiredConfig は、要る項目だけを偽の実装で埋めた設定を返す。
+func requiredConfig(t *testing.T, components coreport.ComponentCatalog) httpapi.Config {
+	t.Helper()
+	events := eventrpc.New(eventrpc.Config{})
+	return httpapi.Config{
+		Cluster:   httpapi.ClusterConfig{Operations: newStub(), Components: components, Settings: &stubSettings{}, Logs: newStubLogs()},
+		Objects:   httpapi.ObjectConfig{Types: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New()},
+		Recording: httpapi.RecordingConfig{Traces: tracestorefake.New()},
+		Events:    httpapi.EventConfig{Handler: events, Publisher: events},
+		UI:        fstest.MapFS{},
+		Port:      port,
+		Context:   t.Context(),
+	}
+}
+
+// 要る項目が1つでも欠けていれば、作るときに断り、欠けている項目の名前を出す。
+func TestNewRequiresTheseInputs(t *testing.T) {
+	if _, err := httpapi.New(requiredConfig(t, failingCatalog{})); err != nil {
+		t.Fatalf("New with only the required inputs: %v", err)
+	}
+	for name, drop := range map[string]func(*httpapi.Config){
+		"Cluster.Operations": func(c *httpapi.Config) { c.Cluster.Operations = nil },
+		"Cluster.Components": func(c *httpapi.Config) { c.Cluster.Components = nil },
+		"Cluster.Settings":   func(c *httpapi.Config) { c.Cluster.Settings = nil },
+		"Cluster.Logs":       func(c *httpapi.Config) { c.Cluster.Logs = nil },
+		"Objects.Types":      func(c *httpapi.Config) { c.Objects.Types = nil },
+		"Objects.Submitter":  func(c *httpapi.Config) { c.Objects.Submitter = nil },
+		"Recording.Traces":   func(c *httpapi.Config) { c.Recording.Traces = nil },
+		"Events.Handler":     func(c *httpapi.Config) { c.Events.Handler = nil },
+		"Events.Publisher":   func(c *httpapi.Config) { c.Events.Publisher = nil },
+		"UI":                 func(c *httpapi.Config) { c.UI = nil },
+		"Port":               func(c *httpapi.Config) { c.Port = "" },
+		"Context":            func(c *httpapi.Config) { c.Context = nil },
+	} {
+		cfg := requiredConfig(t, failingCatalog{})
+		drop(&cfg)
+		if _, err := httpapi.New(cfg); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("New without %s: err = %v, want it to name the input", name, err)
+		}
+	}
 }
 
 // hostRewriter は、リクエストの Host を、待ち受けているポート（port）の localhost にする。
@@ -501,22 +539,13 @@ func (failingCatalog) Get(context.Context, domain.ComponentName) (domain.Compone
 }
 
 func TestListComponentsReportsCatalogErrors(t *testing.T) {
-	events := eventrpc.New(eventrpc.Config{})
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: failingCatalog{}, Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Traces: tracestorefake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
+	s, err := httpapi.New(requiredConfig(t, failingCatalog{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.ListComponents(t.Context(), connect.NewRequest(&uiv1.ListComponentsRequest{}))
 	if err == nil || !strings.Contains(err.Error(), "catalog broken") {
 		t.Errorf("err = %v, want the catalog error", err)
-	}
-}
-
-func TestNewRequiresComponents(t *testing.T) {
-	events := eventrpc.New(eventrpc.Config{})
-	_, err := httpapi.New(httpapi.Config{Cluster: newStub(), Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Traces: tracestorefake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: t.Context()})
-	if err == nil || !strings.Contains(err.Error(), "Components") {
-		t.Errorf("err = %v, want Components is required", err)
 	}
 }
 
@@ -658,13 +687,11 @@ func TestUIIsServedWithFallbackToIndex(t *testing.T) {
 }
 
 func TestUIBeforeBuild(t *testing.T) {
-	ctx := t.Context()
-	events := eventrpc.New(eventrpc.Config{})
 	catalog, err := componentcatalogfake.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := httpapi.New(httpapi.Config{Cluster: newStub(), Components: catalog, Settings: &stubSettings{}, Logs: newStubLogs(), Objects: objecttypesourcefake.New(), Submitter: objectsubmitterfake.New(), Traces: tracestorefake.New(), Events: events, Publisher: events, UI: fstest.MapFS{}, Port: port, Context: ctx})
+	s, err := httpapi.New(requiredConfig(t, catalog))
 	if err != nil {
 		t.Fatal(err)
 	}
