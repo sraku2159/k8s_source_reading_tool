@@ -10,8 +10,13 @@ func (d Definition) BuildCandidates() []domain.Candidate[domain.FeatureUse] {
 		if l.Value.Dir != "" {
 			dir = l.Value.Dir + "/"
 		}
+		description := dir + " のモジュールを go build でビルドします。"
+		if l.Value.Modules == ModulesGopath {
+			description = l.Value.GopathSrc + "/ を GOPATH の src に見せて、" + dir + " のパッケージを go build でビルドします。" +
+				"Go 1.9 以前では、先に、共有の Go を書き換えないように、標準ライブラリをこのソース専用の場所にビルドします。"
+		}
 		out[i] = domain.Candidate[domain.FeatureUse]{ID: l.ID, When: l.When, Value: domain.FeatureUse{
-			Description: dir + " のモジュールを go build でビルドします。",
+			Description: description,
 		}}
 	}
 	return out
