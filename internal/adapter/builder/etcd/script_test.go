@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/etcd"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/misego"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -233,6 +234,9 @@ func TestPlanGopathLayoutBeforePatternFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := p.Command.Args
+	if want := misego.Exec(src.GoVersion, "sh", "-c"); !slices.Equal(args[:len(want)], want) {
+		t.Errorf("args = %q, want them to start with %q", args, want)
+	}
 	if !slices.Contains(args, filepath.Join(dir, "_kaidoku", "goroot")) {
 		t.Errorf("args = %q, want the isolated GOROOT", args)
 	}

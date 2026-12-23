@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/misego"
 )
 
 // Package は、Delve の公開版の dlv のパッケージ（go install に渡す）。
@@ -36,9 +38,9 @@ const minGoInstallVersion = 16
 // go get を使う。
 func GoInstall(goVersion, version string) []string {
 	if minor, err := goMinor("go" + goVersion); err == nil && minor < minGoInstallVersion {
-		return []string{"mise", "exec", "go@" + goVersion, "--", "env", "GO111MODULE=on", "go", "get", Package + "@" + version}
+		return misego.Exec(goVersion, "env", "GO111MODULE=on", "go", "get", Package+"@"+version)
 	}
-	return []string{"mise", "exec", "go@" + goVersion, "--", "go", "install", Package + "@" + version}
+	return misego.Exec(goVersion, "go", "install", Package+"@"+version)
 }
 
 // InstallerConfig は Installer の設定。

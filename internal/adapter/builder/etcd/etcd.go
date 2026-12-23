@@ -18,6 +18,7 @@ import (
 	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/internal/goroot"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/misego"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -84,7 +85,7 @@ const scriptName = "kaidoku-etcd-build"
 
 // Builder は port.Builder の実装。
 //
-// 計画のコマンドは次の形で、src.Dir で実行する。
+// 計画のコマンドは次の形で、src.Dir で実行する（Go 1.8 以前では、mise exec に GOROOT も渡す。misego.Exec）。
 //
 //	mise exec go@<バージョン> -- sh -c <buildScript> kaidoku-etcd-build <Binary> <ディレクトリ> <go.mod のコピーか空> [-mod=vendor] [-ldflags=-X=<GitSHA>=<コミットの先頭7文字>] [-overlay=<パス>]
 //
@@ -160,7 +161,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--"}, run...),
+			Args: misego.Exec(src.GoVersion, run...),
 			Env:  env,
 			Dir:  src.Dir,
 		},

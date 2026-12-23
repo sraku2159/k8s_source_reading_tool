@@ -1,7 +1,7 @@
 # 0035 参照先のバージョンで分かれる所
 
 - 状態: 決定（2026-12-22。本人の「サクッと直せるように拡張性をもたせるようには修正してほしい」を受けて決めた。古いバージョンへの対応そのものはあとで行う）
-- 関係する Issue: #789、#790、#791、#801、#804、#833、#834。v1.6〜v1.14 と etcd 3.0〜3.3 は #800、#906〜#914、#926
+- 関係する Issue: #789、#790、#791、#801、#804、#833、#834。v1.6〜v1.14 と etcd 3.0〜3.3 は #800、#906〜#914、#926、#963
 
 ## 決めること
 
@@ -35,6 +35,7 @@
 | 分かれる所 | どこで分けるか（足す場所） | いまの表 | 古いバージョンで足すもの | 根拠 |
 |---|---|---|---|---|
 | ビルドに使う Go | `internal/adapter/sourceversion` の `goversion.yaml`（#790、#797、#829、#872、#906） | `.go-version`、`build/build-image/cross/VERSION`（v1.26.0 などの古いバージョンは `.go-version` がない）、`go.mod`、`Makefile` の `GO_VERSION`（etcd v3.4.8 以前の `go.mod` には go の行がない）、`.travis.yml`（etcd v3.2.18 以前には `Makefile` がない）の順に読む。v1.23 は `go.mod` が go 1.16 で、ビルドの最低は go1.17.0、イメージは go1.17.3。読んだバージョンが 1.8.5 より古ければ、`replacements` で 1.8.7 に置き換え、理由を画面に出す（linux/arm64 の公式の配布物が 1.8.5 からしかないため。Kubernetes v1.6〜v1.8 と etcd 3.0・3.1 の一部が当たる） | なし（Kubernetes は v1.6.0 から、etcd は v3.0.17 から確かめた） | [v1.23.0 の go.mod](https://github.com/kubernetes/kubernetes/blob/v1.23.0/go.mod)、[v1.23.0 の cross/VERSION](https://github.com/kubernetes/kubernetes/blob/v1.23.0/build/build-image/cross/VERSION)、[v1.23.0 の hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.23.0/hack/lib/golang.sh) |
+| ビルドに使う Go の入れ方 | `internal/adapter/internal/misego`（#963） | Go 1.8 以前だけ、mise が入れる場所を環境変数 GOROOT で渡す。配布物の go コマンドが、GOROOT がないと、置いた場所によらず `/usr/local/go` を使い、mise が入れた最後の確かめに失敗するため。参照先のファイルやバイナリでは分けられないので（Go を入れる前に決める）、Go のバージョンの番号で分ける | なし（Go 1.8.7 で確かめた） | [Go 1.9 のリリースノート](https://go.dev/doc/go1.9#goroot)、[mise v2026.11.14 の go.rs](https://github.com/jdx/mise/blob/v2026.11.14/src/plugins/core/go.rs) |
 | docs のバージョン（「使い方」タブ） | `internal/adapter/sourceversion` の `kubeversion.yaml`（#804、#829、#906） | `DefaultKubeBinaryVersion`（v1.31 から）、`pkg/version/base.go` の `gitVersion`（v1.6.0・v1.7.0・v1.8.0 などのタグ。変更履歴のファイルからは正しく読めない）、`CHANGELOG/CHANGELOG-1.<N>.md`、直下の `CHANGELOG-1.<N>.md`（v1.17.0 などの古いタグ） | なし（v1.6.0 まで確かめた） | [v1.30.0 の CHANGELOG/](https://github.com/kubernetes/kubernetes/tree/v1.30.0/CHANGELOG)、[v1.17.0 の CHANGELOG-1.17.md](https://github.com/kubernetes/kubernetes/blob/v1.17.0/CHANGELOG-1.17.md) |
 | docs のブランチとショートコードの名前（「使い方」タブ） | `internal/adapter/docsformat` の `docs.yaml`（#834、#913。形は `api/catalog/v1/docs.proto`） | ブランチは `release-<バージョン>`、`dev-<バージョン>`、`main` の順。ページの置き場所と書き方の組は `layouts` に並べ、ページがあった最初の組で読む。release-1.10 からは `content/en/docs` の Hugo、release-1.9 までは `docs/` の Jekyll。例のファイルを入れるショートコードは `code_sample` と、古いブランチの `codenew` | なし（release-1.6 から release-1.36 のすべてのページで確かめた）。新しい直し方が要るショートコードは、`domain` の `DocRender` に実装を足す | [release-1.20 の docs](https://github.com/kubernetes/website/tree/release-1.20/content/en/docs) |
 | feature gate の定義のファイル | `internal/adapter/featuregatesource/source` の `layouts.yaml`（#834。形は `api/catalog/v1/featuregate.proto`） | `pkg/features/kube_features.go` があれば Kubernetes、`server/features/etcd_features.go` があれば etcd（3.6 から）。参照先にないファイルは飛ばす | なし（Kubernetes は v1.36.0・v1.30.0・v1.15.0、etcd は v3.6.0 で確かめた。etcd v3.5.0 には feature gate の定義がない） | [v1.15.0 の kube_features.go](https://github.com/kubernetes/kubernetes/blob/v1.15.0/pkg/features/kube_features.go)、[v3.6.0 の etcd_features.go](https://github.com/etcd-io/etcd/blob/v3.6.0/server/features/etcd_features.go) |
