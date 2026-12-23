@@ -6,18 +6,21 @@ import { describePins, pinPlaceholder, type ComponentPins } from "./componentPin
 /**
  * コンポーネントごとのバージョンの入力（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の1）。ふだんは閉じて
  * おき、別のバージョンにしたコンポーネントがあれば、閉じていてもどれかを書く。pins は入力の値、sources は最後の起動の
- * 参照先。
+ * 参照先。unchecked は、コンポーネントの一覧を読めず、pins のコンポーネントが定義にあるかを確かめていないこと（このとき
+ * 入力は出ないので、pins は最後の起動での指定のままか、空）。
  */
 export function ComponentVersionInputs({
   components,
   sources,
   pins,
+  unchecked,
   disabled,
   onChange,
 }: {
   components: readonly Component[];
   sources: readonly ComponentSource[];
   pins: ComponentPins;
+  unchecked: boolean;
   disabled: boolean;
   onChange: (pins: ComponentPins) => void;
 }) {
@@ -40,9 +43,14 @@ export function ComponentVersionInputs({
           全部そろえる
         </Button>
         <Text size="sm" aria-label="別のバージョンにするコンポーネント">
-          {mixed === undefined ? "すべて全体のバージョンで起動します。" : `${mixed} で起動します。`}
+          {describePlan(mixed, unchecked)}
         </Text>
       </Group>
+      {unchecked && mixed !== undefined ? (
+        <Alert color="neutral" aria-label="確かめていない指定">
+          コンポーネントの一覧を読めなかったため、この指定のコンポーネントが、いまの定義にあるかを確かめていません。定義から外したものが入っていると、クラスタは起動しません。「全部そろえる」を押すと、この指定をすべて外せます。
+        </Alert>
+      ) : null}
       <Collapse id={region} expanded={opened} w="100%">
         <Stack gap="xs" maw={640}>
           <Text size="sm" c="dimmed">
@@ -66,4 +74,12 @@ export function ComponentVersionInputs({
       </Collapse>
     </Stack>
   );
+}
+
+/** 別のバージョンにするコンポーネントの説明。mixed は describePins の結果。確かめていない指定は、起動するとは書かない。 */
+function describePlan(mixed: string | undefined, unchecked: boolean): string {
+  if (mixed === undefined) {
+    return "すべて全体のバージョンで起動します。";
+  }
+  return unchecked ? `${mixed} を指定しています（最後の起動と同じ）。` : `${mixed} で起動します。`;
 }

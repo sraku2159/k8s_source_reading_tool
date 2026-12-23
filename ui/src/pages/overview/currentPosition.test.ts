@@ -63,6 +63,26 @@ describe("reducePosition", () => {
       actions: [at("t1", "kube-apiserver"), { type: "idle" }, at("t1", "etcd")],
       want: { traceId: "t1", current: { component: "etcd", function: "" }, retired: [] },
     },
+    {
+      name: "starts without a previous component after events were dropped",
+      actions: [at("t1", "etcd"), { type: "dropped" }, at("t1", "kube-apiserver")],
+      want: { traceId: "t1", current: { component: "kube-apiserver", function: "" }, retired: [] },
+    },
+    {
+      name: "forgets the previous component when the same component comes after events were dropped",
+      actions: [at("t1", "kube-apiserver"), at("t1", "etcd"), { type: "dropped" }, at("t1", "etcd")],
+      want: { traceId: "t1", current: { component: "etcd", function: "" }, retired: [] },
+    },
+    {
+      name: "links the positions again from the second one after events were dropped",
+      actions: [at("t1", "etcd"), { type: "dropped" }, at("t1", "kube-apiserver"), at("t1", "etcd")],
+      want: { traceId: "t1", current: { component: "etcd", function: "" }, previous: "kube-apiserver", retired: [] },
+    },
+    {
+      name: "waits for a position of the followed trace after events were dropped",
+      actions: [at("t1", "etcd"), at("t2", "etcd"), { type: "dropped" }, at("t1", "etcd"), at("t2", "kube-apiserver")],
+      want: { traceId: "t2", current: { component: "kube-apiserver", function: "" }, retired: ["t1"] },
+    },
   ];
   for (const c of cases) {
     it(c.name, () => {
@@ -74,6 +94,7 @@ describe("reducePosition", () => {
     const state = run([at("t1", "kube-apiserver"), at("t2", "etcd")]);
     expect(reducePosition(state, at("t1", "etcd"))).toBe(state);
     expect(reducePosition(initialPositionState, { type: "idle" })).toBe(initialPositionState);
+    expect(reducePosition(initialPositionState, { type: "dropped" })).toBe(initialPositionState);
   });
 
   it("forgets the oldest retired traces beyond the limit", () => {

@@ -34,6 +34,20 @@ describe("useCurrentPosition", () => {
     });
   });
 
+  it("keeps the highlight when events were dropped, and does not link the next position to it", async () => {
+    const { feed, hook } = setup({ idleMs: 5000, dwellMs: 10 });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("current-position", { traceId: "t1", component: "etcd" }));
+    await vi.waitFor(() => expect(hook.result.current.position.current?.component).toBe("etcd"));
+    act(() => feed.drop(1n, 9n));
+    await sleep(30);
+    expect(hook.result.current.position.current?.component).toBe("etcd");
+    expect(hook.result.current.pace).toEqual({ waiting: 0, skipped: 0 });
+    act(() => feed.push("current-position", { traceId: "t1", component: "kube-apiserver" }));
+    await vi.waitFor(() => expect(hook.result.current.position.current?.component).toBe("kube-apiserver"));
+    expect(hook.result.current.position.previous).toBeUndefined();
+  });
+
   it("keeps the highlight while positions keep coming within the idle time", async () => {
     const { feed, hook } = setup({ idleMs: 300, dwellMs: 10 });
     await vi.waitFor(() => expect(feed.opened).toBe(1));

@@ -67,14 +67,14 @@ const components: MessageInitShape<typeof ComponentSchema>[] = [
   { name: "kube-scheduler", dependsOn: ["kube-apiserver"], connections: [{ to: "kube-apiserver", label: "watch" }] },
 ];
 
-function open(cluster: FakeServices["cluster"] = {}, features: FakeServices["features"] = {}) {
+function open(cluster: FakeServices["cluster"] = {}, features: FakeServices["features"] = {}, path = "/") {
   const feed = createEventFeed();
   const transport = createFakeTransport({
     cluster: { listComponents: () => ({ components }), ...cluster },
     features,
     watchEvents: feed.watchEvents,
   });
-  const { router } = renderAt(routes, "/", transport);
+  const { router } = renderAt(routes, path, transport);
   return { feed, router };
 }
 
@@ -421,6 +421,33 @@ describe("OverviewPage diagram", () => {
     );
   });
 
+  it.each([
+    {
+      name: "says that the state is not read yet while it is being read",
+      getStatus: () => new Promise<never>(() => {}),
+      state: "状態を取得中",
+      want: "状態をまだ読めていません。読めると、最後の起動での渡し方をここに出します。",
+    },
+    {
+      name: "says that it does not know how a running component was started",
+      getStatus: () => ({ components: [{ component: "etcd", state: "running" }] }),
+      state: "起動中",
+      want: "最後の起動での渡し方は分かりません。渡し方はこのツールが動いているあいだだけ覚えているので、コンポーネントを起動したあとに、このツールを起動し直したと見られます。クラスタを起動し直すと、ここに出ます。",
+    },
+    {
+      name: "says that a component has not been started",
+      getStatus: () => ({ components: [{ component: "etcd", state: "stopped" }] }),
+      state: "停止",
+      want: "まだ起動していません。",
+    },
+  ])("$name", async ({ getStatus, state, want }) => {
+    open({ getStatus }, {}, "/?component=etcd");
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    await vi.waitFor(() => expect(within(panel).getByLabelText("状態").textContent).toBe(state));
+    const part = within(panel).getByRole("region", { name: "起動オプションと環境変数" });
+    expect(part.textContent).toBe(`起動オプションと環境変数${want}`);
+  });
+
   it("shows which flags could not be checked", async () => {
     open({
       getStatus: () => ({
@@ -758,6 +785,43 @@ describe("OverviewPage cluster controls", () => {
     expect(sent?.pins.kubernetes?.ref).toBe("v1.36.0");
     expect(sent?.componentPins["kube-apiserver"]?.ref).toBe("v1.35.0");
     expect(sent?.launchMode).toBe(LaunchMode.FITTED);
+  });
+
+  describe("with a component that was started from its own version and is gone from the definitions", () => {
+    const pinned = (component: string, ref: string) => ({
+      component,
+      source: { name: "kubernetes", rule: "component-pinned", build: { resolved: { spec: { ref } } } },
+    });
+    const listSources = () => ({ lastStarted: [pinned("old-proxy", "v1.35.0")] });
+    const planned = () => screen.findByLabelText("別のバージョンにするコンポーネント");
+
+    it("leaves it out when the components can be read", async () => {
+      open({ listSources });
+      await screen.findByLabelText("etcd の状態");
+      await vi.waitFor(async () => expect((await planned()).textContent).toBe("すべて全体のバージョンで起動します。"));
+      expect(screen.queryByLabelText("確かめていない指定")).toBeNull();
+    });
+
+    it("says that it is not compared with the definitions when the components cannot be read", async () => {
+      open({
+        listSources,
+        listComponents: () => {
+          throw new ConnectError("catalog is broken", Code.Internal);
+        },
+      });
+      const note = await screen.findByLabelText("確かめていない指定");
+      expect(note.textContent).toContain("コンポーネントの一覧を読めなかったため");
+      expect((await planned()).textContent).toBe("old-proxy は v1.35.0 を指定しています（最後の起動と同じ）。");
+      fireEvent.click(screen.getByRole("button", { name: "全部そろえる" }));
+      expect((await planned()).textContent).toBe("すべて全体のバージョンで起動します。");
+      expect(screen.queryByLabelText("確かめていない指定")).toBeNull();
+    });
+
+    it("keeps showing it while the components are being read", async () => {
+      open({ listSources, listComponents: () => new Promise<never>(() => {}) });
+      await vi.waitFor(async () => expect((await planned()).textContent).toBe("old-proxy は v1.35.0 で起動します。"));
+      expect(screen.queryByLabelText("確かめていない指定")).toBeNull();
+    });
   });
 
   it("tells which versions are outside the official range without stopping the start", async () => {
