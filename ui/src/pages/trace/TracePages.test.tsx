@@ -284,7 +284,7 @@ describe("TracePage", () => {
       }),
     );
     expect((await screen.findByLabelText("記録が終わった理由")).textContent).toContain(
-      "トレースを最後まで保存できませんでした: disk is full",
+      "終えるときに誤りが起きたので、トレースがそろっていないことがあります: disk is full",
     );
     expect(screen.queryByLabelText("止まっているあいだの記録")).toBeNull();
   });

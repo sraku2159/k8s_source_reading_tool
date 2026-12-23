@@ -62,7 +62,7 @@ type EndedRecording struct {
 	ID     domain.TraceID
 	Reason StopReason
 	At     time.Time
-	// Err は、トレースを完了できなかった理由。完了したら nil。
+	// Err は、記録を終えるときの誤り。nil でなければ、トレースがそろっていないことがある。
 	Err error
 }
 

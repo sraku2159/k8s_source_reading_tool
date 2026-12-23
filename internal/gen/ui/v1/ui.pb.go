@@ -3512,7 +3512,8 @@ type RecordingEnd struct {
 	TraceId string                 `protobuf:"bytes,1,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	Reason  RecordingEndReason     `protobuf:"varint,2,opt,name=reason,proto3,enum=kaidoku.ui.v1.RecordingEndReason" json:"reason,omitempty"`
 	EndedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	// error は、トレースを完了できなかった理由。完了したら空。
+	// error は、記録を終えるときの誤り。空でなければ、トレースがそろっていないことがある（保存できていて、追跡を外すのに失敗した
+	// だけのこともある）。
 	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

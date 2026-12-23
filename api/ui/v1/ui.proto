@@ -788,7 +788,8 @@ message RecordingEnd {
   string trace_id = 1;
   RecordingEndReason reason = 2;
   google.protobuf.Timestamp ended_at = 3;
-  // error は、トレースを完了できなかった理由。完了したら空。
+  // error は、記録を終えるときの誤り。空でなければ、トレースがそろっていないことがある（保存できていて、追跡を外すのに失敗した
+  // だけのこともある）。
   string error = 4;
 }
 

@@ -12,6 +12,7 @@ import (
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	storefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -70,20 +71,79 @@ func newPausedRecording(t *testing.T, quiet, limit, grace time.Duration) pausedR
 	return p
 }
 
+// slowAttach は、component に取り付けるのを release が閉じるまで待たせるデバッガ。待ち始めたら waiting を閉じる。
+type slowAttach struct {
+	*debuggerfake.Debugger
+	component        domain.ComponentName
+	waiting, release chan struct{}
+}
+
+func (d slowAttach) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
+	if p.Component == d.component {
+		close(d.waiting)
+		<-d.release
+	}
+	return d.Debugger.Attach(ctx, p)
+}
+
+// ほかのコンポーネントにデバッガを取り付けているあいだに止まっても、取り付けが終わるのを待たずに、止まっている時間を数え始める。
+func TestPausesDoNotWaitForAnotherAttach(t *testing.T) {
+	d := slowAttach{Debugger: debuggerfake.New(kcmProcess, pausedEtcd), component: etcd, waiting: make(chan struct{}), release: make(chan struct{})}
+	b, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{
+		Debugger: d, Events: publisherfake.New(),
+		Targets: &swappableTargets{targets: []usecase.Target{{Process: kcmProcess}, {Process: pausedEtcd}}},
+		OnError: func(err error) { t.Errorf("breakpoints reported %v", err) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Close(context.Background()) })
+	if _, err := b.Set(t.Context(), kcm, bpLocation); err != nil {
+		t.Fatal(err)
+	}
+	attached := make(chan error, 1)
+	go func() {
+		_, err := b.Set(context.WithoutCancel(t.Context()), etcd, bpLocation)
+		attached <- err
+	}()
+	<-d.waiting
+	d.Hit(kcmProcess, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{bpFrame}})
+	paused := false
+	for deadline := time.Now().Add(2 * time.Second); !paused && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		paused = b.Pauses().Paused()
+	}
+	close(d.release)
+	if err := <-attached; err != nil {
+		t.Fatal(err)
+	}
+	if !paused {
+		t.Fatal("not paused while another component is being attached, want paused")
+	}
+	waitStop(t, b, kcm)
+	if err := b.Continue(t.Context(), kcm); err != nil {
+		t.Fatal(err)
+	}
+	if b.Pauses().Paused() {
+		t.Error("still paused after Continue")
+	}
+}
+
 // pause は、process がブレークポイントで止まり、止まったことが伝わるまで待つ。
 func (p pausedRecording) pause(t *testing.T, process domain.Process) {
 	t.Helper()
 	p.debugger.Hit(process, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{bpFrame}})
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
-		for _, s := range p.breakpoints.Stops() {
-			if s.Component == process.Component {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not stop", process.Component)
+	waitStop(t, p.breakpoints, process.Component)
+}
+
+// waitStop は、component が止まったことが b に伝わるまで待つ。
+func waitStop(t *testing.T, b *usecase.Breakpoints, component domain.ComponentName) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if slices.ContainsFunc(b.Stops(), func(s usecase.BreakpointStop) bool { return s.Component == component }) {
+			return
 		}
 	}
+	t.Fatalf("%s did not stop", component)
 }
 
 func (p pausedRecording) resume(t *testing.T, process domain.Process) {

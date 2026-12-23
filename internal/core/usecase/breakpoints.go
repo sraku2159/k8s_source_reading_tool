@@ -154,9 +154,12 @@ type Breakpoints struct {
 	entries  map[domain.BreakpointID]*breakpointEntry
 	attached map[domain.ComponentName]*attachment
 
-	// pauseMu は pauses を守る。mu はデバッガの操作のあいだも持つので、Pauses を待たせないように分ける。
+	// pauseMu は paused と pauses を守る。mu はデバッガの操作のあいだも持つので、止まったことを数えるのも Pauses も待たせない
+	// ように分ける。両方を取るときは mu を先に取る。
 	pauseMu sync.Mutex
-	pauses  Pauses
+	// paused は、止まっている取り付け。
+	paused map[*attachment]struct{}
+	pauses Pauses
 	// pauseChanges は、pauses が変わったことを知らせる。
 	pauseChanges notifier
 }
@@ -217,6 +220,7 @@ func NewBreakpoints(cfg BreakpointsConfig) (*Breakpoints, error) {
 		lines:    cfg.EditedLines,
 		entries:  map[domain.BreakpointID]*breakpointEntry{},
 		attached: map[domain.ComponentName]*attachment{},
+		paused:   map[*attachment]struct{}{},
 	}
 	if b.now == nil {
 		b.now = time.Now
@@ -514,15 +518,15 @@ func (b *Breakpoints) WatchPauses(ctx context.Context) <-chan struct{} {
 	return b.pauseChanges.watch(ctx)
 }
 
-// countPauses は、止まっているコンポーネントがあるかを数え直し、変わっていれば pauses に入れて知らせる（mu を持って、
-// attachment の stop を変えるたびに呼ぶ）。
-func (b *Breakpoints) countPauses() {
-	paused := false
-	for _, a := range b.attached {
-		paused = paused || a.stop != nil
-	}
+// setPaused は、a が止まっているか（paused）を覚えて、止まっていた時間に入れる。mu がなくても呼べる。
+func (b *Breakpoints) setPaused(a *attachment, paused bool) {
 	b.pauseMu.Lock()
-	b.pauses = b.pauses.Change(paused, time.Now()) // 経過を測るので、記録に使う時刻（now）ではなく time.Now にする。
+	if paused {
+		b.paused[a] = struct{}{}
+	} else {
+		delete(b.paused, a)
+	}
+	b.pauses = b.pauses.Change(len(b.paused) > 0, time.Now()) // 経過を測るので、記録に使う時刻（now）ではなく time.Now にする。
 	b.pauseMu.Unlock()
 	b.pauseChanges.notify()
 }
@@ -717,7 +721,7 @@ func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName
 // resumed は、a が動き出したことを記録して配信する（mu を持って呼ぶ）。
 func (b *Breakpoints) resumed(ctx context.Context, component domain.ComponentName, a *attachment) {
 	a.stop = nil
-	b.countPauses()
+	b.setPaused(a, false)
 	err := publish(ctx, b.events, domain.UIEventBreakpointContinued,
 		BreakpointContinuedEvent{Component: string(component), Time: b.now()})
 	if err != nil {
@@ -729,10 +733,13 @@ func (b *Breakpoints) resumed(ctx context.Context, component domain.ComponentNam
 // プロセスが終わった）終わる。
 func (b *Breakpoints) watch(ctx context.Context, component domain.ComponentName, a *attachment) {
 	for ev := range a.session.Stopped() {
+		b.setPaused(a, true) // ほかのコンポーネントに取り付けているあいだは mu を取れないので、先に数え始める。
 		b.mu.Lock()
-		if b.attached[component] == a {
+		if b.attached[component] != a {
+			b.setPaused(a, false)
+		} else {
 			a.stop = &BreakpointStop{Breakpoint: a.global[ev.Breakpoint], Component: component, Goroutine: ev.Goroutine, Time: ev.Time}
-			b.countPauses()
+			b.setPaused(a, true) // mu を待つあいだに、前の止まりの resumed が消していることがある。
 			err := publish(ctx, b.events, domain.UIEventBreakpointStopped, BreakpointStoppedEvent{
 				BreakpointID: string(a.stop.Breakpoint),
 				Component:    string(component),

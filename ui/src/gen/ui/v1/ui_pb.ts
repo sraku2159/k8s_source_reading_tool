@@ -1546,7 +1546,8 @@ export type RecordingEnd = Message<"kaidoku.ui.v1.RecordingEnd"> & {
   endedAt?: Timestamp | undefined;
 
   /**
-   * error は、トレースを完了できなかった理由。完了したら空。
+   * error は、記録を終えるときの誤り。空でなければ、トレースがそろっていないことがある（保存できていて、追跡を外すのに失敗した
+   * だけのこともある）。
    *
    * @generated from field: string error = 4;
    */
