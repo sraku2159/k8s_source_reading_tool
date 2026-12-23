@@ -21,11 +21,6 @@ const (
 	DefaultRestartWindow = time.Minute
 )
 
-// leaderLostExitCodes は、リーダーを失ったコンポーネントが自分で終わるときの終了コード。いまのバージョンは1。
-// v1.23 以前の kube-controller-manager のように klog.Fatalf で終わるものは255（klog の Fatal は os.Exit(255) を
-// 呼ぶ、#802）。
-var leaderLostExitCodes = []int{1, 255}
-
 // ErrRestartLimit は、起動し直す回数の上限に達したので、リーダーを失ったコンポーネントを起動し直さなかったこと。
 var ErrRestartLimit = errors.New("too many restarts after losing leadership")
 
@@ -65,7 +60,7 @@ type LeaderLossConfig struct {
 // Delve で止めているあいだにリーダーを失って自分で終わったのを見つけ、起動し直して、記録の途中のトレースに
 // マークを残すユースケース（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」の案C、#124）。
 //
-// リーダーを失って終わったとみなすのは、leaderLostExitCodes のどれかで終わり（domain.StateChange.Exit）、そのプロセスを起動して
+// リーダーを失って終わったとみなすのは、LeaderElection.LostExitCodes のどれかで終わり（domain.StateChange.Exit）、そのプロセスを起動して
 // から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLogs のどれかを含む行が出たとき。
 // 状態の変化とログは別々に届き、エージェントとの流れを求め直すあいだはログが何秒も遅れることがあるので、
 // ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
@@ -132,15 +127,23 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 	return l, nil
 }
 
+// lossSigns は、コンポーネントがリーダーを失って終わったことの見分け方。leader election に加わらなければ空で、何も見分けない。
+type lossSigns struct {
+	// logs は、終わるときのログの文（domain.LeaderElection.LostLogs）を小文字にしたもの。
+	logs []string
+	// exitCodes は、終わるときの終了コード（domain.LeaderElection.LostExitCodes）。
+	exitCodes []int
+}
+
 // leaderRun は、1つのコンポーネントについて、リーダーを失ったかを見分けるのに覚えておくこと。
 type leaderRun struct {
-	// lostLogs は、リーダーを失って終わるときのログの文（domain.LeaderElection.LostLogs）を小文字にしたもの。加わらなければ空。
-	lostLogs []string
+	// signs は、リーダーを失って終わったことの見分け方。
+	signs lossSigns
 	// started は、最後に起動を始めた時刻（initializing の変化の時刻）。
 	started time.Time
-	// lost は、最後に lostLogs のどれかを含むログの行が出た時刻。
+	// lost は、最後に signs.logs のどれかを含むログの行が出た時刻。
 	lost time.Time
-	// exited は、leaderLostExitCodes のどれかで終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
+	// exited は、signs.exitCodes のどれかで終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
 	exited bool
 	// restarting は、起動し直している途中か。途中に終わったら、起動し直し終えてから見分ける。
 	restarting bool
@@ -158,7 +161,7 @@ func (r leaderRun) withState(c domain.StateChange) leaderRun {
 	switch {
 	case c.State == domain.StateInitializing:
 		r.started, r.exited = c.Time, false
-	case c.State == domain.StateFailed && c.Exit != nil && slices.Contains(leaderLostExitCodes, c.Exit.Code):
+	case c.State == domain.StateFailed && c.Exit != nil && slices.Contains(r.signs.exitCodes, c.Exit.Code):
 		r.exited = true
 	case c.State == domain.StateRunning, c.State == domain.StateStopped:
 		r.exited = false
@@ -169,7 +172,7 @@ func (r leaderRun) withState(c domain.StateChange) leaderRun {
 // withLog は、動いているあいだのログの行 line を受けたあとの r を返す。
 func (r leaderRun) withLog(line domain.LogLine) leaderRun {
 	text := strings.ToLower(line.Text)
-	saysLost := slices.ContainsFunc(r.lostLogs, func(lost string) bool { return strings.Contains(text, lost) })
+	saysLost := slices.ContainsFunc(r.signs.logs, func(lost string) bool { return strings.Contains(text, lost) })
 	if saysLost && line.Time.After(r.lost) {
 		r.lost = line.Time
 	}
@@ -217,7 +220,7 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
 // （定義、状態、ログを読めなければ）誤りを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
 // （起動し直している途中のものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
-// 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文は起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
+// 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文と終了コードは起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	defs, err := l.catalog.List(ctx)
 	if err != nil {
@@ -235,7 +238,7 @@ func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 		if d.LeaderElection == nil {
 			continue
 		}
-		runs[d.Name] = leaderRun{lostLogs: lostLogs(d.LeaderElection), started: start}
+		runs[d.Name] = leaderRun{signs: signsOf(d.LeaderElection), started: start}
 		ch, err := l.logs.Logs(ctx, d.Name, domain.LogRun)
 		if err != nil {
 			return fail(fmt.Errorf("leader loss: logs of %s: %w", d.Name, err))
@@ -270,7 +273,7 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			}
 			if r, watched := runs[c.Component]; watched {
 				if c.State == domain.StateInitializing {
-					r.lostLogs = l.currentLostLogs(ctx, c.Component, r.lostLogs)
+					r.signs = l.currentSigns(ctx, c.Component, r.signs)
 				}
 				runs[c.Component] = r.withState(c)
 			}
@@ -308,27 +311,27 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 	}
 }
 
-// lostLogs は、e のログの文を小文字にして返す。e が nil（leader election に加わらない）なら nil を返す。
-func lostLogs(e *domain.LeaderElection) []string {
+// signsOf は、e の見分け方を返す。e が nil（leader election に加わらない）なら空を返す。純粋な関数。
+func signsOf(e *domain.LeaderElection) lossSigns {
 	if e == nil {
-		return nil
+		return lossSigns{}
 	}
-	texts := e.LostLogs()
-	for i, s := range texts {
-		texts[i] = strings.ToLower(s)
+	logs := e.LostLogs()
+	for i, s := range logs {
+		logs[i] = strings.ToLower(s)
 	}
-	return texts
+	return lossSigns{logs: logs, exitCodes: slices.Clone(e.LostExitCodes)}
 }
 
-// currentLostLogs は、name のいまの定義の lostLogs を返す。leader election に加わらない定義になっていれば空を、定義を読めなければ
+// currentSigns は、name のいまの定義の見分け方を返す。leader election に加わらない定義になっていれば空を、定義を読めなければ
 // old を返す。定義は起動のたびに変わりうるので、起動を始めたときに読む。
-func (l *LeaderLoss) currentLostLogs(ctx context.Context, name domain.ComponentName, old []string) []string {
+func (l *LeaderLoss) currentSigns(ctx context.Context, name domain.ComponentName, old lossSigns) lossSigns {
 	def, err := l.catalog.Get(ctx, name)
 	if err != nil {
 		l.onError(fmt.Errorf("leader loss: definition of %s: %w", name, err))
 		return old
 	}
-	return lostLogs(def.LeaderElection)
+	return signsOf(def.LeaderElection)
 }
 
 // restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。

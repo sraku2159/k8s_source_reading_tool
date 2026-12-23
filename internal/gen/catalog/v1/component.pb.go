@@ -462,7 +462,7 @@ func (x *LaunchEnv) GetReason() string {
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
-// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、終了コード1か255）起動し直す。
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、lost_exit_codes のどれか）起動し直す。
 type LeaderElection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// lease は、コンポーネントがリーダーを取るのに使う Lease。
@@ -475,6 +475,9 @@ type LeaderElection struct {
 	LongPauseFlags map[string]string `protobuf:"bytes,3,rep,name=long_pause_flags,json=longPauseFlags,proto3" json:"long_pause_flags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// other_lost_logs は、バージョンによって文が違うときの、lost_log のほかの文。どれか1つを含めば、リーダーを失ったとみなす。
 	OtherLostLogs []string `protobuf:"bytes,4,rep,name=other_lost_logs,json=otherLostLogs,proto3" json:"other_lost_logs,omitempty"`
+	// lost_exit_codes は、リーダーを失って自分で終わるときの終了コード。バージョンによって違えば、すべて書く。どれか1つで終われば、
+	// リーダーを失ったとみなす（ログの文も要る）。書かなければ [1, 255] と同じ。
+	LostExitCodes []int32 `protobuf:"varint,5,rep,packed,name=lost_exit_codes,json=lostExitCodes,proto3" json:"lost_exit_codes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -533,6 +536,13 @@ func (x *LeaderElection) GetLongPauseFlags() map[string]string {
 func (x *LeaderElection) GetOtherLostLogs() []string {
 	if x != nil {
 		return x.OtherLostLogs
+	}
+	return nil
+}
+
+func (x *LeaderElection) GetLostExitCodes() []int32 {
+	if x != nil {
+		return x.LostExitCodes
 	}
 	return nil
 }
@@ -779,12 +789,13 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x1a7\n" +
 	"\tVarsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xac\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x02\n" +
 	"\x0eLeaderElection\x122\n" +
 	"\x05lease\x18\x01 \x01(\v2\x1c.kaidoku.catalog.v1.LeaseRefR\x05lease\x12\x19\n" +
 	"\blost_log\x18\x02 \x01(\tR\alostLog\x12`\n" +
 	"\x10long_pause_flags\x18\x03 \x03(\v26.kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntryR\x0elongPauseFlags\x12&\n" +
-	"\x0fother_lost_logs\x18\x04 \x03(\tR\rotherLostLogs\x1aA\n" +
+	"\x0fother_lost_logs\x18\x04 \x03(\tR\rotherLostLogs\x12&\n" +
+	"\x0flost_exit_codes\x18\x05 \x03(\x05R\rlostExitCodes\x1aA\n" +
 	"\x13LongPauseFlagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +

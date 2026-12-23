@@ -35,30 +35,33 @@ func TestValidateCatalog(t *testing.T) {
 			{Name: "b", Connections: []domain.Connection{{To: "a"}}},
 		}, true},
 		{"leader election", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 		}}}, true},
 		{"leader election without a lease name", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Namespace: "kube-system"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 		}}}, false},
 		{"leader election without a lease namespace", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Name: "a"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 		}}}, false},
 		{"leader election without the lost log", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"},
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostExitCodes: []int{1},
+		}}}, false},
+		{"leader election without the exit codes", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
 		}}}, false},
 		{"leader election with an empty lost log", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", OtherLostLogs: []string{""},
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1}, OtherLostLogs: []string{""},
 		}}}, false},
 		{"long pause flags", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 			LongPauseFlags: map[string]string{"leader-elect-lease-duration": "3600s"},
 		}}}, true},
 		{"long pause flag with dashes", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 			LongPauseFlags: map[string]string{"--leader-elect-lease-duration": "3600s"},
 		}}}, false},
 		{"long pause flag without a value", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
-			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", LostExitCodes: []int{1},
 			LongPauseFlags: map[string]string{"leader-elect-lease-duration": ""},
 		}}}, false},
 	}

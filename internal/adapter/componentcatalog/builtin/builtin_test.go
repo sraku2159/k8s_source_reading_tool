@@ -146,12 +146,13 @@ func TestLoad(t *testing.T) {
       lease: {namespace: ns, name: x}
       lostLog: lost
       otherLostLogs: [gone]
+      lostExitCodes: [3]
 `
 	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","buildTargets":[{"id":"old","conditions":[{"fact":"file:u","op":"present"}],"target":"u"}],"args":["--a"],
 "extraArgs":[{"id":"e","conditions":[{"fact":"flag:--b","op":"present"}],"args":["--b=1"],"reason":"r"}],
 "env":[{"id":"v","conditions":[{"fact":"help:output","op":"contains","value":"needs"}],"vars":{"A":"1"},"reason":"r"}],"dependsOn":["dep"],
 "readyUrl":"http://127.0.0.1/ready","readyFallbackUrls":["http://127.0.0.1/healthz"],"certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
-"ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p","leaderElection":{"lease":{"namespace":"ns","name":"x"},"lostLog":"lost","otherLostLogs":["gone"]}}]}`
+"ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p","leaderElection":{"lease":{"namespace":"ns","name":"x"},"lostLog":"lost","otherLostLogs":["gone"],"lostExitCodes":[3]}}]}`
 	want := []domain.ComponentDefinition{{
 		Name: "x", Source: "s", Builder: "b", BuildTarget: "t",
 		BuildTargets: []domain.Candidate[string]{{ID: "old", When: []domain.Condition{{Fact: "file:u", Op: domain.OpPresent}}, Value: "u"}},
@@ -165,7 +166,7 @@ func TestLoad(t *testing.T) {
 			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
 		Connections:    []domain.Connection{{To: "dep", Label: "l"}},
 		ProbeSet:       "p",
-		LeaderElection: &domain.LeaderElection{Lease: domain.LeaseRef{Namespace: "ns", Name: "x"}, LostLog: "lost", OtherLostLogs: []string{"gone"}},
+		LeaderElection: &domain.LeaderElection{Lease: domain.LeaseRef{Namespace: "ns", Name: "x"}, LostLog: "lost", OtherLostLogs: []string{"gone"}, LostExitCodes: []int{3}},
 	}}
 	for name, doc := range map[string]string{"yaml": yamlDoc, "json": jsonDoc} {
 		got, err := builtin.Load([]byte(doc))
@@ -318,15 +319,15 @@ func TestUnsupportedArch(t *testing.T) {
 }
 
 // TestLeaderElection は、leader election に加わる kube-controller-manager と kube-scheduler にだけ、
-// それぞれの Lease（kube-system/<名前>）と、リーダーを失ったときのログの文があることを確かめる（#124）。
+// それぞれの Lease（kube-system/<名前>）と、リーダーを失ったときのログの文と終了コードがあることを確かめる（#124、#802）。
 func TestLeaderElection(t *testing.T) {
 	for _, d := range builtin.ControlPlane() {
 		le := d.LeaderElection
 		switch d.Name {
 		case builtin.KubeControllerManager, builtin.KubeScheduler:
 			want := domain.LeaseRef{Namespace: "kube-system", Name: string(d.Name)}
-			if le == nil || le.Lease != want || le.LostLog == "" {
-				t.Errorf("%s: LeaderElection = %+v, want lease %v and a lost log", d.Name, le, want)
+			if le == nil || le.Lease != want || le.LostLog == "" || !slices.Equal(le.LostExitCodes, []int{1, 255}) {
+				t.Errorf("%s: LeaderElection = %+v, want lease %v, a lost log and the exit codes 1 and 255", d.Name, le, want)
 			}
 		default:
 			if le != nil {

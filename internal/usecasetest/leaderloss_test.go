@@ -3,11 +3,13 @@ package usecasetest_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -169,10 +171,11 @@ func TestLeaderLossRestartsAndMarks(t *testing.T) {
 	}
 }
 
-// redefinedCatalog は、kcm の LostLog だけを、テストの途中で替えられるカタログ。
+// redefinedCatalog は、kcm の LostLog と LostExitCodes だけを、テストの途中で替えられるカタログ。
 type redefinedCatalog struct {
 	port.ComponentCatalog
-	lostLog atomic.Value
+	lostLog       atomic.Value
+	lostExitCodes atomic.Value
 }
 
 func (c *redefinedCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
@@ -180,6 +183,11 @@ func (c *redefinedCatalog) Get(ctx context.Context, name domain.ComponentName) (
 	if s, ok := c.lostLog.Load().(string); ok && name == kcm && err == nil {
 		le := *def.LeaderElection
 		le.LostLog = s
+		def.LeaderElection = &le
+	}
+	if codes, ok := c.lostExitCodes.Load().([]int); ok && name == kcm && err == nil {
+		le := *def.LeaderElection
+		le.LostExitCodes = codes
 		def.LeaderElection = &le
 	}
 	return def, err
@@ -204,6 +212,84 @@ func TestLeaderLossReadsTheDefinitionAtEveryStart(t *testing.T) {
 		t.Fatalf("Exit: %v", err)
 	}
 	h.waitNewProcess(kcm, second)
+}
+
+// TestLeaderLossReadsTheExitCodesAtEveryStart は、定義の LostExitCodes が変わったら、次の起動から新しい終了コードで見分ける
+// ことを確かめる。
+func TestLeaderLossReadsTheExitCodesAtEveryStart(t *testing.T) {
+	ctx := testContext(t)
+	var catalog *redefinedCatalog
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+		catalog = &redefinedCatalog{ComponentCatalog: cfg.Catalog}
+		cfg.Catalog = catalog
+	})
+	catalog.lostExitCodes.Store([]int{7})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	second := h.waitNewProcess(kcm, old)
+	if err := h.runtime.Exit(kcm, 7, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, second)
+}
+
+// loadedCatalog は、kcm の LeaderElection だけを、読み込んだ定義のものに替えるカタログ。
+type loadedCatalog struct {
+	port.ComponentCatalog
+	leaderElection *domain.LeaderElection
+}
+
+func (c loadedCatalog) replace(def domain.ComponentDefinition) domain.ComponentDefinition {
+	if def.Name == kcm {
+		def.LeaderElection = c.leaderElection
+	}
+	return def
+}
+
+func (c loadedCatalog) List(ctx context.Context) ([]domain.ComponentDefinition, error) {
+	defs, err := c.ComponentCatalog.List(ctx)
+	for i, d := range defs {
+		defs[i] = c.replace(d)
+	}
+	return defs, err
+}
+
+func (c loadedCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
+	def, err := c.ComponentCatalog.Get(ctx, name)
+	return c.replace(def), err
+}
+
+// TestLeaderLossWithADefinitionWithoutExitCodes は、終了コードを書いていない外の定義でも、終了コード1か255で終わったら
+// 起動し直し、ほかの終了コードでは起動し直さないことを確かめる。
+func TestLeaderLossWithADefinitionWithoutExitCodes(t *testing.T) {
+	defs, err := builtin.Load([]byte(`components:
+  - name: kube-controller-manager
+    leaderElection:
+      lease: {namespace: kube-system, name: kube-controller-manager}
+      lostLog: leaderelection lost
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, restarted := range map[int]bool{1: true, 255: true, 2: false} {
+		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			ctx := testContext(t)
+			h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+				cfg.Catalog = loadedCatalog{cfg.Catalog, defs[0].LeaderElection}
+			})
+			old := processOf(h.cluster.Targets(), kcm)
+			if err := h.runtime.Exit(kcm, code, kcmLostLine); err != nil {
+				t.Fatalf("Exit: %v", err)
+			}
+			if restarted {
+				h.waitNewProcess(kcm, old)
+			} else {
+				h.expectNotRestarted(kcm)
+			}
+		})
+	}
 }
 
 // TestLeaderLossIgnoresOtherExits は、リーダーを失ったと見分けられない終わり方では起動し直さないことを確かめる。
