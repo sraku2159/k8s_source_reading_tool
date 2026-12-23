@@ -103,6 +103,41 @@ func TestPreviewReadsTheDependencyFromLocalSources(t *testing.T) {
 	}
 }
 
+// ビルドに使う Go は、指すコミットの動かない参照先のソースが手元にあるときだけ決まる。同じ参照先は1回だけ読む。
+func TestPreviewReadsTheGoFromLocalSources(t *testing.T) {
+	h := newHarness(t)
+	replaced := domain.GoChoice{Version: "1.8.7", Declared: "1.7.5", Reason: "no arm64 release"}
+	var asked []string
+	local := func(cfg *usecase.StartPreviewConfig) {
+		cfg.LocalGo = func(_ context.Context, spec domain.SourceSpec) (domain.GoChoice, error) {
+			asked = append(asked, spec.Ref)
+			if spec.Ref != "v1.6.0" {
+				return domain.GoChoice{}, domain.ErrNotFound
+			}
+			return replaced, nil
+		}
+	}
+	for ref, want := range map[string]*domain.GoChoice{"v1.6.0": &replaced, "v1.7.0": nil, "master": nil} {
+		got, err := newPreviewer(t, h, local).Preview(testContext(t), kubernetesAt(ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range got.Components {
+			w := want
+			if c.Component == etcd { // 従うバージョンが、まだ決まらない。
+				w = nil
+			}
+			if (c.Go == nil) != (w == nil) || w != nil && *c.Go != *w {
+				t.Errorf("%s of %s: Go = %+v, want %+v", c.Component, ref, c.Go, w)
+			}
+		}
+	}
+	slices.Sort(asked)
+	if want := []string{"v1.6.0", "v1.7.0"}; !slices.Equal(asked, want) {
+		t.Errorf("read the Go of %q, want %q", asked, want)
+	}
+}
+
 // 起動したあとは、同じバージョンなら前のビルドを使い、変えたものだけをビルドする。見込みは、起動して起きることと合う。
 func TestPreviewAfterAStart(t *testing.T) {
 	h := newHarness(t)

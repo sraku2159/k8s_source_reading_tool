@@ -65,7 +65,7 @@ func planFor(t *testing.T, tag string) domain.BuildPlan {
 	if dir == "" {
 		t.Skipf("%s is not set", envName)
 	}
-	goVersion, err := sourceversion.GoVersionFiles().Read(func(name string) ([]byte, error) {
+	goVersion, err := sourceversion.GoVersionRules().Read(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
 	if err != nil {

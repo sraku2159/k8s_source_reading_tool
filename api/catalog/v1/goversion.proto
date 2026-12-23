@@ -2,7 +2,7 @@
 //
 // sourceversion は、組み込みの定義を YAML のファイル（goversion.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
 // 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
-// internal/core/domain/goversionfiles.go の GoVersionFiles と同じ。
+// internal/core/domain/goversionfiles.go の GoVersionRules と同じ。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;
@@ -11,6 +11,9 @@ package kaidoku.catalog.v1;
 message GoVersionCatalog {
   // files は、Go のバージョンを読むファイル。書いた順に読み、最初にバージョンが取れたファイルのバージョンを使う。
   repeated GoVersionFile files = 1;
+  // replacements は、ソースに書かれたバージョンの代わりに、別のバージョンを使う決まり。書いた順に見て、最初に当たるものを使う。
+  // なければ、書かれたバージョンをそのまま使う。
+  repeated GoVersionReplacement replacements = 2;
 }
 
 // GoVersionFile は、Go のバージョンを書いたファイル1つ。
@@ -22,5 +25,16 @@ message GoVersionFile {
   //   cross-image-tag  kube-cross のイメージのタグ（例: v1.23.0-go1.17.3-bullseye.0、v1.16.6-1）。
   //   gomod            go.mod の go と toolchain の行のうち、新しいほう。
   //   makefile         Makefile の変数 GO_VERSION のデフォルト（例: GO_VERSION ?= 1.12.9）。
+  //   travis           .travis.yml の go の項目の、最初のバージョン（tip などは飛ばす）。
   string format = 2;
+}
+
+// GoVersionReplacement は、ソースに書かれた Go の代わりに、別の Go を使う決まり1つ。
+message GoVersionReplacement {
+  // before より古いバージョンが書かれていれば、use に置き換える（例: 1.8.5）。
+  string before = 1;
+  // use は、代わりに使うバージョン（例: 1.8.7）。before 以上にする。
+  string use = 2;
+  // reason は、置き換える理由。「起動の前の確認」の画面にそのまま出す。必須。
+  string reason = 3;
 }

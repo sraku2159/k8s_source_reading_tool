@@ -45,6 +45,9 @@ func componentPreviewToProto(c usecase.ComponentPreview) *uiv1.ComponentPreview 
 		Reason:    string(c.Reason),
 		Running:   c.Running,
 	}
+	if c.Go != nil {
+		out.Go = &uiv1.GoChoice{Version: c.Go.Version, Declared: c.Go.Declared, Reason: c.Go.Reason}
+	}
 	if c.Previous != nil {
 		out.Previous = commonproto.SourceSpecToProto(*c.Previous)
 	}

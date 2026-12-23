@@ -8,7 +8,14 @@ import type { StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
-import { describeBuild, describeDataSource, describeVersions, opensOlder, summarizeStart } from "./startPreview";
+import {
+  describeBuild,
+  describeDataSource,
+  describeVersions,
+  opensOlder,
+  summarizeGo,
+  summarizeStart,
+} from "./startPreview";
 import { useStartPreview } from "./useStartPreview";
 
 /**
@@ -126,7 +133,28 @@ function Builds({ components }: { components: readonly ComponentPreview[] }) {
           ))}
         </Table.Tbody>
       </Table>
+      <GoVersions components={components} />
     </Part>
+  );
+}
+
+/** ビルドに使う Go のうち、ソースに書かれたものと違うものと、その理由。まだ決まらないものも書く。 */
+function GoVersions({ components }: { components: readonly ComponentPreview[] }) {
+  const { replaced, undecided } = summarizeGo(components);
+  return (
+    <>
+      {replaced.map(({ text, reason }) => (
+        <Alert key={text} color="neutral" title="ソースに書かれたものと違う Go でビルドします">
+          <Text size="sm">{text}</Text>
+          <Text size="sm">{reason}</Text>
+        </Alert>
+      ))}
+      {undecided.length > 0 ? (
+        <Text size="sm">
+          {undecided.join("、")} のビルドに使う Go のバージョンは、起動してソースを取り出してから決まります。
+        </Text>
+      ) : null}
+    </>
   );
 }
 

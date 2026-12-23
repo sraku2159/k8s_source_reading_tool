@@ -926,6 +926,18 @@ message ComponentPreview {
   string reason = 5;
   // running は、いまプロセスがあり、止めてから起動し直すこと。
   bool running = 6;
+  // go は、ビルドに使う Go。起動してソースを取り出すまで決まらなければ載せない。
+  GoChoice go = 7;
+}
+
+// GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手（domain.GoChoice）。
+message GoChoice {
+  // version は、使うバージョン。
+  string version = 1;
+  // declared は、ソースに書かれたバージョン。置き換えていなければ version と同じ。
+  string declared = 2;
+  // reason は、置き換えた理由。置き換えていなければ空。
+  string reason = 3;
 }
 
 // DataPreview は、コンポーネント1つに残っているデータの扱い（usecase.DataPreview）。起動してもデータは消えない。

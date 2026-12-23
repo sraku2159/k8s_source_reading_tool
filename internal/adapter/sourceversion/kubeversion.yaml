@@ -7,7 +7,15 @@ rules:
     reader: file-text
     path: staging/src/k8s.io/component-base/version/base.go
     pattern: '(?m)^\s*DefaultKubeBinaryVersion\s*=\s*"([^"]*)"'
-  # v1.30 以前は、ソースの中でバージョンの番号を持つファイルが決まっていない（gitVersion はビルドのときに入れる）ので、リリースごとに
+  # v1.8 以前は、pkg/version/base.go の gitVersion にそのリリースのバージョンを書く
+  # （https://github.com/kubernetes/kubernetes/blob/v1.8.0/pkg/version/base.go#L54）。v1.6 と v1.7 には変更履歴のファイルがなく、
+  # v1.8.0 には古い変更履歴（CHANGELOG-1.2.md〜CHANGELOG-1.6.md）だけがあるので、変更履歴より先に読む。v1.9 以降は
+  # v0.0.0-master と書いてあり、この規則には当たらない。
+  - name: gitVersion in pkg/version/base.go
+    reader: file-text
+    path: pkg/version/base.go
+    pattern: '(?m)^\s*gitVersion\s+(?:string\s+)?=\s*"v(1\.[0-9]+)\.'
+  # v1.9〜v1.30 は、ソースの中でバージョンの番号を持つファイルが決まっていない（gitVersion はビルドのときに入れる）ので、リリースごとに
   # 足される変更履歴のファイルの名前を使う（https://github.com/kubernetes/kubernetes/tree/v1.30.0/CHANGELOG の
   # CHANGELOG-1.30.md）。リリースのブランチとタグではそのバージョンになる。リリースの直後の master では、1つ前のバージョンになる。
   # etcd も CHANGELOG-3.6.md の形のファイルを持つので（https://github.com/etcd-io/etcd/tree/v3.6.8/CHANGELOG）、major は 1 だけ

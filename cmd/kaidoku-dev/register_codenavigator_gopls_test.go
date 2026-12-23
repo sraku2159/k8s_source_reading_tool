@@ -23,7 +23,7 @@ func TestGoplsFactoryPassesTheGoOfTheRoot(t *testing.T) {
 		asked = append(asked, version)
 		return "/srv/kaidoku/mise/installs/go/" + version, nil
 	}
-	n, err := goplsFactory(gopls.Builtin(), sourceversion.GoVersionFiles(), goplsDirs{cache: "/work/gopls-cache"}, os.ReadFile, goRoot, "/usr/bin")(root)
+	n, err := goplsFactory(gopls.Builtin(), sourceversion.GoVersionRules(), goplsDirs{cache: "/work/gopls-cache"}, os.ReadFile, goRoot, "/usr/bin")(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestGoplsFactoryErrors(t *testing.T) {
 		"unreadable root":  {unreadable, noGo, t.TempDir(), "permission denied"},
 		"Go not installed": {os.ReadFile, noGo, withGoMod, "not installed"},
 	} {
-		_, err := goplsFactory(gopls.Builtin(), sourceversion.GoVersionFiles(), goplsDirs{cache: "/cache"}, tc.readFile, tc.goRoot, "")(tc.root)
+		_, err := goplsFactory(gopls.Builtin(), sourceversion.GoVersionRules(), goplsDirs{cache: "/cache"}, tc.readFile, tc.goRoot, "")(tc.root)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want it to contain %q", name, err, tc.want)
 		}
