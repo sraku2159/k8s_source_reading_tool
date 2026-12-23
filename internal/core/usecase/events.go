@@ -165,22 +165,19 @@ func publish(ctx context.Context, events port.EventPublisher, kind domain.UIEven
 	return nil
 }
 
-func (c *Cluster) publish(ctx context.Context, kind domain.UIEventKind, v any) error {
-	return publish(ctx, c.events, kind, v)
-}
+// progressReporter は、手順の進み具合を配信する。
+type progressReporter func(ctx context.Context, e ProgressEvent) error
 
-// step は、進み具合を UI に配信しながら fn を実行する（runStep）。
-func (c *Cluster) step(ctx context.Context, s Step, target string, fn func() error) error {
-	return runStep(func(e ProgressEvent) error {
-		return c.publish(ctx, domain.UIEventClusterProgress, e)
-	}, s, target, fn)
+// step は、進み具合を配信しながら fn を実行する（runStep）。
+func (r progressReporter) step(ctx context.Context, s Step, target string, fn func() error) error {
+	return runStep(func(e ProgressEvent) error { return r(ctx, e) }, s, target, fn)
 }
 
 // stepValue は step と同じく進み具合を配信しながら fn を実行し、fn が返した値を返す。失敗したときは T のゼロ値を返す。
 // Go のメソッドは型引数を持てないので関数にしている。
-func stepValue[T any](ctx context.Context, c *Cluster, s Step, target string, fn func() (T, error)) (T, error) {
+func stepValue[T any](ctx context.Context, r progressReporter, s Step, target string, fn func() (T, error)) (T, error) {
 	var v T
-	err := c.step(ctx, s, target, func() error {
+	err := r.step(ctx, s, target, func() error {
 		var err error
 		v, err = fn()
 		return err
@@ -234,7 +231,7 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		var first error
 		for change := range changes {
 			failure := c.state.recordFailure(change)
-			err := c.publish(ctx, domain.UIEventComponentState,
+			err := publish(ctx, c.events, domain.UIEventComponentState,
 				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, change.Reason, failure, c.currentFit(change.Component)))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
