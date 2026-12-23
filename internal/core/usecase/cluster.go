@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -104,43 +103,16 @@ type Cluster struct {
 	saveStarted   func(LastStart) error
 	workDir       string
 
-	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、下のフィールドを読み書きする。
+	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、built と launchMode を読み書きする。
 	running chan struct{}
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
 	built *preparedSources
-	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。書き換えは running と viewMu の
-	// 両方を持って行い、LastBuilt は viewMu だけで読む。
-	plans map[domain.ComponentName]domain.BuildPlan
 	// launchMode は、最後の Start の、起動の引数の渡し方。Rebuild も同じ渡し方にする。
 	launchMode domain.LaunchMode
-	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
-	// 書き換えは running と viewMu の両方を持って行い、ComponentSettings は viewMu だけで読む（ビルドを待たずに読むため）。
-	settings map[domain.ComponentName]domain.Settings
 
-	// view は Sources が返すもの（コンポーネントごとに、最後に成功したビルドのソース）。起動の順に並べる。
-	// 操作の途中でも待たずに読めるよう、viewMu で守る。
-	viewMu sync.Mutex
-	view   []ComponentSource
-	// selected は SelectedSources が返すもの。view と同じく viewMu で守る。
-	selected []ComponentSource
-	// lastStarted は LastStarted が返すもの。view と同じく viewMu で守る。
-	lastStarted LastStart
-	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。Targets が返す。
-	// view と同じく viewMu で守る。
-	started map[domain.ComponentName]domain.Process
-	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。started と違い、止めても残す（止められ
-	// なかったプロセスのソースも分かるように）。view と同じく viewMu で守る。
-	launched map[domain.ComponentName]domain.PreparedSource
-	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。RelayStates が受け取った変化から覚え、
-	// Status が返す。view と同じく viewMu で守る。
-	failures map[domain.ComponentName]ProcessFailure
-
-	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。view と同じく viewMu で守る。
-	fits map[domain.ComponentName]launchFit
-
-	// watchMu は watchers を守る。
-	watchMu  sync.Mutex
-	watchers map[chan struct{}]struct{}
+	// state は、操作の途中でも待たずに読めるもの。ロックは state の中にあるので、running を持たずに読んでよい。書き換えるのは
+	// running を持っているあいだだけ（RelayStates が覚える失敗は除く）。
+	state *clusterState
 }
 
 // NewCluster は Cluster を返す。入力に欠けがあれば error を返す。
@@ -203,15 +175,9 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		leases:        cfg.Leases,
 		beforeRun:     cfg.BeforeRun,
 		saveStarted:   cfg.SaveLastStarted,
-		lastStarted:   cfg.LastStarted.clone(),
 		workDir:       filepath.Clean(cfg.WorkDir),
 		running:       make(chan struct{}, 1),
-		plans:         map[domain.ComponentName]domain.BuildPlan{},
-		settings:      map[domain.ComponentName]domain.Settings{},
-		started:       map[domain.ComponentName]domain.Process{},
-		launched:      map[domain.ComponentName]domain.PreparedSource{},
-		failures:      map[domain.ComponentName]ProcessFailure{},
-		fits:          map[domain.ComponentName]launchFit{},
+		state:         newClusterState(cfg.LastStarted),
 	}, nil
 }
 
@@ -284,15 +250,15 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 		}
 		view = append(view, ComponentSource{Component: name, Source: ps})
 	}
-	c.setSelected(view)
+	c.state.setSelectedSources(view)
 	for _, v := range view {
-		if err := c.buildOrReuse(ctx, defs[v.Component], v.Source.Build, c.settings[v.Component]); err != nil {
+		if err := c.buildOrReuse(ctx, defs[v.Component], v.Source.Build, c.state.componentSettings(v.Component)); err != nil {
 			return nil, err
 		}
 	}
 	c.built = &prepared
 	c.launchMode = spec.LaunchMode()
-	c.setView(view)
+	c.state.setAllSources(view)
 	if err := c.rememberStart(ctx, LastStart{Sources: view, Launch: c.launchMode}); err != nil {
 		return nil, err
 	}
@@ -338,9 +304,7 @@ type ComponentSource struct {
 // ComponentSettings は、name に最後にビルドに使った設定値を返す。Rebuild で設定値を変えていなければ、
 // 空の設定値（デフォルトの設定）を返す。操作の途中でも待たずに読める。返した値を書き換えても Cluster には響かない。
 func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	return cloneSettings(c.settings[name])
+	return c.state.componentSettings(name)
 }
 
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
@@ -349,9 +313,7 @@ func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 // ビルドに成功したときにそのコンポーネントの行だけを置き換える（RebuildEdited の行は、重ねた版を
 // Build.Edit に持つ）。まだ Start が成功していなければ空を返す。操作の途中でも待たずに答える。
 func (c *Cluster) Sources() []ComponentSource {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	return cloneSources(c.view)
+	return c.state.allSources()
 }
 
 // SelectedSources は、コンポーネントごとに、最後に選んで用意したソースを起動の順に返す。Start がソースを用意したときに
@@ -359,9 +321,7 @@ func (c *Cluster) Sources() []ComponentSource {
 // ソースをビルドできなかったときも返す（ビルドできないバージョンで、何が使えないかを出すため。FeatureView）。まだ
 // ソースを用意していなければ空を返す。操作の途中でも待たずに答える。
 func (c *Cluster) SelectedSources() []ComponentSource {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	return cloneSources(c.selected)
+	return c.state.selectedSources()
 }
 
 // LastStart は、最後の起動の内容。ゼロ値は、まだ一度も起動していないこと。
@@ -380,16 +340,12 @@ func (l LastStart) clone() LastStart {
 // いなくても、前のバックエンドが残したもの（ClusterConfig.LastStarted）を返す。起動の入力に、最後に起動したバージョンと渡し方を出すのに
 // 使う。いま使えるビルドがあるかは表さないので、ほかの判断には使わない。操作の途中でも待たずに答える。
 func (c *Cluster) LastStarted() LastStart {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	return c.lastStarted.clone()
+	return c.state.lastStart()
 }
 
 // rememberStart は、last を LastStarted が返すものにし、あれば SaveLastStarted で残す。残せなければ、失敗を配信して続ける。
 func (c *Cluster) rememberStart(ctx context.Context, last LastStart) error {
-	c.viewMu.Lock()
-	c.lastStarted = last.clone()
-	c.viewMu.Unlock()
+	c.state.setLastStart(last)
 	if c.saveStarted == nil {
 		return nil
 	}
@@ -399,12 +355,6 @@ func (c *Cluster) rememberStart(ctx context.Context, last LastStart) error {
 		})
 	}
 	return nil
-}
-
-func (c *Cluster) setSelected(selected []ComponentSource) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	c.selected = cloneSources(selected)
 }
 
 func cloneSources(list []ComponentSource) []ComponentSource {
@@ -420,15 +370,7 @@ func cloneSources(list []ComponentSource) []ComponentSource {
 // 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡の取り付けが失敗して分かる）。
 // 操作の途中でも待たずに答える。
 func (c *Cluster) Targets() []Target {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	var out []Target
-	for _, v := range c.view {
-		if p, ok := c.started[v.Component]; ok {
-			out = append(out, Target{Process: p, Source: v.Source.Build.Resolved, Edit: v.Source.Build.Edit})
-		}
-	}
-	return out
+	return c.state.targets()
 }
 
 // WatchTargets は TargetWatcher を満たす。Targets が返すものが変わりうるとき（Start と Rebuild でプロセスを
@@ -436,90 +378,7 @@ func (c *Cluster) Targets() []Target {
 // 知らせは、Targets がもう新しい値を返すようになってから送る。知らせを受け取る側が遅れても待たず、
 // 受け取っていない知らせは1つにまとめる（受け取ったら Targets を読み直す）。ctx が終わると閉じる。
 func (c *Cluster) WatchTargets(ctx context.Context) <-chan struct{} {
-	ch := make(chan struct{}, 1)
-	c.watchMu.Lock()
-	if c.watchers == nil {
-		c.watchers = map[chan struct{}]struct{}{}
-	}
-	c.watchers[ch] = struct{}{}
-	c.watchMu.Unlock()
-	go func() {
-		<-ctx.Done()
-		c.watchMu.Lock()
-		defer c.watchMu.Unlock()
-		delete(c.watchers, ch)
-		close(ch)
-	}()
-	return ch
-}
-
-// notifyTargets は、WatchTargets のすべての受け手に知らせる。viewMu を持たずに呼ぶ。
-func (c *Cluster) notifyTargets() {
-	c.watchMu.Lock()
-	defer c.watchMu.Unlock()
-	for ch := range c.watchers {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-}
-
-// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースを覚える。知らせ（notifyTargets）は呼び出し側が送る。
-func (c *Cluster) setStarted(name domain.ComponentName, p domain.Process) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	c.started[name] = p
-	for _, v := range c.view {
-		if v.Component == name {
-			c.launched[name] = v.Source
-		}
-	}
-}
-
-func (c *Cluster) clearStarted(name domain.ComponentName) {
-	c.viewMu.Lock()
-	delete(c.started, name)
-	c.viewMu.Unlock()
-	c.notifyTargets()
-}
-
-func (c *Cluster) setView(view []ComponentSource) {
-	defer c.notifyTargets()
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	c.view = view
-}
-
-// setComponentView は、Sources と SelectedSources が返すもののうち、name の行を ps にする。
-func (c *Cluster) setComponentView(name domain.ComponentName, ps domain.PreparedSource) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	for _, list := range [][]ComponentSource{c.view, c.selected} {
-		for i := range list {
-			if list[i].Component == name {
-				list[i].Source = ps
-			}
-		}
-	}
-}
-
-// viewSource は、Sources が返す name の行のソースを返す。行がなければ false。
-func (c *Cluster) viewSource(name domain.ComponentName) (domain.PreparedSource, bool) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	for _, v := range c.view {
-		if v.Component == name {
-			return v.Source, true
-		}
-	}
-	return domain.PreparedSource{}, false
-}
-
-// viewEdit は、Sources が返す name の行のビルドに重ねた書き換えのバージョンを返す。行がないか、重ねていなければ空。
-func (c *Cluster) viewEdit(name domain.ComponentName) domain.EditVersionID {
-	ps, _ := c.viewSource(name)
-	return ps.Build.Edit
+	return c.state.watch(ctx)
 }
 
 // clonePrepared は、list を、指す先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
@@ -598,7 +457,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	if err != nil {
 		return c.step(ctx, StepBuild, string(name), func() error { return err })
 	}
-	if prev, ok := c.plans[name]; ok && prev.SameBuild(plan) {
+	if prev, ok := c.state.plan(name); ok && prev.SameBuild(plan) {
 		last, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
@@ -617,18 +476,14 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 	}); err != nil {
 		return err
 	}
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	c.plans[name] = plan
+	c.state.setPlan(name, plan)
 	return nil
 }
 
 // LastBuilt は、name の最後に成功したビルドのソースを返す。Start の途中でほかのコンポーネントのビルドに失敗しても、成功した
 // ものは新しいソースになる（Sources は、すべて成功するまで前のまま）。まだなければ false。操作の途中でも待たずに答える。
 func (c *Cluster) LastBuilt(name domain.ComponentName) (domain.BuildSource, bool) {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	p, ok := c.plans[name]
+	p, ok := c.state.plan(name)
 	return p.Source, ok
 }
 
@@ -707,10 +562,8 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	}
 	built := c.built.with(def, ps)
 	c.built = &built
-	c.setComponentView(name, used)
-	c.viewMu.Lock()
-	c.settings[name] = cloneSettings(settings)
-	c.viewMu.Unlock()
+	c.state.setSource(name, used)
+	c.state.setComponentSettings(name, settings)
 	return c.restart(ctx, def, false)
 }
 
@@ -788,7 +641,7 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 	return stepValue(ctx, c, StepStart, string(def.Name), func() (domain.Process, error) {
 		// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外しておき、launch が足し直す。前の
 		// プロセスが動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
-		c.clearStarted(def.Name)
+		c.state.clearStarted(def.Name)
 		if err := c.recordDataWriter(ctx, def); err != nil {
 			return domain.Process{}, err
 		}
@@ -811,7 +664,7 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 // コンポーネントには何も残らない（port.DataVersions）。残せなければ起動しない。残さずに起動すると、あとで古い
 // バージョンで開くときに知らせられないため（docs/decisions/0036-dynamic-capabilities.md の「データの互換」）。
 func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefinition) error {
-	src, ok := c.viewSource(def.Name)
+	src, ok := c.state.source(def.Name)
 	if !ok {
 		return fmt.Errorf("record the data version of %s: the cluster has not been built yet: %w", def.Name, domain.ErrNotReady)
 	}
@@ -835,9 +688,7 @@ func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) e
 	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
 		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	c.fits[def.Name] = launchFit{mode: c.launchMode, fit: fit}
+	c.state.setFit(def.Name, launchFit{mode: c.launchMode, fit: fit})
 	return nil
 }
 
@@ -846,7 +697,7 @@ func (c *Cluster) fit(ctx context.Context, def domain.ComponentDefinition) (doma
 	if c.facts == nil {
 		return domain.ArgFit{}, nil
 	}
-	src, ok := c.viewSource(def.Name)
+	src, ok := c.state.source(def.Name)
 	if !ok {
 		return domain.ArgFit{}, fmt.Errorf("the cluster has not been built yet: %w", domain.ErrNotReady)
 	}
@@ -873,9 +724,7 @@ type launchFit struct {
 
 // currentFit は、name の最後の起動での引数の渡し方を、UI に配信する形で返す。まだ起動していなければ nil を返す。
 func (c *Cluster) currentFit(name domain.ComponentName) *LaunchArgsEvent {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	f, ok := c.fits[name]
+	f, ok := c.state.fit(name)
 	if !ok {
 		return nil
 	}
@@ -902,8 +751,8 @@ func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again b
 		if err != nil {
 			return domain.Process{}, err
 		}
-		c.setStarted(name, p)
-		c.notifyTargets()
+		c.state.setStarted(name, p)
+		c.state.notify()
 		return p, nil
 	}
 	p, err := c.processes.StartHeld(ctx, name)
@@ -911,16 +760,16 @@ func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again b
 		c.abandon(ctx, name)
 		return domain.Process{}, err
 	}
-	c.setStarted(name, p)
+	c.state.setStarted(name, p)
 	for _, t := range c.Targets() {
 		if t.Process == p {
 			c.beforeRun(ctx, Launch{Target: t, Again: again})
 		}
 	}
-	c.notifyTargets()
+	c.state.notify()
 	if err := c.processes.Release(ctx, name); err != nil {
 		c.abandon(ctx, name)
-		c.clearStarted(name)
+		c.state.clearStarted(name)
 		return domain.Process{}, err
 	}
 	return p, nil
@@ -1007,7 +856,7 @@ func (c *Cluster) Stop(ctx context.Context) error {
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
 	for _, name := range slices.Backward(order) {
 		// 止める手順を始めたら、成否によらず追跡の対象から外す（失敗しても、動いているとは言えない）。
-		c.clearStarted(name)
+		c.state.clearStarted(name)
 		if err := c.step(ctx, StepStop, string(name), func() error {
 			return c.processes.Stop(ctx, name)
 		}); err != nil {
@@ -1085,20 +934,12 @@ func (c *Cluster) RunningSources(ctx context.Context) (sources []ComponentSource
 	if err != nil {
 		return nil, false, err
 	}
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	known = true
-	for _, name := range order {
-		if _, ok := running[name]; !ok {
-			continue
-		}
-		if ps, ok := c.launched[name]; ok {
-			sources = append(sources, ComponentSource{Component: name, Source: ps})
-		} else {
-			known = false
-		}
-	}
-	return cloneSources(sources), known, nil
+	order = slices.DeleteFunc(order, func(name domain.ComponentName) bool {
+		_, ok := running[name]
+		return !ok
+	})
+	sources, known = c.state.launchedSources(order)
+	return sources, known, nil
 }
 
 // WhileIdle は、クラスタの操作（Start、Rebuild、Stop、ResetData など）が動いていないあいだに fn を動かす。fn が終わるまで、

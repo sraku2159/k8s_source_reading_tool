@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -51,6 +52,32 @@ func TestNextFailure(t *testing.T) {
 			}
 			if (got.ExitCode == nil) != (tc.want.ExitCode == nil) || (got.ExitCode != nil && *got.ExitCode != *tc.want.ExitCode) {
 				t.Errorf("got exit code %v, want %v", got.ExitCode, tc.want.ExitCode)
+			}
+		})
+	}
+}
+
+func TestCurrentFailure(t *testing.T) {
+	known := &ProcessFailure{Reason: "exited: exit status 1"}
+	unknown := &ProcessFailure{}
+	buildFailed := domain.BuildStatus{Phase: domain.BuildFailed}
+	for _, tt := range []struct {
+		name  string
+		known *ProcessFailure
+		state domain.ComponentState
+		build domain.BuildStatus
+		want  *ProcessFailure
+	}{
+		{"running", known, domain.StateRunning, domain.BuildStatus{}, nil},
+		{"heard", known, domain.StateFailed, domain.BuildStatus{}, known},
+		{"heard before a failed build", known, domain.StateFailed, buildFailed, known},
+		{"not heard", nil, domain.StateFailed, domain.BuildStatus{Phase: domain.BuildSucceeded, StartedAfter: true}, unknown},
+		{"not heard, started after a failed build", nil, domain.StateFailed, domain.BuildStatus{Phase: domain.BuildFailed, StartedAfter: true}, unknown},
+		{"failed build of a stopped component", nil, domain.StateFailed, buildFailed, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := currentFailure(tt.known, tt.state, tt.build); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

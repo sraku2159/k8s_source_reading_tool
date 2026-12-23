@@ -211,7 +211,7 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
-		out = append(out, componentStateEvent(name, state, build, c.viewEdit(name), now, "", c.currentFailure(name, state, build), c.currentFit(name)))
+		out = append(out, componentStateEvent(name, state, build, c.state.edit(name), now, "", currentFailure(c.state.failure(name), state, build), c.currentFit(name)))
 	}
 	return out, nil
 }
@@ -233,9 +233,9 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		defer close(done)
 		var first error
 		for change := range changes {
-			failure := c.recordFailure(change)
+			failure := c.state.recordFailure(change)
 			err := c.publish(ctx, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, c.viewEdit(change.Component), change.Time, change.Reason, failure, c.currentFit(change.Component)))
+				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, change.Reason, failure, c.currentFit(change.Component)))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

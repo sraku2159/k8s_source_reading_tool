@@ -36,37 +36,18 @@ func nextFailure(prev *ProcessFailure, change domain.StateChange) *ProcessFailur
 	}
 }
 
-// recordFailure は、変化 change を受けたあとの失敗を覚え、それを返す。プロセスが失敗していなければ、覚えていた失敗を
-// 消して nil を返す。
-func (c *Cluster) recordFailure(change domain.StateChange) *ProcessFailure {
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	var prev *ProcessFailure
-	if f, ok := c.failures[change.Component]; ok {
-		prev = &f
-	}
-	next := nextFailure(prev, change)
-	if next == nil {
-		delete(c.failures, change.Component)
+// currentFailure は、今の状態が state と build のプロセスの失敗を返す。known は、受け取った変化から覚えている失敗（なければ
+// nil）。プロセスが失敗していなければ nil を、失敗したときの変化を受け取っていなければ（RelayStates を始める前の失敗など）
+// 空の ProcessFailure を返す。
+func currentFailure(known *ProcessFailure, state domain.ComponentState, build domain.BuildStatus) *ProcessFailure {
+	switch {
+	case state != domain.StateFailed:
 		return nil
-	}
-	c.failures[change.Component] = *next
-	return next
-}
-
-// currentFailure は、今の状態が state と build の name の失敗を返す。プロセスが失敗していなければ nil を、失敗したときの
-// 変化を受け取っていなければ（RelayStates を始める前の失敗など）空の ProcessFailure を返す。
-func (c *Cluster) currentFailure(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus) *ProcessFailure {
-	if state != domain.StateFailed {
+	case known != nil:
+		return known
+	case build.Phase == domain.BuildFailed && !build.StartedAfter:
 		return nil
+	default:
+		return &ProcessFailure{}
 	}
-	c.viewMu.Lock()
-	defer c.viewMu.Unlock()
-	if f, ok := c.failures[name]; ok {
-		return &f
-	}
-	if build.Phase == domain.BuildFailed && !build.StartedAfter {
-		return nil
-	}
-	return &ProcessFailure{}
 }
