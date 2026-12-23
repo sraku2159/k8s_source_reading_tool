@@ -26,6 +26,9 @@ func (fixedRecording) RecordStart(ctx context.Context, _ domain.ComponentName, r
 	return run(ctx)
 }
 func (r fixedRecording) Current() (domain.TraceID, bool) { return domain.TraceID(r), true }
+func (fixedRecording) LastEnded() (usecase.EndedRecording, bool) {
+	return usecase.EndedRecording{}, false
+}
 
 // スナップショットを取る実装がなければ組み立てず、あれば取ったものが目録に並ぶ。記録があるときだけトレースに印を足す。
 func TestNewSnapshots(t *testing.T) {

@@ -4,7 +4,9 @@ import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { useGoals } from "../goal/useGoals";
+import { PausedRecordingNote } from "./PausedRecordingNote";
 import { RecordingBadge } from "./RecordingBadge";
+import { RecordingEndNote } from "./RecordingEndNote";
 import { traceUrl } from "./traceList";
 import { useRecording, type RecordingStatus } from "./useRecording";
 
@@ -90,6 +92,8 @@ function RecordingControlView({ status, start, stop, error, pending, goals }: Re
             </Text>
           </Group>
         )}
+        {status.state === "recording" ? <PausedRecordingNote /> : null}
+        {status.state === "idle" && status.last ? <RecordingEndNote end={status.last} linkToTrace /> : null}
         <Text size="xs" c="dimmed">
           この記録では、送ったオブジェクトが分からないので、関係する処理への絞り込みはしません。
         </Text>

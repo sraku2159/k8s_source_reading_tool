@@ -35,6 +35,10 @@ type StopReason string
 const (
 	// StopRequested は Tracing.Stop で終えたこと。
 	StopRequested StopReason = "requested"
+	// StopByStarter は、記録を始めた呼び出し側が、続けなくてよいと決めて Tracing.StopTrace で終えたこと（送信に失敗した、成否の分からない送信のあとで次を送ったなど）。
+	StopByStarter StopReason = "by-starter"
+	// StopStartDone は、Tracing.RecordStart で記録していた起動の操作が、成功か失敗で終わったこと。
+	StopStartDone StopReason = "start-done"
 	// StopQuiet は、最初のステップのあと、新しいステップが静かな時間のあいだ届かなかったこと。
 	StopQuiet StopReason = "quiet"
 	// StopMaxDuration は、記録が上限の時間に達したこと。
@@ -51,6 +55,15 @@ type StopResult struct {
 	// Trace は完了したトレース。Err が nil でなければ、完了していないことがある。
 	Trace domain.Trace
 	Err   error
+}
+
+// EndedRecording は、終わった記録の、トレースの ID、理由、時刻。
+type EndedRecording struct {
+	ID     domain.TraceID
+	Reason StopReason
+	At     time.Time
+	// Err は、トレースを完了できなかった理由。完了したら nil。
+	Err error
 }
 
 // TargetSource は記録の対象を返す。*Cluster が満たす。
@@ -77,29 +90,37 @@ type TracingConfig struct {
 	// RestartGrace は、どの取り付けのイベントも終わったあと、起動し直したプロセスへの取り付け（Restarted）を
 	// 待つ時間。待つあいだは静かな時間を測らない。0 なら DefaultRestartGrace。
 	RestartGrace time.Duration
+	// Pauses は、コンポーネントがブレークポイントで止まっていた時間。止まっていた時間は、上の3つの時間に数えない。nil なら、
+	// 止まることはないとみなす。
+	Pauses PauseSource
 	// OnStop は、記録が終わるたびに（理由によらず）呼ぶ。nil なら呼ばない。記録を終える goroutine から呼ぶので、
 	// 長く止めない。
 	OnStop func(StopResult)
-	// Now はトレースの StartedAt を決める時刻を返す。nil なら time.Now。
+	// Now は、トレースの StartedAt と EndedRecording の At を決める時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
 
 // Tracing は、記録を一度に1つだけ持ち、始めて終えるユースケース（要件の「データの追跡とソースコードリーディング」）。
 // 送信を待たずに始められるので、kubectl など UI 以外から送ったデータも記録できる。記録は Stop で終えるほか、
 // 最初のステップのあと静かな時間が続いたとき、上限の時間に達したとき、どの取り付けのイベントも終わって
-// RestartGrace のうちに取り付け直されなかったときに自動で終える。
+// RestartGrace のうちに取り付け直されなかったときに自動で終える。静かな時間は最初のステップから測る（送信の前に始めた記録を、
+// 送るまでに終えないため）。コンポーネントがブレークポイントで止まっているあいだは、自動では終えない
+// （docs/decisions/0038-recording-while-paused.md）。
 type Tracing struct {
 	recorder *Recorder
 	targets  TargetSource
 	quiet    time.Duration
 	max      time.Duration
 	grace    time.Duration
+	pauses   PauseSource
 	onStop   func(StopResult)
 	now      func() time.Time
 
-	// mu は cur を守る。Start は取り付けのあいだも持つ（記録を2つ始めないため）。
+	// mu は cur と last を守る。Start は取り付けのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
 	cur *activeRecording
+	// last は、最後に終わった記録。まだなければ nil。
+	last *EndedRecording
 	// startup は、RecordStart で、起動の操作を最初から記録しているときの様子。していなければ nil。mu で守る。
 	startup *startupRecording
 }
@@ -125,8 +146,8 @@ type stopRule struct {
 // activeRecording は記録の途中のもの。終えるのは watch だけ。
 type activeRecording struct {
 	rec *Recording
-	// stop は Stop の求め。容量1で、最初の求めだけが入る。
-	stop chan struct{}
+	// stop は、終える求めの理由。容量1で、最初の求めだけが入る。
+	stop chan StopReason
 	stopRule
 	// finished は watch が記録を終えたら閉じる。閉じたあとは result を誰でも読める。
 	finished chan struct{}
@@ -149,11 +170,15 @@ func NewTracing(cfg TracingConfig) (*Tracing, error) {
 		quiet:    cmp.Or(cfg.QuietPeriod, DefaultQuietPeriod),
 		max:      cmp.Or(cfg.MaxDuration, DefaultMaxDuration),
 		grace:    cmp.Or(cfg.RestartGrace, DefaultRestartGrace),
+		pauses:   cfg.Pauses,
 		onStop:   cfg.OnStop,
 		now:      cfg.Now,
 	}
 	if t.now == nil {
 		t.now = time.Now
+	}
+	if t.pauses == nil {
+		t.pauses = neverPaused{}
 	}
 	return t, nil
 }
@@ -206,7 +231,7 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	if err != nil {
 		return nil, err
 	}
-	a := &activeRecording{rec: rec, stop: make(chan struct{}, 1), stopRule: rule, finished: make(chan struct{})}
+	a := &activeRecording{rec: rec, stop: make(chan StopReason, 1), stopRule: rule, finished: make(chan struct{})}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return a, nil
@@ -252,10 +277,7 @@ func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHead
 		if err != nil {
 			a.rec.setStartError(err)
 		}
-		select {
-		case a.stop <- struct{}{}:
-		default:
-		}
+		a.requestStop(StopStartDone)
 		<-a.finished // 結果は OnStop に渡る
 	}
 	return err
@@ -269,6 +291,17 @@ func (t *Tracing) Current() (domain.TraceID, bool) {
 		return "", false
 	}
 	return t.cur.rec.ID(), true
+}
+
+// LastEnded は、最後に終わった記録を返す。この Tracing でまだ終わった記録がなければ false を返す（保存しないので、バックエンドを
+// 起動し直すと忘れる）。Current が、ある記録が終わったと答えたあとに呼べば、その記録か、それより後の記録を返す。
+func (t *Tracing) LastEnded() (EndedRecording, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.last == nil {
+		return EndedRecording{}, false
+	}
+	return *t.last, true
 }
 
 // Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。マークを足し、
@@ -393,7 +426,7 @@ func (t *Tracing) Stop(ctx context.Context) (domain.Trace, error) {
 	if a == nil {
 		return domain.Trace{}, fmt.Errorf("stop recording: nothing is being recorded: %w", domain.ErrNotFound)
 	}
-	return a.end(ctx)
+	return a.end(ctx, StopRequested)
 }
 
 // StopTrace は、記録の途中のトレースが id のときだけ、Stop と同じく終える。ほかのトレースを記録しているか、記録して
@@ -406,15 +439,20 @@ func (t *Tracing) StopTrace(ctx context.Context, id domain.TraceID) (domain.Trac
 	if a == nil || a.rec.ID() != id {
 		return domain.Trace{}, fmt.Errorf("stop recording: trace %s is not being recorded: %w", id, domain.ErrNotFound)
 	}
-	return a.end(ctx)
+	return a.end(ctx, StopByStarter)
 }
 
-// end は、記録を終えるよう watch に求めて、終わるのを ctx が終わるまで待つ。
-func (a *activeRecording) end(ctx context.Context) (domain.Trace, error) {
+// requestStop は、記録を reason で終えるよう watch に求める。すでに求めがあれば何もしない。
+func (a *activeRecording) requestStop(reason StopReason) {
 	select {
-	case a.stop <- struct{}{}:
+	case a.stop <- reason:
 	default:
 	}
+}
+
+// end は、記録を reason で終えるよう watch に求めて、終わるのを ctx が終わるまで待つ。
+func (a *activeRecording) end(ctx context.Context, reason StopReason) (domain.Trace, error) {
+	a.requestStop(reason)
 	select {
 	case <-a.finished:
 		return a.result.Trace, a.result.Err
@@ -423,27 +461,14 @@ func (a *activeRecording) end(ctx context.Context) (domain.Trace, error) {
 	}
 }
 
-// watch は、記録を終える時機を待って終える。静かな時間は最初のステップから測る（送信の前に始めた記録を、
-// 送るまでに終えないため）。
+// watch は、記録を終える時機を待って終える。
 func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
-	quiet := time.NewTimer(t.quiet)
-	quiet.Stop()
-	limit := time.NewTimer(t.max)
-	if a.held {
-		limit.Stop()
-	}
-	defer quiet.Stop()
-	defer limit.Stop()
-
-	period := t.quiet
-	if a.held {
-		period = 0 // 静かな時間を測らない。
-	}
-	reason := waitStop(a, quiet, limit, period, t.grace)
+	reason := t.waitStop(ctx, a)
 	trace, err := a.rec.Stop(ctx)
 	a.result = StopResult{ID: a.rec.ID(), Reason: reason, Trace: trace, Err: err}
 
 	t.mu.Lock()
+	t.last = &EndedRecording{ID: a.result.ID, Reason: a.result.Reason, At: t.now(), Err: a.result.Err}
 	if t.cur == a {
 		t.cur = nil
 	}
@@ -454,75 +479,44 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 	}
 }
 
-// waitStop は、記録を終える理由が来るまで待つ。どの取り付けのイベントも終わったら（Recording.Idle）、静かな時間を
-// 測るのをやめて grace だけ待ち、そのあいだに取り付け直されたら（Recording.attached）静かな時間を測り直す。
-// period が 0 なら静かな時間を測らない（StartHeld）。起動の記録（RecordStart）は、どの取り付けのイベントも終わっても終えない。
-func waitStop(a *activeRecording, quiet, limit *time.Timer, period, grace time.Duration) StopReason {
-	var (
-		stepped bool // 最初のステップが届いたか。静かな時間はそこから測る。
-		waiting *time.Timer
-		waitC   <-chan time.Time
-		idle    <-chan struct{}
-	)
-	defer func() {
-		if waiting != nil {
-			waiting.Stop()
-		}
-	}()
+// waitStop は、記録を終える理由が来るまで待つ。いつ終えるかは nextStop が決め、何かが起きるたびに決め直す。
+func (t *Tracing) waitStop(ctx context.Context, a *activeRecording) StopReason {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	changed := t.pauses.WatchPauses(ctx)
+	limits := t.limits(a.stopRule)
+	progress := recordingProgress{started: t.pauses.Pauses().moment(time.Now())}
 	for {
-		idle = nil
-		if waiting == nil && !a.startup {
-			idle = a.rec.Idle()
+		pauses, now := t.pauses.Pauses(), time.Now()
+		progress = progress.follow(a.rec.sessionCounts(), pauses.moment(now))
+		reason, after, ok := nextStop(limits, progress, pauses, now)
+		if ok && after == 0 {
+			return reason
+		}
+		var due <-chan time.Time
+		if ok {
+			due = time.After(after)
 		}
 		select {
+		case reason := <-a.stop:
+			return reason
 		case <-a.rec.stepped:
-			stepped = true
-			if waiting == nil {
-				resetQuiet(quiet, period)
-			}
-		case <-quiet.C:
-			return StopQuiet
-		case <-limit.C:
-			return StopMaxDuration
-		case <-a.stop:
-			return StopRequested
-		case <-idle:
-			quiet.Stop()
-			waiting = time.NewTimer(grace)
-			waitC = waiting.C
-		case <-a.rec.attached:
-			if waiting != nil && !isClosed(a.rec.Idle()) {
-				waiting.Stop()
-				waiting, waitC = nil, nil
-				if stepped {
-					resetQuiet(quiet, period)
-				}
-			}
-		case <-waitC:
-			if !isClosed(a.rec.Idle()) { // 取り付け直したばかりで、attached をまだ受けていない。
-				waiting, waitC = nil, nil
-				if stepped {
-					resetQuiet(quiet, period)
-				}
-				continue
-			}
-			return StopTargetsEnded
+			progress = progress.stepped(t.pauses.Pauses().moment(time.Now()))
+		case <-a.rec.sessionsChanged:
+		case <-changed:
+		case <-due:
 		}
 	}
 }
 
-func isClosed(ch <-chan struct{}) bool {
-	select {
-	case <-ch:
-		return true
-	default:
-		return false
+// limits は、rule の記録を自動で終えるまでの時間を返す。
+func (t *Tracing) limits(rule stopRule) stopLimits {
+	l := stopLimits{quiet: t.quiet, max: t.max, grace: t.grace}
+	if rule.held {
+		l.quiet, l.max = 0, 0
 	}
-}
-
-// resetQuiet は、静かな時間を測り直す。period が 0 なら測らない。
-func resetQuiet(quiet *time.Timer, period time.Duration) {
-	if period > 0 {
-		quiet.Reset(period)
+	if rule.startup {
+		l.grace = 0
 	}
+	return l
 }

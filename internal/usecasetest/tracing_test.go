@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -154,10 +155,14 @@ func TestTracingStopTrace(t *testing.T) {
 	if _, err := s.tracing.StopTrace(canceled, second); err != nil && !errors.Is(err, context.Canceled) {
 		t.Errorf("StopTrace with a canceled context = %v, want nil or canceled", err)
 	}
-	for _, want := range []domain.TraceID{first, second} {
-		if r := s.waitStopped(t); r.ID != want || r.Reason != usecase.StopRequested {
-			t.Errorf("OnStop = %+v, want requested for %s", r, want)
-		}
+	// 2つの記録の OnStop は、順番が入れ替わることがある。
+	reasons := map[domain.TraceID]usecase.StopReason{}
+	for range 2 {
+		r := s.waitStopped(t)
+		reasons[r.ID] = r.Reason
+	}
+	if want := (map[domain.TraceID]usecase.StopReason{first: usecase.StopByStarter, second: usecase.StopByStarter}); !maps.Equal(reasons, want) {
+		t.Errorf("OnStop reasons = %v, want %v", reasons, want)
 	}
 }
 
@@ -505,8 +510,8 @@ func TestRecordStart(t *testing.T) {
 		t.Errorf("RecordStart = %v, want the error of run", err)
 	}
 	r := s.waitStopped(t)
-	if r.Reason != usecase.StopRequested || r.Err != nil || len(r.Trace.Steps) != 2 {
-		t.Errorf("OnStop = %+v, want requested with 2 steps", r)
+	if r.Reason != usecase.StopStartDone || r.Err != nil || len(r.Trace.Steps) != 2 {
+		t.Errorf("OnStop = %+v, want start-done with 2 steps", r)
 	}
 	// 動かしたコンポーネントと、起動に失敗した理由が残る。
 	if got := r.Trace.Header.Startup; !slices.Equal(got, []domain.ComponentName{kcm}) {
@@ -552,8 +557,8 @@ func TestRecordStartKeepsReasonAfterTargetsEnd(t *testing.T) {
 		t.Fatalf("RecordStart = %v, want the error of run", err)
 	}
 	r := s.waitStopped(t)
-	if r.Reason != usecase.StopRequested || r.Err != nil || len(r.Trace.Steps) != 1 || r.Trace.Result.StartError != failed.Error() {
-		t.Errorf("OnStop = %+v, want requested with 1 step and the reason of the failure", r)
+	if r.Reason != usecase.StopStartDone || r.Err != nil || len(r.Trace.Steps) != 1 || r.Trace.Result.StartError != failed.Error() {
+		t.Errorf("OnStop = %+v, want start-done with 1 step and the reason of the failure", r)
 	}
 	if got := r.Trace.Header.Startup; !slices.Equal(got, []domain.ComponentName{kcm}) {
 		t.Errorf("header.Startup = %v, want %v", got, kcm)

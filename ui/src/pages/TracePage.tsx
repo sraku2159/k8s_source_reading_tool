@@ -2,7 +2,7 @@ import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Ti
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Access, Loss } from "../gen/trace/v1/trace_pb";
-import type { Trace } from "../gen/ui/v1/ui_pb";
+import type { RecordingEnd, Trace } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons, badgeIcons } from "../ui/icons";
@@ -11,7 +11,9 @@ import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
+import { PausedRecordingNote } from "./trace/PausedRecordingNote";
 import { RecordingBadge } from "./trace/RecordingBadge";
+import { RecordingEndNote } from "./trace/RecordingEndNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
 import { StartupSummary } from "./trace/StartupSummary";
 import { isStartup } from "./trace/startup";
@@ -37,7 +39,7 @@ import {
   unrelatedParam,
 } from "./trace/traceView";
 import type { TraceOutlet } from "./trace/traceOutlet";
-import { recordingEnded, useRecording } from "./trace/useRecording";
+import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
 import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 
@@ -48,7 +50,8 @@ import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
  * ステップを開いているときは、広い画面ではトレースとステップを左右に並べる。
  * 起動の記録では、起動がどう終わったかと、コンポーネントごとの最後のステップを先に出し、すべてのステップを1つの一覧に並べる。
  * 送信したデータに関係しない処理はデフォルトで隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
- * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。
+ * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。最後に終わった記録なら、
+ * 終わった理由も出す（理由はトレースに保存していないので、前のトレースには出さない）。
  * 記録の途中に取ったスナップショットは、ステップの並びの取った時刻の位置にマークとして出す。記録の途中は、
  * このページからもスナップショットを取れる（取ったら、マークが付いたトレースを取り直す）。記録の途中にコンポーネントを
  * 起動し直したときも、その時刻の位置にマークを出す（その後のステップは新しいプロセスのもの）。記録が終わったら、
@@ -80,7 +83,8 @@ function TraceBody({ traceId }: { traceId: string }) {
   // 開いているステップ（子のページの URL の stepId）。並びの中のその行を目立たせる。
   const { stepId } = useParams();
   const recording = trace.state === "loaded" && trace.trace.result === undefined;
-  const { status } = useRecording({ active: recording });
+  // 終わったトレースでも、終わった理由を出すために一度だけ読む。
+  const { status } = useRecording({ active: trace.state === "loaded", once: !recording });
   // 終わったと分かったときに1回だけ取り直す（状態を読み直すたびには取り直さない）。
   const ended = recording && recordingEnded(traceId, status);
   const onEnded = useEffectEvent(reload);
@@ -90,7 +94,7 @@ function TraceBody({ traceId }: { traceId: string }) {
     }
   }, [ended]);
   const step = useOutlet({ trace } satisfies TraceOutlet);
-  const summary = <TraceSummary trace={trace} reload={reload} selected={stepId} />;
+  const summary = <TraceSummary trace={trace} reload={reload} selected={stepId} status={status} traceId={traceId} />;
   if (!step) {
     return summary;
   }
@@ -104,7 +108,13 @@ function TraceBody({ traceId }: { traceId: string }) {
   );
 }
 
-function TraceSummary({ trace, reload, selected }: ReturnType<typeof useTrace> & { selected: string | undefined }) {
+function TraceSummary({
+  trace,
+  reload,
+  selected,
+  status,
+  traceId,
+}: ReturnType<typeof useTrace> & { selected: string | undefined; status: RecordingStatus; traceId: string }) {
   const [params] = useSearchParams();
   const showUnrelated = params.get(unrelatedParam) === "show";
   switch (trace.state) {
@@ -121,6 +131,8 @@ function TraceSummary({ trace, reload, selected }: ReturnType<typeof useTrace> &
             view={buildTraceView(trace.trace, { showUnrelated })}
             reload={reload}
             selected={selected}
+            recordingNow={status.state === "recording" && status.traceId === traceId}
+            end={endOf(traceId, status)}
           />
         </Stack>
       );
@@ -132,9 +144,13 @@ interface TraceContentProps {
   view: TraceView;
   reload: () => void;
   selected: string | undefined;
+  /** このトレースを今記録しているか。記録が最後まで終わらなかったトレースは、結果がなくても記録していない。 */
+  recordingNow: boolean;
+  /** このトレースの記録の終わり。分からなければ undefined（前に記録したトレースなど）。 */
+  end: RecordingEnd | undefined;
 }
 
-function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
+function TraceContent({ trace, view, reload, selected, recordingNow, end }: TraceContentProps) {
   const op = operationLabel(trace.header?.object?.operation);
   return (
     <>
@@ -156,6 +172,8 @@ function TraceContent({ trace, view, reload, selected }: TraceContentProps) {
           </Button>
         ) : null}
       </Group>
+      {recordingNow ? <PausedRecordingNote linkToStop /> : null}
+      {end ? <RecordingEndNote end={end} /> : null}
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />

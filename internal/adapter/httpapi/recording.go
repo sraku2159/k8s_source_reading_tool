@@ -7,9 +7,11 @@ import (
 	"slices"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
@@ -29,6 +31,8 @@ type Recording interface {
 	RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error
 	// Current は記録の途中のトレースの ID を返す。
 	Current() (domain.TraceID, bool)
+	// LastEnded は、最後に終わった記録を返す。バックエンドを起動してから終わった記録がなければ false を返す。
+	LastEnded() (usecase.EndedRecording, bool)
 }
 
 var errNoRecording = fmt.Errorf("recording is not configured: %w", domain.ErrNotReady)
@@ -88,8 +92,30 @@ func (t traceService) GetRecording(context.Context, *connect.Request[uiv1.GetRec
 	if t.recording == nil {
 		return connect.NewResponse(&uiv1.GetRecordingResponse{}), nil
 	}
-	id, ok := t.recording.Current()
-	return connect.NewResponse(&uiv1.GetRecordingResponse{Recording: ok, TraceId: string(id)}), nil
+	id, ok := t.recording.Current() // LastEnded より先に読む。今終わった記録を、どちらでも見落とさないため。
+	res := &uiv1.GetRecordingResponse{Recording: ok, TraceId: string(id)}
+	if last, ok := t.recording.LastEnded(); ok {
+		res.LastEnded = toRecordingEnd(last)
+	}
+	return connect.NewResponse(res), nil
+}
+
+// recordingEndReasons は、記録が終わった理由の API での値。
+var recordingEndReasons = map[usecase.StopReason]uiv1.RecordingEndReason{
+	usecase.StopRequested:    uiv1.RecordingEndReason_RECORDING_END_REASON_REQUESTED,
+	usecase.StopByStarter:    uiv1.RecordingEndReason_RECORDING_END_REASON_BY_STARTER,
+	usecase.StopStartDone:    uiv1.RecordingEndReason_RECORDING_END_REASON_START_DONE,
+	usecase.StopQuiet:        uiv1.RecordingEndReason_RECORDING_END_REASON_QUIET,
+	usecase.StopMaxDuration:  uiv1.RecordingEndReason_RECORDING_END_REASON_MAX_DURATION,
+	usecase.StopTargetsEnded: uiv1.RecordingEndReason_RECORDING_END_REASON_TARGETS_ENDED,
+}
+
+func toRecordingEnd(e usecase.EndedRecording) *uiv1.RecordingEnd {
+	out := &uiv1.RecordingEnd{TraceId: string(e.ID), Reason: recordingEndReasons[e.Reason], EndedAt: timestamppb.New(e.At)}
+	if e.Err != nil {
+		out.Error = e.Err.Error()
+	}
+	return out
 }
 
 // startRecordingFor は、UI から送信する前に、記録の途中でなければ、送信するオブジェクトを起点に記録を始める。

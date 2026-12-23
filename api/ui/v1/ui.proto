@@ -85,8 +85,9 @@ service TraceService {
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
   // StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
   // ステップが一定時間届かないとき、上限の時間に達したとき、コンポーネントが止まったときにも自動で終わる。
+  // ブレークポイントで止まっているコンポーネントがあるあいだは、自動では終わらない。止まっていた時間は、どの時間にも数えない。
   rpc StopRecording(StopRecordingRequest) returns (StopRecordingResponse);
-  // GetRecording は、記録の途中のトレースの ID を返す。記録していなければ recording は false。
+  // GetRecording は、記録の途中のトレースの ID と、最後に終わった記録を返す。記録していなければ recording は false。
   rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse);
   // MeasureOverhead は、追跡の重さ（docs/requirements.md の手順2）を測り始め、終わるのを待たずに返す。manifest の
   // オブジェクトを、追跡しないで runs 回、追跡して runs 回送り、どちらも watch で変化が落ち着くまでの時間を測る
@@ -777,6 +778,36 @@ message GetRecordingResponse {
   bool recording = 1;
   // trace_id は記録の途中のトレースの ID。記録していなければ空。
   string trace_id = 2;
+  // last_ended は、最後に終わった記録。バックエンドを起動してから終わった記録がなければ空（保存していないので、起動し直すと
+  // 忘れる）。
+  RecordingEnd last_ended = 3;
+}
+
+// RecordingEnd は、終わった記録と、終わった理由。
+message RecordingEnd {
+  string trace_id = 1;
+  RecordingEndReason reason = 2;
+  google.protobuf.Timestamp ended_at = 3;
+  // error は、トレースを完了できなかった理由。完了したら空。
+  string error = 4;
+}
+
+// RecordingEndReason は、記録が終わった理由。
+enum RecordingEndReason {
+  RECORDING_END_REASON_UNSPECIFIED = 0;
+  // REQUESTED は、StopRecording で終えたか、オーバーヘッドの測定（MeasureOverhead）が終わったこと。
+  RECORDING_END_REASON_REQUESTED = 1;
+  // BY_STARTER は、送信のために始めた記録を、送信に失敗したので終えたこと。成否の分からない失敗では記録を続け、次の送信の
+  // 前に終える（ObjectService.SubmitObject）。
+  RECORDING_END_REASON_BY_STARTER = 2;
+  // START_DONE は、記録していた起動の操作が、成功か失敗で終わったこと。
+  RECORDING_END_REASON_START_DONE = 3;
+  // QUIET は、最初のステップのあと、新しいステップが一定時間届かなかったこと。
+  RECORDING_END_REASON_QUIET = 4;
+  // MAX_DURATION は、記録が上限の時間に達したこと。
+  RECORDING_END_REASON_MAX_DURATION = 5;
+  // TARGETS_ENDED は、記録しているコンポーネントがすべて終わり、起動し直されなかったこと。
+  RECORDING_END_REASON_TARGETS_ENDED = 6;
 }
 
 message MeasureOverheadRequest {

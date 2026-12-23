@@ -124,8 +124,8 @@ func TestSubmissionAfterATimedOutOneHasItsOwnRecording(t *testing.T) {
 	if err := submitConfigMap(t.Context(), s.fixture, "b", ""); err != nil {
 		t.Fatal(err)
 	}
-	if r := s.ended(t); r.Reason != usecase.StopRequested || r.Trace.Header.Object.Name != "a" || len(r.Trace.Steps) != 1 {
-		t.Errorf("ended = %s for %q with %d steps, want requested for a with 1 step", r.Reason, r.Trace.Header.Object.Name, len(r.Trace.Steps))
+	if r := s.ended(t); r.Reason != usecase.StopByStarter || r.Trace.Header.Object.Name != "a" || len(r.Trace.Steps) != 1 {
+		t.Errorf("ended = %s for %q with %d steps, want by-starter for a with 1 step", r.Reason, r.Trace.Header.Object.Name, len(r.Trace.Steps))
 	}
 	s.txn()
 	if _, err := s.tracing.Stop(t.Context()); err != nil {

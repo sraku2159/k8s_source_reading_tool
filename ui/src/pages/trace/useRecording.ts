@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { failureMessage, type FailureReasons } from "../../api/failure";
+import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
 /**
  * 記録の停止の誤りの種類ごとの理由。deadline_exceeded は、バックエンドが記録を終えるのを待つあいだに時間が切れたことで、
@@ -42,13 +43,29 @@ export function stopFailureMessage(err: unknown): string | undefined {
   return failureMessage("記録の停止", err, stopReasons);
 }
 
-/** 記録の状態。unknown は、まだ読んでいないか、読めなかったこと。 */
+/**
+ * 記録の状態。unknown は、まだ読んでいないか、読めなかったこと（読めなかったときだけ message がある）。last は、最後に
+ * 終わった記録（バックエンドを起動してから終わった記録がなければない）。
+ */
 export type RecordingStatus =
-  { state: "unknown"; message?: string } | { state: "idle" } | { state: "recording"; traceId: string };
+  | { state: "unknown"; message?: string }
+  | { state: "idle"; last?: RecordingEnd }
+  | { state: "recording"; traceId: string; last?: RecordingEnd };
 
 /** GetRecording の応答を、記録の状態に直す。 */
-export function toRecordingStatus(res: { recording: boolean; traceId: string }): RecordingStatus {
-  return res.recording ? { state: "recording", traceId: res.traceId } : { state: "idle" };
+export function toRecordingStatus(res: {
+  recording: boolean;
+  traceId: string;
+  lastEnded?: RecordingEnd;
+}): RecordingStatus {
+  return res.recording
+    ? { state: "recording", traceId: res.traceId, last: res.lastEnded }
+    : { state: "idle", last: res.lastEnded };
+}
+
+/** トレース traceId の記録の終わり。最後に終わった記録がほかのトレースのものか、分からなければ undefined。 */
+export function endOf(traceId: string, status: RecordingStatus): RecordingEnd | undefined {
+  return status.state !== "unknown" && status.last?.traceId === traceId ? status.last : undefined;
 }
 
 /** トレース traceId の記録が終わったか。記録の状態が分からないうちは、終わったとみなさない。 */
@@ -66,6 +83,8 @@ export function recordingEnded(traceId: string, status: RecordingStatus): boolea
 export interface UseRecordingOptions {
   /** 読むか。false のあいだは読まない。 */
   active?: boolean;
+  /** 一度だけ読むか。true なら、間隔を置いて読み直さない。 */
+  once?: boolean;
   /** 読み直す間隔（ミリ秒）。記録の終わりを知らせるイベントがないので、間隔を置いて GetRecording で読む。 */
   intervalMs?: number;
 }
@@ -76,7 +95,7 @@ export interface UseRecordingOptions {
  * 待っているあいだ true になる。
  * 読めなかったときは unknown にし、読み直しは続ける（古いバックエンドでも、送信を止めたままにしないため）。
  */
-export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingOptions = {}) {
+export function useRecording({ active = true, once = false, intervalMs = 2000 }: UseRecordingOptions = {}) {
   const { traces } = useApi();
   const [status, setStatus] = useState<RecordingStatus>({ state: "unknown" });
   const [startError, setStartError] = useState<string>();
@@ -109,7 +128,7 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
     let timer: ReturnType<typeof setTimeout> | undefined;
     const loop = () => {
       void read(controller.signal).then(() => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && !once) {
           timer = setTimeout(loop, intervalMs);
         }
       });
@@ -119,7 +138,7 @@ export function useRecording({ active = true, intervalMs = 2000 }: UseRecordingO
       controller.abort();
       clearTimeout(timer);
     };
-  }, [active, intervalMs, read, tick]);
+  }, [active, once, intervalMs, read, tick]);
 
   /** request を送り、誤りを failure で文にして返す（失敗でなければ undefined）。応答を待つあいだは pending にし、終わったら読み直す。 */
   const send = (request: () => Promise<unknown>, failure: (err: unknown) => string | undefined) => {
