@@ -1,9 +1,11 @@
 package discovery_test
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -115,6 +117,24 @@ func TestFactsWithoutOpenAPIV3(t *testing.T) {
 	for k, want := range map[domain.FactKey]domain.FactState{"openapi:v3": domain.FactAbsent, "openapi:v2": domain.FactPresent} {
 		if state, detail := facts.State(k); state != want {
 			t.Errorf("%s = %s %q, want %s", k, state, detail, want)
+		}
+	}
+}
+
+// /openapi/v2 もない v1.9 以前の kube-apiserver では、/swagger.json だけが「ある」になる。
+func TestFactsOfV1Dot6(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	srv.BehaveLikeV1Dot6()
+	want := map[domain.FactKey]domain.FactState{
+		"api:v1": domain.FactPresent, "openapi:v3": domain.FactAbsent, "openapi:v2": domain.FactAbsent, "openapi:swagger.json": domain.FactPresent,
+	}
+	facts, err := newSource(t, srv.Kubeconfig(t)).Facts(t.Context(), domain.FactTarget{}, slices.Collect(maps.Keys(want)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, state := range want {
+		if got, detail := facts.State(k); got != state {
+			t.Errorf("%s = %s %q, want %s", k, got, detail, state)
 		}
 	}
 }

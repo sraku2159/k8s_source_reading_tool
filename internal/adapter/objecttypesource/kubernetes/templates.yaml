@@ -1,0 +1,70 @@
+# 組み込みの、送信のテンプレート（api/catalog/v1/objecttemplate.proto の ObjectTemplateCatalog）。
+#
+# Deployment、ReplicaSet、DaemonSet は selector と template が必須だが、その中身（matchLabels、containers）は OpenAPI で必須で
+# ない。必須の項目だけから作ったマニフェストは kube-apiserver が拒否するので、そのまま送れる例を持つ。
+#
+# apiVersions には、apps/v1 と、apps/v1 がない v1.8 以前の apiVersion を並べる。どれも同じ中身で作成できる。
+#   - extensions/v1beta1: https://github.com/kubernetes/kubernetes/blob/v1.6.0/pkg/apis/extensions/v1beta1/register.go#L43-L66
+#   - apps/v1beta1（Deployment だけ）: https://github.com/kubernetes/kubernetes/blob/v1.6.0/pkg/apis/apps/v1beta1/register.go
+#   - apps/v1beta2: https://github.com/kubernetes/kubernetes/blob/v1.8.0/staging/src/k8s.io/api/apps/v1beta2/register.go
+templates:
+  - name: deployment
+    kind: Deployment
+    apiVersions: [apps/v1, apps/v1beta2, apps/v1beta1, extensions/v1beta1]
+    # 要件の「replicas: 3 の Deployment を送信する」にそのまま使える形にする。
+    manifest: |
+      metadata:
+        name: web
+        namespace: default
+      spec:
+        replicas: 3
+        selector:
+          matchLabels:
+            app: web
+        template:
+          metadata:
+            labels:
+              app: web
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27
+  - name: replicaset
+    kind: ReplicaSet
+    apiVersions: [apps/v1, apps/v1beta2, extensions/v1beta1]
+    manifest: |
+      metadata:
+        name: web
+        namespace: default
+      spec:
+        replicas: 3
+        selector:
+          matchLabels:
+            app: web
+        template:
+          metadata:
+            labels:
+              app: web
+          spec:
+            containers:
+            - name: web
+              image: nginx:1.27
+  - name: daemonset
+    kind: DaemonSet
+    apiVersions: [apps/v1, apps/v1beta2, extensions/v1beta1]
+    manifest: |
+      metadata:
+        name: agent
+        namespace: default
+      spec:
+        selector:
+          matchLabels:
+            app: agent
+        template:
+          metadata:
+            labels:
+              app: agent
+          spec:
+            containers:
+            - name: agent
+              image: nginx:1.27

@@ -25,10 +25,15 @@ type ReferenceFinder interface {
 
 var _ ReferenceFinder = (*SourceView)(nil)
 
+// InformerLocator は、種類の型を定義したファイル typeFile（例: staging/src/k8s.io/api/apps/v1/types.go）から、同じ group と
+// version の informer を取り出す Interface のファイル file と、informer のファクトリーのディレクトリ factoryDir を返す。informer の
+// ない型なら ok が false。置き場所は Kubernetes のバージョンで違うので、外側の実装が定義から決める。
+type InformerLocator func(typeFile string) (file, factoryDir string, ok bool)
+
 // NameReferences は、説明パネルの「関連」のタブのために、名前を使っている箇所をソースの参照検索（gopls の
 // References）で返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」、B の案1）。
 //
-//   - kind: その kind の informer を取り出すメソッド（client-go の informers の Interface の `Pods()` など）を呼んで
+//   - kind: その kind の informer を取り出すメソッド（informer のファクトリーの Interface の `Pods()` など）を呼んで
 //     いる箇所。コントローラが watch する入口になる。dynamic informer など、ほかの書き方で watch する箇所は出ない。
 //   - feature gate: 名前の const を参照している箇所（Enabled(features.X) で調べている箇所など）。
 //   - 起動オプション: 値を入れる変数（`fs.IntVar(&o.X, "name", ...)` の o.X）を参照している箇所。
@@ -42,7 +47,9 @@ type NameReferences struct {
 	flags   port.FlagDefinitionSource
 	gates   port.FeatureGateSource
 	refs    ReferenceFinder
-	edits   port.SourceEdits
+	// informers は、種類の型のファイルから informer を取り出すファイルを決める。
+	informers InformerLocator
+	edits     port.SourceEdits
 }
 
 // NameReferencesOption は、NewNameReferences に渡す任意の設定。
@@ -70,11 +77,11 @@ type References struct {
 }
 
 // NewNameReferences は NameReferences を返す。入力に欠けがあれば error を返す。
-func NewNameReferences(sources SourceLister, browser port.SourceBrowser, kinds port.KindDefinitionSource, flags port.FlagDefinitionSource, gates port.FeatureGateSource, refs ReferenceFinder, opts ...NameReferencesOption) (*NameReferences, error) {
-	if sources == nil || browser == nil || kinds == nil || flags == nil || gates == nil || refs == nil {
-		return nil, errors.New("name references: sources, browser, kinds, flags, gates and refs are required")
+func NewNameReferences(sources SourceLister, browser port.SourceBrowser, kinds port.KindDefinitionSource, flags port.FlagDefinitionSource, gates port.FeatureGateSource, refs ReferenceFinder, informers InformerLocator, opts ...NameReferencesOption) (*NameReferences, error) {
+	if sources == nil || browser == nil || kinds == nil || flags == nil || gates == nil || refs == nil || informers == nil {
+		return nil, errors.New("name references: sources, browser, kinds, flags, gates, refs and informers are required")
 	}
-	r := &NameReferences{sources: sources, browser: browser, kinds: kinds, flags: flags, gates: gates, refs: refs}
+	r := &NameReferences{sources: sources, browser: browser, kinds: kinds, flags: flags, gates: gates, refs: refs, informers: informers}
 	for _, opt := range opts {
 		opt(r)
 	}
@@ -82,7 +89,7 @@ func NewNameReferences(sources SourceLister, browser port.SourceBrowser, kinds p
 }
 
 // Kind は、種類 gvk の informer を取り出すメソッドを呼んでいる箇所を、KindComponent の参照先で返す。Go の型がない
-// 種類（CRD）や、client-go に informer がない種類は Searched を false にする。KindComponent をまだビルドしていなければ
+// 種類（CRD）や、informer がない種類は Searched を false にする。KindComponent をまだビルドしていなければ
 // domain.ErrNotFound を返す。
 func (r *NameReferences) Kind(ctx context.Context, gvk domain.GroupVersionKind) (References, error) {
 	s, err := r.start(ctx, KindComponent)
@@ -96,8 +103,8 @@ func (r *NameReferences) Kind(ctx context.Context, gvk domain.GroupVersionKind) 
 	if err != nil {
 		return References{}, fmt.Errorf("name references: kind %s %s: %w", gvk.APIVersion(), gvk.Kind, err)
 	}
-	file := InformerInterfaceFile(def.File)
-	if file == "" {
+	file, factoryDir, ok := r.informers(def.File)
+	if !ok {
 		return References{Component: KindComponent}, nil
 	}
 	content, err := r.content(ctx, s, file)
@@ -111,8 +118,8 @@ func (r *NameReferences) Kind(ctx context.Context, gvk domain.GroupVersionKind) 
 	if !ok {
 		return References{Component: KindComponent}, nil
 	}
-	// client-go の informers の中（実装、ほかの版、ForResource など）は、コントローラが取り出す箇所ではないので除く。
-	return r.search(ctx, s, domain.Position{File: file, Line: line, Column: col}, InformersDir(def.File))
+	// informer のファクトリーのディレクトリの中（実装、ほかのバージョン、ForResource など）は、コントローラが取り出す箇所ではないので除く。
+	return r.search(ctx, s, domain.Position{File: file, Line: line, Column: col}, factoryDir+"/")
 }
 
 // FeatureGate は、component の feature gate name の名前の const を参照している箇所を、component の参照先で返す。
@@ -251,33 +258,7 @@ func (r *NameReferences) search(ctx context.Context, s searchState, pos domain.P
 	return References{Component: s.component, Searched: true, Items: items}, nil
 }
 
-// InformerInterfaceFile は、k8s.io/api の型を定義したファイル typeFile（例:
-// staging/src/k8s.io/api/apps/v1/types.go）から、同じ group と version の client-go の informer の Interface の
-// ファイル（staging/src/k8s.io/client-go/informers/apps/v1/interface.go）を返す。k8s.io/api の型でなければ空を返す。
-func InformerInterfaceFile(typeFile string) string {
-	const api = "k8s.io/api/"
-	i := strings.LastIndex(typeFile, api)
-	if i < 0 {
-		return ""
-	}
-	groupVersion := path.Dir(typeFile[i+len(api):])
-	if strings.Count(groupVersion, "/") != 1 {
-		return ""
-	}
-	return InformersDir(typeFile) + groupVersion + "/interface.go"
-}
-
-// InformersDir は、typeFile と同じリポジトリの client-go の informers のディレクトリ（末尾に / を付ける）を返す。
-// k8s.io/api の型でなければ空を返す。
-func InformersDir(typeFile string) string {
-	i := strings.LastIndex(typeFile, "k8s.io/api/")
-	if i < 0 {
-		return ""
-	}
-	return typeFile[:i] + "k8s.io/client-go/informers/"
-}
-
-// InformerAccessor は、client-go の informer の Interface のファイルの中身 content から、種類 kind の informer を
+// InformerAccessor は、informer の Interface のファイルの中身 content から、種類 kind の informer を
 // 取り出すメソッド（`Pods() PodInformer` の Pods）の行と列（1から、バイトで数える）を返す。なければ ok が false。
 func InformerAccessor(content []byte, kind string) (line, col int, ok bool) {
 	re := regexp.MustCompile(`^\s*([A-Z][A-Za-z0-9_]*)\(\)\s+` + regexp.QuoteMeta(kind) + `Informer\s*$`)

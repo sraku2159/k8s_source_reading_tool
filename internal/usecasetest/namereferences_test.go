@@ -8,6 +8,7 @@ import (
 	featuregatefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/fake"
 	flagdefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdefinitionsource/fake"
 	kinddefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kinddefinitionsource/fake"
+	kindlayout "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kinddefinitionsource/source"
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -89,13 +90,18 @@ func newNameReferencesHarness(t *testing.T) *nameReferencesHarness {
 	kinds := kinddefinitionfake.New()
 	kinds.Add(domain.GroupVersionKind{Version: "v1", Kind: "Pod"}, domain.Position{File: refTypesFile, Line: 3, Column: 6})
 	kinds.Add(domain.GroupVersionKind{Version: "v1", Kind: "Node"}, domain.Position{File: refTypesFile, Line: 3, Column: 6})
+	kinds.Add(domain.GroupVersionKind{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"},
+		domain.Position{File: "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go", Line: 3, Column: 6})
 	flags := flagdefinitionfake.New()
 	flags.Add("kube-controller-manager", "terminated-pod-gc-threshold", domain.Position{File: refOptionsFile, Line: 4, Column: 43})
 	flags.Add("kube-controller-manager", "no-variable", domain.Position{File: refOptionsFile, Line: 1, Column: 1})
 	gates := featuregatefake.New()
 	gates.Add(domain.FeatureGate{Name: "PodDisruptionConditions", Stage: domain.StageBeta, Definition: gateConst}, "kube-controller-manager")
 	gates.Add(domain.FeatureGate{Name: "NoDefinition", Stage: domain.StageAlpha}, "kube-controller-manager")
-	refs, err := usecase.NewNameReferences(sources, browser, kinds, flags, gates, view)
+	informers := func(typeFile string) (string, string, bool) {
+		return kindlayout.InformerFile(kindlayout.Layouts(), typeFile)
+	}
+	refs, err := usecase.NewNameReferences(sources, browser, kinds, flags, gates, view, informers)
 	if err != nil {
 		t.Fatalf("NewNameReferences: %v", err)
 	}
@@ -139,11 +145,14 @@ func TestNameReferencesKind(t *testing.T) {
 	})
 }
 
-// TestNameReferencesKindWithoutInformer は、informer を取り出すメソッドがない kind と、Go の型がない kind（CRD）を、
-// 探さなかった（Searched が false）として返すことを確かめる。
+// TestNameReferencesKindWithoutInformer は、informer を取り出すメソッドがない kind と、Go の型がない kind（CRD）と、informer の
+// 置き場所がない kind を、探さなかった（Searched が false）として返すことを確かめる。
 func TestNameReferencesKindWithoutInformer(t *testing.T) {
 	h := newNameReferencesHarness(t)
-	for _, gvk := range []domain.GroupVersionKind{{Version: "v1", Kind: "Node"}, {Group: "example.com", Version: "v1", Kind: "Widget"}} {
+	for _, gvk := range []domain.GroupVersionKind{
+		{Version: "v1", Kind: "Node"}, {Group: "example.com", Version: "v1", Kind: "Widget"},
+		{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"},
+	} {
 		got, err := h.refs.Kind(t.Context(), gvk)
 		if err != nil {
 			t.Fatalf("Kind %s: %v", gvk.Kind, err)

@@ -49,6 +49,30 @@ func TestContractObjectTypeSourceWithoutOpenAPIV3(t *testing.T) {
 	})
 }
 
+// aggregated discovery に 406 を返し、OpenAPI の文書が /swagger.json だけにある v1.9 以前の kube-apiserver でも、同じ契約を満たす。
+func TestContractObjectTypeSourceOfV1Dot6(t *testing.T) {
+	contract.RunObjectTypeSource(t, func(t *testing.T) contract.ObjectTypeSourceFixture {
+		srv := kubeclienttest.NewFakeAPIServer(t)
+		srv.BehaveLikeV1Dot6()
+		return contract.ObjectTypeSourceFixture{
+			Source:      newTypeSource(t, srv.Kubeconfig(t)),
+			MustInclude: []domain.GroupVersionKind{configMap, deployment, widget},
+		}
+	})
+}
+
+// /openapi/v2 があるクラスタには、/swagger.json を求めない。
+func TestSchemaAsksSwaggerOnlyWithoutOpenAPIV2(t *testing.T) {
+	srv := kubeclienttest.NewFakeAPIServer(t)
+	srv.DisableOpenAPIV3()
+	if _, err := newTypeSource(t, srv.Kubeconfig(t)).Schema(context.Background(), deployment); err != nil {
+		t.Fatal(err)
+	}
+	if paths := srv.ReceivedPaths(); slices.Contains(paths, "/swagger.json") || !slices.Contains(paths, "/openapi/v2") {
+		t.Errorf("asked %q, want /openapi/v2 and no /swagger.json", paths)
+	}
+}
+
 // withoutOpenAPIV3 は、/openapi/v3 のない偽の kube-apiserver を起動し、その kubeconfig のパスを返す。
 func withoutOpenAPIV3(t *testing.T) string {
 	t.Helper()

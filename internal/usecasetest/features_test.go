@@ -120,8 +120,9 @@ func TestSubmitCandidates(t *testing.T) {
 	}{
 		"v1.36":            {[]domain.FactKey{"api:v1", "openapi:v3", "openapi:v2"}, nil, "openapi-v3", domain.FeatureUsable},
 		"v1.20":            {[]domain.FactKey{"api:v1", "openapi:v2"}, []domain.FactKey{"openapi:v3"}, "openapi-v2", domain.FeatureUsable},
-		"no document":      {[]domain.FactKey{"api:v1"}, []domain.FactKey{"openapi:v3", "openapi:v2"}, "openapi-v3", domain.FeatureUnusable},
-		"no discovery":     {[]domain.FactKey{"openapi:v2"}, []domain.FactKey{"api:v1", "openapi:v3"}, "openapi-v2", domain.FeatureUnusable},
+		"v1.9":             {[]domain.FactKey{"api:v1", "openapi:swagger.json"}, []domain.FactKey{"openapi:v3", "openapi:v2"}, "swagger-json", domain.FeatureUsable},
+		"no document":      {[]domain.FactKey{"api:v1"}, []domain.FactKey{"openapi:v3", "openapi:v2", "openapi:swagger.json"}, "openapi-v3", domain.FeatureUnusable},
+		"no discovery":     {[]domain.FactKey{"openapi:v2"}, []domain.FactKey{"api:v1", "openapi:v3", "openapi:swagger.json"}, "openapi-v2", domain.FeatureUnusable},
 		"nothing was read": {nil, nil, "openapi-v3", domain.FeatureUndetermined},
 	} {
 		t.Run(name, func(t *testing.T) {

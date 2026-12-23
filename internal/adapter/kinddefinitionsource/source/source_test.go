@@ -148,6 +148,67 @@ func TestDefinitionCachesTheIndex(t *testing.T) {
 	}
 }
 
+// v1.7 以前の参照先では、core の型を pkg/api から、ほかの型を pkg/apis から探す。
+func TestDefinitionBeforeAPIModule(t *testing.T) {
+	r := &repo{files: map[string]string{
+		"pkg/api/register.go":                              register(""),
+		"pkg/api/types.go":                                 "package api\n\ntype Pod struct{}\n",
+		"pkg/api/v1/register.go":                           register(""),
+		"pkg/api/v1/types.go":                              "package v1\n\ntype Pod struct{}\n",
+		"pkg/api/validation/validation.go":                 "package validation\n",
+		"pkg/apis/extensions/types.go":                     "package extensions\n\ntype Deployment struct{}\n",
+		"pkg/apis/extensions/v1beta1/register.go":          register("extensions"),
+		"pkg/apis/extensions/v1beta1/types.go":             "package v1beta1\n\ntype Deployment struct{}\n",
+		"pkg/apis/rbac/v1beta1/register.go":                register("rbac.authorization.k8s.io"),
+		"pkg/apis/rbac/v1beta1/types.go":                   "package v1beta1\n\ntype ClusterRole struct{}\n",
+		"staging/src/k8s.io/client-go/pkg/api/v1/types.go": "package v1\n\ntype Pod struct{}\n",
+	}}
+	s := newSource(t, r)
+	for _, c := range []struct {
+		gvk  domain.GroupVersionKind
+		file string
+	}{
+		{domain.GroupVersionKind{Version: "v1", Kind: "Pod"}, "pkg/api/v1/types.go"},
+		{domain.GroupVersionKind{Group: "extensions", Version: "v1beta1", Kind: "Deployment"}, "pkg/apis/extensions/v1beta1/types.go"},
+		{domain.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1beta1", Kind: "ClusterRole"}, "pkg/apis/rbac/v1beta1/types.go"},
+	} {
+		got, err := s.Definition(t.Context(), commit, c.gvk)
+		if want := (domain.Position{File: c.file, Line: 3, Column: 6}); err != nil || got != want {
+			t.Errorf("Definition(%+v) = %+v, %v, want %+v", c.gvk, got, err, want)
+		}
+	}
+}
+
+// k8s.io/api のある参照先では、pkg/apis にだけある型を返さない（置き場所を足す前と同じ）。
+func TestDefinitionIgnoresOldPlacesWithAPIModule(t *testing.T) {
+	r := newRepo()
+	r.files["pkg/api/v1/types.go"] = "package v1\n"
+	r.files["pkg/apis/componentconfig/v1alpha1/register.go"] = register("componentconfig")
+	r.files["pkg/apis/componentconfig/v1alpha1/types.go"] = "package v1alpha1\n\ntype KubeProxyConfiguration struct{}\n"
+	gvk := domain.GroupVersionKind{Group: "componentconfig", Version: "v1alpha1", Kind: "KubeProxyConfiguration"}
+	if got, err := newSource(t, r).Definition(t.Context(), commit, gvk); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Definition(%+v) = %+v, %v, want ErrNotFound", gvk, got, err)
+	}
+}
+
+// 置き場所が変わったら、覚えた結果を使わずに読み直す。
+func TestDefinitionFollowsTheCurrentLayouts(t *testing.T) {
+	current := source.Layouts()
+	r := newRepo()
+	r.files["mine/apps/v1/register.go"], r.files["mine/apps/v1/types.go"] = register("apps"), "package v1\n\ntype Deployment struct{}\n"
+	s, err := source.NewFrom(r, func() []source.Layout { return current })
+	if err != nil {
+		t.Fatal(err)
+	}
+	gvk := domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}
+	for _, want := range []string{path.Join(api, "apps/v1/types.go"), "mine/apps/v1/types.go"} {
+		if got, err := s.Definition(t.Context(), commit, gvk); err != nil || got.File != want {
+			t.Errorf("Definition = %+v, %v, want in %s", got, err, want)
+		}
+		current = []source.Layout{{Name: "mine", Conditions: current[0].Conditions, Roots: []source.Root{{GroupsDir: "mine"}}}}
+	}
+}
+
 func TestDefinitionNotFound(t *testing.T) {
 	s := newSource(t, newRepo())
 	for _, gvk := range []domain.GroupVersionKind{

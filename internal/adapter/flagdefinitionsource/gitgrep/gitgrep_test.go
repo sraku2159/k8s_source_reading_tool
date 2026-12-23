@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,66 @@ func TestDefinitionsOrder(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Definitions = %+v, want %+v", got, want)
+	}
+}
+
+// v1.9 以前の kube-scheduler は plugin/cmd にある。ほかの場所の同じ名前の起動オプションより前に並べ、ほかのコンポーネントでは後ろに並べる。
+func TestDefinitionsOfPluginCommands(t *testing.T) {
+	const (
+		scheduler = "plugin/cmd/kube-scheduler/app/options/options.go"
+		explorer  = "examples/explorer/explorer.go"
+		body      = "package x\n\nfunc f() { fs.Int32Var(&x, \"port\", 0, \"\") }\n"
+	)
+	r := gitrepotest.New(t)
+	src := domain.ResolvedSource{Commit: r.Commit("add flags", map[string]string{scheduler: body, explorer: body}), WorkTree: r.Dir}
+	for component, want := range map[domain.ComponentName][]string{
+		"kube-scheduler": {scheduler, explorer},
+		"kube-proxy":     {explorer, scheduler},
+	} {
+		if got := definitionFiles(t, gitgrep.New(t.TempDir()), component, src, "port"); !slices.Equal(got, want) {
+			t.Errorf("Definitions(%s) = %q, want %q", component, got, want)
+		}
+	}
+	// 外の定義で順を変えると、次に探すときから効く。
+	places := gitgrep.BuiltinPlaces()
+	s := gitgrep.NewFrom(t.TempDir(), func() gitgrep.Places { return places })
+	places = gitgrep.Places{CommandDirs: []string{"examples/{component}"}}
+	if got, want := definitionFiles(t, s, "explorer", src, "port"), []string{explorer, scheduler}; !slices.Equal(got, want) {
+		t.Errorf("Definitions with other places = %q, want %q", got, want)
+	}
+}
+
+func definitionFiles(t *testing.T, s gitgrep.Source, component domain.ComponentName, src domain.ResolvedSource, name string) []string {
+	t.Helper()
+	got, err := s.Definitions(t.Context(), component, src, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make([]string, len(got))
+	for i, p := range got {
+		files[i] = p.File
+	}
+	return files
+}
+
+func TestLoadPlaces(t *testing.T) {
+	want := gitgrep.Places{
+		CommandDirs: []string{"cmd/{component}", "plugin/cmd/{component}"},
+		LaterDirs:   []string{"cmd", "plugin/cmd", "test", "hack"},
+	}
+	if got := gitgrep.BuiltinPlaces(); !reflect.DeepEqual(got, want) {
+		t.Errorf("BuiltinPlaces = %+v, want %+v", got, want)
+	}
+	for name, c := range map[string]struct{ yaml, want string }{
+		"no command":     {"laterDirs: [cmd]\n", "commandDirs is required"},
+		"no placeholder": {"commandDirs: [cmd]\n", "has no {component}"},
+		"outside":        {"commandDirs: ['../{component}']\n", "not a clean path"},
+		"trailing slash": {"commandDirs: ['cmd/{component}']\nlaterDirs: [test/]\n", "not a clean path"},
+		"unknown field":  {"commandDirs: ['cmd/{component}']\nscript: x\n", "script"},
+	} {
+		if _, err := gitgrep.LoadPlaces([]byte(c.yaml)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
 	}
 }
 

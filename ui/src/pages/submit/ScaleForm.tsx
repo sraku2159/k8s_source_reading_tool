@@ -2,17 +2,19 @@ import { Alert, Button, Group, NumberInput, Paper, Stack, Text } from "@mantine/
 import { useState, type FormEvent } from "react";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { scalePatch } from "./scale";
+import { scalePatch, type ScaleSupport } from "./scale";
 
 /**
  * replicas の数を変える（kubectl scale と同じ）。エディタのマニフェストから送り先（apiVersion、kind、名前、namespace）を
- * 読み、spec.replicas だけを patch で送る。エディタの中身は変えない。
+ * 読み、spec.replicas だけを patch で送る。エディタの中身は変えない。使えない種類では、フォームの代わりに理由を出す。
  */
 export function ScaleForm({
+  support,
   manifest,
   disabled,
   onScale,
 }: {
+  support: ScaleSupport;
   manifest: string;
   disabled: boolean;
   /** 作った patch を、操作 patch で送る。 */
@@ -30,6 +32,13 @@ export function ScaleForm({
     setError(undefined);
     onScale(r.patch);
   };
+  if (!support.ok) {
+    return (
+      <Text size="xs" c="dimmed">
+        replicas の数の変更（scale）は使えません。{support.reason}
+      </Text>
+    );
+  }
   return (
     <Paper withBorder p="sm" radius="sm">
       <form aria-label="replicas の数を変える" onSubmit={onSubmit}>

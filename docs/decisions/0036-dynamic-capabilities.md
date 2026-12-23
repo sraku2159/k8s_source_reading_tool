@@ -85,7 +85,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | Leader election のロック | `--help` では決めない。クラスタにあるロックのオブジェクト（Lease と、leader election の annotation が付いた Endpoints・ConfigMap）を見て、あるものを消す（#802）。設定で `--leader-elect-resource-lock` を変えても、別のバージョンのロックがデータに残っていても、同じ処理で消せる。長く止める設定はロックの種類によらず効くので、いつも使える | デフォルトは v1.20 から leases、v1.17〜1.19 は endpointsleases（Endpoints と Lease の両方）、v1.16 以前は endpoints（defaults.go と、公式のバイナリの `--help`） | v1.15 以前の kube-scheduler がリーダーを失ったときのログ（`lost master`）は、まだ見分けない |
 | DWARF の読み方 | 節の名前の表（#793）。埋め込みの項目は、短い名前（`ObjectMeta`）で見つからなければ、型の名前の末尾が合う埋め込みの項目を探す。`runtime.curg.parentGoid` は `runtime.g` にその項目があるときだけ使う。amd64 の goroutine の番号は、buildinfo の Go のバージョンで R14（1.17 から）か TLS かを選ぶ（buildinfo がない Go 1.12 以前は TLS） | Go 1.8 以前は埋め込みの項目の名前が型のパス全体（調査の §3）。parentGoid は Go 1.21 から | なし（読み方の表に足す） |
 | 観測の定義 | ソースとバイナリにある関数だけを使う（#819 の `variants` と `requires`）。関数の場所は決め打ちのパスでなく、受け手の型と関数の名前でバイナリの記号から探す（下の「関数の探し方」） | scheduleOne は v1.9 の plugin/pkg/scheduler から v1.10 の pkg/scheduler へ、受け手と名前はそのまま。workqueue は v1.4 の pkg/util/workqueue から v1.6 の staging の client-go へ | 名前が変わった関数（v1.36 の `ScheduleOne`）、なくなった処理（Deployment は v1.2 から）は候補として書く。etcd v2 の保存の関数の定義は別に作る |
-| 送信と watch | discovery で使える API のグループとバージョンを読み、送るオブジェクトの種類を選ぶ。テンプレートと項目の説明は `/openapi/v3`、なければ `/openapi/v2` から作る。discovery がないか、どちらの文書もない（404）なら、送信は使えないとして理由を出す | v1.0.0 は discovery が 404、list と作成と strategic merge patch は動く（調査の §1） | v0.2（v1beta1 の別の形）は client-go で送れない。送る仕組みを別に作るか、使えないままにする |
+| 送信と watch | discovery で使える API のグループとバージョンを読み、送るオブジェクトの種類を選ぶ。テンプレートと項目の説明は `/openapi/v3`、なければ `/openapi/v2`、それもなければ `/swagger.json`（v1.9 以前）から作る（#911）。discovery がないか、どの文書もない（404）なら、送信は使えないとして理由を出す | v1.0.0 は discovery が 404、list と作成と strategic merge patch は動く（調査の §1） | v0.2（v1beta1 の別の形）は client-go で送れない。送る仕組みを別に作るか、使えないままにする |
 | Delve | バイナリの Go のバージョンで、Delve の表から選ぶ（#800） | 各 Delve の compat.go | Delve の表は Delve のリリースの事実なので、データとして持ち続ける。v1.6.1 より前の Delve は Go 1.14 より前を追えるかを確かめる |
 | 定義を読む（gopls） | 参照先の Go と go.mod の有無で、gopls の動かし方（モジュールか GOPATH か）を選ぶ（#805） | v0.2・v1.0 は `GO111MODULE=off` と GOPATH で定義へ移動できた（調査の §1） | gopls の表（Go のバージョンと gopls のバージョン）はデータとして持つ |
 | 使い方のタブ | website のブランチ `release-<N>` があるかで決め、なければ参照先の `docs/` を読む（#804） | release-1.4 から。1.9 以前は docs/ の下（調査の §4） | ページの場所が違う古いブランチの読み方は表に足す |
@@ -107,7 +107,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | `dwarf-type:k8s.io/api/core/v1.Pod` | 空 |
 | `dwarf-field:runtime.g#parentGoid` | 項目の型の名前 |
 | `api:coordination.k8s.io/v1` | 使えるリソースの名前を空白でつないだもの |
-| `openapi:v3`・`openapi:v2` | 空。クラスタが `/openapi/v3`・`/openapi/v2` に答えるか |
+| `openapi:v3`・`openapi:v2`・`openapi:swagger.json` | 空。クラスタが `/openapi/v3`・`/openapi/v2`・`/swagger.json` に答えるか |
 | `file:hack/lib/golang.sh` | 参照先のソースのファイルの中身（ディレクトリは空） |
 | `kube:version` | 参照先の Kubernetes のバージョン（例: `1.36`）。etcd では「ない」 |
 | `probes:placed`・`probes:unplaced` | 参照先に置けた・置けなかった観測する箇所の ID を空白でつないだもの |
@@ -251,6 +251,9 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 - `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
 - 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルから写して直す。
 - `featuregates`（feature gate の置き場所、#834）は、名前ごとに置き換え、足したものは同梱のものの後に試す。読んだ結果はコミットごとに覚えているので、置き場所が変わったら読み直す。
+- `kind-definitions`（種類の Go の型と informer の置き場所、#912）も、`featuregates` と同じ形にする。v1.8 からは `staging/src/k8s.io/api`、v1.7 までは `pkg/api` と `pkg/apis` にある。どちらを使うかは、参照先に `staging/src/k8s.io/api/core/v1/types.go` があるかで決める。
+- `flag-definitions`（起動オプションの定義の行を並べる順、#912）は、1つのファイルで順をまるごと置き換える。v1.9 以前の kube-scheduler は `plugin/cmd/kube-scheduler` にあるので、コンポーネントのコマンドのディレクトリを2つ持つ。
+- `object-templates`（送信のテンプレート、#911）は、名前ごとに置き換え、種類と `apiVersion` の組で選ぶ。クラスタの discovery が返した `apiVersion` にだけ使うので、どのバージョンで使うかは書かない。
 - `docs`（公式ドキュメントの読み方、#834）と `binary`（ビルドしたバイナリの読み方、#833）は、名前で分けられる項目がないので、1つのファイルで表をまるごと置き換える（`definitions.Whole`）。ファイルを2つ置くと誤りにする。`docs` のリポジトリの場所は変えられない。
 - `binary` は、eBPF の追跡だけが使う。Delve のブレークポイントと、詳しく記録する関数のスナップショットは、関数の番地だけを引き、番地はこの表によらない。スナップショットが今の goroutine を読むレジスタ（`internal/adapter/agent/forksnap/arch_linux_*.go`）は、まだコードに書いてあり、`goroutineRegisters` を置き換えても変わらない。
 

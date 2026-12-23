@@ -179,7 +179,7 @@ export function relatedDescription(subject: RelatedSubject, component: string): 
 export function relatedNotSearched(subject: RelatedSubject): string {
   switch (subject.type) {
     case "kind":
-      return `client-go に ${subject.name} の informer が見つからないので、使っている箇所を探せません。CRD は Go の型がないので探せません。`;
+      return `参照先のソースに ${subject.name} の informer が見つからないので、使っている箇所を探せません。CRD は Go の型がないので探せません。`;
     case "featureGate":
       return `${subject.name} を定義した場所が分からないので、使っている箇所を探せません。`;
     case "flag":

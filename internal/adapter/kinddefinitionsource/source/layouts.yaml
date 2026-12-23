@@ -1,0 +1,25 @@
+# 組み込みの、種類の Go の型の置き場所（api/catalog/v1/kinddefinition.proto の KindDefinitionCatalog）。
+# 上から順に見て、conditions がすべて成り立つ最初の置き場所を使う。
+layouts:
+  # 型が k8s.io/api にある kubernetes/kubernetes（v1.8 から）。
+  - name: kubernetes
+    conditions:
+      - {fact: "file:staging/src/k8s.io/api/core/v1/types.go", op: present}
+    roots:
+      - groupsDir: staging/src/k8s.io/api
+        informers: {dir: staging/src/k8s.io/client-go/informers}
+      - groupsDir: staging/src/k8s.io/apiextensions-apiserver/pkg/apis
+      - groupsDir: staging/src/k8s.io/kube-aggregator/pkg/apis
+  # 型が pkg/api と pkg/apis にある kubernetes/kubernetes（v1.7 まで）。コントローラーは、client-go でなく pkg/client の informer を使う
+  # （https://github.com/kubernetes/kubernetes/blob/v1.6.0/pkg/controller/deployment/deployment_controller.go?plain=1#L45-L46）。
+  - name: kubernetes-before-api-module
+    conditions:
+      - {fact: "file:staging/src/k8s.io/api/core/v1/types.go", op: absent}
+      - {fact: "file:pkg/api/v1/types.go", op: present}
+    roots:
+      - groupDir: pkg/api
+        informers: {dir: pkg/client/informers/informers_generated/externalversions, group: core}
+      - groupsDir: pkg/apis
+        informers: {dir: pkg/client/informers/informers_generated/externalversions}
+      - groupsDir: staging/src/k8s.io/apiextensions-apiserver/pkg/apis
+      - groupsDir: staging/src/k8s.io/kube-aggregator/pkg/apis

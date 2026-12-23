@@ -16,31 +16,6 @@ const templateName = "example"
 // maxTemplateDepth は、テンプレートに入れる必須のフィールドの深さの上限。
 const maxTemplateDepth = 8
 
-// examples は、必須のフィールドだけでは送っても作成されない種類の、組み込みのテンプレート。
-// Deployment は selector と template が必須だが、その中身（matchLabels、containers）は OpenAPI で必須でない。
-// 要件の「replicas: 3 の Deployment を送信する」にそのまま使える形にする。
-var examples = map[domain.GroupVersionKind]string{
-	{Group: "apps", Version: "v1", Kind: "Deployment"}: `apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: web
-  namespace: default
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: web
-  template:
-    metadata:
-      labels:
-        app: web
-    spec:
-      containers:
-      - name: web
-        image: nginx:1.27
-`,
-}
-
 // template は、フィールドの木からテンプレートを作る。apiVersion、kind、metadata（name と、namespace のある
 // 種類では namespace）に、根の必須のフィールドと spec を足す。値は既定値、選択肢の最初、型の空の値の順に選び、
 // object の中には必須のフィールドだけを入れる。status は入れない。

@@ -7,7 +7,7 @@
 //     渡した行
 //  2. それ以外の行（名前の const の宣言など）
 //
-// 同じ順のものは、置き場所（placeOrder）の順、次にパスと行の順。klog の -v のように、リポジトリの外（モジュールの
+// 同じ順のものは、置き場所（Places、組み込みは places.yaml）の順、次にパスと行の順。klog の -v のように、リポジトリの外（モジュールの
 // キャッシュ）で定義した起動オプションは見つからず、似た文字列を渡した別の行が候補に出ることがある。
 package gitgrep
 
@@ -35,13 +35,23 @@ const maxCandidates = 10
 // Source は port.FlagDefinitionSource の git grep による実装。
 type Source struct {
 	cacheDir string
+	// places は、いまの並べる順を返す。返した値は書き換えない。
+	places func() Places
 }
 
 var _ port.FlagDefinitionSource = Source{}
 
 // New は、取得の実装（sourcefetcher/git）の cacheDir（絶対パス）にあるクローンを探す Source を返す。
+// 候補の行は、組み込みの順（BuiltinPlaces）に並べる。
 func New(cacheDir string) Source {
-	return Source{cacheDir: cacheDir}
+	builtin := BuiltinPlaces()
+	return NewFrom(cacheDir, func() Places { return builtin })
+}
+
+// NewFrom は、呼ばれるたびに places の返す順に並べる Source を返す。外の定義で置き換えた、いまの順
+// （definitions.CurrentWhole）を渡すのに使う。
+func NewFrom(cacheDir string, places func() Places) Source {
+	return Source{cacheDir: cacheDir, places: places}
 }
 
 // flagName は、探す起動オプションの名前の形。git grep の固定の文字列として渡すので、引用符と制御文字を含まない。
@@ -67,7 +77,7 @@ func (s Source) Definitions(ctx context.Context, component domain.ComponentName,
 	if err != nil {
 		return nil, fmt.Errorf("flag definitions: git grep %q at %s: %w", name, src.Commit, err)
 	}
-	return rank(parseMatches(out, src.Commit), string(component)), nil
+	return rank(parseMatches(out, src.Commit), s.places(), string(component)), nil
 }
 
 // noMatch は、git grep が何も見つけずに終わった（標準エラー出力なしで 1 で終わった）ことを返す。
@@ -75,19 +85,6 @@ func noMatch(err error) bool {
 	var ge *gitrepo.Error
 	var ee *exec.ExitError
 	return errors.As(err, &ge) && ge.Stderr == "" && errors.As(ge.Err, &ee) && ee.ExitCode() == 1
-}
-
-// placeOrder は、ファイルの置き場所の順。コンポーネントのコマンドのディレクトリ（cmd/<コンポーネント>/）、
-// ほかのコマンドとテストと道具（cmd/、test/、hack/）のどれでもないところ、ほかのコマンドとテストと道具の順。
-func placeOrder(file, component string) int {
-	switch {
-	case strings.HasPrefix(file, "cmd/"+component+"/"):
-		return 0
-	case strings.HasPrefix(file, "cmd/"), strings.HasPrefix(file, "test/"), strings.HasPrefix(file, "hack/"):
-		return 2
-	default:
-		return 1
-	}
 }
 
 // match は git grep の1行。
@@ -127,9 +124,9 @@ func parseMatches(out []byte, commit string) []match {
 }
 
 // rank は、候補を確からしい順に並べ、maxCandidates までにする。
-func rank(ms []match, component string) []domain.Position {
+func rank(ms []match, places Places, component string) []domain.Position {
 	order := func(m match) int {
-		n := placeOrder(m.pos.File, component)
+		n := places.order(m.pos.File, component)
 		if !m.define {
 			n += 3
 		}
