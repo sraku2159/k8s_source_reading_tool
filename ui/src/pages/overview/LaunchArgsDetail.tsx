@@ -1,7 +1,7 @@
 import { Code, List, Stack, Text } from "@mantine/core";
 import type { ArgAdjustment, LaunchArgs } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
-import { envSetAction, findLaunchChoice } from "./launchMode";
+import { countChanges, envSetAction, findLaunchChoice } from "./launchMode";
 import { undecidedGroups, type UndecidedGroup } from "./undecidedArgs";
 
 /**
@@ -40,8 +40,7 @@ export function LaunchArgsDetail({ args }: { args: LaunchArgs | undefined }) {
 
 /** 変えた起動オプションと、渡した環境変数の数。 */
 function summarize(adjustments: readonly ArgAdjustment[]): string {
-  const env = adjustments.filter((a) => a.action === envSetAction).length;
-  const options = adjustments.length - env;
+  const { options, env } = countChanges(adjustments);
   const changed =
     options > 0
       ? `このツールが、定義の起動オプションを ${options} 個変えました。`

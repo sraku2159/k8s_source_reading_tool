@@ -364,13 +364,16 @@ describe("OverviewPage diagram", () => {
               adjustments: [
                 { action: "removed", arg: "--gone=1" },
                 { action: "added", arg: "--storage-backend=etcd3", reason: "etcd v3 で保存します。" },
+                { action: "env-set", arg: "A=1", reason: "このマシンで要ります。" },
               ],
             },
           },
         ],
       }),
     });
-    expect((await screen.findByLabelText("kube-apiserver の起動設定")).textContent).toBe("起動設定に変更あり");
+    const badge = await screen.findByLabelText("kube-apiserver の起動設定");
+    expect(badge.textContent).toBe("起動設定に変更あり");
+    expect(badge.title).toContain("起動オプションを 2 個変えました。環境変数を 1 個渡しました。");
     expect(screen.queryByLabelText("etcd の起動設定")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: /^kube-apiserver/ }));
     const panel = await screen.findByRole("dialog", { name: "kube-apiserver" });
@@ -383,6 +386,7 @@ describe("OverviewPage diagram", () => {
     ).toEqual([
       "外した: --gone=1 ビルドしたバイナリに、この起動オプションがありません。",
       "足した: --storage-backend=etcd3 etcd v3 で保存します。",
+      "渡した環境変数: A=1 このマシンで要ります。",
     ]);
     expect(within(panel).getByLabelText("失敗の種類").textContent).toContain("変えたあとの失敗です");
   });
@@ -402,6 +406,10 @@ describe("OverviewPage diagram", () => {
         ],
       }),
     });
+    // 環境変数を渡しただけなら、全体図では、起動オプションを変えたことと分けて出す。
+    const badge = await screen.findByLabelText("etcd の起動設定");
+    expect(badge.textContent).toBe("環境変数を渡した");
+    expect(badge.title).toContain("起動のときに環境変数を 1 個渡しました。");
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
     const part = await within(panel).findByRole("region", { name: "起動オプションと環境変数" });
