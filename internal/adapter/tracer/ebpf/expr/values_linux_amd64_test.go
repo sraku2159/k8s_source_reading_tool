@@ -200,6 +200,40 @@ func TestValuesWithoutTypeDescriptor(t *testing.T) {
 	}
 }
 
+// TestFunctionsInInterface は、interface に入れた関数の値が、そのまま渡した関数と同じ番地になること。関数の値はポインタの形なので、
+// interface の中身の欄には、関数の値そのものがある。欄が指す先を読むと、関数のコードの番地になってしまう。
+func TestFunctionsInInterface(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			f := fn(t, bin, "main.boxed")
+			prog, err := expr.CompileWithValues(bin, entryVars(t, bin, f), "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hit := false
+			stopAt(t, testtarget.Binary(t, b), "a\n", []uint64{f.Entry}, func(_ uint64, regs []uint64, mem expr.Memory) {
+				hit = true
+				args := prog.Values(expr.Run(prog, regs, mem), 0, classifier(t, bin, mem)).Args
+				plain, ok := find(args, []string{"plain", "Label"})
+				addr, found := strings.CutPrefix(plain.Text, "main.hook ")
+				if !ok || !found {
+					t.Fatalf("plain = %+v", plain)
+				}
+				for _, path := range [][]string{{"inIface", ""}, {"inStruct", "", "Label"}} {
+					v, ok := find(args, path)
+					if !ok || !strings.HasSuffix(v.Text, " "+addr) {
+						t.Errorf("%q = %q (found %v), want the same address as plain, %s", path, v.Text, ok, addr)
+					}
+				}
+			})
+			if !hit {
+				t.Error("never stopped at main.boxed")
+			}
+		})
+	}
+}
+
 // TestValuesBudget は、値の手順が上限に収まらないときも、条件と取り出す式の翻訳を断らないこと。
 func TestValuesBudget(t *testing.T) {
 	bin := open(t, testtarget.Build{})

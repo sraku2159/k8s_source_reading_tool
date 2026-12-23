@@ -101,6 +101,19 @@ func describe(body any, err error, st any) string {
 	return fmt.Sprint(body != nil, err != nil, st)
 }
 
+// hook は、名前のある関数の型。hooks は、フィールドが関数1つだけの構造体。
+type hook func(*owner) string
+
+type hooks struct{ Label hook }
+
+// boxed の引数は、どれも同じ関数を持つ（フレームの値で、interface に入れた関数が、そのまま渡した関数と同じ値になるのを確かめる）。
+// plain を hooks にするのは、最適化したビルドでも hooks の型をデバッグ情報に残すため（interface に入れるだけでは、Go 1.24 では残らない）。
+//
+//go:noinline
+func boxed(plain hooks, inIface, inStruct any) bool {
+	return plain.Label != nil && inIface != nil && inStruct != nil
+}
+
 // dropTypePage は、interface の値 v の中身の型の記述子があるページを、このプロセスのメモリから外す
 // （MADV_DONTNEED。次に触ると読み直される）。プロセスが触っていない記述子のページがメモリに載っておらず、
 // カーネルの eBPF が読めないとき（#686）を再現する。
@@ -148,6 +161,7 @@ func main() {
 		}
 		_ = describe(r.Body, r.Err, r.status)
 		_ = bigFrame(len(n))
+		_ = boxed(hooks{Label: labelFunc}, hook(labelFunc), hooks{Label: labelFunc})
 		fmt.Println("handled", r.Name, handle(r))
 	}
 }
