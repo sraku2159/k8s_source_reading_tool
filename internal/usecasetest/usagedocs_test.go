@@ -58,7 +58,7 @@ func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Sour
 func paths(ms []domain.DocMatch) []string {
 	out := make([]string, len(ms))
 	for i, m := range ms {
-		out[i] = strings.TrimPrefix(m.Path, domain.DocsPagesDir+"/")
+		out[i] = strings.TrimPrefix(m.Path, "content/en/docs/")
 	}
 	return out
 }
@@ -98,6 +98,40 @@ func TestUsageDocsVersionFromChangelog(t *testing.T) {
 	}
 	if got.Source.Branch != "release-1.30" || len(got.Pages) != 1 {
 		t.Errorf("Kind(Pod) = source %+v pages %q, want release-1.30 and 1 page", got.Source, paths(got.Pages))
+	}
+}
+
+// 直下の docs/ に Jekyll の形で置いたページ（v1.9 以前）も、探して読める。
+func TestUsageDocsReadsJekyllPages(t *testing.T) {
+	u, sources, docs := newUsageDocs(t)
+	v := domain.KubeVersion{Major: 1, Minor: 30}
+	docs.Add(domain.Docs{
+		Version: v, Branch: "release-1.30", Commit: usageDocsCommit, RemoteURL: "https://github.com/kubernetes/website",
+		Pages: []domain.DocFile{
+			{Path: "docs/concepts/pod.md", Content: []byte("---\ntitle: Pods\n---\n{% capture body %}\nA Pod in {{page.version}}.\n{% endcapture %}\n{% include unknown.html %}\n")},
+			{Path: "docs/reference/generated/kube-apiserver.md", Content: []byte("---\ntitle: kube-apiserver\n---\n```\n      --max-pods int   Pods.\n```\n")},
+		},
+	})
+	sources.set(builtFrom("kube-apiserver", usageCommitOld, viewDirB, false))
+	kind, err := u.Kind(testContext(t), domain.GroupVersionKind{Version: "v1", Kind: "Pod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kind.Pages) != 2 || kind.Pages[0].Path != "docs/concepts/pod.md" || kind.Pages[0].Snippet != "A Pod in v1.30." {
+		t.Errorf("Kind(Pod) pages = %+v", kind.Pages)
+	}
+	flag, err := u.Flag(testContext(t), "kube-apiserver", "max-pods")
+	if err != nil || len(flag.Pages) != 1 || !flag.Pages[0].Primary {
+		t.Errorf("Flag(max-pods) = %+v, %v; want the generated page as primary", flag.Pages, err)
+	}
+	page, err := u.Page(testContext(t), v, "docs/concepts/pod.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "A Pod in v1.30.\n\n> **省いた所:** `{% include unknown.html %}` は、このツールでは表示できない書き方なので、省きました。" +
+		"[元のページ](https://github.com/kubernetes/website/blob/" + usageDocsCommit + "/docs/concepts/pod.md?plain=1#L7)で読めます。\n"
+	if page.Markdown != want {
+		t.Errorf("Markdown =\n%s\nwant\n%s", page.Markdown, want)
 	}
 }
 
@@ -166,16 +200,20 @@ func TestUsageDocsFollowsTheCurrentFormat(t *testing.T) {
 		Pages: []domain.DocFile{{Path: "content/en/docs/a.md", Content: []byte("---\ntitle: A\n---\n## {{% heading \"whatsnext\" %}}\n")}},
 	})
 	format := domain.DocsFormat{
-		Branches:   []string{"main"},
-		Shortcodes: []domain.DocShortcode{{Name: "heading", Render: domain.RenderHeading}},
-		Headings:   []domain.DocHeading{{Name: "whatsnext", Text: "What's next"}},
+		Branches: []string{"main"},
+		Layouts: []domain.DocsLayout{{
+			Syntax: domain.SyntaxHugo, PagesDir: "content/en/docs",
+			Shortcodes: []domain.DocShortcode{{Name: "heading", Render: domain.RenderHeading}},
+		}},
 	}
 	u, err := usecase.NewUsageDocs(&sourceList{}, sourcebrowserfake.New(sourcefetcherfake.New(viewRemote, viewRemote)), docs, func() domain.DocsFormat { return format }, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"What's next", "Next steps"} {
-		format.Headings = []domain.DocHeading{{Name: "whatsnext", Text: text}}
+		layout := format.Layouts[0]
+		layout.Headings = []domain.DocHeading{{Name: "whatsnext", Text: text}}
+		format.Layouts = []domain.DocsLayout{layout}
 		p, err := u.Page(testContext(t), domain.KubeVersion{Major: 1, Minor: 36}, "content/en/docs/a.md")
 		if err != nil || !strings.Contains(p.Markdown, text) {
 			t.Errorf("Page = %q, %v; want the heading %q", p.Markdown, err, text)

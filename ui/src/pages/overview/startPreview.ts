@@ -1,5 +1,5 @@
 import type { SourceSpec } from "../../gen/common/v1/common_pb";
-import type { ComponentPreview, DataPreview, DataSourcePreview } from "../../gen/ui/v1/ui_pb";
+import type { ComponentPreview, DataPreview, DataSourcePreview, GoChoice } from "../../gen/ui/v1/ui_pb";
 
 /** 参照先の指定を短く表す。作業ツリーなら場所を添える。 */
 function refText(spec: SourceSpec): string {
@@ -57,6 +57,36 @@ export function summarizeStart(components: readonly ComponentPreview[]): { build
       running > 0
         ? `${afterBuild}動いている ${running} 個のプロセスを止めて、${components.length} 個すべてを起動し直します。${builds ? "ビルドに失敗したら、いまのクラスタは動いたままです。" : ""}`
         : `いま動いているプロセスはありません。${afterBuild}${components.length} 個を起動します。`,
+  };
+}
+
+/** ソースに書かれた Go の代わりに、別の Go でビルドするコンポーネントのまとまり。 */
+export interface GoReplacement {
+  text: string;
+  reason: string;
+}
+
+/**
+ * ビルドに使う Go のうち、知らせるもの。replaced は、ソースに書かれたものと違う Go を使うもの（同じ置き換えは1つにまとめる）、
+ * undecided は、起動してソースを取り出すまで Go が決まらないコンポーネント。前のビルドを使うものは、ビルドしないので入れない。
+ */
+export function summarizeGo(components: readonly ComponentPreview[]): {
+  replaced: GoReplacement[];
+  undecided: string[];
+} {
+  const built = components.filter((c) => c.build !== "reuse");
+  const groups = new Map<string, { go: GoChoice; names: string[] }>();
+  for (const { component, go } of built) {
+    if (go === undefined || go.version === go.declared) continue;
+    const key = JSON.stringify([go.version, go.declared, go.reason]);
+    groups.set(key, { go, names: [...(groups.get(key)?.names ?? []), component] });
+  }
+  return {
+    replaced: [...groups.values()].map(({ go, names }) => ({
+      text: `${names.join("、")} は、ソースに書かれた Go ${go.declared} の代わりに、Go ${go.version} でビルドします。`,
+      reason: go.reason,
+    })),
+    undecided: built.filter((c) => c.go === undefined).map((c) => c.component),
   };
 }
 

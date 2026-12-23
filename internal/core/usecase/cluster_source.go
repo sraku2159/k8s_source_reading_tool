@@ -268,13 +268,13 @@ func (c *Cluster) prepare(ctx context.Context, name domain.SourceName, spec doma
 			return domain.BuildSource{}, err
 		}
 	}
-	goVersion, err := stepValue(ctx, c, StepGoVersion, dir, func() (string, error) {
+	goChoice, err := stepValue(ctx, c, StepGoVersion, dir, func() (domain.GoChoice, error) {
 		return readGoVersion(c.goVersions(), c.readFile, dir)
 	})
 	if err != nil {
 		return domain.BuildSource{}, err
 	}
-	return domain.BuildSource{Resolved: resolved, Dir: dir, GoVersion: goVersion}, nil
+	return domain.BuildSource{Resolved: resolved, Dir: dir, GoVersion: goChoice.Version}, nil
 }
 
 func describeSpec(spec domain.SourceSpec) string {
@@ -284,9 +284,9 @@ func describeSpec(spec domain.SourceSpec) string {
 	return spec.Location + "@" + spec.Ref
 }
 
-// readGoVersion は、dir のファイルを readFile で読み、ビルドに使う Go のバージョンを files の読み方で決める。
-func readGoVersion(files domain.GoVersionFiles, readFile func(string) ([]byte, error), dir string) (string, error) {
-	return files.Read(func(name string) ([]byte, error) {
+// readGoVersion は、dir のファイルを readFile で読み、ビルドに使う Go のバージョンを rules で決める。
+func readGoVersion(rules domain.GoVersionRules, readFile func(string) ([]byte, error), dir string) (domain.GoChoice, error) {
+	return rules.Read(func(name string) ([]byte, error) {
 		return readFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
 }

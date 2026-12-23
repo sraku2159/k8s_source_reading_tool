@@ -353,7 +353,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Edits:             s.edits,
 		Builders:          map[string]port.Builder{catalogfake.Builder: builderfake.Builder{}},
 		DependencyReaders: map[string]port.DependencyReader{sourcecatalogfake.DependencyReader: dependencyfake.Reader{}},
-		GoVersions:        sourceversion.GoVersionFiles,
+		GoVersions:        sourceversion.GoVersionRules,
 		WorkDir:           h.workDir,
 		BeforeRun:         s.beforeRun,
 		Now:               func() time.Time { return statusTime },

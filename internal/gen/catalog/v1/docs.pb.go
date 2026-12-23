@@ -33,10 +33,8 @@ type DocsCatalog struct {
 	// branches は、docs を探すブランチ。使う順に書く。{version} は、Kubernetes のバージョン（例: 1.36）に置き換わる。
 	// 置き換えたあとの名前に使えるのは、英数字と . _ - だけ（先頭は英数字）。
 	Branches []string `protobuf:"bytes,1,rep,name=branches,proto3" json:"branches,omitempty"`
-	// shortcodes は、ページの Hugo のショートコードの直し方。name が ID。ここにないショートコードは、本文から外す。
-	Shortcodes []*DocsShortcode `protobuf:"bytes,2,rep,name=shortcodes,proto3" json:"shortcodes,omitempty"`
-	// headings は、見出しのショートコード（render が heading）の引数から、英語の見出しへの表。name が ID。
-	Headings      []*DocsHeading `protobuf:"bytes,3,rep,name=headings,proto3" json:"headings,omitempty"`
+	// layouts は、ページの置き場所と書き方。取り出したブランチの中を書いた順に見て、ページがあった最初のものを使う。
+	Layouts       []*DocsLayout `protobuf:"bytes,4,rep,name=layouts,proto3" json:"layouts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -78,16 +76,159 @@ func (x *DocsCatalog) GetBranches() []string {
 	return nil
 }
 
-func (x *DocsCatalog) GetShortcodes() []*DocsShortcode {
+func (x *DocsCatalog) GetLayouts() []*DocsLayout {
+	if x != nil {
+		return x.Layouts
+	}
+	return nil
+}
+
+// DocsLayout は、ページの置き場所と書き方の1組。ディレクトリは、どれもリポジトリからの相対パス。
+type DocsLayout struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// syntax は、書き方の種類。hugo（Hugo のショートコード）か jekyll（Liquid のタグと kramdown の属性）。
+	Syntax string `protobuf:"bytes,1,opt,name=syntax,proto3" json:"syntax,omitempty"`
+	// pages_dir は、ページ（.md）を置くディレクトリ。サイトの /docs/ にあたる。
+	PagesDir string `protobuf:"bytes,2,opt,name=pages_dir,json=pagesDir,proto3" json:"pages_dir,omitempty"`
+	// examples_dir は、例のファイルを置くディレクトリ。hugo ではショートコードの file をここから探し、jekyll では、ページの
+	// ディレクトリから探したものがここにあれば出す。
+	ExamplesDir string `protobuf:"bytes,3,opt,name=examples_dir,json=examplesDir,proto3" json:"examples_dir,omitempty"`
+	// example_files は、例のファイルの名前の型（* を使える。例: *.yaml）。空なら examples_dir の下のすべてのファイル。
+	ExampleFiles []string `protobuf:"bytes,4,rep,name=example_files,json=exampleFiles,proto3" json:"example_files,omitempty"`
+	// includes_dir は、ページに入れる文（render が partial）を置くディレクトリ。jekyll だけで書く。
+	IncludesDir string `protobuf:"bytes,5,opt,name=includes_dir,json=includesDir,proto3" json:"includes_dir,omitempty"`
+	// glossary_dir は、用語の定義（YAML）を置くディレクトリ。jekyll だけで書く。
+	GlossaryDir string `protobuf:"bytes,6,opt,name=glossary_dir,json=glossaryDir,proto3" json:"glossary_dir,omitempty"`
+	// excluded_dirs は、pages_dir と examples_dir の下で読まないディレクトリの名前。
+	ExcludedDirs []string `protobuf:"bytes,7,rep,name=excluded_dirs,json=excludedDirs,proto3" json:"excluded_dirs,omitempty"`
+	// flag_pages は、起動オプションの一覧のページ（pages_dir からの相対パス）。{component} はコンポーネントの名前に置き換わる。
+	// 「使い方」のタブで、書いた順に先頭に並べる。
+	FlagPages []string `protobuf:"bytes,8,rep,name=flag_pages,json=flagPages,proto3" json:"flag_pages,omitempty"`
+	// feature_gate_pages は、feature gate を説明するページ（pages_dir からの相対パス）。{name} は feature gate の名前に
+	// 置き換わる。{name} のないものは、その名前が本文にあるときだけ先頭に並べる。
+	FeatureGatePages []string `protobuf:"bytes,9,rep,name=feature_gate_pages,json=featureGatePages,proto3" json:"feature_gate_pages,omitempty"`
+	// shortcodes は、ショートコードの直し方。name が ID。ここにないものは、hugo では本文から外し、jekyll では、省いたことを
+	// 元のページへのリンクと一緒に出す。
+	Shortcodes []*DocsShortcode `protobuf:"bytes,10,rep,name=shortcodes,proto3" json:"shortcodes,omitempty"`
+	// headings は、見出しの名前から、英語の見出しへの表。name が ID。hugo では render が heading のショートコードの引数、
+	// jekyll では capture の名前で引く。
+	Headings []*DocsHeading `protobuf:"bytes,11,rep,name=headings,proto3" json:"headings,omitempty"`
+	// variables は、ページの中の変数の値。name が ID。jekyll だけで書く。
+	Variables     []*DocsVariable `protobuf:"bytes,12,rep,name=variables,proto3" json:"variables,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocsLayout) Reset() {
+	*x = DocsLayout{}
+	mi := &file_catalog_v1_docs_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocsLayout) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocsLayout) ProtoMessage() {}
+
+func (x *DocsLayout) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_docs_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocsLayout.ProtoReflect.Descriptor instead.
+func (*DocsLayout) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DocsLayout) GetSyntax() string {
+	if x != nil {
+		return x.Syntax
+	}
+	return ""
+}
+
+func (x *DocsLayout) GetPagesDir() string {
+	if x != nil {
+		return x.PagesDir
+	}
+	return ""
+}
+
+func (x *DocsLayout) GetExamplesDir() string {
+	if x != nil {
+		return x.ExamplesDir
+	}
+	return ""
+}
+
+func (x *DocsLayout) GetExampleFiles() []string {
+	if x != nil {
+		return x.ExampleFiles
+	}
+	return nil
+}
+
+func (x *DocsLayout) GetIncludesDir() string {
+	if x != nil {
+		return x.IncludesDir
+	}
+	return ""
+}
+
+func (x *DocsLayout) GetGlossaryDir() string {
+	if x != nil {
+		return x.GlossaryDir
+	}
+	return ""
+}
+
+func (x *DocsLayout) GetExcludedDirs() []string {
+	if x != nil {
+		return x.ExcludedDirs
+	}
+	return nil
+}
+
+func (x *DocsLayout) GetFlagPages() []string {
+	if x != nil {
+		return x.FlagPages
+	}
+	return nil
+}
+
+func (x *DocsLayout) GetFeatureGatePages() []string {
+	if x != nil {
+		return x.FeatureGatePages
+	}
+	return nil
+}
+
+func (x *DocsLayout) GetShortcodes() []*DocsShortcode {
 	if x != nil {
 		return x.Shortcodes
 	}
 	return nil
 }
 
-func (x *DocsCatalog) GetHeadings() []*DocsHeading {
+func (x *DocsLayout) GetHeadings() []*DocsHeading {
 	if x != nil {
 		return x.Headings
+	}
+	return nil
+}
+
+func (x *DocsLayout) GetVariables() []*DocsVariable {
+	if x != nil {
+		return x.Variables
 	}
 	return nil
 }
@@ -95,15 +236,19 @@ func (x *DocsCatalog) GetHeadings() []*DocsHeading {
 // DocsShortcode は、1つのショートコードの直し方。
 type DocsShortcode struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// name は、ショートコードの名前（例: code_sample）。
+	// name は、ショートコードの名前（例: code_sample）。jekyll では、タグの名前（例: glossary_tooltip）、include で入れる
+	// ファイルの名前（例: code.html）、{: .note} の形で書くクラスの名前（例: note）。
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// render は、直し方の名前。直し方の実装は internal/core/domain/docmarkdown.go にあり、次のどれかを選ぶ。
+	// render は、直し方の名前。直し方の実装は internal/core/domain の docmarkdown.go と docjekyll.go にあり、次のどれかを選ぶ。
 	//   callout（引用）、code-block（中身をコードブロックにする）、code-sample（例のファイルを入れたコードブロック）、
 	//   glossary（用語の文字）、heading（headings の見出し）、link（リンク先）、feature-state（feature の段階）、
 	//   version-skew（前後のバージョンの文字）、site-param（サイトの変数。version だけ）、tab（タブの名前の強調）、
-	//   figure（図の説明）、api-link（API リファレンスへのリンク）
+	//   figure（図の説明）、api-link（API リファレンスへのリンク）、none（何も出さない。自分の文を持たないものに使う）
+	// 次の2つは jekyll だけで使える。
+	//   glossary-definition（用語の説明の文）、partial（ほかのファイルの文を中に入れる）
 	Render string `protobuf:"bytes,2,opt,name=render,proto3" json:"render,omitempty"`
-	// label は、callout の頭に付ける言葉（例: Note）。callout では必ず書き、ほかでは書かない。
+	// label は、callout の頭に付ける言葉（例: Note。必ず書く）か、feature-state で引数に段階がないときの段階（例: alpha）。
+	// ほかでは書かない。
 	Label string `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	// language は、code-block で、ショートコードの引数に言語がないときの言語（例: mermaid）。ほかでは書かない。
 	Language      string `protobuf:"bytes,4,opt,name=language,proto3" json:"language,omitempty"`
@@ -113,7 +258,7 @@ type DocsShortcode struct {
 
 func (x *DocsShortcode) Reset() {
 	*x = DocsShortcode{}
-	mi := &file_catalog_v1_docs_proto_msgTypes[1]
+	mi := &file_catalog_v1_docs_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -125,7 +270,7 @@ func (x *DocsShortcode) String() string {
 func (*DocsShortcode) ProtoMessage() {}
 
 func (x *DocsShortcode) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_docs_proto_msgTypes[1]
+	mi := &file_catalog_v1_docs_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -138,7 +283,7 @@ func (x *DocsShortcode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocsShortcode.ProtoReflect.Descriptor instead.
 func (*DocsShortcode) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{1}
+	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DocsShortcode) GetName() string {
@@ -182,7 +327,7 @@ type DocsHeading struct {
 
 func (x *DocsHeading) Reset() {
 	*x = DocsHeading{}
-	mi := &file_catalog_v1_docs_proto_msgTypes[2]
+	mi := &file_catalog_v1_docs_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -194,7 +339,7 @@ func (x *DocsHeading) String() string {
 func (*DocsHeading) ProtoMessage() {}
 
 func (x *DocsHeading) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_docs_proto_msgTypes[2]
+	mi := &file_catalog_v1_docs_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -207,7 +352,7 @@ func (x *DocsHeading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocsHeading.ProtoReflect.Descriptor instead.
 func (*DocsHeading) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DocsHeading) GetName() string {
@@ -224,17 +369,87 @@ func (x *DocsHeading) GetText() string {
 	return ""
 }
 
+// DocsVariable は、ページの中の変数と、その値。
+type DocsVariable struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name は、変数の名前（例: page.version）。
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// value は値。{version} は、Kubernetes のバージョン（例: 1.9）に置き換わる。
+	Value         string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocsVariable) Reset() {
+	*x = DocsVariable{}
+	mi := &file_catalog_v1_docs_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocsVariable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocsVariable) ProtoMessage() {}
+
+func (x *DocsVariable) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_docs_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocsVariable.ProtoReflect.Descriptor instead.
+func (*DocsVariable) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_docs_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DocsVariable) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DocsVariable) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 var File_catalog_v1_docs_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_docs_proto_rawDesc = "" +
 	"\n" +
-	"\x15catalog/v1/docs.proto\x12\x12kaidoku.catalog.v1\"\xa9\x01\n" +
+	"\x15catalog/v1/docs.proto\x12\x12kaidoku.catalog.v1\"o\n" +
 	"\vDocsCatalog\x12\x1a\n" +
-	"\bbranches\x18\x01 \x03(\tR\bbranches\x12A\n" +
+	"\bbranches\x18\x01 \x03(\tR\bbranches\x128\n" +
+	"\alayouts\x18\x04 \x03(\v2\x1e.kaidoku.catalog.v1.DocsLayoutR\alayoutsJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\x81\x04\n" +
 	"\n" +
-	"shortcodes\x18\x02 \x03(\v2!.kaidoku.catalog.v1.DocsShortcodeR\n" +
+	"DocsLayout\x12\x16\n" +
+	"\x06syntax\x18\x01 \x01(\tR\x06syntax\x12\x1b\n" +
+	"\tpages_dir\x18\x02 \x01(\tR\bpagesDir\x12!\n" +
+	"\fexamples_dir\x18\x03 \x01(\tR\vexamplesDir\x12#\n" +
+	"\rexample_files\x18\x04 \x03(\tR\fexampleFiles\x12!\n" +
+	"\fincludes_dir\x18\x05 \x01(\tR\vincludesDir\x12!\n" +
+	"\fglossary_dir\x18\x06 \x01(\tR\vglossaryDir\x12#\n" +
+	"\rexcluded_dirs\x18\a \x03(\tR\fexcludedDirs\x12\x1d\n" +
+	"\n" +
+	"flag_pages\x18\b \x03(\tR\tflagPages\x12,\n" +
+	"\x12feature_gate_pages\x18\t \x03(\tR\x10featureGatePages\x12A\n" +
+	"\n" +
+	"shortcodes\x18\n" +
+	" \x03(\v2!.kaidoku.catalog.v1.DocsShortcodeR\n" +
 	"shortcodes\x12;\n" +
-	"\bheadings\x18\x03 \x03(\v2\x1f.kaidoku.catalog.v1.DocsHeadingR\bheadings\"m\n" +
+	"\bheadings\x18\v \x03(\v2\x1f.kaidoku.catalog.v1.DocsHeadingR\bheadings\x12>\n" +
+	"\tvariables\x18\f \x03(\v2 .kaidoku.catalog.v1.DocsVariableR\tvariables\"m\n" +
 	"\rDocsShortcode\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06render\x18\x02 \x01(\tR\x06render\x12\x14\n" +
@@ -242,7 +457,10 @@ const file_catalog_v1_docs_proto_rawDesc = "" +
 	"\blanguage\x18\x04 \x01(\tR\blanguage\"5\n" +
 	"\vDocsHeading\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04textB\xdd\x01\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"8\n" +
+	"\fDocsVariable\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05valueB\xdd\x01\n" +
 	"\x16com.kaidoku.catalog.v1B\tDocsProtoP\x01ZNgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1;catalogv1\xa2\x02\x03KCX\xaa\x02\x12Kaidoku.Catalog.V1\xca\x02\x12Kaidoku\\Catalog\\V1\xe2\x02\x1eKaidoku\\Catalog\\V1\\GPBMetadata\xea\x02\x14Kaidoku::Catalog::V1b\x06proto3"
 
 var (
@@ -257,20 +475,24 @@ func file_catalog_v1_docs_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_docs_proto_rawDescData
 }
 
-var file_catalog_v1_docs_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_catalog_v1_docs_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_catalog_v1_docs_proto_goTypes = []any{
 	(*DocsCatalog)(nil),   // 0: kaidoku.catalog.v1.DocsCatalog
-	(*DocsShortcode)(nil), // 1: kaidoku.catalog.v1.DocsShortcode
-	(*DocsHeading)(nil),   // 2: kaidoku.catalog.v1.DocsHeading
+	(*DocsLayout)(nil),    // 1: kaidoku.catalog.v1.DocsLayout
+	(*DocsShortcode)(nil), // 2: kaidoku.catalog.v1.DocsShortcode
+	(*DocsHeading)(nil),   // 3: kaidoku.catalog.v1.DocsHeading
+	(*DocsVariable)(nil),  // 4: kaidoku.catalog.v1.DocsVariable
 }
 var file_catalog_v1_docs_proto_depIdxs = []int32{
-	1, // 0: kaidoku.catalog.v1.DocsCatalog.shortcodes:type_name -> kaidoku.catalog.v1.DocsShortcode
-	2, // 1: kaidoku.catalog.v1.DocsCatalog.headings:type_name -> kaidoku.catalog.v1.DocsHeading
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: kaidoku.catalog.v1.DocsCatalog.layouts:type_name -> kaidoku.catalog.v1.DocsLayout
+	2, // 1: kaidoku.catalog.v1.DocsLayout.shortcodes:type_name -> kaidoku.catalog.v1.DocsShortcode
+	3, // 2: kaidoku.catalog.v1.DocsLayout.headings:type_name -> kaidoku.catalog.v1.DocsHeading
+	4, // 3: kaidoku.catalog.v1.DocsLayout.variables:type_name -> kaidoku.catalog.v1.DocsVariable
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_docs_proto_init() }
@@ -284,7 +506,7 @@ func file_catalog_v1_docs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_docs_proto_rawDesc), len(file_catalog_v1_docs_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

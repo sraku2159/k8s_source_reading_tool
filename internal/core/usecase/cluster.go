@@ -39,8 +39,8 @@ type ClusterConfig struct {
 	// DependencyReaders は、依存の情報の読み方を名前（domain.DependencyRule.Reader）で引くもの。
 	// 依存に従うソースがなければ空でよい。
 	DependencyReaders map[string]port.DependencyReader
-	// GoVersions は、参照先のビルドに使う Go のバージョンの、いまの読み方を返す。参照先を用意するたびに呼ぶ。
-	GoVersions func() domain.GoVersionFiles
+	// GoVersions は、参照先のビルドに使う Go のバージョンの、いまの決め方を返す。参照先を用意するたびに呼ぶ。
+	GoVersions func() domain.GoVersionRules
 	// Leases は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）を起動する前に、
 	// 前のプロセスのロック（Lease など）を消すもの。nil なら消さない（起動し直したプロセスは、古い Lease の期限が切れるまで待つ）。
 	Leases port.LeaseRemover
@@ -98,7 +98,7 @@ type Cluster struct {
 	events        port.EventPublisher
 	builders      map[string]port.Builder
 	readers       map[string]port.DependencyReader
-	goVersions    func() domain.GoVersionFiles
+	goVersions    func() domain.GoVersionRules
 	nodes         port.NodeSimulator
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)

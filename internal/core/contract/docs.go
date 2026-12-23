@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -12,7 +13,7 @@ import (
 // DocsSourceFixture は DocsSource の契約テストの入力。
 type DocsSourceFixture struct {
 	Source port.DocsSource
-	// Format は、Source がブランチを探すのに使う読み方。
+	// Format は、Source がブランチとページの置き場所を探すのに使う読み方。
 	Format domain.DocsFormat
 	// Version は、docs を取れるバージョン。
 	Version domain.KubeVersion
@@ -24,7 +25,7 @@ func RunDocsSource(t *testing.T, newFixture func(t *testing.T) DocsSourceFixture
 		f := newFixture(t)
 		docs, err := f.Source.Docs(testContext(t), f.Version)
 		must(t, err, "Docs")
-		if err := checkDocs(docs, f.Version, f.Format.BranchesFor(f.Version)); err != nil {
+		if err := checkDocs(docs, f.Version, f.Format); err != nil {
 			t.Error(err)
 		}
 	})
@@ -48,7 +49,8 @@ func RunDocsSource(t *testing.T, newFixture func(t *testing.T) DocsSourceFixture
 	})
 }
 
-func checkDocs(docs domain.Docs, want domain.KubeVersion, branches []string) error {
+func checkDocs(docs domain.Docs, want domain.KubeVersion, format domain.DocsFormat) error {
+	branches := format.BranchesFor(want)
 	if docs.Version != want {
 		return fmt.Errorf("Docs(%s).Version = %s", want, docs.Version)
 	}
@@ -72,8 +74,10 @@ func checkDocs(docs domain.Docs, want domain.KubeVersion, branches []string) err
 		}
 		return nil
 	}
-	if err := check("Pages", docs.Pages, domain.IsDocsPagePath); err != nil {
-		return err
-	}
-	return check("Examples", docs.Examples, domain.IsDocsExamplePath)
+	layout := format.LayoutOf(docs.Pages)
+	return errors.Join(
+		check("Pages", docs.Pages, layout.IsPage),
+		check("Examples", docs.Examples, layout.IsExample),
+		check("Partials", docs.Partials, layout.IsPartial),
+	)
 }

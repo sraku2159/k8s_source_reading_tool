@@ -85,7 +85,7 @@ func (s sourceService) GetDocPage(ctx context.Context, req *connect.Request[uiv1
 		return nil, toConnectError(err)
 	}
 	if !domain.IsDocsPagePath(req.Msg.GetPath()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("path %q is not a docs page", req.Msg.GetPath()))
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("path %q is not a Markdown file", req.Msg.GetPath()))
 	}
 	if s.usage == nil {
 		return nil, toConnectError(errNoUsageDocs)

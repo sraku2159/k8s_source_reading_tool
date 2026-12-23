@@ -303,8 +303,8 @@ func TestExternalVersionDefinitionsReachTheReaders(t *testing.T) {
 	}
 	env.Definitions.Reload()
 	check(true)
-	if got := goVersions(); len(got) != 1 || got[0].Path != "versions.txt" {
-		t.Errorf("Go version files = %+v, want the external one", got)
+	if got := goVersions(); len(got.Files) != 1 || got.Files[0].Path != "versions.txt" || len(got.Replacements) != 0 {
+		t.Errorf("Go version rules = %+v, want the external one", got)
 	}
 }
 

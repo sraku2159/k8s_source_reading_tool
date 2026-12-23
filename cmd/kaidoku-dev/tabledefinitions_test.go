@@ -16,6 +16,7 @@ const (
     files: [features.go]
 `
 	docsYAML = `branches: [main]
+layouts: [{syntax: hugo, pagesDir: docs}]
 `
 	binaryYAML = `debugSections: [{prefix: .debug_, decode: plain}]
 goroutineRegisters:
@@ -96,7 +97,7 @@ func TestTablesCanBeReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := docs(); !slices.Equal(f.Branches, []string{"main"}) || len(f.Shortcodes) != 0 {
+	if f := docs(); !slices.Equal(f.Branches, []string{"main"}) || len(f.Layouts) != 1 || f.Layouts[0].PagesDir != "docs" {
 		t.Errorf("docs format = %+v, want the external one", f)
 	}
 	external, err := binfo.Load([]byte(binaryYAML))
