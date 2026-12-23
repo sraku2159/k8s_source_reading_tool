@@ -7,9 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
-	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -208,8 +206,7 @@ func (r *Runtime) LoadedSettings(ctx context.Context, name domain.ComponentName)
 
 // Logs は port.LogSource を満たす。ビルドの箱を使うときは、ビルドのログをビルドの箱から読む。
 // エージェントとの流れが切れたら、求め直して続ける。求め直すとエージェントはそれまでのログをもう一度流すので、
-// 最後に流した行まで（その時刻より前の行と、同じ時刻で同じ文の行）を捨ててから続きを流す。返すチャネルは
-// port の決まりどおり ctx が終わるまで閉じない。
+// 流し済みの行を捨てて続きだけを流す（logHistory）。返すチャネルは port の決まりどおり ctx が終わるまで閉じない。
 func (r *Runtime) Logs(ctx context.Context, name domain.ComponentName, kind domain.LogKind) (<-chan domain.LogLine, error) {
 	a, err := r.agent(name)
 	if err != nil {
@@ -226,7 +223,7 @@ func (r *Runtime) Logs(ctx context.Context, name domain.ComponentName, kind doma
 	again := func(ctx context.Context) (<-chan domain.LogLine, error) { return a.Logs(ctx, name, kind) }
 	go func() {
 		defer close(out)
-		resubscribe(ctx, in, out, again, newLogReplay)
+		resubscribe(ctx, in, out, again, &logHistory{})
 	}()
 	return out, nil
 }
@@ -265,111 +262,4 @@ func (r *Runtime) DataHistory(ctx context.Context, name domain.ComponentName) (d
 		return domain.DataHistory{}, err
 	}
 	return a.DataHistory(ctx, name)
-}
-
-// 流れを求め直す間隔。求め直しに失敗するたびに2倍にし、resubscribeMaxWait で止める。テストが短くする。
-var (
-	resubscribeWait    = time.Second
-	resubscribeMaxWait = 10 * time.Second
-)
-
-// resubscribe は、in を out に読み手の速さで流し、in が閉じたら again で求め直して続ける。ctx が終わるまで戻らない
-// （out は閉じない）。求め直しに失敗したら、間隔を空けて試し続ける（箱のエージェントが起動し直している途中など）。
-//
-// replay は、求め直した流れの頭で、すでに流したものを捨てるかを決める関数を作る。nil なら何も捨てない。replay には
-// それまでに流したものを順に渡し、作った関数は、求め直した流れの頭から、false を返すまで呼ぶ。
-func resubscribe[T any](ctx context.Context, in <-chan T, out chan<- T, again func(context.Context) (<-chan T, error), replay func([]T) func(T) bool) {
-	var sent []T
-	var skip func(T) bool
-	for {
-		for open := true; open; {
-			var v T
-			select {
-			case v, open = <-in:
-			case <-ctx.Done():
-				return
-			}
-			if !open {
-				break
-			}
-			if skip != nil {
-				if skip(v) {
-					continue
-				}
-				skip = nil
-			}
-			select {
-			case out <- v:
-			case <-ctx.Done():
-				return
-			}
-			if replay != nil {
-				sent = keepTail(append(sent, v))
-			}
-		}
-		next, ok := subscribeAgain(ctx, again)
-		if !ok {
-			return
-		}
-		in = next
-		if replay != nil {
-			skip = replay(sent)
-		}
-	}
-}
-
-// keepTail は、捨てる行を決めるのに要る分（最後の時刻の行）だけを残す。
-func keepTail[T any](sent []T) []T {
-	const keep = 64
-	if len(sent) > 2*keep {
-		return slices.Clone(sent[len(sent)-keep:])
-	}
-	return sent
-}
-
-// subscribeAgain は、again が成功するまで間隔を空けて呼ぶ。ctx が終わったら false を返す。
-func subscribeAgain[T any](ctx context.Context, again func(context.Context) (<-chan T, error)) (<-chan T, bool) {
-	wait := resubscribeWait
-	for {
-		if ctx.Err() != nil {
-			return nil, false
-		}
-		if next, err := again(ctx); err == nil {
-			return next, true
-		}
-		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return nil, false
-		case <-t.C:
-		}
-		wait = min(2*wait, resubscribeMaxWait)
-	}
-}
-
-// newLogReplay は、それまでに流したログの行 sent から、求め直した流れの頭で捨てる行を決める関数を返す。
-// 最後に流した行の時刻より前の行と、その時刻と同じで、その時刻に流した行と同じ文の行を捨てる（同じ時刻に同じ文が
-// 何度も出たときは、流した回数まで捨てる）。
-func newLogReplay(sent []domain.LogLine) func(domain.LogLine) bool {
-	if len(sent) == 0 {
-		return func(domain.LogLine) bool { return false }
-	}
-	last := sent[len(sent)-1].Time
-	seen := map[string]int{}
-	for _, l := range sent {
-		if l.Time.Equal(last) {
-			seen[l.Text]++
-		}
-	}
-	return func(l domain.LogLine) bool {
-		if l.Time.Before(last) {
-			return true
-		}
-		if l.Time.Equal(last) && seen[l.Text] > 0 {
-			seen[l.Text]--
-			return true
-		}
-		return false
-	}
 }

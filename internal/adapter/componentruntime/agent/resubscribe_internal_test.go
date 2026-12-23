@@ -3,11 +3,10 @@ package agent
 import (
 	"context"
 	"errors"
-	"reflect"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
-
-	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // feed は vs を流すチャネルを返す。closeAfter なら流し終えたら閉じる（エージェントとの流れが切れたときの形）。
@@ -22,102 +21,122 @@ func feed[T any](closeAfter bool, vs ...T) <-chan T {
 	return ch
 }
 
-// collect は、resubscribe を動かして n 件を受け取り、ctx を終えて resubscribe が戻るのを確かめる。
-func collect[T any](t *testing.T, n int, in <-chan T, again func(context.Context) (<-chan T, error), replay func([]T) func(T) bool) []T {
+// lasting は、d だけ続いてから閉じる流れを返す。
+func lasting(d time.Duration) <-chan int {
+	ch := make(chan int)
+	time.AfterFunc(d, func() { close(ch) })
+	return ch
+}
+
+// receive は、resubscribe を動かし、届いたものを、次が来なくなるまで受け取って返す。最後に ctx を終えて、resubscribe が
+// 戻るのを待つ。synctest の中で呼ぶ。
+func receive[T any](t *testing.T, in <-chan T, again func(context.Context) (<-chan T, error), sent history[T]) []T {
 	t.Helper()
-	resubscribeWait, resubscribeMaxWait = time.Millisecond, 2*time.Millisecond
-	t.Cleanup(func() { resubscribeWait, resubscribeMaxWait = time.Second, 10*time.Second })
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel := context.WithCancel(t.Context())
 	out := make(chan T)
-	done := make(chan struct{})
 	go func() {
-		defer close(done)
-		resubscribe(ctx, in, out, again, replay)
+		defer close(out)
+		resubscribe(ctx, in, out, again, sent)
 	}()
 	var got []T
-	for len(got) < n {
+	for {
 		select {
 		case v := <-out:
 			got = append(got, v)
-		case <-time.After(5 * time.Second):
-			t.Fatalf("received %v, want %d items", got, n)
+		case <-time.After(time.Hour):
+			cancel()
+			for range out {
+			}
+			return got
 		}
 	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("resubscribe did not return after the context ended")
-	}
-	return got
 }
 
 // 流れが切れたら、求め直しに失敗しても試し続け、続きを流す。
 func TestResubscribeContinuesAfterBreak(t *testing.T) {
-	calls := 0
-	again := func(context.Context) (<-chan int, error) {
-		calls++
-		if calls == 1 {
-			return nil, errors.New("agent is restarting")
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		again := func(context.Context) (<-chan int, error) {
+			calls++
+			if calls == 1 {
+				return nil, errors.New("agent is restarting")
+			}
+			return feed(false, 3, 4), nil
 		}
-		return feed(false, 3, 4), nil
-	}
-	got := collect(t, 4, feed(true, 1, 2), again, nil)
-	if want := []int{1, 2, 3, 4}; !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if calls != 2 {
-		t.Errorf("again called %d times, want 2", calls)
-	}
+		got := receive(t, feed(true, 1, 2), again, nil)
+		if want := []int{1, 2, 3, 4}; !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+		if calls != 2 {
+			t.Errorf("again called %d times, want 2", calls)
+		}
+	})
 }
 
-// 求め直したログの流れの頭の、すでに流した行は捨てる。同じ時刻に同じ文が何度も出たときは、流した回数だけ捨てる。
-func TestResubscribeSkipsReplayedLogs(t *testing.T) {
-	at := func(s int) time.Time { return time.Unix(1700000000+int64(s), 0) }
-	line := func(s int, text string) domain.LogLine { return domain.LogLine{Time: at(s), Text: text} }
-	first := feed(true, line(1, "a"), line(2, "b"), line(2, "b"))
-	again := func(context.Context) (<-chan domain.LogLine, error) {
-		return feed(false, line(1, "a"), line(2, "b"), line(2, "b"), line(2, "b"), line(2, "c"), line(3, "d")), nil
+// 求め直すまでの時間は、求め直しの失敗と、すぐ閉じる流れのどちらが続いても延び、しばらく続いた流れのあとは初めに戻る（#947）。
+func TestResubscribeWaits(t *testing.T) {
+	const s = time.Second
+	fails := func() (<-chan int, error) { return nil, errors.New("agent is restarting") }
+	lasts := func(d time.Duration) func() (<-chan int, error) {
+		return func() (<-chan int, error) { return lasting(d), nil }
 	}
-	got := collect(t, 6, first, again, newLogReplay)
-	want := []domain.LogLine{line(1, "a"), line(2, "b"), line(2, "b"), line(2, "b"), line(2, "c"), line(3, "d")}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestNewLogReplay(t *testing.T) {
-	at := func(s int) time.Time { return time.Unix(1700000000+int64(s), 0) }
-	line := func(s int, text string) domain.LogLine { return domain.LogLine{Time: at(s), Text: text} }
 	for _, c := range []struct {
 		name string
-		sent []domain.LogLine
-		in   []domain.LogLine
-		want []bool
+		next []func() (<-chan int, error) // 求め直すたびに返す流れ。尽きたら、閉じない流れを返す
+		want []time.Duration              // 初めの流れが切れてから、求め直した時刻
 	}{
-		{name: "nothing sent", in: []domain.LogLine{line(1, "a")}, want: []bool{false}},
 		{
-			name: "older and same lines",
-			sent: []domain.LogLine{line(1, "a"), line(2, "b")},
-			in:   []domain.LogLine{line(1, "a"), line(2, "b"), line(2, "c"), line(3, "d")},
-			want: []bool{true, true, false, false},
+			name: "streams that close at once",
+			next: []func() (<-chan int, error){lasts(0), lasts(0), lasts(0), lasts(0), lasts(0), lasts(0)},
+			want: []time.Duration{0, 1 * s, 3 * s, 7 * s, 15 * s, 25 * s, 35 * s},
 		},
 		{
-			// エージェントが起動し直してログが空から始まったときは、最初の新しい行から流す。
-			name: "agent restarted",
-			sent: []domain.LogLine{line(5, "a")},
-			in:   []domain.LogLine{line(6, "x")},
-			want: []bool{false},
+			name: "failures and short streams",
+			next: []func() (<-chan int, error){fails, lasts(1 * s), fails},
+			want: []time.Duration{0, 1 * s, 4 * s, 8 * s},
+		},
+		{
+			name: "a long stream resets the wait",
+			next: []func() (<-chan int, error){lasts(0), lasts(0), lasts(stableStream), lasts(0)},
+			want: []time.Duration{0, 1 * s, 3 * s, 13 * s, 14 * s},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			skip := newLogReplay(c.sent)
-			for i, l := range c.in {
-				if got := skip(l); got != c.want[i] {
-					t.Errorf("skip(%v) = %v, want %v", l, got, c.want[i])
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				var got []time.Duration
+				again := func(context.Context) (<-chan int, error) {
+					got = append(got, time.Since(start))
+					if len(got) > len(c.next) {
+						return make(chan int), nil
+					}
+					return c.next[len(got)-1]()
 				}
-			}
+				receive(t, feed[int](true), again, nil)
+				if !slices.Equal(got, c.want) {
+					t.Errorf("again was called at %v, want %v", got, c.want)
+				}
+			})
 		})
 	}
+}
+
+// ctx が終わったら、求め直すのを待っている途中でもすぐ戻る。
+func TestResubscribeStopsWhileWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			again := func(context.Context) (<-chan int, error) { return feed[int](true), nil }
+			resubscribe(ctx, feed[int](true), make(chan int), again, nil)
+		}()
+		synctest.Wait()
+		start := time.Now()
+		cancel()
+		<-done
+		if d := time.Since(start); d != 0 {
+			t.Errorf("resubscribe returned %v after the context ended, want at once", d)
+		}
+	})
 }
