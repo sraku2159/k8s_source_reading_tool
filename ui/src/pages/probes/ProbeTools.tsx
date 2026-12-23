@@ -18,8 +18,8 @@ import type { ListedProbe, ProbeDefinition, ProbeDefinitionSchema } from "../../
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { Loading } from "../component/Loading";
-import { shortFunction } from "../trace/stepFlow";
+import { Loading } from "../../ui/Loading";
+import { shortFunction } from "../../api/functionName";
 import type { ChangeNote } from "./changeNote";
 import { ChangeNoteAlert } from "./ChangeNoteAlert";
 import {

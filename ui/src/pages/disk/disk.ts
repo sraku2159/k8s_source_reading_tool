@@ -1,7 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import { failureMessage } from "../../api/failure";
 import type { DiskEntry, DiskEstimate, DiskVersion, GetBuildSpaceResponse } from "../../gen/ui/v1/ui_pb";
-import { formatBytes } from "../snapshot/snapshots";
+import { formatBytes } from "../../api/bytes";
 import { shortCommit } from "../source/source";
 
 /** 読めなかったときの文。 */

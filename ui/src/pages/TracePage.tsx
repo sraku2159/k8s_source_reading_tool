@@ -6,7 +6,7 @@ import type { Trace } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons, badgeIcons } from "../ui/icons";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import { OverheadSummaryView } from "./overhead/OverheadSummaryView";
 import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
@@ -17,6 +17,7 @@ import { StartupSummary } from "./trace/StartupSummary";
 import { isStartup } from "./trace/startup";
 import { UnplacedProbesNote } from "./trace/UnplacedProbesNote";
 import { operationLabel, traceLabel } from "./trace/traceList";
+import { formatClock, formatDateTime } from "../api/timestamp";
 import {
   buildTraceView,
   describeAccessSource,
@@ -24,8 +25,6 @@ import {
   describeFlowHook,
   describeLoss,
   describeStep,
-  formatClock,
-  formatDateTime,
   formatKey,
   formatOrders,
   describeRestartReason,

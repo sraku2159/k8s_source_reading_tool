@@ -9,7 +9,7 @@ import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { componentPagePath } from "../component/componentPageLinks";
 import { type ComponentVersions, editedComponents, goalVersions } from "../component/editVersions";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { VersionCard, VersionTraces } from "../component/VersionCard";
 import { goalTraceRows } from "./goals";
 

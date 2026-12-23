@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { TimestampSchema } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { AccessSchema, FlowFactsSchema, LossSchema, StepSchema } from "../../gen/trace/v1/trace_pb";
@@ -12,8 +12,6 @@ import {
   describeLoss,
   describeStep,
   describeTraceError,
-  formatClock,
-  formatDateTime,
   formatKey,
   describeRestartReason,
   interleaveMarks,
@@ -177,13 +175,6 @@ describe("describeLoss", () => {
 });
 
 describe("formatting", () => {
-  it("formats times in the local time zone", () => {
-    const t = timestampFromDate(new Date(2026, 11, 3, 4, 5, 6, 7));
-    expect(formatClock(t)).toBe("04:05:06.007");
-    expect(formatDateTime(t)).toBe("2026-12-03 04:05:06");
-    expect(formatClock(undefined)).toBe("");
-  });
-
   it("says when the trace is not found", () => {
     expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toBe(
       "取得に失敗しました。トレースが見つかりません（not_found）: t1",

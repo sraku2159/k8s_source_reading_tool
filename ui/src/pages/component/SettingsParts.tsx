@@ -7,7 +7,7 @@ import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import type { ComponentSettings } from "./useComponentSettings";
-import { Loading } from "./Loading";
+import { Loading } from "../../ui/Loading";
 import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
 import { RecordRebuild } from "./RecordRebuild";
 import type { Rebuild } from "./useRebuild";

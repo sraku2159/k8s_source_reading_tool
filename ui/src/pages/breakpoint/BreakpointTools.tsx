@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Box, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -23,11 +23,12 @@ import {
 } from "./breakpoints";
 import { useBreakpointStack, useLoadBreakpointValue } from "./useBreakpointStack";
 import { useBreakpoints } from "./useBreakpoints";
-import { useParsedForm } from "./useParsedForm";
-import { Loading } from "../component/Loading";
+import { ParsedForm } from "../../ui/ParsedForm";
+import { useParsedForm } from "../../ui/useParsedForm";
+import { Loading } from "../../ui/Loading";
 import { goalsUrl } from "../goal/goals";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
-import { formatClock } from "../trace/traceView";
+import { formatClock } from "../../api/timestamp";
 import { StackFrames } from "../values/StackFrames";
 
 /**
@@ -72,7 +73,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   const { selected } = choice;
   const { states } = useComponentStates();
   const notRunning = notRunningNotice(selected, findState(states, selected)?.process);
-  const { text, setText, inputError, busy, submit } = useParsedForm(
+  const form = useParsedForm(
     (t) => {
       const parsed = parseLocation(t);
       return parsed.ok ? { ok: true, value: parsed.location } : parsed;
@@ -81,45 +82,27 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   );
 
   return (
-    <form aria-label="ブレークポイントを置く" onSubmit={submit}>
-      <Stack gap="xs">
-        <ComponentSelect choice={choice} />
-        {notRunning ? (
-          <Alert color="info" role="note" aria-label="動いていないコンポーネントの案内">
-            {notRunning}{" "}
-            <Anchor component={Link} to={goalsUrl()} viewTransition inherit>
-              ゴールの一覧
-            </Anchor>
-          </Alert>
-        ) : null}
-        <TextInput
-          label="位置"
-          size="xs"
-          data-autofocus
-          value={text}
-          placeholder="関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）"
-          onChange={(e) => setText(e.currentTarget.value)}
-          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-          error={
-            inputError ? (
-              <span role="alert" aria-label="位置の指定の誤り">
-                {inputError}
-              </span>
-            ) : undefined
-          }
-        />
-        <Group justify="flex-end">
-          <Button
-            leftSection={<Glyph icon={actionIcons.placeBreakpoint} />}
-            type="submit"
-            disabled={busy || selected === ""}
-          >
-            置く
-          </Button>
-        </Group>
-        <ComponentListError choice={choice} />
-      </Stack>
-    </form>
+    <ParsedForm
+      form={form}
+      name="ブレークポイントを置く"
+      input={{
+        label: "位置",
+        placeholder: "関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）",
+        errorName: "位置の指定の誤り",
+      }}
+      submit={{ label: "置く", icon: actionIcons.placeBreakpoint, disabled: selected === "" }}
+      footer={<ComponentListError choice={choice} />}
+    >
+      <ComponentSelect choice={choice} />
+      {notRunning ? (
+        <Alert color="info" role="note" aria-label="動いていないコンポーネントの案内">
+          {notRunning}{" "}
+          <Anchor component={Link} to={goalsUrl()} viewTransition inherit>
+            ゴールの一覧
+          </Anchor>
+        </Alert>
+      ) : null}
+    </ParsedForm>
   );
 }
 

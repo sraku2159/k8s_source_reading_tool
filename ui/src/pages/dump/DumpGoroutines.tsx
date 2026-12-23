@@ -4,9 +4,9 @@ import { useSearchParams } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { SidePanelLayout } from "../../ui/SidePanelLayout";
 import { actionIcons } from "../../ui/icons";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
-import { shortFunction } from "../trace/stepFlow";
+import { shortFunction } from "../../api/functionName";
 import { FramePosition, StackFrames } from "../values/StackFrames";
 import {
   type DumpReader,

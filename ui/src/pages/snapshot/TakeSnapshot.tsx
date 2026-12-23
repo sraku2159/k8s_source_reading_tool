@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
-import { formatPaused, snapshotsUrl } from "./snapshots";
+import { formatDuration } from "../../api/duration";
+import { snapshotsUrl } from "./snapshots";
 import { useTakeSnapshot } from "./useTakeSnapshot";
 
 /**
@@ -54,7 +55,7 @@ function TakeResult({ take, linkToList }: { take: ReturnType<typeof useTakeSnaps
         <Paper aria-label="スナップショットの結果" p="xs" radius="sm" bg="var(--mantine-color-success-light)">
           <Group gap="sm">
             <Text size="sm" style={{ flex: "1 1 20em" }}>
-              スナップショット {take.snapshot.id} を取りました。止めた時間: {formatPaused(take.snapshot.paused)}。
+              スナップショット {take.snapshot.id} を取りました。止めた時間: {formatDuration(take.snapshot.paused)}。
               {take.traceId ? (
                 <>
                   {" "}

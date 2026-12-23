@@ -5,12 +5,12 @@ import type { TraceSummary } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import { RecordingBadge } from "./trace/RecordingBadge";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
-import { formatDateTime } from "./trace/traceView";
+import { formatDateTime } from "../api/timestamp";
 import { useTraceList } from "./trace/useTraceList";
 
 /**

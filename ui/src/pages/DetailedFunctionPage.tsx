@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Code, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Box, Button, Code, Group, NativeSelect, Paper, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DetailedFunction } from "../gen/ui/v1/ui_pb";
@@ -18,11 +18,12 @@ import {
   whenEffectiveNote,
   type CaptureLimits,
 } from "./detailed/detailed";
-import { useParsedForm } from "./breakpoint/useParsedForm";
-import { Loading } from "./component/Loading";
+import { ParsedForm } from "../ui/ParsedForm";
+import { useParsedForm } from "../ui/useParsedForm";
+import { Loading } from "../ui/Loading";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
-import { shortFunction } from "./trace/stepFlow";
+import { shortFunction } from "../api/functionName";
 
 /**
  * 詳しく記録する関数のページ。「関数を指定する」を押すとモーダルが開き、コンポーネントと関数の名前と、スナップショットを
@@ -142,7 +143,7 @@ function SetForm({
   const choice = useComponentChoice(prefill?.component ?? "");
   const [limit, setLimit] = useState(limits.defaultLimit);
   const { selected } = choice;
-  const { text, setText, inputError, busy, submit } = useParsedForm(
+  const form = useParsedForm(
     (t) => {
       const parsed = parseFunctionName(t);
       return parsed.ok ? { ok: true, value: parsed.function } : parsed;
@@ -152,40 +153,23 @@ function SetForm({
   );
 
   return (
-    <form aria-label="詳しく記録する関数を指定する" onSubmit={submit}>
-      <Stack gap="xs">
-        <Group gap="sm" align="flex-start" grow>
-          <ComponentSelect choice={choice} />
-          <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} labeled />
-        </Group>
-        <TextInput
-          label="関数"
-          size="xs"
-          data-autofocus
-          value={text}
-          placeholder="関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）"
-          onChange={(e) => setText(e.currentTarget.value)}
-          styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-          error={
-            inputError ? (
-              <span role="alert" aria-label="関数の指定の誤り">
-                {inputError}
-              </span>
-            ) : undefined
-          }
-        />
-        <Group justify="flex-end">
-          <Button
-            leftSection={<Glyph icon={actionIcons.recordInDetail} />}
-            type="submit"
-            disabled={busy || selected === ""}
-          >
-            指定する
-          </Button>
-        </Group>
-        <ComponentListError choice={choice} />
-      </Stack>
-    </form>
+    <ParsedForm
+      form={form}
+      name="詳しく記録する関数を指定する"
+      input={{
+        label: "関数",
+        placeholder:
+          "関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）",
+        errorName: "関数の指定の誤り",
+      }}
+      submit={{ label: "指定する", icon: actionIcons.recordInDetail, disabled: selected === "" }}
+      footer={<ComponentListError choice={choice} />}
+    >
+      <Group gap="sm" align="flex-start" grow>
+        <ComponentSelect choice={choice} />
+        <LimitSelect name="スナップショットを取る回数" limits={limits} value={limit} onChange={setLimit} labeled />
+      </Group>
+    </ParsedForm>
   );
 }
 

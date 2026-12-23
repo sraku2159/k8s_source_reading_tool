@@ -4,7 +4,8 @@ import { Link } from "react-router";
 import type { Access, CorrelationKey } from "../../gen/trace/v1/trace_pb";
 import type { StepValuesState } from "./stepValues";
 import { describeBasis, type StepLinkView, type StepView } from "./stepView";
-import { describeAccessSource, describeAccessTarget, describeStep, formatClock } from "./traceView";
+import { formatClock } from "../../api/timestamp";
+import { describeAccessSource, describeAccessTarget, describeStep } from "./traceView";
 
 /** ステップのページと読む画面で使う部品。 */
 

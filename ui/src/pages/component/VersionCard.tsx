@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { SourceEdit, TraceSummary } from "../../gen/ui/v1/ui_pb";
 import { traceLabel, traceUrl } from "../trace/traceList";
-import { formatDateTime } from "../trace/traceView";
+import { formatDateTime } from "../../api/timestamp";
 import { authorLabel, shortVersionId, tracesShownFirst } from "./editVersions";
 
 /** 版1つの中身（ID、作った日時、作った人、メモ、コミット、書き換えたファイル）。children はその下に添えるもの。 */

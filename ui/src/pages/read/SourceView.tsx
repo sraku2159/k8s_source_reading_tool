@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import type { SourceTokenSpan } from "../source/sourceTokens";
 import type { SourceSelection } from "../source/useSourceNavigation";
 import type { LineChanges } from "./lineChanges";

@@ -28,7 +28,7 @@ import { traceUrl } from "../trace/traceList";
 import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
 import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { ManifestForm } from "./ManifestForm";
 import { scaleSupport } from "./scale";
 import { ScaleForm } from "./ScaleForm";

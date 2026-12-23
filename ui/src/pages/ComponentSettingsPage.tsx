@@ -1,30 +1,26 @@
-import { Code, Stack, Table, Text, TextInput, Title } from "@mantine/core";
-import { useState } from "react";
+import { Code, Table, Text, TextInput } from "@mantine/core";
 import { useParams } from "react-router";
 import { useApi } from "../api/ApiProvider";
-import type { FlagSetting, GetComponentSettingsResponse } from "../gen/ui/v1/ui_pb";
+import type { FlagSetting } from "../gen/ui/v1/ui_pb";
 import {
   DetailButton,
   DetailModal,
-  FilterEmpty,
   LoadedCell,
   LoadedValue,
   NotRunningNote,
-  RebuildControls,
-  SettingsFilterBar,
-  SettingsLoad,
   SettingsTable,
 } from "./component/SettingsParts";
 import { LongPausePanel, longPauseRows } from "./component/LongPausePanel";
-import { countEdits, flagPending, flagText, groupBySection, mergeSettings } from "./component/settings";
-import { emptyReason, filterFlags, initialFilter, type SettingsFilter } from "./component/settingsFilter";
-import { useComponentSettings, type ComponentSettings } from "./component/useComponentSettings";
+import { flagPending, flagText, groupBySection } from "./component/settings";
+import { filterFlags } from "./component/settingsFilter";
+import type { ComponentSettings } from "./component/useComponentSettings";
 import { useDetail } from "./component/useDetail";
-import { useRebuild, type Rebuild } from "./component/useRebuild";
+import { useSettingsFilter } from "./component/useSettingsFilter";
 import { ExplainPanel } from "./explain/ExplainPanel";
 import { usageQuery } from "./explain/usage";
 import { useDefinition } from "./explain/useDefinition";
-import { FactList } from "./submit/FactList";
+import { FactList } from "../ui/FactList";
+import { SettingsList, SettingsPage, type LoadedSettings } from "./component/SettingsList";
 
 /**
  * コンポーネントの設定値の一覧。値、デフォルト値、説明（参照先の --help のまま）、起動時に読んだ値を並べ、
@@ -33,34 +29,17 @@ import { FactList } from "./submit/FactList";
  */
 export function ComponentSettingsPage() {
   const { component = "" } = useParams();
-  const settings = useComponentSettings(component);
-  const rebuild = useRebuild(component);
   return (
-    <Stack component="section" aria-label="設定値" gap="sm">
-      <Title order={2} size="h3">
-        設定値
-      </Title>
-      <SettingsLoad settings={settings}>
-        {(res) => <FlagsView res={res} settings={settings} rebuild={rebuild} />}
-      </SettingsLoad>
-    </Stack>
+    <SettingsPage component={component} title="設定値">
+      {(loaded) => <FlagsView loaded={loaded} />}
+    </SettingsPage>
   );
 }
 
-function FlagsView({
-  res,
-  settings,
-  rebuild,
-}: {
-  res: GetComponentSettingsResponse;
-  settings: ComponentSettings;
-  rebuild: Rebuild;
-}) {
-  const [filter, setFilter] = useState<SettingsFilter>(initialFilter);
-  const change = (patch: Partial<SettingsFilter>) => setFilter((f) => ({ ...f, ...patch }));
+function FlagsView({ loaded }: { loaded: LoadedSettings }) {
+  const { res, settings } = loaded;
+  const filtering = useSettingsFilter();
   const detail = useDetail();
-  const filtered = filterFlags(res.flags, settings.edits, filter);
-  const empty = emptyReason(filtered, filter);
   const selected = res.flags.find((f) => f.name === detail.name);
   const longPause = longPauseRows(res.longPauseFlags, res.flags);
   return (
@@ -70,52 +49,14 @@ function FlagsView({
         値を空にすると、デフォルト値に戻ります。名前を押すと、説明の全文を読めます。
       </Text>
       <LongPausePanel rows={longPause} onApply={() => longPause.forEach((r) => settings.editFlag(r.name, r.value))} />
-      <RebuildControls
-        rebuild={rebuild}
-        count={countEdits(res, settings.edits)}
-        onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
-      />
-      <SettingsFilterBar
-        filter={filter}
-        filtered={filtered}
+      <SettingsList
+        loaded={loaded}
+        filtering={filtering}
         placeholder="名前か説明の一部で絞り込む（例: --v、log）"
-        onChange={change}
-      />
-      {empty ? (
-        <FilterEmpty reason={empty} query={filter.query} onShowAll={() => change({ changedOnly: false })} />
-      ) : (
-        <SettingsTable minWidth={1040} columns={flagColumns}>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th scope="col">名前</Table.Th>
-              <Table.Th scope="col">値</Table.Th>
-              <Table.Th scope="col">デフォルト値</Table.Th>
-              <Table.Th scope="col">起動時に読んだ値</Table.Th>
-              <Table.Th scope="col">説明</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          {groupBySection(filtered.shown).map((group, i) => (
-            <Table.Tbody key={`${i}-${group.section}`}>
-              {group.section ? (
-                <Table.Tr>
-                  <Table.Th scope="colgroup" colSpan={5} bg="var(--mantine-color-default-hover)">
-                    {group.section}
-                  </Table.Th>
-                </Table.Tr>
-              ) : null}
-              {group.flags.map((f) => (
-                <FlagRow
-                  key={f.name}
-                  flag={f}
-                  running={res.running}
-                  settings={settings}
-                  onOpen={() => detail.open(f.name)}
-                />
-              ))}
-            </Table.Tbody>
-          ))}
-        </SettingsTable>
-      )}
+        select={(filter) => filterFlags(res.flags, settings.edits, filter)}
+      >
+        {(flags) => <FlagsTable flags={flags} running={res.running} settings={settings} onOpen={detail.open} />}
+      </SettingsList>
       <DetailModal
         opened={detail.opened && selected !== undefined}
         title={selected ? `--${selected.name}` : ""}
@@ -124,6 +65,46 @@ function FlagsView({
         {selected ? <FlagExplanation flag={selected} running={res.running} settings={settings} /> : null}
       </DetailModal>
     </>
+  );
+}
+
+function FlagsTable({
+  flags,
+  running,
+  settings,
+  onOpen,
+}: {
+  flags: readonly FlagSetting[];
+  running: boolean;
+  settings: ComponentSettings;
+  onOpen: (name: string) => void;
+}) {
+  return (
+    <SettingsTable minWidth={1040} columns={flagColumns}>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th scope="col">名前</Table.Th>
+          <Table.Th scope="col">値</Table.Th>
+          <Table.Th scope="col">デフォルト値</Table.Th>
+          <Table.Th scope="col">起動時に読んだ値</Table.Th>
+          <Table.Th scope="col">説明</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      {groupBySection(flags).map((group, i) => (
+        <Table.Tbody key={`${i}-${group.section}`}>
+          {group.section ? (
+            <Table.Tr>
+              <Table.Th scope="colgroup" colSpan={5} bg="var(--mantine-color-default-hover)">
+                {group.section}
+              </Table.Th>
+            </Table.Tr>
+          ) : null}
+          {group.flags.map((f) => (
+            <FlagRow key={f.name} flag={f} running={running} settings={settings} onOpen={() => onOpen(f.name)} />
+          ))}
+        </Table.Tbody>
+      ))}
+    </SettingsTable>
   );
 }
 

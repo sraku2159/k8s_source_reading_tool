@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "
 import { Link, useParams, useSearchParams } from "react-router";
 import { EmptyState } from "../../ui/EmptyState";
 import { describeLogError, filterLogLines, formatLogTime, maxLogLines, parseLogKind, type LogKind } from "./logLines";
-import { Loading } from "./Loading";
+import { Loading } from "../../ui/Loading";
 import { useLogs } from "./useLogs";
 
 /** 一番下から、この幅（px）までにいれば、一番下を見ているとみなす。 */

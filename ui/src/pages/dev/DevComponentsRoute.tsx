@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 
 // 開発者だけが開くページで、ほかのページが使わない部品（Modal、Tabs など）を多く含むので、開いたときに読む。
 const ComponentGalleryPage = lazy(() =>

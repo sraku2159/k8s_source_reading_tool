@@ -11,7 +11,7 @@ import {
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation } from "../breakpoint/breakpoints";
 import { describePoint } from "../probes/probes";
-import { shortFunction } from "../trace/stepFlow";
+import { shortFunction } from "../../api/functionName";
 
 /** ゴールの一覧のページの URL。 */
 export function goalsUrl(): string {

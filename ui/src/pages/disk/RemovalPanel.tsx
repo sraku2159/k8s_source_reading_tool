@@ -1,7 +1,7 @@
 import { Alert, Checkbox, List, Paper, Stack, Text, Title } from "@mantine/core";
 import type { DiskVersion } from "../../gen/ui/v1/ui_pb";
-import { formatBytes } from "../snapshot/snapshots";
-import { RemoveButton } from "../snapshot/RemoveButton";
+import { formatBytes } from "../../api/bytes";
+import { RemoveButton } from "../../ui/RemoveButton";
 import { diskVersionName } from "./disk";
 import { planRemoval, removalKindNames, versionKey, type RemovalItem, type RemovalPlan } from "./removal";
 

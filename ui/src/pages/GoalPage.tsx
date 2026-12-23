@@ -23,7 +23,7 @@ import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
 import { BreakpointTools } from "./breakpoint/BreakpointTools";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import {
   addSubgoal,
   canSave,

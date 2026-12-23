@@ -6,7 +6,7 @@ import { actionIcons } from "../../ui/icons";
 import type { SyntaxKind } from "../../ui/syntax";
 import { outsideRepositoryNote, rangeAround, widen, type LineRange } from "./source";
 import { coloredTokens, spansByLine } from "./sourceTokens";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { LineDetails } from "./LineDetails";
 import { SourceHeading } from "./SourceHeading";
 import { whyNoNavigation } from "./sourceTrace";

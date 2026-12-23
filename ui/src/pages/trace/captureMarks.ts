@@ -1,5 +1,5 @@
 import type { CaptureDeletion, CaptureSkipMark } from "../../gen/trace/v1/trace_pb";
-import { formatDateTime } from "./traceView";
+import { formatDateTime } from "../../api/timestamp";
 
 /** スナップショットを取らなかった理由の表示（trace.v1.CaptureSkipMark の reason）。知らない値は、理由が分からないとする。 */
 export function describeSkipReason(reason: string): string {

@@ -2,7 +2,7 @@ import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";

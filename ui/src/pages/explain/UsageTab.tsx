@@ -1,7 +1,7 @@
 import { Alert, Anchor, Badge, Box, Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import type { PendingLookup } from "./explain";
 import { parseMarkdown } from "./markdown";
 import { Marked, MarkdownView } from "./MarkdownView";

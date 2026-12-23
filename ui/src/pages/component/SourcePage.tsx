@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import type { SourceSpec } from "../../gen/common/v1/common_pb";
 import type { PreparedSource } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "./Loading";
+import { Loading } from "../../ui/Loading";
 import { useComponentSource } from "./useComponentSource";
 
 /** 参照先の決め方の表示名（domain.SourceRule）。 */

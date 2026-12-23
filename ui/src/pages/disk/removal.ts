@@ -1,5 +1,5 @@
 import type { DiskVersion } from "../../gen/ui/v1/ui_pb";
-import { formatBytes } from "../snapshot/snapshots";
+import { formatBytes } from "../../api/bytes";
 import { diskVersionName } from "./disk";
 
 /** 消すもの1つ（api/ui/v1 の DiskRemoval）。 */

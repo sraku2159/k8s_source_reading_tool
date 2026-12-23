@@ -8,7 +8,7 @@ import { type Loadable, useReloadable } from "../../api/loadable";
 import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { groupVersions, type VersionGroups } from "./editVersions";
-import { Loading } from "./Loading";
+import { Loading } from "../../ui/Loading";
 import { VersionCard, VersionTraces } from "./VersionCard";
 
 /** 版の一覧を読んだ結果。まだビルドしていないコンポーネントは groups を持たない。 */
