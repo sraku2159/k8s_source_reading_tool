@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/helpcmd"
@@ -24,6 +26,9 @@ func TestMain(m *testing.M) {
 		fmt.Println(os.Args[1:], dir)
 		fmt.Fprintln(os.Stderr, "exiting")
 		os.Exit(2)
+	case "killed":
+		fmt.Println("Flags:")
+		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 	case "flood":
 		block := make([]byte, 1<<20)
 		for range helpcmd.MaxOutput/len(block) + 1 {
@@ -60,6 +65,17 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// シグナルで終わったら、出力は途中までかもしれないので返さず、シグナルの名前を理由に入れる。
+func TestRunKilled(t *testing.T) {
+	out, err := helpcmd.Run(t.Context(), self(t), []string{modeEnv + "=killed"})
+	if err == nil || !strings.Contains(err.Error(), "signal: killed") {
+		t.Errorf("Run = %v, want an error with %q", err, "signal: killed")
+	}
+	if len(out.Stdout) > 0 {
+		t.Errorf("stdout = %q, want none", out.Stdout)
+	}
+}
+
 // 出力を読み取れない理由を、原因の種類で返す。
 func TestRunErrors(t *testing.T) {
 	notProgram := filepath.Join(t.TempDir(), "component")
@@ -77,6 +93,7 @@ func TestRunErrors(t *testing.T) {
 	}{
 		{"cannot run", t.Context(), notProgram, "", domain.UnknownNotRun},
 		{"too much output", t.Context(), self(t), "flood", domain.UnknownUnreadableAnswer},
+		{"killed", t.Context(), self(t), "killed", domain.UnknownUnreadableAnswer},
 		{"canceled", canceled, self(t), "answer", domain.UnknownTimedOut},
 	} {
 		_, err := helpcmd.Run(c.ctx, c.binary, []string{modeEnv + "=" + c.mode})

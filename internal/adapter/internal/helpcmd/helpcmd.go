@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -28,8 +29,8 @@ type Output struct {
 }
 
 // Run は、env の環境変数を足して binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
-// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。読み取れない理由（時間切れ、実行できない、
-// 出力が大きすぎる）は domain.UnknownError で付ける。
+// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。シグナルで終わったときは、出力が途中までかもしれないので
+// 返さない。読み取れない理由（時間切れ、実行できない、シグナルで終わった、出力が大きすぎる）は domain.UnknownError で付ける。
 func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -53,7 +54,19 @@ func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	if err != nil && !errors.As(err, &exit) {
 		return Output{}, &domain.UnknownError{Cause: domain.UnknownNotRun, Err: err}
 	}
+	if exit != nil && signaled(exit.ProcessState) {
+		return Output{}, &domain.UnknownError{
+			Cause: domain.UnknownUnreadableAnswer,
+			Err:   fmt.Errorf("terminated before the output was complete: %w", exit),
+		}
+	}
 	return Output{Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(), Status: cmd.ProcessState.String()}, nil
+}
+
+// signaled は、終わったプロセスの状態 s が、シグナルで終わったことを表すかを返す。
+func signaled(s *os.ProcessState) bool {
+	ws, ok := s.Sys().(syscall.WaitStatus)
+	return ok && ws.Signaled()
 }
 
 // limitedBuffer は、先頭の max バイトを残し、超えたら over を true にして残りを捨てる。書く側は止めない。bytes.Buffer を

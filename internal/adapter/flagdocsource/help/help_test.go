@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/flagdocsource/help"
@@ -45,6 +46,8 @@ const (
 	envHelpStderr = "KAIDOKU_TEST_HELP_STDERR"
 	// envHelpNeed が unset なら、--help に答えずに終わる。
 	envHelpNeed = "KAIDOKU_TEST_HELP_NEED"
+	// envHelpKill があれば、--help の半分を出したところで、シグナルで終わる。
+	envHelpKill = "KAIDOKU_TEST_HELP_KILL"
 )
 
 // TestMain は、envHelpFile があれば、このテストのバイナリを「--help に envHelpFile を出すコンポーネント」として
@@ -60,6 +63,10 @@ func TestMain(m *testing.M) {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
+		}
+		if os.Getenv(envHelpKill) != "" {
+			os.Stdout.Write(b[:len(b)/2])
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 		}
 		if first := os.Getenv(envHelpStderr); first != "" {
 			fmt.Println(first)
@@ -164,6 +171,20 @@ func TestEnviron(t *testing.T) {
 		if errors.As(err, &unknown); c.cause != "" && (unknown == nil || unknown.Cause != c.cause) {
 			t.Errorf("%s: Flags = %v, want the cause %q", name, err, c.cause)
 		}
+	}
+}
+
+// 出力の途中でシグナルで終わったら、読めた分の起動オプションを返さず、シグナルの名前を誤りの文に出す。
+func TestKilled(t *testing.T) {
+	planner := selfPlanner(t, kubeHelp+"kube-scheduler.txt", 0)
+	t.Setenv(envHelpKill, "1")
+	flags, err := newSource(t, planner).Flags(t.Context(), "kube-scheduler", domain.ResolvedSource{Commit: "c0ffee"})
+	if err == nil || !strings.Contains(err.Error(), "signal: killed") || len(flags) > 0 {
+		t.Errorf("Flags = %d flags, %v, want only an error with %q", len(flags), err, "signal: killed")
+	}
+	var unknown *domain.UnknownError
+	if !errors.As(err, &unknown) || unknown.Cause != domain.UnknownUnreadableAnswer {
+		t.Errorf("Flags = %v, want the cause %q", err, domain.UnknownUnreadableAnswer)
 	}
 }
 
