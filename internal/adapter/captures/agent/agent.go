@@ -18,35 +18,37 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数。溢れたら捨てずにエージェントから
-// 読むのを待つ（受け手が遅いときに取らないのは Box の中の実装で、domain.CaptureBusy で知らせる）。
+// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.OpenStream）。受け手が遅いときに
+// 取らないのは Box の中の実装で、domain.CaptureBusy で知らせる。
 const bufferSize = 64
+
+// Agent は、Captures が使うエージェントの操作。取ったスナップショットは CaptureAPI で開き、SnapshotViewAPI で読む。
+type Agent interface {
+	boxagent.CaptureAPI
+	boxagent.SnapshotViewAPI
+}
 
 // Captures は port.Captures を満たす。
 type Captures struct {
-	byName map[domain.ComponentName]boxagent.API
+	byName map[domain.ComponentName]Agent
 
 	mu sync.Mutex
 	// owner は、スナップショットの ID から、そのスナップショットを置いた Box のエージェント。
-	owner map[domain.CaptureID]boxagent.API
+	owner map[domain.CaptureID]Agent
 }
 
 var _ port.Captures = (*Captures)(nil)
 
 // New は、コンポーネントの名前から、それを置いた Box のエージェントを引く Captures を返す。
-func New(agents map[domain.ComponentName]boxagent.API) *Captures {
-	return &Captures{byName: maps.Clone(agents), owner: map[domain.CaptureID]boxagent.API{}}
-}
-
-// inComponent は、err を、コンポーネント c で起きた誤りとして包む。nil は nil のまま。
-func inComponent(c domain.ComponentName, err error) error {
-	if err == nil {
-		return nil
+func New[A Agent](agents map[domain.ComponentName]A) *Captures {
+	byName := make(map[domain.ComponentName]Agent, len(agents))
+	for c, a := range agents {
+		byName[c] = a
 	}
-	return domain.ComponentError{Component: c, Err: err}
+	return &Captures{byName: byName, owner: map[domain.CaptureID]Agent{}}
 }
 
-func (c *Captures) remember(id domain.CaptureID, a boxagent.API) {
+func (c *Captures) remember(id domain.CaptureID, a Agent) {
 	c.mu.Lock()
 	c.owner[id] = a
 	c.mu.Unlock()
@@ -56,28 +58,19 @@ func (c *Captures) remember(id domain.CaptureID, a boxagent.API) {
 func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureSession, error) {
 	a, ok := c.byName[p.Component]
 	if !ok {
-		return nil, inComponent(p.Component, fmt.Errorf("agent captures: no box has component %q: %w", p.Component, domain.ErrNotFound))
+		return nil, boxagent.InComponent(p.Component, fmt.Errorf("agent captures: no box has component %q: %w", p.Component, domain.ErrNotFound))
 	}
 	id, err := a.AttachCapture(ctx, p)
 	if err != nil {
-		return nil, inComponent(p.Component, err)
+		return nil, boxagent.InComponent(p.Component, err)
 	}
-	// 流れは取り付けのあいだ読み続ける。Capture の ctx が終わっても止めない。
-	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	in, err := a.CaptureEvents(streamCtx, id)
+	stream, err := boxagent.OpenStream(ctx, bufferSize,
+		func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return a.CaptureEvents(ctx, id) },
+		func(ctx context.Context) error { return a.DetachCapture(ctx, id) })
 	if err != nil {
-		cancel()
-		_ = a.DetachCapture(ctx, id)
-		return nil, inComponent(p.Component, err)
+		return nil, boxagent.InComponent(p.Component, err)
 	}
-	s := &session{agent: a, component: p.Component, id: id, cancel: cancel, events: make(chan domain.CaptureEvent, bufferSize)}
-	go func() {
-		defer cancel()
-		boxagent.Follow(streamCtx, in, s.events, func(ctx context.Context) (<-chan domain.CaptureEvent, error) {
-			return a.CaptureEvents(ctx, id)
-		}, s.isClosed)
-	}()
-	return s, nil
+	return &session{agent: a, component: p.Component, id: id, stream: stream}, nil
 }
 
 // List は port.CaptureStore を満たす。すべての Box のスナップショットを合わせ、入口に当たった時刻の古いものから順に返す。
@@ -86,7 +79,7 @@ func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 	for _, b := range c.boxes() {
 		cs, err := b.agent.ListCaptures(ctx)
 		if err != nil {
-			return nil, inComponent(b.component, err)
+			return nil, boxagent.InComponent(b.component, err)
 		}
 		for _, x := range cs {
 			c.remember(x.ID, b.agent)
@@ -99,7 +92,7 @@ func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 
 // box は、1つの Box のエージェントと、誤りを包むときに使うそのコンポーネント（名前の順で最初のもの）。
 type box struct {
-	agent     boxagent.API
+	agent     Agent
 	component domain.ComponentName
 }
 
@@ -116,7 +109,7 @@ func (c *Captures) boxes() []box {
 }
 
 // find は、スナップショット id を置いた Box のエージェントを返す。覚えていなければ、Box に一覧を問い直す。
-func (c *Captures) find(ctx context.Context, id domain.CaptureID) (boxagent.API, error) {
+func (c *Captures) find(ctx context.Context, id domain.CaptureID) (Agent, error) {
 	c.mu.Lock()
 	a, ok := c.owner[id]
 	c.mu.Unlock()
@@ -164,45 +157,22 @@ func (c *Captures) Delete(ctx context.Context, id domain.CaptureID) error {
 }
 
 type session struct {
-	agent     boxagent.API
+	agent     Agent
 	component domain.ComponentName
 	id        boxagent.CaptureSessionID
-	cancel    context.CancelFunc
-	events    chan domain.CaptureEvent
-
-	mu     sync.Mutex
-	closed bool
-}
-
-func (s *session) isClosed() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.closed
+	stream    *boxagent.Stream[domain.CaptureEvent]
 }
 
 func (s *session) SetPlan(ctx context.Context, plan domain.CapturePlan) error {
-	if s.isClosed() {
+	if s.stream.Detached() {
 		return fmt.Errorf("agent captures: session is closed: %w", domain.ErrNotReady)
 	}
-	return inComponent(s.component, s.agent.SetCapturePlan(ctx, s.id, plan))
+	return boxagent.InComponent(s.component, s.agent.SetCapturePlan(ctx, s.id, plan))
 }
 
-func (s *session) Events() <-chan domain.CaptureEvent { return s.events }
+func (s *session) Events() <-chan domain.CaptureEvent { return s.stream.Events() }
 
-// Close はエージェントに取り付けを外させる。外したあとに残った通知は、読み手が読み切るまで流し、それから Events を
-// 閉じる。2回目以降は何もしない。
+// Close は port.CaptureSession を満たす。
 func (s *session) Close(ctx context.Context) error {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return nil
-	}
-	s.closed = true
-	s.mu.Unlock()
-	err := s.agent.DetachCapture(ctx, s.id)
-	if err != nil {
-		// 流れが閉じないことがあるので、待たずに閉じる。
-		s.cancel()
-	}
-	return inComponent(s.component, err)
+	return boxagent.InComponent(s.component, s.stream.Detach(ctx))
 }

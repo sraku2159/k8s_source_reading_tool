@@ -83,6 +83,12 @@ type SnapshotAPI interface {
 	// OpenSnapshot は、スナップショット id の component のダンプを開き、その ID を返す。ダンプがなければ
 	// domain.ErrNotFound を返す。
 	OpenSnapshot(ctx context.Context, id domain.SnapshotID, component domain.ComponentName) (SnapshotViewID, error)
+	// SnapshotViewAPI は、開いたダンプを読む操作。
+	SnapshotViewAPI
+}
+
+// SnapshotViewAPI は、エージェントが開いたダンプ（OpenSnapshot か OpenCapture が返した ID）を読む操作。
+type SnapshotViewAPI interface {
 	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue は port.SnapshotView の同じ名前の操作。知らない ID には
 	// domain.ErrNotFound を返す。
 	SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error)

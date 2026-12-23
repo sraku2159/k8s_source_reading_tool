@@ -26,7 +26,7 @@ import (
 
 // Snapshots は port.Snapshots を満たす。
 type Snapshots struct {
-	byName map[domain.ComponentName]boxagent.API
+	byName map[domain.ComponentName]boxagent.SnapshotAPI
 	now    func() time.Time
 
 	// takeMu は、Take を1つずつにする（Box のエージェントが止められるのは一度に1組）。
@@ -42,13 +42,17 @@ type Snapshots struct {
 var _ port.Snapshots = (*Snapshots)(nil)
 
 // New は、コンポーネントの名前から、それを置いた Box のエージェントを引く Snapshots を返す。
-func New(agents map[domain.ComponentName]boxagent.API) *Snapshots {
-	return &Snapshots{byName: maps.Clone(agents), now: time.Now}
+func New[A boxagent.SnapshotAPI](agents map[domain.ComponentName]A) *Snapshots {
+	byName := make(map[domain.ComponentName]boxagent.SnapshotAPI, len(agents))
+	for c, a := range agents {
+		byName[c] = a
+	}
+	return &Snapshots{byName: byName, now: time.Now}
 }
 
 // box は、1つの Box のエージェントと、そこで止めるプロセス。
 type box struct {
-	agent     boxagent.API
+	agent     boxagent.SnapshotAPI
 	processes []domain.Process
 }
 

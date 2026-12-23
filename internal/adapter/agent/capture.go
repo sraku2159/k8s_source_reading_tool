@@ -31,7 +31,7 @@ type CaptureAPI interface {
 
 	// ListCaptures は port.CaptureStore.List。
 	ListCaptures(ctx context.Context) ([]domain.Capture, error)
-	// OpenCapture は、スナップショット id を開き、開いたダンプの ID を返す。読むのと閉じるのは SnapshotAPI の
+	// OpenCapture は、スナップショット id を開き、開いたダンプの ID を返す。読むのと閉じるのは SnapshotViewAPI の
 	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue、CloseSnapshot で行う。
 	OpenCapture(ctx context.Context, id domain.CaptureID) (SnapshotViewID, error)
 	// DeleteCapture は port.CaptureStore.Delete。

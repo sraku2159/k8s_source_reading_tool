@@ -1,0 +1,74 @@
+package agent_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+)
+
+var errBox = errors.New("connection refused")
+
+// brokenBox は、通知の流れを閉じず、取り付けを外すのに失敗するエージェント。openErr があれば、通知の流れも開けない。
+type brokenBox struct {
+	boxagent.API
+	openErr  error
+	detached int
+}
+
+func (b *brokenBox) AttachCapture(context.Context, domain.Process) (boxagent.CaptureSessionID, error) {
+	return "id-1", nil
+}
+
+func (b *brokenBox) CaptureEvents(context.Context, boxagent.CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+	if b.openErr != nil {
+		return nil, b.openErr
+	}
+	return make(chan domain.CaptureEvent), nil
+}
+
+func (b *brokenBox) DetachCapture(context.Context, boxagent.CaptureSessionID) error {
+	b.detached++
+	return errBox
+}
+
+func attach(t *testing.T, b *brokenBox) (port.CaptureSession, error) {
+	t.Helper()
+	return agent.New(map[domain.ComponentName]boxagent.API{"etcd": b}).Capture(t.Context(), domain.Process{Component: "etcd", PID: 1})
+}
+
+// 取り付けを外すのに失敗したら、流れが閉じるのを待たずに Events を閉じ、誤りをコンポーネントの誤りとして返す。2回目は何もしない。
+func TestCloseFailure(t *testing.T) {
+	b := &brokenBox{}
+	s, err := attach(t, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := s.Close(t.Context()), error(domain.ComponentError{Component: "etcd", Err: errBox}); got != want {
+		t.Errorf("Close = %#v, want %#v", got, want)
+	}
+	if _, ok := <-s.Events(); ok {
+		t.Error("Events must be closed after a failed Close")
+	}
+	if err := s.Close(t.Context()); err != nil {
+		t.Errorf("second Close = %v, want nil", err)
+	}
+	if b.detached != 1 {
+		t.Errorf("the box was asked to detach %d times, want 1", b.detached)
+	}
+}
+
+// 流れを開けなければ、取り付けを外してから、開けなかった誤りを返す。
+func TestCaptureWithoutStream(t *testing.T) {
+	b := &brokenBox{openErr: errors.New("no stream")}
+	if _, got := attach(t, b); got != error(domain.ComponentError{Component: "etcd", Err: b.openErr}) {
+		t.Errorf("Capture = %#v, want %#v", got, error(domain.ComponentError{Component: "etcd", Err: b.openErr}))
+	}
+	if b.detached != 1 {
+		t.Errorf("the box was asked to detach %d times, want 1", b.detached)
+	}
+}
