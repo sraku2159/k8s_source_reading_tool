@@ -123,7 +123,10 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 	for line := range strings.SplitSeq(body, "\n") {
 		if fence != "" {
 			if strings.HasPrefix(strings.TrimSpace(line), fence) || s.closesCodeBlock(line) {
-				out = append(out, prefixQuote(quote, s.closingIndent(line)+fence))
+				// 字下げを残す。リストの項目の中のコードブロックは、終わりに字下げがないと、項目がそこで終わったことになり、
+				// 続きの文がコードとして表示される。
+				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+				out = append(out, prefixQuote(quote, indent+fence))
 				fence = ""
 				continue
 			}
@@ -135,20 +138,12 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 			out = append(out, prefixQuote(quote, line))
 			continue
 		}
+		// 1行の中で閉じている ``` は、画面がコードブロックの始まりと読むので、` に直す。
+		line = inlineFence.ReplaceAllString(line, "`$1`")
 		converted := s.convertLine(p, line, &quote, &fence)
 		out = append(out, converted...)
 	}
 	return strings.TrimSpace(collapseBlankLines(strings.Join(out, "\n"))) + "\n"
-}
-
-// closingIndent は、コードブロックの終わりの行 line の、残す字下げを返す。リストの項目の中のコードブロックは、終わりの字下げが
-// ないと、項目がそこで終わったことになり、続きの文がコードとして表示される。SyntaxHugo でも残すのが正しいが、v1.10 以降の
-// 表示が変わるので、別に直す（#915）。
-func (s DocSite) closingIndent(line string) string {
-	if s.Layout.Syntax != SyntaxJekyll {
-		return ""
-	}
-	return line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 }
 
 // convertLine は、コードブロックの外の1行を直す。引用とコードブロックの始まりと終わりを quote と fence に返す。
@@ -311,11 +306,12 @@ func (s DocSite) closesCodeBlock(line string) bool {
 	return false
 }
 
-// fenceOf は、line がコードブロックの始まり（``` か ~~~）なら、その囲みの記号を返す。
+// fenceOf は、line がコードブロックの始まり（``` か ~~~）なら、その囲みの記号を返す。1行の中で閉じている ```...``` は、
+// 文の中のコードなので、始まりと数えない。
 func fenceOf(line string) string {
 	t := strings.TrimSpace(line)
 	for _, f := range []string{"```", "~~~"} {
-		if strings.HasPrefix(t, f) {
+		if strings.HasPrefix(t, f) && !inlineFence.MatchString(t) {
 			return f
 		}
 	}
