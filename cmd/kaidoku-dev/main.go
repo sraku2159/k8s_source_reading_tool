@@ -342,7 +342,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		return nil, err
 	}
 	closers = append(closers, sources.view)
-	traceReadings, err := usecase.NewTraceReadings(usecase.TraceReadingsConfig{Traces: traces, Locator: cluster, Sources: sources.view, Lines: sources.lines})
+	traceReadings, err := usecase.NewTraceReadings(usecase.TraceReadingsConfig{Traces: traces, Locator: cluster, Sources: sources.view, Lines: sources.lines, DirExists: dirExists})
 	if err != nil {
 		return nil, err
 	}
@@ -608,6 +608,8 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		BeforeRun:         attach.beforeRun,
 		LastStarted:       opts.lastStarted,
 		SaveLastStarted:   opts.saveLastStarted,
+		ReadFile:          os.ReadFile,
+		WriteFile:         writeFile,
 	})
 	if err != nil {
 		return clusterParts{}, err

@@ -7,8 +7,12 @@ import (
 	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/codenavigator/gopls"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
+	kubetypes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
+	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -98,13 +102,13 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 		}
 		return []domain.FeatureCandidates{
 			build,
-			usecase.StartCandidates(def),
-			usecase.ReadyCandidates(def),
-			usecase.ProbeCandidates(probes),
+			process.StartCandidates(def),
+			process.ReadyCandidates(def),
+			probebuiltin.FeatureCandidates(probes),
 			{Feature: domain.FeatureDelve, Candidates: delves()},
 			{Feature: domain.FeatureDefinitions, Candidates: readings()},
-			usecase.UsageCandidates(docs()),
-			usecase.SubmitCandidates(def.Name),
+			docsformat.FeatureCandidates(docs()),
+			kubetypes.FeatureCandidates(def.Name, usecase.KindComponent),
 		}
 	}, nil
 }

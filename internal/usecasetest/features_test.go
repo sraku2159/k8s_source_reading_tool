@@ -7,7 +7,11 @@ import (
 	"testing"
 
 	componentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
 	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
+	kubetypes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
+	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -52,8 +56,8 @@ func TestFeatureView(t *testing.T) {
 		Catalog: catalog, Facts: collector,
 		Candidates: func(def domain.ComponentDefinition) []domain.FeatureCandidates {
 			// 並びは一覧の順と違ってよい。ビルドなどの候補は、ここでは渡さない。
-			return []domain.FeatureCandidates{usecase.SubmitCandidates(def.Name), usecase.UsageCandidates(domain.DocsFormat{Branches: []string{"release-{version}", "main"}}),
-				usecase.ProbeCandidates(probesOf[def.Name]), usecase.ReadyCandidates(def), usecase.StartCandidates(def)}
+			return []domain.FeatureCandidates{kubetypes.FeatureCandidates(def.Name, usecase.KindComponent), docsformat.FeatureCandidates(domain.DocsFormat{Branches: []string{"release-{version}", "main"}}),
+				probebuiltin.FeatureCandidates(probesOf[def.Name]), process.ReadyCandidates(def), process.StartCandidates(def)}
 		},
 	})
 	if err != nil {
@@ -110,36 +114,6 @@ func TestFeatureView(t *testing.T) {
 	}
 }
 
-// 送信は、discovery と、テンプレートと項目の説明を作る OpenAPI の文書があるときだけ「使える」にする。文書は v3 を先に使う。
-func TestSubmitCandidates(t *testing.T) {
-	c := usecase.SubmitCandidates(usecase.KindComponent)
-	for name, tc := range map[string]struct {
-		present, absent []domain.FactKey
-		candidate       string
-		state           domain.FeatureState
-	}{
-		"v1.36":            {[]domain.FactKey{"api:v1", "openapi:v3", "openapi:v2"}, nil, "openapi-v3", domain.FeatureUsable},
-		"v1.20":            {[]domain.FactKey{"api:v1", "openapi:v2"}, []domain.FactKey{"openapi:v3"}, "openapi-v2", domain.FeatureUsable},
-		"v1.9":             {[]domain.FactKey{"api:v1", "openapi:swagger.json"}, []domain.FactKey{"openapi:v3", "openapi:v2"}, "swagger-json", domain.FeatureUsable},
-		"no document":      {[]domain.FactKey{"api:v1"}, []domain.FactKey{"openapi:v3", "openapi:v2", "openapi:swagger.json"}, "openapi-v3", domain.FeatureUnusable},
-		"no discovery":     {[]domain.FactKey{"openapi:v2"}, []domain.FactKey{"api:v1", "openapi:v3", "openapi:swagger.json"}, "openapi-v2", domain.FeatureUnusable},
-		"nothing was read": {nil, nil, "openapi-v3", domain.FeatureUndetermined},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var facts domain.Facts
-			for _, k := range tc.present {
-				facts.Set(k, "")
-			}
-			for _, k := range tc.absent {
-				facts.SetAbsent(k)
-			}
-			if got := c.Decide(facts); got.State != tc.state || got.Candidate != tc.candidate {
-				t.Errorf("Decide = %s with %q (missing %v), want %s with %q", got.State, got.Candidate, got.Missing, tc.state, tc.candidate)
-			}
-		})
-	}
-}
-
 // 選んだ参照先をビルドできず、前のクラスタが動いているとき、前のクラスタの API の答えを、選んだ参照先のものにしない。
 func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 	apiserver := domain.ComponentDefinition{Name: usecase.KindComponent, Source: "kubernetes"}
@@ -160,7 +134,7 @@ func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 	for built, want := range map[string]domain.FeatureState{"new": domain.FeatureUsable, "old": domain.FeatureUndetermined} {
 		view, err := usecase.NewFeatureView(usecase.FeatureViewConfig{Sources: selectedSources{selected: at("new"), built: at(built)}, Catalog: catalog, Facts: collector,
 			Candidates: func(def domain.ComponentDefinition) []domain.FeatureCandidates {
-				return []domain.FeatureCandidates{usecase.SubmitCandidates(def.Name)}
+				return []domain.FeatureCandidates{kubetypes.FeatureCandidates(def.Name, usecase.KindComponent)}
 			}})
 		if err != nil {
 			t.Fatal(err)
@@ -172,43 +146,5 @@ func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 		if got := list[0].Features[7]; got.State != want {
 			t.Errorf("submit with the cluster built from %q = %s %v, want %s", built, got.State, got.Missing, want)
 		}
-	}
-}
-
-// TestReadyCandidates は、--secure-port のないバージョンでも、別のポートの予備の URL があれば準備を確かめられるとすることと、
-// 起動オプションを調べられなければ、どちらとも決めないことを確かめる。
-func TestReadyCandidates(t *testing.T) {
-	const ready, plain = "https://127.0.0.1:10257/healthz", "http://127.0.0.1:10252/healthz"
-	def := domain.ComponentDefinition{Name: "kube-controller-manager", Args: []string{"--secure-port=10257"}, ReadyURL: ready}
-	facts := func(set func(*domain.Facts)) domain.Facts {
-		var f domain.Facts
-		f.Set(domain.FactGoVersion, "go1.8.7")
-		set(&f)
-		return f
-	}
-	has := facts(func(f *domain.Facts) { f.Set("flag:--secure-port", "") })
-	lacks := facts(func(f *domain.Facts) { f.SetAbsent("flag:--secure-port") })
-	unknown := facts(func(f *domain.Facts) { f.SetUnknown("flag:--secure-port", "the binary does not run") })
-	for name, c := range map[string]struct {
-		fallbacks []string
-		facts     domain.Facts
-		want      string
-	}{
-		"new version":                    {[]string{plain}, has, "http-get"},
-		"old version":                    {[]string{plain}, lacks, "http-get-other-port"},
-		"old version, only another path": {[]string{"https://127.0.0.1:10257/livez"}, lacks, ""},
-		"unreadable help":                {[]string{plain}, unknown, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := def
-			d.ReadyFallbackURLs = c.fallbacks
-			got := ""
-			if s := domain.SelectCandidate(usecase.ReadyCandidates(d).Candidates, c.facts); s.Chosen != nil {
-				got = s.Chosen.ID
-			}
-			if got != c.want {
-				t.Errorf("chose %q, want %q", got, c.want)
-			}
-		})
 	}
 }

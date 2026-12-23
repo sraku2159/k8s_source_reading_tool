@@ -22,7 +22,7 @@ export type Block =
   | { type: "table"; header: Inline[][]; rows: Inline[][][] }
   | { type: "rule" };
 
-/** docs の中のページへのリンクのスキーム（domain.DocLinkScheme）。 */
+/** docs の中のページへのリンクのスキーム（docsite.LinkScheme）。 */
 export const docLinkScheme = "docs:";
 
 /** リンク先 href を、docs の中のページなら path（と見出しの fragment）にする。ほかは undefined。 */

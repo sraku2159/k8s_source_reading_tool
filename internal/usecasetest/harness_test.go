@@ -357,6 +357,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		WorkDir:           h.workDir,
 		BeforeRun:         s.beforeRun,
 		Now:               func() time.Time { return statusTime },
+		ReadFile:          os.ReadFile,
+		WriteFile:         writeFile,
 	}
 	h.restartBackend()
 	return h
@@ -682,3 +684,11 @@ func succeededSteps(events []usecase.ProgressEvent) []usecase.Step {
 }
 
 func noFlags(s domain.Settings) bool { return len(s.Flags) == 0 && len(s.FeatureGates) == 0 }
+
+// writeFile は、置くディレクトリがなければ作ってから書く（usecase.ClusterConfig.WriteFile）。
+func writeFile(name string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(name, data, 0o644)
+}

@@ -20,7 +20,7 @@
 ## 副作用は外側に寄せ、中は純粋な関数にする
 
 - 副作用（ファイルやネットワークの I/O、時刻、乱数、環境変数、プロセスの起動と停止、ログ）を持つ処理と、値から値を計算する処理を分ける。計算は、引数だけで結果が決まり、何も書き換えない関数にする（参照透過性）。副作用は、その計算を呼ぶ外側の薄い層にまとめる（functional core, imperative shell）。
-- 中心のパッケージ（`internal/core`）で副作用が要るときは、port の interface か、関数の引数で受け取る。`time.Now`、`rand`、`os.ReadFile`、`os.Getenv` を中で直接呼ばない。時刻は `now func() time.Time` か時刻の値そのものを、乱数は `io.Reader` か ID を作る関数を受け取る。
+- 中心のパッケージ（`internal/core`）で副作用が要るときは、port の interface か、関数の引数で受け取る。`time.Now`、`rand`、`os.ReadFile`、`os.Getenv` を中で直接呼ばない。`os` とその下の import は `internal/archtest` が検査する。時刻は `now func() time.Time` か時刻の値そのものを、乱数は `io.Reader` か ID を作る関数を受け取る。
 - 判断（どの状態に移るか、どのプローブを足すか、何を消すか）は純粋な関数に出し、副作用の層は「判断を求めて、その結果を実行する」だけにする。判断の関数は、偽の実装なしの表のテストで確かめる。
 - アダプターの中も同じ。プロトコルや形式の変換（protobuf と `domain`、JSON の読み書きの形）は、I/O を持たない関数にして、別にテストする。
 

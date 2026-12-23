@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -69,7 +68,7 @@ type TraceReadingsConfig struct {
 	Locator SourceLocator
 	Sources *SourceView
 	Lines   *LineDetails
-	// DirExists は、ディレクトリがあるかを返す。nil なら os.Stat で調べる。
+	// DirExists は、ディレクトリがあるかを返す。
 	DirExists func(dir string) bool
 }
 
@@ -86,14 +85,8 @@ type TraceReadings struct {
 
 // NewTraceReadings は TraceReadings を返す。入力に欠けがあれば error を返す。
 func NewTraceReadings(cfg TraceReadingsConfig) (*TraceReadings, error) {
-	if cfg.Traces == nil || cfg.Locator == nil || cfg.Sources == nil || cfg.Lines == nil {
-		return nil, errors.New("trace readings: traces, locator, sources and lines are required")
-	}
-	if cfg.DirExists == nil {
-		cfg.DirExists = func(dir string) bool {
-			info, err := os.Stat(dir)
-			return err == nil && info.IsDir()
-		}
+	if cfg.Traces == nil || cfg.Locator == nil || cfg.Sources == nil || cfg.Lines == nil || cfg.DirExists == nil {
+		return nil, errors.New("trace readings: traces, locator, sources, lines and dir exists are required")
 	}
 	return &TraceReadings{cfg: cfg, headers: map[domain.TraceID]domain.TraceHeader{}}, nil
 }

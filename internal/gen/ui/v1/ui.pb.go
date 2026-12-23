@@ -10262,7 +10262,7 @@ func (x *DocsSource) GetCommit() string {
 	return ""
 }
 
-// DocPageMatch は、名前が出てくる1ページ（domain.DocMatch）。
+// DocPageMatch は、名前が出てくる1ページ（docsite.Match）。
 type DocPageMatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// path は、docs のリポジトリからの相対パス（content/en/docs/...）。GetDocPage に渡す。
@@ -10400,7 +10400,7 @@ type GetDocPageResponse struct {
 	Source *DocsSource            `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	Path   string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	Title  string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
-	// markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+	// markdown は、ショートコードと HTML を直した本文（docsite.Site.Markdown）。
 	Markdown string `protobuf:"bytes,4,opt,name=markdown,proto3" json:"markdown,omitempty"`
 	// link は、docs のリポジトリでそのファイルを開く URL。作れなければ空。
 	Link          string `protobuf:"bytes,5,opt,name=link,proto3" json:"link,omitempty"`
