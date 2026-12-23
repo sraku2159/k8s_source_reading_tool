@@ -138,7 +138,7 @@ func TestMissReason(t *testing.T) {
 func TestReasons(t *testing.T) {
 	r := review()
 	costly := review()
-	costly.Runs[0].USD = 0.13
+	costly.Runs[0].Tokens = tokenLimit + 1
 	with, without := Miss{Review: &r}, Miss{}
 	for _, tt := range []struct {
 		name     string
@@ -150,8 +150,8 @@ func TestReasons(t *testing.T) {
 		{"なし", nil, nil, nil, 0},
 		{"見逃し9件と、記録のない1件", append(slices.Repeat([]Miss{with}, 9), without), nil, nil, 0},
 		{"見逃し10件", slices.Repeat([]Miss{with}, 10), nil, nil, 1},
-		{"費用は20本そろってから", nil, slices.Repeat([]Review{costly}, 19), nil, 0},
-		{"費用", nil, slices.Repeat([]Review{costly}, 20), nil, 1},
+		{"トークンは20本そろってから", nil, slices.Repeat([]Review{costly}, 19), nil, 0},
+		{"トークン", nil, slices.Repeat([]Review{costly}, 20), nil, 1},
 		{"誤り3件", nil, nil, slices.Repeat([]Outcome{Mistaken}, 3), 0},
 		{"誤り4件", nil, nil, slices.Repeat([]Outcome{Mistaken}, 4), 1},
 		{"古い誤り", nil, nil, append(slices.Repeat([]Outcome{Fixed}, 20), slices.Repeat([]Outcome{Mistaken}, 4)...), 0},

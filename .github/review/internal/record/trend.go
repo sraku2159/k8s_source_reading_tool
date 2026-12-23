@@ -9,10 +9,10 @@ import (
 
 // 見直しを始める条件（docs/development/review.md の「見直し」）。
 const (
-	missLimit    = 10   // 見逃しの数
-	window       = 20   // 平均を取る PR の数と、割合を取る指摘の数
-	usdLimit     = 0.12 // 1つの PR の平均の費用（API の値段での目安）
-	mistakeLimit = 4    // 直近の window 件の指摘のうち、誤りの数
+	missLimit    = 10     // 見逃しの数
+	window       = 20     // 平均を取る PR の数と、割合を取る指摘の数
+	tokenLimit   = 40_000 // 1つの PR の平均のトークン
+	mistakeLimit = 4      // 直近の window 件の指摘のうち、誤りの数
 )
 
 // Miss は、あとで直した不具合。Origin は不具合を入れた PR、Fix は直した PR、Files は Fix が変えたファイル。
@@ -92,14 +92,14 @@ func Reasons(misses []Miss, reviews []Review, outcomes []Outcome) []string {
 		out = append(out, fmt.Sprintf("見逃しが %d 件になった（上限 %d 件）", counted, missLimit))
 	}
 	if len(reviews) >= window {
-		sum := 0.0
+		sum := 0
 		for _, r := range reviews[:window] {
 			for _, run := range r.Runs {
-				sum += run.USD
+				sum += run.Tokens
 			}
 		}
-		if avg := sum / window; avg > usdLimit {
-			out = append(out, fmt.Sprintf("直近 %d 本の PR の平均の費用が %.2f ドルになった（上限 %.2f ドル）", window, avg, usdLimit))
+		if avg := sum / window; avg > tokenLimit {
+			out = append(out, fmt.Sprintf("直近 %d 本の PR の平均が %d トークンになった（上限 %d トークン）", window, avg, tokenLimit))
 		}
 	}
 	mistaken := 0

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"kaidoku-review/internal/lens"
 	"kaidoku-review/internal/record"
 )
 
@@ -123,7 +124,7 @@ func TestPrepareAndAsk(t *testing.T) {
 				t.Fatal(err)
 			}
 			r, err := record.Unpack(out("review"))
-			if err != nil || len(r.Runs) != 1 || !slices.Equal(r.NotRun, []string{"contract"}) {
+			if err != nil || len(r.Runs) != 1 || !slices.Equal(r.NotRun, []string{"contract", "ui"}) {
 				t.Fatalf("review = %+v, %v", r, err)
 			}
 			run := r.Runs[0]
@@ -143,6 +144,42 @@ func TestPrepareAndAsk(t *testing.T) {
 	}
 }
 
+// Go と画面の両方を変えた PR では、視点ごとに、その言語の差分だけを渡す。
+func TestPrepareAndAskUI(t *testing.T) {
+	const page, test, helper = "ui/src/pages/a.tsx", "ui/src/pages/a.test.tsx", "ui/src/testing/f.ts"
+	change := failureChange()
+	change[page], change[test], change[helper] = "export const A = () => null;\n", "it();\n", "export const f = 1;\n"
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, change)
+	work := filepath.Join(t.TempDir(), "work")
+	out := outputs(t)
+	// 偽の pack は、渡された差分のファイルの名前を写す。
+	pack := program(t, "pack", `echo "### 使う側 ui/src/b.tsx:1 B"; grep '^+++' "$2"`+"\n")
+	if err := prepare(t.Context(), repo, work, pack, "abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"func.diff": pkgFile, "failure.md": pkgFile, "ui.diff": page, "ui.md": page} {
+		s := read(filepath.Join(work, name))
+		if strings.Count(s, "+++ b/") != 1 || !strings.Contains(s, "+++ b/"+want) {
+			t.Errorf("%s:\n%s", name, s)
+		}
+	}
+	program(t, "claude", `grep -q "vitest のテスト" && x=u || x=g
+echo "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"[{\\\"when\\\":\\\"$x\\\",\\\"result\\\":\\\"r\\\"}]\"}"`+"\n")
+	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := record.Unpack(out("review"))
+	if err != nil || len(r.Runs) != 2 || len(r.Runs[0].Findings) != 1 || len(r.Runs[1].Findings) != 1 {
+		t.Fatalf("review = %+v, %v", r, err)
+	}
+	if goWhen, uiWhen := r.Runs[0].Findings[0].Detail.When, r.Runs[1].Findings[0].Detail.When; goWhen != "g" || uiWhen != "u" {
+		t.Errorf("頼んだテストの種類 = %s、%s", goWhen, uiWhen)
+	}
+	if got := r.Runs[1].Given; !slices.Equal(got, []string{"ui/src/b.tsx", page}) {
+		t.Errorf("given = %v", got)
+	}
+}
+
 func TestPrepareWithoutLens(t *testing.T) {
 	repo := newRepo(t, map[string]string{"go.mod": "module m\n"}, map[string]string{"docs/a.md": "a\n"})
 	work := filepath.Join(t.TempDir(), "work")
@@ -154,7 +191,7 @@ func TestPrepareWithoutLens(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := record.Unpack(out("review"))
-	if err != nil || len(r.Runs) != 0 || len(r.NotRun) != 2 || out("tests") != "0" {
+	if err != nil || len(r.Runs) != 0 || len(r.NotRun) != len(lens.All) || out("tests") != "0" {
 		t.Errorf("review = %+v, %v", r, err)
 	}
 }

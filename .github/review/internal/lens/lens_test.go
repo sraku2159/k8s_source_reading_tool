@@ -24,7 +24,16 @@ func TestSelect(t *testing.T) {
 		{"コメント", diff("internal/a/a.go", repeat("+\t// if err != nil", 10)...), nil},
 		{"テスト", diff("internal/a/a_test.go", repeat("+\tif err != nil {", 10)...), nil},
 		{"偽の実装のあとの Go", diff("internal/a/fake/a.go", repeat("+\tif err != nil {", 10)...) + diff("internal/a/a.go", "+x"), nil},
-		{"UI", diff("ui/src/a.ts", repeat("+ defer defer defer", 10)...), nil},
+		{"画面のコード", diff("ui/src/a.ts", "-const n = 1;", "+const n = 2;"), []Lens{UI}},
+		{"画面の、値を表す文字列", diff("ui/src/a.ts", `-if (s === "loaded") {`, `+if (s === "failed") {`), []Lens{UI}},
+		{"画面で、消しただけのコード", diff("ui/src/a.tsx", "-      <Alert />"), []Lens{UI}},
+		{"画面の、文だけ", diff("ui/src/a.tsx", `-  label="版"`, "-  <Text>読み込み 中</Text>", `+  label="バージョン"`, "+  <Text>", "+    読み込んでいます", "+  </Text>"), nil},
+		{"画面の、コメントだけ", diff("ui/src/a.ts", "-/** 版。 */", "+/**", "+ * バージョン (x) => y", "+ */", "+// f()"), nil},
+		{"画面のテスト", diff("ui/src/a.test.tsx", "+const n = 2;"), nil},
+		{"画面のテストの道具と、生成したコード", diff("ui/src/testing/a.ts", "+const n = 2;") + diff("ui/src/gen/a_pb.ts", "+const n = 2;"), nil},
+		{"画面の通しテストと設定", diff("ui/e2e/tests/a.ts", "+const n = 2;") + diff("ui/vite.config.ts", "+const n = 2;"), nil},
+		{"消した画面のファイル", "--- a/ui/src/a.ts\n+++ b/ui/src/a.ts\n@@ -1 +1 @@\n x\n--- a/ui/src/b.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-const n = 2;\n", nil},
+		{"Go と画面", diff("internal/a/a.go", repeat("+\tif err != nil {", 10)...) + diff("ui/src/a.ts", "+const n = 2;"), []Lens{Failure, UI}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Select(tt.diff); !slices.Equal(got, tt.want) {

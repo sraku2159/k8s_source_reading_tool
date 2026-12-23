@@ -23,7 +23,7 @@ import (
 
 const (
 	maxTokens  = 65_000 // 1つの視点の上限。起動の分（約5千）を含む
-	maxUSD     = "0.40" // 1つの視点の上限。API の値段での目安
+	maxUSD     = "0.40" // 1つの視点の上限。API の値段に直した目安で、請求はされない。トークンの上限が効かなかったときの備え
 	askTimeout = 10 * time.Minute
 	maxTest    = 12_000 // テストの長さの上限（バイト）。ジョブの出力に収めるため
 )
@@ -44,7 +44,11 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 	}
 	texts := map[string]string{}
 	all := []string{}
-	for _, n := range []string{"common", lens.Failure.ID, lens.Contract.ID} {
+	names := []string{"common"}
+	for _, l := range lens.All {
+		names = append(names, l.ID)
+	}
+	for _, n := range names {
 		b, err := os.ReadFile(filepath.Join(lensDir, n+".md"))
 		if err != nil {
 			return err
@@ -62,7 +66,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 	models := make([]string, len(p.Lenses))
 	for i, l := range p.Lenses {
 		wg.Go(func() {
-			s, err := c.run(ctx, work, lens.Prompt(texts[l.ID], texts["common"], work))
+			s, err := c.run(ctx, work, l.Prompt(texts[l.ID], texts["common"], work))
 			models[i] = s.Model
 			r.Runs[i] = c.result(l, s, err, work)
 		})
@@ -80,7 +84,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 func emit(r record.Review) error {
 	tests := 0
 	for _, run := range r.Runs {
-		fmt.Printf("%s: 候補 %d件、%d トークン、$%.2f %s\n", run.Lens, len(run.Findings), run.Tokens, run.USD, run.Error)
+		fmt.Printf("%s: 候補 %d件、%d トークン %s\n", run.Lens, len(run.Findings), run.Tokens, run.Error)
 		for _, f := range run.Findings {
 			if f.Check == record.Pending {
 				tests++
@@ -155,7 +159,7 @@ func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string) re
 		run.Error = c.redact(err.Error())
 		return run
 	}
-	texts := []string{read(filepath.Join(work, "func.diff")), read(filepath.Join(work, l.ID+".md"))}
+	texts := []string{read(filepath.Join(work, l.Diff())), read(filepath.Join(work, l.ID+".md"))}
 	for _, f := range run.Given {
 		texts = append(texts, read(filepath.Join(work, "src", f)))
 	}
@@ -183,13 +187,13 @@ func (c claude) redact(s string) string {
 
 var (
 	diffFile = regexp.MustCompile(`(?m)^\+\+\+ b/(\S+)`)
-	packFile = regexp.MustCompile(`(?m)^### .*? ((?:internal|cmd)/\S+?):\d+`)
+	packFile = regexp.MustCompile(`(?m)^### .*? ((?:internal|cmd|ui/src)/\S+?):\d+`)
 )
 
 // given は、モデルに渡したファイルと、モデルが src から読んだファイルを、リポジトリのパスで返す。
 func given(l lens.Lens, s *answer.Stream, work string) []string {
 	var out []string
-	for _, m := range diffFile.FindAllStringSubmatch(read(filepath.Join(work, "func.diff")), -1) {
+	for _, m := range diffFile.FindAllStringSubmatch(read(filepath.Join(work, l.Diff())), -1) {
 		out = append(out, m[1])
 	}
 	for _, m := range packFile.FindAllStringSubmatch(read(filepath.Join(work, l.ID+".md")), -1) {

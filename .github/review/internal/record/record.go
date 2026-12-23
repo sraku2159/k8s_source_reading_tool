@@ -29,7 +29,7 @@ type Run struct {
 	Lens     string    `json:"lens"`
 	Error    string    `json:"error,omitempty"`
 	Tokens   int       `json:"tokens"`
-	USD      float64   `json:"usd"`
+	USD      float64   `json:"usd"`   // API の値段に直した目安。請求される額ではないので、人には見せない
 	Given    []string  `json:"given"` // 渡したファイルと、モデルが読んだファイル
 	Findings []Finding `json:"findings"`
 }
@@ -112,7 +112,7 @@ func Comment(r Review) string {
 		b.WriteString("\n直すか理由を決めたら、この PR に `F1: 直した`、`F1: 誤り`、`F1: 見送り` のどれかから始まる行をコメントしてください（番号は指摘のもの）。理由はそのあとに書きます。\n")
 	}
 	if len(r.Runs) > 0 {
-		b.WriteString("\n| 視点 | 結果 | 出さなかった候補 | トークン | 費用の目安 |\n| --- | --- | --- | --- | --- |\n")
+		b.WriteString("\n| 視点 | 結果 | 出さなかった候補 | トークン |\n| --- | --- | --- | --- |\n")
 		for _, run := range r.Runs {
 			hidden := 0
 			for _, f := range run.Findings {
@@ -124,10 +124,17 @@ func Comment(r Review) string {
 			if run.Error != "" {
 				state = "**終わっていない**: " + strings.ReplaceAll(inline(run.Error), "|", "\\|")
 			}
-			fmt.Fprintf(&b, "| %s | %s | %d件 | %d | $%.2f |\n", name(run.Lens), state, hidden, run.Tokens, run.USD)
+			fmt.Fprintf(&b, "| %s | %s | %d件 | %d |\n", name(run.Lens), state, hidden, run.Tokens)
 		}
 	}
-	b.WriteString("\n見るのは、上の視点だけです。要件、`CLAUDE.md` の決まり、画面は見ていません。\n")
+	if len(r.Runs) > 0 && len(r.NotRun) > 0 {
+		names := make([]string, len(r.NotRun))
+		for i, id := range r.NotRun {
+			names[i] = "「" + name(id) + "」"
+		}
+		fmt.Fprintf(&b, "\n%sは、この差分に合わないので見ていません。\n", strings.Join(names, ""))
+	}
+	b.WriteString("\n要件、`CLAUDE.md` の決まり、画面の見た目は、どの視点でも見ていません。\n")
 	b.WriteString("\n" + rec + "\n")
 	return b.String()
 }
@@ -169,11 +176,18 @@ func finding(b *strings.Builder, lensName string, f Finding, limit int) {
 	if f.Check != string(sandbox.Failed) {
 		return
 	}
-	test := fmt.Sprintf("\n<details><summary>いまのコードで落ちるテスト</summary>\n\n%s\n%s\n</details>\n", block("go", f.Detail.Test), block("text", f.Detail.Output))
+	test := fmt.Sprintf("\n<details><summary>いまのコードで落ちるテスト</summary>\n\n%s\n%s\n</details>\n", block(language(f), f.Detail.Test), block("text", f.Detail.Output))
 	if b.Len()+len(test) > limit {
 		test = "\nテストは長いので省きました。`verify` ジョブのログにあります。\n"
 	}
 	b.WriteString(test)
+}
+
+func language(f Finding) string {
+	if at, err := sandbox.Place(f.Detail.Test); err == nil && at.UI() {
+		return "tsx"
+	}
+	return "go"
 }
 
 func checkText(f Finding) string {

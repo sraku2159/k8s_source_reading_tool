@@ -26,8 +26,12 @@ const (
 	maxDiff = 120_000 // 変えた関数の全体を渡す上限のバイト数。超えたら、変えた行の前後だけを渡す
 )
 
-// reviewed は、モデルに渡す差分に入れるファイル。lens.Reviewable より広く、eBPF の C を含む。
-var reviewed = []string{"*.go", "*.c", ":!*_test.go", ":!*.pb.go", ":!internal/gen", ":!experiments", ":!*/testdata/*"}
+// reviewed は、差分のファイル（lens.Diff）ごとの、モデルに渡すもの。Go は lens.Reviewable より広く、eBPF の C を含む。画面は
+// lens.ReviewableUI と同じ。
+var reviewed = map[string][]string{
+	lens.Failure.Diff(): {"*.go", "*.c", ":!*_test.go", ":!*.pb.go", ":!internal/gen", ":!experiments", ":!*/testdata/*"},
+	lens.UI.Diff():      {"ui/src/*.ts", "ui/src/*.tsx", ":!*.test.ts", ":!*.test.tsx", ":!ui/src/gen", ":!ui/src/testing"},
+}
 
 func prText(title, body string) string { return "## " + title + "\n\n" + body + "\n" }
 
@@ -67,24 +71,28 @@ func gather(ctx context.Context, repo, work, pack, pr string, lenses []lens.Lens
 	if err := export(ctx, repo, src); err != nil {
 		return err
 	}
-	short, err := gitDiff(ctx, repo, reviewed...)
-	if err != nil {
-		return err
-	}
-	// pack が読む差分は、モデルに見せないので、work の外に置く。
-	packDiff := planFile(work) + ".diff"
-	if err := os.WriteFile(packDiff, short, 0o644); err != nil {
-		return err
-	}
-	full, err := gitDiff(ctx, repo, append([]string{"-W", "--"}, reviewed...)...)
-	if err != nil {
-		return err
-	}
-	if len(full) > maxDiff {
-		full = short
-	}
-	files := map[string][]byte{"func.diff": full, "pr.md": []byte(pr)}
+	files := map[string][]byte{"pr.md": []byte(pr)}
 	for _, l := range lenses {
+		paths := reviewed[l.Diff()]
+		short, err := gitDiff(ctx, repo, paths...)
+		if err != nil {
+			return err
+		}
+		if files[l.Diff()] == nil {
+			full, err := gitDiff(ctx, repo, append([]string{"-W", "--"}, paths...)...)
+			if err != nil {
+				return err
+			}
+			if len(full) > maxDiff {
+				full = short
+			}
+			files[l.Diff()] = full
+		}
+		// pack が読む差分は、モデルに見せないので、work の外に置く。
+		packDiff := planFile(work) + ".diff"
+		if err := os.WriteFile(packDiff, short, 0o644); err != nil {
+			return err
+		}
 		cmd := exec.CommandContext(ctx, pack, src, packDiff, l.ID, strconv.Itoa(maxPack))
 		// 手元と同じ結果にするため、環境を決めておく。CGO を切り、ソースの読み取りでほかのプログラムを動かさない。
 		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOTOOLCHAIN=local")

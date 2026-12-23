@@ -1,7 +1,8 @@
 // Package sandbox は、モデルが書いたテストを、権限もネットワークもないコンテナの中だけで動かす。
 //
-// テストの中身は信用しない。コンテナには、PR のソース、Go のモジュール、ビルドのキャッシュだけを見せ、環境変数、トークン、
-// ジョブのファイルは渡さない。ソースとモジュールは読み取り専用で、結果は終了コードと標準出力だけで受け取る。
+// テストの中身は信用しない。コンテナには、PR のソース、Go のモジュール、ビルドのキャッシュ、画面の npm のパッケージだけを見せ、環境
+// 変数、トークン、ジョブのファイルは渡さない。ソースとモジュールは読み取り専用で、結果は終了コードと標準出力だけで受け取る。
+// npm のパッケージのコードも信用しない。入れるときは、インストールのスクリプトを動かさず、秘密の値のないコンテナで入れる（ui.go）。
 package sandbox
 
 import (
@@ -31,49 +32,68 @@ const (
 	maxOutput           = 1500
 )
 
-// Runner は、ソース Src のテストを動かす。Modules は go mod download 済みのモジュールの置き場所、Cache はビルドの
-// キャッシュ（コンテナの利用者が書ける）。Image は Go の入ったイメージ。
-type Runner struct{ Src, Modules, Cache, Image string }
+// Runner は、ソース Src のテストを動かす。Modules は go mod download 済みのモジュールの置き場所、Cache は Go のビルドの
+// キャッシュ（コンテナの利用者が書ける）。GoImage と NodeImage は、Go と Node.js の入ったイメージ。
+type Runner struct{ Src, Modules, Cache, GoImage, NodeImage string }
 
-// Place は、テストのファイルの置き場所（ソースからのパス）を、1行目のコメントから決める。
-var placeLine = regexp.MustCompile(`^//.*?((?:internal|cmd)/[\w./-]+)`)
+// Placed は、テストの置き場所。File はソースからのパス、Names は動かす Go のテストの名前（画面のテストでは空）。
+type Placed struct {
+	File  string
+	Names []string
+}
 
-// Place は、テスト test を置くパスと、動かすテストの名前を返す。
-func Place(test string) (string, []string, error) {
+// UI は、画面のテスト（vitest）かを返す。Go のテストなら false。
+func (p Placed) UI() bool { return strings.HasPrefix(p.File, "ui/") }
+
+var placeLine = regexp.MustCompile(`^//.*?((?:internal|cmd|ui/src)/[\w./-]+)`)
+
+// Place は、テスト test の置き場所を、1行目のコメントから決める。
+func Place(test string) (Placed, error) {
 	first, _, _ := strings.Cut(strings.TrimSpace(test), "\n")
 	m := placeLine.FindStringSubmatch(first)
 	if m == nil {
-		return "", nil, errors.New("1行目に、置く場所がありません")
+		return Placed{}, errors.New("1行目に、置く場所がありません")
 	}
 	dir := path.Clean(m[1])
-	if strings.HasSuffix(m[1], ".go") {
+	if fileName.MatchString(m[1]) {
 		dir = path.Dir(dir)
 	}
-	if !filepath.IsLocal(dir) || !strings.HasPrefix(dir, "internal/") && !strings.HasPrefix(dir, "cmd/") {
-		return "", nil, fmt.Errorf("置く場所が、ソースの internal か cmd の中ではありません: %s", m[1])
+	in := func(root string) bool { return strings.HasPrefix(dir+"/", root+"/") }
+	// いまあるテストを上書きしないよう、名前はこちらで決める。
+	switch {
+	case !filepath.IsLocal(dir) || !in("internal") && !in("cmd") && !in("ui/src"):
+		return Placed{}, fmt.Errorf("置く場所が、ソースの internal、cmd、ui/src の中ではありません: %s", m[1])
+	case in("ui/src"):
+		if !uiTest.MatchString(test) {
+			return Placed{}, errors.New("テストがありません")
+		}
+		return Placed{File: path.Join(dir, "zzReview.test.tsx")}, nil
 	}
 	var names []string
 	for _, n := range testFunc.FindAllStringSubmatch(test, -1) {
 		names = append(names, n[1])
 	}
 	if len(names) == 0 {
-		return "", nil, errors.New("テストの関数がありません")
+		return Placed{}, errors.New("テストの関数がありません")
 	}
-	// いまあるテストを上書きしないよう、名前はこちらで決める。
-	return path.Join(dir, "zz_review_test.go"), names, nil
+	return Placed{File: path.Join(dir, "zz_review_test.go"), Names: names}, nil
 }
 
-var testFunc = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+var (
+	fileName = regexp.MustCompile(`\.(go|tsx?)$`)
+	testFunc = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	uiTest   = regexp.MustCompile(`\b(it|test)(\.each\b.*)?\(`)
+)
 
 // Run は、テストを1つ置いて動かし、結果と、理由の分かる出力の行を返す。終わったら置いたファイルを消す。
 func (r Runner) Run(ctx context.Context, test string) (Outcome, string) {
-	name, funcs, err := Place(test)
+	at, err := Place(test)
 	if err != nil {
 		return NotRunnable, err.Error()
 	}
-	file := filepath.Join(r.Src, name)
+	file := filepath.Join(r.Src, at.File)
 	if info, err := os.Stat(filepath.Dir(file)); err != nil || !info.IsDir() {
-		return NotRunnable, "置く場所のディレクトリがありません: " + path.Dir(name)
+		return NotRunnable, "置く場所のディレクトリがありません: " + path.Dir(at.File)
 	}
 	if err := os.WriteFile(file, []byte(test), 0o644); err != nil {
 		return NotRunnable, err.Error()
@@ -83,7 +103,11 @@ func (r Runner) Run(ctx context.Context, test string) (Outcome, string) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	container := fmt.Sprintf("review-test-%d", time.Now().UnixNano())
-	cmd := exec.CommandContext(ctx, "docker", r.args(container, path.Dir(name), funcs)...)
+	args := r.goArgs(container, path.Dir(at.File), at.Names)
+	if at.UI() {
+		args = r.uiArgs(container, at.File)
+	}
+	cmd := exec.CommandContext(ctx, "docker", args...)
 	// docker の CLI を止めてもコンテナは残るので、名前で消す。
 	cmd.Cancel = func() error { return exec.Command("docker", "rm", "-f", container).Run() }
 	out, err := cmd.CombinedOutput()
@@ -94,18 +118,25 @@ func (r Runner) Run(ctx context.Context, test string) (Outcome, string) {
 	if err != nil && !errors.As(err, &exit) {
 		return NotRunnable, err.Error()
 	}
-	return classify(cmd.ProcessState.ExitCode(), string(out), funcs)
+	if at.UI() {
+		return classifyUI(cmd.ProcessState.ExitCode(), string(out))
+	}
+	return classify(cmd.ProcessState.ExitCode(), string(out), at.Names)
 }
 
-// args は、docker run の引数を返す。テストが見られるものと、できることを、ここで決める。
-func (r Runner) args(container, pkg string, funcs []string) []string {
-	script := fmt.Sprintf(`cd "/src/$1" && go test -c -o /tmp/review.test . || exit %d; exec /tmp/review.test -test.v -test.count=1 -test.timeout=60s -test.run "$2"`, exitBuild)
+// isolate は、テストを動かす docker run の、はじめの引数を返す。テストが見られるものと、できることを、ここで決める。
+func (r Runner) isolate(container string) []string {
 	return []string{"run", "--rm", "--name", container,
 		"--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=65534:65534",
 		"--pids-limit=512", "--memory=4g", "--cpus=2", "--tmpfs=/tmp:exec,size=2g",
-		"--volume=" + r.Src + ":/src:ro", "--volume=" + r.Modules + ":/go/pkg/mod:ro", "--volume=" + r.Cache + ":/cache",
-		"--env=HOME=/tmp", "--env=GOCACHE=/cache", "--env=GOPROXY=off", "--env=GOTOOLCHAIN=local", "--env=CGO_ENABLED=0",
-		r.Image, "sh", "-c", script, "sh", pkg, "^(" + strings.Join(funcs, "|") + ")$"}
+		"--volume=" + r.Src + ":/src:ro", "--env=HOME=/tmp"}
+}
+
+func (r Runner) goArgs(container, pkg string, funcs []string) []string {
+	script := fmt.Sprintf(`cd "/src/$1" && go test -c -o /tmp/review.test . || exit %d; exec /tmp/review.test -test.v -test.count=1 -test.timeout=60s -test.run "$2"`, exitBuild)
+	return append(r.isolate(container), "--volume="+r.Modules+":/go/pkg/mod:ro", "--volume="+r.Cache+":/cache",
+		"--env=GOCACHE=/cache", "--env=GOPROXY=off", "--env=GOTOOLCHAIN=local", "--env=CGO_ENABLED=0",
+		r.GoImage, "sh", "-c", script, "sh", pkg, "^("+strings.Join(funcs, "|")+")$")
 }
 
 // classify は、終了コードと出力から結果を決める。

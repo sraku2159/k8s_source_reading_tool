@@ -45,7 +45,7 @@ jobs:
         id: changes
         run: |
           set -euo pipefail
-          all() { echo "go=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; echo "review=true" >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
+          all() { { echo "go=true"; echo "ui=true"; echo "review=true"; } >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
           files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
           printf '%s\n' "$files"
           both='^(api/|buf\.yaml$|buf\.gen\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'
@@ -100,7 +100,8 @@ jobs:
         working-directory: .github/review
         run: |
           go vet ./...
-          REVIEW_SANDBOX_IMAGE="golang:$(sed -n 's/^go //p' go.mod)" go test -count=1 ./...
+          REVIEW_SANDBOX_IMAGE="golang:$(sed -n 's/^go //p' go.mod)" \
+            REVIEW_SANDBOX_NODE_IMAGE="node:$(sed -n 's/^node = "\(.*\)"$/\1/p' ../../mise.toml)-slim" go test -count=1 ./...
 
       - name: UI の単体テスト
         if: steps.changes.outputs.ui == 'true'

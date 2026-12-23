@@ -10,48 +10,71 @@ import (
 )
 
 func TestPlace(t *testing.T) {
-	const body = "\npackage a\n\nfunc TestA(t *testing.T) {}\nfunc helper() {}\nfunc TestB(t *testing.T) {}\n"
-	for first, want := range map[string]string{
-		"// internal/adapter/a/a_test.go":           "internal/adapter/a/zz_review_test.go",
-		"// 置く場所: src/internal/adapter/a/b_test.go": "internal/adapter/a/zz_review_test.go",
-		"// internal/adapter/a":                     "internal/adapter/a/zz_review_test.go",
-		"// internal/../../etc/a_test.go":           "",
-		"// internal/a/../../../b_test.go":          "",
-		"// experiments/a_test.go":                  "",
-		"package a":                                 "",
+	const goBody = "\npackage a\n\nfunc TestA(t *testing.T) {}\nfunc helper() {}\nfunc TestB(t *testing.T) {}\n"
+	const uiBody = "\nimport { it } from \"vitest\";\nit(\"a\", () => {});\n"
+	for _, tt := range []struct{ first, body, want string }{
+		{"// internal/adapter/a/a_test.go", goBody, "internal/adapter/a/zz_review_test.go"},
+		{"// 置く場所: src/internal/adapter/a/b_test.go", goBody, "internal/adapter/a/zz_review_test.go"},
+		{"// internal/adapter/a", goBody, "internal/adapter/a/zz_review_test.go"},
+		{"// internal/../../etc/a_test.go", goBody, ""},
+		{"// internal/a/../../../b_test.go", goBody, ""},
+		{"// experiments/a_test.go", goBody, ""},
+		{"package a", goBody, ""},
+		{"// internal/a/a_test.go", "\npackage a\n", ""},
+		{"// ui/src/pages/a/b.test.tsx", uiBody, "ui/src/pages/a/zzReview.test.tsx"},
+		{"// 置く場所: src/ui/src/b.test.ts", uiBody, "ui/src/zzReview.test.tsx"},
+		{"// ui/src/../../internal/a/b.test.ts", uiBody, ""},
+		{"// ui/src/../e2e/b.test.ts", uiBody, ""},
+		{"// ui/e2e/tests/b.test.ts", uiBody, ""},
+		{"// ui/src/b.test.ts", "\nexport const n = 1;\n", ""},
 	} {
-		got, names, err := Place(first + body)
-		if got != want || (err == nil) != (want != "") {
-			t.Errorf("Place(%q) = %q, %v、期待は %q", first, got, err, want)
+		got, err := Place(tt.first + tt.body)
+		if got.File != tt.want || (err == nil) != (tt.want != "") {
+			t.Errorf("Place(%q) = %+v, %v、期待は %q", tt.first, got, err, tt.want)
 		}
-		if err == nil && !slices.Equal(names, []string{"TestA", "TestB"}) {
-			t.Errorf("名前 = %v", names)
+		if err == nil && !got.UI() && !slices.Equal(got.Names, []string{"TestA", "TestB"}) {
+			t.Errorf("名前 = %v", got.Names)
 		}
-	}
-	if _, _, err := Place("// internal/a/a_test.go\npackage a\n"); err == nil {
-		t.Error("テストの関数がないのに、置けました")
 	}
 }
 
 // コンテナに渡すものを固定する。変えるときは、テストから secrets とネットワークが見えないことを確かめ直す。
 func TestArgsIsolate(t *testing.T) {
-	args := Runner{Src: "/w/src", Modules: "/w/mod", Cache: "/w/cache", Image: "golang:1.2.3"}.args("c", "internal/a", []string{"TestA"})
-	for _, want := range []string{"--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=65534:65534",
-		"--volume=/w/src:/src:ro", "--volume=/w/mod:/go/pkg/mod:ro"} {
-		if !slices.Contains(args, want) {
-			t.Errorf("%s がありません", want)
-		}
-	}
-	envs := map[string]bool{"HOME": true, "GOCACHE": true, "GOPROXY": true, "GOTOOLCHAIN": true, "CGO_ENABLED": true}
-	for _, a := range args {
-		if v, ok := strings.CutPrefix(a, "--env="); ok {
-			name, _, set := strings.Cut(v, "=")
-			if !envs[name] || !set {
-				t.Errorf("ジョブの環境変数を渡しています: %s", a)
+	r := Runner{Src: "/w/src", Modules: "/w/mod", Cache: "/w/cache", GoImage: "golang:1.2.3", NodeImage: "node:1.2.3"}
+	isolated := []string{"--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=65534:65534", "--volume=/w/src:/src:ro"}
+	for _, tt := range []struct {
+		name          string
+		args          []string
+		want, volumes []string
+	}{
+		{"Go のテスト", r.goArgs("c", "internal/a", []string{"TestA"}), isolated, []string{"/w/src:/src:ro", "/w/mod:/go/pkg/mod:ro", "/w/cache:/cache"}},
+		{"画面のテスト", r.uiArgs("c", "ui/src/zzReview.test.tsx"), isolated, []string{"/w/src:/src:ro"}},
+		// ネットワークが要るのは、パッケージを入れるときだけ。スクリプトは動かさず、ui のほかは見せない。
+		{"npm のパッケージ", r.installArgs(), []string{"--ignore-scripts", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges"}, []string{"/w/src/ui:/ui"}},
+	} {
+		for _, want := range tt.want {
+			if !slices.Contains(tt.args, want) {
+				t.Errorf("%s: %s がありません", tt.name, want)
 			}
 		}
-		if strings.HasPrefix(a, "--env-file") || strings.HasPrefix(a, "--privileged") || strings.Contains(a, "docker.sock") {
-			t.Errorf("渡してはいけない引数です: %s", a)
+		envs := map[string]bool{"HOME": true, "GOCACHE": true, "GOPROXY": true, "GOTOOLCHAIN": true, "CGO_ENABLED": true, "CI": true}
+		var volumes []string
+		for _, a := range tt.args {
+			if v, ok := strings.CutPrefix(a, "--env="); ok {
+				name, _, set := strings.Cut(v, "=")
+				if !envs[name] || !set {
+					t.Errorf("%s: ジョブの環境変数を渡しています: %s", tt.name, a)
+				}
+			}
+			if v, ok := strings.CutPrefix(a, "--volume="); ok {
+				volumes = append(volumes, v)
+			}
+			if strings.HasPrefix(a, "--env-file") || strings.HasPrefix(a, "--privileged") || strings.Contains(a, "docker.sock") {
+				t.Errorf("%s: 渡してはいけない引数です: %s", tt.name, a)
+			}
+		}
+		if !slices.Equal(volumes, tt.volumes) {
+			t.Errorf("%s: 見せるもの = %v、期待は %v", tt.name, volumes, tt.volumes)
 		}
 	}
 }
@@ -88,7 +111,7 @@ func TestRunInContainer(t *testing.T) {
 		t.Skip("REVIEW_SANDBOX_IMAGE がありません")
 	}
 	work := t.TempDir()
-	r := Runner{Src: filepath.Join(work, "src"), Modules: filepath.Join(work, "mod"), Cache: filepath.Join(work, "cache"), Image: image}
+	r := Runner{Src: filepath.Join(work, "src"), Modules: filepath.Join(work, "mod"), Cache: filepath.Join(work, "cache"), GoImage: image}
 	for d, mode := range map[string]os.FileMode{work: 0o755, filepath.Dir(work): 0o755, r.Src: 0o755, filepath.Join(r.Src, "internal"): 0o755, filepath.Join(r.Src, "internal/a"): 0o755, r.Modules: 0o755, r.Cache: 0o777} {
 		if err := os.MkdirAll(d, mode); err != nil {
 			t.Fatal(err)

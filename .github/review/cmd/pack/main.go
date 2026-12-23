@@ -1,9 +1,10 @@
 // pack は、差分から、1つの視点が読むファイルを作って標準出力に書く。型の情報を使い、モデルは使わない。
 //
-//	pack <ソース> <差分のファイル> <failure|contract> <上限のバイト数>
+//	pack <ソース> <差分のファイル> <failure|contract|ui> <上限のバイト数>
 //
-// どちらの視点にも、変えたメソッドが満たす port の interface の約束を入れる。failure には呼び出し元と port 越しに使う側を、
-// contract には変えた行が使っている関数の中身を足す。上限を超える項目は入れずに、次の項目へ進む。
+// failure と contract には、変えたメソッドが満たす port の interface の約束を入れる。failure には呼び出し元と port 越しに使う側を、
+// contract には変えた行が使っている関数の中身を足す。ui は、画面の TypeScript から集める（ts.go）。上限を超える項目は入れずに、次の
+// 項目へ進む。
 package main
 
 import (
@@ -25,7 +26,7 @@ import (
 
 func main() {
 	if len(os.Args) != 5 {
-		fmt.Fprintln(os.Stderr, "使い方: pack <ソース> <差分のファイル> <failure|contract> <上限のバイト数>")
+		fmt.Fprintln(os.Stderr, "使い方: pack <ソース> <差分のファイル> <failure|contract|ui> <上限のバイト数>")
 		os.Exit(2)
 	}
 	if err := run(os.Args[1], os.Args[2], os.Args[3], os.Args[4]); err != nil {
@@ -47,11 +48,20 @@ func run(dir, diffFile, lens, limitArg string) error {
 	if err != nil {
 		return err
 	}
-	ix, err := load(src, changedLines(string(diff)))
+	changed := changedLines(string(diff))
+	if lens == "ui" {
+		out := &sheet{lang: "tsx", limit: limit, seen: map[string]bool{}}
+		if err := packUI(src, changed, out); err != nil {
+			return err
+		}
+		fmt.Print(out.b.String())
+		return nil
+	}
+	ix, err := load(src, changed)
 	if err != nil {
 		return err
 	}
-	out := &sheet{limit: limit, seen: map[string]bool{}}
+	out := &sheet{lang: "go", limit: limit, seen: map[string]bool{}}
 	ix.contracts(out)
 	switch lens {
 	case "failure":
@@ -94,6 +104,7 @@ func changedLines(diff string) map[string][]int {
 // sheet は、上限の中で項目を足していく出力。
 type sheet struct {
 	b     strings.Builder
+	lang  string // 囲みに書く言語の名前
 	limit int
 	seen  map[string]bool
 }
@@ -103,7 +114,7 @@ func (s *sheet) add(title, body string) {
 		return
 	}
 	s.seen[title] = true
-	fmt.Fprintf(&s.b, "\n### %s\n```go\n%s\n```\n", title, body)
+	fmt.Fprintf(&s.b, "\n### %s\n```%s\n%s\n```\n", title, s.lang, body)
 }
 
 // index は、ソースの型の情報から集めた、変えた関数とそのまわり。
