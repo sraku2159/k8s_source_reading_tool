@@ -1,9 +1,10 @@
-package domain_test
+package docsite_test
 
 import (
 	"strings"
 	"testing"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -36,7 +37,7 @@ func omitted(tags, path, line string) string {
 		path + "?plain=1#L" + line + ")で読めます。"
 }
 
-func TestDocMarkdownOfJekyll(t *testing.T) {
+func TestMarkdownOfJekyll(t *testing.T) {
 	const front = "---\ntitle: A\nmin-version: v1.9\n---\n"
 	for _, tc := range []struct{ name, body, want string }{
 		{"captures", "{% capture intro %}\nHello.\n{% endcapture %}\n\n{% capture before %}\nRead.\n{% endcapture %}\n\n{% include frame/task.md %}\n",
@@ -78,7 +79,7 @@ func TestDocMarkdownOfJekyll(t *testing.T) {
 		{"links", "[b](/docs/b/) [part](../part/) [other](/images/x)\n", "[b](docs:pages/b/index.md) [part](docs:pages/a/part.md) [other](https://kubernetes.io/images/x/)\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			site := domain.NewDocSite(domain.Docs{
+			site := docsite.New(domain.Docs{
 				Version: domain.KubeVersion{Major: 1, Minor: 9}, Commit: "c0", RemoteURL: "https://example.com/docs",
 				Pages: []domain.DocFile{
 					{Path: "pages/a/a.md", Content: []byte(front + tc.body)},
@@ -93,19 +94,19 @@ func TestDocMarkdownOfJekyll(t *testing.T) {
 					{Path: "terms/pod.yaml", Content: []byte("id: pod\nname: Pod\ntags:\n- core\nshort-description: >\n  The smallest\n  object of {% term text=\"Node\" term_id=\"node\" %}.\nlong-description: |\n  It runs containers.\n")},
 				},
 			}, domain.DocsFormat{Layouts: []domain.DocsLayout{jekyllLayout()}})
-			if got := site.DocMarkdown(site.Pages[0]); got != tc.want {
-				t.Errorf("DocMarkdown =\n%s\nwant\n%s", got, tc.want)
+			if got := site.Markdown(site.Pages[0]); got != tc.want {
+				t.Errorf("Markdown =\n%s\nwant\n%s", got, tc.want)
 			}
 		})
 	}
 }
 
 // リポジトリの URL がなければ、リンクを付けずに、省いたことだけを出す。
-func TestDocMarkdownOfJekyllWithoutURL(t *testing.T) {
-	site := domain.NewDocSite(domain.Docs{Pages: []domain.DocFile{{Path: "pages/a.md", Content: []byte("{% x %}\n")}}},
+func TestMarkdownOfJekyllWithoutURL(t *testing.T) {
+	site := docsite.New(domain.Docs{Pages: []domain.DocFile{{Path: "pages/a.md", Content: []byte("{% x %}\n")}}},
 		domain.DocsFormat{Layouts: []domain.DocsLayout{jekyllLayout()}})
-	got := site.DocMarkdown(site.Pages[0])
+	got := site.Markdown(site.Pages[0])
 	if !strings.Contains(got, "`{% x %}`") || strings.Contains(got, "](") {
-		t.Errorf("DocMarkdown = %q, want the omitted tag without a link", got)
+		t.Errorf("Markdown = %q, want the omitted tag without a link", got)
 	}
 }

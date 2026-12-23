@@ -10,6 +10,7 @@ import (
 	sourcebrowserfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/fake"
 	sourcefetcherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -55,7 +56,7 @@ func newUsageDocs(t *testing.T) (*usecase.UsageDocs, *sourceList, *docsfake.Sour
 	return u, sources, docs
 }
 
-func paths(ms []domain.DocMatch) []string {
+func paths(ms []docsite.Match) []string {
 	out := make([]string, len(ms))
 	for i, m := range ms {
 		out[i] = strings.TrimPrefix(m.Path, "content/en/docs/")

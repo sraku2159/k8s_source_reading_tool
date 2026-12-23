@@ -11,7 +11,7 @@ import (
 
 // このファイルは、公式ドキュメント（kubernetes/website）の読み方のうち、サイトのバージョンで変わりうるもの（ブランチの名前、
 // ページの置き場所、書き方の種類、ショートコードの名前、見出しの言葉）を値で表す。値は外側から渡し（docs/decisions/0036-dynamic-capabilities.md の
-// 「外部注入」、#834）、中心のパッケージは、名前で選ばれた直し方の実装（docmarkdown.go と docjekyll.go）だけを持つ。
+// 「外部注入」、#834）、中心のパッケージは、名前で選ばれた直し方の実装（internal/core/docsite の markdown.go と jekyll.go）だけを持つ。
 
 // DocRender は、ショートコードの直し方の名前。
 type DocRender string
@@ -91,7 +91,7 @@ type DocHeading struct {
 // DocVariable は、ページの中の変数（SyntaxJekyll の {{page.version}} など）と、その値。
 type DocVariable struct {
 	Name string
-	// Value の docsVersionPlaceholder は、バージョンに置き換わる。
+	// Value の DocsVersionPlaceholder は、バージョンに置き換わる。
 	Value string
 }
 
@@ -112,10 +112,10 @@ type DocsLayout struct {
 	// ExcludedDirs は、PagesDir と ExamplesDir の下で読まないディレクトリの名前。
 	ExcludedDirs []string
 	// FlagPages は、コンポーネントの起動オプションの一覧のページ（PagesDir からの相対パス）。先に並べる順。
-	// docsComponentPlaceholder はコンポーネントの名前に置き換わる。
+	// DocsComponentPlaceholder はコンポーネントの名前に置き換わる。
 	FlagPages []string
-	// FeatureGatePages は、feature gate を説明するページ（PagesDir からの相対パス）。docsNamePlaceholder は feature gate の
-	// 名前に置き換わる。docsNamePlaceholder のないものは、すべての feature gate を並べたページ。
+	// FeatureGatePages は、feature gate を説明するページ（PagesDir からの相対パス）。DocsNamePlaceholder は feature gate の
+	// 名前に置き換わる。DocsNamePlaceholder のないものは、すべての feature gate を並べたページ。
 	FeatureGatePages []string
 	// Shortcodes は、ショートコードの直し方。ここにないものは、SyntaxHugo では本文から外し、SyntaxJekyll では、省いたことを
 	// 元のページへのリンクと一緒に出す。
@@ -143,8 +143,11 @@ func (l DocsLayout) IsExample(p string) bool {
 // IsPartial は、p がページに入れる文か用語の定義のファイルを指す、正規化した相対パスかを返す。
 func (l DocsLayout) IsPartial(p string) bool {
 	return isUnder(p, l.IncludesDir) && strings.HasSuffix(p, ".md") ||
-		isUnder(p, l.GlossaryDir) && (strings.HasSuffix(p, ".yaml") || strings.HasSuffix(p, ".yml"))
+		l.IsGlossary(p) && (strings.HasSuffix(p, ".yaml") || strings.HasSuffix(p, ".yml"))
 }
+
+// IsGlossary は、p が用語の定義のディレクトリ（GlossaryDir）の中のファイルを指す、正規化した相対パスかを返す。
+func (l DocsLayout) IsGlossary(p string) bool { return isUnder(p, l.GlossaryDir) }
 
 func (l DocsLayout) excluded(p string) bool {
 	dirs := strings.Split(path.Dir(p), "/")
@@ -153,7 +156,7 @@ func (l DocsLayout) excluded(p string) bool {
 
 // DocsFormat は、公式ドキュメントのブランチの探し方と、ページの置き場所と書き方。
 type DocsFormat struct {
-	// Branches は、docs を探すブランチ。使う順。docsVersionPlaceholder はバージョンに置き換わる。
+	// Branches は、docs を探すブランチ。使う順。DocsVersionPlaceholder はバージョンに置き換わる。
 	Branches []string
 	// Layouts は、ページの置き場所と書き方。ブランチの中を順に見て、ページがあった最初のものを使う（LayoutOf）。
 	Layouts []DocsLayout
@@ -177,20 +180,20 @@ func (f DocsFormat) LayoutOf(pages []DocFile) DocsLayout {
 }
 
 const (
-	// docsComponentPlaceholder は、DocsLayout.FlagPages の中でコンポーネントの名前に置き換わる文字。
-	docsComponentPlaceholder = "{component}"
-	// docsNamePlaceholder は、DocsLayout.FeatureGatePages の中で feature gate の名前に置き換わる文字。
-	docsNamePlaceholder = "{name}"
+	// DocsComponentPlaceholder は、DocsLayout.FlagPages の中でコンポーネントの名前に置き換わる文字。
+	DocsComponentPlaceholder = "{component}"
+	// DocsNamePlaceholder は、DocsLayout.FeatureGatePages の中で feature gate の名前に置き換わる文字。
+	DocsNamePlaceholder = "{name}"
 )
 
-// docsVersionPlaceholder は、DocsFormat.Branches と DocVariable.Value の中で "1.36" の形のバージョンに置き換わる文字。
-const docsVersionPlaceholder = "{version}"
+// DocsVersionPlaceholder は、DocsFormat.Branches と DocVariable.Value の中で "1.36" の形のバージョンに置き換わる文字。
+const DocsVersionPlaceholder = "{version}"
 
 // BranchesFor は、バージョン v の docs を探すブランチを、使う順に返す。
 func (f DocsFormat) BranchesFor(v KubeVersion) []string {
 	out := make([]string, len(f.Branches))
 	for i, b := range f.Branches {
-		out[i] = strings.ReplaceAll(b, docsVersionPlaceholder, v.String())
+		out[i] = strings.ReplaceAll(b, DocsVersionPlaceholder, v.String())
 	}
 	return out
 }
@@ -250,7 +253,7 @@ func (l DocsLayout) validate() error {
 			return fmt.Errorf("excluded_dirs %q is not the name of one directory: %w", d, ErrInvalidArgument)
 		}
 	}
-	for placeholder, pages := range map[string][]string{docsComponentPlaceholder: l.FlagPages, docsNamePlaceholder: l.FeatureGatePages} {
+	for placeholder, pages := range map[string][]string{DocsComponentPlaceholder: l.FlagPages, DocsNamePlaceholder: l.FeatureGatePages} {
 		for _, p := range pages {
 			if file := strings.ReplaceAll(p, placeholder, "x"); !docsDirPattern.MatchString(file) || !strings.HasSuffix(file, ".md") {
 				return fmt.Errorf("%q is not a page (.md) under pages_dir, with %s as the only placeholder: %w", p, placeholder, ErrInvalidArgument)
@@ -269,8 +272,8 @@ func (l DocsLayout) validate() error {
 		return err
 	}
 	return validateNames("variables", l.Variables, func(v DocVariable) (string, error) {
-		if strings.ContainsAny(strings.ReplaceAll(v.Value, docsVersionPlaceholder, ""), "{}") {
-			return v.Name, fmt.Errorf("%q: %q has a placeholder other than %s: %w", v.Name, v.Value, docsVersionPlaceholder, ErrInvalidArgument)
+		if strings.ContainsAny(strings.ReplaceAll(v.Value, DocsVersionPlaceholder, ""), "{}") {
+			return v.Name, fmt.Errorf("%q: %q has a placeholder other than %s: %w", v.Name, v.Value, DocsVersionPlaceholder, ErrInvalidArgument)
 		}
 		return v.Name, requireBoth(v.Name, v.Value)
 	})
@@ -316,22 +319,4 @@ func (sc DocShortcode) validate(renders []DocRender) error {
 		return fmt.Errorf("%q: write language only for %s: %w", sc.Name, RenderCodeBlock, ErrInvalidArgument)
 	}
 	return nil
-}
-
-// shortcodeTable は、ショートコードの名前から直し方を引く表。ない名前は、ゼロ値（直し方が空）になる。
-func (l DocsLayout) shortcodeTable() map[string]DocShortcode {
-	out := make(map[string]DocShortcode, len(l.Shortcodes))
-	for _, sc := range l.Shortcodes {
-		out[sc.Name] = sc
-	}
-	return out
-}
-
-// headingTable は、見出しの名前から見出しを引く表。
-func (l DocsLayout) headingTable() map[string]string {
-	out := make(map[string]string, len(l.Headings))
-	for _, h := range l.Headings {
-		out[h.Name] = h.Text
-	}
-	return out
 }

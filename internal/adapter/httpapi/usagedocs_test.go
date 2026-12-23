@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -44,7 +45,7 @@ func (s *stubUsage) Page(_ context.Context, version domain.KubeVersion, path str
 var usageSource = usecase.UsageSource{Version: domain.KubeVersion{Major: 1, Minor: 36}, Branch: "release-1.36", Commit: "4808519c"}
 
 func TestFindNameDocs(t *testing.T) {
-	stub := &stubUsage{pages: usecase.UsagePages{Source: usageSource, Name: "Pod", Pages: []domain.DocMatch{{
+	stub := &stubUsage{pages: usecase.UsagePages{Source: usageSource, Name: "Pod", Pages: []docsite.Match{{
 		Path: "content/en/docs/concepts/workloads/pods/_index.md", Title: "Pods", Snippet: "A Pod runs containers.", Count: 3, Primary: true,
 	}}}}
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.UsageDocs = stub }).sourceClient()

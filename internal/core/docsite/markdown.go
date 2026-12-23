@@ -1,4 +1,4 @@
-package domain
+package docsite
 
 import (
 	"cmp"
@@ -8,50 +8,52 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // 説明パネルの「使い方」のタブで、docs のページの本文を読めるようにする（#773）。Hugo のショートコードと HTML を、
 // 画面が描ける Markdown の一部（見出し、文、リスト、コード、引用、表、リンク、強調）に直す。
 
-// DocLinkScheme は、DocMarkdown が docs の中のページへのリンクに付ける URL のスキーム。docs:<ページのパス>#<見出し>
+// LinkScheme は、Site.Markdown が docs の中のページへのリンクに付ける URL のスキーム。docs:<ページのパス>#<見出し>
 // の形で、画面はこのリンクをパネルの中で開く。
-const DocLinkScheme = "docs:"
+const LinkScheme = "docs:"
 
-// DocsSiteURL は、docs の中にないページへのリンクに付ける、公式のサイトの URL。
-const DocsSiteURL = "https://kubernetes.io"
+// SiteURL は、docs の中にないページへのリンクに付ける、公式のサイトの URL。
+const SiteURL = "https://kubernetes.io"
 
-// DocSite は、同じバージョンの docs の全体を、1つの読み方で読んだもの。
-type DocSite struct {
-	Version KubeVersion
+// Site は、同じバージョンの docs の全体を、1つの読み方で読んだもの。
+type Site struct {
+	Version domain.KubeVersion
 	// Layout は、ページの置き場所と書き方。
-	Layout DocsLayout
-	// Pages は、docs のページ。SyntaxJekyll の本文は、Hugo のショートコードと Markdown に直してある（docjekyll.go）。
-	Pages []DocPage
+	Layout domain.DocsLayout
+	// Pages は、docs のページ。domain.SyntaxJekyll の本文は、Hugo のショートコードと Markdown に直してある（jekyll.go）。
+	Pages []Page
 	// pages は、サイトの URL のパス（/docs/concepts/workloads/pods/）からページのパスへ。
 	pages map[string]string
-	// examples は、例のファイルの DocsLayout.ExamplesDir からのパスから中身へ。
+	// examples は、例のファイルの domain.DocsLayout.ExamplesDir からのパスから中身へ。
 	examples map[string]string
-	// shortcodes と headings は、DocsLayout の名前から引く表。
-	shortcodes map[string]DocShortcode
+	// shortcodes と headings は、domain.DocsLayout の名前から引く表。
+	shortcodes map[string]domain.DocShortcode
 	headings   map[string]string
 }
 
-// NewDocSite は、docs の全体と読み方 format から DocSite を作る。format は Validate を通っている前提。
-func NewDocSite(docs Docs, format DocsFormat) DocSite {
+// New は、docs の全体と読み方 format から Site を作る。format は Validate を通っている前提。
+func New(docs domain.Docs, format domain.DocsFormat) Site {
 	layout := format.LayoutOf(docs.Pages)
-	s := DocSite{
-		Version: docs.Version, Layout: layout, Pages: make([]DocPage, len(docs.Pages)),
+	s := Site{
+		Version: docs.Version, Layout: layout, Pages: make([]Page, len(docs.Pages)),
 		pages: map[string]string{}, examples: map[string]string{},
-		shortcodes: layout.shortcodeTable(), headings: layout.headingTable(),
+		shortcodes: shortcodeTable(layout), headings: headingTable(layout),
 	}
 	for _, f := range docs.Examples {
 		s.examples[strings.TrimPrefix(f.Path, layout.ExamplesDir+"/")] = string(f.Content)
 	}
 	for i, f := range docs.Pages {
-		s.pages[layout.urlPath(f.Path)] = f.Path
-		s.Pages[i] = ParseDocPage(f)
+		s.pages[urlPath(layout, f.Path)] = f.Path
+		s.Pages[i] = ParsePage(f)
 	}
-	if layout.Syntax == SyntaxJekyll {
+	if layout.Syntax == domain.SyntaxJekyll {
 		jekyll := newJekyllSite(s, docs)
 		for i, f := range docs.Pages {
 			s.Pages[i].Body = jekyll.pageBody(f)
@@ -61,10 +63,10 @@ func NewDocSite(docs Docs, format DocsFormat) DocSite {
 }
 
 // urlPath は、ページのパスをサイトの URL のパスにする（content/en/docs/a/b.md → /docs/a/b/、
-// content/en/docs/a/_index.md → /docs/a/。SyntaxJekyll では docs/a/index.md → /docs/a/）。
-func (l DocsLayout) urlPath(p string) string {
+// content/en/docs/a/_index.md → /docs/a/。domain.SyntaxJekyll では docs/a/index.md → /docs/a/）。
+func urlPath(l domain.DocsLayout, p string) string {
 	p = "/docs" + strings.TrimSuffix(strings.TrimPrefix(p, l.PagesDir), ".md")
-	if l.Syntax == SyntaxJekyll {
+	if l.Syntax == domain.SyntaxJekyll {
 		p = strings.TrimSuffix(p, "/index")
 	} else {
 		p = strings.TrimSuffix(p, "_index")
@@ -72,22 +74,22 @@ func (l DocsLayout) urlPath(p string) string {
 	return strings.ToLower(strings.TrimSuffix(p, "/") + "/")
 }
 
-// resolveLink は、ページ from の中のリンク先 target を、docs の中のページなら DocLinkScheme の形に、サイトの
-// ほかの場所なら DocsSiteURL の URL に、そのほか（外のサイト、メールなど）はそのままにして返す。
-func (s DocSite) resolveLink(from, target string) string {
+// resolveLink は、ページ from の中のリンク先 target を、docs の中のページなら LinkScheme の形に、サイトの
+// ほかの場所なら SiteURL の URL に、そのほか（外のサイト、メールなど）はそのままにして返す。
+func (s Site) resolveLink(from, target string) string {
 	target = strings.TrimSpace(target)
-	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, DocLinkScheme) {
+	if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, LinkScheme) {
 		return target
 	}
 	ref, fragment, _ := strings.Cut(target, "#")
 	if ref == "" {
-		return DocLinkScheme + from + "#" + fragment
+		return LinkScheme + from + "#" + fragment
 	}
 	if !strings.HasPrefix(ref, "/") {
 		if strings.HasPrefix(ref, "docs/") {
 			ref = "/" + ref
 		} else {
-			ref = path.Join(s.Layout.urlPath(from), ref)
+			ref = path.Join(urlPath(s.Layout, from), ref)
 		}
 	}
 	ref = strings.TrimSuffix(strings.TrimSuffix(ref, ".md"), "_index")
@@ -98,20 +100,20 @@ func (s DocSite) resolveLink(from, target string) string {
 		suffix = "#" + fragment
 	}
 	if p, ok := s.pages[key]; ok {
-		return DocLinkScheme + p + suffix
+		return LinkScheme + p + suffix
 	}
-	return DocsSiteURL + key + suffix
+	return SiteURL + key + suffix
 }
 
-// DocMarkdown は、ページ p の本文を、画面が描ける Markdown に直す。
+// Markdown は、ページ p の本文を、画面が描ける Markdown に直す。
 //   - HTML のコメントを外す。
-//   - ショートコードを、DocsLayout.Shortcodes で名前ごとに選んだ直し方（DocRender）で直す。そこにないものは外す。
-//   - リンク先を、docs の中のページなら DocLinkScheme の形に、サイトのほかの場所なら DocsSiteURL の URL にする。
+//   - ショートコードを、domain.DocsLayout.Shortcodes で名前ごとに選んだ直し方（domain.DocRender）で直す。そこにないものは外す。
+//   - リンク先を、docs の中のページなら LinkScheme の形に、サイトのほかの場所なら SiteURL の URL にする。
 //   - 起動オプションの一覧（content_type: tool-reference）の HTML の表を、起動オプションごとの見出しと説明にする。
 //     そのほかの HTML のタグは外す。
 //
 // コードブロックの中は、バージョンの文字（RenderVersionSkew と RenderSiteParam）のほかは変えない。
-func (s DocSite) DocMarkdown(p DocPage) string {
+func (s Site) Markdown(p Page) string {
 	body := htmlComment.ReplaceAllString(p.Body, "")
 	// 改行をまたぐショートコードのタグを1行にする（行ごとに直すため）。
 	body = shortcode.ReplaceAllStringFunc(body, func(tag string) string { return strings.ReplaceAll(tag, "\n", " ") })
@@ -147,25 +149,25 @@ func (s DocSite) DocMarkdown(p DocPage) string {
 }
 
 // convertLine は、コードブロックの外の1行を直す。引用とコードブロックの始まりと終わりを quote と fence に返す。
-func (s DocSite) convertLine(p DocPage, line string, quote *bool, fence *string) []string {
+func (s Site) convertLine(p Page, line string, quote *bool, fence *string) []string {
 	wasQuote := *quote
 	text := shortcode.ReplaceAllStringFunc(line, func(tag string) string {
 		sc := parseShortcode(tag)
 		def := s.shortcodes[sc.name]
 		switch def.Render {
-		case RenderCallout:
+		case domain.RenderCallout:
 			*quote = !sc.closing
 			if sc.closing {
 				return ""
 			}
 			return "**" + def.Label + ":** "
-		case RenderCodeBlock:
+		case domain.RenderCodeBlock:
 			if !sc.closing {
 				*fence = "```"
 				return "\n```" + cmp.Or(firstOf(sc.positional), sc.args["lang"], def.Language)
 			}
 			return ""
-		case RenderCodeSample:
+		case domain.RenderCodeSample:
 			return "\n" + s.codeSample(sc) + "\n"
 		}
 		return s.inlineShortcode(p, sc)
@@ -187,12 +189,12 @@ func (s DocSite) convertLine(p DocPage, line string, quote *bool, fence *string)
 }
 
 // versionShortcodes は、コードブロックの中のバージョンの文字のショートコード（RenderVersionSkew と RenderSiteParam）だけを直す。
-func (s DocSite) versionShortcodes(line string) string {
+func (s Site) versionShortcodes(line string) string {
 	return shortcode.ReplaceAllStringFunc(line, func(tag string) string {
 		sc := parseShortcode(tag)
 		switch s.shortcodes[sc.name].Render {
-		case RenderVersionSkew, RenderSiteParam:
-			return s.inlineShortcode(DocPage{}, sc)
+		case domain.RenderVersionSkew, domain.RenderSiteParam:
+			return s.inlineShortcode(Page{}, sc)
 		}
 		return tag
 	})
@@ -206,18 +208,18 @@ func firstOf(ss []string) string {
 }
 
 // inlineShortcode は、文の中に置くショートコードを文字にする。
-func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
+func (s Site) inlineShortcode(p Page, sc shortcodeTag) string {
 	if sc.closing {
 		return ""
 	}
 	switch s.shortcodes[sc.name].Render {
-	case RenderGlossary:
+	case domain.RenderGlossary:
 		return sc.glossaryText()
-	case RenderHeading:
+	case domain.RenderHeading:
 		return s.headings[firstOf(sc.positional)]
-	case RenderLink:
+	case domain.RenderLink:
 		return s.resolveLink(p.Path, firstOf(sc.positional))
-	case RenderFeatureState:
+	case domain.RenderFeatureState:
 		state := cmp.Or(sc.args["state"], s.shortcodes[sc.name].Label)
 		if v := sc.args["for_k8s_version"]; v != "" {
 			return fmt.Sprintf("*FEATURE STATE: `Kubernetes %s [%s]`*", v, state)
@@ -226,24 +228,24 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 			return fmt.Sprintf("*FEATURE STATE: `%s`*", g)
 		}
 		return ""
-	case RenderVersionSkew:
+	case domain.RenderVersionSkew:
 		return s.skew(sc.positional)
-	case RenderSiteParam:
+	case domain.RenderSiteParam:
 		if firstOf(sc.positional) == "version" {
 			return "v" + s.Version.String()
 		}
 		return ""
-	case RenderTab:
+	case domain.RenderTab:
 		if name := sc.args["name"]; name != "" {
 			return "\n**" + name + "**\n"
 		}
 		return ""
-	case RenderFigure:
+	case domain.RenderFigure:
 		if c := cmp.Or(sc.args["caption"], sc.args["alt"], sc.args["title"]); c != "" {
 			return "*(Figure: " + c + ")*"
 		}
 		return ""
-	case RenderAPILink:
+	case domain.RenderAPILink:
 		page := sc.args["page"]
 		if page == "" {
 			return ""
@@ -259,7 +261,7 @@ func (s DocSite) inlineShortcode(p DocPage, sc shortcodeTag) string {
 }
 
 // skew は、RenderVersionSkew のバージョンの文字を、ページのバージョンから作る。分からない引数には空を返す。
-func (s DocSite) skew(args []string) string {
+func (s Site) skew(args []string) string {
 	minor := func(d int) string { return fmt.Sprintf("%d.%d", s.Version.Major, s.Version.Minor+d) }
 	switch firstOf(args) {
 	case "currentVersion", "latestVersion":
@@ -283,7 +285,7 @@ func (s DocSite) skew(args []string) string {
 
 // codeSample は、RenderCodeSample のショートコードを、例のファイルを中に入れたコードブロックにする。ファイルがなければ
 // ファイルの名前だけを書く。
-func (s DocSite) codeSample(sc shortcodeTag) string {
+func (s Site) codeSample(sc shortcodeTag) string {
 	file := sc.args["file"]
 	if file == "" {
 		return ""
@@ -297,9 +299,9 @@ func (s DocSite) codeSample(sc shortcodeTag) string {
 }
 
 // closesCodeBlock は、line に RenderCodeBlock のショートコードの終わりのタグがあるかを返す。
-func (s DocSite) closesCodeBlock(line string) bool {
+func (s Site) closesCodeBlock(line string) bool {
 	for _, tag := range shortcode.FindAllString(line, -1) {
-		if sc := parseShortcode(tag); sc.closing && s.shortcodes[sc.name].Render == RenderCodeBlock {
+		if sc := parseShortcode(tag); sc.closing && s.shortcodes[sc.name].Render == domain.RenderCodeBlock {
 			return true
 		}
 	}
@@ -385,4 +387,22 @@ func collapseBlankLines(s string) string {
 		}
 	}
 	return blankLines.ReplaceAllString(strings.Join(lines, "\n"), "\n\n")
+}
+
+// shortcodeTable は、ショートコードの名前から直し方を引く表。ない名前は、ゼロ値（直し方が空）になる。
+func shortcodeTable(l domain.DocsLayout) map[string]domain.DocShortcode {
+	out := make(map[string]domain.DocShortcode, len(l.Shortcodes))
+	for _, sc := range l.Shortcodes {
+		out[sc.Name] = sc
+	}
+	return out
+}
+
+// headingTable は、見出しの名前から見出しを引く表。
+func headingTable(l domain.DocsLayout) map[string]string {
+	out := make(map[string]string, len(l.Headings))
+	for _, h := range l.Headings {
+		out[h.Name] = h.Text
+	}
+	return out
 }

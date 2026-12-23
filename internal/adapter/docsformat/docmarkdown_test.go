@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/docsformat"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-func testSite() domain.DocSite {
-	return domain.NewDocSite(domain.Docs{
+func testSite() docsite.Site {
+	return docsite.New(domain.Docs{
 		Version: domain.KubeVersion{Major: 1, Minor: 36},
 		Pages: []domain.DocFile{
 			{Path: "content/en/docs/concepts/workloads/pods/_index.md"},
@@ -78,9 +79,9 @@ func TestDocMarkdown(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := testSite().DocMarkdown(domain.DocPage{Path: pods, ContentType: tc.contentType, Body: tc.body})
+			got := testSite().Markdown(docsite.Page{Path: pods, ContentType: tc.contentType, Body: tc.body})
 			if got != tc.want {
-				t.Errorf("DocMarkdown =\n%s\nwant\n%s", got, tc.want)
+				t.Errorf("Markdown =\n%s\nwant\n%s", got, tc.want)
 			}
 		})
 	}
@@ -126,7 +127,7 @@ See the [source](https://github.com/kubernetes/kubernetes/tree/{{page.githubbran
 		"> **Note:** Pods are The smallest object.\n\n" +
 		"> **省いた所:** `{% for x in site.data.x %}` は、このツールでは表示できない書き方なので、省きました。\n\n" +
 		"## What's next\n\n* Read more.\n"
-	site := domain.NewDocSite(domain.Docs{
+	site := docsite.New(domain.Docs{
 		Version: domain.KubeVersion{Major: 1, Minor: 9},
 		Pages: []domain.DocFile{
 			{Path: "docs/tasks/run.md", Content: []byte(body)},
@@ -138,7 +139,7 @@ See the [source](https://github.com/kubernetes/kubernetes/tree/{{page.githubbran
 			{Path: "_includes/task-tutorial-prereqs.md", Content: []byte("You need a cluster.\n")},
 		},
 	}, docsformat.Builtin())
-	if got := site.DocMarkdown(site.Pages[0]); got != want {
-		t.Errorf("DocMarkdown =\n%s\nwant\n%s", got, want)
+	if got := site.Markdown(site.Pages[0]); got != want {
+		t.Errorf("Markdown =\n%s\nwant\n%s", got, want)
 	}
 }

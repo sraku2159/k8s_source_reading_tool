@@ -27,6 +27,29 @@ func docsFormat() domain.DocsFormat {
 	}
 }
 
+// jekyllLayout は、組み込みとは違う名前の、Jekyll の読み方。名前がコードに残っていれば、この読み方のテストが落ちる。
+func jekyllLayout() domain.DocsLayout {
+	return domain.DocsLayout{
+		Syntax: domain.SyntaxJekyll, PagesDir: "pages", ExamplesDir: "pages", ExampleFiles: []string{"*.yaml"},
+		IncludesDir: "parts", GlossaryDir: "terms",
+		Shortcodes: []domain.DocShortcode{
+			{Name: "tip", Render: domain.RenderCallout, Label: "Tip"},
+			{Name: "term", Render: domain.RenderGlossary},
+			{Name: "meaning", Render: domain.RenderGlossaryDefinition},
+			{Name: "sample.html", Render: domain.RenderCodeSample},
+			{Name: "stage-beta.md", Render: domain.RenderFeatureState, Label: "beta"},
+			{Name: "include_relative", Render: domain.RenderPartial},
+			{Name: "needs.md", Render: domain.RenderPartial},
+			{Name: "loop.md", Render: domain.RenderPartial},
+			{Name: "missing.md", Render: domain.RenderPartial},
+			{Name: "frame/task.md", Render: domain.RenderNone},
+			{Name: "tabs.md", Render: domain.RenderNone},
+		},
+		Headings:  []domain.DocHeading{{Name: "before", Text: "Before you start"}},
+		Variables: []domain.DocVariable{{Name: "page.version", Value: "v{version}"}},
+	}
+}
+
 func TestDocsFormatBranchesFor(t *testing.T) {
 	got := docsFormat().BranchesFor(domain.KubeVersion{Major: 1, Minor: 37})
 	if want := []string{"v1.37-docs", "latest"}; !slices.Equal(got, want) {
@@ -43,29 +66,6 @@ func TestDocsFormatLayoutOf(t *testing.T) {
 		if got := docsFormat().LayoutOf([]domain.DocFile{{Path: tc.path}}).Syntax; got != tc.want {
 			t.Errorf("LayoutOf(%q) = %q, want %q", tc.path, got, tc.want)
 		}
-	}
-}
-
-// ショートコードは、読み方に書いた名前だけで直す。読み方にない名前（note、mermaid、skew など）は、コードブロックの外では
-// 外し、中ではそのまま残す。
-func TestDocMarkdownUsesTheNamesInTheFormat(t *testing.T) {
-	site := domain.NewDocSite(domain.Docs{
-		Version:  domain.KubeVersion{Major: 1, Minor: 36},
-		Examples: []domain.DocFile{{Path: "site/samples/a.yaml", Content: []byte("kind: Pod\n")}},
-	}, docsFormat())
-	for _, tc := range []struct{ name, body, want string }{
-		{"callout", "{{< tip >}}\nRead.\n{{< /tip >}}\nAfter.\n", "> **Tip:**\n> Read.\n\nAfter.\n"},
-		{"code block", "{{< diagram >}}\na -> b\n{{< /mermaid >}}\n{{< /diagram >}}\n", "```dot\na -> b\n{{< /mermaid >}}\n```\n"},
-		{"code sample", "{{< include-example file=\"a.yaml\" >}}\n", "`a.yaml`\n\n```yaml\nkind: Pod\n```\n"},
-		{"glossary, heading and version", "## {{% title \"next\" %}}\n\nA {{< term text=\"Pod\" >}} in {{< ver currentVersion >}}.\n", "## Next steps\n\nA Pod in 1.36.\n"},
-		{"names not in the format", "{{< note >}}Read {{< skew currentVersion >}}.{{< /note >}}\n\n```\n{{< skew currentVersion >}} {{< ver currentVersion >}}\n```\n",
-			"Read .\n\n```\n{{< skew currentVersion >}} 1.36\n```\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := site.DocMarkdown(domain.DocPage{Path: "site/pages/a.md", Body: tc.body}); got != tc.want {
-				t.Errorf("DocMarkdown =\n%s\nwant\n%s", got, tc.want)
-			}
-		})
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -103,6 +104,6 @@ func docsSourceToProto(s usecase.UsageSource) *uiv1.DocsSource {
 	return &uiv1.DocsSource{Version: s.Version.String(), Branch: s.Branch, Commit: s.Commit}
 }
 
-func docMatchToProto(m domain.DocMatch) *uiv1.DocPageMatch {
+func docMatchToProto(m docsite.Match) *uiv1.DocPageMatch {
 	return &uiv1.DocPageMatch{Path: m.Path, Title: m.Title, Snippet: m.Snippet, Count: int32(min(m.Count, 1<<30)), Primary: m.Primary}
 }
