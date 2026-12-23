@@ -1,11 +1,11 @@
-package domain
+package docsite
 
 import (
 	"regexp"
 	"strings"
 )
 
-// このファイルは、Jekyll のページが使う Liquid（{% タグ %} と {{ 値 }}）の字句を読む。どう直すかは docjekyll.go で決める。
+// このファイルは、Jekyll のページが使う Liquid（{% タグ %} と {{ 値 }}）の字句を読む。どう直すかは jekyll.go で決める。
 
 // liquidKind は、liquidToken の種類。
 type liquidKind int

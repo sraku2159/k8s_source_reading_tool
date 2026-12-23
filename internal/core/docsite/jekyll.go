@@ -1,4 +1,4 @@
-package domain
+package docsite
 
 import (
 	"cmp"
@@ -10,9 +10,11 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// このファイルは、Jekyll の書き方（SyntaxJekyll）のページの本文を、DocMarkdown が読める Hugo のショートコードと Markdown に
+// このファイルは、Jekyll の書き方（domain.SyntaxJekyll）のページの本文を、Site.Markdown が読める Hugo のショートコードと Markdown に
 // 直す（#913）。本文、見出し、コードの例、用語を直し、直せない書き方の所には、省いたことと元のページへのリンクを置く。
 
 // jekyllIncludeDepth と jekyllIncludeTotal は、1ページで、ほかのファイルを中に入れる入れ子と回数の上限。自分を中に入れる
@@ -24,7 +26,7 @@ const (
 
 // jekyllSite は、ページを直すのに使う、docs の全体から作った表。
 type jekyllSite struct {
-	site DocSite
+	site Site
 	// files は、ページと、ページに入れる文の、パスから中身へ。
 	files map[string]string
 	terms map[string]glossaryTerm
@@ -34,11 +36,11 @@ type jekyllSite struct {
 	blobURL string
 }
 
-func newJekyllSite(site DocSite, docs Docs) jekyllSite {
+func newJekyllSite(site Site, docs domain.Docs) jekyllSite {
 	j := jekyllSite{site: site, files: map[string]string{}, terms: map[string]glossaryTerm{}, variables: map[string]string{}}
 	for _, f := range slices.Concat(docs.Pages, docs.Partials) {
 		text := strings.ReplaceAll(string(f.Content), "\r\n", "\n")
-		if isUnder(f.Path, site.Layout.GlossaryDir) {
+		if site.Layout.IsGlossary(f.Path) {
 			id := strings.TrimSuffix(path.Base(f.Path), path.Ext(f.Path))
 			j.terms[id] = glossaryTerm{path: f.Path, fields: parseGlossaryTerm(text)}
 			continue
@@ -46,7 +48,7 @@ func newJekyllSite(site DocSite, docs Docs) jekyllSite {
 		j.files[f.Path] = text
 	}
 	for _, v := range site.Layout.Variables {
-		j.variables[v.Name] = strings.ReplaceAll(v.Value, docsVersionPlaceholder, site.Version.String())
+		j.variables[v.Name] = strings.ReplaceAll(v.Value, domain.DocsVersionPlaceholder, site.Version.String())
 	}
 	if docs.RemoteURL != "" {
 		j.blobURL = docs.RemoteURL + "/blob/" + docs.Commit + "/"
@@ -84,7 +86,7 @@ func parseGlossaryTerm(text string) map[string]string {
 }
 
 // pageBody は、ページ f の本文を直す。
-func (j jekyllSite) pageBody(f DocFile) string {
+func (j jekyllSite) pageBody(f domain.DocFile) string {
 	front, body, _ := cutFrontMatter(j.files[f.Path])
 	vars := maps.Clone(j.variables)
 	for line := range strings.SplitSeq(front, "\n") {
@@ -298,7 +300,7 @@ func tabLabels(body string) map[string]string {
 	return out
 }
 
-// tag は、DocsLayout.Shortcodes に直し方のあるタグを直す。include は、入れるファイルの名前で直し方を引く。直せなければ
+// tag は、domain.DocsLayout.Shortcodes に直し方のあるタグを直す。include は、入れるファイルの名前で直し方を引く。直せなければ
 // false を返す。
 func (p *jekyllPage) tag(t liquidToken) bool {
 	name, args := t.name, liquidArgs(t.args)
@@ -310,31 +312,31 @@ func (p *jekyllPage) tag(t liquidToken) bool {
 		name = file
 	}
 	switch p.site.shortcodes[name].Render {
-	case RenderNone:
+	case domain.RenderNone:
 		return true
-	case RenderPartial:
+	case domain.RenderPartial:
 		dir := p.site.Layout.IncludesDir
 		if t.name == "include_relative" {
 			dir = path.Dir(p.path)
 		}
 		return p.partial(path.Join(dir, file))
-	case RenderGlossary:
+	case domain.RenderGlossary:
 		text := cmp.Or(args["text"], p.terms[args["term_id"]].fields["name"], args["term_id"])
 		if text == "" {
 			return false
 		}
 		p.emit(text)
 		return true
-	case RenderGlossaryDefinition:
+	case domain.RenderGlossaryDefinition:
 		return p.definition(args)
-	case RenderCodeSample:
+	case domain.RenderCodeSample:
 		// 例のファイルの名前は、ページのディレクトリからの相対パス。ExamplesDir からのパスに直す。
 		rel, ok := strings.CutPrefix(path.Join(path.Dir(p.path), args["file"]), p.site.Layout.ExamplesDir+"/")
 		if _, found := p.site.examples[rel]; !ok || !found {
 			return false
 		}
 		args = map[string]string{"file": rel, "language": args["language"]}
-	case RenderFeatureState:
+	case domain.RenderFeatureState:
 		args = map[string]string{"for_k8s_version": cmp.Or(p.vars["for_k8s_version"], "v"+p.site.Version.String())}
 	default:
 		// 直し方のないタグと、タグでは使えない直し方（注意書きのクラスの RenderCallout）。
@@ -569,7 +571,7 @@ var (
 
 // kramdown は、kramdown の属性（{: ...}）を直す。注意書きのクラス（RenderCallout）は、前の段落を引用にする。目次（{:toc}）は
 // 見出しから作るもので、リンクの開き方や大きさなどの見た目の属性は本文を持たないので、どちらも外す。
-func (s DocSite) kramdown(text string) string {
+func (s Site) kramdown(text string) string {
 	var out []string
 	fence, afterCode := "", false
 	for line := range strings.SplitSeq(kramdownTOC.ReplaceAllString(text, ""), "\n") {
@@ -590,7 +592,7 @@ func (s DocSite) kramdown(text string) string {
 			continue
 		}
 		for _, class := range kramdownClass.FindAllStringSubmatch(m[1], -1) {
-			if def := s.shortcodes[class[1]]; def.Render == RenderCallout {
+			if def := s.shortcodes[class[1]]; def.Render == domain.RenderCallout {
 				out = quoteLastParagraph(out, def.Label)
 			}
 		}

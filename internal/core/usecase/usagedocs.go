@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/docsite"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -32,8 +33,8 @@ type UsageDocs struct {
 type usageSite struct {
 	source UsageSource
 	format domain.DocsFormat
-	byPath map[string]domain.DocPage
-	site   domain.DocSite
+	byPath map[string]docsite.Page
+	site   docsite.Site
 }
 
 // UsageSource は、ページを取ってきた docs のバージョンとブランチ。
@@ -51,7 +52,7 @@ type UsagePages struct {
 	Source UsageSource
 	// Name は、探した名前（起動オプションは先頭に -- を付けた形）。
 	Name  string
-	Pages []domain.DocMatch
+	Pages []docsite.Match
 }
 
 // UsagePage は、1ページの本文。
@@ -59,7 +60,7 @@ type UsagePage struct {
 	Source UsageSource
 	Path   string
 	Title  string
-	// Markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+	// Markdown は、ショートコードと HTML を直した本文（docsite.Site.Markdown）。
 	Markdown string
 	// Link は、docs のリポジトリでそのファイルを開く URL。作れなければ空。
 	Link string
@@ -83,7 +84,7 @@ func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.Do
 // Kind は、種類 gvk が出てくるページを、KindComponent の参照先のバージョンの docs から探す。KindComponent をまだ
 // ビルドしていなければ domain.ErrNotFound、Kind が空なら domain.ErrInvalidArgument を返す。
 func (u *UsageDocs) Kind(ctx context.Context, gvk domain.GroupVersionKind) (UsagePages, error) {
-	q, err := domain.KindDocQuery(gvk)
+	q, err := docsite.KindQuery(gvk)
 	if err != nil {
 		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
 	}
@@ -93,7 +94,7 @@ func (u *UsageDocs) Kind(ctx context.Context, gvk domain.GroupVersionKind) (Usag
 // FeatureGate は、feature gate name が出てくるページを、KindComponent の参照先のバージョンの docs から探す（feature gate の
 // ページはバージョンごとに1つで、コンポーネントによらない）。
 func (u *UsageDocs) FeatureGate(ctx context.Context, name string) (UsagePages, error) {
-	q, err := domain.FeatureGateDocQuery(name)
+	q, err := docsite.FeatureGateQuery(name)
 	if err != nil {
 		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
 	}
@@ -103,7 +104,7 @@ func (u *UsageDocs) FeatureGate(ctx context.Context, name string) (UsagePages, e
 // Flag は、component の起動オプション name（先頭の -- を付けない）が出てくるページを、component の参照先のバージョンの
 // docs から探す。
 func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, name string) (UsagePages, error) {
-	q, err := domain.FlagDocQuery(component, name)
+	q, err := docsite.FlagQuery(component, name)
 	if err != nil {
 		return UsagePages{}, fmt.Errorf("usage docs: %w", err)
 	}
@@ -111,7 +112,7 @@ func (u *UsageDocs) Flag(ctx context.Context, component domain.ComponentName, na
 }
 
 // Page は、バージョン version の docs のページ path の本文を返す。path は UsagePages.Pages の Path か、本文の中の
-// domain.DocLinkScheme のリンク先。docs にないページには domain.ErrNotFound を返す。
+// docsite.LinkScheme のリンク先。docs にないページには domain.ErrNotFound を返す。
 func (u *UsageDocs) Page(ctx context.Context, version domain.KubeVersion, path string) (UsagePage, error) {
 	s, err := u.load(ctx, version)
 	if err != nil {
@@ -121,14 +122,14 @@ func (u *UsageDocs) Page(ctx context.Context, version domain.KubeVersion, path s
 	if !ok {
 		return UsagePage{}, fmt.Errorf("usage docs: page %q in %s: %w", path, s.source.Branch, domain.ErrNotFound)
 	}
-	out := UsagePage{Source: s.source, Path: p.Path, Title: p.Title, Markdown: s.site.DocMarkdown(p)}
+	out := UsagePage{Source: s.source, Path: p.Path, Title: p.Title, Markdown: s.site.Markdown(p)}
 	if s.source.RemoteURL != "" {
 		out.Link = s.source.RemoteURL + "/blob/" + s.source.Commit + "/" + p.Path
 	}
 	return out, nil
 }
 
-func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, q domain.DocQuery) (UsagePages, error) {
+func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, q docsite.Query) (UsagePages, error) {
 	version, err := u.version(ctx, component)
 	if err != nil {
 		return UsagePages{}, err
@@ -171,8 +172,8 @@ func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usag
 	s := &usageSite{
 		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
 		format: format,
-		byPath: make(map[string]domain.DocPage, len(docs.Pages)),
-		site:   domain.NewDocSite(docs, format),
+		byPath: make(map[string]docsite.Page, len(docs.Pages)),
+		site:   docsite.New(docs, format),
 	}
 	for _, p := range s.site.Pages {
 		s.byPath[p.Path] = p

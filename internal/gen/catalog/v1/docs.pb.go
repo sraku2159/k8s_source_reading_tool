@@ -239,7 +239,7 @@ type DocsShortcode struct {
 	// name は、ショートコードの名前（例: code_sample）。jekyll では、タグの名前（例: glossary_tooltip）、include で入れる
 	// ファイルの名前（例: code.html）、{: .note} の形で書くクラスの名前（例: note）。
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// render は、直し方の名前。直し方の実装は internal/core/domain の docmarkdown.go と docjekyll.go にあり、次のどれかを選ぶ。
+	// render は、直し方の名前。直し方の実装は internal/core/docsite の markdown.go と jekyll.go にあり、次のどれかを選ぶ。
 	//   callout（引用）、code-block（中身をコードブロックにする）、code-sample（例のファイルを入れたコードブロック）、
 	//   glossary（用語の文字）、heading（headings の見出し）、link（リンク先）、feature-state（feature の段階）、
 	//   version-skew（前後のバージョンの文字）、site-param（サイトの変数。version だけ）、tab（タブの名前の強調）、

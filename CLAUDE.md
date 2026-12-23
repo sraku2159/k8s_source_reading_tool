@@ -52,7 +52,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 
 パッケージの配置は次のとおり。
 
-- 中心のパッケージ: `internal/core/domain`（型）、`internal/core/port`（拡張点の interface）、`internal/core/contract`（拡張点ごとの契約テスト `Run<interface 名>`）、`internal/core/usecase`（port を組み合わせて要件の機能を実現するユースケース）
+- 中心のパッケージ: `internal/core/domain`（型）、`internal/core/docsite`（公式ドキュメントのページを画面で読める形に直す計算）、`internal/core/port`（拡張点の interface）、`internal/core/contract`（拡張点ごとの契約テスト `Run<interface 名>`）、`internal/core/usecase`（port を組み合わせて要件の機能を実現するユースケース）
 - 個々の実装: `internal/adapter/<interface 名を小文字にしたもの>/<実装名>`。偽の実装は `<実装名>` を `fake` にする。集約の interface では、集約の名前を使う
 - 偽の実装を組み合わせたユースケースのテスト: `internal/usecasetest`。中心のパッケージはテストのファイルも中心の外を import できないので（`internal/archtest`）、偽の実装を使うテストは中心の外のここに置く
 - UI: `ui/`。ルーティングのツリーは `ui/src/routes.tsx`、UI のページの追加の契約テストは `ui/src/testing/routeContract.tsx`
