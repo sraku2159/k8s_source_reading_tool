@@ -43,12 +43,28 @@ type Value struct {
 	// PointsTo は、ポインタ、スライス、文字列、マップ、チャネル、関数、インターフェースの値が指す先の空間。
 	// 指す値でないとき、nil のとき、分からないときは SpaceUnknown。
 	PointsTo Space
+	// Doubt は、代入する前の値（スタックに残っていた、意味のない値）かもしれないときの理由。確かな値では空。
+	// 値は隠さずに、理由と一緒に出す。
+	Doubt ValueDoubt
 }
+
+// ValueDoubt は、代入する前の値かもしれない理由。
+type ValueDoubt string
+
+const (
+	// DoubtNoSource は、デバッグ情報だけでは代入が済んでいるかを決められず（Go 1.9 以前など）、ソースも読めないこと。
+	DoubtNoSource ValueDoubt = "no-source"
+	// DoubtSameName は、同じ名前の変数が関数の中に2つ以上あり、どの変数の値か決められないこと。
+	DoubtSameName ValueDoubt = "same-name"
+)
 
 // FrameValues は1つのフレームの引数とローカル変数。
 type FrameValues struct {
 	Args   []Value
 	Locals []Value
+	// Point は、この値を関数のどこで観測したか。まだ値のない変数は入れないので、入口では引数だけになり、行と戻りでは、そこ
+	// までに宣言したローカル変数だけになる。分からなければ空（ブレークポイント、スナップショット、古い記録）。
+	Point ProbePoint
 }
 
 // DetailLevel は記録の詳しさ。

@@ -8,6 +8,8 @@ import (
 	"go/token"
 	"slices"
 	"strings"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/golocals"
 )
 
 // lineAnchor は、行の定義が指す行を、ソースの中身から探す手がかり。At はその行に含まれる文字列、Before は、その
@@ -158,58 +160,13 @@ func (f parsedFile) visibleAtLine(fd *ast.FuncDecl, line int) []string {
 }
 
 // localsAt は、関数の本体で line より前の行で宣言され、line を囲むスコープにあるローカル変数の名前を返す。
-// 短い変数の宣言（:=）、var、range の変数を数える。関数リテラルの引数は数えない。
 func localsAt(fset *token.FileSet, fd *ast.FuncDecl, line int) []string {
 	var out []string
-	var stack []ast.Node
-	declare := func(names []*ast.Ident, scope ast.Node) {
-		if scope == nil || fset.Position(scope.Pos()).Line > line || fset.Position(scope.End()).Line < line {
-			return
-		}
-		for _, n := range names {
-			if n.Name != "_" && fset.Position(n.Pos()).Line < line {
-				out = append(out, n.Name)
-			}
+	for _, l := range golocals.In(fset, fd.Type, fd.Body) {
+		if l.VisibleAt(line) {
+			out = append(out, l.Name)
 		}
 	}
-	enclosing := func() ast.Node {
-		for i := len(stack) - 1; i >= 0; i-- {
-			switch stack[i].(type) {
-			case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
-				return stack[i]
-			}
-		}
-		return nil
-	}
-	idents := func(exprs ...ast.Expr) []*ast.Ident {
-		var ids []*ast.Ident
-		for _, e := range exprs {
-			if id, ok := e.(*ast.Ident); ok {
-				ids = append(ids, id)
-			}
-		}
-		return ids
-	}
-	ast.Inspect(fd.Body, func(n ast.Node) bool {
-		if n == nil {
-			stack = stack[:len(stack)-1]
-			return true
-		}
-		switch v := n.(type) {
-		case *ast.AssignStmt:
-			if v.Tok == token.DEFINE {
-				declare(idents(v.Lhs...), enclosing())
-			}
-		case *ast.ValueSpec:
-			declare(v.Names, enclosing())
-		case *ast.RangeStmt:
-			if v.Tok == token.DEFINE {
-				declare(idents(v.Key, v.Value), v.Body)
-			}
-		}
-		stack = append(stack, n)
-		return true
-	})
 	return out
 }
 

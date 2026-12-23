@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FrameValuesSchema, ValueSchema, type Value } from "../../gen/common/v1/common_pb";
+import { FrameValuesSchema, ObservedPoint, ValueDoubt, ValueSchema, type Value } from "../../gen/common/v1/common_pb";
 import { UiProvider } from "../../ui/UiProvider";
 import { FrameVariables, VariableLine, type LoadValue } from "./ValueTree";
 import { variableRow } from "./variables";
@@ -168,6 +168,77 @@ describe("FrameVariables", () => {
     expect((await screen.findByRole("alert", { name: "item の読み込みの失敗" })).textContent).toBe(
       "中身を読めませんでした（空の応答）",
     );
+  });
+});
+
+describe("まだ値のない変数の案内", () => {
+  const show = (point: ObservedPoint) =>
+    render(
+      <UiProvider>
+        <FrameVariables values={create(FrameValuesSchema, { args: [{ name: "key", text: '"web"' }], point })} />
+      </UiProvider>,
+    );
+
+  it("観測した場所に合わせて、出していない変数を説明する", () => {
+    show(ObservedPoint.ENTRY);
+    expect(screen.getByText(/ローカル変数と名前のある戻り値には、まだ値がないので出していません/)).toBeTruthy();
+    cleanup();
+    show(ObservedPoint.LINE);
+    expect(screen.getByText(/この行より後で宣言する変数には、まだ値がないので出していません/)).toBeTruthy();
+    cleanup();
+    show(ObservedPoint.RETURN);
+    expect(screen.getByText(/戻る行より後で宣言する変数には、まだ値がないので出していません/)).toBeTruthy();
+  });
+
+  it("観測した場所が分からない値には案内を出さない", () => {
+    show(ObservedPoint.UNSPECIFIED);
+    expect(screen.queryByText(/まだ値がない/)).toBeNull();
+  });
+
+  it("確かめられない変数を出しているときは、出していないと言わない", () => {
+    render(
+      <UiProvider>
+        <FrameVariables
+          values={create(FrameValuesSchema, {
+            args: [{ name: "total", text: "3", doubt: ValueDoubt.NO_SOURCE }],
+            point: ObservedPoint.ENTRY,
+          })}
+        />
+      </UiProvider>,
+    );
+    expect(screen.getByText(/このフレームには確かめられない変数がある/)).toBeTruthy();
+    expect(screen.queryByText(/出していません/)).toBeNull();
+  });
+});
+
+describe("代入する前の値かもしれない値", () => {
+  const showDoubt = (doubt: ValueDoubt) =>
+    render(
+      <UiProvider>
+        <FrameVariables
+          values={create(FrameValuesSchema, { locals: [{ name: "err", type: "error", text: "nil", doubt }] })}
+        />
+      </UiProvider>,
+    );
+
+  it("値を残し、押すと理由を出す", () => {
+    for (const [doubt, reason] of [
+      [ValueDoubt.NO_SOURCE, /ソースも読めませんでした/],
+      [ValueDoubt.SAME_NAME, /同じ名前の変数が2つ以上あり/],
+    ] as const) {
+      showDoubt(doubt);
+      expect(screen.getByText("nil")).toBeTruthy();
+      const button = screen.getByRole("button", { name: "err が代入する前の値かもしれない理由" });
+      expect(button.textContent).toBe("代入前の可能性");
+      fireEvent.click(button);
+      expect(screen.getByRole("note").textContent).toMatch(reason);
+      cleanup();
+    }
+  });
+
+  it("確かな値には何も付けない", () => {
+    showDoubt(ValueDoubt.UNSPECIFIED);
+    expect(screen.queryByText("代入前の可能性")).toBeNull();
   });
 });
 

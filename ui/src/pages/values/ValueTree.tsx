@@ -3,6 +3,7 @@ import { useClickOutside } from "@mantine/hooks";
 import { Fragment, useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { errorText } from "../../api/failure";
 import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
+import { omissionNote } from "../trace/stepValues";
 import { ExpandToggle } from "./ExpandToggle";
 import {
   childEntries,
@@ -20,13 +21,28 @@ import "./variables.css";
  */
 export type LoadValue = (ref: string) => Promise<Value>;
 
-/** 1つのフレームの変数を、引数、ローカル変数のまとまりに分けて出す（デバッガの Variables のような一覧）。 */
-export function FrameVariables({ values, load }: { values: Pick<FrameValues, "args" | "locals">; load?: LoadValue }) {
+/**
+ * 1つのフレームの変数を、引数、ローカル変数のまとまりに分けて出す（デバッガの Variables のような一覧）。まだ値がないので
+ * 出していない変数があるときは、その案内を下に出す。
+ */
+export function FrameVariables({
+  values,
+  load,
+}: {
+  values: Pick<FrameValues, "args" | "locals" | "point">;
+  load?: LoadValue;
+}) {
+  const note = omissionNote(values);
   return (
     <Stack gap="xs">
       {frameVariableGroups(values).map((g) => (
         <ValueList key={g.kind} label={g.label} values={g.values} load={load} />
       ))}
+      {note ? (
+        <Text size="xs" c="dimmed">
+          {note}
+        </Text>
+      ) : null}
     </Stack>
   );
 }
@@ -103,7 +119,8 @@ function VariableItem({ value, name, load }: { value: Value; name: string; load?
 
 /**
  * 変数の1行。開くボタン、名前、短い型の名前、中身の要約、空間のバッジを横に並べる。行の文字（textContent）は
- * 「名前 型 要約」の並びにする。読めなかった値は要約を薄く出し、押すと理由を出す。
+ * 「名前 型 要約」の並びにする。読めなかった値は要約を薄く出し、押すと理由を出す。代入する前の値かもしれない値は、要約の
+ * 横に「代入前の可能性」と出し、押すと理由を出す。
  * 要約は切らずに折り返し、横のパネルが狭くても全文を読めるようにする（#702）。折り返したときも名前と型が
  * 要約の1行目にそろうよう、行の中の文字の高さを --kd-var-line にそろえて上に寄せる。
  * 行は理由の吹き出しの位置の基準にする（rowStyle）。
@@ -143,6 +160,13 @@ export function VariableLine({
       ) : (
         <Summary row={row} />
       )}
+      {row.doubt ? (
+        <ReasonPopover
+          label={`${row.name} が代入する前の値かもしれない理由`}
+          summary="代入前の可能性"
+          reason={row.doubt}
+        />
+      ) : null}
       <SpaceBadges place={row.place} />
     </Group>
   );

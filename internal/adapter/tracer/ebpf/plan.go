@@ -5,6 +5,7 @@ package ebpf
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
@@ -203,11 +204,32 @@ func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo
 
 // funcTarget は、関数 f の番地 addr（行の観測では line 行）に付ける箇所を、そこで読める変数とともに返す。
 func (s *session) funcTarget(p domain.Probe, f *binfo.Func, addr uint64, line int, flags uint32) (target, error) {
-	vars, err := s.bin.Vars(f, addr, line)
+	vars, err := s.bin.Vars(f, addr)
 	if err != nil {
 		return target{}, fmt.Errorf("ebpf: probe %q: variables of %s at %#x: %w", p.ID, f.Name, addr, err)
 	}
+	at := s.momentOf(p, addr, line)
+	literal := isLiteral(f.Name)
+	var src *declarations
+	if needsSource(vars, at, literal) {
+		src = declarationsOf(s.bin, f)
+	}
+	vars = settled(vars, at, src, literal)
+	if p.Point() == domain.ProbeLine {
+		// まだ代入していない変数を読む式は、定義の誤りとして断る。戻りでは、RET ごとに読める変数が違うので断らない
+		// （途中の return でだけ値のない変数を読む定義も、そのまま観測する）。
+		vars = slices.DeleteFunc(vars, func(v binfo.Var) bool { return v.Unassigned })
+	}
 	return target{addr: addr, flags: flags, vars: vars}, nil
+}
+
+// momentOf は、番地 addr の観測で、関数のどこまで実行し終えているか。line は行の観測の行。
+func (s *session) momentOf(p domain.Probe, addr uint64, line int) moment {
+	if p.Point() == domain.ProbeReturn {
+		at, _ := s.bin.PCToFrame(addr)
+		return moment{line: at.Line, done: true}
+	}
+	return moment{line: line}
 }
 
 // entryVars は、vars から関数の入口で読む変数だけ、つまり引数（名前のある戻り値を除く）を残した新しいスライスを

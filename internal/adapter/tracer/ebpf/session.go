@@ -391,6 +391,7 @@ func (s *session) event(rec uprobe.Record) (domain.Event, bool) {
 	}
 	// 値は観測した関数のフレームだけ（0009 の案A）。DetailFull でも呼び出し元のフレームの値は記録しない。
 	if v := st.prog.Values(rec.Frame, s.bias, s.spaces); v != nil {
+		v.Point = p.Point()
 		e.Values = []domain.FrameValues{*v}
 	}
 	if g, ok := st.prog.Goroutine(rec.Frame); ok {

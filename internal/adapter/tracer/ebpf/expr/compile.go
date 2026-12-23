@@ -58,6 +58,10 @@ func compileExprs(b *binfo.Binary, vars []binfo.Var, condition string, extract [
 	}
 	c := &compiler{b: b, vars: map[string]binfo.Var{}, p: &Program{}, memo: map[Op]uint8{}}
 	for _, v := range vars {
+		// 同じ名前の変数は、内側のスコープのものを使う。ただし、まだ代入していない変数より、値のある変数を使う。
+		if outer, ok := c.vars[v.Name]; ok && v.Unassigned && !outer.Unassigned {
+			continue
+		}
 		c.vars[v.Name] = v
 	}
 	if condition != "" {

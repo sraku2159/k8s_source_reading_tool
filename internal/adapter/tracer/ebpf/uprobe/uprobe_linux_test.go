@@ -79,7 +79,7 @@ func run(t *testing.T, b testtarget.Build, how uprobe.Method, line int) {
 		t.Fatal(err)
 	}
 	f := fs[0]
-	entry, err := bin.Vars(f, f.Entry, 0)
+	entry, err := bin.Vars(f, f.Entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func run(t *testing.T, b testtarget.Build, how uprobe.Method, line int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		vs, err := bin.Vars(f, addr, line)
+		vs, err := bin.Vars(f, addr)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func run(t *testing.T, b testtarget.Build, how uprobe.Method, line int) {
 		t.Fatal(err)
 	}
 	for _, a := range rets {
-		vs, err := bin.Vars(f, a, 0)
+		vs, err := bin.Vars(f, a)
 		if err != nil {
 			t.Fatal(err)
 		}

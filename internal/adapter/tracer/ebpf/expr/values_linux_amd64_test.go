@@ -88,7 +88,7 @@ func TestValuesOnLiveProcess(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				vs, err = bin.Vars(f, rets[len(rets)-1], 0)
+				vs, err = bin.Vars(f, rets[len(rets)-1])
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -248,7 +248,7 @@ func lineVars(t *testing.T, bin *binfo.Binary, f *binfo.Func, line int) (uint64,
 	if err != nil {
 		t.Fatal(err)
 	}
-	vs, err := bin.Vars(f, addr, line)
+	vs, err := bin.Vars(f, addr)
 	if err != nil {
 		t.Fatal(err)
 	}

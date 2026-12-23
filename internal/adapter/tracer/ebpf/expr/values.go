@@ -52,6 +52,7 @@ type varPlan struct {
 	name   string
 	t      dwarf.Type
 	param  bool
+	doubt  domain.ValueDoubt
 	reason string
 	parts  []vpart
 	follow bool    // 1段先を写す手順がある
@@ -90,10 +91,10 @@ func (c *compiler) frameValues(vars []binfo.Var, deep bool) {
 	saved := c.reads
 	fp.stackRange = c.planStack()
 	for _, v := range vars {
-		if hidden(v.Name) {
+		if hidden(v.Name) || v.Unassigned {
 			continue
 		}
-		vp := varPlan{name: v.Name, t: v.Type, param: v.Param}
+		vp := varPlan{name: v.Name, t: v.Type, param: v.Param, doubt: v.Doubt}
 		if v.LocErr != nil {
 			vp.reason = reasonNoLocation
 		} else {
@@ -352,6 +353,9 @@ func (p *Program) Values(f Frame, bias uint64, cls space.Classifier) *domain.Fra
 	for i := range p.frame.vars {
 		vp := &p.frame.vars[i]
 		v := p.frame.value(vp, f, bias, cls)
+		if v.Unreadable == "" {
+			v.Doubt = vp.doubt
+		}
 		if vp.param {
 			out.Args = append(out.Args, v)
 		} else {

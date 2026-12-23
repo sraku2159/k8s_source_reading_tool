@@ -36,7 +36,7 @@ func handle(t *testing.T, bin *binfo.Binary) *binfo.Func {
 // entryVars は関数の入口で見える変数（名前のある戻り値は、まだ値が入っていないので除く）。
 func entryVars(t *testing.T, bin *binfo.Binary, f *binfo.Func) []binfo.Var {
 	t.Helper()
-	vs, err := bin.Vars(f, f.Entry, 0)
+	vs, err := bin.Vars(f, f.Entry)
 	if err != nil {
 		t.Fatal(err)
 	}

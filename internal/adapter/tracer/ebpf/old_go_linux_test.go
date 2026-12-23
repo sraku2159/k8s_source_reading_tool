@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,10 @@ func oldGoValues(t *testing.T, bin string) {
 	line, ret := probe, probe
 	line.ID, line.File, line.Line = "line", strings.Replace(targetFile, "/target/", "/oldgo/", 1), testtarget.OldGoLine(t)
 	ret.ID, ret.Return = "return", true
-	if err := contract.SetProbes(ctx, s, []domain.Probe{probe, line, ret}); err != nil {
+	// 観測した行で宣言する doubled には、まだ値がない。
+	declare := line
+	declare.ID, declare.Line = "declare", testtarget.OldGoDeclareLine(t)
+	if err := contract.SetProbes(ctx, s, []domain.Probe{probe, declare, line, ret}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := io.WriteString(stdin, "default/web\n"); err != nil {
@@ -66,12 +70,26 @@ func oldGoValues(t *testing.T, bin string) {
 		"obj": "interface {}(*main.pod) *main.pod {meta: main.meta {...}, Name: (string len 3, not read), Replicas: 5, Hook: nil}",
 	}
 	body := map[string]string{"doubled": "6", "total": "17", "err": "nil"}
-	for _, want := range []map[string]string{args, merge(args, body), merge(args, body)} {
+	points := []domain.ProbePoint{domain.ProbeEntry, domain.ProbeLine, domain.ProbeLine, domain.ProbeReturn}
+	for i, want := range []map[string]string{args, args, merge(args, body), merge(args, body)} {
 		select {
 		case te := <-s.Events():
 			e := eventOf(t, te)
 			if want := map[string]string{"uid": "u-1", "objUID": "u-2"}; !maps.Equal(e.Extracted, want) {
 				t.Errorf("event %q: extracted %v, want %v", e.Probe, e.Extracted, want)
+			}
+			if got := e.Values[0].Point; got != points[i] {
+				t.Errorf("event %q: point %q, want %q", e.Probe, got, points[i])
+			}
+			for _, name := range []string{"total", "doubled"} {
+				if v, ok := value(e, name); ok && i == 0 || ok && name == "doubled" && i == 1 {
+					t.Errorf("event %q: %s = %q, want no value before it is assigned", e.Probe, name, v.Text)
+				}
+			}
+			for _, v := range slices.Concat(e.Values[0].Args, e.Values[0].Locals) {
+				if v.Doubt != "" {
+					t.Errorf("event %q: %s is doubtful (%s)", e.Probe, v.Name, v.Doubt)
+				}
 			}
 			for name, text := range want {
 				if v, ok := value(e, name); !ok || v.Text != text {

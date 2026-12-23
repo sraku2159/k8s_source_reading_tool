@@ -482,10 +482,12 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 			{Locals: []domain.Value{{Name: "obj", Type: "runtime.Object", ConcreteType: "*apps.Deployment", Text: "*apps.Deployment{...}", Space: domain.SpaceStack, Address: 0xc000011a20, PointsTo: domain.SpaceHeap,
 				Children: []domain.Value{{Name: "Name", Type: "string", Text: `"sample-0"`, Space: domain.SpaceHeap, Address: 0xc0001234a0, PointsTo: domain.SpaceHeap}}}}},
 		}},
-		{Frames: []domain.FrameValues{{Args: []domain.Value{
+		{Frames: []domain.FrameValues{{Point: domain.ProbeLine, Args: []domain.Value{
 			{Name: "key", Type: "string", Text: `"default/sample-0"`, Space: domain.SpaceRegister, PointsTo: domain.SpaceRodata},
 			// 読めなかった値も、マークと理由を保存して読み出せる。
 			{Name: "dc", Type: "*deployment.DeploymentController", Unreadable: "no location in the debug information"},
+			// 代入する前かもしれない値の理由と、観測した場所も保存して読み出せる。
+			{Name: "err", Type: "error", Text: "nil", Doubt: domain.DoubtSameName},
 		}}}},
 	}
 	return steps, values

@@ -176,7 +176,7 @@ func TestGenericFunction(t *testing.T) {
 		if !strings.HasPrefix(f.Name, "main.(*queue[") {
 			t.Errorf("Funcs(%s) = %s", name, f.Name)
 		}
-		vs, err := bin.Vars(f, f.Entry, 0)
+		vs, err := bin.Vars(f, f.Entry)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,7 +199,7 @@ func TestInlinedSites(t *testing.T) {
 			opt := open(t, testtarget.Build{Toolchain: tc, Optimized: true})
 			// labelFunc が関数の値として持つので、埋め込まれていない本体も残る（名前は抽象の項目から引く）。
 			body := one(t, opt, "main.label")
-			if vs, err := opt.Vars(body, body.Entry, 0); err != nil || varsByName(vs)["o"].Type == nil {
+			if vs, err := opt.Vars(body, body.Entry); err != nil || varsByName(vs)["o"].Type == nil {
 				t.Errorf("Vars(out-of-line main.label) = %+v, %v; want o", vs, err)
 			}
 			sites := opt.InlinedSites("main.label")
@@ -290,14 +290,14 @@ func TestLineAndVariables(t *testing.T) {
 			}
 
 			// 入口: 引数 r はレジスタ（ABIInternal）。名前のある戻り値 total とローカル変数も DWARF には出る。
-			entry := varsByName(mustVars(t, bin, f, f.Entry, 0))
+			entry := varsByName(mustVars(t, bin, f, f.Entry))
 			r := entry["r"]
 			if !r.Param || r.LocErr != nil || len(r.Loc.Pieces) != 1 || !r.Loc.Pieces[0].InReg {
 				t.Errorf("r at entry = %+v, want a parameter in a register", r)
 			}
 
 			// 行: r はスタックに退避され、doubled が見え、ループの i はまだ見えない。
-			at := varsByName(mustVars(t, bin, f, addr, line))
+			at := varsByName(mustVars(t, bin, f, addr))
 			if r := at["r"]; r.LocErr != nil || r.Loc.Pieces[0].InReg {
 				t.Errorf("r at line = %+v, want a stack slot", r)
 			}
@@ -314,7 +314,7 @@ func TestLineAndVariables(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, pc := range rets {
-				total := varsByName(mustVars(t, bin, f, pc, 0))["total"]
+				total := varsByName(mustVars(t, bin, f, pc))["total"]
 				if !total.Return || total.LocErr != nil {
 					t.Errorf("total at RET %#x = %+v, want a named result with a location", pc, total)
 				}
@@ -330,9 +330,9 @@ func TestLineAndVariables(t *testing.T) {
 	}
 }
 
-func mustVars(t *testing.T, bin *binfo.Binary, f *binfo.Func, pc uint64, line int) []binfo.Var {
+func mustVars(t *testing.T, bin *binfo.Binary, f *binfo.Func, pc uint64) []binfo.Var {
 	t.Helper()
-	vs, err := bin.Vars(f, pc, line)
+	vs, err := bin.Vars(f, pc)
 	if err != nil {
 		t.Fatal(err)
 	}
