@@ -23,7 +23,7 @@ on:
       - internal/adapter/internal/sourcepath/**
       - internal/adapter/agent/procdump/**
       - internal/adapter/agent/forksnap/**
-      - internal/adapter/tracer/ebpf/binfo/**
+      - internal/adapter/binfo/**
       - internal/core/contract/**
       - internal/core/domain/**
       - internal/core/port/**

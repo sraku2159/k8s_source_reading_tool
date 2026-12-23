@@ -3,7 +3,7 @@ package expr
 import (
 	"debug/dwarf"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
 // TypeName は typeName。値の型名の決まりを確かめるテストで使う。

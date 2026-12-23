@@ -2,7 +2,7 @@
 // （testdata/target）をビルドする。テストだけが使う。
 //
 // テストを動かしている Go のほか、KAIDOKU_BINFO_GO_VERSIONS に挙げた版でもビルドする。
-// 例: KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test ./internal/adapter/tracer/ebpf/...
+// 例: KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test ./internal/adapter/tracer/ebpf/... ./internal/adapter/binfo/
 // （Go の版の自動取得を使うので、初回はネットワークが要る）。
 package testtarget
 
