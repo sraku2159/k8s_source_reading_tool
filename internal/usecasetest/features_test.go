@@ -52,7 +52,7 @@ func TestFeatureView(t *testing.T) {
 		Catalog: catalog, Facts: collector,
 		Candidates: func(def domain.ComponentDefinition) []domain.FeatureCandidates {
 			// 並びは一覧の順と違ってよい。ビルドなどの候補は、ここでは渡さない。
-			return []domain.FeatureCandidates{usecase.SubmitCandidates(def.Name), usecase.UsageCandidates([]string{"release-{version}", "main"}),
+			return []domain.FeatureCandidates{usecase.SubmitCandidates(def.Name), usecase.UsageCandidates(domain.DocsFormat{Branches: []string{"release-{version}", "main"}}),
 				usecase.ProbeCandidates(probesOf[def.Name]), usecase.ReadyCandidates(def), usecase.StartCandidates(def)}
 		},
 	})

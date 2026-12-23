@@ -26,3 +26,19 @@ func TestContract(t *testing.T) {
 		return contract.DocsSourceFixture{Source: s, Format: docsformat.Builtin(), Version: v}
 	})
 }
+
+func TestContractOfTheJekyllLayout(t *testing.T) {
+	contract.RunDocsSource(t, func(t *testing.T) contract.DocsSourceFixture {
+		s := fake.New()
+		v := domain.KubeVersion{Major: 1, Minor: 9}
+		s.Add(domain.Docs{
+			Version:  v,
+			Branch:   "release-1.9",
+			Commit:   "4808519c4b6f2a1e0d6d2a5e3f1b9c7d8e0a1b2c",
+			Pages:    []domain.DocFile{{Path: "docs/tasks/run.md"}, {Path: "docs/concepts/pod.md"}},
+			Examples: []domain.DocFile{{Path: "docs/tasks/pod.yaml"}},
+			Partials: []domain.DocFile{{Path: "_includes/task-tutorial-prereqs.md"}, {Path: "_data/glossary/pod.yaml"}},
+		})
+		return contract.DocsSourceFixture{Source: s, Format: docsformat.Builtin(), Version: v}
+	})
+}

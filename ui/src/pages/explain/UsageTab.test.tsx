@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UiProvider } from "../../ui/UiProvider";
-import type { DocPageAnswer, UsageAnswer, UsageQuery } from "./usage";
+import { docsPlace, type DocPageAnswer, type UsageAnswer, type UsageQuery } from "./usage";
 import { UsageTab } from "./UsageTab";
 
 afterEach(cleanup);
@@ -116,5 +116,13 @@ describe("UsageTab", () => {
     expect(screen.queryByRole("button", { name: "Page 24 を開く" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "次の 5 ページを出す（残り 5 ページ）" }));
     expect(screen.getByRole("button", { name: "Page 24 を開く" })).toBeTruthy();
+  });
+});
+
+describe("docsPlace", () => {
+  it("docs の置き場所までを外す", () => {
+    expect(docsPlace("content/en/docs/concepts/docs/a.md")).toBe("concepts/docs/a.md");
+    expect(docsPlace("docs/concepts/a.md")).toBe("concepts/a.md");
+    expect(docsPlace("other/a.md")).toBe("other/a.md");
   });
 });
