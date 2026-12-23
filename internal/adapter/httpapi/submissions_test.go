@@ -57,13 +57,14 @@ func startedNames(rec *stubRecording) []string {
 	return names
 }
 
-// endedRecording は、誤り err が運ぶ、送信に失敗したので終えた記録の ID を返す。なければ空。
-func endedRecording(err error) string {
+// failedRecording は、誤り err が運ぶ、その送信のために始めた記録の ID と、どうなったかを「t1 ended」の形で返す。
+// 始めた記録がなければ空。
+func failedRecording(err error) string {
 	var ce *connect.Error
 	if !errors.As(err, &ce) {
 		return ""
 	}
-	return ce.Meta().Get("Kaidoku-Ended-Recording")
+	return strings.TrimSpace(ce.Meta().Get("Kaidoku-Failed-Recording") + " " + ce.Meta().Get("Kaidoku-Failed-Recording-State"))
 }
 
 // 送信に失敗したら、その送信のために始めた記録を終える。次の送信は、そのオブジェクトを起点にした記録に入る（Issue #944）。
@@ -85,8 +86,8 @@ func TestSubmitObjectEndsRecordingOfFailedSubmission(t *testing.T) {
 			if connect.CodeOf(err) != tc.want {
 				t.Fatalf("submit a = %v, want %v", err, tc.want)
 			}
-			if got := endedRecording(err); got != "t1" {
-				t.Errorf("ended recording = %q, want t1", got)
+			if got := failedRecording(err); got != "t1 ended" {
+				t.Errorf("recording = %q, want t1 ended", got)
 			}
 			if id, ok := rec.Current(); ok {
 				t.Errorf("trace %s is still being recorded after the submission failed", id)
@@ -109,8 +110,8 @@ func TestSubmitObjectKeepsRecordingStartedBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := submitConfigMap(t.Context(), f, "a", "")
-	if connect.CodeOf(err) != connect.CodeAlreadyExists || endedRecording(err) != "" {
-		t.Errorf("submit a = %v (ended recording %q), want already_exists without ending a recording", err, endedRecording(err))
+	if connect.CodeOf(err) != connect.CodeAlreadyExists || failedRecording(err) != "" {
+		t.Errorf("submit a = %v (recording %q), want already_exists without ending a recording", err, failedRecording(err))
 	}
 	if id, ok := rec.Current(); !ok || id != "t1" {
 		t.Errorf("current = (%s, %v), want t1 still being recorded", id, ok)
@@ -171,8 +172,8 @@ func TestSubmitObjectWhenEndingTheRecordingFails(t *testing.T) {
 	f := newFixtureWith(t, rejecting("a", domain.ErrAlreadyExists), withRecording(rec))
 	rec.setStop(errors.New("took too long"), true)
 	err := submitConfigMap(t.Context(), f, "a", "")
-	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(fmt.Sprint(err), "took too long") || endedRecording(err) != "" {
-		t.Errorf("submit a = %v (ended recording %q), want already_exists that says why t1 has not ended", err, endedRecording(err))
+	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(fmt.Sprint(err), "took too long") || failedRecording(err) != "t1 ending" {
+		t.Errorf("submit a = %v (recording %q), want already_exists that says why t1 has not ended", err, failedRecording(err))
 	}
 	if err := submitConfigMap(t.Context(), f, "b", ""); connect.CodeOf(err) != connect.CodeAborted || !strings.Contains(fmt.Sprint(err), "t1") {
 		t.Errorf("submit b while t1 is ending = %v, want aborted that names t1", err)
@@ -192,8 +193,8 @@ func TestSubmitObjectWhenTheEndedTraceIsNotSaved(t *testing.T) {
 	f := newFixtureWith(t, rejecting("a", domain.ErrAlreadyExists), withRecording(rec))
 	rec.setStop(errors.New("disk is full"), false)
 	err := submitConfigMap(t.Context(), f, "a", "")
-	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(fmt.Sprint(err), "disk is full") || endedRecording(err) != "t1" {
-		t.Errorf("submit a = %v (ended recording %q), want already_exists that says why t1 was not saved", err, endedRecording(err))
+	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(fmt.Sprint(err), "disk is full") || failedRecording(err) != "t1 incomplete" {
+		t.Errorf("submit a = %v (recording %q), want already_exists that says why t1 was not saved", err, failedRecording(err))
 	}
 	if err := submitConfigMap(t.Context(), f, "b", ""); err != nil {
 		t.Fatal(err)
@@ -271,8 +272,8 @@ func TestSubmitObjectEndsRecordingWhenTheGoalRefusesTheTrace(t *testing.T) {
 	_, goals, id := newGoalWithFixture(t, rec)
 	f := newFixtureWith(t, nil, withRecording(rec), func(c *httpapi.Config) { c.Goals.Store = goalsRefusingTraces{goals} })
 	err := submitConfigMap(t.Context(), f, "a", id)
-	if err == nil || endedRecording(err) != "t1" {
-		t.Errorf("submit a = %v (ended recording %q), want an error that ends t1", err, endedRecording(err))
+	if err == nil || failedRecording(err) != "t1 ended" {
+		t.Errorf("submit a = %v (recording %q), want an error that ends t1", err, failedRecording(err))
 	}
 	if _, ok := rec.Current(); ok || len(f.submitter.Submissions()) != 0 {
 		t.Error("the recording goes on or the object was submitted")

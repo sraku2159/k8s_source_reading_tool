@@ -564,7 +564,10 @@ describe("SubmitPage", () => {
     let reads = 0;
     const fake = fakeObjects({
       submitObject: () => {
-        throw new ConnectError('pods "web" already exists', Code.AlreadyExists, { "Kaidoku-Ended-Recording": "t3" });
+        throw new ConnectError('pods "web" already exists', Code.AlreadyExists, {
+          "Kaidoku-Failed-Recording": "t3",
+          "Kaidoku-Failed-Recording-State": "ended",
+        });
       },
     });
     renderPage({
@@ -581,12 +584,34 @@ describe("SubmitPage", () => {
     toSendStep();
     const before = reads;
     fireEvent.click(sendButton());
-    const ended = await screen.findByLabelText("終えた記録");
+    const ended = await screen.findByLabelText("失敗した送信の記録");
     expect(ended.textContent).toBe(
       "この送信のために始めた記録（トレース t3）は終えました。次に送るオブジェクトは、新しい記録に入ります。",
     );
     expect(within(ended).getByRole("link", { name: "トレース t3" }).getAttribute("href")).toBe("/traces/t3");
     await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it.each([
+    ["incomplete", "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。"],
+    ["ending", "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。"],
+  ])("tells what became of the recording of the failed submission when it is %s", async (state, note) => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw new ConnectError("disk is full", Code.Internal, {
+          "Kaidoku-Failed-Recording": "t3",
+          "Kaidoku-Failed-Recording-State": state,
+        });
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    expect((await screen.findByLabelText("失敗した送信の記録")).textContent).toContain(
+      `この送信のために始めた記録（トレース t3）${note}`,
+    );
   });
 
   it("tells to wait when the recording of the previous failed submission has not ended", async () => {
@@ -603,7 +628,7 @@ describe("SubmitPage", () => {
     expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
       "送信に失敗しました。前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください（aborted）: the recording t3 of the previous failed submission has not ended",
     );
-    expect(screen.queryByLabelText("終えた記録")).toBeNull();
+    expect(screen.queryByLabelText("失敗した送信の記録")).toBeNull();
   });
 
   it("shows why recording could not start, and resends the same manifest without recording on request", async () => {

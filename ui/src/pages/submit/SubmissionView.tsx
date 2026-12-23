@@ -33,13 +33,13 @@ export function SubmissionView({
         <Alert color="danger" aria-label="送信の失敗">
           <Stack gap="xs">
             <Text size="sm">{submission.message}</Text>
-            {submission.endedTrace ? (
-              <Text size="sm" aria-label="終えた記録">
+            {submission.recording ? (
+              <Text size="sm" aria-label="失敗した送信の記録">
                 この送信のために始めた記録（
-                <Anchor component={Link} to={traceUrl(submission.endedTrace)} inherit>
-                  トレース {submission.endedTrace}
+                <Anchor component={Link} to={traceUrl(submission.recording.traceId)} inherit>
+                  トレース {submission.recording.traceId}
                 </Anchor>
-                ）は終えました。次に送るオブジェクトは、新しい記録に入ります。
+                ）{submission.recording.note}
               </Text>
             ) : null}
           </Stack>

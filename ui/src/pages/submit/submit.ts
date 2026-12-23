@@ -89,12 +89,32 @@ export function describeFailure(action: string, err: unknown): string {
   return failureMessage(action, err, codeDescriptions);
 }
 
-/** 送信に失敗したので終えた記録のトレースの ID を、画面の API が誤りのメタデータで運ぶ見出し（internal/adapter/httpapi/submissions.go）。 */
-export const endedRecordingHeader = "Kaidoku-Ended-Recording";
+/**
+ * 失敗した送信のために始めた記録が、どうなったかの説明。キーは、画面の API が誤りのメタデータで運ぶ状態
+ * （internal/adapter/httpapi/submissions.go の recordingState）。トレースへのリンクのあとに続ける。
+ */
+const failedRecordingNotes: Readonly<Record<string, string>> = {
+  ended: "は終えました。次に送るオブジェクトは、新しい記録に入ります。",
+  incomplete:
+    "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。次に送るオブジェクトは、新しい記録に入ります。",
+  ending: "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。",
+};
 
-/** 送信の誤り err が運ぶ、送信に失敗したので終えた記録のトレースの ID。その送信のために始めた記録がなければ undefined。 */
-export function endedRecording(err: unknown): string | undefined {
-  return ConnectError.from(err).metadata.get(endedRecordingHeader) ?? undefined;
+/** 失敗した送信のために始めた記録。note は、その記録がどうなったか。 */
+export interface FailedRecording {
+  traceId: string;
+  note: string;
+}
+
+/** 送信の誤り err が運ぶ、その送信のために始めた記録。なければ undefined。 */
+export function failedRecording(err: unknown): FailedRecording | undefined {
+  const { metadata } = ConnectError.from(err);
+  const traceId = metadata.get("Kaidoku-Failed-Recording");
+  const state = metadata.get("Kaidoku-Failed-Recording-State") ?? "";
+  if (!traceId || !Object.hasOwn(failedRecordingNotes, state)) {
+    return undefined;
+  }
+  return { traceId, note: failedRecordingNotes[state] ?? "" };
 }
 
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0020-submit-when-recording-fails.md）。 */
