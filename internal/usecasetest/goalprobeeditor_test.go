@@ -188,6 +188,43 @@ func TestGoalProbeEditorUndoesWhenTheGoalCannotKeepIt(t *testing.T) {
 	}
 }
 
+// 外した組み込みの定義を戻すと、今のゴールからも外したマークが消える。ゴールに残せなければ、外したままに戻す。外していない
+// 定義は戻せず、ゴールも変えない。
+func TestGoalProbeEditorRestore(t *testing.T) {
+	ctx := testContext(t)
+	s := newGoalProbesSetup(t)
+	a := s.createGoal(t, "a")
+	if _, err := s.gb.Open(ctx, a, usecase.GoalOpenOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
+	marked := []domain.ProbeRef{{Component: kcm, ID: "kcm-lease-renew"}}
+
+	if err := s.editor.Restore(ctx, kcm, "not-removed"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Restore of a probe that is not removed = %v, want ErrNotFound", err)
+	}
+	boom := errors.New("disk full")
+	s.store.failWith(boom)
+	if err := s.editor.Restore(ctx, kcm, "kcm-lease-renew"); !errors.Is(err, boom) {
+		t.Errorf("Restore when the goal cannot be written = %v, want %v", err, boom)
+	}
+	s.store.failWith(nil)
+	if containsID(s.ids(t), "kcm-lease-renew") {
+		t.Error("Restore that could not be kept in the goal still restored the probe")
+	}
+	if got := s.goalProbes(t, a).Removed; !slices.Equal(got, marked) {
+		t.Errorf("goal's removed probes = %+v, want %+v", got, marked)
+	}
+
+	mustDo(t, s.editor.Restore(ctx, kcm, "kcm-lease-renew"))
+	if !containsID(s.ids(t), "kcm-lease-renew") {
+		t.Error("Restore did not bring the probe back")
+	}
+	if got := s.goalProbes(t, a).Removed; len(got) != 0 {
+		t.Errorf("goal's removed probes after Restore = %+v, want none", got)
+	}
+}
+
 func TestNewGoalProbeEditorNeedsTheSameEditor(t *testing.T) {
 	s := newGoalProbesSetup(t)
 	other, err := usecase.NewProbeEditor(s.overrides, s.reload)
