@@ -23,6 +23,7 @@ type Definitions struct {
 	sections  []sectionNaming
 	registers []domain.Candidate[goroutineRegister]
 	fields    map[RuntimeField][]fieldName
+	marks     []directMark
 }
 
 // sectionNaming は、DWARF のセクションの名前の頭と、中身の読み方の名前。
@@ -54,6 +55,12 @@ var runtimeFields = []RuntimeField{ItabType, TypeSize, PointerElem}
 // fieldName は、型と項目の名前の組。
 type fieldName struct {
 	typ, field string
+}
+
+// directMark は、型の記述子の1バイトの項目 fieldName の中の、interface の data に値を直接置く型に立つビット。
+type directMark struct {
+	fieldName
+	bit uint8
 }
 
 // Kind は、バイナリの読み方を外から置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）。
@@ -88,7 +95,11 @@ func Load(b []byte) (Definitions, error) {
 	if err != nil {
 		return Definitions{}, err
 	}
-	return Definitions{sections: sections, registers: registers, fields: fields}, nil
+	marks, err := directMarks(c.GetDirectInterfaceMarks())
+	if err != nil {
+		return Definitions{}, err
+	}
+	return Definitions{sections: sections, registers: registers, fields: fields, marks: marks}, nil
 }
 
 func sectionNamings(ps []*catalogv1.DebugSectionNaming) ([]sectionNaming, error) {
@@ -166,6 +177,20 @@ func runtimeFieldNames(ps []*catalogv1.RuntimeField) (map[RuntimeField][]fieldNa
 		if len(out[name]) == 0 {
 			return nil, fmt.Errorf("runtimeFields: no names for %q: %w", name, domain.ErrInvalidArgument)
 		}
+	}
+	return out, nil
+}
+
+func directMarks(ps []*catalogv1.DirectInterfaceMark) ([]directMark, error) {
+	var out []directMark
+	for i, p := range ps {
+		if p.GetType() == "" || p.GetField() == "" {
+			return nil, fmt.Errorf("directInterfaceMarks[%d]: type and field are required: %w", i, domain.ErrInvalidArgument)
+		}
+		if n := p.GetBit(); p.Bit == nil || n < 0 || n > 7 {
+			return nil, fmt.Errorf("directInterfaceMarks[%d]: bit must be from 0 to 7: %w", i, domain.ErrInvalidArgument)
+		}
+		out = append(out, directMark{fieldName: fieldName{typ: p.GetType(), field: p.GetField()}, bit: uint8(p.GetBit())})
 	}
 	return out, nil
 }

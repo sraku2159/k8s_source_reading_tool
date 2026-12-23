@@ -817,12 +817,13 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 	}
 	// 中身は interface の包みの中なので、深さを増やさない。
 	var child domain.Value
+	inline := direct(d.bin, typ-d.bias, ct)
 	switch {
-	case kindOf(ct) == kPtr:
+	case inline && kindOf(ct) == kPtr:
 		// 中身の欄がポインタそのもの。その先は elem に写してある。記述子が読めなかったときは、bytes に境目まで
 		// 写してある。中身の欄そのものは、interface の値の 8 バイト目にある。
 		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, pointee(tg), l.at(8))
-	case direct(ct):
+	case inline:
 		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil, l.at(8))
 	case tg.bytes == nil:
 		dl := d.to(data)

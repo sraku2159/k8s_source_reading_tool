@@ -62,6 +62,9 @@ type Binary struct {
 	// descriptors は、型の項目から、型の記述子の runtime.types からの位置。DW_AT_go_runtime_type のないバイナリでだけ作る
 	// （descriptors.go）。
 	descriptors map[dwarf.Offset]uint64
+	// directMarks は、interface の data に値を直接置く型に立つビット、direct はその答え（directiface.go）。
+	directMarks []descriptorBit
+	direct      directCache
 }
 
 // Func は、本体を持つ関数（埋め込まれていない関数）。
@@ -161,6 +164,7 @@ func (b *Binary) load(path string) error {
 	if b.typesBase != 0 && len(b.rtypes) == 0 {
 		b.readDescriptors()
 	}
+	b.directMarks = b.directBits()
 	return nil
 }
 

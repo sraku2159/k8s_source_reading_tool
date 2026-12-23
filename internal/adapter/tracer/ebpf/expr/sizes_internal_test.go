@@ -46,8 +46,8 @@ func TestDecodeTypesWithoutSize(t *testing.T) {
 	}
 }
 
-// interface の中身の欄に値そのものを置く型。map と chan は、DWARF ではポインタの typedef になる。
-func TestDirect(t *testing.T) {
+// 型の記述子を読めないときに、interface の data に値を直接置くとみなす型。map と chan は、DWARF ではポインタの typedef になる。
+func TestDirectShape(t *testing.T) {
 	pointer := &dwarf.PtrType{CommonType: dwarf.CommonType{ByteSize: 8}, Type: oldInt}
 	one := func(e dwarf.Type) dwarf.Type {
 		return &dwarf.StructType{CommonType: dwarf.CommonType{ByteSize: 8}, StructName: "main.one", Field: []*dwarf.StructField{{Name: "F", Type: e}}}
@@ -65,7 +65,7 @@ func TestDirect(t *testing.T) {
 		"struct with other fields": {oldPod, false},
 		"array of one func":        {&dwarf.ArrayType{Count: 1, Type: oldFunc}, true},
 	} {
-		if got := direct(tc.t); got != tc.want {
+		if got := directShape(tc.t); got != tc.want {
 			t.Errorf("%s: got %v, want %v", name, got, tc.want)
 		}
 	}

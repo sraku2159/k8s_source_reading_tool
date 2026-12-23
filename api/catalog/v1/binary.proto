@@ -17,6 +17,10 @@ message BinaryCatalog {
   repeated GoroutineRegister goroutine_registers = 2;
   // runtime_fields は、Go の runtime の型の項目。
   repeated RuntimeField runtime_fields = 3;
+  // direct_interface_marks は、interface の data に値を直接置く型の、型の記述子に付くビット。バイナリの DWARF にある項目を
+  // すべて見て、どれか1つでも立っていれば、直接置く型とする。1つも書かないか、書いた項目が DWARF に1つもなければ、
+  // 型の形だけで決める（Go 1.25 までのコンパイラと同じ決め方）。
+  repeated DirectInterfaceMark direct_interface_marks = 4;
 }
 
 // DebugSectionNaming は、DWARF のセクションの名前の付け方と、中身の読み方。
@@ -49,6 +53,16 @@ message RuntimeField {
   string name = 1;
   // names は、型と項目の名前の候補。書いた順に探し、バイナリの DWARF に最初に見つかったものを使う。
   repeated RuntimeFieldName names = 2;
+}
+
+// DirectInterfaceMark は、型の記述子の1バイトの項目の中の、1つのビット。
+message DirectInterfaceMark {
+  // type は、型の記述子の型の名前（例: internal/abi.Type）。
+  string type = 1;
+  // field は、項目の名前（例: TFlag）。
+  string field = 2;
+  // bit は、ビットの番号（最下位が 0。0 から 7）。必ず書く。
+  optional int32 bit = 3;
 }
 
 // RuntimeFieldName は、型と項目の名前の組。
