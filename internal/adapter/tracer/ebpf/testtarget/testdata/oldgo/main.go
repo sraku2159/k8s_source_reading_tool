@@ -65,9 +65,41 @@ func check(n int) error {
 	return nil
 }
 
+// atMost は、入口のスタックの確かめがなく、比較の分岐がある（#945）。Go 1.8 の arm64 は、ほかの関数を呼ばない関数にも確かめを
+// 入れるので、go:nosplit で外す。
+//
+//go:nosplit
+//go:noinline
+func atMost(n, limit uint) uint {
+	if n <= limit {
+		return n
+	}
+	return limit
+}
+
+// bigFrame と hugeFrame は、フレームが大きく、入口のスタックの確かめの形がふつうの関数と違う。hugeFrame は 64KiB を超える。
+//
+//go:noinline
+func bigFrame(n uint) byte {
+	var a [8000]byte
+	a[n] = 1
+	return *address(&a[n])
+}
+
+//go:noinline
+func hugeFrame(n uint) byte {
+	var a [100000]byte
+	a[n] = 1
+	return *address(&a[n])
+}
+
+//go:noinline
+func address(p *byte) *byte { return p }
+
 func main() {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
+		_ = bigFrame(atMost(1, 2)) + hugeFrame(1)
 		_, _ = unnamed(1)
 		_, _ = blank(1)
 		_ = retry("retry", 1)
