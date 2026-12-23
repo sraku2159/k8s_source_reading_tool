@@ -53,20 +53,22 @@ func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	if err != nil && !errors.As(err, &exit) {
 		return Output{}, &domain.UnknownError{Cause: domain.UnknownNotRun, Err: err}
 	}
-	return Output{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Status: cmd.ProcessState.String()}, nil
+	return Output{Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(), Status: cmd.ProcessState.String()}, nil
 }
 
+// limitedBuffer は、先頭の max バイトを残し、超えたら over を true にして残りを捨てる。書く側は止めない。bytes.Buffer を
+// 埋め込むと、io.Copy が Write の代わりに ReadFrom を呼び、上限が効かなくなる。
 type limitedBuffer struct {
-	bytes.Buffer
+	buf  bytes.Buffer
 	max  int
 	over bool
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.max - b.Len(); len(p) > room {
+	if room := b.max - b.buf.Len(); len(p) > room {
 		b.over = true
-		b.Buffer.Write(p[:max(room, 0)])
+		b.buf.Write(p[:max(room, 0)])
 		return len(p), nil
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
