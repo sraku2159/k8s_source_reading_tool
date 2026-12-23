@@ -1,11 +1,10 @@
-// Package agent は、プロセスを置いた箱のエージェントにデバッガを取り付けさせる port.Debugger の実装（バックエンドの
-// 側）。domain.Process のコンポーネントで箱を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
+// Package agent は、プロセスを置いた Box のエージェントにデバッガを取り付けさせる port.Debugger の実装（バックエンドの
+// 側）。domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 package agent
 
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -14,14 +13,14 @@ import (
 
 // Debugger は port.Debugger を満たす。
 type Debugger struct {
-	byName map[domain.ComponentName]boxagent.API
+	byName map[domain.ComponentName]boxagent.DebugAPI
 }
 
 var _ port.Debugger = (*Debugger)(nil)
 
-// New は、コンポーネントの名前から、それを置いた箱のエージェントを引く Debugger を返す。
-func New(agents map[domain.ComponentName]boxagent.API) *Debugger {
-	byName := make(map[domain.ComponentName]boxagent.API, len(agents))
+// New は、コンポーネントの名前から、それを置いた Box のエージェントを引く Debugger を返す。
+func New[A boxagent.DebugAPI](agents map[domain.ComponentName]A) *Debugger {
+	byName := make(map[domain.ComponentName]boxagent.DebugAPI, len(agents))
 	for c, a := range agents {
 		byName[c] = a
 	}
@@ -38,43 +37,24 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 	if err != nil {
 		return nil, err
 	}
-	// 止まった通知はセッションのあいだ読み続ける。Attach の ctx が終わっても止めない。
-	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	in, err := a.Stopped(streamCtx, id)
+	// 1回の停止に通知は1つで、Continue するまで次は来ないので、溜めるのは1つで足りる。
+	stream, err := boxagent.OpenStream(ctx, 1,
+		func(ctx context.Context) (<-chan domain.StopEvent, error) { return a.Stopped(ctx, id) },
+		func(ctx context.Context) error { return a.DetachDebug(ctx, id) })
 	if err != nil {
-		cancel()
-		_ = a.DetachDebug(ctx, id)
 		return nil, err
 	}
-	// 1回の停止に通知は1つで、Continue するまで次は来ないので、溜めるのは1つで足りる。
-	s := &session{agent: a, id: id, cancel: cancel, stopped: make(chan domain.StopEvent, 1)}
-	go func() {
-		defer cancel()
-		boxagent.Follow(streamCtx, in, s.stopped, func(ctx context.Context) (<-chan domain.StopEvent, error) {
-			return a.Stopped(ctx, id)
-		}, s.isDetached)
-	}()
-	return s, nil
+	return &session{agent: a, id: id, stream: stream}, nil
 }
 
 type session struct {
-	agent   boxagent.API
-	id      boxagent.DebugID
-	cancel  context.CancelFunc
-	stopped chan domain.StopEvent
-
-	mu       sync.Mutex
-	detached bool
-}
-
-func (s *session) isDetached() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.detached
+	agent  boxagent.DebugAPI
+	id     boxagent.DebugID
+	stream *boxagent.Stream[domain.StopEvent]
 }
 
 func (s *session) live() error {
-	if s.isDetached() {
+	if s.stream.Detached() {
 		return fmt.Errorf("agent debugger: session is detached: %w", domain.ErrNotReady)
 	}
 	return nil
@@ -94,7 +74,7 @@ func (s *session) ClearBreakpoint(ctx context.Context, id domain.BreakpointID) e
 	return s.agent.ClearBreakpoint(ctx, s.id, id)
 }
 
-func (s *session) Stopped() <-chan domain.StopEvent { return s.stopped }
+func (s *session) Stopped() <-chan domain.StopEvent { return s.stream.Events() }
 
 func (s *session) Stack(ctx context.Context, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
 	if err := s.live(); err != nil {
@@ -117,19 +97,5 @@ func (s *session) Continue(ctx context.Context) error {
 	return s.agent.Continue(ctx, s.id)
 }
 
-// Detach はエージェントにデバッガを外させる。Stopped は、エージェントが流れを閉じてから閉じる。
-func (s *session) Detach(ctx context.Context) error {
-	s.mu.Lock()
-	if s.detached {
-		s.mu.Unlock()
-		return nil
-	}
-	s.detached = true
-	s.mu.Unlock()
-	err := s.agent.DetachDebug(ctx, s.id)
-	if err != nil {
-		// 流れが閉じないことがあるので、待たずに閉じる。
-		s.cancel()
-	}
-	return err
-}
+// Detach は port.DebugSession を満たす。
+func (s *session) Detach(ctx context.Context) error { return s.stream.Detach(ctx) }

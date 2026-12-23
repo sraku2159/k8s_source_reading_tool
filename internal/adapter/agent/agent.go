@@ -2,7 +2,8 @@
 //
 // エージェントは、Box に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡の取り付け（eBPF の記録、
 // Delve のブレークポイント）を持つ。操作は API にまとめ、Box の中では Agent が満たし、バックエンドでは通信のクライアントが
-// 満たす。バックエンドの側の port の実装（componentruntime/agent、tracer/agent、debugger/agent）は API だけを呼ぶ。
+// 満たす。バックエンドの側の port の実装のうち、プロセスに取り付けるものとスナップショットを扱うものは、使う操作だけを受け取る
+// （tracer/agent は TraceAPI、debugger/agent は DebugAPI など）。起動とビルドを扱う componentruntime/agent は API を受け取る。
 //
 // 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
 // 追跡のイベントとブレークポイントで止まった通知は、取り付けた Tracer、Debugger のチャネルをそのまま流す。読み手が
@@ -52,6 +53,20 @@ type API interface {
 	MarkBuildRunning(ctx context.Context, name domain.ComponentName) error
 	MarkBuildFailed(ctx context.Context, name domain.ComponentName, reason string) error
 
+	// TraceAPI は、Box の中のプロセスの追跡（eBPF の記録）。
+	TraceAPI
+	// DebugAPI は、Box の中のプロセスのデバッガ（Delve のブレークポイント）。
+	DebugAPI
+	// SnapshotAPI は、スナップショットのダンプを Box の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
+	SnapshotAPI
+	// CaptureAPI は、詳しく記録する関数のスナップショットを Box の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
+	CaptureAPI
+	// NetAPI は、Box の network namespace での接続の観測（docs/decisions/0030-service-access-events.md）。
+	NetAPI
+}
+
+// TraceAPI は、Box の中のプロセスの追跡の操作。取り付けられるプロセスと、知らない ID の扱いは API と同じ。
+type TraceAPI interface {
 	// AttachTrace は p に追跡を取り付け、その ID を返す。
 	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
 	// SetProbes は port.TraceSession.SetProbes。
@@ -62,7 +77,10 @@ type API interface {
 	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
 	DetachTrace(ctx context.Context, id TraceID) error
+}
 
+// DebugAPI は、Box の中のプロセスのデバッガの操作。取り付けられるプロセスと、知らない ID の扱いは API と同じ。
+type DebugAPI interface {
 	// AttachDebug は p にデバッガを取り付け、その ID を返す。
 	AttachDebug(ctx context.Context, p domain.Process) (DebugID, error)
 	// SetBreakpoint、ClearBreakpoint、Stack、LoadValue、Continue は port.DebugSession の同じ名前の操作。
@@ -75,13 +93,6 @@ type API interface {
 	Stopped(ctx context.Context, id DebugID) (<-chan domain.StopEvent, error)
 	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
 	DetachDebug(ctx context.Context, id DebugID) error
-
-	// SnapshotAPI は、スナップショットのダンプを Box の中で取り、開く操作（docs/decisions/0011-snapshot-storage.md）。
-	SnapshotAPI
-	// CaptureAPI は、詳しく記録する関数のスナップショットを Box の中で取り、開く操作（docs/decisions/0019-detailed-functions.md）。
-	CaptureAPI
-	// NetAPI は、Box の network namespace での接続の観測（docs/decisions/0030-service-access-events.md）。
-	NetAPI
 }
 
 // Config は Agent の設定。
