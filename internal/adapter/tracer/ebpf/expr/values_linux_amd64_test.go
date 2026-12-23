@@ -215,7 +215,7 @@ func TestFunctionsInInterface(t *testing.T) {
 			stopAt(t, testtarget.Binary(t, b), "a\n", []uint64{f.Entry}, func(_ uint64, regs []uint64, mem expr.Memory) {
 				hit = true
 				args := prog.Values(expr.Run(prog, regs, mem), 0, classifier(t, bin, mem)).Args
-				plain, ok := find(args, []string{"plain"})
+				plain, ok := find(args, []string{"plain", "Label"})
 				addr, found := strings.CutPrefix(plain.Text, "main.hook ")
 				if !ok || !found {
 					t.Fatalf("plain = %+v", plain)
