@@ -65,6 +65,7 @@ type target struct {
 	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
 	last   uint64 // main.last の番地
 	ticks  uint64 // main.ticks の番地
+	usr1   uint64 // main.usr1 の番地
 }
 
 func startTarget(t *testing.T, bin string) *target {
@@ -115,10 +116,12 @@ func startTarget(t *testing.T, bin string) *target {
 			tg.last = s.Value
 		case "main.ticks":
 			tg.ticks = s.Value
+		case "main.usr1":
+			tg.usr1 = s.Value
 		}
 	}
-	if tg.last == 0 || tg.ticks == 0 {
-		t.Fatalf("symbols: last=%#x ticks=%#x", tg.last, tg.ticks)
+	if tg.last == 0 || tg.ticks == 0 || tg.usr1 == 0 {
+		t.Fatalf("symbols: last=%#x ticks=%#x usr1=%#x", tg.last, tg.ticks, tg.usr1)
 	}
 	tg.insn = readMem(t, cmd.Process.Pid, tg.entry, breakLen)
 	tg.orig = tg.insn[0]
@@ -315,9 +318,9 @@ func TestSnapshotAtHit(t *testing.T) {
 	}
 }
 
-// TestSnapshotWithSignalsDuringClone は、clone のあいだにスレッドへシグナルが届いても、スナップショットを作れることを
-// 確かめる（#556）。届くと clone は ERESTARTNOINTR（errno 513）を返すので、呼び直す。clone を呼ぶたびに、別の
-// スレッドから対象のスレッドへ SIGURG を続けて送る。Go のプロセスは SIGURG を割り込みの合図に使うので、送っても動き続ける。
+// TestSnapshotWithSignalsDuringClone は、clone のあいだにスレッドへシグナルが続けて届いても、スナップショットを作れることを
+// 確かめる（#556）。clone を呼ぶたびに、別のスレッドから対象のスレッドへ SIGURG を続けて送る。届く時機は決まらない（決めて
+// 確かめるのは TestSnapshotWithSignalInEveryClone）。Go のプロセスは SIGURG を割り込みの合図に使うので、送っても動き続ける。
 func TestSnapshotWithSignalsDuringClone(t *testing.T) {
 	const hits = 50
 	for name, bin := range binaries {
@@ -360,6 +363,138 @@ func TestSnapshotWithSignalsDuringClone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// signalInsideSyscall は、clone を実行する直前のスレッド tid を、clone の入口まで進めて止め、そこで sig を送る。カーネルは
+// clone の始めに届いているシグナルを見るので、sig がブロックされていなければ、clone は必ず ERESTARTNOINTR を返す。ptrace の
+// 要求なので、beforeClone の中（ptrace を付けたスレッド）で呼ぶ。
+func signalInsideSyscall(pid, tid int, sig unix.Signal) error {
+	for {
+		if err := unix.PtraceSyscall(tid, 0); err != nil {
+			return fmt.Errorf("run to the syscall: %w", err)
+		}
+		var st unix.WaitStatus
+		if _, err := unix.Wait4(tid, &st, unix.WALL, nil); err != nil {
+			return fmt.Errorf("wait for the syscall: %w", err)
+		}
+		if !st.Stopped() {
+			return fmt.Errorf("wait for the syscall: status %#x", uint32(st))
+		}
+		if st.StopSignal() == unix.SIGTRAP {
+			return unix.Tgkill(pid, tid, sig)
+		}
+		// 前の回に送ったシグナルを渡す停止。渡さずに進める（この回にまた送る）。
+	}
+}
+
+// TestSnapshotWithSignalInEveryClone は、clone を呼ぶたびに必ずシグナルが届いても、スナップショットを作れること、届いた
+// シグナルをあとで対象に渡すこと、シグナルのマスクを対象にも子プロセスにも残さないことを確かめる（#956）。
+func TestSnapshotWithSignalInEveryClone(t *testing.T) {
+	const hits = 5
+	for name, bin := range binaries {
+		t.Run(name, func(t *testing.T) {
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			ctx := context.Background()
+			sent := make(chan error, 100)
+			defer forksnap.SetBeforeClone(func(pid, tid int) { sent <- signalInsideSyscall(pid, tid, unix.SIGUSR1) })()
+			s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close(ctx)
+			if err := s.SetFunctions(ctx, handleTarget(hits)); err != nil {
+				t.Fatal(err)
+			}
+			got := collect(t, s, hits)
+			for i, h := range got {
+				if h.Err != nil || h.Child == 0 {
+					t.Errorf("hit %d = %+v, want a child without error", i, h)
+					continue
+				}
+				if mask := blockedSignals(t, h.Child); mask != noSignals {
+					t.Errorf("child %d blocks signals %s, want none", h.Child, mask)
+				}
+				release(h.Child)
+			}
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			for len(sent) > 0 {
+				if err := <-sent; err != nil {
+					t.Errorf("signal inside clone: %v", err)
+				}
+			}
+			// 当たったスレッドは goroutine を動かしているので、ふだんはどのシグナルもブロックしない（Go のランタイムが、シグナルの
+			// 処理やスレッドを作るあいだだけブロックする）。
+			for _, h := range got {
+				waitFor(t, fmt.Sprintf("thread %d to block no signals", h.TID), func() bool {
+					return blockedSignals(t, h.TID) == noSignals
+				})
+			}
+			// 同じシグナルは、受け取る前に続けて届くと1つにまとまるので、数は当たりの数より少ないことがある。
+			waitFor(t, "the target to receive the signals", func() bool { return readInt(t, pid, tg.usr1) > 0 })
+		})
+	}
+}
+
+// 割り込みで失敗した clone だけを、決めた回数まで呼び直す。
+func TestRetryClone(t *testing.T) {
+	interrupted := fmt.Errorf("clone: %w", forksnap.ErrRestartNoIntr)
+	for _, c := range []struct {
+		name      string
+		failures  int   // 成功するまでに失敗する回数
+		err       error // その誤り
+		wantCalls int
+		wantErr   error
+	}{
+		{"succeeds at once", 0, nil, 1, nil},
+		{"succeeds on the last attempt", forksnap.CloneAttempts - 1, interrupted, forksnap.CloneAttempts, nil},
+		{"gives up after the last attempt", forksnap.CloneAttempts, interrupted, forksnap.CloneAttempts, forksnap.ErrRestartNoIntr},
+		{"does not retry other errors", 1, unix.ENOMEM, 1, unix.ENOMEM},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			child, err := forksnap.RetryClone(func() (int, error) {
+				if calls++; calls <= c.failures {
+					return 0, c.err
+				}
+				return 42, nil
+			})
+			if !errors.Is(err, c.wantErr) || (err == nil) != (child == 42) || calls != c.wantCalls {
+				t.Errorf("RetryClone = %d, %v after %d calls, want the error %v after %d calls", child, err, calls, c.wantErr, c.wantCalls)
+			}
+		})
+	}
+}
+
+// waitFor は、cond が true になるのを 2 秒まで待つ。
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); !cond(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+// noSignals は、blockedSignals の、何もブロックしていないときの値。
+const noSignals = "0000000000000000"
+
+// blockedSignals は、スレッド tid がブロックしているシグナルの集合（/proc/<tid>/status の SigBlk）を返す。
+func blockedSignals(t *testing.T, tid int) string {
+	t.Helper()
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", tid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(b)) {
+		if v, ok := strings.CutPrefix(line, "SigBlk:"); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	t.Fatalf("no SigBlk in the status of %d", tid)
+	return ""
 }
 
 func TestSetFunctionsInvalidLimit(t *testing.T) {

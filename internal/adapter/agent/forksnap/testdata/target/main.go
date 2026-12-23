@@ -1,10 +1,12 @@
 // Command target は forksnap のテストがスナップショットを取る小さなプログラム。main の goroutine が handle を 5ms ごとに呼び、
 // 別の goroutine が ticks を 1ms ごとに増やし続ける（スナップショットを取っているあいだ、ほかのスレッドが止まらないことを確かめる）。
+// SIGUSR1 を受け取るたびに usr1 を増やす（スナップショットのあいだに届いたシグナルが、あとで届くことを確かめる）。
 package main
 
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -20,6 +22,7 @@ var (
 	// last は handle を呼ぶ直前に、渡す payload の N を入れる（スナップショットのメモリとレジスタが同じ瞬間か確かめる）。
 	last  atomic.Int64
 	ticks atomic.Int64
+	usr1  atomic.Int64
 )
 
 // handle はスナップショットを取る関数。入口のスタックの確かめがあるよう、呼び出しを含める。
@@ -49,6 +52,13 @@ func main() {
 		for {
 			ticks.Add(1)
 			time.Sleep(time.Millisecond)
+		}
+	}()
+	received := make(chan os.Signal, 1)
+	signal.Notify(received, syscall.SIGUSR1)
+	go func() {
+		for range received {
+			usr1.Add(1)
 		}
 	}()
 	allowAnyTracer()
