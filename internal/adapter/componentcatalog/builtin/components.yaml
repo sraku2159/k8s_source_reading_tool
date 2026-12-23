@@ -28,6 +28,8 @@
 # leaderElection の lostLog は、リーダーを失って終わるときのログ（kube-controller-manager の v1.36 は
 # "leaderelection lost/stopped"、kube-scheduler は "Leaderelection lost"）をどちらも大文字と小文字を区別せずに
 # 見分けられる文にする（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
+# lostExitCodes は、そのときの終了コード。いまのバージョンは1。klog.Fatalf で終わるもの（v1.23 以前の
+# kube-controller-manager など、#802）は255（klog の Fatal は os.Exit(255) を呼ぶ）。
 # longPauseFlags は、Delve のブレークポイントで長く止めたいときに設定のページから1回で入れる値（0005 の案B）。
 # 0005 で試した値で、リースの更新の期限（renew deadline）の 3000秒より短く止めるかぎり、リーダーを失わない。
 # lease duration は renew deadline より長く、renew deadline は retry period の1.2倍より長くする（client-go の
@@ -200,6 +202,7 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-controller-manager}
       lostLog: leaderelection lost
+      lostExitCodes: [1, 255]
       longPauseFlags:
         leader-elect-lease-duration: 3600s
         leader-elect-renew-deadline: 3000s
@@ -246,6 +249,7 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-scheduler}
       lostLog: leaderelection lost
+      lostExitCodes: [1, 255]
       # v1.15 以前の文（https://github.com/kubernetes/kubernetes/blob/v1.15.0/cmd/kube-scheduler/app/server.go#L254）。
       otherLostLogs: [lost master]
       longPauseFlags:

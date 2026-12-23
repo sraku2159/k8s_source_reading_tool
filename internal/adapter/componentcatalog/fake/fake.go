@@ -64,6 +64,7 @@ func ControlPlane() []domain.ComponentDefinition {
 			LeaderElection: &domain.LeaderElection{
 				Lease:          domain.LeaseRef{Namespace: "kube-system", Name: "kube-controller-manager"},
 				LostLog:        "leaderelection lost",
+				LostExitCodes:  []int{1},
 				LongPauseFlags: longPauseFlags(),
 			},
 		},
@@ -79,6 +80,7 @@ func ControlPlane() []domain.ComponentDefinition {
 			LeaderElection: &domain.LeaderElection{
 				Lease:          domain.LeaseRef{Namespace: "kube-system", Name: "kube-scheduler"},
 				LostLog:        "leaderelection lost",
+				LostExitCodes:  []int{1},
 				LongPauseFlags: longPauseFlags(),
 			},
 		},

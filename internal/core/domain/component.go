@@ -57,7 +57,7 @@ type ComponentDefinition struct {
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
 //   - 起動する前にロック（Lease）を消す。kube-controller-manager は終わるときに Lease を手放さないので、消さないと
 //     起動し直したプロセスは古い Lease の期限が切れるまで待つ（リースの期間を延ばす案B では最大で期間いっぱい）。
-//   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLogs のどれかを含むログと、終了コード1か255）、起動し直して
+//   - Delve で止めているあいだにリーダーを失って自分で終わったら（LostLogs のどれかを含むログと、LostExitCodes のどれか）、起動し直して
 //     トレースにマーク（RestartMark）を残す（案C）。
 //   - Delve で長く止めたい人のために、リースの期間を延ばす設定値（LongPauseFlags）を、設定のページから1回で
 //     入れられるようにする（案B）。デフォルトの設定は変えない。
@@ -70,6 +70,9 @@ type LeaderElection struct {
 	LostLog string
 	// OtherLostLogs は、バージョンによって文が違うときの、LostLog のほかの文（例: v1.15 以前の kube-scheduler の "lost master"）。
 	OtherLostLogs []string
+	// LostExitCodes は、リーダーを失って自分で終わるときの終了コード（ProcessExit.Code）。バージョンによって違うことがあるので、
+	// どれか1つで終われば、リーダーを失ったとみなす（ログの文も要る）。1つ以上要る。
+	LostExitCodes []int
 	// LongPauseFlags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
 	// "--" を付けない）。例: leader-elect-lease-duration に 3600s。なければ nil（設定のページにボタンを出さない）。
 	LongPauseFlags map[string]string
@@ -171,6 +174,9 @@ func ValidateCatalog(defs []ComponentDefinition) error {
 			// 空の文は、どのログの行にも含まれる。
 			if slices.Contains(le.LostLogs(), "") {
 				return fmt.Errorf("component %q: leader election needs the log line printed when leadership is lost, and no empty ones", d.Name)
+			}
+			if len(le.LostExitCodes) == 0 {
+				return fmt.Errorf("component %q: leader election needs the exit codes used when leadership is lost", d.Name)
 			}
 			for name, value := range le.LongPauseFlags {
 				if name == "" || strings.HasPrefix(name, "-") || value == "" {

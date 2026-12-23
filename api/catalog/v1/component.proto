@@ -90,7 +90,7 @@ message LaunchEnv {
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
-// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、終了コード1か255）起動し直す。
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、lost_exit_codes のどれか）起動し直す。
 message LeaderElection {
   // lease は、コンポーネントがリーダーを取るのに使う Lease。
   LeaseRef lease = 1;
@@ -102,6 +102,9 @@ message LeaderElection {
   map<string, string> long_pause_flags = 3;
   // other_lost_logs は、バージョンによって文が違うときの、lost_log のほかの文。どれか1つを含めば、リーダーを失ったとみなす。
   repeated string other_lost_logs = 4;
+  // lost_exit_codes は、リーダーを失って自分で終わるときの終了コード。バージョンによって違えば、すべて書く。どれか1つで終われば、
+  // リーダーを失ったとみなす（ログの文も要る）。書かなければ [1, 255] と同じ。
+  repeated int32 lost_exit_codes = 5;
 }
 
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。

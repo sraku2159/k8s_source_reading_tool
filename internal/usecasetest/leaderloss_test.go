@@ -171,10 +171,11 @@ func TestLeaderLossRestartsAndMarks(t *testing.T) {
 	}
 }
 
-// redefinedCatalog は、kcm の LostLog だけを、テストの途中で替えられるカタログ。
+// redefinedCatalog は、kcm の LostLog と LostExitCodes だけを、テストの途中で替えられるカタログ。
 type redefinedCatalog struct {
 	port.ComponentCatalog
-	lostLog atomic.Value
+	lostLog       atomic.Value
+	lostExitCodes atomic.Value
 }
 
 func (c *redefinedCatalog) Get(ctx context.Context, name domain.ComponentName) (domain.ComponentDefinition, error) {
@@ -182,6 +183,11 @@ func (c *redefinedCatalog) Get(ctx context.Context, name domain.ComponentName) (
 	if s, ok := c.lostLog.Load().(string); ok && name == kcm && err == nil {
 		le := *def.LeaderElection
 		le.LostLog = s
+		def.LeaderElection = &le
+	}
+	if codes, ok := c.lostExitCodes.Load().([]int); ok && name == kcm && err == nil {
+		le := *def.LeaderElection
+		le.LostExitCodes = codes
 		def.LeaderElection = &le
 	}
 	return def, err
@@ -203,6 +209,27 @@ func TestLeaderLossReadsTheDefinitionAtEveryStart(t *testing.T) {
 	}
 	second := h.waitNewProcess(kcm, old)
 	if err := h.runtime.Exit(kcm, 1, "E1222 kube-controller-manager gave up the lock"); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, second)
+}
+
+// TestLeaderLossReadsTheExitCodesAtEveryStart は、定義の LostExitCodes が変わったら、次の起動から新しい終了コードで見分ける
+// ことを確かめる。
+func TestLeaderLossReadsTheExitCodesAtEveryStart(t *testing.T) {
+	ctx := testContext(t)
+	var catalog *redefinedCatalog
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+		catalog = &redefinedCatalog{ComponentCatalog: cfg.Catalog}
+		cfg.Catalog = catalog
+	})
+	catalog.lostExitCodes.Store([]int{7})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	second := h.waitNewProcess(kcm, old)
+	if err := h.runtime.Exit(kcm, 7, kcmLostLine); err != nil {
 		t.Fatalf("Exit: %v", err)
 	}
 	h.waitNewProcess(kcm, second)

@@ -128,16 +128,33 @@ func launchEnv(in []*catalogv1.LaunchEnv) ([]domain.Candidate[domain.LaunchEnv],
 	return out, nil
 }
 
+// defaultLostExitCodes は、定義に lost_exit_codes がないときの値。この項目ができる前に書いた定義も、前と同じ終了コードで
+// 見分けるために使う。
+var defaultLostExitCodes = []int32{1, 255}
+
 func leaderElection(p *catalogv1.LeaderElection) *domain.LeaderElection {
 	if p == nil {
 		return nil
+	}
+	codes := p.GetLostExitCodes()
+	if len(codes) == 0 {
+		codes = defaultLostExitCodes
 	}
 	return &domain.LeaderElection{
 		Lease:          domain.LeaseRef{Namespace: p.GetLease().GetNamespace(), Name: p.GetLease().GetName()},
 		LostLog:        p.GetLostLog(),
 		OtherLostLogs:  nilIfEmpty(p.GetOtherLostLogs()),
+		LostExitCodes:  toInts(codes),
 		LongPauseFlags: nilIfEmptyMap(p.GetLongPauseFlags()),
 	}
+}
+
+func toInts(in []int32) []int {
+	out := make([]int, len(in))
+	for i, n := range in {
+		out[i] = int(n)
+	}
+	return out
 }
 
 func fromProtoCertificates(in []*catalogv1.CertificateRequest) ([]domain.CertificateRequest, error) {

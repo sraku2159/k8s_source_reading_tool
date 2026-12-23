@@ -43,7 +43,7 @@ func TestLeaderRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := leaderRun{lostLogs: []string{"leaderelection lost", "lost master"}}
+			r := leaderRun{signs: lossSigns{logs: []string{"leaderelection lost", "lost master"}, exitCodes: []int{1, 255}}}
 			for _, e := range tc.events {
 				if e.state != nil {
 					r = r.withState(*e.state)
