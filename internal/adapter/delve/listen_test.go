@@ -46,8 +46,8 @@ func TestEveryDelveVersionHasAListenKind(t *testing.T) {
 		if slices.Contains(tcp, v.ID) {
 			want = listenTCPLocalhost
 		}
-		if v.Value != want {
-			t.Errorf("Delve %s listens on %q, want %q", v.ID, v.Value, want)
+		if v.Value.Listen != want {
+			t.Errorf("Delve %s listens on %q, want %q", v.ID, v.Value.Listen, want)
 		}
 	}
 }

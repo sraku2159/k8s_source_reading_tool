@@ -137,6 +137,17 @@ func TestTreeOfGOPATHBuild(t *testing.T) {
 	}
 }
 
+// Kubernetes の v1.14 以前のソースには go.mod がなく、Godeps がある。
+func TestTreeWithoutGoMod(t *testing.T) {
+	src := t.TempDir()
+	mustMkdir(t, filepath.Join(src, "plugin", "cmd", "kube-scheduler"))
+	mustMkdir(t, filepath.Join(src, "Godeps"))
+	tree := NewTree(filepath.Join(src, "plugin", "cmd", "kube-scheduler", "scheduler.go"), nil)
+	if got := tree.Rel(filepath.Join(src, "pkg", "api", "types.go")); got != "pkg/api/types.go" {
+		t.Errorf("Rel = %q, want pkg/api/types.go", got)
+	}
+}
+
 func mustMkdir(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

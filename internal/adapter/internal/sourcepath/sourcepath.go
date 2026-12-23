@@ -68,7 +68,8 @@ func vendorLinks(root string) []link {
 // モジュールのパスの差からモジュールのルートを求め、ほかのモジュールを相対パス（etcd の ../api など）で replace
 // していれば、それらを含むいちばん近いディレクトリまで広げる。
 // ビルドの情報にモジュールがなければ（Kubernetes の v1.24 以前の GOPATH のビルド）、go.mod のあるいちばん近い
-// ディレクトリにする。
+// ディレクトリにする。go.mod もなければ（Kubernetes の v1.14 以前）、依存を記録した Godeps のあるディレクトリにする
+// （例: https://github.com/kubernetes/kubernetes/tree/v1.14.0/Godeps）。
 // パスが絶対パスでなければ（-trimpath のビルド）、空を返し、パスを直さない。
 func findRoot(mainFile string, info *buildinfo.BuildInfo) string {
 	if !filepath.IsAbs(mainFile) {
@@ -79,8 +80,10 @@ func findRoot(mainFile string, info *buildinfo.BuildInfo) string {
 		return repo
 	}
 	if info == nil || info.Main.Path == "" {
-		if mod, ok := ancestorWith(dir, "go.mod"); ok {
-			return mod
+		for _, name := range []string{"go.mod", "Godeps"} {
+			if root, ok := ancestorWith(dir, name); ok {
+				return root
+			}
 		}
 		return dir
 	}

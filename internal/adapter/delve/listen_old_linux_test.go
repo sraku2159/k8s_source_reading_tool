@@ -57,7 +57,7 @@ func askVersion(t *testing.T, conn net.Conn) (string, error) {
 
 // TCP で待ち受ける dlv は、127.0.0.1 だけで待ち受け、ほかのユーザーの接続を切り、同じユーザーの接続には答える。
 func TestTCPListenIsLimitedToThisUser(t *testing.T) {
-	args, tcp := delve.ListenArgs(testDelveVersion)
+	args, tcp := delve.ServerArgs(testDelveVersion)
 	if !tcp {
 		return // Unix ドメインソケットで待ち受けるバージョン
 	}

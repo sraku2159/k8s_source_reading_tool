@@ -25,4 +25,10 @@ message DelveVersion {
   //   unix           権限 700 のディレクトリの下の Unix ドメインソケット。
   //   tcp-localhost  127.0.0.1 の空いているポート。Unix ドメインソケットで待ち受けられない dlv だけに使う。
   string listen = 3;
+  // min_build_go は、dlv をビルドする Go の下限（パッチバージョンまで。例: 1.12.17）。参照先の Go がこれより古ければ、参照先の Go の
+  // 代わりにこの Go で dlv をビルドする。空なら、いつも参照先の Go でビルドする。
+  string min_build_go = 4;
+  // skip_go_version_check は、Delve が公式に追える範囲（pkg/goversion/compat.go）の外の Go も conditions に入れるときに true にする。
+  // dlv に --check-go-version=false を渡す。公式には動作が保証されない使い方なので、契約テストで確かめた範囲だけを conditions に入れる。
+  bool skip_go_version_check = 5;
 }

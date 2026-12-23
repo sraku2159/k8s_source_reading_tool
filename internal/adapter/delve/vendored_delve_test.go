@@ -8,25 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
-
-// targetGoRoot は、testGoToolchain の GOROOT を返す。GO111MODULE=off では GOTOOLCHAIN による切り替えが効かないので、
-// この GOROOT の go コマンドそのものを使う。
-func targetGoRoot(t *testing.T) string {
-	t.Helper()
-	cmd := exec.Command("go", "env", "GOROOT")
-	cmd.Env = append(os.Environ(), "GOTOOLCHAIN="+testGoToolchain)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("find %s: %v", testGoToolchain, err)
-	}
-	return strings.TrimSpace(string(out))
-}
 
 // GOPATH の形でビルドしたバイナリでは、vendor の下のパッケージの関数の名前に example.com/app/vendor/ が付く
 // （Kubernetes の v1.24 以前と同じ）。リポジトリでの名前のまま、ブレークポイントを置ける。
@@ -69,13 +55,8 @@ func (q *Type) Add(item string) int {
 		}
 	}
 	bin := filepath.Join(gopath, "app")
-	goroot := targetGoRoot(t)
-	build := exec.Command(filepath.Join(goroot, "bin", "go"), "build", "-gcflags=all=-N -l", "-o", bin, ".")
-	build.Dir = app
-	// mise は GOROOT を環境変数に入れるので、使う go コマンドに合わせる。
-	build.Env = append(os.Environ(), "GOROOT="+goroot, "GO111MODULE=off", "GOWORK=off", "GOFLAGS=", "GOPATH="+gopath)
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+	if err := buildInGOPATH(gopath, app, bin); err != nil {
+		t.Fatal(err)
 	}
 
 	cmd := exec.Command(bin)

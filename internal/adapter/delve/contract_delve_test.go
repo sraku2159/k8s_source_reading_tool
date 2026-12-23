@@ -57,6 +57,15 @@ func targetBinary(t *testing.T) string {
 		}
 		builtPath = filepath.Join(dir, "target")
 		src, _ := filepath.Abs("testdata/target")
+		minor, err := delve.GoMinor(testGoToolchain)
+		if err != nil {
+			buildErr = err
+			return
+		}
+		if minor < 11 { // モジュールは Go 1.11 から
+			buildErr = buildInGOPATH(filepath.Join(dir, "gopath"), src, builtPath)
+			return
+		}
 		cmd := exec.Command("go", "build", "-gcflags=all=-N -l", "-o", builtPath, ".")
 		cmd.Dir = src
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN="+testGoToolchain, "GOWORK=off", "GOFLAGS=")
@@ -68,6 +77,40 @@ func targetBinary(t *testing.T) string {
 		t.Fatal(buildErr)
 	}
 	return builtPath
+}
+
+// buildInGOPATH は、dir のコマンドを、GOPATH を gopath にして testGoToolchain でビルドし、out に置く。
+func buildInGOPATH(gopath, dir, out string) error {
+	goroot, err := targetGoRoot()
+	if err != nil {
+		return err
+	}
+	flags := "all=-N -l"
+	if minor, err := delve.GoMinor(testGoToolchain); err != nil {
+		return err
+	} else if minor < 10 { // all= は Go 1.10 から（https://go.dev/doc/go1.10#build）
+		flags = "-N -l"
+	}
+	cmd := exec.Command(filepath.Join(goroot, "bin", "go"), "build", "-gcflags="+flags, "-o", out, ".")
+	cmd.Dir = dir
+	// mise は GOROOT を環境変数に入れるので、使う go コマンドに合わせる。
+	cmd.Env = append(os.Environ(), "GOROOT="+goroot, "GO111MODULE=off", "GOWORK=off", "GOFLAGS=", "GOPATH="+gopath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("build with %s: %v\n%s", testGoToolchain, err, out)
+	}
+	return nil
+}
+
+// targetGoRoot は、testGoToolchain の GOROOT を返す。GO111MODULE=off では GOTOOLCHAIN による切り替えが効かないので、
+// この GOROOT の go コマンドそのものを使う。
+func targetGoRoot() (string, error) {
+	cmd := exec.Command("go", "env", "GOROOT")
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN="+testGoToolchain)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("find %s: %w", testGoToolchain, err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // dlvPath は、KAIDOKU_DLV か PATH の dlv を返し、版が testDelveVersion かを確かめる。

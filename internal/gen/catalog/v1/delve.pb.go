@@ -83,9 +83,15 @@ type DelveVersion struct {
 	// listen は、dlv の待ち受け方。
 	//   unix           権限 700 のディレクトリの下の Unix ドメインソケット。
 	//   tcp-localhost  127.0.0.1 の空いているポート。Unix ドメインソケットで待ち受けられない dlv だけに使う。
-	Listen        string `protobuf:"bytes,3,opt,name=listen,proto3" json:"listen,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Listen string `protobuf:"bytes,3,opt,name=listen,proto3" json:"listen,omitempty"`
+	// min_build_go は、dlv をビルドする Go の下限（パッチバージョンまで。例: 1.12.17）。参照先の Go がこれより古ければ、参照先の Go の
+	// 代わりにこの Go で dlv をビルドする。空なら、いつも参照先の Go でビルドする。
+	MinBuildGo string `protobuf:"bytes,4,opt,name=min_build_go,json=minBuildGo,proto3" json:"min_build_go,omitempty"`
+	// skip_go_version_check は、Delve が公式に追える範囲（pkg/goversion/compat.go）の外の Go も conditions に入れるときに true にする。
+	// dlv に --check-go-version=false を渡す。公式には動作が保証されない使い方なので、契約テストで確かめた範囲だけを conditions に入れる。
+	SkipGoVersionCheck bool `protobuf:"varint,5,opt,name=skip_go_version_check,json=skipGoVersionCheck,proto3" json:"skip_go_version_check,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *DelveVersion) Reset() {
@@ -139,19 +145,36 @@ func (x *DelveVersion) GetListen() string {
 	return ""
 }
 
+func (x *DelveVersion) GetMinBuildGo() string {
+	if x != nil {
+		return x.MinBuildGo
+	}
+	return ""
+}
+
+func (x *DelveVersion) GetSkipGoVersionCheck() bool {
+	if x != nil {
+		return x.SkipGoVersionCheck
+	}
+	return false
+}
+
 var File_catalog_v1_delve_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_delve_proto_rawDesc = "" +
 	"\n" +
 	"\x16catalog/v1/delve.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"O\n" +
 	"\x0fDelveDefinition\x12<\n" +
-	"\bversions\x18\x01 \x03(\v2 .kaidoku.catalog.v1.DelveVersionR\bversions\"\x7f\n" +
+	"\bversions\x18\x01 \x03(\v2 .kaidoku.catalog.v1.DelveVersionR\bversions\"\xd4\x01\n" +
 	"\fDelveVersion\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12=\n" +
 	"\n" +
 	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
 	"conditions\x12\x16\n" +
-	"\x06listen\x18\x03 \x01(\tR\x06listenB\xde\x01\n" +
+	"\x06listen\x18\x03 \x01(\tR\x06listen\x12 \n" +
+	"\fmin_build_go\x18\x04 \x01(\tR\n" +
+	"minBuildGo\x121\n" +
+	"\x15skip_go_version_check\x18\x05 \x01(\bR\x12skipGoVersionCheckB\xde\x01\n" +
 	"\x16com.kaidoku.catalog.v1B\n" +
 	"DelveProtoP\x01ZNgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1;catalogv1\xa2\x02\x03KCX\xaa\x02\x12Kaidoku.Catalog.V1\xca\x02\x12Kaidoku\\Catalog\\V1\xe2\x02\x1eKaidoku\\Catalog\\V1\\GPBMetadata\xea\x02\x14Kaidoku::Catalog::V1b\x06proto3"
 

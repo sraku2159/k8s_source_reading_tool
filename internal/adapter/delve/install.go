@@ -52,7 +52,7 @@ type InstallerConfig struct {
 	Definition func() Definition
 }
 
-// Installer は、ソースの Go の版に合う Delve を、その Go でビルドして置き場に入れる
+// Installer は、ソースの Go の版に合う Delve を、その Go（定義の下限より古ければ下限の Go）でビルドして置き場に入れる
 // （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。ビルドの箱で使う。
 type Installer struct {
 	dir        string
@@ -74,14 +74,15 @@ func NewInstaller(cfg InstallerConfig) (*Installer, error) {
 	return &Installer{dir: cfg.Dir, command: cfg.Command, definition: cfg.Definition}, nil
 }
 
-// Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve の版を、その Go で go install し、
+// Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve の版を、その Go（定義の下限より古ければ下限の Go）で go install し、
 // 置き場に入れて、入れた dlv のパスを返す。すでにあれば何もしない。go install の出力は out に書く。
 // 一時ディレクトリに入れてから名前を変えるので、途中で失敗しても置き場に半端なものは残らない。
 func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer) (string, error) {
-	version, err := i.definition().VersionFor("go" + goVersion)
+	delve, err := i.definition().delveFor("go" + goVersion)
 	if err != nil {
 		return "", err
 	}
+	version, buildGo := delve.Version, delve.buildGo(goVersion)
 	path := InstalledPath(i.dir, version)
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		return path, nil
@@ -96,7 +97,7 @@ func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
-	args := i.command(goVersion, version)
+	args := i.command(buildGo, version)
 	fmt.Fprintf(out, "$ GOBIN=%s %v\n", tmp, args)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = tmp // go.mod のないディレクトリ（GoInstall の go get が、よそのモジュールを書き換えないように）
@@ -106,7 +107,7 @@ func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("delve installer: install Delve %s with Go %s: %w", version, goVersion, err)
+		return "", fmt.Errorf("delve installer: install Delve %s with Go %s: %w", version, buildGo, err)
 	}
 	if info, err := os.Stat(filepath.Join(tmp, "dlv")); err != nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("delve installer: go install left no dlv in %s", tmp)

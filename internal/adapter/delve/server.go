@@ -42,7 +42,7 @@ type Config struct {
 	// SocketParent は、ソケットを置くディレクトリを作る場所。既定は os.TempDir()。
 	// Unix ドメインソケットのパスは 108 バイトほどまでなので、短いパスにする。
 	SocketParent string
-	// StartTimeout は、dlv が待ち受けを始めるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
+	// StartTimeout は、dlv が待ち受けを始めて、接続に答えるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
 	StartTimeout time.Duration
 	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
 	// 溢れた分は捨て、その数を domain.TracerEvent の Lost で知らせる。
@@ -127,7 +127,7 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		return nil, err
 	}
 	sock := filepath.Join(dir, "dlv.sock")
-	argv := slices.Concat(cfg.Launcher(delve.Version), args, []string{"--headless", "--api-version=2"}, delve.Listen.args(sock))
+	argv := slices.Concat(cfg.Launcher(delve.Version), args, []string{"--headless", "--api-version=2"}, delve.args(sock))
 	s := &server{dir: dir, info: info, exited: make(chan struct{}), output: &tail{max: 4096}}
 	s.cmd = exec.Command(argv[0], argv[1:]...)
 	s.cmd.Stdout, s.cmd.Stderr = s.output, s.output
@@ -141,36 +141,48 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 		_ = s.cmd.Wait()
 		close(s.exited)
 	}()
-	conn, err := s.dial(ctx, delve.Listen, sock, cfg.StartTimeout)
-	if err != nil {
+	if err := s.connect(ctx, delve.Listen, sock, cfg.StartTimeout); err != nil {
 		s.kill()
 		return nil, fmt.Errorf("%s with Delve %s: %w (dlv output: %s)", args[0], delve.Version, err, s.output)
 	}
-	s.conn = conn
-	s.client = rpc2.NewClientFromConn(conn)
 	return s, nil
 }
 
-// dial は、dlv が待ち受けを始めるまで接続を試す。最初に成功した接続をそのまま使う
-// （--accept-multiclient なしの dlv は、最初の接続が切れると終わるため）。
-func (s *server) dial(ctx context.Context, listen listenKind, sock string, timeout time.Duration) (net.Conn, error) {
+// connect は、dlv が待ち受けを始めるまで接続を試し、dlv が答えた最初の接続を conn と client に入れる。その接続をそのまま使う
+// （--accept-multiclient なしの dlv は、受け付けた接続が切れると終わるため）。
+//
+// つながっても答える前に切られたら、つなぎ直す。v1.5.0 の --only-same-user は、接続元のポートだけでソケットを探すので、同じポートを
+// 使い終えた別の接続（TIME_WAIT。持ち主は root と表示される）を見て、同じユーザーの接続を断ることがある。断ったあとも待ち受けは
+// 続ける（v1.7.1 で直った。https://github.com/go-delve/delve/pull/2642）。
+func (s *server) connect(ctx context.Context, listen listenKind, sock string, timeout time.Duration) error {
+	var refused error // つながったあとに切られたときの、最後の誤り
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
+	var network, addr string
+	var listening bool
 	for {
-		if network, addr, ok := listen.address(sock, s.output.text()); ok {
+		if !listening { // 出力は末尾しか持たないので、番地が分かったら読み直さない
+			network, addr, listening = listen.address(sock, s.output.text())
+		}
+		if listening {
 			if conn, err := net.Dial(network, addr); err == nil {
-				return conn, nil
+				client := rpc2.NewClientFromConn(conn)
+				if refused = client.CallAPI("GetVersion", api.GetVersionIn{}, &api.GetVersionOut{}); refused == nil {
+					s.conn, s.client = conn, client
+					return nil
+				}
+				_ = conn.Close()
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return errors.Join(ctx.Err(), refused)
 		case <-deadline.C:
-			return nil, errors.New("dlv did not start listening in time")
+			return errors.Join(errors.New("dlv did not start answering in time"), refused)
 		case <-s.exited:
-			return nil, errors.New("dlv exited")
+			return errors.New("dlv exited")
 		case <-tick.C:
 		}
 	}

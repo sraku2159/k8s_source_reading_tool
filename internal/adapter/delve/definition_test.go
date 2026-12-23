@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,6 +38,8 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 		"another operator":    condition(`fact: "go:version", op: equals, value: "1.25"`),
 		"another fact":        condition(`fact: "file:go.mod", op: go-below, value: "1.25"`),
 		"a patch version":     condition(`fact: "go:version", op: go-below, value: "1.25.3"`),
+		"a minor minBuildGo":  file("{" + validConditions + `, version: v1.0.0, listen: unix, minBuildGo: "1.12"}`),
+		"a command":           file("{" + validConditions + `, version: v1.0.0, listen: unix, minBuildGo: "1.12.17 -- sh"}`),
 	} {
 		if _, err := LoadDefinition([]byte(body)); err == nil {
 			t.Errorf("%s: LoadDefinition returned no error", name)
@@ -53,6 +56,16 @@ func TestVersionForIgnoresSuffixes(t *testing.T) {
 	} {
 		if got, err := Builtin().VersionFor(goVersion); err != nil || got != want {
 			t.Errorf("VersionFor(%q) = %q, %v; want %q", goVersion, got, err, want)
+		}
+	}
+}
+
+// Delve の Go のバージョンの検査は、公式の範囲の外の Go にも使う v1.5.0 だけで外す。
+func TestOnlyOneVersionSkipsTheGoVersionCheck(t *testing.T) {
+	const flag = "--check-go-version=false"
+	for _, v := range Builtin().versions {
+		if got, want := slices.Contains(v.Value.args("/d/dlv.sock"), flag), v.ID == "v1.5.0"; got != want {
+			t.Errorf("Delve %s gets %s = %v, want %v", v.ID, flag, got, want)
 		}
 	}
 }

@@ -2,10 +2,12 @@
 # 新しいほうの Delve を使う。
 #
 # 追える Go の範囲は、各バージョンの pkg/goversion/compat.go の MinSupportedVersionOfGoMinor と MaxSupportedVersionOfGoMinor から
-# 写した（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の2）。
+# 写した（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の2）。skipGoVersionCheck を付けたものだけは、契約テストで確かめた範囲にする（同じ「決めたこと」の8）。
 #
 # Unix ドメインソケットで待ち受けられるのは v1.22.1 から
 # （https://github.com/go-delve/delve/blob/v1.22.1/CHANGELOG.md の #3655）なので、それより前は tcp-localhost にする。
+#
+# minBuildGo は dlv をビルドする Go の下限、skipGoVersionCheck は Delve の Go のバージョンの検査を外すか。
 #
 # バージョンを足すときは、契約テスト（contract_delve_test.go）にもそのバージョンを足す。
 versions:
@@ -45,9 +47,14 @@ versions:
       - {fact: "go:version", op: go-at-least, value: "1.15"}
       - {fact: "go:version", op: go-below, value: "1.18"}
     listen: tcp-localhost
-  # https://github.com/go-delve/delve/blob/v1.5.0/pkg/goversion/compat.go（Go 1.12〜1.15）
+  # https://github.com/go-delve/delve/blob/v1.5.0/pkg/goversion/compat.go（公式は Go 1.12〜1.15）
+  # Go 1.7〜1.11（Kubernetes v1.6〜v1.13）は公式の範囲の外だが、Go 1.10 以前を公式に追える linux/arm64 の Delve はないので
+  # （arm64 への対応は v1.4.0 からで、その公式の範囲は Go 1.11 から）、検査を外して使う。契約テストは contract-old.sh。
+  # arm64 の Go 1.7 だけは、関数の途中で止まったときに、呼び出し元のフレームを読めない。
   - version: v1.5.0
     conditions:
-      - {fact: "go:version", op: go-at-least, value: "1.12"}
+      - {fact: "go:version", op: go-at-least, value: "1.7"}
       - {fact: "go:version", op: go-below, value: "1.16"}
     listen: tcp-localhost
+    minBuildGo: "1.12.17"
+    skipGoVersionCheck: true
