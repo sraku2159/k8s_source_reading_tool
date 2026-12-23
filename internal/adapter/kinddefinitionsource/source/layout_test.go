@@ -42,25 +42,32 @@ func TestLayouts(t *testing.T) {
 	}
 }
 
+// informer のファイルは、参照先に合う置き場所だけから決める。
 func TestInformerFile(t *testing.T) {
 	const (
 		current = "staging/src/k8s.io/client-go/informers"
 		old     = "pkg/client/informers/informers_generated/externalversions"
 	)
-	for typeFile, want := range map[string]struct{ file, dir string }{
-		"staging/src/k8s.io/api/core/v1/types.go":                {current + "/core/v1/interface.go", current},
-		"staging/src/k8s.io/api/apps/v1/types.go":                {current + "/apps/v1/interface.go", current},
-		"staging/src/k8s.io/api/apiserverinternal/v1alpha1/t.go": {current + "/apiserverinternal/v1alpha1/interface.go", current},
-		"pkg/api/v1/types.go":                                    {old + "/core/v1/interface.go", old},
-		"pkg/apis/extensions/v1beta1/types.go":                   {old + "/extensions/v1beta1/interface.go", old},
-		"pkg/apis/core/types.go":                                 {},
-		"staging/src/k8s.io/api/types.go":                        {},
-		"types.go":                                               {},
-		"staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go": {},
+	newer, older := newRepo(), &repo{files: map[string]string{"pkg/api/v1/types.go": "package v1\n"}}
+	for _, c := range []struct {
+		repo                *repo
+		typeFile, file, dir string
+	}{
+		{newer, "staging/src/k8s.io/api/core/v1/types.go", current + "/core/v1/interface.go", current},
+		{newer, "staging/src/k8s.io/api/apps/v1/types.go", current + "/apps/v1/interface.go", current},
+		{newer, "staging/src/k8s.io/api/apiserverinternal/v1alpha1/t.go", current + "/apiserverinternal/v1alpha1/interface.go", current},
+		{newer, "staging/src/k8s.io/api/types.go", "", ""},
+		{newer, "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go", "", ""},
+		{newer, "pkg/api/v1/types.go", "", ""},
+		{newer, "types.go", "", ""},
+		{older, "pkg/api/v1/types.go", old + "/core/v1/interface.go", old},
+		{older, "pkg/apis/extensions/v1beta1/types.go", old + "/extensions/v1beta1/interface.go", old},
+		{older, "pkg/apis/core/types.go", "", ""},
+		{&repo{}, "staging/src/k8s.io/api/core/v1/types.go", "", ""},
 	} {
-		file, dir, ok := source.InformerFile(source.Layouts(), typeFile)
-		if file != want.file || dir != want.dir || ok != (want.file != "") {
-			t.Errorf("InformerFile(%q) = %q, %q, %v, want %q, %q", typeFile, file, dir, ok, want.file, want.dir)
+		file, dir, ok, err := newSource(t, c.repo).InformerFile(t.Context(), commit, c.typeFile)
+		if err != nil || file != c.file || dir != c.dir || ok != (c.file != "") {
+			t.Errorf("InformerFile(%q) = %q, %q, %v, %v, want %q, %q", c.typeFile, file, dir, ok, err, c.file, c.dir)
 		}
 	}
 }

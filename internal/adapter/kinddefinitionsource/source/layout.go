@@ -155,15 +155,12 @@ func (l Layout) equal(o Layout) bool {
 	return l.Name == o.Name && slices.Equal(l.Conditions, o.Conditions) && slices.Equal(l.Roots, o.Roots)
 }
 
-// InformerFile は、layouts の置き場所で、種類の型を定義したファイル typeFile（例: staging/src/k8s.io/api/apps/v1/types.go）と
-// 同じグループとバージョンの informer を取り出す Interface のファイルと、informer のファクトリーのディレクトリを返す。
-// informer のない型なら ok が false。
-func InformerFile(layouts []Layout, typeFile string) (file, factoryDir string, ok bool) {
-	for _, l := range layouts {
-		for _, r := range l.Roots {
-			if file, ok := r.informerFile(typeFile); ok {
-				return file, r.Informers.Dir, true
-			}
+// informerFile は、種類の型を定義したファイル typeFile と同じグループとバージョンの informer を取り出す Interface のファイルと、
+// informer のファクトリーのディレクトリを返す。informer のない型なら ok が false。
+func (l Layout) informerFile(typeFile string) (file, factoryDir string, ok bool) {
+	for _, r := range l.Roots {
+		if file, ok := r.informerFile(typeFile); ok {
+			return file, r.Informers.Dir, true
 		}
 	}
 	return "", "", false

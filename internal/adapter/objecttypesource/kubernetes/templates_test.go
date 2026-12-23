@@ -3,8 +3,11 @@ package kubernetes_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
@@ -61,6 +64,32 @@ func TestBuiltinTemplates(t *testing.T) {
 	}
 }
 
+// Pod を作る組み込みのテンプレートどうしは、ラベルを分ける。同じだと、続けて送ったときに、あとの Deployment が前の ReplicaSet を引き取る。
+func TestBuiltinTemplatesDoNotShareLabels(t *testing.T) {
+	owner := map[string]string{}
+	for _, tmpl := range kubernetes.Templates() {
+		var m struct {
+			Spec struct {
+				Selector struct{ MatchLabels map[string]string }
+				Template struct {
+					Metadata struct{ Labels map[string]string }
+				}
+			}
+		}
+		if err := yaml.Unmarshal([]byte(tmpl.Manifest), &m); err != nil {
+			t.Fatal(err)
+		}
+		labels := m.Spec.Selector.MatchLabels
+		if len(labels) == 0 || !maps.Equal(labels, m.Spec.Template.Metadata.Labels) {
+			t.Errorf("%s: selector %v, labels %v, want the same ones", tmpl.Name, labels, m.Spec.Template.Metadata.Labels)
+		}
+		if other, dup := owner[labels["app"]]; dup {
+			t.Errorf("%s and %s share the label app=%s", tmpl.Name, other, labels["app"])
+		}
+		owner[labels["app"]] = tmpl.Name
+	}
+}
+
 // テンプレートは、呼ばれるたびにいまの定義から作る。
 func TestTemplateFollowsTheCurrentDefinitions(t *testing.T) {
 	current := kubernetes.Templates()
@@ -90,6 +119,10 @@ func TestTemplateDefinitionErrors(t *testing.T) {
 		"same kind twice":      {valid + strings.TrimPrefix(strings.Replace(valid, "name: a", "name: b", 1), "templates:\n"), `is already in "a"`},
 		"empty manifest":       {strings.Replace(valid, "metadata: {name: x}", "", 1), "manifest is empty"},
 		"manifest with a kind": {strings.Replace(valid, "metadata:", "kind: Pod, metadata:", 1), "manifest"},
+		"JSON manifest":        {`{"templates": [{"name": "a", "kind": "Pod", "apiVersions": ["v1"], "manifest": "{\"metadata\": {\"name\": \"x\"}}"}]}`, "cannot follow the lines"},
+		"indented manifest":    {strings.Replace(valid, `"metadata: {name: x}"`, `"  metadata: {name: x}\n  spec: {}"`, 1), "cannot follow the lines"},
+		"document marker":      {strings.Replace(valid, `"metadata:`, `"---\nmetadata:`, 1), "cannot follow the lines"},
+		"two documents":        {strings.Replace(valid, `{name: x}"`, `{name: x}\n---\nspec: {}"`, 1), "more than one document"},
 		"broken manifest":      {strings.Replace(valid, "{name: x}", "{name", 1), "manifest"},
 	} {
 		t.Run(name, func(t *testing.T) {

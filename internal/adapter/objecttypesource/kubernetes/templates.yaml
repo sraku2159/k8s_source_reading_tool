@@ -32,19 +32,21 @@ templates:
   - name: replicaset
     kind: ReplicaSet
     apiVersions: [apps/v1, apps/v1beta2, extensions/v1beta1]
+    # Deployment とはラベルを分ける。同じにすると、続けて送った Deployment がこの ReplicaSet を引き取り、ReplicaSet と Pod を作らない
+    # （https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/controller_ref_manager.go?plain=1#L101-L127）。
     manifest: |
       metadata:
-        name: web
+        name: web-replicaset
         namespace: default
       spec:
         replicas: 3
         selector:
           matchLabels:
-            app: web
+            app: web-replicaset
         template:
           metadata:
             labels:
-              app: web
+              app: web-replicaset
           spec:
             containers:
             - name: web

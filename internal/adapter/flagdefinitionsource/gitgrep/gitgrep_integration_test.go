@@ -14,6 +14,7 @@ package gitgrep_test
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,8 +50,35 @@ func TestRealFlagsOfPluginCommands(t *testing.T) {
 	})
 }
 
+// v1.6 の kube-apiserver の --port は staging/src/k8s.io/apiserver で定義する。同じ名前の起動オプションを持つ examples と federation の
+// 行は、それより後ろに並ぶ（pkg/kubectl の行は、v1.15 以降と同じく前に並ぶ）。
+func TestRealPortOfOldAPIServer(t *testing.T) {
+	const want = "staging/src/k8s.io/apiserver/pkg/server/options/serving.go"
+	got := realDefinitions(t, "KAIDOKU_K8S_V16_SOURCE", "kube-apiserver", "port")
+	i := slices.IndexFunc(got, func(p domain.Position) bool { return p.File == want })
+	if i < 0 {
+		t.Fatalf("Definitions(kube-apiserver, port) = %+v, want one in %s", got, want)
+	}
+	for _, p := range got[:i] {
+		if !strings.HasPrefix(p.File, "pkg/kubectl/") {
+			t.Errorf("%s comes before %s", p.File, want)
+		}
+	}
+}
+
 // checkRealFlags は、環境変数 env の指す作業ツリーで、flags の最初の候補が期待するファイルかを確かめる。
 func checkRealFlags(t *testing.T, env string, flags []realFlag) {
+	t.Helper()
+	for _, c := range flags {
+		got := realDefinitions(t, env, c.component, c.name)
+		if len(got) == 0 || got[0].File != c.file {
+			t.Errorf("Definitions(%s, %q) = %+v, want %s first", c.component, c.name, got, c.file)
+		}
+	}
+}
+
+// realDefinitions は、環境変数 env の指す作業ツリーで、起動オプション name の定義の候補を返す。
+func realDefinitions(t *testing.T, env string, component domain.ComponentName, name string) []domain.Position {
 	t.Helper()
 	dir := os.Getenv(env)
 	if dir == "" {
@@ -61,15 +89,9 @@ func checkRealFlags(t *testing.T, env string, flags []realFlag) {
 		t.Fatalf("git rev-parse HEAD in %s: %v", dir, err)
 	}
 	src := domain.ResolvedSource{Commit: strings.TrimSpace(string(out)), WorkTree: dir}
-	s := gitgrep.New(t.TempDir())
-	for _, c := range flags {
-		got, err := s.Definitions(t.Context(), c.component, src, c.name)
-		if err != nil {
-			t.Errorf("Definitions(%s, %q): %v", c.component, c.name, err)
-			continue
-		}
-		if len(got) == 0 || got[0].File != c.file {
-			t.Errorf("Definitions(%s, %q) = %+v, want %s first", c.component, c.name, got, c.file)
-		}
+	got, err := gitgrep.New(t.TempDir()).Definitions(t.Context(), component, src, name)
+	if err != nil {
+		t.Fatalf("Definitions(%s, %q): %v", component, name, err)
 	}
+	return got
 }

@@ -48,17 +48,12 @@ func TestSourceAndSubmitDefinitionsCanBeReplaced(t *testing.T) {
 		t.Fatalf("used %q, problems %q, want three kinds", used, problems)
 	}
 	env := Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)}
-	informers, err := newInformerLocator(env)
+	layouts, err := kindDefinitionLayouts.Current(env.Definitions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for typeFile, want := range map[string]string{
-		"api/apps/v1/types.go": "informers/apps/v1/interface.go",
-		"pkg/api/v1/types.go":  "pkg/client/informers/informers_generated/externalversions/core/v1/interface.go",
-	} {
-		if file, _, ok := informers(typeFile); !ok || file != want {
-			t.Errorf("informer file of %s = %q %v, want %q", typeFile, file, ok, want)
-		}
+	if ls := layouts(); len(ls) != 3 || ls[2].Name != "mine" || ls[2].Roots[0].Informers.Dir != "informers" {
+		t.Errorf("layouts = %+v, want the external one after the built-in ones", ls)
 	}
 	templates, err := objectTemplateDefinitions.Current(env.Definitions)
 	if err != nil {

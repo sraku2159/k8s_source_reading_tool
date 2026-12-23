@@ -8,3 +8,7 @@ laterDirs:
   - plugin/cmd
   - test
   - hack
+  # サンプルのプログラム。v1.13 以前のソースにあり、同じ名前の起動オプション（port など）を定義している。
+  - examples
+  # Federation のコンポーネント。v1.8 以前のソースにある。
+  - federation

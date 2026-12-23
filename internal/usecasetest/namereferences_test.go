@@ -98,10 +98,11 @@ func newNameReferencesHarness(t *testing.T) *nameReferencesHarness {
 	gates := featuregatefake.New()
 	gates.Add(domain.FeatureGate{Name: "PodDisruptionConditions", Stage: domain.StageBeta, Definition: gateConst}, "kube-controller-manager")
 	gates.Add(domain.FeatureGate{Name: "NoDefinition", Stage: domain.StageAlpha}, "kube-controller-manager")
-	informers := func(typeFile string) (string, string, bool) {
-		return kindlayout.InformerFile(kindlayout.Layouts(), typeFile)
+	layouts, err := kindlayout.New(browser)
+	if err != nil {
+		t.Fatalf("kind layouts: %v", err)
 	}
-	refs, err := usecase.NewNameReferences(sources, browser, kinds, flags, gates, view, informers)
+	refs, err := usecase.NewNameReferences(sources, browser, kinds, flags, gates, view, layouts.InformerFile)
 	if err != nil {
 		t.Fatalf("NewNameReferences: %v", err)
 	}

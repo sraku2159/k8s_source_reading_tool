@@ -72,17 +72,18 @@ func TestDefinitionsOrder(t *testing.T) {
 }
 
 // v1.9 以前の kube-scheduler は plugin/cmd にある。ほかの場所の同じ名前の起動オプションより前に並べ、ほかのコンポーネントでは後ろに並べる。
+// サンプルのプログラムも後ろに並べる。
 func TestDefinitionsOfPluginCommands(t *testing.T) {
 	const (
 		scheduler = "plugin/cmd/kube-scheduler/app/options/options.go"
-		explorer  = "examples/explorer/explorer.go"
+		other     = "pkg/options/options.go"
 		body      = "package x\n\nfunc f() { fs.Int32Var(&x, \"port\", 0, \"\") }\n"
 	)
 	r := gitrepotest.New(t)
-	src := domain.ResolvedSource{Commit: r.Commit("add flags", map[string]string{scheduler: body, explorer: body}), WorkTree: r.Dir}
+	src := domain.ResolvedSource{Commit: r.Commit("add flags", map[string]string{scheduler: body, other: body, "examples/explorer/explorer.go": body}), WorkTree: r.Dir}
 	for component, want := range map[domain.ComponentName][]string{
-		"kube-scheduler": {scheduler, explorer},
-		"kube-proxy":     {explorer, scheduler},
+		"kube-scheduler": {scheduler, other, "examples/explorer/explorer.go"},
+		"kube-proxy":     {other, "examples/explorer/explorer.go", scheduler},
 	} {
 		if got := definitionFiles(t, gitgrep.New(t.TempDir()), component, src, "port"); !slices.Equal(got, want) {
 			t.Errorf("Definitions(%s) = %q, want %q", component, got, want)
@@ -92,7 +93,7 @@ func TestDefinitionsOfPluginCommands(t *testing.T) {
 	places := gitgrep.BuiltinPlaces()
 	s := gitgrep.NewFrom(t.TempDir(), func() gitgrep.Places { return places })
 	places = gitgrep.Places{CommandDirs: []string{"examples/{component}"}}
-	if got, want := definitionFiles(t, s, "explorer", src, "port"), []string{explorer, scheduler}; !slices.Equal(got, want) {
+	if got, want := definitionFiles(t, s, "explorer", src, "port"), []string{"examples/explorer/explorer.go", other, scheduler}; !slices.Equal(got, want) {
 		t.Errorf("Definitions with other places = %q, want %q", got, want)
 	}
 }
@@ -113,7 +114,7 @@ func definitionFiles(t *testing.T, s gitgrep.Source, component domain.ComponentN
 func TestLoadPlaces(t *testing.T) {
 	want := gitgrep.Places{
 		CommandDirs: []string{"cmd/{component}", "plugin/cmd/{component}"},
-		LaterDirs:   []string{"cmd", "plugin/cmd", "test", "hack"},
+		LaterDirs:   []string{"cmd", "plugin/cmd", "test", "hack", "examples", "federation"},
 	}
 	if got := gitgrep.BuiltinPlaces(); !reflect.DeepEqual(got, want) {
 		t.Errorf("BuiltinPlaces = %+v, want %+v", got, want)

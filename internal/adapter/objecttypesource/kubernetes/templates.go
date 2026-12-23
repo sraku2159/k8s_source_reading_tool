@@ -3,6 +3,7 @@ package kubernetes
 import (
 	_ "embed"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -109,28 +110,50 @@ func (t Template) kinds() ([]domain.GroupVersionKind, error) {
 	return out, nil
 }
 
-// checkManifest は、Manifest が YAML のオブジェクトで、種類を決める項目を持たないことを確かめる。
+// checkManifest は、Manifest が YAML のオブジェクト1つで、種類を決める項目を持たず、apiVersion と kind を前に付けても中身が
+// 変わらないことを確かめる。JSON や、全体を字下げした YAML は、前に行を付けると読めなくなる。
 func (t Template) checkManifest() error {
-	var m map[string]any
-	if err := yaml.UnmarshalStrict([]byte(t.Manifest), &m); err != nil {
-		return fmt.Errorf("manifest: %w: %w", domain.ErrInvalidArgument, err)
+	if catalogpb.HasSecondDocument([]byte(t.Manifest)) {
+		return fmt.Errorf("manifest has more than one document: %w", domain.ErrInvalidArgument)
 	}
-	if len(m) == 0 {
+	want, err := parseObject([]byte(t.Manifest))
+	if err != nil {
+		return fmt.Errorf("manifest: %w", err)
+	}
+	if len(want) == 0 {
 		return fmt.Errorf("manifest is empty: %w", domain.ErrInvalidArgument)
 	}
 	for _, key := range []string{"apiVersion", "kind"} {
-		if _, ok := m[key]; ok {
+		if _, ok := want[key]; ok {
 			return fmt.Errorf("manifest has %s, which apiVersions and kind decide: %w", key, domain.ErrInvalidArgument)
 		}
 	}
+	want["apiVersion"], want["kind"] = t.APIVersions[0], t.Kind
+	got, err := parseObject(t.render(t.APIVersions[0]))
+	if err != nil || !reflect.DeepEqual(got, want) {
+		return fmt.Errorf("manifest cannot follow the lines of apiVersion and kind (write it as block style YAML that starts at the first column, without ---): %w", domain.ErrInvalidArgument)
+	}
 	return nil
+}
+
+func parseObject(b []byte) (map[string]any, error) {
+	var m map[string]any
+	if err := yaml.UnmarshalStrict(b, &m); err != nil {
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidArgument, err)
+	}
+	return m, nil
+}
+
+// render は、apiVersion を付けたマニフェストを返す。
+func (t Template) render(apiVersion string) []byte {
+	return fmt.Appendf(nil, "apiVersion: %s\nkind: %s\n%s", apiVersion, t.Kind, t.Manifest)
 }
 
 // manifestFor は、templates のうち種類 gvk のテンプレートから作ったマニフェストを返す。なければ ok が false。
 func manifestFor(templates []Template, gvk domain.GroupVersionKind) (manifest []byte, ok bool) {
 	for _, t := range templates {
 		if t.Kind == gvk.Kind && slices.Contains(t.APIVersions, gvk.APIVersion()) {
-			return fmt.Appendf(nil, "apiVersion: %s\nkind: %s\n%s", gvk.APIVersion(), gvk.Kind, t.Manifest), true
+			return t.render(gvk.APIVersion()), true
 		}
 	}
 	return nil, false

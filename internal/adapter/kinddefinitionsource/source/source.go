@@ -132,6 +132,22 @@ func (s *Source) Definition(ctx context.Context, src domain.ResolvedSource, gvk 
 	return r.findType(ctx, src, dir, gvk.Kind)
 }
 
+// InformerFile は、参照先 src の置き場所で、種類の型を定義したファイル typeFile（例: staging/src/k8s.io/api/apps/v1/types.go）と
+// 同じグループとバージョンの informer を取り出す Interface のファイルと、informer のファクトリーのディレクトリを返す。
+// informer のない型なら ok が false。usecase.InformerLocator として使う。
+func (s *Source) InformerFile(ctx context.Context, src domain.ResolvedSource, typeFile string) (file, factoryDir string, ok bool, err error) {
+	r, err := s.now()
+	if err != nil {
+		return "", "", false, err
+	}
+	layout, ok, err := r.layout(ctx, src)
+	if err != nil || !ok {
+		return "", "", false, err
+	}
+	file, factoryDir, ok = layout.informerFile(typeFile)
+	return file, factoryDir, ok, nil
+}
+
 func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (map[groupVersion]string, error) {
 	r.mu.Lock()
 	index, ok := r.cache[src.Commit]
@@ -160,14 +176,11 @@ func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (map[group
 // Root にあるものを優先する。どの置き場所にも合わない参照先（etcd など）では空の表を返す。
 func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (map[groupVersion]string, error) {
 	index := map[groupVersion]string{}
-	sel, err := sourcefacts.Select(r.candidates, r.lookup(ctx, src))
-	if err != nil {
-		return nil, fmt.Errorf("kind definition source: %w", err)
+	layout, ok, err := r.layout(ctx, src)
+	if err != nil || !ok {
+		return index, err
 	}
-	if sel.Chosen == nil {
-		return index, nil
-	}
-	for _, root := range sel.Chosen.Value.Roots {
+	for _, root := range layout.Roots {
 		groups, err := r.groupDirs(ctx, src, root)
 		if err != nil {
 			return nil, err
@@ -191,6 +204,18 @@ func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (map[group
 		}
 	}
 	return index, nil
+}
+
+// layout は、参照先に合う最初の置き場所を返す。どれにも合わなければ ok が false。
+func (r *reader) layout(ctx context.Context, src domain.ResolvedSource) (Layout, bool, error) {
+	sel, err := sourcefacts.Select(r.candidates, r.lookup(ctx, src))
+	if err != nil {
+		return Layout{}, false, fmt.Errorf("kind definition source: %w", err)
+	}
+	if sel.Chosen == nil {
+		return Layout{}, false, nil
+	}
+	return sel.Chosen.Value, true, nil
 }
 
 // lookup は、条件の事実（file:<パス>）を参照先のファイルで調べる関数を返す。

@@ -2,8 +2,8 @@ import { readManifest, type JsonObject } from "./manifest";
 import type { JsonSchema } from "./schema";
 import type { KindTemplate } from "./useKindTemplate";
 
-/** replicas の数を変えられるか。変えられなければ、その理由。 */
-export type ScaleSupport = { ok: true } | { ok: false; reason: string };
+/** replicas の数を変えられるか。変えられなければ、その理由。note は、変えられるときに添える注意。 */
+export type ScaleSupport = { ok: true; note?: string } | { ok: false; reason: string };
 
 /** spec.replicas を整数で持つ種類のスキーマか。 */
 function hasReplicas(schema: JsonSchema): boolean {
@@ -22,7 +22,7 @@ export function scaleSupport(template: KindTemplate): ScaleSupport {
         ? { ok: true }
         : { ok: false, reason: "この種類には spec.replicas がありません。" };
     case "error":
-      return { ok: true };
+      return { ok: true, note: "項目の説明を読めなかったので、この種類に spec.replicas があるかは分かりません。" };
     case "none":
     case "loading":
       return { ok: false, reason: "この種類の項目をまだ読み終わっていません。" };

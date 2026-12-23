@@ -48,6 +48,7 @@ export function ScaleForm({
           </Text>
           <Text size="xs" c="dimmed">
             エディタのマニフェストの名前と namespace のオブジェクトに、spec.replicas だけを patch で送ります。
+            {support.note}
           </Text>
           <Group align="flex-end" gap="sm">
             <NumberInput

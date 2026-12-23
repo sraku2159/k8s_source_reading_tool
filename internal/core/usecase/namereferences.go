@@ -25,10 +25,10 @@ type ReferenceFinder interface {
 
 var _ ReferenceFinder = (*SourceView)(nil)
 
-// InformerLocator は、種類の型を定義したファイル typeFile（例: staging/src/k8s.io/api/apps/v1/types.go）から、同じ group と
+// InformerLocator は、参照先 src で、種類の型を定義したファイル typeFile（例: staging/src/k8s.io/api/apps/v1/types.go）から、同じ group と
 // version の informer を取り出す Interface のファイル file と、informer のファクトリーのディレクトリ factoryDir を返す。informer の
 // ない型なら ok が false。置き場所は Kubernetes のバージョンで違うので、外側の実装が定義から決める。
-type InformerLocator func(typeFile string) (file, factoryDir string, ok bool)
+type InformerLocator func(ctx context.Context, src domain.ResolvedSource, typeFile string) (file, factoryDir string, ok bool, err error)
 
 // NameReferences は、説明パネルの「関連」のタブのために、名前を使っている箇所をソースの参照検索（gopls の
 // References）で返す（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」、B の案1）。
@@ -103,7 +103,10 @@ func (r *NameReferences) Kind(ctx context.Context, gvk domain.GroupVersionKind) 
 	if err != nil {
 		return References{}, fmt.Errorf("name references: kind %s %s: %w", gvk.APIVersion(), gvk.Kind, err)
 	}
-	file, factoryDir, ok := r.informers(def.File)
+	file, factoryDir, ok, err := r.informers(ctx, s.build.Resolved, def.File)
+	if err != nil {
+		return References{}, fmt.Errorf("name references: informer of %s: %w", gvk.Kind, err)
+	}
 	if !ok {
 		return References{Component: KindComponent}, nil
 	}

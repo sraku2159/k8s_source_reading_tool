@@ -24,7 +24,10 @@ describe("scaleSupport", () => {
 
   it("waits for the schema, and does not refuse when it could not be read", () => {
     expect(scaleSupport({ state: "loading" }).ok).toBe(false);
-    expect(scaleSupport({ state: "error", message: "x" })).toEqual({ ok: true });
+    expect(scaleSupport({ state: "error", message: "x" })).toEqual({
+      ok: true,
+      note: "項目の説明を読めなかったので、この種類に spec.replicas があるかは分かりません。",
+    });
   });
 });
 
