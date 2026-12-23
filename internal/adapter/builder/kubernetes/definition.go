@@ -21,11 +21,41 @@ var builtinYAML []byte
 
 // Definition は、Kubernetes のビルドのうち、参照先のバージョンで変わる所。Builtin か LoadDefinition で作る。
 type Definition struct {
-	// DebugVariants は、デバッグ用のビルドで make に渡す変数（KEY=VALUE）の候補を、試す順に並べたもの。
-	DebugVariants []domain.Candidate[[]string]
+	// DebugVariants は、デバッグ用のビルドのしかたの候補を、試す順に並べたもの。
+	DebugVariants []domain.Candidate[DebugBuild]
 	// Overlays は、書き換えたソースを make に渡す方法の候補を、試す順に並べたもの。
 	Overlays []domain.Candidate[OverlayMode]
 }
+
+// DebugBuild は、最適化とインライン化を無効にし、デバッグ情報を残してビルドするときの、make の動かし方。
+type DebugBuild struct {
+	// Vars は、make に渡す変数（KEY=VALUE）。
+	Vars []string
+	// StandardLibrary は、標準ライブラリを用意する方法。
+	StandardLibrary StandardLibraryMode
+	// KeepSymbols は、make が固定で付ける -s -w を打ち消す方法。
+	KeepSymbols KeepSymbolsMode
+}
+
+// StandardLibraryMode は、標準ライブラリを用意する実装の名前。
+type StandardLibraryMode string
+
+const (
+	// StandardLibraryShared は、何も用意しない。make は、使う Go のものを使う。
+	StandardLibraryShared StandardLibraryMode = ""
+	// StandardLibraryIsolated は、ソースごとの専用の GOROOT に用意してから make を動かす（goroot.Command）。
+	StandardLibraryIsolated StandardLibraryMode = "isolated-goroot"
+)
+
+// KeepSymbolsMode は、make が固定で付ける、デバッグ情報を消す引数（-s -w）を打ち消す実装の名前。
+type KeepSymbolsMode string
+
+const (
+	// KeepSymbolsDefault は、何もしない（make が付けないか、Vars で外せる）。
+	KeepSymbolsDefault KeepSymbolsMode = ""
+	// KeepSymbolsAfterTreeState は、KUBE_GIT_TREE_STATE の値のあとに、打ち消す引数を続ける（versionEnv）。
+	KeepSymbolsAfterTreeState KeepSymbolsMode = "after-tree-state"
+)
 
 // OverlayMode は、書き換えたソースを make に渡す方法の実装の名前。
 type OverlayMode string
@@ -43,6 +73,8 @@ var allowedVars = map[string][]string{
 	"DBG":       {"1"},
 	"GOLDFLAGS": nil, // 空だけ
 	"GOGCFLAGS": {"all=-N", "-N", "-l", "-D", "-trimpath="},
+	// make は、引数で渡した変数を環境変数にもして go に渡す。
+	"CGO_ENABLED": {"0"},
 }
 
 // Builtin は、組み込みの定義（kubernetes.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
@@ -74,7 +106,11 @@ func LoadDefinition(b []byte) (Definition, error) {
 		if err != nil {
 			return Definition{}, fmt.Errorf("kubernetes build definition: debugVariants[%d] %q: %w", i, v.GetId(), err)
 		}
-		d.DebugVariants = append(d.DebugVariants, domain.Candidate[[]string]{ID: v.GetId(), When: when, Value: slices.Clone(v.GetVars())})
+		d.DebugVariants = append(d.DebugVariants, domain.Candidate[DebugBuild]{ID: v.GetId(), When: when, Value: DebugBuild{
+			Vars:            slices.Clone(v.GetVars()),
+			StandardLibrary: StandardLibraryMode(v.GetStandardLibrary()),
+			KeepSymbols:     KeepSymbolsMode(v.GetKeepSymbols()),
+		}})
 	}
 	for i, o := range p.GetOverlays() {
 		when, err := catalogpb.Conditions(o.GetConditions())
@@ -101,7 +137,7 @@ func (d Definition) validate() error {
 		return fmt.Errorf("overlays: %w", err)
 	}
 	for _, c := range d.DebugVariants {
-		if err := validateVars(c.Value); err != nil {
+		if err := c.Value.validate(); err != nil {
 			return fmt.Errorf("debug variant %q: %w", c.ID, err)
 		}
 	}
@@ -111,6 +147,16 @@ func (d Definition) validate() error {
 		}
 	}
 	return nil
+}
+
+func (b DebugBuild) validate() error {
+	if m := b.StandardLibrary; m != StandardLibraryShared && m != StandardLibraryIsolated {
+		return fmt.Errorf("unknown standardLibrary %q: %w", m, domain.ErrInvalidArgument)
+	}
+	if m := b.KeepSymbols; m != KeepSymbolsDefault && m != KeepSymbolsAfterTreeState {
+		return fmt.Errorf("unknown keepSymbols %q: %w", m, domain.ErrInvalidArgument)
+	}
+	return validateVars(b.Vars)
 }
 
 // validateVars は、make の変数 vars が、allowedVars の変数と引数だけで、重ならないことを確かめる。

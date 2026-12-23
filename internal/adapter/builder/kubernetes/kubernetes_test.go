@@ -16,8 +16,28 @@ import (
 
 // scripts は、hack/lib/golang.sh のうち、デバッグ用のビルドのフラグを決める行（そのタグのファイルのまま）。
 var scripts = map[string]string{
+	// https://github.com/kubernetes/kubernetes/blob/v1.6.0/hack/lib/golang.sh?plain=1#L534
+	// https://github.com/kubernetes/kubernetes/blob/v1.6.0/hack/lib/golang.sh?plain=1#L631-L632
+	"v1.6.0": `      CGO_ENABLED=0 "${GO}" install -installsuffix cgo "${goflags[@]:+${goflags[@]}}" \
+    goldflags="${KUBE_GOLDFLAGS:-} $(kube::version::ldflags)"
+    gogcflags="${KUBE_GOGCFLAGS:-}"
+`,
+	// https://github.com/kubernetes/kubernetes/blob/v1.10.0/hack/lib/golang.sh?plain=1#L532
+	// https://github.com/kubernetes/kubernetes/blob/v1.10.0/hack/lib/golang.sh?plain=1#L629-L630
+	"v1.10.0": `      CGO_ENABLED=0 go install -installsuffix cgo "${goflags[@]:+${goflags[@]}}" \
+    goldflags="${GOLDFLAGS:-} $(kube::version::ldflags)"
+    gogcflags="${GOGCFLAGS:-}"
+`,
+	// https://github.com/kubernetes/kubernetes/blob/v1.12.0/hack/lib/golang.sh?plain=1#L586
+	// https://github.com/kubernetes/kubernetes/blob/v1.12.0/hack/lib/golang.sh?plain=1#L666-L667
+	"v1.12.0": `      -installsuffix static
+    goldflags="${GOLDFLAGS:-} $(kube::version::ldflags)"
+    gogcflags="${GOGCFLAGS:-}"
+`,
+	// https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh?plain=1#L608
 	// https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh?plain=1#L689-L691
-	"v1.14.0": `    goldflags="${GOLDFLAGS:-} -s -w $(kube::version::ldflags)"
+	"v1.14.0": `      -installsuffix static
+    goldflags="${GOLDFLAGS:-} -s -w $(kube::version::ldflags)"
     gogcflags="${GOGCFLAGS:-} -trimpath=${KUBE_ROOT}"
 `,
 	// https://github.com/kubernetes/kubernetes/blob/v1.15.0/hack/lib/golang.sh?plain=1#L785-L787
@@ -108,6 +128,8 @@ func TestPlanDebugVariables(t *testing.T) {
 		tag  string
 		want []string
 	}{
+		{"v1.12.0", []string{"GOGCFLAGS=all=-N -l"}},
+		{"v1.14.0", []string{"GOGCFLAGS=all=-N -l -D"}},
 		{"v1.15.0", []string{"GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"}},
 		{"v1.20.0", []string{"GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"}},
 		{"v1.24.0", []string{"DBG=1", "GOGCFLAGS=-trimpath="}},
@@ -123,6 +145,56 @@ func TestPlanDebugVariables(t *testing.T) {
 			want := append([]string{"mise", "exec", "go@1.26.2", "--", "make", "WHAT=cmd/kube-apiserver"}, tt.want...)
 			if !reflect.DeepEqual(p.Command.Args, want) {
 				t.Errorf("args = %q, want %q", p.Command.Args, want)
+			}
+		})
+	}
+}
+
+// Go 1.9 以前の make は、標準ライブラリもビルドし直して Go のインストール先に書くので、ソースごとの場所に用意してから動かす。
+func TestPlanIsolatesTheStandardLibrary(t *testing.T) {
+	for tag, target := range map[string]string{"v1.6.0": "plugin/cmd/kube-scheduler", "v1.10.0": "cmd/kube-scheduler"} {
+		dir := sourceDir(t, tag)
+		p, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: "1.9.3"}, target)
+		if err != nil {
+			t.Fatalf("%s: %v", tag, err)
+		}
+		args := p.Command.Args
+		if want := []string{"mise", "exec", "go@1.9.3", "--", "sh", "-c"}; !slices.Equal(args[:len(want)], want) {
+			t.Errorf("%s: args = %q, want them to start with %q", tag, args, want)
+		}
+		want := []string{filepath.Join(dir, "_output", "kaidoku", "goroot"), "cgo", "make", "WHAT=" + target, "GOGCFLAGS=-N -l", "CGO_ENABLED=0"}
+		if got := args[len(args)-len(want):]; !slices.Equal(got, want) {
+			t.Errorf("%s: args end with %q, want %q", tag, got, want)
+		}
+		if want := filepath.Join(dir, "_output", "bin", "kube-scheduler"); p.Binary != want {
+			t.Errorf("%s: binary = %q, want %q", tag, p.Binary, want)
+		}
+	}
+}
+
+// v1.13 と v1.14 の make は -s -w をいつも付けるので、あとの引数で打ち消す。作業ツリーでも打ち消し、コミットは make に任せる。
+func TestPlanKeepsSymbols(t *testing.T) {
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	tagged := domain.SourceSpec{Ref: "v1.14.0"}
+	for _, tt := range []struct {
+		name     string
+		resolved domain.ResolvedSource
+		want     []string
+	}{
+		{"release tag", domain.ResolvedSource{Spec: tagged, Commit: commit},
+			[]string{"KUBE_GIT_COMMIT=" + commit, "KUBE_GIT_TREE_STATE=clean' -s=false '-w=false", "KUBE_GIT_VERSION=v1.14.0"}},
+		{"working tree", domain.ResolvedSource{Commit: commit, WorkTree: "/src/kubernetes"},
+			[]string{"KUBE_GIT_TREE_STATE=clean' -s=false '-w=false"}},
+		{"dirty working tree", domain.ResolvedSource{Commit: commit, WorkTree: "/src/kubernetes", Dirty: true},
+			[]string{"KUBE_GIT_TREE_STATE=dirty' -s=false '-w=false"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := kubernetes.Builder{}.Plan(domain.BuildSource{Resolved: tt.resolved, Dir: sourceDir(t, "v1.14.0"), GoVersion: "1.12.1"}, "cmd/kube-proxy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(p.Command.Env, tt.want) {
+				t.Errorf("env = %q, want %q", p.Command.Env, tt.want)
 			}
 		})
 	}
@@ -179,8 +251,12 @@ func TestPlanRejectsUnknownBuildScripts(t *testing.T) {
 		_, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: "1.12.1"}, "cmd/kube-apiserver")
 		return err
 	}
-	if err := plan(sourceDir(t, "v1.14.0")); !errors.Is(err, domain.ErrInvalidArgument) {
-		t.Errorf("Plan for v1.14.0: error = %v, want ErrInvalidArgument", err)
+	unknown := sourceDir(t, "v1.14.0")
+	if err := os.WriteFile(filepath.Join(unknown, "hack", "lib", "golang.sh"), []byte("go build\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := plan(unknown); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Plan with an unknown hack/lib/golang.sh: error = %v, want ErrInvalidArgument", err)
 	}
 	if err := plan(t.TempDir()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Plan without hack/lib/golang.sh: error = %v, want fs.ErrNotExist", err)
@@ -189,7 +265,7 @@ func TestPlanRejectsUnknownBuildScripts(t *testing.T) {
 
 func TestPlanRejectsTargetsMakeCannotBuildHere(t *testing.T) {
 	src := domain.BuildSource{Dir: t.TempDir(), GoVersion: "1.26.2"}
-	for _, target := range []string{"kube-apiserver", "cmd", "cmd/", "cmd/a/b", "pkg/x", "/cmd/kube-apiserver", "../cmd/x", "cmd/../cmd/x", "cmd/x y", "cmd/x=1", "./cmd/x"} {
+	for _, target := range []string{"kube-apiserver", "cmd", "cmd/", "cmd/a/b", "pkg/x", "/cmd/kube-apiserver", "../cmd/x", "cmd/../cmd/x", "cmd/x y", "cmd/x=1", "./cmd/x", "plugin/x", "a b/cmd/x", "a=b/cmd/x"} {
 		_, err := kubernetes.Builder{}.Plan(src, target)
 		if !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("Plan(%q) error = %v, want ErrInvalidArgument", target, err)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/internal/goroot"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -22,8 +23,8 @@ const Name = "kubernetes"
 const OutputDir = "_output"
 
 // Builder は port.Builder の実装。target を `cmd/<名前>`（例: cmd/kube-apiserver）として、
-// `mise exec go@<バージョン> -- make WHAT=<target> DBG=1` でビルドする計画を返す。v1.24 以前は DBG=1 の代わりか追加の変数を渡す
-// （kubernetes.yaml の debugVariants）。
+// `mise exec go@<バージョン> -- make WHAT=<target> DBG=1` でビルドする計画を返す。v1.24 以前は DBG=1 の代わりか追加の変数を渡し、
+// v1.10 以前は make の前に標準ライブラリを用意する（kubernetes.yaml の debugVariants）。
 //
 // DBG=1 は、最適化とインライン化を無効にし（-gcflags=all=-N -l）、記号表とデバッグ情報を残す
 // （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941）。
@@ -86,11 +87,11 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	}
 	def := b.definition()
 	files := sourcefacts.Files(os.DirFS(src.Dir))
-	vars, err := def.debugVars(files)
+	debug, err := def.debugBuild(files)
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("kubernetes builder: %w", err)
 	}
-	env := versionEnv(src)
+	env := versionEnv(src, debug.KeepSymbols)
 	if overlay != "" {
 		overlayEnv, err := def.overlayEnv(files, overlay)
 		if err != nil {
@@ -102,7 +103,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--", "make", "WHAT=" + target}, vars...),
+			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--"}, debug.command(src.Dir, target)...),
 			Env:  env,
 			Dir:  src.Dir,
 		},
@@ -110,23 +111,44 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	}, nil
 }
 
+// makeInstallSuffix は、Go 1.9 以前を使う make が、CGO_ENABLED=0 のコンポーネントのビルドで go に渡す -installsuffix の値
+// （https://github.com/kubernetes/kubernetes/blob/v1.10.0/hack/lib/golang.sh?plain=1#L532）。
+const makeInstallSuffix = "cgo"
+
+// command は、ソース dir の target をビルドするコマンドを返す。
+func (b DebugBuild) command(dir, target string) []string {
+	run := append([]string{"make", "WHAT=" + target}, b.Vars...)
+	if b.StandardLibrary == StandardLibraryIsolated {
+		return goroot.Command(filepath.Join(dir, OutputDir, "kaidoku", "goroot"), makeInstallSuffix, run...)
+	}
+	return run
+}
+
 // versionEnv は、make がバイナリに入れるバージョン（kubectl version やコンポーネントのログに出る）の環境変数を返す。
 //
 // make は、これらの変数がなければ git から決めるが、取り出したソースには .git がないので、何も渡さないと仮の値
-// （v0.0.0-master+$Format:%H$）のままになる。変数があれば、make はその値を使う（v1.15 から v1.36 まで同じ。
+// （v0.0.0-master+$Format:%H$）のままになる。変数があれば、make はその値を使う（v1.6 から v1.36 まで同じ。
 // https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/version.sh?plain=1#L57-L81）。
 //
 //   - 作業ツリーには .git があるので、何も渡さずに make に任せる。
 //   - 書き換えたソースのビルドは dirty にする。make がバージョンの後ろに -dirty を付ける。
 //   - KUBE_GIT_VERSION は、参照先の指定がリリースのタグのときだけ渡す。ブランチとコミットの指定では、タグからの距離が分からない
 //     ので、コミットだけを渡す。
-func versionEnv(src domain.BuildSource) []string {
-	if src.Resolved.WorkTree != "" || src.Resolved.Commit == "" {
-		return nil
-	}
+//   - keep が KeepSymbolsAfterTreeState なら、KUBE_GIT_TREE_STATE で -s -w も打ち消す。作業ツリーでも渡す。make は値がちょうど
+//     dirty のときだけバージョンの後ろに -dirty を付けるので、変更があっても -dirty は付かず、gitTreeState にだけ dirty が入る。
+func versionEnv(src domain.BuildSource, keep KeepSymbolsMode) []string {
 	state := "clean"
-	if src.Edit != "" {
+	if src.Edit != "" || src.Resolved.Dirty {
 		state = "dirty"
+	}
+	if keep == KeepSymbolsAfterTreeState {
+		state += keepSymbolsArgs
+	}
+	if src.Resolved.WorkTree != "" || src.Resolved.Commit == "" {
+		if keep == KeepSymbolsDefault {
+			return nil
+		}
+		return []string{"KUBE_GIT_TREE_STATE=" + state}
 	}
 	env := []string{"KUBE_GIT_COMMIT=" + src.Resolved.Commit, "KUBE_GIT_TREE_STATE=" + state}
 	if _, ok := domain.KubeVersionOfTag(src.Resolved.Spec.Ref); ok {
@@ -135,16 +157,25 @@ func versionEnv(src domain.BuildSource) []string {
 	return env
 }
 
-// debugVars は、files のソースに合うデバッグ用のビルドの変数を返す。どの候補にも合わなければ誤りにする。
-func (d Definition) debugVars(files sourcefacts.Lookup) ([]string, error) {
+// keepSymbolsArgs は、KUBE_GIT_TREE_STATE の値に続けて、make が固定で付ける -s -w を打ち消す文字列。make は、値を
+//
+//	-s -w ... -X '<パッケージ>.gitTreeState=<値>' ...
+//
+// の形で -ldflags に入れる（https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh?plain=1#L689 、
+// https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/version.sh?plain=1#L137-L142）。値の引用符を先に閉じて引数を続け、
+// 最後の引数の閉じる引用符には make のものを使う。リンカーは、同じ引数があればあとのものを使う。
+const keepSymbolsArgs = "' -s=false '-w=false"
+
+// debugBuild は、files のソースに合うデバッグ用のビルドのしかたを返す。どの候補にも合わなければ誤りにする。
+func (d Definition) debugBuild(files sourcefacts.Lookup) (DebugBuild, error) {
 	sel, err := sourcefacts.Select(d.DebugVariants, files)
 	if err != nil {
-		return nil, err
+		return DebugBuild{}, err
 	}
 	if sel.Chosen == nil {
-		return nil, fmt.Errorf("no known way to keep debug information (Kubernetes v1.15 or later is supported): %s: %w", sourcefacts.Reason(sel), noCandidateError(sel.Missing))
+		return DebugBuild{}, fmt.Errorf("no known way to keep debug information: %s: %w", sourcefacts.Reason(sel), noCandidateError(sel.Missing))
 	}
-	return slices.Clone(sel.Chosen.Value), nil
+	return sel.Chosen.Value, nil
 }
 
 // noCandidateError は、合う候補がないことの誤りの種類を返す。中身を見るファイルがソースになければ fs.ErrNotExist、あれば
@@ -179,15 +210,16 @@ func (d Definition) overlayEnv(files sourcefacts.Lookup, overlay string) ([]stri
 	}
 }
 
-// commandName は、target が `cmd/<名前>` の形かを確かめて、名前を返す。
+// commandName は、target が `cmd/<名前>` か `<ディレクトリ>/cmd/<名前>`（v1.9 以前の plugin/cmd/kube-scheduler）の形かを確かめて、
+// 名前を返す。
 func commandName(target string) (string, error) {
 	clean, err := domain.CleanRepoPath(target)
 	if err != nil || clean != target {
-		return "", fmt.Errorf("kubernetes builder: target %q is not in the form cmd/<name>: %w", target, domain.ErrInvalidArgument)
+		return "", fmt.Errorf("kubernetes builder: target %q is not in the form [<dir>/]cmd/<name>: %w", target, domain.ErrInvalidArgument)
 	}
 	dir, name := path.Split(target)
-	if dir != "cmd/" || name == "" || strings.ContainsAny(name, " \t\n=") {
-		return "", fmt.Errorf("kubernetes builder: target %q is not in the form cmd/<name>: %w", target, domain.ErrInvalidArgument)
+	if path.Base(dir) != "cmd" || name == "" || strings.ContainsAny(target, " \t\n=") {
+		return "", fmt.Errorf("kubernetes builder: target %q is not in the form [<dir>/]cmd/<name>: %w", target, domain.ErrInvalidArgument)
 	}
 	return name, nil
 }

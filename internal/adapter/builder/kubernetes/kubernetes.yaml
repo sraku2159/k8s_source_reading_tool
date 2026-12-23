@@ -25,6 +25,31 @@ debugVariants:
     conditions:
       - {fact: "file:hack/lib/golang.sh", op: contains, value: "${GOLDFLAGS=-s -w"}
     vars: ["GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"]
+  # v1.13 と v1.14: GOLDFLAGS を渡しても -s -w が付くので、あとの引数で打ち消す。GOGCFLAGS は v1.15 と同じ
+  # （https://github.com/kubernetes/kubernetes/blob/v1.14.0/hack/lib/golang.sh?plain=1#L689-L691）。
+  - id: fixed-strip
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: 'goldflags="${GOLDFLAGS:-} -s -w '}
+    vars: ["GOGCFLAGS=all=-N -l -D"]
+    keepSymbols: after-tree-state
+  # v1.10 以前: Go 1.9 以前でビルドするので、GOGCFLAGS に all= を使えない。make は標準ライブラリも GOGCFLAGS でビルドし直して Go の
+  # インストール先に書くので、先に専用の場所に用意する。make が -installsuffix cgo を渡すことで見分ける（v1.11 からは static。
+  # https://github.com/kubernetes/kubernetes/blob/v1.10.0/hack/lib/golang.sh?plain=1#L526-L535）。kube-proxy は cgo を使って
+  # ビルドするので、CGO_ENABLED=0 も渡して、用意した標準ライブラリを使わせる。
+  # Go 1.9 以前は、GOGCFLAGS が変わってもビルドし直さない。作業ツリーで GOGCFLAGS なしの make を動かしたあとは、_output/local/go/pkg を
+  # 消さないと、最適化されたパッケージが混ざることがある。
+  - id: isolated-standard-library
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: "install -installsuffix cgo"}
+    vars: ["GOGCFLAGS=-N -l", "CGO_ENABLED=0"]
+    standardLibrary: isolated-goroot
+  # v1.11 と v1.12: -s -w も -trimpath も付かない
+  # （https://github.com/kubernetes/kubernetes/blob/v1.12.0/hack/lib/golang.sh?plain=1#L664-L667）。
+  - id: plain
+    conditions:
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: 'goldflags="${GOLDFLAGS:-} $(kube::version::ldflags)"'}
+      - {fact: "file:hack/lib/golang.sh", op: contains, value: "-installsuffix static"}
+    vars: ["GOGCFLAGS=all=-N -l"]
 
 overlays:
   # v1.29 以前の make は _output/local/go/src/k8s.io/kubernetes（参照先の直下へのシンボリックリンク）に移ってビルドするので、

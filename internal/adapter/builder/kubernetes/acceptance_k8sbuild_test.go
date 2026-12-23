@@ -9,7 +9,7 @@
 //	K8S_SRC_V1_36_0=<dir136> K8S_SRC_V1_37_0=<dir137> go test -tags k8sbuild -v -timeout 90m \
 //	    ./internal/adapter/builder/kubernetes/
 //
-// v1.15.0、v1.20.15、v1.23.0、v1.24.0、v1.36.8 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
+// v1.6.0〜v1.14.0（下の tags）、v1.15.0、v1.20.15、v1.23.0、v1.24.0、v1.36.8 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
 // 環境変数のないバージョンは skip する。K8S_BUILD_TARGET でビルドの対象を変えられる（既定は cmd/kube-apiserver）。
 // TestRebuildWhileRunning は、対象が kube-apiserver のときだけ動く。
 // mise がない環境では、計画のコマンドの `mise exec go@<版> --` を外し、GOTOOLCHAIN=go<版> で取った Go を PATH の先頭に置いて実行する。
@@ -23,6 +23,7 @@ import (
 	"debug/buildinfo"
 	"debug/dwarf"
 	"debug/elf"
+	"encoding/binary"
 	"encoding/pem"
 	"fmt"
 	"net"
@@ -31,6 +32,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +43,7 @@ import (
 )
 
 // tags は、デバッグ用のビルドの変数（debugVariants）の種類ごとに1つ以上のバージョン。
-var tags = []string{"v1.15.0", "v1.20.15", "v1.23.0", "v1.24.0", "v1.36.0", "v1.36.8", "v1.37.0"}
+var tags = []string{"v1.6.0", "v1.8.0", "v1.10.0", "v1.12.0", "v1.13.0", "v1.14.0", "v1.15.0", "v1.20.15", "v1.23.0", "v1.24.0", "v1.36.0", "v1.36.8", "v1.37.0"}
 
 // sourceCommit は、計画に渡すコミット。ディレクトリに .git があっても、バイナリに入るのは計画の値であることを確かめるために、実在しない
 // ものにする。
@@ -88,7 +90,8 @@ func runPlan(plan domain.BuildPlan) (string, error) {
 	for _, e := range os.Environ() {
 		// KUBE_OUTPUT_SUBPATH が設定されていると、make は _output/bin のシンボリックリンクを作らない
 		// （hack/lib/golang.sh の place_bins）。この検査は、設定されていない環境を前提にする。
-		if !strings.HasPrefix(e, "KUBE_OUTPUT_SUBPATH=") {
+		// GOROOT は go test が自分のものを入れるので、計画の Go に使わせない。
+		if !strings.HasPrefix(e, "KUBE_OUTPUT_SUBPATH=") && !strings.HasPrefix(e, "GOROOT=") {
 			env = append(env, e)
 		}
 	}
@@ -100,7 +103,7 @@ func runPlan(plan domain.BuildPlan) (string, error) {
 		}
 		args = args[i+1:]
 		get := exec.Command("go", "env", "GOROOT")
-		get.Env = append(os.Environ(), "GOTOOLCHAIN=go"+plan.Source.GoVersion)
+		get.Env = append(slices.Clone(env), "GOTOOLCHAIN=go"+plan.Source.GoVersion)
 		root, err := get.Output()
 		if err != nil {
 			return "", fmt.Errorf("get Go %s: %w", plan.Source.GoVersion, err)
@@ -219,7 +222,7 @@ func checkDebugInfo(t *testing.T, plan domain.BuildPlan) {
 	if err != nil {
 		t.Fatalf("no debug information (linked with -w?): %v", err)
 	}
-	optimized, mainFiles := 0, map[string]bool{}
+	optimized, unknown, mainFiles := 0, false, map[string]bool{}
 	r := d.Reader()
 	for {
 		e, err := r.Next()
@@ -236,10 +239,14 @@ func checkDebugInfo(t *testing.T, plan domain.BuildPlan) {
 		// Go の実行環境（runtime など）は、-N を渡してもコンパイラが無視するので、Kubernetes のパッケージだけを見る。
 		name, _ := e.Val(dwarf.AttrName).(string)
 		producer, _ := e.Val(dwarf.AttrProducer).(string)
-		if strings.HasPrefix(name, "k8s.io/") && !strings.Contains(producer, "-N -l") {
+		// Go 1.9 以前は、すべてのパッケージを "go" という名前の1つにまとめ、コンパイラの引数も残さない。
+		merged := name == "go"
+		if merged {
+			unknown = true
+		} else if strings.HasPrefix(name, "k8s.io/") && !strings.Contains(producer, "-N -l") {
 			optimized++
 		}
-		if name == "main" || strings.HasSuffix(name, "/"+plan.Target) {
+		if merged || name == "main" || strings.HasSuffix(name, "/"+plan.Target) {
 			lr, err := d.LineReader(e)
 			if err != nil {
 				t.Fatal(err)
@@ -255,6 +262,9 @@ func checkDebugInfo(t *testing.T, plan domain.BuildPlan) {
 	if optimized > 0 {
 		t.Errorf("%d k8s.io packages were built without -N -l", optimized)
 	}
+	if unknown && callsTo(t, f, inlinable) == 0 {
+		t.Errorf("no call to %s: it was inlined, so the packages were built without -l", inlinable)
+	}
 	if len(mainFiles) != 1 {
 		t.Fatalf("source files of main.main = %v, want one", mainFiles)
 	}
@@ -267,6 +277,48 @@ func checkDebugInfo(t *testing.T, plan domain.BuildPlan) {
 			t.Errorf("source file of main.main = %q (err = %v), want an absolute path of the file in %s", file, err, plan.Source.Dir)
 		}
 	}
+}
+
+// inlinable は、どのコンポーネントも使い、-l がなければ必ずインライン化される関数（値を1つ組み立てて返すだけ）。v1.6.0 の kube-proxy を
+// 引数なしの go build でビルドすると、この関数の呼び出しは0になる。
+const inlinable = "k8s.io/kubernetes/vendor/k8s.io/apimachinery/pkg/runtime/schema.GroupVersion.WithKind"
+
+// callsTo は、関数 name を直接呼ぶ命令（amd64 の CALL、arm64 の BL）の数を返す。
+func callsTo(t *testing.T, f *elf.File, name string) int {
+	t.Helper()
+	syms, err := f.Symbols()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(syms, func(s elf.Symbol) bool { return s.Name == name })
+	if i < 0 {
+		t.Fatalf("no function %s", name)
+	}
+	text := f.Section(".text")
+	code, err := text.Data()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, calls := int64(syms[i].Value-text.Addr), 0
+	switch f.Machine {
+	case elf.EM_X86_64:
+		for at := 0; at+5 <= len(code); at++ {
+			if code[at] == 0xe8 && int64(at)+5+int64(int32(binary.LittleEndian.Uint32(code[at+1:]))) == target {
+				calls++
+			}
+		}
+	case elf.EM_AARCH64:
+		for at := 0; at+4 <= len(code); at += 4 {
+			ins := binary.LittleEndian.Uint32(code[at:])
+			// 下位の26ビットが、命令4バイトを単位にした符号つきの距離。
+			if ins>>26 == 0b100101 && int64(at)+int64(int32(ins<<6))>>4 == target {
+				calls++
+			}
+		}
+	default:
+		t.Fatalf("unknown machine %v", f.Machine)
+	}
+	return calls
 }
 
 // mainFile は、cmd/kube-<名前> の main.main があるファイルの名前（cmd/kube-scheduler は scheduler.go）。

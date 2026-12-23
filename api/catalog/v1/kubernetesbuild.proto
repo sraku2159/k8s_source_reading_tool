@@ -27,10 +27,19 @@ message KubernetesDebugVariant {
   repeated Condition conditions = 2;
   // vars は、make の引数に書く変数（KEY=VALUE）。定義から任意のコマンドを動かせないように、KEY と、VALUE に空白で
   // 区切って書ける引数を決めておく。
-  //   DBG        1
-  //   GOLDFLAGS  空だけ
-  //   GOGCFLAGS  all=-N、-N、-l、-D、-trimpath=
+  //   DBG          1
+  //   GOLDFLAGS    空だけ
+  //   GOGCFLAGS    all=-N、-N、-l、-D、-trimpath=
+  //   CGO_ENABLED  0（make の環境変数にもなる）
   repeated string vars = 3;
+  // standard_library は、標準ライブラリを用意する実装の名前。make をそのまま動かせばよければ空。
+  //   isolated-goroot  ソースごとに専用の GOROOT（_output/kaidoku/goroot）を作り、標準ライブラリをふつうの引数でビルドして
+  //                    おく。Go 1.9 以前の make は、標準ライブラリも最適化なしでビルドし直して、共有の Go に書くため。
+  string standard_library = 4;
+  // keep_symbols は、make がデバッグ情報を消す引数（-s -w）を固定で付けるとき、それを打ち消す実装の名前。付けなければ空。
+  //   after-tree-state  バージョンの環境変数 KUBE_GIT_TREE_STATE の値のあとに、-s=false と -w=false を続ける。make はこの値を
+  //                     -s -w よりあとの引数に入れる。
+  string keep_symbols = 5;
 }
 
 // KubernetesOverlay は、書き換えたソースを make に渡す方法の候補1つ。
