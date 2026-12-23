@@ -46,6 +46,9 @@ func TestValidateCatalog(t *testing.T) {
 		{"leader election without the lost log", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
 			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"},
 		}}}, false},
+		{"leader election with an empty lost log", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
+			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost", OtherLostLogs: []string{""},
+		}}}, false},
 		{"long pause flags", []domain.ComponentDefinition{{Name: "a", LeaderElection: &domain.LeaderElection{
 			Lease: domain.LeaseRef{Namespace: "kube-system", Name: "a"}, LostLog: "leaderelection lost",
 			LongPauseFlags: map[string]string{"leader-elect-lease-duration": "3600s"},

@@ -54,6 +54,20 @@ func TestBuildPlanner(t *testing.T) {
 	if plan.Source.Dir != dir || plan.Source.GoVersion != "1.26.2" || filepath.Dir(filepath.Dir(filepath.Dir(plan.Binary))) != dir {
 		t.Errorf("Plan = %+v, want the source in %s", plan, dir)
 	}
+	// ビルドの対象は、usecase.Cluster と同じく、取り出したソースにあるファイルで選ぶ。
+	moved := def
+	moved.DependsOn, moved.Connections = nil, nil
+	moved.BuildTargets = []domain.Candidate[string]{
+		{ID: "absent", When: []domain.Condition{{Fact: "file:gone", Op: domain.OpPresent}}, Value: "gone/cmd/kube-apiserver"},
+		{ID: "present", When: []domain.Condition{{Fact: "file:.go-version", Op: domain.OpPresent}}, Value: "plugin/cmd/kube-apiserver"},
+	}
+	movedCatalog, err := catalogfake.New(moved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := (buildPlanner{catalog: movedCatalog, builders: builderSet, goVersions: sourceversion.GoVersionFiles, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Target != "plugin/cmd/kube-apiserver" {
+		t.Errorf("Plan with candidate targets = %q, %v, want plugin/cmd/kube-apiserver", plan.Target, err)
+	}
 	// ビルドしたあとで、外の定義がソースの名前を変えても、同じコミットのソースを見つける。
 	def.Source, def.DependsOn, def.Connections = "renamed", nil, nil
 	renamed, err := catalogfake.New(def)

@@ -179,15 +179,16 @@ func (d Definition) overlayEnv(files sourcefacts.Lookup, overlay string) ([]stri
 	}
 }
 
-// commandName は、target が `cmd/<名前>` の形かを確かめて、名前を返す。
+// commandName は、target が `cmd/<名前>` か `<ディレクトリ>/cmd/<名前>`（v1.9 以前の plugin/cmd/kube-scheduler）の形かを確かめて、
+// 名前を返す。
 func commandName(target string) (string, error) {
 	clean, err := domain.CleanRepoPath(target)
 	if err != nil || clean != target {
-		return "", fmt.Errorf("kubernetes builder: target %q is not in the form cmd/<name>: %w", target, domain.ErrInvalidArgument)
+		return "", fmt.Errorf("kubernetes builder: target %q is not in the form [<dir>/]cmd/<name>: %w", target, domain.ErrInvalidArgument)
 	}
 	dir, name := path.Split(target)
-	if dir != "cmd/" || name == "" || strings.ContainsAny(name, " \t\n=") {
-		return "", fmt.Errorf("kubernetes builder: target %q is not in the form cmd/<name>: %w", target, domain.ErrInvalidArgument)
+	if path.Base(dir) != "cmd" || name == "" || strings.ContainsAny(target, " \t\n=") {
+		return "", fmt.Errorf("kubernetes builder: target %q is not in the form [<dir>/]cmd/<name>: %w", target, domain.ErrInvalidArgument)
 	}
 	return name, nil
 }

@@ -98,3 +98,22 @@ func TestFactsBeforeFetch(t *testing.T) {
 		t.Errorf("New without kubeVersions = %v, want ErrInvalidArgument", err)
 	}
 }
+
+// TestFileFacts は、コンポーネントの対象がなくても、ディレクトリからファイルの事実だけを読むことを確かめる。
+func TestFileFacts(t *testing.T) {
+	dir := tree(t, map[string]string{"plugin/cmd/x/main.go": ""})
+	got, err := source.FileFacts(dir, []domain.FactKey{"file:plugin/cmd/x", "file:cmd/x", domain.FactKubeVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[domain.FactKey]domain.FactState{
+		"file:plugin/cmd/x": domain.FactPresent, "file:cmd/x": domain.FactAbsent, domain.FactKubeVersion: domain.FactUnknown,
+	} {
+		if state, detail := got.State(key); state != want {
+			t.Errorf("%s: %v (%s), want %v", key, state, detail, want)
+		}
+	}
+	if _, err := source.FileFacts(filepath.Join(dir, "gone"), []domain.FactKey{"file:a"}); err == nil {
+		t.Error("got no error for a directory that does not exist")
+	}
+}

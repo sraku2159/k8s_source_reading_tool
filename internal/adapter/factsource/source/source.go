@@ -69,6 +69,17 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 	if err != nil {
 		return domain.Facts{}, fmt.Errorf("source facts: locate %s: %w", target.Component, err)
 	}
+	return s.read(dir, keys)
+}
+
+// FileFacts は、ソースを取り出したディレクトリ dir から、keys の file:<パス> の事実を読む。コンポーネントの対象（domain.FactTarget）が
+// なくても読めるので、ビルドの計画を作るときに使う。ほかの種類の事実は「分からなかった」にする。
+func FileFacts(dir string, keys []domain.FactKey) (domain.Facts, error) {
+	return Source{}.read(dir, keys)
+}
+
+// read は、ディレクトリ dir から keys の事実を読む。
+func (s Source) read(dir string, keys []domain.FactKey) (domain.Facts, error) {
 	// os.Root は、ディレクトリの外へ出るパスとシンボリックリンクを開かない。
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -94,7 +105,7 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 func (s Source) fact(root *os.Root, k domain.FactKey) (string, error) {
 	kind, subject := k.Split()
 	switch {
-	case k == domain.FactKubeVersion:
+	case k == domain.FactKubeVersion && s.kubeVersions != nil:
 		v, err := s.kubeVersions().Read(
 			func(path string) ([]byte, error) {
 				b, err := root.ReadFile(path)

@@ -127,6 +127,8 @@ func TestLoad(t *testing.T) {
     source: s
     builder: b
     buildTarget: t
+    buildTargets:
+      - {id: old, conditions: [{fact: "file:u", op: present}], target: u}
     args: ["--a"]
     extraArgs:
       - {id: e, conditions: [{fact: "flag:--b", op: present}], args: ["--b=1"], reason: r}
@@ -140,14 +142,20 @@ func TestLoad(t *testing.T) {
     connections:
       - {to: dep, label: l}
     probeSet: p
+    leaderElection:
+      lease: {namespace: ns, name: x}
+      lostLog: lost
+      otherLostLogs: [gone]
 `
-	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","args":["--a"],
+	jsonDoc := `{"components":[{"name":"x","source":"s","builder":"b","buildTarget":"t","buildTargets":[{"id":"old","conditions":[{"fact":"file:u","op":"present"}],"target":"u"}],"args":["--a"],
 "extraArgs":[{"id":"e","conditions":[{"fact":"flag:--b","op":"present"}],"args":["--b=1"],"reason":"r"}],
 "env":[{"id":"v","conditions":[{"fact":"help:output","op":"contains","value":"needs"}],"vars":{"A":"1"},"reason":"r"}],"dependsOn":["dep"],
 "readyUrl":"http://127.0.0.1/ready","readyFallbackUrls":["http://127.0.0.1/healthz"],"certificates":[{"name":"c","commonName":"cn","organizations":["o"],"dnsNames":["d"],
-"ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p"}]}`
+"ipAddresses":["127.0.0.1"],"usage":"client"}],"connections":[{"to":"dep","label":"l"}],"probeSet":"p","leaderElection":{"lease":{"namespace":"ns","name":"x"},"lostLog":"lost","otherLostLogs":["gone"]}}]}`
 	want := []domain.ComponentDefinition{{
-		Name: "x", Source: "s", Builder: "b", BuildTarget: "t", Args: []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
+		Name: "x", Source: "s", Builder: "b", BuildTarget: "t",
+		BuildTargets: []domain.Candidate[string]{{ID: "old", When: []domain.Condition{{Fact: "file:u", Op: domain.OpPresent}}, Value: "u"}},
+		Args:         []string{"--a"}, DependsOn: []domain.ComponentName{"dep"},
 		ExtraArgs: []domain.Candidate[domain.ExtraArgs]{{ID: "e", When: []domain.Condition{{Fact: "flag:--b", Op: domain.OpPresent}},
 			Value: domain.ExtraArgs{Args: []string{"--b=1"}, Reason: "r"}}},
 		Env: []domain.Candidate[domain.LaunchEnv]{{ID: "v", When: []domain.Condition{{Fact: domain.FactHelpOutput, Op: domain.OpContains, Value: "needs"}},
@@ -155,8 +163,9 @@ func TestLoad(t *testing.T) {
 		ReadyURL: "http://127.0.0.1/ready", ReadyFallbackURLs: []string{"http://127.0.0.1/healthz"},
 		Certificates: []domain.CertificateRequest{{Name: "c", CommonName: "cn", Organizations: []string{"o"}, DNSNames: []string{"d"},
 			IPAddresses: []string{"127.0.0.1"}, Usage: domain.CertificateClient}},
-		Connections: []domain.Connection{{To: "dep", Label: "l"}},
-		ProbeSet:    "p",
+		Connections:    []domain.Connection{{To: "dep", Label: "l"}},
+		ProbeSet:       "p",
+		LeaderElection: &domain.LeaderElection{Lease: domain.LeaseRef{Namespace: "ns", Name: "x"}, LostLog: "lost", OtherLostLogs: []string{"gone"}},
 	}}
 	for name, doc := range map[string]string{"yaml": yamlDoc, "json": jsonDoc} {
 		got, err := builtin.Load([]byte(doc))
@@ -171,12 +180,13 @@ func TestLoad(t *testing.T) {
 
 func TestLoadRejects(t *testing.T) {
 	for name, doc := range map[string]string{
-		"unknown field":  "components:\n  - name: x\n    image: y\n",
-		"unknown usage":  "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
-		"wrong type":     "components:\n  - name: x\n    args: 3\n",
-		"broken yaml":    "components: [\n",
-		"unknown op":     "components:\n  - name: x\n    extraArgs:\n      - {id: e, conditions: [{fact: \"flag:--b\", op: guess}], args: [--b], reason: r}\n",
-		"unknown env op": "components:\n  - name: x\n    env:\n      - {id: v, conditions: [{fact: \"help:output\", op: guess}], vars: {A: b}, reason: r}\n",
+		"unknown field":     "components:\n  - name: x\n    image: y\n",
+		"unknown usage":     "components:\n  - name: x\n    certificates:\n      - {name: c, usage: peer}\n",
+		"wrong type":        "components:\n  - name: x\n    args: 3\n",
+		"broken yaml":       "components: [\n",
+		"unknown op":        "components:\n  - name: x\n    extraArgs:\n      - {id: e, conditions: [{fact: \"flag:--b\", op: guess}], args: [--b], reason: r}\n",
+		"unknown target op": "components:\n  - name: x\n    buildTargets:\n      - {id: t, conditions: [{fact: \"file:a\", op: guess}], target: a}\n",
+		"unknown env op":    "components:\n  - name: x\n    env:\n      - {id: v, conditions: [{fact: \"help:output\", op: guess}], vars: {A: b}, reason: r}\n",
 	} {
 		if _, err := builtin.Load([]byte(doc)); err == nil {
 			t.Errorf("%s: Load accepted %q", name, doc)
@@ -188,31 +198,104 @@ func TestLoadRejects(t *testing.T) {
 	}
 }
 
-// TestStorageBackend は、--storage-backend のデフォルトが etcd2 の kube-apiserver にだけ、合わせて起動するときに etcd3 を
-// 足すことを確かめる。説明文は、それぞれのバージョンの --help の文（ADR 0036 の「機能ごとの決め方」の表）。
-func TestStorageBackend(t *testing.T) {
+// component は、同梱の定義のうち、名前が name のものを返す。
+func component(t *testing.T, name domain.ComponentName) domain.ComponentDefinition {
+	t.Helper()
 	defs := builtin.ControlPlane()
-	def := defs[slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == builtin.KubeAPIServer })]
+	i := slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == name })
+	if i < 0 {
+		t.Fatalf("no component %s", name)
+	}
+	return defs[i]
+}
+
+// TestExtraArgs は、合わせて起動するときに足す引数が、それぞれのバージョンの --help の答えだけで決まることを確かめる。help は、
+// 起動オプションの名前から、そのバージョンの --help の説明文（flag-default の事実ではデフォルトの値）へ。ない起動オプションは
+// 書かない。
+func TestExtraArgs(t *testing.T) {
+	type help map[domain.FactKey]string
+	const (
+		storage   = "flag:--storage-backend"
+		modes     = "flag:--authorization-mode"
+		gates     = "flag:--feature-gates"
+		audiences = "flag:--service-account-api-audiences"
+		skip      = "flag:--authentication-skip-lookup"
+		tolerate  = "flag:--authentication-tolerate-lookup-failure"
+		healthz   = "flag-default:--healthz-port"
+
+		etcd3Default   = "The storage backend for persistence. Options: 'etcd3' (default), 'etcd2'."
+		modesNoNode    = "Ordered list of plug-ins to do authorization on secure port. Comma-delimited list of: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC."
+		modesNode      = "Ordered list of plug-ins to do authorization on secure port. Comma-delimited list of: AlwaysAllow,AlwaysDeny,ABAC,Webhook,RBAC,Node."
+		requestAlpha   = "A set of key=value pairs that describe feature gates for alpha/experimental features. Options are:\nTaintNodesByCondition=true|false (ALPHA - default=false)\nTokenRequest=true|false (ALPHA - default=false)"
+		requestBeta    = "A set of key=value pairs that describe feature gates for alpha/experimental features. Options are:\nTokenRequest=true|false (BETA - default=true)"
+		audienceNeeded = "Identifiers of the API. The service account token authenticator will validate that tokens used against the API are bound to at least one of these audiences."
+
+		rbacOnly      = "--authorization-mode=RBAC"
+		enableRequest = "--feature-gates=TokenRequest=true"
+		addAudiences  = "--service-account-api-audiences=https://kubernetes.default.svc"
+		skipLookup    = "--authentication-skip-lookup=true"
+	)
 	for _, c := range []struct {
-		version, usage string
-		want           []string
+		version   string
+		component domain.ComponentName
+		help      help
+		want      []string
 	}{
-		{"v1.2.0", "", nil},
-		{"v1.5.0", "The storage backend for persistence. Options: 'etcd2' (default), 'etcd3'.", []string{"--storage-backend=etcd3"}},
-		{"v1.6.0", "The storage backend for persistence. Options: 'etcd3' (default), 'etcd2'.", nil},
-		{"v1.13.0", "The storage backend for persistence. Options: 'etcd3' (default).", nil},
+		{"v1.5.0", builtin.KubeAPIServer, help{storage: "The storage backend for persistence. Options: 'etcd2' (default), 'etcd3'.", modes: modesNoNode}, []string{"--storage-backend=etcd3", rbacOnly}},
+		{"v1.6.0", builtin.KubeAPIServer, help{storage: etcd3Default, modes: modesNoNode}, []string{rbacOnly}},
+		{"v1.8.0", builtin.KubeAPIServer, help{storage: etcd3Default, modes: modesNode}, nil},
+		{"v1.10.0", builtin.KubeAPIServer, help{storage: etcd3Default, modes: modesNode, gates: requestAlpha, audiences: audienceNeeded}, []string{enableRequest, addAudiences}},
+		{"v1.12.0", builtin.KubeAPIServer, help{storage: etcd3Default, modes: modesNode, gates: requestBeta, audiences: audienceNeeded}, []string{addAudiences}},
+		{"v1.13.0", builtin.KubeAPIServer, help{storage: "The storage backend for persistence. Options: 'etcd3' (default).", modes: modesNode, gates: requestBeta}, nil},
+		{"v1.15.0", builtin.KubeAPIServer, help{storage: "The storage backend for persistence. Options: 'etcd3' (default).", modes: modesNode, gates: requestBeta}, nil},
+
+		{"v1.10.0", builtin.KubeControllerManager, nil, nil},
+		{"v1.12.0", builtin.KubeControllerManager, help{skip: ""}, []string{skipLookup}},
+		{"v1.14.0", builtin.KubeControllerManager, help{skip: "", tolerate: ""}, nil},
+
+		{"v1.12.0", builtin.KubeScheduler, nil, nil},
+		{"v1.13.0", builtin.KubeScheduler, help{skip: ""}, []string{skipLookup}},
+		{"v1.14.0", builtin.KubeScheduler, help{skip: "", tolerate: ""}, nil},
+
+		{"v1.6.0", builtin.KubeProxy, help{healthz: "10249"}, []string{"--healthz-port=10256"}},
+		{"v1.8.0", builtin.KubeProxy, help{healthz: "10256"}, nil},
+		{"v1.36.0", builtin.KubeProxy, nil, nil},
+	} {
+		def := component(t, c.component)
+		var facts domain.Facts
+		for _, key := range domain.CandidateFactKeys(def.ExtraArgs) {
+			if v, ok := c.help[key]; ok {
+				facts.Set(key, v)
+			} else {
+				facts.SetAbsent(key)
+			}
+		}
+		if got := domain.FitArgs(def, facts); !slices.Equal(got.Changes().Add, c.want) || len(got.Undecided) != 0 {
+			t.Errorf("%s %s: got %+v, want to add %q", c.component, c.version, got, c.want)
+		}
+	}
+}
+
+// TestSchedulerBuildTarget は、kube-scheduler のビルドの対象を、ソースにあるディレクトリから選ぶことを確かめる。
+func TestSchedulerBuildTarget(t *testing.T) {
+	def := component(t, builtin.KubeScheduler)
+	for name, c := range map[string]struct {
+		plugin bool
+		want   string
+	}{
+		"v1.9 and earlier": {true, "plugin/cmd/kube-scheduler"},
+		"v1.10 and later":  {false, "cmd/kube-scheduler"},
 	} {
 		var facts domain.Facts
-		for _, key := range domain.ArgFitKeys(def) {
-			facts.Set(key, "")
+		for _, key := range domain.BuildTargetFactKeys(def) {
+			if c.plugin {
+				facts.Set(key, "")
+			} else {
+				facts.SetAbsent(key)
+			}
 		}
-		if c.usage == "" {
-			facts.SetAbsent("flag:--storage-backend")
-		} else {
-			facts.Set("flag:--storage-backend", c.usage)
-		}
-		if got := domain.FitArgs(def, facts).Changes(); !slices.Equal(got.Add, c.want) || len(got.Remove) != 0 {
-			t.Errorf("%s: changes = %+v, want to add %q", c.version, got, c.want)
+		if got, err := domain.ChooseBuildTarget(def, facts); err != nil || got != c.want {
+			t.Errorf("%s: target = %q, %v, want %q", name, got, err, c.want)
 		}
 	}
 }
@@ -221,8 +304,7 @@ func TestStorageBackend(t *testing.T) {
 // 文は、etcdmain/etcd.go の checkSupportArch が標準出力に出すもの（v3.2.32、v3.3.27、v3.4.39 は同じ文。v3.5.0 は arm64 では
 // 出さない）。
 func TestUnsupportedArch(t *testing.T) {
-	defs := builtin.ControlPlane()
-	def := defs[slices.IndexFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == builtin.Etcd })]
+	def := component(t, builtin.Etcd)
 	for output, want := range map[string][]string{
 		"etcd on unsupported platform without ETCD_UNSUPPORTED_ARCH=arm64 set\n": {"ETCD_UNSUPPORTED_ARCH=arm64"},
 		"Usage:\n\n  etcd [flags]\n": nil,

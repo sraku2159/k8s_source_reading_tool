@@ -141,6 +141,7 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 		"unknown builder":           {"components/x.yaml", strings.NewReplacer("kubernetes-old", "kubernetes", "builder: kubernetes", "builder: shell").Replace(schedulerYAML), `"shell" is not registered`},
 		"make function as target":   {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "$(shell id)", 1), "buildTarget"},
 		"target out of the tree":    {"components/x.yaml", strings.Replace(schedulerYAML, "cmd/kube-scheduler", "../x", 1), "buildTarget"},
+		"other target elsewhere":    {"components/x.yaml", strings.Replace(schedulerYAML, "    buildTarget: cmd/kube-scheduler\n", "    buildTarget: cmd/kube-scheduler\n    buildTargets: [{id: a, conditions: [{fact: \"file:a\", op: present}], target: ../x}]\n", 1), "buildTarget"},
 		"ready URL elsewhere":       {"components/x.yaml", strings.Replace(schedulerYAML, "127.0.0.1", "example.com", 1), "localhost"},
 		"other API server port":     {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=8443\"]\n", "--secure-port=6443"},
 		"API server port twice":     {"components/x.yaml", "components:\n  - name: kube-apiserver\n    source: kubernetes\n    builder: kubernetes\n    buildTarget: cmd/kube-apiserver\n    args: [\"--secure-port=6443\", \"--secure-port=8443\"]\n", "--secure-port=6443"},

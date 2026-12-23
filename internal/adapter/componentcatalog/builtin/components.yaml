@@ -92,6 +92,30 @@ components:
           - {fact: "flag:--storage-backend", op: contains, value: "'etcd2' (default)"}
         args: ["--storage-backend=etcd3"]
         reason: このバージョンは、指定しないと etcd v2 の API で保存します。起動する etcd に合わせて、etcd v3 の API で保存させます。
+      # Node の認可は v1.7 から（https://github.com/kubernetes/kubernetes/blob/v1.7.0/pkg/kubeapiserver/authorizer/modes/modes.go#L25）。
+      # v1.6 は、知らない名前があると終わる。--help が並べる選べる値に Node がないことで見分ける。同じ起動オプションを2つ
+      # 渡すと、あとの値が使われる。
+      - id: authorization-without-node
+        conditions:
+          - {fact: "flag:--authorization-mode", op: matches, value: 'delimited list of: ((AlwaysAllow|AlwaysDeny|ABAC|Webhook|RBAC),?)+\.'}
+        args: ["--authorization-mode=RBAC"]
+        reason: このバージョンには Node の認可がなく、定義の Node,RBAC のままでは起動しません。RBAC だけを渡し直します（あとに渡した値が使われます）。
+      # v1.10 と v1.11 は、--service-account-issuer と --service-account-signing-key-file を受け取るが、TokenRequest が無効だと終わる
+      # （https://github.com/kubernetes/kubernetes/blob/v1.10.0/cmd/kube-apiserver/app/server.go#L330-L341）。
+      - id: token-request
+        conditions:
+          - {fact: "flag:--feature-gates", op: contains, value: "TokenRequest=true|false (ALPHA - default=false)"}
+        args: ["--feature-gates=TokenRequest=true"]
+        reason: このバージョンでは、--service-account-issuer に要る feature gate の TokenRequest がデフォルトで無効です。有効にしないと起動しません。
+      # v1.10 から v1.12 は、--service-account-issuer と一緒に --service-account-api-audiences も要る
+      # （https://github.com/kubernetes/kubernetes/blob/v1.12.0/cmd/kube-apiserver/app/server.go#L341-L347）。v1.13 からは
+      # --service-account-issuer と同じ値がデフォルトになり、この起動オプションは非推奨で --help に出ない
+      # （https://github.com/kubernetes/kubernetes/blob/v1.13.0/pkg/kubeapiserver/options/authentication.go#L193-L197）。
+      - id: service-account-api-audiences
+        conditions:
+          - {fact: "flag:--service-account-api-audiences", op: present}
+        args: ["--service-account-api-audiences=https://kubernetes.default.svc"]
+        reason: このバージョンは、--service-account-issuer と一緒に指定しないと起動しません。新しいバージョンのデフォルトと同じく、--service-account-issuer と同じ値にします。
     dependsOn: [etcd]
     readyUrl: https://127.0.0.1:6443/readyz
     # /readyz は v1.16 から（https://github.com/kubernetes/kubernetes/blob/v1.16.0/staging/src/k8s.io/apiserver/pkg/server/healthz.go#L104）。
@@ -142,8 +166,22 @@ components:
       - "--cluster-signing-cert-file={{certs}}/ca.crt"
       - "--cluster-signing-key-file={{certs}}/ca.key"
       - "--service-cluster-ip-range=10.0.0.0/24"
+    # v1.12 と v1.13 は、認証の設定の ConfigMap（extension-apiserver-authentication）を読めないと終わる。読む権限を与える
+    # RoleBinding と、読めなくても続ける起動オプション --authentication-tolerate-lookup-failure は v1.14 から
+    # （https://github.com/kubernetes/kubernetes/blob/v1.14.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/namespace_policy.go#L124）。
+    extraArgs:
+      - &skipAuthenticationLookup
+        id: skip-authentication-lookup
+        conditions:
+          - {fact: "flag:--authentication-skip-lookup", op: present}
+          - {fact: "flag:--authentication-tolerate-lookup-failure", op: absent}
+        args: ["--authentication-skip-lookup=true"]
+        reason: このバージョンは、認証の設定（kube-system の ConfigMap の extension-apiserver-authentication）を読めないと起動しませんが、読む権限がデフォルトではありません。設定を読まずに起動させます。
     dependsOn: [kube-apiserver]
     readyUrl: https://127.0.0.1:10257/healthz
+    # v1.9 以前は https のポートがなく、http の 10252 だけで答える
+    # （https://github.com/kubernetes/kubernetes/blob/v1.9.0/pkg/master/ports/ports.go#L31）。
+    readyFallbackUrls: [http://127.0.0.1:10252/healthz]
     certificates:
       - name: kube-controller-manager
         commonName: system:kube-controller-manager
@@ -171,6 +209,12 @@ components:
     source: kubernetes
     builder: kubernetes
     buildTarget: cmd/kube-scheduler
+    # v1.9 以前は plugin の下にある（https://github.com/kubernetes/kubernetes/blob/v1.9.0/hack/lib/golang.sh#L34）。
+    buildTargets:
+      - id: plugin
+        conditions:
+          - {fact: "file:plugin/cmd/kube-scheduler", op: present}
+        target: plugin/cmd/kube-scheduler
     args:
       - "--kubeconfig={{certs}}/kube-scheduler.kubeconfig"
       - "--authentication-kubeconfig={{certs}}/kube-scheduler.kubeconfig"
@@ -179,8 +223,14 @@ components:
       - "--secure-port=10259"
       - "--tls-cert-file={{certs}}/kube-scheduler-serving.crt"
       - "--tls-private-key-file={{certs}}/kube-scheduler-serving.key"
+    # v1.13 は、kube-controller-manager と同じ理由で終わる（v1.12 にはこの起動オプションがなく、要らない）。
+    extraArgs:
+      - *skipAuthenticationLookup
     dependsOn: [kube-apiserver]
     readyUrl: https://127.0.0.1:10259/healthz
+    # v1.12 以前は https のポートがなく、http の 10251 だけで答える
+    # （https://github.com/kubernetes/kubernetes/blob/v1.12.0/pkg/master/ports/ports.go#L28）。
+    readyFallbackUrls: [http://127.0.0.1:10251/healthz]
     certificates:
       - name: kube-scheduler
         commonName: system:kube-scheduler
@@ -196,6 +246,8 @@ components:
     leaderElection:
       lease: {namespace: kube-system, name: kube-scheduler}
       lostLog: leaderelection lost
+      # v1.15 以前の文（https://github.com/kubernetes/kubernetes/blob/v1.15.0/cmd/kube-scheduler/app/server.go#L254）。
+      otherLostLogs: [lost master]
       longPauseFlags:
         leader-elect-lease-duration: 3600s
         leader-elect-renew-deadline: 3000s
@@ -225,6 +277,14 @@ components:
       - "--conntrack-max-per-core=0"
       - "--conntrack-tcp-timeout-established=0s"
       - "--conntrack-tcp-timeout-close-wait=0s"
+    # 準備の確認に使う 10256 は v1.7 から（https://github.com/kubernetes/kubernetes/blob/v1.7.0/pkg/master/ports/ports.go#L43）。
+    # v1.6 のデフォルトは 10249。v1.7 からの 10249 は、規則を書く処理と関係なく答えるので、予備の URL には書かない。
+    extraArgs:
+      - id: healthz-port
+        conditions:
+          - {fact: "flag-default:--healthz-port", op: equals, value: "10249"}
+        args: ["--healthz-port=10256"]
+        reason: このバージョンは、デフォルトでは別のポート（10249）で準備の確認に答えます。このツールが問い合わせるポート（10256）で答えさせます。
     dependsOn: [kube-apiserver]
     readyUrl: http://127.0.0.1:10256/livez
     # /livez は v1.28 から（https://github.com/kubernetes/kubernetes/blob/v1.28.0/pkg/proxy/healthcheck/proxier_health.go#L164）。
