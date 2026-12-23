@@ -209,10 +209,15 @@ func ProbeCandidates(probes []domain.Probe) domain.FeatureCandidates {
 	}, isPresent(domain.FactProbesPlaced))
 }
 
-// UsageCandidates は、docs のブランチ branches（docs の読み方の表の書き方のまま）を探す候補を返す。
-func UsageCandidates(branches []string) domain.FeatureCandidates {
+// UsageCandidates は、公式ドキュメントの読み方 docs（ブランチは表の書き方のまま出す）で docs を探す候補を返す。
+func UsageCandidates(docs domain.DocsFormat) domain.FeatureCandidates {
+	layouts := make([]string, len(docs.Layouts))
+	for i, l := range docs.Layouts {
+		layouts[i] = fmt.Sprintf("%s（%s の書き方）", l.PagesDir, l.Syntax)
+	}
 	return onlyCandidate(domain.FeatureUsage, "website", domain.FeatureUse{
-		Description: "公式ドキュメントのブランチ " + strings.Join(branches, "、") + " を順に探します。",
+		Description: "公式ドキュメントのブランチ " + strings.Join(docs.Branches, "、") + " を順に探します。ページは " +
+			strings.Join(layouts, "、") + "の順に探し、先に見つかったほうを読みます。",
 	}, isPresent(domain.FactKubeVersion))
 }
 

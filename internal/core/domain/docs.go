@@ -10,12 +10,6 @@ import (
 // 公式ドキュメント（kubernetes/website）の、説明パネルの「使い方」のタブで使う部分
 // （docs/decisions/0023-goal-driven-reading.md の「A. 公式ドキュメントの取り方」）。
 
-// DocsPagesDir は、kubernetes/website の英語の docs のページを置くディレクトリ（リポジトリからの相対パス）。
-const DocsPagesDir = "content/en/docs"
-
-// DocsExamplesDir は、docs のページがショートコード（RenderCodeSample）で中に入れる例のファイルを置くディレクトリ。
-const DocsExamplesDir = "content/en/examples"
-
 // KubeVersion は、Kubernetes のバージョンの major と minor（例: 1.36）。docs のブランチ（release-1.36）を決めるのに使う。
 type KubeVersion struct {
 	Major, Minor int
@@ -43,7 +37,7 @@ func ParseKubeVersion(s string) (KubeVersion, error) {
 
 var kubeVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$`)
 
-// Docs は、あるバージョンの docs のページと例のファイル。
+// Docs は、あるバージョンの docs のページと、ページの中に入れるファイル。置き場所は、DocsFormat.LayoutOf で決まる DocsLayout。
 type Docs struct {
 	// Version は、求めたバージョン。
 	Version KubeVersion
@@ -54,10 +48,12 @@ type Docs struct {
 	// RemoteURL は、ファイルへのリンクに使うリモートのリポジトリの URL（例: https://github.com/kubernetes/website）。
 	// 作れなければ空。
 	RemoteURL string
-	// Pages は、DocsPagesDir の下の Markdown（.md）のファイル。パスの順。
+	// Pages は、ページのファイル（DocsLayout.IsPage）。パスの順。
 	Pages []DocFile
-	// Examples は、DocsExamplesDir の下のファイル。パスの順。
+	// Examples は、例のファイル（DocsLayout.IsExample）。パスの順。
 	Examples []DocFile
+	// Partials は、ほかのページに入れる文と用語のファイル（DocsLayout.IsPartial）。パスの順。
+	Partials []DocFile
 }
 
 // DocFile は、docs のリポジトリの1つのファイル。
@@ -67,17 +63,14 @@ type DocFile struct {
 	Content []byte
 }
 
-// IsDocsPagePath は、p が DocsPagesDir の下の Markdown のファイルを指す、正規化した相対パスかを返す。
+// IsDocsPagePath は、p が Markdown のファイルを指す、正規化した相対パスかを返す。どのディレクトリに置くかは docs の書き方で
+// 変わるので、ここでは確かめない（DocsLayout.IsPage）。
 func IsDocsPagePath(p string) bool {
-	return isUnder(p, DocsPagesDir) && strings.HasSuffix(p, ".md")
-}
-
-// IsDocsExamplePath は、p が DocsExamplesDir の下のファイルを指す、正規化した相対パスかを返す。
-func IsDocsExamplePath(p string) bool {
-	return isUnder(p, DocsExamplesDir)
+	c, err := CleanRepoPath(p)
+	return err == nil && c == p && strings.HasSuffix(p, ".md")
 }
 
 func isUnder(p, dir string) bool {
 	c, err := CleanRepoPath(p)
-	return err == nil && c == p && strings.HasPrefix(p, dir+"/")
+	return err == nil && c == p && dir != "" && strings.HasPrefix(p, dir+"/")
 }

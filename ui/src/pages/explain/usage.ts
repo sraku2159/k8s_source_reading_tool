@@ -6,9 +6,6 @@ import type { DocPageMatch, DocsSource, FindNameDocsResponse, GetDocPageResponse
  * ページを並べ、押すとパネルの中で本文を読む。
  */
 
-/** kubernetes/website の英語の docs のページを置くディレクトリ（domain.DocsPagesDir）。 */
-export const docsPagesDir = "content/en/docs";
-
 /** 名前が出てくるページを探す要求の答え（FindNameDocs の答え）。 */
 export type UsageAnswer = Pick<FindNameDocsResponse, "source" | "name" | "pages">;
 
@@ -47,9 +44,9 @@ export function usageQuery(
 /** 一覧に1度に出すページの数。「次の …ページを出す」で増やす。 */
 export const usagePageStep = 20;
 
-/** ページのパスの、docs の中での場所（content/en/docs/ を外したもの）。 */
+/** ページのパスの、docs の中での場所（最初の docs/ までを外したもの。置き場所は、ブランチで content/en/docs か docs になる）。 */
 export function docsPlace(path: string): string {
-  return path.startsWith(`${docsPagesDir}/`) ? path.slice(docsPagesDir.length + 1) : path;
+  return path.replace(/^(?:.*?\/)?docs\//, "");
 }
 
 /** 使い方のタブの初めに出す、何を探した結果かの説明。component は、バージョンを決めたコンポーネント。 */

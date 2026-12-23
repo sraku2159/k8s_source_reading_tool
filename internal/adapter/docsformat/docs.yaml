@@ -6,37 +6,96 @@ branches:
   - dev-{version}
   - main
 
-# ここにないショートコードは、本文から外す。
-shortcodes:
-  - {name: note, render: callout, label: Note}
-  - {name: caution, render: callout, label: Caution}
-  - {name: warning, render: callout, label: Warning}
-  - {name: alert, render: callout, label: Note}
-  - {name: mermaid, render: code-block, language: mermaid}
-  - {name: highlight, render: code-block}
-  # 古いブランチは codenew、新しいブランチは code_sample と書く。
-  - {name: code_sample, render: code-sample}
-  - {name: codenew, render: code-sample}
-  - {name: glossary_tooltip, render: glossary}
-  - {name: heading, render: heading}
-  - {name: ref, render: link}
-  - {name: relref, render: link}
-  - {name: feature-state, render: feature-state}
-  - {name: skew, render: version-skew}
-  - {name: param, render: site-param}
-  - {name: tab, render: tab}
-  - {name: figure, render: figure}
-  - {name: api-reference, render: api-link}
+# ブランチの中を上から順に見て、ページがあった最初の置き場所の書き方で読む。
+layouts:
+  # release-1.10 からの置き場所と書き方。
+  - syntax: hugo
+    pagesDir: content/en/docs
+    examplesDir: content/en/examples
+    flagPages: ["reference/command-line-tools-reference/{component}.md"]
+    featureGatePages: ["reference/command-line-tools-reference/feature-gates/{name}.md"]
+    # ここにないショートコードは、本文から外す。
+    shortcodes:
+      - {name: note, render: callout, label: Note}
+      - {name: caution, render: callout, label: Caution}
+      - {name: warning, render: callout, label: Warning}
+      - {name: alert, render: callout, label: Note}
+      - {name: mermaid, render: code-block, language: mermaid}
+      - {name: highlight, render: code-block}
+      # 古いブランチは codenew、新しいブランチは code_sample と書く。
+      - {name: code_sample, render: code-sample}
+      - {name: codenew, render: code-sample}
+      - {name: glossary_tooltip, render: glossary}
+      - {name: heading, render: heading}
+      - {name: ref, render: link}
+      - {name: relref, render: link}
+      - {name: feature-state, render: feature-state}
+      - {name: skew, render: version-skew}
+      - {name: param, render: site-param}
+      - {name: tab, render: tab}
+      - {name: figure, render: figure}
+      - {name: api-reference, render: api-link}
+    # kubernetes/website の i18n/en/en.toml にある見出し。
+    headings:
+      - {name: prerequisites, text: Before you begin}
+      - {name: whatsnext, text: What's next}
+      - {name: objectives, text: Objectives}
+      - {name: cleanup, text: Clean up}
+      - {name: synopsis, text: Synopsis}
+      - {name: options, text: Options}
+      - {name: seealso, text: See Also}
+      - {name: parentoptions, text: Options inherited from parent commands}
+      - {name: examples, text: Examples}
+      - {name: envvars, text: Environment variables}
 
-# kubernetes/website の i18n/en/en.toml にある見出し。
-headings:
-  - {name: prerequisites, text: Before you begin}
-  - {name: whatsnext, text: What's next}
-  - {name: objectives, text: Objectives}
-  - {name: cleanup, text: Clean up}
-  - {name: synopsis, text: Synopsis}
-  - {name: options, text: Options}
-  - {name: seealso, text: See Also}
-  - {name: parentoptions, text: Options inherited from parent commands}
-  - {name: examples, text: Examples}
-  - {name: envvars, text: Environment variables}
+  # release-1.9 までの置き場所と書き方。
+  - syntax: jekyll
+    pagesDir: docs
+    # 例のファイルは、ページと同じディレクトリにある。
+    examplesDir: docs
+    exampleFiles: ["*.yaml", "*.yml", "*.json", "*.py", "*.js", "*.conf", "*.rego", "*.profile", "Dockerfile*"]
+    includesDir: _includes
+    glossaryDir: _data/glossary
+    # API リファレンスと kubectl のリファレンスを作る道具が使う、ほかのプロジェクトのファイル。
+    excludedDirs: [node_modules]
+    flagPages: ["reference/generated/{component}.md", "admin/{component}.md"]
+    featureGatePages: [reference/feature-gates.md]
+    # ここにないタグと include は、省いたことを、元のページへのリンクと一緒に出す。
+    shortcodes:
+      # 段落のうしろに {: .note} の形で書く注意書き。
+      - {name: note, render: callout, label: Note}
+      - {name: caution, render: callout, label: Caution}
+      - {name: warning, render: callout, label: Warning}
+      - {name: glossary_tooltip, render: glossary}
+      - {name: glossary_definition, render: glossary-definition}
+      - {name: include_relative, render: partial}
+      # 下は、include で入れるファイルの名前。
+      - {name: code.html, render: code-sample}
+      - {name: feature-state-alpha.md, render: feature-state, label: alpha}
+      - {name: feature-state-beta.md, render: feature-state, label: beta}
+      - {name: feature-state-stable.md, render: feature-state, label: stable}
+      - {name: feature-state-deprecated.md, render: feature-state, label: deprecated}
+      - {name: task-tutorial-prereqs.md, render: partial}
+      - {name: federated-task-tutorial-prereqs.md, render: partial}
+      - {name: default-storage-class-prereqs.md, render: partial}
+      - {name: api-reference-content-moved.md, render: partial}
+      - {name: user-guide-content-moved.md, render: partial}
+      - {name: federation-content-moved.md, render: partial}
+      # ページの capture の中身を並べるだけのファイル。中身は、ページに書いてある順に出す。
+      - {name: templates/concept.md, render: none}
+      - {name: templates/task.md, render: none}
+      - {name: templates/tutorial.md, render: none}
+      - {name: templates/user-journey-content.md, render: none}
+      - {name: tabs.md, render: none}
+    # templates/ のファイルが capture の中身の前に出す見出し。
+    headings:
+      - {name: prerequisites, text: Before you begin}
+      - {name: whatsnext, text: What's next}
+      - {name: objectives, text: Objectives}
+      - {name: cleanup, text: Cleaning up}
+    variables:
+      - {name: page.version, value: "v{version}"}
+      - {name: page.fullversion, value: "v{version}.0"}
+      # サイトの設定（_config.yml）は、バージョンによって master のままなので、そのバージョンのブランチにする。
+      - {name: page.githubbranch, value: "release-{version}"}
+      - {name: page.docsbranch, value: "release-{version}"}
