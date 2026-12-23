@@ -31,6 +31,8 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 		"file outside the source": file(vars, mode+", conditions: [{fact: 'file:../a', op: present}]"),
 		"variable we set":         file("vars: ['WHAT=cmd/x']", mode),
 		"GOFLAGS":                 file("vars: ['GOFLAGS=-overlay=x']", mode),
+		"command in GOFLAGS":      file("vars: ['GOFLAGS=$(id)']", mode),
+		"another flag in GOFLAGS": file("vars: ['GOFLAGS=-toolexec=x']", mode),
 		"not a variable":          file("vars: ['-f']", mode),
 		"variable twice":          file("vars: ['DBG=1', 'DBG=2']", mode),
 		"command in make":         file("vars: ['GOGCFLAGS=$(shell id)']", mode),
@@ -38,6 +40,9 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 		"compiler output":         file("vars: ['GOGCFLAGS=all=-N -o=/tmp/x']", mode),
 		"line break":              file(`vars: ["DBG=1\nx"]`, mode),
 		"unknown mode":            file(vars, "mode: patch"),
+		"cgo":                     file("vars: ['CGO_ENABLED=1']", mode),
+		"unknown library":         file(vars+", standardLibrary: go install std", mode),
+		"unknown symbols":         file(vars+", keepSymbols: -s=false", mode),
 	} {
 		if _, err := kubernetes.LoadDefinition([]byte(body)); err == nil {
 			t.Errorf("%s: LoadDefinition returned no error", name)

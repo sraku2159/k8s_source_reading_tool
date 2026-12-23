@@ -93,10 +93,20 @@ type KubernetesDebugVariant struct {
 	Conditions []*Condition `protobuf:"bytes,2,rep,name=conditions,proto3" json:"conditions,omitempty"`
 	// vars は、make の引数に書く変数（KEY=VALUE）。定義から任意のコマンドを動かせないように、KEY と、VALUE に空白で
 	// 区切って書ける引数を決めておく。
-	//   DBG        1
-	//   GOLDFLAGS  空だけ
-	//   GOGCFLAGS  all=-N、-N、-l、-D、-trimpath=
-	Vars          []string `protobuf:"bytes,3,rep,name=vars,proto3" json:"vars,omitempty"`
+	//   DBG          1
+	//   GOLDFLAGS    空だけ
+	//   GOGCFLAGS    all=-N、-N、-l、-D、-trimpath=、runtime=
+	//   GOFLAGS      '-gcflags=all=-N -l'（引用符も書く）
+	//   CGO_ENABLED  0（make の環境変数にもなる）
+	Vars []string `protobuf:"bytes,3,rep,name=vars,proto3" json:"vars,omitempty"`
+	// standard_library は、標準ライブラリを用意する実装の名前。make をそのまま動かせばよければ空。
+	//   isolated-goroot  ソースごとに専用の GOROOT（_output/kaidoku/goroot）を作り、標準ライブラリをふつうの引数でビルドして
+	//                    おく。Go 1.9 以前の make は、標準ライブラリも最適化なしでビルドし直して、共有の Go に書くため。
+	StandardLibrary string `protobuf:"bytes,4,opt,name=standard_library,json=standardLibrary,proto3" json:"standard_library,omitempty"`
+	// keep_symbols は、make がデバッグ情報を消す引数（-s -w）を固定で付けるとき、それを打ち消す実装の名前。付けなければ空。
+	//   after-tree-state  バージョンの環境変数 KUBE_GIT_TREE_STATE の値のあとに、-s=false と -w=false を続ける。make はこの値を
+	//                     -s -w よりあとの引数に入れる。
+	KeepSymbols   string `protobuf:"bytes,5,opt,name=keep_symbols,json=keepSymbols,proto3" json:"keep_symbols,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -150,6 +160,20 @@ func (x *KubernetesDebugVariant) GetVars() []string {
 		return x.Vars
 	}
 	return nil
+}
+
+func (x *KubernetesDebugVariant) GetStandardLibrary() string {
+	if x != nil {
+		return x.StandardLibrary
+	}
+	return ""
+}
+
+func (x *KubernetesDebugVariant) GetKeepSymbols() string {
+	if x != nil {
+		return x.KeepSymbols
+	}
+	return ""
 }
 
 // KubernetesOverlay は、書き換えたソースを make に渡す方法の候補1つ。
@@ -226,13 +250,15 @@ const file_catalog_v1_kubernetesbuild_proto_rawDesc = "" +
 	" catalog/v1/kubernetesbuild.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"\xb1\x01\n" +
 	"\x19KubernetesBuildDefinition\x12Q\n" +
 	"\x0edebug_variants\x18\x01 \x03(\v2*.kaidoku.catalog.v1.KubernetesDebugVariantR\rdebugVariants\x12A\n" +
-	"\boverlays\x18\x02 \x03(\v2%.kaidoku.catalog.v1.KubernetesOverlayR\boverlays\"{\n" +
+	"\boverlays\x18\x02 \x03(\v2%.kaidoku.catalog.v1.KubernetesOverlayR\boverlays\"\xc9\x01\n" +
 	"\x16KubernetesDebugVariant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
 	"\n" +
 	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
 	"conditions\x12\x12\n" +
-	"\x04vars\x18\x03 \x03(\tR\x04vars\"v\n" +
+	"\x04vars\x18\x03 \x03(\tR\x04vars\x12)\n" +
+	"\x10standard_library\x18\x04 \x01(\tR\x0fstandardLibrary\x12!\n" +
+	"\fkeep_symbols\x18\x05 \x01(\tR\vkeepSymbols\"v\n" +
 	"\x11KubernetesOverlay\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
 	"\n" +
