@@ -29,7 +29,7 @@ func TestBuildPlanner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := buildPlanner{catalog: catalog, builders: builderSet, goVersions: sourceversion.GoVersionFiles, workDir: workDir}
+	p := buildPlanner{catalog: catalog, builders: builderSet, goVersions: sourceversion.GoVersionRules, workDir: workDir}
 	ctx := t.Context()
 	const commit = "0123456789012345678901234567890123456789"
 	src := domain.ResolvedSource{Commit: commit}
@@ -65,7 +65,7 @@ func TestBuildPlanner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := (buildPlanner{catalog: movedCatalog, builders: builderSet, goVersions: sourceversion.GoVersionFiles, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Target != "plugin/cmd/kube-apiserver" {
+	if plan, err := (buildPlanner{catalog: movedCatalog, builders: builderSet, goVersions: sourceversion.GoVersionRules, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Target != "plugin/cmd/kube-apiserver" {
 		t.Errorf("Plan with candidate targets = %q, %v, want plugin/cmd/kube-apiserver", plan.Target, err)
 	}
 	// ビルドしたあとで、外の定義がソースの名前を変えても、同じコミットのソースを見つける。
@@ -74,7 +74,7 @@ func TestBuildPlanner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := (buildPlanner{catalog: renamed, builders: builderSet, goVersions: sourceversion.GoVersionFiles, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Source.Dir != dir {
+	if plan, err := (buildPlanner{catalog: renamed, builders: builderSet, goVersions: sourceversion.GoVersionRules, workDir: workDir}).Plan(ctx, "kube-apiserver", src); err != nil || plan.Source.Dir != dir {
 		t.Errorf("Plan after the source was renamed = %+v, %v, want the source in %s", plan, err, dir)
 	}
 	if _, err := p.Plan(ctx, "kube-apiserver", domain.ResolvedSource{Commit: "../x"}); !errors.Is(err, domain.ErrInvalidArgument) {

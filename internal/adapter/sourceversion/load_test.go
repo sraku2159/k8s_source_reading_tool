@@ -10,7 +10,7 @@ import (
 
 // 形の正しくない定義のファイルは、黙って捨てずに誤りにする。表の形の確かめは domain のテストにある。
 func TestLoadRejectsInvalidFiles(t *testing.T) {
-	loadGo := func(b string) error { _, err := sourceversion.LoadGoVersionFiles([]byte(b)); return err }
+	loadGo := func(b string) error { _, err := sourceversion.LoadGoVersionRules([]byte(b)); return err }
 	loadKube := func(b string) error { _, err := sourceversion.LoadKubeVersionRules([]byte(b)); return err }
 	for _, tc := range []struct {
 		name string
@@ -20,6 +20,8 @@ func TestLoadRejectsInvalidFiles(t *testing.T) {
 		{"go: empty", loadGo, "files: []\n"},
 		{"go: unknown field", loadGo, "files:\n  - {path: go.mod, format: gomod, command: ls}\n"},
 		{"go: unknown format", loadGo, "files:\n  - {path: go.mod, format: shell}\n"},
+		{"go: replacement without a reason", loadGo, "files:\n  - {path: go.mod, format: gomod}\nreplacements:\n  - {before: 1.8.5, use: 1.8.7}\n"},
+		{"go: replacement with a command", loadGo, "files:\n  - {path: go.mod, format: gomod}\nreplacements:\n  - {before: 1.8.5, use: 1.8.7, reason: r, command: ls}\n"},
 		{"kube: empty", loadKube, "rules: []\n"},
 		{"kube: unknown field", loadKube, "rules:\n  - {name: a, reader: file-text, path: a, pattern: '(.)', command: ls}\n"},
 		{"kube: unknown reader", loadKube, "rules:\n  - {name: a, reader: shell, path: a, pattern: '(.)'}\n"},

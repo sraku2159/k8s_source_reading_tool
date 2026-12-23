@@ -103,7 +103,7 @@ func newFeatureCandidates(env Env) (func(domain.ComponentDefinition) []domain.Fe
 			usecase.ProbeCandidates(probes),
 			{Feature: domain.FeatureDelve, Candidates: delves()},
 			{Feature: domain.FeatureDefinitions, Candidates: readings()},
-			usecase.UsageCandidates(docs().Branches),
+			usecase.UsageCandidates(docs()),
 			usecase.SubmitCandidates(def.Name),
 		}
 	}, nil

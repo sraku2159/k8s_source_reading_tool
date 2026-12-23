@@ -23,6 +23,8 @@ const (
 	GoVersionGoMod GoVersionFormat = "gomod"
 	// GoVersionMakefile は、Makefile の変数 GO_VERSION のデフォルト（etcd）。
 	GoVersionMakefile GoVersionFormat = "makefile"
+	// GoVersionTravis は、.travis.yml の go の項目（古い etcd）。
+	GoVersionTravis GoVersionFormat = "travis"
 )
 
 // goVersionParsers は、読み方の名前から、ファイルの中身からバージョンを返す関数へ。関数は、バージョンが書かれていなければ
@@ -32,6 +34,7 @@ var goVersionParsers = map[GoVersionFormat]func([]byte) (string, error){
 	GoVersionCrossImageTag: parseCrossVersion,
 	GoVersionGoMod:         parseGoModVersion,
 	GoVersionMakefile:      parseMakefileVersion,
+	GoVersionTravis:        parseTravisVersion,
 }
 
 // GoVersionFile は、参照先のビルドに使う Go のバージョンを書いたファイルと、その読み方。
@@ -39,6 +42,82 @@ type GoVersionFile struct {
 	// Path は、参照先の直下からの相対パス（/ 区切り）。
 	Path   string
 	Format GoVersionFormat
+}
+
+// GoVersionRules は、参照先のビルドに使う Go のバージョンの決め方。値は外側から渡す
+// （docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
+type GoVersionRules struct {
+	// Files は、ソースに書かれたバージョンの読み方。
+	Files GoVersionFiles
+	// Replacements は、書かれたバージョンの代わりに別のバージョンを使う決まり（#906）。書いた順に見て、最初に当たるものを使う。
+	// どれにも当たらなければ、書かれたバージョンをそのまま使う。
+	Replacements []GoReplacement
+}
+
+// GoReplacement は、ソースに書かれた Go の代わりに、別の Go を使う決まり。
+type GoReplacement struct {
+	// Before より古いバージョンが書かれていれば、Use に置き換える（CompareGoVersions）。
+	Before string
+	// Use は、代わりに使う Go のバージョン。Before 以上にする。
+	Use string
+	// Reason は、置き換える理由。画面にそのまま出す。
+	Reason string
+}
+
+// GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手。
+type GoChoice struct {
+	// Version は、使うバージョン。mise や GOTOOLCHAIN にそのまま渡せる形。
+	Version string
+	// Declared は、ソースに書かれたバージョン。置き換えていなければ Version と同じ。
+	Declared string
+	// Reason は、置き換えた理由（GoReplacement.Reason）。置き換えていなければ空。
+	Reason string
+}
+
+// Replaced は、ソースに書かれたバージョンと違う Go を使うことを返す。
+func (c GoChoice) Replaced() bool { return c.Version != c.Declared }
+
+// Validate は、決め方の形を確かめる。形が違えば ErrInvalidArgument を包んで返す。
+func (r GoVersionRules) Validate() error {
+	if err := r.Files.Validate(); err != nil {
+		return err
+	}
+	for i, rep := range r.Replacements {
+		if err := rep.validate(); err != nil {
+			return fmt.Errorf("replacements[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func (r GoReplacement) validate() error {
+	for name, v := range map[string]string{"before": r.Before, "use": r.Use} {
+		if _, err := parseGoVersion(v); err != nil {
+			return fmt.Errorf("%s: %w: %w", name, err, ErrInvalidArgument)
+		}
+	}
+	switch {
+	case CompareGoVersions(r.Use, r.Before) < 0:
+		return fmt.Errorf("use %s is older than before %s: %w", r.Use, r.Before, ErrInvalidArgument)
+	case strings.TrimSpace(r.Reason) == "":
+		return fmt.Errorf("no reason to use Go %s instead of versions before %s: %w", r.Use, r.Before, ErrInvalidArgument)
+	}
+	return nil
+}
+
+// Read は、参照先のビルドに使う Go のバージョンを決める。ソースに書かれたバージョンを Files で読み（read と返す誤りは
+// GoVersionFiles.Read と同じ）、Replacements に当たれば置き換える。r は Validate を通っている前提。
+func (r GoVersionRules) Read(read func(path string) ([]byte, error)) (GoChoice, error) {
+	declared, err := r.Files.Read(read)
+	if err != nil {
+		return GoChoice{}, err
+	}
+	for _, rep := range r.Replacements {
+		if CompareGoVersions(declared, rep.Before) < 0 {
+			return GoChoice{Version: rep.Use, Declared: declared, Reason: rep.Reason}, nil
+		}
+	}
+	return GoChoice{Version: declared, Declared: declared}, nil
 }
 
 // GoVersionFiles は、Go のバージョンを読むファイルを、読む順に並べた表。値は外側から渡す
@@ -67,9 +146,10 @@ func (files GoVersionFiles) Validate() error {
 	return nil
 }
 
-// Read は、参照先のビルドに使う Go のバージョンを返す。read で files のファイルを順に読み、最初にバージョンが取れたファイルの
-// バージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルは fs.ErrNotExist か
-// syscall.ENOTDIR を包んだ誤り（os.ReadFile の誤りなど）を返せば、飛ばして次のファイルを読む。そのほかの誤りはそのまま返す。
+// Read は、参照先のソースに書かれた Go のバージョンを返す。read で files のファイルを順に読み、最初にバージョンが取れたファイルの
+// バージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルに fs.ErrNotExist か
+// syscall.ENOTDIR（os.ReadFile の誤りなど）、ErrNotFound（port.SourceBrowser の誤り）を包んだ誤りを返せば、飛ばして次の
+// ファイルを読む。そのほかの誤りはそのまま返す。
 //
 // どのファイルからもバージョンが取れないとき、バージョンの形でないときは error を返す。返すバージョンは、mise や GOTOOLCHAIN にそのまま
 // 渡せる形になる。files は Validate を通っている前提。
@@ -80,7 +160,7 @@ func (files GoVersionFiles) Read(read func(path string) ([]byte, error)) (string
 		b, err := read(f.Path)
 		// ENOTDIR は、途中のディレクトリの名前のファイルがあること。etcd 3.5 以前は build がファイルなので、
 		// build/build-image/cross/VERSION を読むとこの誤りになる（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -205,3 +285,46 @@ func parseMakefileVersion(b []byte) (string, error) {
 	}
 	return v, nil
 }
+
+// travisGoLine は、.travis.yml の直下の go の項目の行。値を同じ行に書いていれば、かっこの中に入る。
+var travisGoLine = regexp.MustCompile(`^go:[ \t]*(.*)$`)
+
+// parseTravisVersion は、.travis.yml の直下の go の項目から、最初に書かれた Go のバージョンを読む。値は、1つ（go: 1.8.7）、
+// 同じ行のリスト（go: [1.8.7, tip]）、次の行からのリスト（- "1.8.7"）のどれでもよい。バージョンの形でない値（tip、1.8.x など）は
+// 飛ばす。go の項目がないとき、バージョンの形の値がないときは "" を返す。
+func parseTravisVersion(b []byte) (string, error) {
+	for _, v := range travisGoValues(string(b)) {
+		if _, err := parseGoVersion(v); err == nil {
+			return v, nil
+		}
+	}
+	return "", nil
+}
+
+// travisGoValues は、.travis.yml の直下の go の項目の値を、書いた順に返す。
+func travisGoValues(text string) []string {
+	var values []string
+	inGo := false
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(strings.TrimRight(line, "\r\n"), "#")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		item, isItem := strings.CutPrefix(strings.TrimSpace(line), "-")
+		switch m := travisGoLine.FindStringSubmatch(line); {
+		case m != nil:
+			inGo = true
+			for v := range strings.SplitSeq(strings.Trim(m[1], "[] \t"), ",") {
+				values = append(values, yamlScalar(v))
+			}
+		case inGo && isItem:
+			values = append(values, yamlScalar(item))
+		default:
+			inGo = false
+		}
+	}
+	return values
+}
+
+// yamlScalar は、YAML の1行の値から、前後の空白と引用符を外す。
+func yamlScalar(v string) string { return strings.Trim(strings.TrimSpace(v), `"'`) }

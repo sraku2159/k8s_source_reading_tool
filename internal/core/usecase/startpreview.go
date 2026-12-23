@@ -18,7 +18,7 @@ type StartPreviewer struct {
 	cfg StartPreviewConfig
 }
 
-// StartPreviewConfig は StartPreviewer の入力。LocalDependency のほかは必須。
+// StartPreviewConfig は StartPreviewer の入力。LocalDependency と LocalGo のほかは必須。
 type StartPreviewConfig struct {
 	// Cluster は、最後の起動とビルドのソースと、いまの状態。*Cluster が満たす。
 	Cluster interface {
@@ -32,6 +32,9 @@ type StartPreviewConfig struct {
 	// LocalDependency は、依存元の参照先 from の依存の情報から、規則 rule の依存のバージョンを、手元にあるソースだけで読む。
 	// ネットワークは読まず、手元になければ誤りを返す。nil なら、前の起動で読んだものだけを使う。
 	LocalDependency func(ctx context.Context, rule domain.DependencyRule, from domain.SourceSpec) (domain.DependencyVersion, error)
+	// LocalGo は、参照先 spec のビルドに使う Go を、手元にあるソースだけで決める。ネットワークは読まず、手元になければ誤りを
+	// 返す。nil なら、Go はどれも決まらないとする。
+	LocalGo func(ctx context.Context, spec domain.SourceSpec) (domain.GoChoice, error)
 }
 
 // StartPreview は、起動すると何が起きるかの見込み。
@@ -51,6 +54,8 @@ type ComponentPreview struct {
 	Previous *domain.SourceSpec
 	Build    domain.BuildOutlook
 	Reason   domain.BuildReason
+	// Go は、Planned のビルドに使う Go。Planned が決まらないか、そのソースが手元になければ nil。
+	Go *domain.GoChoice
 	// Running は、いまプロセスがあり、止めてから起動し直すこと。
 	Running bool
 }
@@ -104,9 +109,12 @@ func (p *StartPreviewer) Preview(ctx context.Context, pins domain.SourcePins) (S
 	planned := plannedReferences(defs, sources, pins, func(name domain.ComponentName, rule domain.DependencyRule, from domain.SourceSpec) domain.PlannedReference {
 		return p.followed(ctx, name, rule, from, last)
 	})
+	goOf := p.localGo(ctx)
 	var out StartPreview
 	for _, def := range defs {
-		out.Components = append(out.Components, p.component(def.Name, planned[def.Name], states))
+		component := p.component(def.Name, planned[def.Name], states)
+		component.Go = goOf(planned[def.Name])
+		out.Components = append(out.Components, component)
 		history, err := p.cfg.Data.DataHistory(ctx, def.Name)
 		if err != nil {
 			return fail(fmt.Errorf("data of %s: %w", def.Name, err))
@@ -212,6 +220,27 @@ func (p *StartPreviewer) component(name domain.ComponentName, planned domain.Pla
 	}
 	out.Build, out.Reason = domain.OutlookBuild(planned, build)
 	return out
+}
+
+// localGo は、参照先の指定から、ビルドに使う Go を手元のソースで決める関数を返す。決まらなければ nil を返す。指すコミットが
+// 動くもの（ブランチと作業ツリー）は、手元にあっても決めない。複数のコンポーネントが同じ指定を使うので、同じ指定は1回だけ読む。
+func (p *StartPreviewer) localGo(ctx context.Context) func(domain.PlannedReference) *domain.GoChoice {
+	read := map[domain.SourceSpec]*domain.GoChoice{}
+	return func(planned domain.PlannedReference) *domain.GoChoice {
+		if p.cfg.LocalGo == nil || !planned.Known || !planned.Spec.Fixed() {
+			return nil
+		}
+		if choice, ok := read[planned.Spec]; ok {
+			return choice
+		}
+		// 誤りは、手元にない（まだ取り出していないなど）こと。followed と同じく、決まらないとする。
+		var out *domain.GoChoice
+		if choice, err := p.cfg.LocalGo(ctx, planned.Spec); err == nil {
+			out = &choice
+		}
+		read[planned.Spec] = out
+		return out
+	}
 }
 
 // previewData は、コンポーネント name に残っているデータ h を、起動すると開くバージョンと比べる。同じソースのコンポーネントが

@@ -9,7 +9,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-const baseGoFile = "staging/src/k8s.io/component-base/version/base.go"
+const (
+	baseGoFile = "staging/src/k8s.io/component-base/version/base.go"
+	// oldBaseGoFile は、v1.16 以前の Kubernetes が、ビルドのときにバージョンを入れる変数を置くファイル。
+	oldBaseGoFile = "pkg/version/base.go"
+)
 
 func TestKubeVersion(t *testing.T) {
 	// v1.36.0 の base.go の該当する行。
@@ -41,6 +45,30 @@ func TestKubeVersion(t *testing.T) {
 			name: "v1.17.0: the changelog is in the root",
 			dirs: map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.17.md"}, {Name: "CHANGELOG.md"}, {Name: "cmd", Dir: true}}},
 			want: domain.KubeVersion{Major: 1, Minor: 17},
+		},
+		{
+			name:  "v1.6.0: no changelog, the version is in gitVersion",
+			files: map[string]string{oldBaseGoFile: "var (\n\tgitMajor string = \"1\"\n\tgitMinor string = \"6\"\n\tgitVersion   string = \"v1.6.0+$Format:%h$\"\n)\n"},
+			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG.md"}}},
+			want:  domain.KubeVersion{Major: 1, Minor: 6},
+		},
+		{
+			name:  "v1.8.0: only old changelogs are in the root",
+			files: map[string]string{oldBaseGoFile: "\tgitVersion   string = \"v1.8.0+$Format:%h$\"\n"},
+			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.2.md"}, {Name: "CHANGELOG-1.6.md"}, {Name: "CHANGELOG.md"}}},
+			want:  domain.KubeVersion{Major: 1, Minor: 8},
+		},
+		{
+			name:  "v1.8.15: gitVersion is a placeholder, and the changelog of 1.8 exists",
+			files: map[string]string{oldBaseGoFile: "\tgitVersion   = \"v0.0.0-master+$Format:%h$\"\n"},
+			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.6.md"}, {Name: "CHANGELOG-1.8.md"}}},
+			want:  domain.KubeVersion{Major: 1, Minor: 8},
+		},
+		{
+			name:  "v1.9.0: gitVersion is a placeholder",
+			files: map[string]string{oldBaseGoFile: "\tgitVersion   = \"v0.0.0-master+$Format:%h$\"\n"},
+			dirs:  map[string][]domain.DirEntry{"": {{Name: "CHANGELOG-1.8.md"}, {Name: "CHANGELOG-1.9.md"}}},
+			want:  domain.KubeVersion{Major: 1, Minor: 9},
 		},
 		{
 			name:  "a constant of another form falls back to the changelog",

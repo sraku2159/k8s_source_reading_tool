@@ -32,7 +32,6 @@ type UsageDocs struct {
 type usageSite struct {
 	source UsageSource
 	format domain.DocsFormat
-	pages  []domain.DocPage
 	byPath map[string]domain.DocPage
 	site   domain.DocSite
 }
@@ -138,7 +137,7 @@ func (u *UsageDocs) search(ctx context.Context, component domain.ComponentName, 
 	if err != nil {
 		return UsagePages{}, err
 	}
-	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.pages, s.format)}, nil
+	return UsagePages{Source: s.source, Name: q.Name(), Pages: q.Search(s.site.Pages, s.site.Layout)}, nil
 }
 
 // version は、component を最後にビルドした参照先のバージョンを返す。
@@ -172,13 +171,11 @@ func (u *UsageDocs) load(ctx context.Context, version domain.KubeVersion) (*usag
 	s := &usageSite{
 		source: UsageSource{Version: docs.Version, Branch: docs.Branch, Commit: docs.Commit, RemoteURL: docs.RemoteURL},
 		format: format,
-		pages:  make([]domain.DocPage, len(docs.Pages)),
 		byPath: make(map[string]domain.DocPage, len(docs.Pages)),
 		site:   domain.NewDocSite(docs, format),
 	}
-	for i, f := range docs.Pages {
-		s.pages[i] = domain.ParseDocPage(f)
-		s.byPath[f.Path] = s.pages[i]
+	for _, p := range s.site.Pages {
+		s.byPath[p.Path] = p
 	}
 	u.site = s
 	return s, nil

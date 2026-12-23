@@ -65,7 +65,7 @@ func planFor(t *testing.T, tag string) domain.BuildPlan {
 	if dir == "" {
 		t.Skipf("%s is not set", envName)
 	}
-	goVersion, err := sourceversion.GoVersionFiles().Read(func(name string) ([]byte, error) {
+	goChoice, err := sourceversion.GoVersionRules().Read(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 	})
 	if err != nil {
@@ -73,7 +73,7 @@ func planFor(t *testing.T, tag string) domain.BuildPlan {
 	}
 	plan, err := kubernetes.Builder{}.Plan(domain.BuildSource{
 		Resolved: domain.ResolvedSource{Spec: domain.SourceSpec{Ref: tag}, Commit: sourceCommit},
-		Dir:      dir, GoVersion: goVersion,
+		Dir:      dir, GoVersion: goChoice.Version,
 	}, buildTarget())
 	if err != nil {
 		t.Fatal(err)

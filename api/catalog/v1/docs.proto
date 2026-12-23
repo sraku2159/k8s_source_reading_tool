@@ -12,23 +12,60 @@ message DocsCatalog {
   // branches は、docs を探すブランチ。使う順に書く。{version} は、Kubernetes のバージョン（例: 1.36）に置き換わる。
   // 置き換えたあとの名前に使えるのは、英数字と . _ - だけ（先頭は英数字）。
   repeated string branches = 1;
-  // shortcodes は、ページの Hugo のショートコードの直し方。name が ID。ここにないショートコードは、本文から外す。
-  repeated DocsShortcode shortcodes = 2;
-  // headings は、見出しのショートコード（render が heading）の引数から、英語の見出しへの表。name が ID。
-  repeated DocsHeading headings = 3;
+  // 2 と 3 は、layouts を足す前の shortcodes と headings（いまは DocsLayout の中）。
+  reserved 2, 3;
+  // layouts は、ページの置き場所と書き方。取り出したブランチの中を書いた順に見て、ページがあった最初のものを使う。
+  repeated DocsLayout layouts = 4;
+}
+
+// DocsLayout は、ページの置き場所と書き方の1組。ディレクトリは、どれもリポジトリからの相対パス。
+message DocsLayout {
+  // syntax は、書き方の種類。hugo（Hugo のショートコード）か jekyll（Liquid のタグと kramdown の属性）。
+  string syntax = 1;
+  // pages_dir は、ページ（.md）を置くディレクトリ。サイトの /docs/ にあたる。
+  string pages_dir = 2;
+  // examples_dir は、例のファイルを置くディレクトリ。hugo ではショートコードの file をここから探し、jekyll では、ページの
+  // ディレクトリから探したものがここにあれば出す。
+  string examples_dir = 3;
+  // example_files は、例のファイルの名前の型（* を使える。例: *.yaml）。空なら examples_dir の下のすべてのファイル。
+  repeated string example_files = 4;
+  // includes_dir は、ページに入れる文（render が partial）を置くディレクトリ。jekyll だけで書く。
+  string includes_dir = 5;
+  // glossary_dir は、用語の定義（YAML）を置くディレクトリ。jekyll だけで書く。
+  string glossary_dir = 6;
+  // excluded_dirs は、pages_dir と examples_dir の下で読まないディレクトリの名前。
+  repeated string excluded_dirs = 7;
+  // flag_pages は、起動オプションの一覧のページ（pages_dir からの相対パス）。{component} はコンポーネントの名前に置き換わる。
+  // 「使い方」のタブで、書いた順に先頭に並べる。
+  repeated string flag_pages = 8;
+  // feature_gate_pages は、feature gate を説明するページ（pages_dir からの相対パス）。{name} は feature gate の名前に
+  // 置き換わる。{name} のないものは、その名前が本文にあるときだけ先頭に並べる。
+  repeated string feature_gate_pages = 9;
+  // shortcodes は、ショートコードの直し方。name が ID。ここにないものは、hugo では本文から外し、jekyll では、省いたことを
+  // 元のページへのリンクと一緒に出す。
+  repeated DocsShortcode shortcodes = 10;
+  // headings は、見出しの名前から、英語の見出しへの表。name が ID。hugo では render が heading のショートコードの引数、
+  // jekyll では capture の名前で引く。
+  repeated DocsHeading headings = 11;
+  // variables は、ページの中の変数の値。name が ID。jekyll だけで書く。
+  repeated DocsVariable variables = 12;
 }
 
 // DocsShortcode は、1つのショートコードの直し方。
 message DocsShortcode {
-  // name は、ショートコードの名前（例: code_sample）。
+  // name は、ショートコードの名前（例: code_sample）。jekyll では、タグの名前（例: glossary_tooltip）、include で入れる
+  // ファイルの名前（例: code.html）、{: .note} の形で書くクラスの名前（例: note）。
   string name = 1;
-  // render は、直し方の名前。直し方の実装は internal/core/domain/docmarkdown.go にあり、次のどれかを選ぶ。
+  // render は、直し方の名前。直し方の実装は internal/core/domain の docmarkdown.go と docjekyll.go にあり、次のどれかを選ぶ。
   //   callout（引用）、code-block（中身をコードブロックにする）、code-sample（例のファイルを入れたコードブロック）、
   //   glossary（用語の文字）、heading（headings の見出し）、link（リンク先）、feature-state（feature の段階）、
   //   version-skew（前後のバージョンの文字）、site-param（サイトの変数。version だけ）、tab（タブの名前の強調）、
-  //   figure（図の説明）、api-link（API リファレンスへのリンク）
+  //   figure（図の説明）、api-link（API リファレンスへのリンク）、none（何も出さない。自分の文を持たないものに使う）
+  // 次の2つは jekyll だけで使える。
+  //   glossary-definition（用語の説明の文）、partial（ほかのファイルの文を中に入れる）
   string render = 2;
-  // label は、callout の頭に付ける言葉（例: Note）。callout では必ず書き、ほかでは書かない。
+  // label は、callout の頭に付ける言葉（例: Note。必ず書く）か、feature-state で引数に段階がないときの段階（例: alpha）。
+  // ほかでは書かない。
   string label = 3;
   // language は、code-block で、ショートコードの引数に言語がないときの言語（例: mermaid）。ほかでは書かない。
   string language = 4;
@@ -40,4 +77,12 @@ message DocsHeading {
   string name = 1;
   // text は見出しの文字（例: Before you begin）。
   string text = 2;
+}
+
+// DocsVariable は、ページの中の変数と、その値。
+message DocsVariable {
+  // name は、変数の名前（例: page.version）。
+  string name = 1;
+  // value は値。{version} は、Kubernetes のバージョン（例: 1.9）に置き換わる。
+  string value = 2;
 }

@@ -1,7 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
-import { describeBuild, describeDataSource, describeVersions, summarizeStart } from "./startPreview";
+import { describeBuild, describeDataSource, describeVersions, summarizeGo, summarizeStart } from "./startPreview";
 
 const component = (init: MessageInitShape<typeof ComponentPreviewSchema>) => create(ComponentPreviewSchema, init);
 const written = (init: MessageInitShape<typeof DataSourcePreviewSchema>) =>
@@ -52,6 +52,30 @@ describe("summarizeStart", () => {
     expect(summarizeStart([component({ build: "reuse" })]).process).toBe(
       "いま動いているプロセスはありません。1 個を起動します。",
     );
+  });
+});
+
+describe("summarizeGo", () => {
+  it("groups the components that are built with another Go, and lists the undecided ones", () => {
+    const old = { version: "1.8.7", declared: "1.7.5", reason: "arm64 用の配布がありません。" };
+    const same = { version: "1.26.2", declared: "1.26.2" };
+    expect(
+      summarizeGo([
+        component({ component: "etcd", build: "undecided" }),
+        component({ component: "kube-apiserver", build: "build", go: old }),
+        component({ component: "kube-scheduler", build: "build", go: old }),
+        component({ component: "kube-proxy", build: "build", go: same }),
+        component({ component: "kube-controller-manager", build: "reuse", go: old }),
+      ]),
+    ).toEqual({
+      replaced: [
+        {
+          text: "kube-apiserver、kube-scheduler は、ソースに書かれた Go 1.7.5 の代わりに、Go 1.8.7 でビルドします。",
+          reason: "arm64 用の配布がありません。",
+        },
+      ],
+      undecided: ["etcd"],
+    });
   });
 });
 
