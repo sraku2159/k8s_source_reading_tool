@@ -14,8 +14,10 @@ package builtin
 //	  go test -count=1 -tags sourcecheck ./internal/adapter/probecatalog/builtin/
 //
 // etcd のバージョンは、Kubernetes の build/dependencies.yaml の etcd のバージョン（v1.35.0 は 3.6.6、v1.36.0 は 3.6.8、
-// v1.37.0 は 3.7.0）。Kubernetes の側で読むファイルは pkg/apis/core、pkg/controller、pkg/scheduler、pkg/proxy、
-// pkg/registry/core/pod、staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
+// v1.37.0 は 3.7.0）。このファイルのない v1.15 以前は、hack/lib/etcd.sh の etcd のバージョン（v1.6.0 は 3.0.17、v1.9.0 は
+// 3.1.10、v1.10.0 は 3.1.12、v1.12.0 は 3.2.24、v1.14.0 と v1.15.0 は 3.3.10）。Kubernetes の側で読む
+// ファイルは pkg/apis/core、pkg/controller、pkg/scheduler（v1.9 以前は plugin/pkg/scheduler と pkg/api）、pkg/proxy、pkg/registry/core/pod、
+// staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
 // vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、sparse checkout でよい。式の型（フィールドが実在するか）は
 // 確かめない。式の評価は本物の Delve で確かめる。
 
@@ -35,11 +37,12 @@ import (
 )
 
 // missingUntil は、古いバージョンには同じ処理をする関数がない定義と、その関数があるいちばん古い Kubernetes のマイナー
-// バージョン。書いていない定義は、v1.15 から置ける。
+// バージョン。書いていない定義は、v1.6 から置ける。
 var missingUntil = map[domain.ProbeID]int{
 	"apiserver-etcd-write": 32, "apiserver-etcd-delete": 32,
 	"kcm-consistency-wrote-at": 36, "kcm-replicaset-add-event": 17,
 	"kcm-workqueue-merged": 31, "kcm-workqueue-touch": 31, // merged は probes.yaml を参照
+	"scheduler-queue-add": 10, "scheduler-bind": 7, "scheduler-scheduling-failure": 14, // probes.yaml を参照
 	"scheduler-schedule-one": 36, "scheduler-run-binding-cycle": 36,
 	"scheduler-scheduling-cycle": 26, "scheduler-binding-cycle": 26,
 	"kube-proxy-iptables-endpoint-rules": 23, "kube-proxy-nftables-endpoint-dnats": 36,
