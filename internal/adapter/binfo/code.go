@@ -57,57 +57,14 @@ func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return stackCheckEnd(b.Arch, f.Entry, f.End, code), nil
+	return stackCheckEnd(function{arch: b.Arch, entry: f.Entry, code: code}, b.isMorestack), nil
 }
 
-// stackCheckWindow は、スタックの確かめを探す命令の数。確かめは関数の最初の数命令にある。いちばん長いのは arm64 で
-// フレームが 64KiB を超える関数で、MOVD 16(R28), R16 / MOVD $lo, R27 / MOVK $hi, R27 / SUBS R27, RSP, R17 /
-// BCC / CMP R16, R17 / BLS の7命令になる。
-const stackCheckWindow = 8
-
-// arm64CondLS は arm64 の B.cond の条件 LS（符号なしで以下）の番号。
-const arm64CondLS = 0x9
-
-// stackCheckEnd は、関数 [entry, end) の機械語 code から、スタックの確かめの条件分岐の次の命令の番地を返す。
-// 見つからなければ entry を返す。
-//
-// 確かめの分岐は amd64 の JBE（JLS）と arm64 の B.LS で、関数の中（runtime.morestack を呼ぶところ）へ前向きに飛ぶ。
-// フレームがとても大きい関数（abi.StackBig を超えるもの）では、コンパイラが確かめの前に、比べる値を作るときの
-// 桁あふれの確かめ（amd64 の JCS＝JB、arm64 の BLO＝BCC）を入れる。これも同じところへ飛ぶが、本当の確かめでは
-// ないので読み飛ばす（go1.27.4 の src/cmd/internal/obj/x86/obj6.go:1052 の AJCS と :1070 の AJLS、
-// src/cmd/internal/obj/arm64/obj7.go:223 の ABLO と :235 の ABLS）。
-func stackCheckEnd(arch Arch, entry, end uint64, code []byte) uint64 {
-	inFunc := func(target, pc uint64) bool { return target > pc && target < end }
-	switch arch {
-	case ARM64:
-		for i := 0; i+4 <= len(code) && i < 4*stackCheckWindow; i += 4 {
-			w := binary.LittleEndian.Uint32(code[i:])
-			if w&0xff000010 != 0x54000000 || w&0xf != arm64CondLS { // B.LS
-				continue
-			}
-			pc := entry + uint64(i)
-			imm := int64(int32(w<<8) >> 13) // imm19 を符号付きで取り出す
-			if inFunc(uint64(int64(pc)+imm*4), pc) {
-				return pc + 4
-			}
-		}
-	default:
-		for i, n := 0, 0; i < len(code) && n < stackCheckWindow; n++ {
-			inst, err := x86asm.Decode(code[i:], 64)
-			if err != nil {
-				break
-			}
-			pc := entry + uint64(i)
-			i += inst.Len
-			if inst.Op != x86asm.JBE {
-				continue
-			}
-			if rel, ok := inst.Args[0].(x86asm.Rel); ok && inFunc(uint64(int64(pc)+int64(inst.Len)+int64(rel)), pc) {
-				return entry + uint64(i)
-			}
-		}
-	}
-	return entry
+// isMorestack は、番地 pc が、スタックを伸ばす runtime の関数（morestack、morestack_noctxt、morestackc）の中なら true を
+// 返す。リンカーが遠い呼び出しのために挟む中継（例: runtime.morestack_noctxt+0-tramp0）も、名前の始まりが同じなので当たる。
+func (b *Binary) isMorestack(pc uint64) bool {
+	fr, ok := b.PCToFrame(pc)
+	return ok && strings.HasPrefix(fr.Function, "runtime.morestack")
 }
 
 // InsnAfter は、関数 f の中の番地 addr の命令の、次の命令の番地を返す。addr の命令が f の最後の命令なら
