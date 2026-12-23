@@ -1694,7 +1694,7 @@ message DocsSource {
   string commit = 3;
 }
 
-// DocPageMatch は、名前が出てくる1ページ（domain.DocMatch）。
+// DocPageMatch は、名前が出てくる1ページ（docsite.Match）。
 message DocPageMatch {
   // path は、docs のリポジトリからの相対パス（content/en/docs/...）。GetDocPage に渡す。
   string path = 1;
@@ -1716,7 +1716,7 @@ message GetDocPageResponse {
   DocsSource source = 1;
   string path = 2;
   string title = 3;
-  // markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+  // markdown は、ショートコードと HTML を直した本文（docsite.Site.Markdown）。
   string markdown = 4;
   // link は、docs のリポジトリでそのファイルを開く URL。作れなければ空。
   string link = 5;

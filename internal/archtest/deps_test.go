@@ -35,7 +35,7 @@ func TestCoreImportsOnlyStandardAndCore(t *testing.T) {
 // TestViolationsDetectsForbiddenImports は、検査そのものが違反を見逃さないことを確かめる。
 func TestViolationsDetectsForbiddenImports(t *testing.T) {
 	const m = "example.com/kaidoku"
-	std := map[string]bool{"context": true, "testing": true}
+	std := map[string]bool{"context": true, "testing": true, "os": true, "os/exec": true}
 	rules := Rules{Module: m, IsStandard: func(p string) bool { return std[p] }}
 	pkgs := []Package{
 		{
@@ -47,6 +47,17 @@ func TestViolationsDetectsForbiddenImports(t *testing.T) {
 		{
 			ImportPath: m + "/internal/core",
 			Imports:    []string{m + "/internal/adapter/tracer/fake"},
+		},
+		{
+			// 本番のコードでは os を使えないが、テストでは使える。
+			ImportPath:  m + "/internal/core/usecase",
+			Imports:     []string{"context", "os", "os/exec"},
+			TestImports: []string{"os"},
+		},
+		{
+			// 契約テストは、テストからだけ呼ぶので os を使える。
+			ImportPath: m + "/internal/core/contract",
+			Imports:    []string{"os", "testing"},
 		},
 		{
 			// 中心でないパッケージは何を import してもよい。
@@ -67,6 +78,8 @@ func TestViolationsDetectsForbiddenImports(t *testing.T) {
 		m + "/internal/core/domain (test) imports " + m + "/internal/adapter/tracer/delve",
 		m + "/internal/core/domain (test) imports " + m + "/internal/adapter/fake",
 		m + "/internal/core imports " + m + "/internal/adapter/tracer/fake",
+		m + "/internal/core/usecase imports os: take the operation as a port or a function",
+		m + "/internal/core/usecase imports os/exec: take the operation as a port or a function",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Violations =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

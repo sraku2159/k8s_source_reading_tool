@@ -2,6 +2,8 @@
 //
 //   - 依存の向き: 中心のパッケージ（internal/core 配下）が import するのは、標準ライブラリと
 //     中心のパッケージだけにする。テストのファイルも同じ決まりに従う。
+//   - ファイルやプロセスの操作: 中心のパッケージは os とその下（os/exec など）を import しない。必要な操作は、port の interface か
+//     関数で受け取る（docs/development/code-style.md）。テストのファイルと、テストから呼ぶ internal/core/contract は除く。
 //   - 拡張点ごとの3つのテスト: internal/core/port の interface ごとに、契約テストと偽の実装がそろっている。
 //   - 記録の番号: docs/decisions と docs/experiments のファイル名の頭の番号（NNNN）は、それぞれの中で重ならない。
 //     並べて出した PR が同じ番号を使うと、番号で呼んだときにどちらか分からなくなるため。
@@ -37,6 +39,11 @@ func (r Rules) IsCore(importPath string) bool {
 	return importPath == p || strings.HasPrefix(importPath, p+"/")
 }
 
+// forbidsOS は、パッケージが os とその下を import してはいけないかを返す。
+func (r Rules) forbidsOS(importPath string) bool {
+	return r.IsCore(importPath) && importPath != r.corePrefix()+"/contract"
+}
+
 // Violations は、中心のパッケージから許されない import を返す。中心でないパッケージは調べない。
 func (r Rules) Violations(pkgs []Package) []string {
 	var out []string
@@ -47,6 +54,9 @@ func (r Rules) Violations(pkgs []Package) []string {
 		for _, imp := range p.Imports {
 			if !r.IsStandard(imp) && !r.IsCore(imp) {
 				out = append(out, fmt.Sprintf("%s imports %s", p.ImportPath, imp))
+			}
+			if r.forbidsOS(p.ImportPath) && (imp == "os" || strings.HasPrefix(imp, "os/")) {
+				out = append(out, fmt.Sprintf("%s imports %s: take the operation as a port or a function", p.ImportPath, imp))
 			}
 		}
 		for _, imp := range append(append([]string(nil), p.TestImports...), p.XTestImports...) {

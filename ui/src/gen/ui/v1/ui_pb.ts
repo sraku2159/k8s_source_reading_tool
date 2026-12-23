@@ -4831,7 +4831,7 @@ export const DocsSourceSchema: GenMessage<DocsSource> = /*@__PURE__*/
   messageDesc(file_ui_v1_ui, 161);
 
 /**
- * DocPageMatch は、名前が出てくる1ページ（domain.DocMatch）。
+ * DocPageMatch は、名前が出てくる1ページ（docsite.Match）。
  *
  * @generated from message kaidoku.ui.v1.DocPageMatch
  */
@@ -4919,7 +4919,7 @@ export type GetDocPageResponse = Message<"kaidoku.ui.v1.GetDocPageResponse"> & {
   title: string;
 
   /**
-   * markdown は、ショートコードと HTML を直した本文（domain.DocSite.DocMarkdown）。
+   * markdown は、ショートコードと HTML を直した本文（docsite.Site.Markdown）。
    *
    * @generated from field: string markdown = 4;
    */

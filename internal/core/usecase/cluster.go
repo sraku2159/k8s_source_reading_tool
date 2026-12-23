@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,7 +49,7 @@ type ClusterConfig struct {
 	// Now は、Status が返す状態の時刻を返す。nil なら time.Now。
 	Now func() time.Time
 	// ReadFile は、取り出したソースのファイル（GoVersions のファイル）を読む。os.ReadFile と同じく、ないファイルには
-	// fs.ErrNotExist を包んだ誤りを返す。nil なら os.ReadFile。
+	// fs.ErrNotExist を包んだ誤りを返す。
 	ReadFile func(name string) ([]byte, error)
 	// Edits は、読む画面でソースを書き換えた版の置き場（docs/decisions/0029-source-edit-versions.md）。nil なら
 	// 書き換えた版でビルドし直せない（RebuildEdited は domain.ErrNotReady を返す）。
@@ -67,7 +66,7 @@ type ClusterConfig struct {
 	// 起動は続け、StepRememberStart の失敗を配信する。
 	SaveLastStarted func(LastStart) error
 	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
-	// 作る。nil なら、os.MkdirAll（0755）のあとに os.WriteFile（0644）。
+	// 作る。
 	WriteFile func(name string, data []byte) error
 }
 
@@ -162,6 +161,8 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		{"Events", cfg.Events != nil},
 		{"Builders", len(cfg.Builders) > 0},
 		{"GoVersions", cfg.GoVersions != nil},
+		{"ReadFile", cfg.ReadFile != nil},
+		{"WriteFile", cfg.WriteFile != nil},
 	} {
 		if !p.set {
 			missing = append(missing, p.name)
@@ -180,23 +181,10 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	if now == nil {
 		now = time.Now
 	}
-	readFile := cfg.ReadFile
-	if readFile == nil {
-		readFile = os.ReadFile
-	}
-	writeFile := cfg.WriteFile
-	if writeFile == nil {
-		writeFile = func(name string, data []byte) error {
-			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-				return err
-			}
-			return os.WriteFile(name, data, 0o644)
-		}
-	}
 	return &Cluster{
 		now:           now,
-		readFile:      readFile,
-		writeFile:     writeFile,
+		readFile:      cfg.ReadFile,
+		writeFile:     cfg.WriteFile,
 		edits:         cfg.Edits,
 		fetcher:       cfg.Fetcher,
 		catalog:       cfg.Catalog,
