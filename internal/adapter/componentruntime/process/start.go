@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -107,7 +108,7 @@ func settingsArgs(s domain.Settings) []string {
 type readyAnswer int
 
 const (
-	// readyNo は、まだ準備ができていない（つながらない、2xx でも 404 でも 403 でもない）。
+	// readyNo は、まだ準備ができていない（時間内に答えない、2xx でも 404 でも 403 でもない）。
 	readyNo readyAnswer = iota
 	// readyYes は、2xx が返った。
 	readyYes
@@ -117,31 +118,59 @@ const (
 	// 新しい kube-apiserver が起動の途中で 403 を返しても、/readyz と /healthz は同じロールで許されるので、予備も 403 になり
 	// 準備ができたとはみなさない（https://github.com/kubernetes/kubernetes/blob/v1.16.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L221-L223）。
 	readyMissing
+	// readyRefused は、接続を拒否された（そのポートで待ち受けていない）。起動の途中か、コンポーネントにそのポートがない。
+	readyRefused
 )
 
-// readyProbe は、raw に問い合わせて readyAnswer を返す関数を返す。raw は http か https で localhost の URL にする。
+// readyCheck は、準備の確認の URL 1つ。
+type readyCheck struct {
+	// port は、URL のポート。
+	port string
+	ask  func(context.Context) readyAnswer
+}
+
+// readiness は、起動したプロセス pid の準備ができたかを返す関数。
+type readiness func(ctx context.Context, pid int) bool
+
+// newReadyCheck は、raw に問い合わせる readyCheck を返す。raw は http か https で localhost の URL にする。
 // roots が nil でなければ、https の証明書を roots で確かめる（nil ならシステムの CA）。
-func readyProbe(raw string, roots *x509.CertPool) (func(context.Context) readyAnswer, error) {
+func newReadyCheck(raw string, roots *x509.CertPool) (readyCheck, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !loopback.Is(u.Hostname()) {
-		return nil, fmt.Errorf("ready URL %q must be http or https on localhost: %w", raw, domain.ErrInvalidArgument)
+		return readyCheck{}, fmt.Errorf("ready URL %q must be http or https on localhost: %w", raw, domain.ErrInvalidArgument)
 	}
 	// localhost でも、環境変数のプロキシを通さない。
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots}}
 	client := &http.Client{Transport: transport, Timeout: readyRequestLimit}
-	return func(ctx context.Context) readyAnswer {
+	ask := func(ctx context.Context) readyAnswer {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 		if err != nil {
 			return readyNo
 		}
 		resp, err := client.Do(req)
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return readyRefused
+		}
 		if err != nil {
 			return readyNo
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
 		return answerOf(resp.StatusCode)
-	}, nil
+	}
+	return readyCheck{port: portOf(u), ask: ask}, nil
+}
+
+// portOf は、u のポートを返す。書いていなければ、http と https のデフォルトのポートを返す。
+func portOf(u *url.URL) string {
+	switch {
+	case u.Port() != "":
+		return u.Port()
+	case u.Scheme == "https":
+		return "443"
+	default:
+		return "80"
+	}
 }
 
 // answerOf は、HTTP の状態のコードを readyAnswer にする。
@@ -156,36 +185,52 @@ func answerOf(status int) readyAnswer {
 	}
 }
 
-// firstAnswering は、probes を順に問い合わせ、404 か 403（readyMissing）でない最初の答えで準備ができたかを返す関数を返す。
-// どれも 404 か 403 なら、準備はできていないとする。probes が空なら nil を返す（準備の確認をしない）。
-// ReadyURL の口がない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の答えで決まる
+// firstAnswering は、checks を順に問い合わせ、最初に答えたもので準備ができたかを決める関数を返す。404 と 403（readyMissing）、
+// 接続の拒否（readyRefused）は答えとみなさず、次を試す。どれも答えなければ、準備はできていないとする。checks が空なら nil を返す
+// （準備の確認をしない）。ReadyURL のパスやポートがない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の答えで決まる
 // （docs/decisions/0035-version-differences.md）。
-func firstAnswering(probes []func(context.Context) readyAnswer) func(context.Context) bool {
-	if len(probes) == 0 {
+//
+// 接続の拒否は、起動の途中でも起きるので、そのあとの答えは次のように絞る。
+//   - 拒否されたポートの URL は、もう試さない（問い合わせる間に待ち受けが始まると、同じポートの、確かめる内容の少ない URL の答えを使ってしまう）。
+//   - 準備ができたとするのは、listens が、答えたポートで待ち受けているのは起動したプロセスだと確かめたときだけにする（前に
+//     起動した別のプロセスの答えを使わないように）。拒否したポートで、もう待ち受けを始めていたら、次の問い合わせに任せる。
+func firstAnswering(checks []readyCheck, listens func(pid int, port string) bool) readiness {
+	if len(checks) == 0 {
 		return nil
 	}
-	return func(ctx context.Context) bool {
-		for _, p := range probes {
-			if a := p(ctx); a != readyMissing {
-				return a == readyYes
+	return func(ctx context.Context, pid int) bool {
+		var refused []string
+		for _, c := range checks {
+			if slices.Contains(refused, c.port) {
+				continue
+			}
+			switch c.ask(ctx) {
+			case readyMissing:
+			case readyRefused:
+				refused = append(refused, c.port)
+			case readyYes:
+				opened := func(port string) bool { return listens(pid, port) }
+				return len(refused) == 0 || (opened(c.port) && !slices.ContainsFunc(refused, opened))
+			default:
+				return false
 			}
 		}
 		return false
 	}
 }
 
-// waitReady は、ready が true を返すまで待つ。プロセスが先に終わるか、ReadyTimeout を過ぎるか、ctx が
-// 終わったらエラーを返す。ready が nil なら待たない。デバッガがプロセスを止めているあいだは、ReadyTimeout に数えない
+// waitReady は、p.ready が true を返すまで待つ。プロセスが先に終わるか、ReadyTimeout を過ぎるか、ctx が
+// 終わったらエラーを返す。p.ready が nil なら待たない。デバッガがプロセスを止めているあいだは、ReadyTimeout に数えない
 // （起動の途中のブレークポイントで止まっているあいだに、時間切れで終わらせないため）。
-func (r *Runtime) waitReady(ctx context.Context, p *proc, ready func(context.Context) bool) error {
-	if ready == nil {
+func (r *Runtime) waitReady(ctx context.Context, p *proc) error {
+	if p.ready == nil {
 		return nil
 	}
 	tick := time.NewTicker(readyInterval)
 	defer tick.Stop()
 	left, last := r.cfg.ReadyTimeout, time.Now()
 	for {
-		if ready(ctx) {
+		if p.ready(ctx, p.pid) {
 			return nil
 		}
 		select {

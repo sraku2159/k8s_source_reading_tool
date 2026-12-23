@@ -53,9 +53,10 @@
 // Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
 // アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（X509Issuer は満たす）、
 // その CA がすでにあればその CA で、そうでなければシステムの CA で確かめる。ReadyURL が空なら、プロセスを
-// 起動できた時点で準備ができたとみなす。ReadyURL が 404 か 403 を返したときは、ReadyFallbackURLs を書いた順に試し、
-// 404 でも 403 でもない最初の答えで決める（古いバージョンのコンポーネントに ReadyURL の口がないとき。
-// docs/decisions/0035-version-differences.md）。待つ上限は Config.ReadyTimeout。
+// 起動できた時点で準備ができたとみなす。ReadyURL が 404 か 403 を返したときと、接続を拒否したときは、ReadyFallbackURLs を
+// 書いた順に試し、最初の答えで決める（古いバージョンのコンポーネントに ReadyURL のパスやポートがないとき。
+// docs/decisions/0035-version-differences.md）。接続の拒否は起動の途中でも起きるので、そのあとの答えは、起動したプロセスが
+// そのポートで待ち受けているときだけ使う（firstAnswering）。待つ上限は Config.ReadyTimeout。
 //
 // StartHeld は、プロセスを最初の命令の前で待たせて返し（hold パッケージ、docs/decisions/0037-hold-at-start.md）、Release が
 // 動かして準備の確認を待つ。Release を呼ばれなくても、Config.HoldLimit で動き出す。待たせられなければ、理由を実行の
@@ -216,8 +217,8 @@ type component struct {
 type proc struct {
 	// hold は、StartHeld で待たせたときの、動かす合図。待たせていなければ nil。
 	hold *hold.Hold
-	// ready は、準備ができたかを確かめる関数（readiness）。
-	ready    func(context.Context) bool
+	// ready は、準備ができたかを確かめる関数（newReadiness）。
+	ready    readiness
 	cmd      *exec.Cmd
 	pid      int
 	binary   string
@@ -476,7 +477,7 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	if err := r.issueCertificates(ctx, def, reqs); err != nil {
 		return domain.Process{}, err
 	}
-	ready, err := r.readiness(def)
+	ready, err := r.newReadiness(def)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("process runtime: %q: %w", name, err)
 	}
@@ -516,7 +517,7 @@ func (r *Runtime) release(ctx context.Context, c *component) error {
 			}
 		}
 	}
-	if err := r.waitReady(ctx, p, p.ready); err != nil {
+	if err := r.waitReady(ctx, p); err != nil {
 		return r.settleStart(c, p, r.abort(p, err))
 	}
 	return r.settleStart(c, p, nil)
@@ -584,9 +585,9 @@ func (r *Runtime) issueCertificates(ctx context.Context, def domain.ComponentDef
 	return nil
 }
 
-// readiness は、定義の ReadyURL と ReadyFallbackURLs で起動を確かめる関数を返す（firstAnswering）。ReadyURL が空なら
+// newReadiness は、定義の ReadyURL と ReadyFallbackURLs で起動を確かめる関数を返す（firstAnswering）。ReadyURL が空なら
 // nil を返す。https の URL は、証明書のディレクトリの CA で確かめる。
-func (r *Runtime) readiness(def domain.ComponentDefinition) (func(context.Context) bool, error) {
+func (r *Runtime) newReadiness(def domain.ComponentDefinition) (readiness, error) {
 	if def.ReadyURL == "" {
 		if len(def.ReadyFallbackURLs) > 0 {
 			return nil, fmt.Errorf("ready fallback URLs without a ready URL: %w", domain.ErrInvalidArgument)
@@ -594,19 +595,19 @@ func (r *Runtime) readiness(def domain.ComponentDefinition) (func(context.Contex
 		return nil, nil
 	}
 	urls := append([]string{def.ReadyURL}, def.ReadyFallbackURLs...)
-	probes := make([]func(context.Context) readyAnswer, 0, len(urls))
+	checks := make([]readyCheck, 0, len(urls))
 	for _, u := range urls {
 		roots, err := r.readyRoots(u)
 		if err != nil {
 			return nil, err
 		}
-		p, err := readyProbe(u, roots)
+		c, err := newReadyCheck(u, roots)
 		if err != nil {
 			return nil, err
 		}
-		probes = append(probes, p)
+		checks = append(checks, c)
 	}
-	return firstAnswering(probes), nil
+	return firstAnswering(checks, func(pid int, port string) bool { return listens(procDir, pid, port) }), nil
 }
 
 // settleStart は、起動の結果 err から c の状態を running か failed にし、failed なら誤りを返す。待つあいだにプロセスが
@@ -673,7 +674,7 @@ func (l launchCommand) String() string {
 
 // spawn は、l を自分のプロセスグループで起動し、終わるのを見張る goroutine を動かす。held なら最初の命令の前で
 // 待たせる。待たせられなければ、理由をログに残して、待たせずに起動する。
-func (r *Runtime) spawn(c *component, l launchCommand, settings domain.Settings, ready func(context.Context) bool, held bool) (*proc, error) {
+func (r *Runtime) spawn(c *component, l launchCommand, settings domain.Settings, ready readiness, held bool) (*proc, error) {
 	name := c.def.Name
 	if err := os.MkdirAll(r.dataDir(name), 0o700); err != nil {
 		return nil, err

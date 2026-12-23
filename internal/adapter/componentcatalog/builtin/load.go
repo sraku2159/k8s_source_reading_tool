@@ -53,6 +53,10 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 	if err != nil {
 		return domain.ComponentDefinition{}, err
 	}
+	targets, err := buildTargets(p.GetBuildTargets())
+	if err != nil {
+		return domain.ComponentDefinition{}, err
+	}
 	extra, err := extraArgs(p.GetExtraArgs())
 	if err != nil {
 		return domain.ComponentDefinition{}, err
@@ -66,6 +70,7 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		Source:            domain.SourceName(p.GetSource()),
 		Builder:           p.GetBuilder(),
 		BuildTarget:       p.GetBuildTarget(),
+		BuildTargets:      targets,
 		Args:              nilIfEmpty(p.GetArgs()),
 		ExtraArgs:         extra,
 		Env:               env,
@@ -77,6 +82,18 @@ func fromProto(p *catalogv1.ComponentDefinition) (domain.ComponentDefinition, er
 		ProbeSet:          p.GetProbeSet(),
 		LeaderElection:    leaderElection(p.GetLeaderElection()),
 	}, nil
+}
+
+func buildTargets(in []*catalogv1.BuildTargetCandidate) ([]domain.Candidate[string], error) {
+	var out []domain.Candidate[string]
+	for _, p := range in {
+		when, err := catalogpb.Conditions(p.GetConditions())
+		if err != nil {
+			return nil, fmt.Errorf("build target %q: %w", p.GetId(), err)
+		}
+		out = append(out, domain.Candidate[string]{ID: p.GetId(), When: when, Value: p.GetTarget()})
+	}
+	return out, nil
 }
 
 func extraArgs(in []*catalogv1.ExtraArgs) ([]domain.Candidate[domain.ExtraArgs], error) {
@@ -118,6 +135,7 @@ func leaderElection(p *catalogv1.LeaderElection) *domain.LeaderElection {
 	return &domain.LeaderElection{
 		Lease:          domain.LeaseRef{Namespace: p.GetLease().GetNamespace(), Name: p.GetLease().GetName()},
 		LostLog:        p.GetLostLog(),
+		OtherLostLogs:  nilIfEmpty(p.GetOtherLostLogs()),
 		LongPauseFlags: nilIfEmptyMap(p.GetLongPauseFlags()),
 	}
 }

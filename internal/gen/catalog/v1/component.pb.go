@@ -83,6 +83,9 @@ type ComponentDefinition struct {
 	Builder string `protobuf:"bytes,3,opt,name=builder,proto3" json:"builder,omitempty"`
 	// build_target は、ビルドの方法に渡すビルドの対象（例: cmd/kube-apiserver）。形はビルドの方法ごとに決める。
 	BuildTarget string `protobuf:"bytes,4,opt,name=build_target,json=buildTarget,proto3" json:"build_target,omitempty"`
+	// build_targets は、ビルドの対象がバージョンで違うときに、build_target の代わりに使う候補。書いた順に見て、条件がすべて
+	// 成り立つ最初の候補を使い、なければ build_target を使う。
+	BuildTargets []*BuildTargetCandidate `protobuf:"bytes,15,rep,name=build_targets,json=buildTargets,proto3" json:"build_targets,omitempty"`
 	// args は起動の引数のひな形（{{data}}、{{certs}}、{{bind}}、{{advertise}}、{{host:<コンポーネント>}}）。
 	Args []string `protobuf:"bytes,5,rep,name=args,proto3" json:"args,omitempty"`
 	// extra_args は、ビルドしたバイナリに合わせて起動するときに、条件が成り立てば args の後ろに足す引数。
@@ -93,8 +96,10 @@ type ComponentDefinition struct {
 	DependsOn []string `protobuf:"bytes,6,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
 	// ready_url は、準備ができたかを確かめる URL。
 	ReadyUrl string `protobuf:"bytes,7,opt,name=ready_url,json=readyUrl,proto3" json:"ready_url,omitempty"`
-	// ready_fallback_urls は、ready_url が 404 か 403 を返したときに、書いた順に試す URL。古いバージョンのコンポーネントに
-	// ready_url の口がないとき（例: kube-proxy の /livez は v1.28 から）に使う（docs/decisions/0035-version-differences.md）。
+	// ready_fallback_urls は、ready_url が 404 か 403 を返したときと、接続を拒否したときに、書いた順に試す URL。古いバージョンの
+	// コンポーネントに ready_url のパスがないとき（例: kube-proxy の /livez は v1.28 から）や、ポートがないとき（例:
+	// kube-controller-manager の 10257）に使う（docs/decisions/0035-version-differences.md）。接続を拒否したときの答えは、起動した
+	// プロセスがそのポートで待ち受けているときだけ使う。
 	// ready_url がなければ書かない。
 	ReadyFallbackUrls []string `protobuf:"bytes,12,rep,name=ready_fallback_urls,json=readyFallbackUrls,proto3" json:"ready_fallback_urls,omitempty"`
 	// certificates は、起動に要る証明書。
@@ -167,6 +172,13 @@ func (x *ComponentDefinition) GetBuildTarget() string {
 	return ""
 }
 
+func (x *ComponentDefinition) GetBuildTargets() []*BuildTargetCandidate {
+	if x != nil {
+		return x.BuildTargets
+	}
+	return nil
+}
+
 func (x *ComponentDefinition) GetArgs() []string {
 	if x != nil {
 		return x.Args
@@ -237,6 +249,70 @@ func (x *ComponentDefinition) GetLeaderElection() *LeaderElection {
 	return nil
 }
 
+// BuildTargetCandidate は、条件がすべて成り立つときのビルドの対象。
+type BuildTargetCandidate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id は、コンポーネントの中で重ならない名前。
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// conditions は、使う条件。ビルドする前に決めるので、file:<パス> の事実だけを使える。
+	Conditions []*Condition `protobuf:"bytes,2,rep,name=conditions,proto3" json:"conditions,omitempty"`
+	// target は、ビルドの対象。形は build_target と同じ。
+	Target        string `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BuildTargetCandidate) Reset() {
+	*x = BuildTargetCandidate{}
+	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BuildTargetCandidate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BuildTargetCandidate) ProtoMessage() {}
+
+func (x *BuildTargetCandidate) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BuildTargetCandidate.ProtoReflect.Descriptor instead.
+func (*BuildTargetCandidate) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BuildTargetCandidate) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *BuildTargetCandidate) GetConditions() []*Condition {
+	if x != nil {
+		return x.Conditions
+	}
+	return nil
+}
+
+func (x *BuildTargetCandidate) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
 // ExtraArgs は、条件がすべて成り立つときに足す引数（docs/decisions/0036-dynamic-capabilities.md の「機能ごとの決め方」）。
 type ExtraArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -254,7 +330,7 @@ type ExtraArgs struct {
 
 func (x *ExtraArgs) Reset() {
 	*x = ExtraArgs{}
-	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -266,7 +342,7 @@ func (x *ExtraArgs) String() string {
 func (*ExtraArgs) ProtoMessage() {}
 
 func (x *ExtraArgs) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[2]
+	mi := &file_catalog_v1_component_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -279,7 +355,7 @@ func (x *ExtraArgs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtraArgs.ProtoReflect.Descriptor instead.
 func (*ExtraArgs) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ExtraArgs) GetId() string {
@@ -328,7 +404,7 @@ type LaunchEnv struct {
 
 func (x *LaunchEnv) Reset() {
 	*x = LaunchEnv{}
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -340,7 +416,7 @@ func (x *LaunchEnv) String() string {
 func (*LaunchEnv) ProtoMessage() {}
 
 func (x *LaunchEnv) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[3]
+	mi := &file_catalog_v1_component_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -353,7 +429,7 @@ func (x *LaunchEnv) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LaunchEnv.ProtoReflect.Descriptor instead.
 func (*LaunchEnv) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *LaunchEnv) GetId() string {
@@ -386,7 +462,7 @@ func (x *LaunchEnv) GetReason() string {
 
 // LeaderElection は、leader election に加わるコンポーネントを道具が扱うための情報
 // （docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。道具は、起動する前に lease を消し、
-// Delve で止めているあいだにリーダーを失って終わったら（lost_log を含むログと終了コード1）起動し直す。
+// Delve で止めているあいだにリーダーを失って終わったら（lost_log か other_lost_logs を含むログと、終了コード1か255）起動し直す。
 type LeaderElection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// lease は、コンポーネントがリーダーを取るのに使う Lease。
@@ -397,13 +473,15 @@ type LeaderElection struct {
 	// long_pause_flags は、Delve のブレークポイントで長く止めたいときに入れる設定値（設定値の名前から値へ。名前は
 	// "--" を付けない）。設定のページに、これらの値を入れるボタンを出す（0005 の案B）。デフォルトの設定は変えない。
 	LongPauseFlags map[string]string `protobuf:"bytes,3,rep,name=long_pause_flags,json=longPauseFlags,proto3" json:"long_pause_flags,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// other_lost_logs は、バージョンによって文が違うときの、lost_log のほかの文。どれか1つを含めば、リーダーを失ったとみなす。
+	OtherLostLogs []string `protobuf:"bytes,4,rep,name=other_lost_logs,json=otherLostLogs,proto3" json:"other_lost_logs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LeaderElection) Reset() {
 	*x = LeaderElection{}
-	mi := &file_catalog_v1_component_proto_msgTypes[4]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -415,7 +493,7 @@ func (x *LeaderElection) String() string {
 func (*LeaderElection) ProtoMessage() {}
 
 func (x *LeaderElection) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[4]
+	mi := &file_catalog_v1_component_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -428,7 +506,7 @@ func (x *LeaderElection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaderElection.ProtoReflect.Descriptor instead.
 func (*LeaderElection) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{4}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *LeaderElection) GetLease() *LeaseRef {
@@ -452,6 +530,13 @@ func (x *LeaderElection) GetLongPauseFlags() map[string]string {
 	return nil
 }
 
+func (x *LeaderElection) GetOtherLostLogs() []string {
+	if x != nil {
+		return x.OtherLostLogs
+	}
+	return nil
+}
+
 // LeaseRef は、kube-apiserver の Lease（coordination.k8s.io）の場所。
 type LeaseRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -463,7 +548,7 @@ type LeaseRef struct {
 
 func (x *LeaseRef) Reset() {
 	*x = LeaseRef{}
-	mi := &file_catalog_v1_component_proto_msgTypes[5]
+	mi := &file_catalog_v1_component_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +560,7 @@ func (x *LeaseRef) String() string {
 func (*LeaseRef) ProtoMessage() {}
 
 func (x *LeaseRef) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[5]
+	mi := &file_catalog_v1_component_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +573,7 @@ func (x *LeaseRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaseRef.ProtoReflect.Descriptor instead.
 func (*LeaseRef) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{5}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LeaseRef) GetNamespace() string {
@@ -521,7 +606,7 @@ type CertificateRequest struct {
 
 func (x *CertificateRequest) Reset() {
 	*x = CertificateRequest{}
-	mi := &file_catalog_v1_component_proto_msgTypes[6]
+	mi := &file_catalog_v1_component_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +618,7 @@ func (x *CertificateRequest) String() string {
 func (*CertificateRequest) ProtoMessage() {}
 
 func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[6]
+	mi := &file_catalog_v1_component_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +631,7 @@ func (x *CertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateRequest.ProtoReflect.Descriptor instead.
 func (*CertificateRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{6}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CertificateRequest) GetName() string {
@@ -602,7 +687,7 @@ type ComponentConnection struct {
 
 func (x *ComponentConnection) Reset() {
 	*x = ComponentConnection{}
-	mi := &file_catalog_v1_component_proto_msgTypes[7]
+	mi := &file_catalog_v1_component_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +699,7 @@ func (x *ComponentConnection) String() string {
 func (*ComponentConnection) ProtoMessage() {}
 
 func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_component_proto_msgTypes[7]
+	mi := &file_catalog_v1_component_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +712,7 @@ func (x *ComponentConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComponentConnection.ProtoReflect.Descriptor instead.
 func (*ComponentConnection) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_component_proto_rawDescGZIP(), []int{7}
+	return file_catalog_v1_component_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ComponentConnection) GetTo() string {
@@ -652,12 +737,13 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x10ComponentCatalog\x12G\n" +
 	"\n" +
 	"components\x18\x01 \x03(\v2'.kaidoku.catalog.v1.ComponentDefinitionR\n" +
-	"components\"\xee\x04\n" +
+	"components\"\xbd\x05\n" +
 	"\x13ComponentDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x18\n" +
 	"\abuilder\x18\x03 \x01(\tR\abuilder\x12!\n" +
-	"\fbuild_target\x18\x04 \x01(\tR\vbuildTarget\x12\x12\n" +
+	"\fbuild_target\x18\x04 \x01(\tR\vbuildTarget\x12M\n" +
+	"\rbuild_targets\x18\x0f \x03(\v2(.kaidoku.catalog.v1.BuildTargetCandidateR\fbuildTargets\x12\x12\n" +
 	"\x04args\x18\x05 \x03(\tR\x04args\x12<\n" +
 	"\n" +
 	"extra_args\x18\r \x03(\v2\x1d.kaidoku.catalog.v1.ExtraArgsR\textraArgs\x12/\n" +
@@ -670,7 +756,13 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\vconnections\x18\t \x03(\v2'.kaidoku.catalog.v1.ComponentConnectionR\vconnections\x12\x1b\n" +
 	"\tprobe_set\x18\n" +
 	" \x01(\tR\bprobeSet\x12K\n" +
-	"\x0fleader_election\x18\v \x01(\v2\".kaidoku.catalog.v1.LeaderElectionR\x0eleaderElection\"\x86\x01\n" +
+	"\x0fleader_election\x18\v \x01(\v2\".kaidoku.catalog.v1.LeaderElectionR\x0eleaderElection\"}\n" +
+	"\x14BuildTargetCandidate\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
+	"\n" +
+	"conditions\x18\x02 \x03(\v2\x1d.kaidoku.catalog.v1.ConditionR\n" +
+	"conditions\x12\x16\n" +
+	"\x06target\x18\x03 \x01(\tR\x06target\"\x86\x01\n" +
 	"\tExtraArgs\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
 	"\n" +
@@ -687,11 +779,12 @@ const file_catalog_v1_component_proto_rawDesc = "" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x1a7\n" +
 	"\tVarsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x84\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xac\x02\n" +
 	"\x0eLeaderElection\x122\n" +
 	"\x05lease\x18\x01 \x01(\v2\x1c.kaidoku.catalog.v1.LeaseRefR\x05lease\x12\x19\n" +
 	"\blost_log\x18\x02 \x01(\tR\alostLog\x12`\n" +
-	"\x10long_pause_flags\x18\x03 \x03(\v26.kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntryR\x0elongPauseFlags\x1aA\n" +
+	"\x10long_pause_flags\x18\x03 \x03(\v26.kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntryR\x0elongPauseFlags\x12&\n" +
+	"\x0fother_lost_logs\x18\x04 \x03(\tR\rotherLostLogs\x1aA\n" +
 	"\x13LongPauseFlagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +
@@ -723,37 +816,40 @@ func file_catalog_v1_component_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_component_proto_rawDescData
 }
 
-var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_catalog_v1_component_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_catalog_v1_component_proto_goTypes = []any{
-	(*ComponentCatalog)(nil),    // 0: kaidoku.catalog.v1.ComponentCatalog
-	(*ComponentDefinition)(nil), // 1: kaidoku.catalog.v1.ComponentDefinition
-	(*ExtraArgs)(nil),           // 2: kaidoku.catalog.v1.ExtraArgs
-	(*LaunchEnv)(nil),           // 3: kaidoku.catalog.v1.LaunchEnv
-	(*LeaderElection)(nil),      // 4: kaidoku.catalog.v1.LeaderElection
-	(*LeaseRef)(nil),            // 5: kaidoku.catalog.v1.LeaseRef
-	(*CertificateRequest)(nil),  // 6: kaidoku.catalog.v1.CertificateRequest
-	(*ComponentConnection)(nil), // 7: kaidoku.catalog.v1.ComponentConnection
-	nil,                         // 8: kaidoku.catalog.v1.LaunchEnv.VarsEntry
-	nil,                         // 9: kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
-	(*Condition)(nil),           // 10: kaidoku.catalog.v1.Condition
+	(*ComponentCatalog)(nil),     // 0: kaidoku.catalog.v1.ComponentCatalog
+	(*ComponentDefinition)(nil),  // 1: kaidoku.catalog.v1.ComponentDefinition
+	(*BuildTargetCandidate)(nil), // 2: kaidoku.catalog.v1.BuildTargetCandidate
+	(*ExtraArgs)(nil),            // 3: kaidoku.catalog.v1.ExtraArgs
+	(*LaunchEnv)(nil),            // 4: kaidoku.catalog.v1.LaunchEnv
+	(*LeaderElection)(nil),       // 5: kaidoku.catalog.v1.LeaderElection
+	(*LeaseRef)(nil),             // 6: kaidoku.catalog.v1.LeaseRef
+	(*CertificateRequest)(nil),   // 7: kaidoku.catalog.v1.CertificateRequest
+	(*ComponentConnection)(nil),  // 8: kaidoku.catalog.v1.ComponentConnection
+	nil,                          // 9: kaidoku.catalog.v1.LaunchEnv.VarsEntry
+	nil,                          // 10: kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
+	(*Condition)(nil),            // 11: kaidoku.catalog.v1.Condition
 }
 var file_catalog_v1_component_proto_depIdxs = []int32{
 	1,  // 0: kaidoku.catalog.v1.ComponentCatalog.components:type_name -> kaidoku.catalog.v1.ComponentDefinition
-	2,  // 1: kaidoku.catalog.v1.ComponentDefinition.extra_args:type_name -> kaidoku.catalog.v1.ExtraArgs
-	3,  // 2: kaidoku.catalog.v1.ComponentDefinition.env:type_name -> kaidoku.catalog.v1.LaunchEnv
-	6,  // 3: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
-	7,  // 4: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
-	4,  // 5: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
-	10, // 6: kaidoku.catalog.v1.ExtraArgs.conditions:type_name -> kaidoku.catalog.v1.Condition
-	10, // 7: kaidoku.catalog.v1.LaunchEnv.conditions:type_name -> kaidoku.catalog.v1.Condition
-	8,  // 8: kaidoku.catalog.v1.LaunchEnv.vars:type_name -> kaidoku.catalog.v1.LaunchEnv.VarsEntry
-	5,  // 9: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
-	9,  // 10: kaidoku.catalog.v1.LeaderElection.long_pause_flags:type_name -> kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	2,  // 1: kaidoku.catalog.v1.ComponentDefinition.build_targets:type_name -> kaidoku.catalog.v1.BuildTargetCandidate
+	3,  // 2: kaidoku.catalog.v1.ComponentDefinition.extra_args:type_name -> kaidoku.catalog.v1.ExtraArgs
+	4,  // 3: kaidoku.catalog.v1.ComponentDefinition.env:type_name -> kaidoku.catalog.v1.LaunchEnv
+	7,  // 4: kaidoku.catalog.v1.ComponentDefinition.certificates:type_name -> kaidoku.catalog.v1.CertificateRequest
+	8,  // 5: kaidoku.catalog.v1.ComponentDefinition.connections:type_name -> kaidoku.catalog.v1.ComponentConnection
+	5,  // 6: kaidoku.catalog.v1.ComponentDefinition.leader_election:type_name -> kaidoku.catalog.v1.LeaderElection
+	11, // 7: kaidoku.catalog.v1.BuildTargetCandidate.conditions:type_name -> kaidoku.catalog.v1.Condition
+	11, // 8: kaidoku.catalog.v1.ExtraArgs.conditions:type_name -> kaidoku.catalog.v1.Condition
+	11, // 9: kaidoku.catalog.v1.LaunchEnv.conditions:type_name -> kaidoku.catalog.v1.Condition
+	9,  // 10: kaidoku.catalog.v1.LaunchEnv.vars:type_name -> kaidoku.catalog.v1.LaunchEnv.VarsEntry
+	6,  // 11: kaidoku.catalog.v1.LeaderElection.lease:type_name -> kaidoku.catalog.v1.LeaseRef
+	10, // 12: kaidoku.catalog.v1.LeaderElection.long_pause_flags:type_name -> kaidoku.catalog.v1.LeaderElection.LongPauseFlagsEntry
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_component_proto_init() }
@@ -768,7 +864,7 @@ func file_catalog_v1_component_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_component_proto_rawDesc), len(file_catalog_v1_component_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

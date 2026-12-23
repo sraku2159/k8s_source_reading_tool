@@ -38,7 +38,7 @@ var buildTarget = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][
 
 // checkExternal は、外の定義のコンポーネント d だけに求めることを確かめる。
 //   - 名前は、同梱のコンポーネントのどれか。新しいコンポーネントには、コンテナを足す仕組み（up の構成）が要る。
-//   - buildTarget は、パスの形。
+//   - buildTarget と buildTargets の target は、パスの形。
 //   - 準備の確認の URL は、コンポーネントのコンテナの中（localhost）だけ。
 //   - kube-apiserver の --secure-port は KubeAPIServerSecurePort。ほかのコンテナの接続先と、Mac に出すポートが
 //     この値を前提にしている。
@@ -47,8 +47,14 @@ func checkExternal(d domain.ComponentDefinition) error {
 	if !slices.Contains(names, d.Name) {
 		return fmt.Errorf("only the built-in components %v can be replaced; adding a component is not supported yet: %w", names, domain.ErrInvalidArgument)
 	}
-	if !buildTarget.MatchString(d.BuildTarget) {
-		return fmt.Errorf("buildTarget %q must be a path like cmd/kube-apiserver: %w", d.BuildTarget, domain.ErrInvalidArgument)
+	targets := []string{d.BuildTarget}
+	for _, c := range d.BuildTargets {
+		targets = append(targets, c.Value)
+	}
+	for _, t := range targets {
+		if !buildTarget.MatchString(t) {
+			return fmt.Errorf("buildTarget %q must be a path like cmd/kube-apiserver: %w", t, domain.ErrInvalidArgument)
+		}
 	}
 	for _, u := range append([]string{d.ReadyURL}, d.ReadyFallbackURLs...) {
 		if err := checkReadyURL(u); err != nil {
