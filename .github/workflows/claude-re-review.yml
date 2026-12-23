@@ -88,7 +88,8 @@ jobs:
 
             1. `gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/comments` と
                `gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments` で、
-               これまでのレビューの指摘、作者の返答、各指摘の commit_id を読む。
+               これまでのレビューの指摘、作者の返答、各指摘の commit_id を読む。github-actions の「コードレビュー」の
+               コメントでは、commit は本文の「レビューした commit」にある。
             2. これまでの指摘が付いた commit のうち最も新しいものから HEAD までの差分（`git diff <commit>..HEAD`）だけを見る。
             3. これまでの指摘が直ったかを確かめる。直っていない指摘は、サマリーに「未解決」として並べる。
             4. 新しい指摘は、手順 2 の差分の中からだけ探す。すでに出た指摘と、作者が意図的だと答えた指摘は繰り返さない。

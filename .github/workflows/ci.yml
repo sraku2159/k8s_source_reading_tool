@@ -45,7 +45,7 @@ jobs:
         id: changes
         run: |
           set -euo pipefail
-          all() { echo "go=true" >> "$GITHUB_OUTPUT"; echo "ui=true" >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
+          all() { { echo "go=true"; echo "ui=true"; echo "review=true"; } >> "$GITHUB_OUTPUT"; echo "比べる相手がないので、全部を動かす"; exit 0; }
           files=$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD) || all
           printf '%s\n' "$files"
           both='^(api/|buf\.yaml$|buf\.gen\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'
@@ -54,9 +54,10 @@ jobs:
           if grep -q '^ui/' <<<"$files"; then ui=true; fi
           # ui/、docs/、.md 以外を変えたら Go の側（experiments/ のデータも Go のテストが読む）。
           if grep -Ev '^(ui/|docs/)|\.md$' <<<"$files" | grep -q .; then go=true; fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "ui=$ui" >> "$GITHUB_OUTPUT"
-          echo "Go: $go、UI: $ui"
+          review=false
+          if grep -q '^\.github/review/' <<<"$files"; then review=true; fi
+          { echo "go=$go"; echo "ui=$ui"; echo "review=$review"; } >> "$GITHUB_OUTPUT"
+          echo "Go: $go、UI: $ui、レビューの道具: $review"
 
       - name: mise.toml の版のツールを入れる
         uses: jdx/mise-action@v5
@@ -91,6 +92,16 @@ jobs:
       - name: Go の単体テストと契約テスト
         if: steps.changes.outputs.go == 'true'
         run: mise run test:go
+
+      # .github/review は別のモジュールなので、上の go vet と go test には入らない。モデルが書いたテストを動かす
+      # コンテナから secrets とネットワークが見えないことも、本物の Docker で確かめる。
+      - name: レビューの道具の検査とテスト
+        if: steps.changes.outputs.review == 'true'
+        working-directory: .github/review
+        run: |
+          go vet ./...
+          REVIEW_SANDBOX_IMAGE="golang:$(sed -n 's/^go //p' go.mod)" \
+            REVIEW_SANDBOX_NODE_IMAGE="node:$(sed -n 's/^node = "\(.*\)"$/\1/p' ../../mise.toml)-slim" go test -count=1 ./...
 
       - name: UI の単体テスト
         if: steps.changes.outputs.ui == 'true'

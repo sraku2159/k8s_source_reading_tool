@@ -85,8 +85,8 @@ EOF
 
 ## 9. レビューに対応する
 
-1. スレッドを読む: `gh api repos/sraku2159/k8s_source_reading_tool/pulls/<PR>/ccr/review_threads`
-2. 指摘ごとに、直すか、直さない理由を返信する。直したときも何をどう直したかを返信する。
+1. PR のコメントとスレッドを読む: `gh api repos/sraku2159/k8s_source_reading_tool/issues/<PR>/comments` と `gh api repos/sraku2159/k8s_source_reading_tool/pulls/<PR>/ccr/review_threads`
+2. 指摘ごとに、直すか、直さない理由を返信する。直したときも何をどう直したかを返信する。「コードレビュー」のコメントの指摘（F1 など）には、`F1: 直した`、`F1: 誤り`、`F1: 見送り` から始まる行を PR にコメントする（誤った指摘の割合を数えるため）。
 3. 対応したスレッドを解決する: `gh api -X POST repos/sraku2159/k8s_source_reading_tool/pulls/<PR>/ccr/comments/<comment_id>/resolve`
 4. 手順 6 と 7 をやり直して push し、PR に `/re-review` とコメントする。
 5. 再レビューは最初のレビューを含めて3ラウンドまで。上限に達したら、アプローチを見直した案を Issue に書き、`needs-decision` を付ける。

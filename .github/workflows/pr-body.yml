@@ -16,6 +16,7 @@ jobs:
       - name: 見出しが埋まっているかを確かめる
         env:
           BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
         run: |
           python3 - <<'PY'
           import os, re, sys
@@ -38,4 +39,10 @@ jobs:
               print(".github/pull_request_template.md の見出しをすべて埋めてください。")
               sys.exit(1)
           print("PR 本文の見出しはすべて埋まっています。")
+
+          # 不具合の直しでは、レビューの見逃しを数えるために、不具合を入れた PR を書く。いまは知らせるだけで、落とさない。
+          # 読む側は .github/review/internal/record の Origins。
+          title = os.environ.get("TITLE") or ""
+          if re.search(r"^fix\b|不具合|直す", title) and not re.search(r"^\s*(?:[-*]\s*)?元の PR\s*[:：]", body, flags=re.M):
+              print("::warning::不具合の直しなら、概要に「元の PR: #番号」か「元の PR: 分からない」の行を足してください。")
           PY
