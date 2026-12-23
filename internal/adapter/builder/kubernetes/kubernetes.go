@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/internal/goroot"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/misego"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -24,7 +25,8 @@ const OutputDir = "_output"
 
 // Builder は port.Builder の実装。target を `cmd/<名前>`（例: cmd/kube-apiserver）として、
 // `mise exec go@<バージョン> -- make WHAT=<target> DBG=1` でビルドする計画を返す。v1.24 以前は DBG=1 の代わりか追加の変数を渡し、
-// v1.10 以前は make の前に標準ライブラリを用意する（kubernetes.yaml の debugVariants）。
+// v1.10 以前は make の前に標準ライブラリを用意する（kubernetes.yaml の debugVariants）。Go 1.8 以前では、mise が Go を入れられる
+// ように、mise exec に GOROOT も渡す（misego.Exec）。
 //
 // DBG=1 は、最適化とインライン化を無効にし（-gcflags=all=-N -l）、記号表とデバッグ情報を残す
 // （https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941）。
@@ -103,7 +105,7 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--"}, debug.command(src.Dir, target)...),
+			Args: misego.Exec(src.GoVersion, debug.command(src.Dir, target)...),
 			Env:  env,
 			Dir:  src.Dir,
 		},

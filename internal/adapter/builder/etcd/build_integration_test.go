@@ -77,8 +77,8 @@ func TestBuildMatchesPlan(t *testing.T) {
 			}
 			args := plan.Command.Args
 			if toolchain != "" {
-				// ["mise" "exec" "go@V" "--" ...] を、使う Go を決める環境変数に置き換える。go test が渡す GOROOT は使わない。
-				args = slices.Concat([]string{"env", "-u", "GOROOT", "GOTOOLCHAIN=local", "PATH=" + goPath(t, toolchain, goVersion)}, args[4:])
+				// 計画の、-- までの部分（mise exec go@V --）を、使う Go を決める環境変数に置き換える。go test が渡す GOROOT は使わない。
+				args = slices.Concat([]string{"env", "-u", "GOROOT", "GOTOOLCHAIN=local", "PATH=" + goPath(t, toolchain, goVersion)}, args[slices.Index(args, "--")+1:])
 			}
 			_ = os.RemoveAll(filepath.Dir(plan.Binary))
 			before := sourceStatus(t, dir)

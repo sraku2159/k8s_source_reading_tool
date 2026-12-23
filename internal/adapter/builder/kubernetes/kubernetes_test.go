@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/kubernetes"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/misego"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -152,14 +153,17 @@ func TestPlanDebugVariables(t *testing.T) {
 
 // Go 1.9 以前の make は、標準ライブラリもビルドし直して Go のインストール先に書くので、ソースごとの場所に用意してから動かす。
 func TestPlanIsolatesTheStandardLibrary(t *testing.T) {
-	for tag, target := range map[string]string{"v1.6.0": "plugin/cmd/kube-scheduler", "v1.10.0": "cmd/kube-scheduler"} {
-		dir := sourceDir(t, tag)
-		p, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: "1.9.3"}, target)
+	for _, tt := range []struct{ tag, goVersion, target string }{
+		{"v1.6.0", "1.8.7", "plugin/cmd/kube-scheduler"},
+		{"v1.10.0", "1.9.3", "cmd/kube-scheduler"},
+	} {
+		tag, target, dir := tt.tag, tt.target, sourceDir(t, tt.tag)
+		p, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: tt.goVersion}, target)
 		if err != nil {
 			t.Fatalf("%s: %v", tag, err)
 		}
 		args := p.Command.Args
-		if want := []string{"mise", "exec", "go@1.9.3", "--", "sh", "-c"}; !slices.Equal(args[:len(want)], want) {
+		if want := misego.Exec(tt.goVersion, "sh", "-c"); !slices.Equal(args[:len(want)], want) {
 			t.Errorf("%s: args = %q, want them to start with %q", tag, args, want)
 		}
 		want := []string{filepath.Join(dir, "_output", "kaidoku", "goroot"), "cgo", "make", "WHAT=" + target, "GOGCFLAGS=-N -l", "CGO_ENABLED=0"}

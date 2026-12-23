@@ -67,15 +67,16 @@ COPY --from=gopls /out/gopls /usr/local/bin/gopls
 COPY --from=gopls /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
-ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
+ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache MISE_STATE_DIR=/srv/kaidoku/mise/state
 
 FROM base AS build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git make gcc libc6-dev bash rsync \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
-# Go などのツールは共有の置き場に入れ、箱を作り直しても入れ直さない。
-ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache
+# Go などのツールは共有の置き場に入れ、コンテナを作り直しても入れ直さない。mise は、入れている途中であることの記録を state に置く。
+# これも共有の置き場に置き、途中でコンテナが消えても、次に入れ直すようにする（置かないと、途中のものを入れ終えたとみなす。#963）。
+ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache MISE_STATE_DIR=/srv/kaidoku/mise/state
 
 FROM base AS component
 # iptables と nftables は、kube-proxy が規則を書くのに使う（kube-proxy の箱、docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
