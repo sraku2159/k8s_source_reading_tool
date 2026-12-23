@@ -37,7 +37,7 @@ func (b brokenStep) Publish(ctx context.Context, kind domain.UIEventKind, data [
 }
 
 // TestRebuildThatCannotRestart は、ビルドのあとの再起動がどの手順で失敗しても、追跡の対象から外して知らせ、ビルドに使った
-// ソースと設定値は覚えたままにし、次の Rebuild で起動し直せることを確かめる。
+// 設定値は覚えたままにし、次の Rebuild で起動し直せることを確かめる。
 func TestRebuildThatCannotRestart(t *testing.T) {
 	for _, tt := range []struct {
 		name string
