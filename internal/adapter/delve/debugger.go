@@ -82,7 +82,7 @@ type valueRef struct {
 
 // debugSession は port.DebugSession を満たす。
 //
-// run の goroutine だけが dlv に resume を送る。ブレークポイントで止まったら paused にして StopEvent を送り、
+// dlv に resume を送るのは run の goroutine だけ（run が終わったあとの server.takeTraps を除く）。ブレークポイントで止まったら paused にして StopEvent を送り、
 // Continue が来るまで resume しない。ブレークポイントの置き換え（debugOp）は run の goroutine で行う。
 // 動いているあいだは、置き換えを置いてから Halt を送り、run の resume を戻させる（Tracer と同じ）。
 // 止まっているあいだは Halt を送らない（server.haltUntil）。ただし、ブレークポイントに当たってから run が paused にする
@@ -352,6 +352,8 @@ func (s *debugSession) Detach(ctx context.Context) error {
 	s.detached = true
 	clear(s.refs)
 	close(s.stop)
+	ctx, cancel := detachContext(ctx)
+	defer cancel()
 	// 止まっていれば run は Continue を待っているので、Halt を送らずに終わる。
 	haltErr := s.srv.haltUntil(ctx, s.paused.Load, s.done, nil)
 	err := s.srv.close(ctx)
@@ -370,8 +372,11 @@ func (s *debugSession) Detach(ctx context.Context) error {
 func (s *debugSession) run() {
 	defer close(s.done)
 	defer close(s.stopped)
+	// waiting は、止まっていて Continue を待っているか。paused は、StopEvent を受け取った側の Continue が、ここへ戻る前に false に
+	// することがあるので、待つかどうかには使わない（使うと、Continue を待たずに動かし、Continue が送る先を失って戻らなくなる）。
+	waiting := false
 	for {
-		if s.paused.Load() {
+		if waiting {
 			select {
 			case <-s.stop:
 				return
@@ -379,6 +384,7 @@ func (s *debugSession) run() {
 				s.do(o)
 				continue
 			case <-s.resume:
+				waiting = false
 			}
 		}
 		for drained := false; !drained; {
@@ -407,6 +413,7 @@ func (s *debugSession) run() {
 			return
 		}
 		if e, ok := s.stopEvent(state); ok {
+			waiting = true
 			s.paused.Store(true) // 通知を読んだ側が Stack を呼べるよう、送る前にする
 			s.send(e)
 		}

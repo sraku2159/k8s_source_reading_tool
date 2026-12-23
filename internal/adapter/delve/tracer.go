@@ -165,6 +165,8 @@ func (s *session) Detach(ctx context.Context) error {
 	}
 	s.detached = true
 	close(s.stop)
+	ctx, cancel := detachContext(ctx)
+	defer cancel()
 	haltErr := s.srv.haltUntil(ctx, nil, s.done, nil)
 	err := s.srv.close(ctx)
 	<-s.done // 接続を閉じたので、run の Continue も戻る

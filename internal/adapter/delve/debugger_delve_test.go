@@ -176,6 +176,50 @@ func TestDelveDebuggerTargetExits(t *testing.T) {
 	}
 }
 
+// 取り付けた直後や、続きを実行した直後に取り外しても、対象は動き続ける（#925。止めるために送った SIGTRAP が残ると落ちる）。
+// 呼んだ側の ctx が終わっていても同じ。
+func TestDelveDetachAtOnceKeepsTheTargetRunning(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, tc := range map[string]struct {
+		ctx       context.Context
+		continued bool
+	}{
+		"after attach":   {ctx: context.Background()},
+		"after continue": {ctx: context.Background(), continued: true},
+		"canceled":       {ctx: canceled, continued: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tg := startTarget(t)
+			for i := range 5 { // 取り外しと続きの実行のどちらが先になるかは毎回変わる
+				s, err := newDebugger(t, t.TempDir()).Attach(t.Context(), tg.process)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.continued {
+					if _, err := s.SetBreakpoint(t.Context(), domain.Location{Function: probeFunction}); err != nil {
+						t.Fatal(err)
+					}
+					tg.write(t, "stopped")
+					waitStop(t, s)
+					if err := s.Continue(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := s.Detach(tc.ctx); err != nil {
+					t.Fatal(err)
+				}
+				if tc.continued {
+					tg.answer(t)
+				}
+				if got := tg.send(t, "alive"); got != "handled alive 6" {
+					t.Fatalf("%d: target answered %q after Detach", i, got)
+				}
+			}
+		})
+	}
+}
+
 func waitStop(t *testing.T, s port.DebugSession) domain.StopEvent {
 	t.Helper()
 	select {

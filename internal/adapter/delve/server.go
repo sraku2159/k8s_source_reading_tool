@@ -79,9 +79,13 @@ func (c Config) withDefaults() Config {
 type server struct {
 	client *rpc2.RPCClient
 	conn   net.Conn
-	cmd    *exec.Cmd
-	dir    string
-	info   *buildinfo.BuildInfo
+	// pid は、取り付けた対象の PID。ダンプを開いたサーバーでは 0。
+	pid int
+	// halts は、答えが返っていない Halt（haltUntil）。
+	halts sync.WaitGroup
+	cmd   *exec.Cmd
+	dir   string
+	info  *buildinfo.BuildInfo
 	// exited は dlv が終わると閉じる。
 	exited chan struct{}
 	output *tail
@@ -106,6 +110,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	if err != nil {
 		return nil, fmt.Errorf("delve: process %d: %w", p.PID, err)
 	}
+	s.pid = p.PID
 	return s, nil
 }
 
@@ -194,7 +199,14 @@ func (s *server) connect(ctx context.Context, listen listenKind, sock string, ti
 func (s *server) close(ctx context.Context) error {
 	s.closeOnce.Do(func() {
 		done := make(chan error, 1)
-		go func() { done <- s.client.Detach(false) }()
+		go func() {
+			exited := s.takeTraps(ctx)
+			err := s.client.Detach(false)
+			if exited {
+				err = nil // 対象が先に終わっていれば、取り外しの失敗は問わない
+			}
+			done <- err
+		}()
 		select {
 		case s.closeErr = <-done:
 		case <-ctx.Done():
@@ -218,6 +230,81 @@ func (s *server) close(ctx context.Context) error {
 		}
 	})
 	return s.closeErr
+}
+
+// takeTraps は、Halt が送った SIGTRAP のうち、対象にまだ届いていないものを dlv に受け取らせる。残したまま取り外すと、SIGTRAP が
+// 対象に届いて落とす（#925）。Halt が、run が対象を動かす前や、ブレークポイントで止まったのと同時に届くと残る。
+// 対象が止まっているあいだに呼ぶ。
+//
+// 対象を動かすと SIGTRAP が届いて dlv が受け取る。そこで止まる dlv（v1.5.0 など）と、だれも頼んでいない SIGTRAP とみて動かし続ける
+// dlv（v1.27.2 など）があるので、しばらく待っても止まらなければ Halt で止める。その Halt の SIGTRAP が残ることもあるので、
+// なくなるまで繰り返す。そのあいだに対象が終わったかを返す。
+func (s *server) takeTraps(ctx context.Context) (exited bool) {
+	for s.pid > 0 {
+		s.halts.Wait() // 送りかけの Halt が、確かめたあとに SIGTRAP を送らないようにする
+		if !trapPending(s.pid) {
+			return false
+		}
+		var (
+			done  = make(chan struct{})
+			state *api.DebuggerState
+			err   error
+		)
+		go func() {
+			defer close(done)
+			state, err = s.resume()
+		}()
+		select {
+		case <-done:
+		case <-time.After(trapSettle):
+			if err := s.haltUntil(ctx, nil, done, s.exited); err != nil {
+				return false
+			}
+		}
+		select {
+		case <-done:
+			if err != nil || state.Exited {
+				return err == nil
+			}
+		case <-s.exited:
+			return false
+		}
+	}
+	return false
+}
+
+// detachGrace は、ctx が終わったあとも取り外しを続ける時間。
+const detachGrace = 2 * time.Second
+
+// detachContext は、ctx が終わってから detachGrace のあとに終わる context を返す。取り外しの途中で接続を閉じると、Halt の SIGTRAP が
+// 残ったまま dlv が取り外して、対象を落とすことがある（takeTraps）。呼んだ側がやめても、取り外しは終わらせる。
+func detachContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	grace, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-time.After(detachGrace):
+			cancel()
+		case <-grace.Done():
+		}
+	})
+	return grace, func() { stop(); cancel() }
+}
+
+// trapSettle は、対象を動かしてから、残っていた SIGTRAP を dlv が受け取るまで待つ時間。短すぎても、takeTraps が繰り返す。
+const trapSettle = 20 * time.Millisecond
+
+// trapPending は、プロセス pid に届いていない SIGTRAP があるかを返す。Halt の SIGTRAP はプロセスに送られるので、
+// /proc/<pid>/status の ShdPnd（プロセス全体で待っているシグナル。16 進数で、1 番のシグナルが最下位のビット）を見る
+// （https://man7.org/linux/man-pages/man5/proc_pid_status.5.html）。読めなければ false を返す。
+func trapPending(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return false
+	}
+	_, rest, found := strings.Cut(string(b), "\nShdPnd:")
+	line, _, _ := strings.Cut(rest, "\n")
+	mask, err := strconv.ParseUint(strings.TrimSpace(line), 16, 64)
+	return found && err == nil && mask&(1<<(syscall.SIGTRAP-1)) != 0
 }
 
 // disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。Delve v1.5.0 は、Detach の答えを返す前に
@@ -268,16 +355,17 @@ func (s *server) resume() (*api.DebuggerState, error) {
 	return &out.State, nil
 }
 
-// haltUntil は、a か b が閉じるまで Halt を送り、resume を戻させる。Halt は対象が止まるまで戻らない。
-// Halt が resume の合間に届くと Delve は次の resume の始めにそれを捨てるので、効くまで送り直す。
+// haltUntil は、a か b が閉じるまで Halt を送り、resume を戻させる。
+// Halt が resume の合間に届くと Delve は次の resume の始めにそれを捨てるので、効くまで送り直す。Halt の答えは対象が止まるまで
+// 返らず、捨てられた Halt の答えも返らないので、答えを待たずに送り直す。
 // 効かずに止まった resume は、呼んだ側がそのまま resume し直す。
 // skip が true を返すあいだは送らない。Debugger はブレークポイントで止めているあいだ Halt を送らない。
 // Linux の Delve の Halt は対象に SIGTRAP を送る（pkg/proc/native/proc_linux.go の requestManualStop）ので、止まっている対象に送ると
-// SIGTRAP が残り、次の resume を待たずに取り外すと対象に届いて落とすため。
+// SIGTRAP が残るため。それでも残ったものは、取り外す前に takeTraps が受け取らせる。
 func (s *server) haltUntil(ctx context.Context, skip func() bool, a, b <-chan struct{}) error {
 	for {
 		if skip == nil || !skip() {
-			_, _ = s.client.Halt()
+			s.halts.Go(func() { _, _ = s.client.Halt() })
 		}
 		select {
 		case <-a:

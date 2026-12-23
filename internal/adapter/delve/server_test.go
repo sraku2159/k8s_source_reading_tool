@@ -1,15 +1,18 @@
 package delve
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/rpc"
 	"net/rpc/jsonrpc"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/go-delve/delve/service/api"
+	"github.com/go-delve/delve/service/rpc2"
 )
 
 // RPCServer は、dlv の JSON-RPC のサーバーのうち、つなぐときに呼ばれるメソッドだけを持つ偽物。
@@ -77,5 +80,37 @@ func TestConnectReportsRefusal(t *testing.T) {
 	fmt.Fprintf(s.output, "%s%s\n", listeningPrefix, l.Addr())
 	if err := s.connect(t.Context(), listenTCPLocalhost, "", 300*time.Millisecond); !disconnected(err) {
 		t.Errorf("connect = %v, want the error of the refused connection", err)
+	}
+}
+
+// lostHalt は、1回目の Halt を捨てる dlv の偽物。捨てた Halt の答えは、次の Halt で止まるまで返さない（server.haltUntil）。
+type lostHalt struct {
+	RPCServer
+	halts   atomic.Int32
+	stopped chan struct{}
+}
+
+func (f *lostHalt) Command(c api.DebuggerCommand, _ *rpc2.CommandOut) error {
+	if c.Name == api.Halt && f.halts.Add(1) == 2 {
+		close(f.stopped)
+	}
+	<-f.stopped
+	return nil
+}
+
+func TestHaltUntilResendsAnUnansweredHalt(t *testing.T) {
+	f := &lostHalt{stopped: make(chan struct{})}
+	srv := rpc.NewServer()
+	if err := srv.RegisterName("RPCServer", f); err != nil {
+		t.Fatal(err)
+	}
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	go srv.ServeCodec(jsonrpc.NewServerCodec(peer))
+	s := &server{client: rpc2.NewClientFromConn(conn), conn: conn}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.haltUntil(ctx, nil, f.stopped, nil); err != nil {
+		t.Errorf("haltUntil = %v, want the second Halt to stop the target", err)
 	}
 }
