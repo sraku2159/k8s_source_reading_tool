@@ -2,10 +2,11 @@ import { Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { captureUrl } from "../capture/captures";
-import { formatPaused } from "../snapshot/snapshots";
-import { shortFunction } from "./stepFlow";
+import { formatDuration } from "../../api/duration";
+import { shortFunction } from "../../api/functionName";
 import { deletionsByCapture, describeDeletion, describeSkipReason, groupSkips } from "./captureMarks";
-import { formatClock, type TraceView } from "./traceView";
+import { formatClock } from "../../api/timestamp";
+import { type TraceView } from "./traceView";
 
 /**
  * 記録の途中に、詳しく記録する関数の入口で取ったスナップショットと、取らなかった入口。スナップショットは開いて
@@ -53,7 +54,7 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
                   {c.component} の <Code title={c.function}>{shortFunction(c.function)}</Code>
                   {" ・ goroutine "}
                   {c.goroutine.toString()}
-                  {" ・ "}止めた時間 {formatPaused(c.paused)}{" "}
+                  {" ・ "}止めた時間 {formatDuration(c.paused)}{" "}
                   {deletion ? (
                     <Text span inherit c="dimmed">
                       {describeDeletion(deletion)}

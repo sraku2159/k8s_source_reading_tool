@@ -1,7 +1,7 @@
 import { Alert, Anchor, Button, Code, Group, Stack, Text } from "@mantine/core";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import type { Navigation, NavigationKind, SourceSelection } from "./useSourceNavigation";
 
 const navigationButtons: readonly (readonly [NavigationKind, string])[] = [

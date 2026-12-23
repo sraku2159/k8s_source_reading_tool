@@ -6,7 +6,7 @@ import { ComponentCell } from "../ui/ComponentCell";
 import { EmptyState } from "../ui/EmptyState";
 import { DisclosureGlyph, Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import { RecordingBadge } from "./trace/RecordingBadge";
 import {
   compareTraces,
@@ -21,7 +21,8 @@ import {
 import { compareIds } from "./trace/compareSelection";
 import { isStartup } from "./trace/startup";
 import { operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
-import { describeStep, formatDateTime, type StepRow } from "./trace/traceView";
+import { formatDateTime } from "../api/timestamp";
+import { describeStep, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
 
 /**

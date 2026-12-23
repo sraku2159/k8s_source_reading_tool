@@ -1,5 +1,5 @@
 import { CaptureSizeSource, type CaptureSpaceComponent, type CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
-import { formatBytes } from "../snapshot/snapshots";
+import { formatBytes } from "../../api/bytes";
 
 /**
  * 次の記録で要るスナップショットの量の見積もり（docs/decisions/0033-capture-space.md）の式。画面の説明に出す。

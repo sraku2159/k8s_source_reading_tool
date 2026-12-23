@@ -1,30 +1,19 @@
-import { Anchor, Checkbox, Group, Stack, Table, Text, Title } from "@mantine/core";
-import { useState } from "react";
+import { Anchor, Checkbox, Group, Table, Text } from "@mantine/core";
 import { useParams } from "react-router";
-import type { FeatureGateSetting, GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import type { FeatureGateSetting } from "../../gen/ui/v1/ui_pb";
 import { useApi } from "../../api/ApiProvider";
 import { EmptyState } from "../../ui/EmptyState";
 import { definitionFound, type DefinitionLookup } from "../explain/explain";
 import { ExplainPanel } from "../explain/ExplainPanel";
 import { usageQuery } from "../explain/usage";
-import { FactList } from "../submit/FactList";
-import {
-  DetailButton,
-  DetailModal,
-  FilterEmpty,
-  LoadedCell,
-  LoadedValue,
-  NotRunningNote,
-  RebuildControls,
-  SettingsFilterBar,
-  SettingsLoad,
-  SettingsTable,
-} from "./SettingsParts";
-import { countEdits, enabledLabel, gateEnabled, gatePending, kepLabel, mergeSettings } from "./settings";
-import { emptyReason, filterGates, initialFilter, type SettingsFilter } from "./settingsFilter";
-import { useComponentSettings, type ComponentSettings } from "./useComponentSettings";
+import { FactList } from "../../ui/FactList";
+import { DetailButton, DetailModal, LoadedCell, LoadedValue, NotRunningNote, SettingsTable } from "./SettingsParts";
+import { enabledLabel, gateEnabled, gatePending, kepLabel } from "./settings";
+import { filterGates } from "./settingsFilter";
+import type { ComponentSettings } from "./useComponentSettings";
 import { useDetail } from "./useDetail";
-import { useRebuild, type Rebuild } from "./useRebuild";
+import { useSettingsFilter } from "./useSettingsFilter";
+import { SettingsList, SettingsPage, type LoadedSettings } from "./SettingsList";
 
 /**
  * コンポーネントの feature gate の一覧。有効かどうか、参照先でのデフォルト値、ステージ、起動時に読んだ値、KEP を
@@ -33,39 +22,22 @@ import { useRebuild, type Rebuild } from "./useRebuild";
  */
 export function FeatureGatesPage() {
   const { component = "" } = useParams();
-  const settings = useComponentSettings(component);
-  const rebuild = useRebuild(component);
   return (
-    <Stack component="section" aria-label="feature gate" gap="sm">
-      <Title order={2} size="h3">
-        feature gate
-      </Title>
-      <SettingsLoad settings={settings}>
-        {(res) => <GatesView res={res} settings={settings} rebuild={rebuild} />}
-      </SettingsLoad>
-    </Stack>
+    <SettingsPage component={component} title="feature gate">
+      {(loaded) => <GatesView loaded={loaded} />}
+    </SettingsPage>
   );
 }
 
-function GatesView({
-  res,
-  settings,
-  rebuild,
-}: {
-  res: GetComponentSettingsResponse;
-  settings: ComponentSettings;
-  rebuild: Rebuild;
-}) {
-  const [filter, setFilter] = useState<SettingsFilter>(initialFilter);
-  const change = (patch: Partial<SettingsFilter>) => setFilter((f) => ({ ...f, ...patch }));
+function GatesView({ loaded }: { loaded: LoadedSettings }) {
+  const { res, settings } = loaded;
+  const filtering = useSettingsFilter();
   const detail = useDetail();
   const { component = "" } = useParams();
   const { sources } = useApi();
   if (res.featureGates.length === 0) {
     return <EmptyState>このコンポーネントには feature gate がありません。</EmptyState>;
   }
-  const filtered = filterGates(res.featureGates, settings.edits, filter);
-  const empty = emptyReason(filtered, filter);
   const selected = res.featureGates.find((g) => g.name === detail.name);
   return (
     <>
@@ -73,22 +45,14 @@ function GatesView({
       <Text size="sm" c="dimmed">
         名前を押すと、詳しい内容を読めます。
       </Text>
-      <RebuildControls
-        rebuild={rebuild}
-        count={countEdits(res, settings.edits)}
-        onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
-      />
-      <SettingsFilterBar
-        filter={filter}
-        filtered={filtered}
+      <SettingsList
+        loaded={loaded}
+        filtering={filtering}
         placeholder="名前か KEP の題名の一部で絞り込む"
-        onChange={change}
-      />
-      {empty ? (
-        <FilterEmpty reason={empty} query={filter.query} onShowAll={() => change({ changedOnly: false })} />
-      ) : (
-        <GatesTable gates={filtered.shown} running={res.running} settings={settings} onOpen={detail.open} />
-      )}
+        select={(filter) => filterGates(res.featureGates, settings.edits, filter)}
+      >
+        {(gates) => <GatesTable gates={gates} running={res.running} settings={settings} onOpen={detail.open} />}
+      </SettingsList>
       <DetailModal opened={detail.opened && selected !== undefined} title={selected?.name ?? ""} onClose={detail.close}>
         {selected ? (
           <ExplainPanel

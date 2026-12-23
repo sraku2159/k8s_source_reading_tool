@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import type { Access } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import type { StepRef } from "../trace/stepView";
-import { describeAccessSource, describeAccessTarget, describeStep, formatClock } from "../trace/traceView";
+import { formatClock } from "../../api/timestamp";
+import { describeAccessSource, describeAccessTarget, describeStep } from "../trace/traceView";
 import { neighborAccesses, neighborSteps } from "./readView";
 
 /**

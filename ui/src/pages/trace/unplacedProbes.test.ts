@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 import { HeaderSchema, ResultSchema, StepSchema, UnplacedProbeSchema } from "../../gen/trace/v1/trace_pb";
-import { formatClock } from "./traceView";
+import { formatClock } from "../../api/timestamp";
 import { unplacedGroups, unplacedItem } from "./unplacedProbes";
 
 describe("unplacedGroups", () => {

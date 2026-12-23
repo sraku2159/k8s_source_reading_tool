@@ -1,4 +1,4 @@
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { createContext, lazy, Suspense, use, type ReactNode } from "react";
 import type { JsonSchema } from "./schema";
 

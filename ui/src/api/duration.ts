@@ -9,3 +9,11 @@ export function durationMs(d: Duration): number {
 export function formatMs(ms: number): string {
   return Math.abs(ms) < 1000 ? `${Math.round(ms)} ミリ秒` : `${(ms / 1000).toFixed(2)} 秒`;
 }
+
+/** Duration の表示（例: 120 ミリ秒、1.25 秒）。値がなければ「不明」。 */
+export function formatDuration(d: Duration | undefined): string {
+  if (!d) {
+    return "不明";
+  }
+  return formatMs(durationMs(d));
+}

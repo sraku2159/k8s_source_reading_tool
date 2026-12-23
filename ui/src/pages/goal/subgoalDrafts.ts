@@ -1,6 +1,6 @@
 import type { Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
-import { shortFunction } from "../trace/stepFlow";
+import { shortFunction } from "../../api/functionName";
 import { unrelatedIds } from "../trace/traceView";
 
 /**

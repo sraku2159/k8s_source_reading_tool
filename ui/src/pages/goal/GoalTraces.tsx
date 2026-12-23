@@ -5,9 +5,9 @@ import { useApi } from "../../api/ApiProvider";
 import { useFetched } from "../../api/loadable";
 import type { TraceSummary } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { operationLabel, traceLabel, traceUrl } from "../trace/traceList";
-import { formatDateTime } from "../trace/traceView";
+import { formatDateTime } from "../../api/timestamp";
 import { describeGoalError, goalTraceRows } from "./goals";
 
 const listFailure = (err: unknown) => describeGoalError("トレースの一覧の取得", err);

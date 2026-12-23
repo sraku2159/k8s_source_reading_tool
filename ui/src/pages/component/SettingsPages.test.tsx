@@ -546,6 +546,23 @@ describe("filtering and the detail of the settings", () => {
     ).toBeTruthy();
   });
 
+  it("keeps the filter while the component has no feature gates for a time", async () => {
+    const server = fakeServer(settings());
+    renderAt(routes, "/components/kube-apiserver/feature-gates", server.transport);
+    await showAll();
+    fireEvent.change(screen.getByRole("textbox", { name: "絞り込み" }), { target: { value: "legacy" } });
+    await vi.waitFor(() => expect(server.feed.opened).toBe(1));
+    const reload = (response: GetComponentSettingsResponse) => {
+      server.response = response;
+      act(() => server.feed.push("component-state", { component: "kube-apiserver", state: "running" }));
+    };
+    reload(settings({ featureGates: [] }));
+    await screen.findByText("このコンポーネントには feature gate がありません。");
+    reload(settings());
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: "絞り込み" })).value).toBe("legacy");
+    expect(count()).toBe("3 件中 1 件");
+  });
+
   it("filters the feature gates and opens one in a dialog", async () => {
     renderAt(routes, "/components/kube-apiserver/feature-gates", fakeServer(settings()).transport);
     await screen.findByRole("row", { name: /^CBORServingAndStorage/ });

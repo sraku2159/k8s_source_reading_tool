@@ -1,5 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { ClusterClient } from "../../api/client";
+import { sleep } from "../../api/sleep";
 import type { LogKind, LogStreamEvent } from "./logLines";
 
 /** 流れが切れてから開き直すまでの最初の待ち。続けて切れるたびに2倍にし、maxRetryDelayMs で止める。 */
@@ -58,21 +59,4 @@ export async function* watchLogStream(
     await sleep(delay, signal);
     delay = Math.min(delay * 2, maxDelay);
   }
-}
-
-/** ms だけ待つ。signal で中断したら、すぐに戻る。 */
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }

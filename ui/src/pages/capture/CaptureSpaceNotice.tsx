@@ -1,9 +1,9 @@
 import { Alert, Code, List, Paper, Stack, Table, Text } from "@mantine/core";
 import type { CaptureSpaceComponent, CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
 import { ComponentCell } from "../../ui/ComponentCell";
-import { formatBytes } from "../snapshot/snapshots";
-import { shortFunction } from "../trace/stepFlow";
-import { formatDateTime } from "../trace/traceView";
+import { formatBytes } from "../../api/bytes";
+import { shortFunction } from "../../api/functionName";
+import { formatDateTime } from "../../api/timestamp";
 import {
   captureSpaceCaveats,
   captureSpaceFormula,

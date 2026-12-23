@@ -95,12 +95,6 @@ export function describeFolded(frames: readonly FlowFrame[]): string {
     .join("、");
 }
 
-/** 関数の名前の短い表示（パッケージのパスの最後の要素から。例: deployment.(*DeploymentController).syncDeployment）。 */
-export function shortFunction(fn: string): string {
-  const name = fn.split("[", 1)[0] ?? "";
-  return fn.slice(name.lastIndexOf("/") + 1);
-}
-
 /** 開いた折りたたみの集まりで、i 番目を開け閉めした新しい集まりを返す。 */
 export function toggleOpened(opened: ReadonlySet<number>, i: number): Set<number> {
   const next = new Set(opened);

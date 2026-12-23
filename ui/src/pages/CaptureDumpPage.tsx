@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type { Capture } from "../gen/ui/v1/ui_pb";
 import { captureListUrl } from "./capture/captures";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import { useCaptureDumpReader, useCaptures } from "./capture/useCaptures";
 import { DumpGoroutines } from "./dump/DumpGoroutines";
-import { formatPaused } from "./snapshot/snapshots";
-import { shortFunction } from "./trace/stepFlow";
-import { formatDateTime } from "./trace/traceView";
+import { formatDuration } from "../api/duration";
+import { shortFunction } from "../api/functionName";
+import { formatDateTime } from "../api/timestamp";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショットの中を見るページ。取った瞬間の goroutine を並べ、その関数を呼んだ
@@ -80,7 +80,7 @@ function CaptureView({
               <Code fw={600} title={capture.function}>
                 {shortFunction(capture.function)}
               </Code>{" "}
-              を呼んだときに取りました。止めた時間は {formatPaused(capture.paused)}です。
+              を呼んだときに取りました。止めた時間は {formatDuration(capture.paused)}です。
             </Text>
           </Paper>
         </>

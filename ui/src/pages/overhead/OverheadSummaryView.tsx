@@ -1,6 +1,6 @@
 import { Paper, Stack, Text, Title } from "@mantine/core";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
-import { FactList } from "../submit/FactList";
+import { FactList } from "../../ui/FactList";
 import { summaryRows } from "./overhead";
 
 /**

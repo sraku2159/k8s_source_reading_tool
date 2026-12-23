@@ -1,6 +1,6 @@
 import { Alert } from "@mantine/core";
 import { useSearchParams } from "react-router";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { DefinitionsSection } from "./DefinitionsSection";
 import { FeaturesView } from "./FeaturesView";
 import { useFeatures } from "./useFeatures";

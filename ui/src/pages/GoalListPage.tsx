@@ -5,10 +5,10 @@ import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons, badgeIcons } from "../ui/icons";
-import { Loading } from "./component/Loading";
+import { Loading } from "../ui/Loading";
 import { goalUrl, isValidTitle, subgoalProgress } from "./goal/goals";
 import { useGoals } from "./goal/useGoals";
-import { formatDateTime } from "./trace/traceView";
+import { formatDateTime } from "../api/timestamp";
 
 /**
  * ゴールの一覧（docs/decisions/0023-goal-driven-reading.md の1）。確かめたいことを書いてゴールを立てると、そのゴールの

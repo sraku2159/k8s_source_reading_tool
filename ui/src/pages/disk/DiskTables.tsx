@@ -4,9 +4,9 @@ import { Link } from "react-router";
 import type { DiskEntry, DiskVersion } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { goalUrl } from "../goal/goals";
-import { formatBytes } from "../snapshot/snapshots";
+import { formatBytes } from "../../api/bytes";
 import { shortCommit } from "../source/source";
-import { formatDateTime } from "../trace/traceView";
+import { formatDateTime } from "../../api/timestamp";
 import { versionKey, whyKept } from "./removal";
 import { diskKindInfo, diskVersionName, groupByKind, inUse } from "./disk";
 

@@ -2,7 +2,8 @@ import { Alert, Anchor, Code, List, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { isStartup, startupProgress } from "./startup";
-import { describeStep, formatClock } from "./traceView";
+import { formatClock } from "../../api/timestamp";
+import { describeStep } from "./traceView";
 
 /**
  * 起動の記録で、起動がどう終わったかと、コンポーネントごとの最後のステップ。起動に失敗したとき、どの処理まで進んで

@@ -5,7 +5,7 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { SourcePane } from "../source/SourcePane";
 import { codeSearch, dirCrumbs, joinPath, normalizePath, parentDir, parseLine, repositoryRoot } from "./code";
-import { Loading } from "./Loading";
+import { Loading } from "../../ui/Loading";
 import { useSourceDir } from "./useSourceDir";
 
 /**

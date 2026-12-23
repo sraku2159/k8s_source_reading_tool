@@ -2,7 +2,7 @@ import { Alert, Anchor, Badge, Box, Group, Stack, Tabs, Text } from "@mantine/co
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { ExpandToggle } from "../values/ExpandToggle";
 import type { JsonSchema } from "../submit/schema";
 import {

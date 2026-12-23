@@ -7,13 +7,15 @@ import { detailedFunctionLink } from "./detailed/detailed";
 import { readUrl } from "./read/readView";
 import { FrameSource } from "./source/FrameSource";
 import { SourceTraceContext } from "./source/sourceTrace";
-import { callFlow, describeFolded, shortFunction, toggleOpened, type FlowFrame } from "./trace/stepFlow";
+import { shortFunction } from "../api/functionName";
+import { callFlow, describeFolded, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
 import { frameValuesAt, stackIndex } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
-import { describeStep, formatClock, unrelatedParam } from "./trace/traceView";
+import { formatClock } from "../api/timestamp";
+import { describeStep, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { FrameVariables } from "./values/ValueTree";
 

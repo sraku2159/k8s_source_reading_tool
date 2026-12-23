@@ -3,14 +3,16 @@ import { Link } from "react-router";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { CaptureList } from "../capture/CaptureList";
-import { Loading } from "../component/Loading";
-import { LabeledValue } from "./LabeledValue";
-import { formatBytes, formatPaused, missingDumpNote, recoveredNote, snapshotAnchor, totalSize } from "./snapshots";
+import { Loading } from "../../ui/Loading";
+import { LabeledValue } from "../../ui/LabeledValue";
+import { formatBytes } from "../../api/bytes";
+import { formatDuration } from "../../api/duration";
+import { missingDumpNote, recoveredNote, snapshotAnchor, totalSize } from "./snapshots";
 import { snapshotDumpUrl } from "./snapshotDump";
-import { RemoveButton } from "./RemoveButton";
+import { RemoveButton } from "../../ui/RemoveButton";
 import { TakeSnapshot } from "./TakeSnapshot";
 import { useSnapshots } from "./useSnapshots";
-import { formatDateTime } from "../trace/traceView";
+import { formatDateTime } from "../../api/timestamp";
 
 /**
  * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消す部品。スナップショットのページと、
@@ -110,7 +112,7 @@ function SnapshotItem({ snapshot, onRemove }: { snapshot: Snapshot; onRemove: ()
           </Text>
         ) : null}
         <Group gap="lg">
-          <LabeledValue label="止めた時間">{formatPaused(snapshot.paused)}</LabeledValue>
+          <LabeledValue label="止めた時間">{formatDuration(snapshot.paused)}</LabeledValue>
           <LabeledValue label="ディスクの使用量">
             {formatBytes(total.diskUsage)}（ファイルの大きさ {formatBytes(total.size)}）
           </LabeledValue>

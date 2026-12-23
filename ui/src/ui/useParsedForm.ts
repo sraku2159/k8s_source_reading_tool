@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
 
 /**
- * 1つの文字の入力を読んで送るフォームの状態（ブレークポイントの位置、詳しく記録する関数の名前）。送るときに parse で読み、
+ * 1つの文字の入力を読んで送るフォームの状態。送るときに parse で読み、
  * 読めなければ誤りの文を出して送らない。読めたら send に渡し、送っているあいだは busy にする。send が成功（true）
  * したら入力を空にし、失敗したら打った文字を残す。
  */

@@ -1,7 +1,7 @@
 import { Button, Group, Paper, Text } from "@mantine/core";
 import { useState } from "react";
-import { Glyph } from "../../ui/Glyph";
-import { actionIcons } from "../../ui/icons";
+import { Glyph } from "./Glyph";
+import { actionIcons } from "./icons";
 
 /**
  * 消すボタン。押し間違えで消さないよう、1度押すと confirm の文と確かめるボタンに変わり、もう1度押すと消す。

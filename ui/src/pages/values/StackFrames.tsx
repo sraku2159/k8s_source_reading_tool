@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
 import { DisclosureGlyph } from "../../ui/Glyph";
 import { FrameSource } from "../source/FrameSource";
-import { shortFunction } from "../trace/stepFlow";
+import { shortFunction } from "../../api/functionName";
 import { FrameVariables, type LoadValue } from "./ValueTree";
 
 /** フレームの関数と位置の1行（関数は短い名前で、完全な名前は title に出す）。 */

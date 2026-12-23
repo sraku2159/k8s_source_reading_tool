@@ -2,12 +2,13 @@ import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/
 import { Link } from "react-router";
 import type { Capture } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
-import { Loading } from "../component/Loading";
-import { LabeledValue } from "../snapshot/LabeledValue";
-import { formatBytes, formatPaused } from "../snapshot/snapshots";
-import { RemoveButton } from "../snapshot/RemoveButton";
-import { shortFunction } from "../trace/stepFlow";
-import { formatDateTime } from "../trace/traceView";
+import { Loading } from "../../ui/Loading";
+import { LabeledValue } from "../../ui/LabeledValue";
+import { formatBytes } from "../../api/bytes";
+import { formatDuration } from "../../api/duration";
+import { RemoveButton } from "../../ui/RemoveButton";
+import { shortFunction } from "../../api/functionName";
+import { formatDateTime } from "../../api/timestamp";
 import { captureAnchor, captureListDescription, captureUrl } from "./captures";
 import { useCaptures } from "./useCaptures";
 
@@ -115,7 +116,7 @@ function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => 
         </Text>
         <Group gap="lg">
           <LabeledValue label="goroutine">{capture.goroutine.toString()}</LabeledValue>
-          <LabeledValue label="止めた時間">{formatPaused(capture.paused)}</LabeledValue>
+          <LabeledValue label="止めた時間">{formatDuration(capture.paused)}</LabeledValue>
           <LabeledValue label="ディスクの使用量">{formatBytes(capture.diskUsage)}</LabeledValue>
         </Group>
       </Stack>

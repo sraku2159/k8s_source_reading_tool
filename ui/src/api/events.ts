@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { EventsDropped, UIEvent } from "../gen/ui/v1/ui_pb";
 import type { EventClient } from "./client";
+import { sleep } from "./sleep";
 
 /** 何も来なければ流れが切れたとみなす長さ（api/ui/v1 の WatchEvents の決まり）。 */
 export const defaultHeartbeatTimeoutMs = 45_000;
@@ -72,21 +73,4 @@ export async function* watchEvents(
     }
     await sleep(retryDelayMs, signal);
   }
-}
-
-/** ms だけ待つ。signal で中断したら、すぐに戻る。 */
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }

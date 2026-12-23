@@ -4,7 +4,7 @@ import type { Loadable } from "../../api/loadable";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { FeatureDetails } from "./FeatureDetails";
 import { FeatureMatrix, type MatrixRow } from "./FeatureMatrix";
 

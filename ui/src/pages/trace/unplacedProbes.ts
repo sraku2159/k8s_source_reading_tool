@@ -2,7 +2,8 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import type { Header, MissingValue, Result, Step, UnplacedProbe } from "../../gen/trace/v1/trace_pb";
 import { absentGoroutineField } from "../features/features";
 import { unplacedReasonFromName, unplacedReasonSentence } from "../probes/probes";
-import { formatClock, toNanos } from "./traceView";
+import { formatClock } from "../../api/timestamp";
+import { toNanos } from "./traceView";
 
 /** トレースのページに出す、1つのコンポーネントの観測しなかった定義。 */
 export interface UnplacedGroup {

@@ -7,7 +7,6 @@ import {
   frameOrigin,
   isStdlibPackage,
   packagePath,
-  shortFunction,
   toggleOpened,
   type FlowBlock,
 } from "./stepFlow";
@@ -177,20 +176,6 @@ describe("describeFolded", () => {
     expect(folded?.kind === "folded" ? describeFolded(folded.frames) : "").toBe("標準ライブラリ 2、vendor 1");
     const onlyStd = callFlow([frame("runtime.a")])[0];
     expect(onlyStd?.kind === "folded" ? describeFolded(onlyStd.frames) : "").toBe("標準ライブラリ 1");
-  });
-});
-
-describe("shortFunction", () => {
-  it.each([
-    [
-      "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
-      "deployment.(*DeploymentController).syncDeployment",
-    ],
-    ["runtime.goexit", "runtime.goexit"],
-    ["k8s.io/utils/x.Map[go.shape.struct { a/b.c }].Get", "x.Map[go.shape.struct { a/b.c }].Get"],
-    ["", ""],
-  ])("%s -> %s", (fn, want) => {
-    expect(shortFunction(fn)).toBe(want);
   });
 });
 

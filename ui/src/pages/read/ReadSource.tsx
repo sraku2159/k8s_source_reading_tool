@@ -4,7 +4,7 @@ import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
-import { Loading } from "../component/Loading";
+import { Loading } from "../../ui/Loading";
 import { RecordRebuild } from "../component/RecordRebuild";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
