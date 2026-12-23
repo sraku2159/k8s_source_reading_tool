@@ -1,5 +1,5 @@
 // Package gobinary は、Go のプログラムのバイナリから、ビルドの情報を読む。Delve の選び方（internal/adapter/delve）、
-// 使える機能を決める事実（internal/adapter/factsource/binary）、eBPF の Tracer（internal/adapter/tracer/ebpf/binfo）が共有する。
+// 使える機能を決める事実（internal/adapter/factsource/binary）、デバッグ情報を読む binfo（internal/adapter/binfo）が共有する。
 package gobinary
 
 import (

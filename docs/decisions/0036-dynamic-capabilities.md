@@ -186,9 +186,9 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
 | ビルドの Go を読むファイル | `internal/adapter/sourceversion` の `goversion.yaml` | 同梱の定義（`api/catalog/v1/goversion.proto`、#829） | 移した。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`） |
-| DWARF の節の名前 | `internal/adapter/tracer/ebpf/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。圧縮したセクションの展開は、標準ライブラリの `debug/elf` がする（#877） |
+| DWARF の節の名前 | `internal/adapter/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。圧縮したセクションの展開は、標準ライブラリの `debug/elf` がする（#877） |
 | runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
-| goroutine を指すレジスタ | `internal/adapter/tracer/ebpf/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
+| goroutine を指すレジスタ | `internal/adapter/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
 | Delve のバージョンと追える Go | `internal/adapter/delve/version.go` の `delveVersions` | Go の表 | 出せる。待ち受け方（下）も同じ項目に持つ |
 | Delve の待ち受け | `internal/adapter/delve/server.go`（`--listen=unix:`） | Go のコード | 出せる（`unix` か `tcp-localhost`。どちらで動かすかの処理はコード） |
 | Kubernetes のデバッグ用のビルド | `internal/adapter/builder/kubernetes/kubernetes.go`（`DBG=1`、`_output/bin`） | Go のコード | 出せる（`hack/lib/golang.sh` の手がかりの文字列と、make に渡す変数の組） |
@@ -211,7 +211,7 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 | #807 | Kubernetes のバージョンの読み方（`DefaultKubeBinaryVersion` → `CHANGELOG/CHANGELOG-1.<minor>.md` → `CHANGELOG-1.<minor>.md`） | `internal/adapter/sourceversion` の `kubeversion.yaml` | 移した（#829）。パスと、読み方の名前（`file-text`・`file-names`）と正規表現 |
 | #808 | etcd のビルドのディレクトリと GitSHA の変数 | `builder/etcd` の `buildScript`（定数のシェル） | 出せる（あるべきファイル、ディレクトリ、変数の組）。シェルはコードに残す |
 | #810 | gopls の GOPATH モード、gopls が読める一番古い Go（`OldestGo = "1.21"`） | `codenavigator/gopls/layout.go`、`Dockerfile` | `OldestGo` とモードの選び方の条件は、`codenavigator/gopls/gopls.yaml`（`gopls.proto`）に出した（#832）。GOPATH の作り方はコードに残し、`mode` の名前で選ぶ |
-| #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
+| #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `internal/adapter/binfo/binfo.go`、`tracer/ebpf/session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
 | #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | `delve/delve.yaml`（`delve.proto`）に出した（#831）。どのバージョンにも契約テストがあることは、テストで確かめる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
 | #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS`・`GOFLAGS`・`CGO_ENABLED` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した。標準ライブラリの用意と `-s -w` の打ち消し（#907）、GOPATH の形のビルド（#908）は、コードの実装を名前で選ぶ |

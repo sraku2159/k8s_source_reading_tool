@@ -47,7 +47,7 @@ sources:
   - `gopls/`: ソースを読む gopls の使い方（[同梱の定義](internal/adapter/codenavigator/gopls/gopls.yaml)）
   - `flag-definitions/`: 起動オプションの定義の行を探すとき、先に見るディレクトリと後に見るディレクトリ（[同梱の定義](internal/adapter/flagdefinitionsource/gitgrep/places.yaml)）
   - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[同梱の定義](internal/adapter/docsformat/docs.yaml)）
-  - `binary/`: 追跡でビルドしたバイナリを読むときの読み方。DWARF のセクションと runtime の型の名前など（[同梱の定義](internal/adapter/tracer/ebpf/binfo/binary.yaml)）
+  - `binary/`: 追跡でビルドしたバイナリを読むときの読み方。DWARF のセクションと runtime の型の名前など（[同梱の定義](internal/adapter/binfo/binary.yaml)）
 - ファイルを直したら、画面からクラスタを起動し直すと効きます。`up` をやり直すのは、`images/` を変えたときだけです。`components/`、`featuregates/`、`kind-definitions/`、`object-templates/`、`flag-definitions/`、`docs/`、`binary/` の変更は、コンポーネントを1つだけビルドし直したときにも効きます（`sources/` の変更は、クラスタの起動し直しからです）。`gopls/` の変更は、読む画面でもう開いているソースには、バックエンドを起動し直すまで効きません。
 - 誤りがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」

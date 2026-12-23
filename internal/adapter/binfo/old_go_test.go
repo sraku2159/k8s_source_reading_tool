@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -94,7 +94,7 @@ func arguments(t *testing.T, bin *binfo.Binary, f *binfo.Func) []string {
 
 // 引数の渡し方が変わる境目（amd64 は Go 1.17、arm64 は Go 1.18 からレジスタ）と、デバッグ情報のセクションの名前が変わる境目
 // （Go 1.18 までは .zdebug_）の前後の Go でも、値の場所を引ける。前の Go は KAIDOKU_BINFO_GO_VERSIONS に挙げて確かめる。
-// 例: KAIDOKU_BINFO_GO_VERSIONS=go1.16.15,go1.17.13,go1.18.10,go1.20.14 go test -run OldGo ./internal/adapter/tracer/ebpf/binfo
+// 例: KAIDOKU_BINFO_GO_VERSIONS=go1.16.15,go1.17.13,go1.18.10,go1.20.14 go test -run OldGo ./internal/adapter/binfo
 func TestOldGoLocations(t *testing.T) {
 	for _, tc := range testtarget.Toolchains() {
 		for arch, since := range map[string]string{"amd64": "1.17", "arm64": "1.18"} {

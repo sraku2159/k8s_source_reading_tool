@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/lossy"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/space"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/uprobe"

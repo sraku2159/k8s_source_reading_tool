@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
 // Go 1.9 以前の DWARF は func の型に大きさを書かず、debug/dwarf は -1 を返す。

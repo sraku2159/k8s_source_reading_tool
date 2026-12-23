@@ -3,7 +3,7 @@ package expr
 import (
 	"debug/dwarf"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/binfo"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
 // 深く写す（詳しく記録する関数の観測。#598、docs/decisions/0009-ebpf-frame-values.md の「追記: 詳しく記録する関数の

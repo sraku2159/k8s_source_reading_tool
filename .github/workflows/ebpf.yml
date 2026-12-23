@@ -17,6 +17,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - internal/adapter/tracer/ebpf/**
+      - internal/adapter/binfo/**
       - internal/adapter/internal/sourcepath/**
       - internal/adapter/agent/forksnap/**
       - internal/core/contract/**
@@ -63,7 +64,7 @@ jobs:
           set -o pipefail
           # ランナーの sudo は -E でも環境変数を落とすので、使うものを env で渡す。
           sudo env "PATH=$PATH" "KAIDOKU_BINFO_GO_VERSIONS=$KAIDOKU_BINFO_GO_VERSIONS" \
-            go test -count=1 -v ./internal/adapter/tracer/ebpf/... 2>&1 | tee "$log"
+            go test -count=1 -v ./internal/adapter/tracer/ebpf/... ./internal/adapter/binfo/ 2>&1 | tee "$log"
           if grep -E -e '--- SKIP' "$log"; then
             echo "::error::eBPF のテストが skip しました（上の行）。このランナーで eBPF を使えるか確かめてください。"
             exit 1
