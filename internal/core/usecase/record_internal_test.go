@@ -99,6 +99,8 @@ func TestRecordsFromSessions(t *testing.T) {
 		{"tracer zero count", tracerRecord(domain.TracerLost(domain.LostEvents{Component: "kcm", Time: at}), "kcm"), lostRecord(domain.LostEvents{Component: "kcm", Count: 1})},
 		{"net lost", netRecord(domain.NetEvent{Lost: &lost}), lostRecord(lost)},
 		{"net empty", netRecord(domain.NetEvent{}), lostRecord(domain.LostEvents{Count: 1})},
+		{"net access without a flow", netRecord(domain.NetEvent{Access: &domain.Access{Component: "kube-proxy", Time: at}}), lostRecord(domain.LostEvents{Component: "kube-proxy", Time: at, Count: 1})},
+		{"net zero count", netRecord(domain.NetEvent{Lost: &domain.LostEvents{Component: "kube-proxy", Time: at}}), lostRecord(domain.LostEvents{Component: "kube-proxy", Time: at, Count: 1})},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
