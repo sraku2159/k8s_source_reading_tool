@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	kubex509 "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetescredentialsource/x509"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -78,8 +78,8 @@ func TestFilesHoldTheCAAndTheServiceAccountKey(t *testing.T) {
 	}
 }
 
-// 箱ごとの置き場に Files を置いて、それぞれの箱の X509Issuer がコンポーネントの証明書を作ると、どれも同じ認証局で
-// 検証でき、サービスアカウントの鍵はどの箱でも同じ（0014 の「決めたこと」）。
+// コンテナごとの置き場に Files を置いて、それぞれのコンテナの x509issuer がコンポーネントの証明書を作ると、どれも同じ認証局で
+// 検証でき、サービスアカウントの鍵はどのコンテナでも同じ（0014 の「決めたこと」）。
 func TestComponentsInSeparateBoxesShareTheCA(t *testing.T) {
 	ctx := t.Context()
 	files, err := newSource(t).Files(ctx, definition())
@@ -142,7 +142,7 @@ func issueInBox(ctx context.Context, t *testing.T, dir string, files map[string]
 		}
 		expanded[i] = r
 	}
-	issuer, err := process.NewX509Issuer(process.X509IssuerConfig{})
+	issuer, err := x509issuer.New(x509issuer.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

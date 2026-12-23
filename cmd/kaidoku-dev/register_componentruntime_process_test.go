@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -71,7 +71,7 @@ func TestProcessConfig(t *testing.T) {
 		env        Env
 		wantServer string
 	}{
-		"one machine": {Env{}, process.DefaultAPIServerURL},
+		"one machine": {Env{}, x509issuer.DefaultAPIServerURL},
 		"in boxes": {Env{
 			Components: []domain.ComponentName{componentbuiltin.KubeScheduler},
 			Hosts:      hosts,

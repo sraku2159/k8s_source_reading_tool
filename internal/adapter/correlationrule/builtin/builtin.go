@@ -13,25 +13,6 @@ const Name = "builtin"
 // 組み込みのルールの定義（rules.yaml）はこの値を文字列で書く（load_test.go の TestEtcdKeyRevisionKind が照合する）。
 const KeyEtcdKeyRevision domain.CorrelationKeyKind = "etcd-key-revision"
 
-// 取り出す値の名前（domain.Extraction.Name）。組み込みの観測する箇所の定義（#31）と同じ名前にする。組み込みのルールの
-// 定義（rules.yaml）は、これらの名前を文字列で書く。
-const (
-	FieldKey       = "key"      // etcd のキー、または workqueue のキー（観測する箇所で意味が決まる）
-	FieldRevision  = "revision" // etcd の revision
-	FieldSucceeded = "succeeded"
-	// FieldExpectedRevision は、kube-apiserver が etcd に書くときに比べる、キーの今の ModRevision。0 はキーが
-	// まだないこと（OptimisticPut、#624）。
-	FieldExpectedRevision = "expectedRevision"
-	FieldUID              = "uid"
-	FieldResourceVersion  = "resourceVersion"
-	FieldNamespace        = "namespace"
-	FieldName             = "name"
-	FieldOwnerUID         = "ownerUID"
-	FieldResource         = "resource" // controller が書き込んだリソース（consistency.WroteAt の resource.Resource）
-	// FieldParentGoroutine は、観測した goroutine を起こした goroutine の ID（runtime.curg.parentGoid）。
-	FieldParentGoroutine = "parentGoroutine"
-)
-
 // 観測する箇所の ID。組み込みの観測する箇所の定義（#31）と同じ ID にする。組み込みのルールの定義（rules.yaml）は
 // これらの ID を文字列で書く。
 //

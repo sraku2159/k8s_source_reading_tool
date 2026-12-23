@@ -1,13 +1,6 @@
 package process
 
-import (
-	"time"
-
-	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
-)
-
-// SetIssuerClock は、テストで X509Issuer の時計を差し替える。
-func SetIssuerClock(i *X509Issuer, now func() time.Time) { i.now = now }
+import "github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 
 // ExpandDefinition は、cfg の Runtime が def を起動するときの引数（ビルドのときの設定値を除く）と、書き出させる
 // 証明書の要求を返す。起動と同じ launchArgs を使う。

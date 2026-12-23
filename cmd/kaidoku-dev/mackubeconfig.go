@@ -21,7 +21,7 @@ import (
 // <state>/kubectl/<構成の名前>/ に持ち主だけが読める権限で置き、標準出力には kubeconfig のパスだけを書く。
 const kubeconfigCommand = "kubeconfig"
 
-// macKubeconfigOwner は、Mac で発行する admin の証明書の持ち主の名前（X509Issuer に渡す）。
+// macKubeconfigOwner は、Mac で発行する admin の証明書の持ち主の名前（x509issuer に渡す）。
 const macKubeconfigOwner domain.ComponentName = "mac-kubectl"
 
 func runKubeconfig(ctx context.Context, args []string, stdout, stderr io.Writer) error {

@@ -28,8 +28,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commitcache"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/derived"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -40,17 +41,10 @@ type FileReader interface {
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
 }
 
-// cacheSize は、読んだ結果を覚えておくコミットの数。
-const cacheSize = 8
-
 // Source は port.FeatureGateSource の、参照先のソースコードを読む実装。
 type Source struct {
-	files FileReader
-	// current は、いまの置き場所を返す。返した値は書き換えない。
-	current func() []Layout
-
-	mu     sync.Mutex
-	reader *reader
+	// reader は、いまの置き場所での読み方。
+	reader *derived.Value[Layout, *reader]
 }
 
 var _ port.FeatureGateSource = (*Source)(nil)
@@ -58,12 +52,8 @@ var _ port.FeatureGateSource = (*Source)(nil)
 // reader は、1つの置き場所の集まりでの読み方と、読んだ結果。置き場所が変わったら作り直す。
 type reader struct {
 	files      FileReader
-	layouts    []Layout
 	candidates []domain.Candidate[Layout]
-
-	mu    sync.Mutex
-	cache map[string]*gateSet // コミットのハッシュごと。同じハッシュのファイルの中身は同じ
-	order []string
+	cache      commitcache.Cache[*gateSet]
 }
 
 func newReader(files FileReader, layouts []Layout) (*reader, error) {
@@ -71,7 +61,7 @@ func newReader(files FileReader, layouts []Layout) (*reader, error) {
 	if err != nil {
 		return nil, fmt.Errorf("feature gate source: %w", err)
 	}
-	return &reader{files: files, layouts: layouts, candidates: cands, cache: map[string]*gateSet{}}, nil
+	return &reader{files: files, candidates: cands}, nil
 }
 
 type gateSet struct {
@@ -94,27 +84,11 @@ func NewFrom(files FileReader, current func() []Layout) (*Source, error) {
 	if files == nil || current == nil {
 		return nil, fmt.Errorf("feature gate source: no file reader or layouts: %w", domain.ErrInvalidArgument)
 	}
-	r, err := newReader(files, current())
+	r, err := derived.New(current, Layout.equal, func(layouts []Layout) (*reader, error) { return newReader(files, layouts) })
 	if err != nil {
 		return nil, err
 	}
-	return &Source{files: files, current: current, reader: r}, nil
-}
-
-// now は、いまの置き場所で読む reader を返す。
-func (s *Source) now() (*reader, error) {
-	layouts := s.current()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if slices.EqualFunc(layouts, s.reader.layouts, Layout.equal) {
-		return s.reader, nil
-	}
-	r, err := newReader(s.files, layouts)
-	if err != nil {
-		return nil, err
-	}
-	s.reader = r
-	return r, nil
+	return &Source{reader: r}, nil
 }
 
 // List は port.FeatureGateSource を満たす。並びはファイルの順、ファイルの中では定義の順。
@@ -158,7 +132,7 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 	if src.Commit == "" {
 		return nil, fmt.Errorf("feature gate source: source has no commit: %w", domain.ErrInvalidArgument)
 	}
-	r, err := s.now()
+	r, err := s.reader.Get()
 	if err != nil {
 		return nil, err
 	}
@@ -166,27 +140,7 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 }
 
 func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
-	r.mu.Lock()
-	set, ok := r.cache[src.Commit]
-	r.mu.Unlock()
-	if ok {
-		return set, nil
-	}
-	set, err := r.read(ctx, src)
-	if err != nil {
-		return nil, err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, ok := r.cache[src.Commit]; !ok {
-		if len(r.order) >= cacheSize {
-			delete(r.cache, r.order[0])
-			r.order = r.order[1:]
-		}
-		r.cache[src.Commit] = set
-		r.order = append(r.order, src.Commit)
-	}
-	return set, nil
+	return r.cache.Load(src.Commit, func() (*gateSet, error) { return r.read(ctx, src) })
 }
 
 func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {

@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"regexp"
@@ -23,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/builtbinary"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -79,12 +79,7 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 	if err != nil {
 		return domain.Facts{}, fmt.Errorf("flag probe: locate %s: %w", target.Component, err)
 	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return domain.Facts{}, &domain.UnknownError{
-			Cause: domain.UnknownNotBuilt,
-			Err:   fmt.Errorf("flag probe: %s is not built yet (%s): %w", target.Component, path, domain.ErrNotReady),
-		}
-	} else if err != nil {
+	if err := builtbinary.Check(target.Component, path); err != nil {
 		return domain.Facts{}, fmt.Errorf("flag probe: %w", err)
 	}
 

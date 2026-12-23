@@ -168,6 +168,8 @@ func TestErrors(t *testing.T) {
 	var unknown *domain.UnknownError
 	if _, err := s.Facts(t.Context(), domain.FactTarget{Component: "component"}, []domain.FactKey{accepted("v")}); !errors.Is(err, domain.ErrNotReady) || !errors.As(err, &unknown) || unknown.Cause != domain.UnknownNotBuilt {
 		t.Errorf("Facts before the build = %v, want ErrNotReady with the cause %q", err, domain.UnknownNotBuilt)
+	} else if want := "flag probe: component is not built yet (" + missing + "): " + domain.ErrNotReady.Error(); err.Error() != want {
+		t.Errorf("Facts before the build = %q, want %q", err, want)
 	}
 	// 実行できないファイル。
 	if err := os.WriteFile(missing, []byte("not a program"), 0o600); err != nil {

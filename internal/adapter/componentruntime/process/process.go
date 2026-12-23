@@ -51,7 +51,7 @@
 // # 準備の確認と停止
 //
 // Start は、定義の ReadyURL に 2xx が返るまで待ってから返る。ReadyURL は http か https で、localhost の
-// アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（X509Issuer は満たす）、
+// アドレスに限る。https の証明書は、Config.Certificates が RootCAProvider を満たし（x509issuer は満たす）、
 // その CA がすでにあればその CA で、そうでなければシステムの CA で確かめる。ReadyURL が空なら、プロセスを
 // 起動できた時点で準備ができたとみなす。ReadyURL が 404 か 403 を返したときと、接続を拒否したときは、ReadyFallbackURLs を
 // 書いた順に試し、最初の答えで決める（古いバージョンのコンポーネントに ReadyURL のパスやポートがないとき。
@@ -76,29 +76,9 @@
 //
 // # 証明書
 //
-// X509Issuer は、crypto/x509 で証明書を作る CertificateIssuer（0001 の「決めたこと」の7）。鍵はすべて
-// ECDSA P-256。{{certs}} のディレクトリ（0700）に次のファイルを書く。ファイルはすべて 0600 にする。
-//
-//	ca.crt, ca.key                 自己署名の CA（10年。残りが1年を切ったら作り直す）
-//	<Name>.crt, <Name>.key         定義の Certificates の1つずつ（CA が署名する。1年。残りが30日を切ったら作り直す）
-//	<Name>.kubeconfig              Usage が client の証明書だけ
-//
-// <Name> は domain.CertificateRequest.Name で、英数字、'.'、'_'、'-' だけを使い、"ca" は使えない。ディレクトリは
-// すべてのコンポーネントで共通なので、同じ Name はどのコンポーネントから頼んでも同じファイルを指す。
+// 証明書は Config.Certificates（CertificateIssuer）が作り、{{certs}} のディレクトリに書く。ディレクトリはすべての
+// コンポーネントで共通なので、同じ Name の証明書はどのコンポーネントから頼んでも同じファイルを指す。本物の実装は x509issuer で、
 // 定義からは --tls-cert-file={{certs}}/kube-apiserver.crt や --kubeconfig={{certs}}/admin.kubeconfig の形で指す。
-//
-// Usage が server の証明書の ExtKeyUsage は ServerAuth、client は ClientAuth で、KeyUsage は
-// DigitalSignature。Kubernetes のクライアントの証明書では、CommonName がユーザー名、Organizations がグループになる。
-//
-// Issue は、手元の証明書が今の CA の署名で、CommonName、Organizations、DNSNames、IPAddresses、Usage が要求と
-// 同じで、期限が近くなければ書き直さない。CA を作り直すと、ほかの証明書と kubeconfig は、次にそれを頼む
-// Issue で作り直される。
-//
-// kubeconfig の形は Kubernetes の hack/lib/util.sh の write_client_kubeconfig に合わせる。クラスタ、ユーザー、
-// コンテキストを1つずつ持ち、クラスタとコンテキストの名前は kaidoku-dev、ユーザーの名前は <Name>。
-// クラスタの certificate-authority-data に ca.crt の中身を埋め込み、ユーザーの client-certificate と
-// client-key は <Name>.crt と <Name>.key の絶対パスで指す。server は X509IssuerConfig.APIServerURL で
-// 渡し、空なら DefaultAPIServerURL（https://localhost:6443。local-up-cluster.sh の既定）にする。
 //
 // # ログと状態の変化
 //
@@ -119,6 +99,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -153,6 +134,13 @@ type CertificateIssuer interface {
 	Issue(ctx context.Context, component domain.ComponentName, reqs []domain.CertificateRequest, dir string) error
 }
 
+// RootCAProvider は、CertificateIssuer のうち、自分の CA を準備の確認（https の ReadyURL）に信頼させるものが
+// 満たす。dir は Issue に渡すのと同じディレクトリ。CA がまだなければ os.ErrNotExist を包んだエラーを返す。
+// そのときと、Config.Certificates がこれを満たさないときは、システムの CA で確かめる。
+type RootCAProvider interface {
+	RootCAs(dir string) (*x509.CertPool, error)
+}
+
 // ErrNoCertificateIssuer は、証明書の要るコンポーネントを、Config.Certificates なしで起動しようとしたことを表す。
 var ErrNoCertificateIssuer = errors.New("no certificate issuer is configured")
 
@@ -182,7 +170,7 @@ type Config struct {
 	AdvertiseAddress string
 	// PlacedCertificates は、New が証明書のディレクトリ（{{certs}}）に置くファイル（ファイルの名前から中身）。
 	// 箱をまたいで1つの Kubernetes の認証局を使うときに、Mac で作った認証局とサービスアカウントの鍵を置く
-	// （docs/decisions/0014-cluster-ca-across-boxes.md）。X509Issuer は、置かれた認証局が新しいうちはそれを使い、
+	// （docs/decisions/0014-cluster-ca-across-boxes.md）。x509issuer は、置かれた認証局が新しいうちはそれを使い、
 	// 各コンポーネントの証明書だけを作る。
 	PlacedCertificates map[string][]byte
 	// AfterBuild は、ビルドのコマンドが成功したあと、バイナリを取り込む前に呼ぶ（nil なら呼ばない）。out に
@@ -356,13 +344,16 @@ func (r *Runtime) dataDir(name domain.ComponentName) string {
 
 func (r *Runtime) certsDir() string { return filepath.Join(r.cfg.Dir, "certs") }
 
+// placedFile は、置く証明書のファイルの名前に使える形。パスの区切りを含めない。
+var placedFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
 // placeCertificates は、files を dir に、持ち主だけが読める権限で書く。
 func placeCertificates(dir string, files map[string][]byte) error {
 	if len(files) == 0 {
 		return nil
 	}
 	for name := range files {
-		if !certName.MatchString(name) {
+		if !placedFile.MatchString(name) {
 			return fmt.Errorf("placed certificate file %q is not a plain file name: %w", name, domain.ErrInvalidArgument)
 		}
 	}

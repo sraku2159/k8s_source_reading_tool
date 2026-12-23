@@ -1,7 +1,7 @@
 // Package x509 は port.KubernetesCredentialSource の本物の実装（docs/decisions/0014-cluster-ca-across-boxes.md の
 // 案A）。Mac の作業用のディレクトリに、構成ごとの Kubernetes の認証局と、複数のコンポーネントが同じものを使う証明書と鍵
-// （サービスアカウントの鍵）を作り、新しいうちは使い回す。作るのは箱の中と同じ process.X509Issuer なので、箱の中の
-// X509Issuer は置かれた認証局をそのまま使い、各コンポーネントの証明書だけを自分で作る。
+// （サービスアカウントの鍵）を作り、新しいうちは使い回す。作るのはコンテナの中と同じ x509issuer なので、コンテナの中の
+// x509issuer は置かれた認証局をそのまま使い、各コンポーネントの証明書だけを自分で作る。
 package x509
 
 import (
@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/x509issuer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -23,8 +23,13 @@ import (
 // Name は、この実装の登録の名前。
 const Name = "x509"
 
-// caName は、認証局の証明書と鍵のファイルの名前（.crt と .key を付ける）。process.X509Issuer と同じ。
+// caName は、認証局の証明書と鍵のファイルの名前（.crt と .key を付ける）。x509issuer と同じ。
 const caName = "ca"
+
+// Issuer は、認証局と、component の求める証明書 reqs を dir に書き出す。
+type Issuer interface {
+	Issue(ctx context.Context, component domain.ComponentName, reqs []domain.CertificateRequest, dir string) error
+}
 
 // Config は Source の設定。
 type Config struct {
@@ -32,15 +37,15 @@ type Config struct {
 	Dir string
 	// Catalog は、コンポーネントの定義（証明書の要求）を引く。
 	Catalog port.ComponentCatalog
-	// Issuer は、認証局と証明書を作るもの。nil なら process.X509Issuer の既定。
-	Issuer process.CertificateIssuer
+	// Issuer は、認証局と証明書を作るもの。nil なら x509issuer のデフォルト。
+	Issuer Issuer
 }
 
 // Source は port.KubernetesCredentialSource の本物の実装。
 type Source struct {
 	dir     string
 	catalog port.ComponentCatalog
-	issuer  process.CertificateIssuer
+	issuer  Issuer
 }
 
 var _ port.KubernetesCredentialSource = (*Source)(nil)
@@ -56,7 +61,7 @@ func New(cfg Config) (*Source, error) {
 	issuer := cfg.Issuer
 	if issuer == nil {
 		var err error
-		if issuer, err = process.NewX509Issuer(process.X509IssuerConfig{}); err != nil {
+		if issuer, err = x509issuer.New(x509issuer.Config{}); err != nil {
 			return nil, fmt.Errorf("kubernetes credentials: %w", err)
 		}
 	}

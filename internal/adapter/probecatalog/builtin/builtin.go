@@ -22,7 +22,7 @@
 // 定義は返さない。
 // どのバージョンでどの定義が置けるかは sourcecheck_test.go（build tag sourcecheck）で確かめる。
 //
-// 取り出す値の名前（domain.Extraction.Name）は、関連付けのルール（correlationrule/builtin、#32）との約束。
+// 取り出す値の名前（domain.Extraction.Name）は、値を読む側（extracted と correlationrule/builtin）との約束。
 // 同じ意味の値には、コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
 package builtin
 
