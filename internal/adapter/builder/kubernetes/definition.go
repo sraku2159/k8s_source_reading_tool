@@ -72,7 +72,9 @@ const (
 var allowedVars = map[string][]string{
 	"DBG":       {"1"},
 	"GOLDFLAGS": nil, // 空だけ
-	"GOGCFLAGS": {"all=-N", "-N", "-l", "-D", "-trimpath="},
+	"GOGCFLAGS": {"all=-N", "-N", "-l", "-D", "-trimpath=", "runtime="},
+	// v1.14 以前の make は、GOFLAGS をシェルの eval で引数の並びにする。空白を含む引数を1つにするため、引用符も書く。
+	"GOFLAGS": {"'-gcflags=all=-N", "-l'"},
 	// make は、引数で渡した変数を環境変数にもして go に渡す。
 	"CGO_ENABLED": {"0"},
 }

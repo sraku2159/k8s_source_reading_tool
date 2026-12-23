@@ -45,11 +45,14 @@ debugVariants:
     standardLibrary: isolated-goroot
   # v1.11 と v1.12: -s -w も -trimpath も付かない
   # （https://github.com/kubernetes/kubernetes/blob/v1.12.0/hack/lib/golang.sh?plain=1#L664-L667）。
+  # Go 1.10 の runtime を -N -l でビルドすると、arm64 では起動してすぐ落ちる（newstack at runtime.(*timespec).set_sec）。runtime だけは
+  # ふつうの引数でビルドする。make は GOFLAGS の引数のあとに -gcflags "$GOGCFLAGS" を付け、go は対象が合うあとの -gcflags を使う
+  # （https://go.dev/doc/go1.10#build ）。
   - id: plain
     conditions:
       - {fact: "file:hack/lib/golang.sh", op: contains, value: 'goldflags="${GOLDFLAGS:-} $(kube::version::ldflags)"'}
       - {fact: "file:hack/lib/golang.sh", op: contains, value: "-installsuffix static"}
-    vars: ["GOGCFLAGS=all=-N -l"]
+    vars: ["GOFLAGS='-gcflags=all=-N -l'", "GOGCFLAGS=runtime="]
 
 overlays:
   # v1.29 以前の make は _output/local/go/src/k8s.io/kubernetes（参照先の直下へのシンボリックリンク）に移ってビルドするので、
