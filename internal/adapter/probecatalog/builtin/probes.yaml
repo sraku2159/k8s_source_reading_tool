@@ -23,11 +23,18 @@
 #     なく、store の Create、GuaranteedUpdate、conditionalDelete がそれぞれ Txn を組み立てる。
 #   - kcm-replicaset-add-event: v1.16 以前は、追加の handler が、ほかの処理も呼ぶ enqueueReplicaSet。
 #   - kube-proxy-iptables-endpoint-rules: v1.22 以前は、syncProxyRules の本体に書いてある。
+#   - scheduler-queue-add: v1.9 以前は、informer の handler が NewConfigFactory の中の関数リテラルで、v1.6 は Reflector が
+#     cache.FIFO に直接積む。FIFO の Add は、Pod の更新でも呼ばれるので使わない。
+#   - scheduler-scheduling-failure: v1.13 以前は、失敗を1つの関数にまとめていない。schedule、assume、bind（v1.7 は schedule と
+#     bind、v1.6 は scheduleOne）の中に、Pod を queue に戻して理由を書く処理がそれぞれある。
+#   - scheduler-bind: v1.6 は、scheduleOne の中の関数リテラルに書いてある。
 # requires は、引数の名前が同じで型だけが違うバージョンを見分けるために書く。
-# sourcecheck_test.go（build tag sourcecheck）で、v1.15.0 から v1.37.0 までのマイナーバージョンと etcd 3.3〜3.6 のソースで、
+# sourcecheck_test.go（build tag sourcecheck）で、v1.6.0 から v1.37.0 までのマイナーバージョンと etcd 3.0〜3.6 のソースで、
 # どの定義が置けるかを確かめた（置けないものは missingUntil）。古い書き方の式は、v1.30.0・v1.25.0・v1.20.0・v1.15.0 と
 # etcd v3.5.21・v3.4.13・v3.3.10 をビルドしたバイナリの DWARF で、読む手順に翻訳できることを確かめた。v1.26.0 と v1.23.0 の
-# kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも確かめた。
+# kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも確かめた。v1.6.0・v1.7.0・v1.8.0・v1.10.0・v1.12.0・v1.14.0 と
+# etcd 3.0.17・3.1.12・3.2.24・3.3.10 では、ビルドして起動し、Deployment の作成から Pod の割り当てまでが値と一緒に記録される
+# ことを確かめた（amd64。kube-proxy は起動していない）。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -130,6 +137,14 @@ probes:
           - {name: name, expr: obj.(*v1.Pod).ObjectMeta.Name}
           - {name: resourceVersion, expr: obj.(*v1.Pod).ObjectMeta.ResourceVersion}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      # v1.10〜v1.13 は、同じ handler が factory のパッケージにある（v1.10.0 pkg/scheduler/factory/factory.go:633）。
+      - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*configFactory).addPodToSchedulingQueue"
+        extract:
+          - {name: uid, expr: obj.(*v1.Pod).ObjectMeta.UID}
+          - {name: namespace, expr: obj.(*v1.Pod).ObjectMeta.Namespace}
+          - {name: name, expr: obj.(*v1.Pod).ObjectMeta.Name}
+          - {name: resourceVersion, expr: obj.(*v1.Pod).ObjectMeta.ResourceVersion}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-schedule-one
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOnePod"
@@ -167,6 +182,26 @@ probes:
           - {name: uid, expr: assumed.ObjectMeta.UID}
           - {name: name, expr: assumed.ObjectMeta.Name}
           - {name: node, expr: host}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.8、v1.9
+        extract:
+          - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: node, expr: host}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.7
+        extract:
+          - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: node, expr: host}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      # v1.6 には assume がなく、scheduleOne が、選んだノードを Pod に書いてからキャッシュの AssumePod を呼ぶ（v1.6.0
+      # plugin/pkg/scheduler/scheduler.go:178）。
+      - function: "k8s.io/kubernetes/plugin/pkg/scheduler/schedulercache.(*schedulerCache).AssumePod"
+        extract:
+          - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: node, expr: pod.Spec.NodeName}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-scheduling-failure
     component: kube-scheduler
@@ -238,12 +273,14 @@ probes:
       - {name: node, expr: targetNode}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
     variants:
-      # v1.15 は、割り当てる Node を Binding で受け取る。
-      - extract:
+      # v1.10〜v1.15 は、割り当てる Node を Binding で受け取る。
+      - extract: &assumedWithBinding
           - {name: uid, expr: assumed.ObjectMeta.UID}
           - {name: name, expr: assumed.ObjectMeta.Name}
           - {name: node, expr: b.Target.Name}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).bind" # v1.7〜v1.9
+        extract: *assumedWithBinding
   - id: scheduler-binder-bind
     component: kube-scheduler
     function: k8s.io/kubernetes/pkg/scheduler/framework/plugins/defaultbinder.DefaultBinder.Bind
@@ -266,7 +303,11 @@ probes:
           - {name: name, expr: binding.ObjectMeta.Name}
           - {name: node, expr: binding.Target.Name}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
-      - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind" # v1.16 以前
+      - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind" # v1.10〜v1.16
+        extract: *bindingToCreate
+      # v1.9 以前。v1.6 は Binding に Pod の uid を書かない（v1.6.0 plugin/pkg/scheduler/scheduler.go:194）ので、uid は空になり、
+      # 関連付けのルールの pod-bound-status では結ばれない。
+      - function: "k8s.io/kubernetes/plugin/pkg/scheduler/factory.(*binder).Bind"
         extract: *bindingToCreate
   # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。
   # 書き込み。kube-apiserver の書き込みはどれもこの関数を通る（0009）。戻り値に名前があるので、戻りで resp を読める。
@@ -302,7 +343,7 @@ probes:
     description: "etcd が、kube-apiserver から Txn（キーの ModRevision を比べて書く）を受け取る。Raft で合意してから、MVCC の store に保存する。"
     extract:
       - {name: key, expr: "string(r.Compare[0].Key)"}
-    variants: # etcd 3.4、3.3
+    variants: # etcd 3.4、3.3 以前
       - function: "go.etcd.io/etcd/etcdserver.(*EtcdServer).Txn"
       - function: "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn"
   # 保存。入口ではまだ書いていないが、書き込む revision は beginRev+1 に決まっている（0009）。
@@ -314,10 +355,15 @@ probes:
     extract:
       - {name: key, expr: "string(key)"}
       - {name: revision, expr: "tw.beginRev+1"}
-    variants: # etcd 3.5、3.4、3.3
+    variants: # etcd 3.5、3.4、3.3 と 3.2
       - function: "go.etcd.io/etcd/server/v3/mvcc.(*storeTxnWrite).put"
       - function: "go.etcd.io/etcd/mvcc.(*storeTxnWrite).put"
       - function: "github.com/coreos/etcd/mvcc.(*storeTxnWrite).put"
+      # etcd 3.1 以前は、store が書き込みの Txn の状態を直接持つ。書き込む revision は currentRev.main+1（3.0.17 mvcc/kvstore.go:512）。
+      - function: "github.com/coreos/etcd/mvcc.(*store).put"
+        extract:
+          - {name: key, expr: "string(key)"}
+          - {name: revision, expr: "s.currentRev.main+1"}
   # kube-proxy: Service へのアクセスを、転送のルールを書いた処理につなぐ（docs/decisions/0030-service-access-events.md、
   # docs/experiments/0025-service-access.md の「ルールを書いた kube-proxy の処理へつなぐ」）。kube-proxy のモード
   # （--proxy-mode）は設定の画面で選べるので、両方のモードの関数に置く。動くのは選んだモードの関数だけ。
@@ -438,14 +484,27 @@ probes:
       - {name: ownerUID, expr: "old.(*core.Pod).ObjectMeta.OwnerReferences[0].UID"}
     requires: [{type: k8s.io/kubernetes/pkg/apis/core.PodStatus, field: PodIPs}]
     variants:
-      # v1.15 以前は、Pod の IP を1つだけ持つ。
+      # v1.9〜v1.15 は、Pod の IP を1つだけ持つ。
       - condition: "len(obj.(*core.Pod).Status.PodIP) > 0"
+        requires: [{type: k8s.io/kubernetes/pkg/apis/core.PodStatus, field: PodIP}]
         extract:
           - {name: podIP, expr: "obj.(*core.Pod).Status.PodIP"}
           - {name: namespace, expr: "old.(*core.Pod).ObjectMeta.Namespace"}
           - {name: name, expr: "old.(*core.Pod).ObjectMeta.Name"}
           - {name: uid, expr: "old.(*core.Pod).ObjectMeta.UID"}
           - {name: ownerUID, expr: "old.(*core.Pod).ObjectMeta.OwnerReferences[0].UID"}
+      # v1.8 以前は、Pod の型が pkg/api にある。v1.6 と v1.7 では、client-go の pkg/api にも同じ名前の型があり、式に書ける型の名前
+      # （*api.Pod）では1つに決まらない。そこで、引数が Pod の型のままの関数を観測する。呼ぶのは、同じ podStatusStrategy の
+      # ValidateUpdate だけ（v1.6.0 の pkg/registry/core/pod/strategy.go の160行目）。
+      - function: k8s.io/kubernetes/pkg/api/validation.ValidatePodStatusUpdate
+        condition: "len(newPod.Status.PodIP) > 0"
+        requires: [{type: k8s.io/kubernetes/pkg/api.PodStatus, field: PodIP}]
+        extract:
+          - {name: podIP, expr: newPod.Status.PodIP}
+          - {name: namespace, expr: oldPod.ObjectMeta.Namespace}
+          - {name: name, expr: oldPod.ObjectMeta.Name}
+          - {name: uid, expr: oldPod.ObjectMeta.UID}
+          - {name: ownerUID, expr: "oldPod.ObjectMeta.OwnerReferences[0].UID"}
   # kube-apiserver の削除。どれもこの関数を通る（apiserver-etcd-write と同じ etcd のクライアント）。Pod の IP は使い
   # 回されうるので、pod-endpoint のルールは、削除したあとの Pod にアクセスをつながない。戻りで成功したかを読む。
   - id: apiserver-etcd-delete
@@ -594,6 +653,8 @@ probes:
       - {name: namespace, expr: deployment.ObjectMeta.Namespace}
       - {name: name, expr: deployment.ObjectMeta.Name}
       - {name: resourceVersion, expr: deployment.ObjectMeta.ResourceVersion}
+    variants:
+      - anchor: {at: 'd, err := util.DeploymentDeepCopy(deployment)'} # v1.6、v1.7
   # 作成の直後の行。作成に失敗したとき（すでにあるときを含む）は createdRS が nil で、作っていないので観測しない。
   - id: kcm-replicaset-created
     component: kube-controller-manager
@@ -609,6 +670,12 @@ probes:
       - {name: ownerUID, expr: "newRS.ObjectMeta.OwnerReferences[0].UID"}
       - {name: uid, expr: createdRS.ObjectMeta.UID}
       - {name: resourceVersion, expr: createdRS.ObjectMeta.ResourceVersion}
+    variants:
+      # v1.9、v1.10 は、作る API のグループだけが違う。
+      - anchor: {at: 'switch {', before: 'createdRS, err := dc.client.ExtensionsV1beta1().ReplicaSets('}
+      # v1.6〜v1.8 は、最初の case の行を観測する。Go 1.8 のコンパイラは、式のない switch の行を、case の中身を抜けた後の
+      # 命令に付けることがあり、作れたときに通らない（v1.8.0 を Go 1.8.7 でビルドして確かめた）。
+      - anchor: {at: 'case errors.IsAlreadyExists(err):'}
   - id: kcm-replicaset-add-event
     component: kube-controller-manager
     function: "k8s.io/kubernetes/pkg/controller/replicaset.(*ReplicaSetController).addRS"
@@ -662,9 +729,18 @@ probes:
       - {name: key, expr: "string(r.Compare[0].Key)"}
       - {name: revision, expr: "resp.(*etcdserverpb.TxnResponse).Header.Revision"}
       - {name: succeeded, expr: "resp.(*etcdserverpb.TxnResponse).Succeeded"}
-    variants: # etcd 3.4、3.3
+    variants: # etcd 3.4、3.3 以前
       - {function: "go.etcd.io/etcd/etcdserver.(*EtcdServer).Txn", file: etcdserver/v3_server.go}
       - {function: "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn", file: etcdserver/v3_server.go}
+      # etcd 3.1 以前は、応答を applyResult の中に持つ。3.1 は、クラスタのバージョンが 3.1 に決まるまで（起動の直後）の Txn を
+      # legacyTxn で処理するので、そのあいだの戻りは観測しない（3.1.12 etcdserver/v3_server.go の Txn）。
+      - function: "github.com/coreos/etcd/etcdserver.(*EtcdServer).Txn"
+        file: etcdserver/v3_server.go
+        anchor: {at: 'return result.resp.(*pb.TxnResponse), nil'}
+        extract:
+          - {name: key, expr: "string(r.Compare[0].Key)"}
+          - {name: revision, expr: "result.resp.(*etcdserverpb.TxnResponse).Header.Revision"}
+          - {name: succeeded, expr: "result.resp.(*etcdserverpb.TxnResponse).Succeeded"}
   # watch の通知（C3）。gRPC のストリームごとの sendLoop の、応答に入れるイベントごとの行。イベントのない応答では
   # 止まらず、1つの応答の複数のイベントをそれぞれ観測する。
   - id: etcd-watch-notify
@@ -679,6 +755,6 @@ probes:
       - {name: revision, expr: "evs[i].Kv.ModRevision"}
       - {name: watchID, expr: wresp.WatchID}
       - {name: index, expr: i}
-    variants: # etcd 3.4、3.3
+    variants: # etcd 3.4、3.3 以前
       - {function: "go.etcd.io/etcd/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop", file: etcdserver/api/v3rpc/watch.go}
       - {function: "github.com/coreos/etcd/etcdserver/api/v3rpc.(*serverWatchStream).sendLoop", file: etcdserver/api/v3rpc/watch.go}
