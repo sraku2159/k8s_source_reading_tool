@@ -11,7 +11,7 @@ import (
 const (
 	missLimit    = 10     // 見逃しの数
 	window       = 20     // 平均を取る PR の数と、割合を取る指摘の数
-	tokenLimit   = 40_000 // 1つの PR の平均のトークン
+	tokenLimit   = 50_000 // 1つの PR の平均のトークン
 	mistakeLimit = 4      // 直近の window 件の指摘のうち、誤りの数
 )
 

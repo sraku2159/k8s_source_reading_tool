@@ -124,7 +124,7 @@ func TestPrepareAndAsk(t *testing.T) {
 				t.Fatal(err)
 			}
 			r, err := record.Unpack(out("review"))
-			if err != nil || len(r.Runs) != 1 || !slices.Equal(r.NotRun, []string{"contract", "ui"}) {
+			if err != nil || len(r.Runs) != 1 || !slices.Equal(r.NotRun, []string{"contract", "ui", "claims"}) {
 				t.Fatalf("review = %+v, %v", r, err)
 			}
 			run := r.Runs[0]
@@ -181,7 +181,7 @@ echo "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"[{\\\"when\\\":\
 }
 
 func TestPrepareWithoutLens(t *testing.T) {
-	repo := newRepo(t, map[string]string{"go.mod": "module m\n"}, map[string]string{"docs/a.md": "a\n"})
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n"}, map[string]string{"go.sum": "a\n"})
 	work := filepath.Join(t.TempDir(), "work")
 	out := outputs(t)
 	if err := prepare(t.Context(), repo, work, "/nonexistent", "abc", ""); err != nil {
@@ -192,6 +192,78 @@ func TestPrepareWithoutLens(t *testing.T) {
 	}
 	r, err := record.Unpack(out("review"))
 	if err != nil || len(r.Runs) != 0 || len(r.NotRun) != len(lens.All) || out("tests") != "0" {
+		t.Errorf("review = %+v, %v", r, err)
+	}
+}
+
+// 文だけを変えた PR では、根拠の視点だけを動かし、決まりの文と差分の行の両方の写しがあるものだけを残す。機械の検査の結果も渡す。
+func TestPrepareAndAskClaims(t *testing.T) {
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n", "docs/development/b.md": "起動は `newThing` が行うと書いてある。\n"},
+		map[string]string{"docs/a.md": "newThing はもう起動しないと決めた。\n[なくなった文書](c.md)\n"})
+	work := filepath.Join(t.TempDir(), "work")
+	out := outputs(t)
+	if err := prepare(t.Context(), repo, work, "/nonexistent", "abc", prText("題", "本文に書いた、確かめた手順の行")); err != nil {
+		t.Fatal(err)
+	}
+	const changed, old = "`newThing はもう起動しないと決めた。`", "`起動は newThing が行うと書いてある。`"
+	finding := func(rule, evidence string) map[string]string {
+		return map[string]string{"file": "docs/a.md:1", "when": "w", "result": "r", "rule": rule, "evidence": evidence}
+	}
+	list, err := json.Marshal([]map[string]string{
+		finding(old, changed),
+		finding(old, "`+newThing はもう起動しないと決めた。`"),
+		finding(old, "`本文に書いた、確かめた手順の行`"),
+		finding("`どこにも書いていない決まりの文`", changed),
+		finding(old, "`差分にはどこにもない行の写し`"),
+		finding(old, old), // 差分の行でなく、文書の行
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := json.Marshal(map[string]any{"type": "result", "subtype": "success", "result": string(list)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	program(t, "claude", "grep -q 'vitest\\|Go のテスト' && exit 1\ncat <<'EOF'\n"+string(line)+"\nEOF\n")
+	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := record.Unpack(out("review"))
+	if err != nil || len(r.Runs) != 1 || r.Runs[0].Lens != lens.Claims.ID || r.Runs[0].Error != "" {
+		t.Fatalf("review = %+v, %v", r, err)
+	}
+	var got []string
+	for _, f := range r.Runs[0].Findings {
+		got = append(got, f.Check)
+	}
+	if want := []string{record.Quoted, record.Quoted, record.Quoted, record.Ungrounded, record.Ungrounded, record.Ungrounded}; !slices.Equal(got, want) {
+		t.Errorf("確かめた結果 = %q、期待は %q", got, want)
+	}
+	if out("tests") != "0" || len(r.Notes) != 1 || r.Notes[0].At != "docs/a.md:2" {
+		t.Errorf("tests = %s、notes = %+v", out("tests"), r.Notes)
+	}
+}
+
+// 上限を超える差分は、関係の深いファイルから入れ、全部は渡さなかったファイルを数える。
+func TestPrepareOmits(t *testing.T) {
+	change := failureChange()
+	big := "package b\n\nfunc G() {\n" + strings.Repeat("\tprintln(\"埋める行\")\n", 2_000) + "}\n"
+	change["internal/aa/aa.go"] = big
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, change)
+	work := filepath.Join(t.TempDir(), "work")
+	out := outputs(t)
+	if err := prepare(t.Context(), repo, work, program(t, "pack", "true\n"), "abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	d := read(filepath.Join(work, "func.diff"))
+	if !strings.Contains(d, "+++ b/"+pkgFile) || len(d) > limits[lens.Failure].diff {
+		t.Errorf("差分は %d バイト:\n%.300s", len(d), d)
+	}
+	program(t, "claude", `echo '{"type":"result","subtype":"success","result":"[]"}'`+"\n")
+	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := record.Unpack(out("review")); err != nil || r.Runs[0].Omitted != 1 {
 		t.Errorf("review = %+v, %v", r, err)
 	}
 }

@@ -1,10 +1,13 @@
 package record
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"kaidoku-review/internal/rule"
 )
 
 func found(check string, grounded bool) Finding {
@@ -64,6 +67,26 @@ func TestCommentFitsInLimit(t *testing.T) {
 	}
 }
 
+// 文の写しで確かめた指摘は2件まで、機械の検査は5件まで出す。
+func TestCommentQuotedAndNotes(t *testing.T) {
+	q := found(Quoted, true)
+	q.Detail.Rule = "`決まり`"
+	r := review(q, q, q)
+	r.Runs[0].Omitted = 2
+	for i := range 7 {
+		r.Notes = append(r.Notes, rule.Note{At: fmt.Sprintf("a.go:%d", i), Text: "x <!--"})
+	}
+	c := Comment(r)
+	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "2個のファイルは一部しか", "| 1件 |"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("%q がありません:\n%s", want, c)
+		}
+	}
+	if strings.Contains(c, "### F3") || strings.Contains(c, "`a.go:5`") || strings.Count(c, "<!--") != 1 || strings.Contains(c, "@someone") {
+		t.Errorf("コメント:\n%s", c)
+	}
+}
+
 func TestPackRoundTrip(t *testing.T) {
 	r := review(found("再現", true))
 	s, err := Pack(r)
@@ -92,7 +115,7 @@ func TestHeadline(t *testing.T) {
 		r    Review
 		want string
 	}{
-		{"指摘あり", review(found("再現", true)), "指摘 1件（テストで再現 1件、未確認 0件）"},
+		{"指摘あり", review(found("再現", true)), "指摘 1件（テストで再現 1件、文の写しを確認 0件、未確認 0件）"},
 		{"指摘なし", empty, "指摘なし"},
 		{"途中まで", stopped, "レビューは終わっていません"},
 		{"失敗", failed, "レビューは終わっていません"},

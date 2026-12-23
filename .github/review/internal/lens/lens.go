@@ -7,17 +7,21 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"kaidoku-review/internal/claims"
+	"kaidoku-review/internal/diff"
 )
 
 // Lens は、レビューの視点。ID は指示のファイル（lens/<ID>.md）と渡すファイルの名前、Name は人に見せる名前。
 type Lens struct{ ID, Name string }
 
-// 視点は3つ。Failure と Contract は Go、UI は画面の TypeScript の変更だけを見る。
+// Failure と Contract は Go、UI は画面の TypeScript、Claims は PR の文、コメント、文書を見る。
 var (
 	Failure  = Lens{"failure", "失敗と順番"}
 	Contract = Lens{"contract", "差分の外の約束"}
 	UI       = Lens{"ui", "画面に出すこと"}
-	All      = []Lens{Failure, Contract, UI}
+	Claims   = Lens{"claims", "書いてあることの根拠"}
+	All      = []Lens{Failure, Contract, UI, Claims}
 )
 
 // 選ぶ下限。過去の PR 28本（あとで見つかった見逃し37件）と、最近の300本から決めた（docs/development/review.md）。
@@ -27,52 +31,75 @@ const (
 )
 
 var (
-	comment  = regexp.MustCompile(`^\+\s*(//|$)`)
+	comment  = regexp.MustCompile(`^\s*(//|$)`)
 	failWord = regexp.MustCompile(`\bgo func|\.Go\(|<-|\bchan\b|sync\.|context\.With|exec\.Command|\.Wait\(|\bdefer\b|\.Close\(|` +
 		`os\.(Rename|WriteFile|Remove|Create|OpenFile)|\bStream\b|err != nil`)
 	contractWord = regexp.MustCompile(`\b(elf|dwarf|x86asm|unsafe|syscall|unix|exec|io|binary|json|connect|yaml|filepath|os|http|proto|` +
 		`link|ringbuf|rpc2|api|proc)\.[A-Z]\w+`)
 )
 
-// Select は、差分 diff（git diff の出力）に合う視点を返す。なければ空。Go の視点は、Reviewable なファイルで足した行の語を数えて選ぶ。
-// 画面の視点は、ReviewableUI なファイルのコードが、文とコメントのほかに変わっていれば選ぶ。
-func Select(diff string) []Lens {
+// Select は、差分 files と PR の本文 body に合う視点を返す。モデルが読めるものを1つも変えていなければ空。
+//
+//   - Go は、足した行の語を数え、下限に届いた視点のうち、下限に比べて多いほうを1つ選ぶ。
+//   - 画面は、コードが、文とコメントのほかに変わっていれば選ぶ。
+//   - Claims は、受入条件を挙げた PR、実験を変えた PR と、ほかの視点が1つもない PR で選ぶ。Go と画面の両方を選んだ PR では、
+//     トークンを抑えるため、実験を変えたときだけ選ぶ。
+func Select(files []diff.File, body string) []Lens {
 	failure, contract := 0, 0
-	reviewable, ui := false, false
-	var added, removed strings.Builder
-	for l := range strings.SplitSeq(diff, "\n") {
-		if name, ok := strings.CutPrefix(l, "+++ b/"); ok {
-			reviewable, ui = Reviewable(name), ReviewableUI(name)
-			continue
-		}
-		// 消したファイルの行は、ほかのファイルの変更として見える。ここで数えなくてよい。
-		if strings.HasPrefix(l, "+++ ") {
-			reviewable, ui = false, false
-			continue
-		}
-		switch {
-		case ui && strings.HasPrefix(l, "+"):
-			added.WriteString(uiCode(l[1:]))
-		case ui && strings.HasPrefix(l, "-") && !strings.HasPrefix(l, "--- "):
-			removed.WriteString(uiCode(l[1:]))
-		}
-		if !reviewable || !strings.HasPrefix(l, "+") || comment.MatchString(l) {
-			continue
-		}
-		failure += len(failWord.FindAllString(l, -1))
-		contract += len(contractWord.FindAllString(l, -1))
+	readable, experiment, ui := false, false, false
+	for _, f := range files {
+		failure += Failure.Score(f)
+		contract += Contract.Score(f)
+		readable = readable || claims.Readable(f.Name)
+		experiment = experiment || claims.Experiment(f.Name)
+		ui = ui || UI.Score(f) > 0
 	}
 	var out []Lens
-	if failure >= minFailure {
+	switch f, c := float64(failure)/minFailure, float64(contract)/minContract; {
+	case f >= 1 && f >= c:
 		out = append(out, Failure)
-	}
-	if contract >= minContract {
+	case c >= 1:
 		out = append(out, Contract)
 	}
-	if added.String() != removed.String() {
+	if ui {
 		out = append(out, UI)
 	}
+	if readable && (len(out) == 0 || experiment || len(out) == 1 && claims.Acceptance(body) != "") {
+		out = append(out, Claims)
+	}
 	return out
+}
+
+// Score は、ファイル f の変更が、視点 l にどれだけ関係するかを返す。関係しなければ 0。
+func (l Lens) Score(f diff.File) int {
+	n := 0
+	switch {
+	case l == UI && ReviewableUI(f.Name) && uiChanged(f):
+		return 1 + len(f.Added)
+	case (l == Failure || l == Contract) && Reviewable(f.Name):
+		word := failWord
+		if l == Contract {
+			word = contractWord
+		}
+		for _, a := range f.Added {
+			if !comment.MatchString(a.Text) {
+				n += len(word.FindAllString(a.Text, -1))
+			}
+		}
+	}
+	return n
+}
+
+// uiChanged は、画面のコードが、文とコメントのほかに変わったかを返す。
+func uiChanged(f diff.File) bool {
+	var added, removed strings.Builder
+	for _, a := range f.Added {
+		added.WriteString(uiCode(a.Text))
+	}
+	for _, r := range f.Removed {
+		removed.WriteString(uiCode(r))
+	}
+	return added.String() != removed.String()
 }
 
 // Reviewable は、name がレビューする Go のコードかを返す。テスト、生成したコード、実験、偽の実装は除く。
@@ -104,7 +131,11 @@ func uiCode(l string) string {
 }
 
 // Prompt は、視点の指示 own と報告の形 common をつなぎ、<DIR> を dir に、<TEST> を視点が書くテストの種類にした文を返す。
+// Claims は、テストでなく文の写しで確かめるので、報告の形も own に書いてある。
 func (l Lens) Prompt(own, common, dir string) string {
+	if l == Claims {
+		common = ""
+	}
 	test := " Go のテスト"
 	if l == UI {
 		// 準備の誤りで落ちたテストと区別するため、通るテストも書かせる（sandbox の classifyUI）。
@@ -115,10 +146,12 @@ func (l Lens) Prompt(own, common, dir string) string {
 
 // Diff は、視点に渡す差分のファイルの名前を返す。
 func (l Lens) Diff() string {
-	if l == UI {
-		return "ui.diff"
+	switch l {
+	case UI, Claims:
+		return l.ID + ".diff"
+	default:
+		return "func.diff"
 	}
-	return "func.diff"
 }
 
 // Version は、指示の文から決まる短い名前を返す。文を変えると変わる。

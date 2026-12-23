@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,24 +11,34 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 
+	"kaidoku-review/internal/claims"
+	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/lens"
+	"kaidoku-review/internal/rule"
 )
 
 // plan は、prepare が決めて ask が使うもの。
 type plan struct {
-	Commit string      `json:"commit"`
-	Lenses []lens.Lens `json:"lenses"`
+	Commit  string         `json:"commit"`
+	Lenses  []lens.Lens    `json:"lenses"`
+	Omitted map[string]int `json:"omitted"` // 視点の ID から、差分の全部は渡さないファイルの数
+	Notes   []rule.Note    `json:"notes"`
 }
 
-const (
-	maxPack = 40_000  // 視点ごとに抜き出すファイルの上限のバイト数
-	maxDiff = 120_000 // 変えた関数の全体を渡す上限のバイト数。超えたら、変えた行の前後だけを渡す
-)
+// limits は、視点ごとに渡すもののバイト数の上限。diff は差分、pack は抜き出すまわりのもの。PR 1本の平均が約 4 万トークンに
+// なるように決めた（docs/development/review.md）。
+var limits = map[lens.Lens]struct{ diff, pack int }{
+	lens.Failure:  {20_000, 10_000},
+	lens.Contract: {20_000, 10_000},
+	lens.UI:       {20_000, 14_000},
+	lens.Claims:   {16_000, 0},
+}
 
-// reviewed は、差分のファイル（lens.Diff）ごとの、モデルに渡すもの。Go は lens.Reviewable より広く、eBPF の C を含む。画面は
-// lens.ReviewableUI と同じ。
+// reviewed は、差分のファイル（lens.Diff）ごとの、モデルに渡すもの。Claims は claims.Collect が決める。Go は lens.Reviewable
+// より広く、eBPF の C を含む。画面は lens.ReviewableUI と同じ。
 var reviewed = map[string][]string{
 	lens.Failure.Diff(): {"*.go", "*.c", ":!*_test.go", ":!*.pb.go", ":!internal/gen", ":!experiments", ":!*/testdata/*"},
 	lens.UI.Diff():      {"ui/src/*.ts", "ui/src/*.tsx", ":!*.test.ts", ":!*.test.tsx", ":!ui/src/gen", ":!ui/src/testing"},
@@ -43,11 +54,19 @@ func prepare(ctx context.Context, repo, work, pack, commit, pr string) error {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return err
 	}
-	diff, err := gitDiff(ctx, repo)
+	text, err := gitDiff(ctx, repo)
 	if err != nil {
 		return err
 	}
-	p := plan{Commit: commit, Lenses: lens.Select(string(diff))}
+	files := diff.Parse(string(text))
+	src := filepath.Join(work, "src")
+	if err := export(ctx, repo, src); err != nil {
+		return err
+	}
+	p := plan{Commit: commit, Lenses: lens.Select(files, pr), Omitted: map[string]int{}, Notes: rule.Check(src, files)}
+	if err := gather(ctx, repo, work, pack, pr, files, &p); err != nil {
+		return err
+	}
 	j, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -55,57 +74,74 @@ func prepare(ctx context.Context, repo, work, pack, commit, pr string) error {
 	if err := os.WriteFile(planFile(work), j, 0o644); err != nil {
 		return err
 	}
-	if len(p.Lenses) > 0 {
-		if err := gather(ctx, repo, work, pack, pr, p.Lenses); err != nil {
-			return err
-		}
-	}
-	fmt.Printf("動かす視点: %v\n", p.Lenses)
+	fmt.Printf("動かす視点: %v、機械の検査: %v\n", p.Lenses, p.Notes)
 	return setOutput("lenses", strconv.Itoa(len(p.Lenses)))
 }
 
 func planFile(work string) string { return filepath.Join(work, "..", filepath.Base(work)+"-plan.json") }
 
-func gather(ctx context.Context, repo, work, pack, pr string, lenses []lens.Lens) error {
+// gather は、視点ごとにモデルが読むファイルを work に作り、全部は渡さないファイルの数を p に書く。
+func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.File, p *plan) error {
 	src := filepath.Join(work, "src")
-	if err := export(ctx, repo, src); err != nil {
-		return err
-	}
-	files := map[string][]byte{"pr.md": []byte(pr)}
-	for _, l := range lenses {
-		paths := reviewed[l.Diff()]
-		short, err := gitDiff(ctx, repo, paths...)
+	files := map[string]string{"pr.md": pr}
+	for _, l := range p.Lenses {
+		if l == lens.Claims {
+			for _, m := range claims.Missing(src) {
+				fmt.Printf("::warning::抜き出す決まりの文が見つかりません。.github/review/internal/claims の Clauses を直してください: %s\n", m)
+			}
+			c := claims.Collect(src, changed, pr, limits[l].diff)
+			files[l.ID+".md"], files[l.Diff()], p.Omitted[l.ID] = c.Rules, c.Diff, len(c.Omitted)
+			continue
+		}
+		short, err := gitDiff(ctx, repo, reviewed[l.Diff()]...)
 		if err != nil {
 			return err
 		}
-		if files[l.Diff()] == nil {
-			full, err := gitDiff(ctx, repo, append([]string{"-W", "--"}, paths...)...)
-			if err != nil {
-				return err
-			}
-			if len(full) > maxDiff {
-				full = short
-			}
-			files[l.Diff()] = full
+		full, err := gitDiff(ctx, repo, append([]string{"-W", "--"}, reviewed[l.Diff()]...)...)
+		if err != nil {
+			return err
 		}
+		text, omitted := fit(l, diff.Parse(string(full)), diff.Parse(string(short)), limits[l].diff)
+		files[l.Diff()], p.Omitted[l.ID] = text, len(omitted)
 		// pack が読む差分は、モデルに見せないので、work の外に置く。
 		packDiff := planFile(work) + ".diff"
 		if err := os.WriteFile(packDiff, short, 0o644); err != nil {
 			return err
 		}
-		cmd := exec.CommandContext(ctx, pack, src, packDiff, l.ID, strconv.Itoa(maxPack))
+		cmd := exec.CommandContext(ctx, pack, src, packDiff, l.ID, strconv.Itoa(limits[l].pack))
 		// 手元と同じ結果にするため、環境を決めておく。CGO を切り、ソースの読み取りでほかのプログラムを動かさない。
 		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOTOOLCHAIN=local")
-		if files[l.ID+".md"], err = output(cmd); err != nil {
+		around, err := output(cmd)
+		if err != nil {
 			return err
 		}
+		files[l.ID+".md"] = string(around)
 	}
-	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(work, name), b, 0o644); err != nil {
+	for name, s := range files {
+		if err := os.WriteFile(filepath.Join(work, name), []byte(s), 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// fit は、視点に関係の深いファイルから順に、変えた関数の全体（full）を limit バイトまで選ぶ。全体では入らないファイルは、変えた行の
+// 前後（short）にする。
+func fit(l lens.Lens, full, short []diff.File, limit int) (string, []string) {
+	around := map[string]diff.File{}
+	for _, f := range short {
+		around[f.Name] = f
+	}
+	score := func(f diff.File) int { return l.Score(around[f.Name]) }
+	slices.SortStableFunc(full, func(a, b diff.File) int { return cmp.Compare(score(b), score(a)) })
+	left := limit
+	for i, f := range full {
+		if len(f.Text) > left {
+			full[i] = around[f.Name]
+		}
+		left -= min(left, len(full[i].Text))
+	}
+	return diff.Fit(full, limit)
 }
 
 // gitDiff は、マージの commit の1つ目の親（ベース）からの差分を返す。

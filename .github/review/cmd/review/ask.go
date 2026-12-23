@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"kaidoku-review/internal/answer"
+	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/lens"
 	"kaidoku-review/internal/record"
 )
@@ -56,7 +57,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 		texts[n] = string(b)
 		all = append(all, string(b))
 	}
-	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}}
+	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}, Notes: p.Notes}
 	for _, l := range lens.All {
 		if !slices.Contains(p.Lenses, l) {
 			r.NotRun = append(r.NotRun, l.ID)
@@ -68,7 +69,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 		wg.Go(func() {
 			s, err := c.run(ctx, work, l.Prompt(texts[l.ID], texts["common"], work))
 			models[i] = s.Model
-			r.Runs[i] = c.result(l, s, err, work)
+			r.Runs[i] = c.result(l, s, err, work, p.Omitted[l.ID])
 		})
 	}
 	wg.Wait()
@@ -149,8 +150,8 @@ func (c claude) run(ctx context.Context, work, prompt string) (*answer.Stream, e
 }
 
 // result は、claude の返事を、確かめる前の結果にする。
-func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string) record.Run {
-	run := record.Run{Lens: l.ID, Tokens: s.Tokens, USD: s.USD, Given: given(l, s, work), Findings: []record.Finding{}}
+func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string, omitted int) record.Run {
+	run := record.Run{Lens: l.ID, Tokens: s.Tokens, USD: s.USD, Given: given(l, s, work), Findings: []record.Finding{}, Omitted: omitted}
 	var fs []answer.Finding
 	if err == nil {
 		fs, err = s.Findings()
@@ -164,10 +165,31 @@ func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string) re
 		texts = append(texts, read(filepath.Join(work, "src", f)))
 	}
 	for _, f := range fs {
-		d := record.Detail{When: c.redact(f.When), Result: c.redact(f.Result), Evidence: c.redact(f.Evidence), Test: c.redact(f.Test), WhyNoTest: c.redact(f.WhyNoTest)}
-		run.Findings = append(run.Findings, record.Finding{File: relative(f.File, work), Check: firstCheck(f), Grounded: answer.Grounded(f.Evidence, texts...), Detail: d})
+		d := record.Detail{When: c.redact(f.When), Result: c.redact(f.Result), Evidence: c.redact(f.Evidence), Rule: c.redact(f.Rule), Test: c.redact(f.Test), WhyNoTest: c.redact(f.WhyNoTest)}
+		check, grounded := firstCheck(f), answer.Grounded(f.Evidence, texts...)
+		if l == lens.Claims {
+			check, grounded = quoted(f, work, texts)
+		}
+		run.Findings = append(run.Findings, record.Finding{File: relative(f.File, work), Check: check, Grounded: grounded, Detail: d})
 	}
 	return run
+}
+
+// quoted は、文を確かめる視点の指摘に、決まりか合わなくなった文と、差分か PR の本文の行の、両方の写しがあるかを確かめる。
+func quoted(f answer.Finding, work string, texts []string) (string, bool) {
+	changed := []string{read(filepath.Join(work, "pr.md"))}
+	var marked []string // モデルは、差分の行を + の付いたまま写すことがある
+	for _, d := range diff.Parse(read(filepath.Join(work, lens.Claims.Diff()))) {
+		for _, l := range d.Added {
+			changed = append(changed, l.Text)
+			marked = append(marked, "+"+l.Text)
+		}
+	}
+	ok := (answer.Grounded(f.Evidence, changed...) || answer.Grounded(f.Evidence, marked...)) && answer.Grounded(f.Rule, append(texts, changed[0])...)
+	if ok {
+		return record.Quoted, true
+	}
+	return record.Ungrounded, false
 }
 
 func firstCheck(f answer.Finding) string {

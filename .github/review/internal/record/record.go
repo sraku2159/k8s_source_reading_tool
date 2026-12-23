@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"kaidoku-review/internal/lens"
+	"kaidoku-review/internal/rule"
 	"kaidoku-review/internal/sandbox"
 )
 
@@ -22,6 +23,8 @@ type Review struct {
 	Model  string   `json:"model,omitempty"`
 	Runs   []Run    `json:"runs"`
 	NotRun []string `json:"not_run"` // 動かさなかった視点の ID
+	// Notes は、モデルを使わない検査が見つけた違反。
+	Notes []rule.Note `json:"notes,omitempty"`
 }
 
 // Run は、1つの視点の結果。Error が空でなければ、最後まで動いていない。
@@ -32,6 +35,8 @@ type Run struct {
 	USD      float64   `json:"usd"`   // API の値段に直した目安。請求される額ではないので、人には見せない
 	Given    []string  `json:"given"` // 渡したファイルと、モデルが読んだファイル
 	Findings []Finding `json:"findings"`
+	// Omitted は、上限のために差分の全部は渡さなかったファイルの数。
+	Omitted int `json:"omitted,omitempty"`
 }
 
 // Finding は、指摘の候補と、確かめた結果。文とテスト（Detail）は、PR のコメントの記録には入れない。
@@ -50,6 +55,7 @@ type Detail struct {
 	When      string `json:"when,omitempty"`
 	Result    string `json:"result,omitempty"`
 	Evidence  string `json:"evidence,omitempty"`
+	Rule      string `json:"rule,omitempty"`
 	Test      string `json:"test,omitempty"`
 	WhyNoTest string `json:"why_no_test,omitempty"`
 	Output    string `json:"output,omitempty"` // テストの出力か、動かせなかった理由
@@ -60,15 +66,17 @@ const (
 	Pending     = "テストを待っている"
 	Unconfirmed = "未確認"
 	Ungrounded  = "根拠の行がない"
+	Quoted      = "文の写しを確認" // 決まりか合わなくなった文と、差分の行の両方が、写しのとおりにある
 )
 
 // Settle は、番号を振り、出す指摘を決めた結果を返す。テストが落ちたものはすべて出す。テストで確かめられなかった
-// ものは、視点ごとに1件だけ「未確認」として出す。通ったもの、コンパイルできないもの、根拠の行がないものは記録だけにする。
+// ものは、視点ごとに1件だけ「未確認」として出す。文の写しで確かめたものは、2件まで出す。通ったもの、コンパイルできない
+// もの、根拠の行がないものは記録だけにする。
 func Settle(r Review) Review {
 	r.Runs = slices.Clone(r.Runs)
 	n := 0
 	for i, run := range r.Runs {
-		unconfirmed := false
+		unconfirmed, quoted := false, 0
 		fs := slices.Clone(run.Findings)
 		for j, f := range fs {
 			if f.Check == Pending || f.Check == string(sandbox.NotRunnable) {
@@ -79,7 +87,10 @@ func Settle(r Review) Review {
 			}
 			n++
 			f.ID = fmt.Sprintf("F%d", n)
-			f.Shown = f.Check == string(sandbox.Failed) || f.Check == Unconfirmed && !unconfirmed
+			f.Shown = f.Check == string(sandbox.Failed) || f.Check == Unconfirmed && !unconfirmed || f.Check == Quoted && quoted < maxQuoted
+			if f.Check == Quoted {
+				quoted++
+			}
 			unconfirmed = unconfirmed || f.Check == Unconfirmed
 			fs[j] = f
 		}
@@ -94,6 +105,8 @@ const mark = "<!-- review-record "
 const (
 	maxComment = 60_000
 	maxText    = 2_000
+	maxQuoted  = 2 // 文の写しで確かめた指摘を、1つの視点から出す数
+	maxNotes   = 5 // 機械の検査が見つけた違反を出す数
 )
 
 // Comment は、PR に書くコメントの全文を返す。
@@ -111,6 +124,15 @@ func Comment(r Review) string {
 	if anyShown(r) {
 		b.WriteString("\n直すか理由を決めたら、この PR に `F1: 直した`、`F1: 誤り`、`F1: 見送り` のどれかから始まる行をコメントしてください（番号は指摘のもの）。理由はそのあとに書きます。\n")
 	}
+	if len(r.Notes) > 0 {
+		b.WriteString("\n### 機械の検査\n\nモデルを使わずに見つけたものです。\n\n")
+		for _, n := range r.Notes[:min(len(r.Notes), maxNotes)] {
+			fmt.Fprintf(&b, "- `%s`: %s\n", strings.ReplaceAll(n.At, "`", ""), inline(n.Text))
+		}
+		if more := len(r.Notes) - maxNotes; more > 0 {
+			fmt.Fprintf(&b, "- ほかに %d件\n", more)
+		}
+	}
 	if len(r.Runs) > 0 {
 		b.WriteString("\n| 視点 | 結果 | 出さなかった候補 | トークン |\n| --- | --- | --- | --- |\n")
 		for _, run := range r.Runs {
@@ -124,6 +146,9 @@ func Comment(r Review) string {
 			if run.Error != "" {
 				state = "**終わっていない**: " + strings.ReplaceAll(inline(run.Error), "|", "\\|")
 			}
+			if run.Omitted > 0 {
+				state += fmt.Sprintf("（差分が大きいので、%d個のファイルは一部しか見ていない）", run.Omitted)
+			}
 			fmt.Fprintf(&b, "| %s | %s | %d件 | %d |\n", name(run.Lens), state, hidden, run.Tokens)
 		}
 	}
@@ -132,15 +157,15 @@ func Comment(r Review) string {
 		for i, id := range r.NotRun {
 			names[i] = "「" + name(id) + "」"
 		}
-		fmt.Fprintf(&b, "\n%sは、この差分に合わないので見ていません。\n", strings.Join(names, ""))
+		fmt.Fprintf(&b, "\n%sは、この差分では動かしていません。\n", strings.Join(names, ""))
 	}
-	b.WriteString("\n要件、`CLAUDE.md` の決まり、画面の見た目は、どの視点でも見ていません。\n")
+	b.WriteString("\n画面の見た目（色、位置、折り返し）は、どの視点でも見ていません。\n")
 	b.WriteString("\n" + rec + "\n")
 	return b.String()
 }
 
 func headline(r Review) string {
-	shown, failed, unfinished := 0, 0, 0
+	shown, failed, quoted, unfinished := 0, 0, 0, 0
 	for _, run := range r.Runs {
 		if run.Error != "" {
 			unfinished++
@@ -152,16 +177,19 @@ func headline(r Review) string {
 			if f.Check == string(sandbox.Failed) {
 				failed++
 			}
+			if f.Shown && f.Check == Quoted {
+				quoted++
+			}
 		}
 	}
-	count := fmt.Sprintf("指摘 %d件（テストで再現 %d件、未確認 %d件）", shown, failed, shown-failed)
+	count := fmt.Sprintf("指摘 %d件（テストで再現 %d件、文の写しを確認 %d件、未確認 %d件）", shown, failed, quoted, shown-failed-quoted)
 	switch {
 	case unfinished > 0 && shown > 0:
 		return "**レビューは終わっていません。** 終わった分は、" + count
 	case unfinished > 0:
 		return "**レビューは終わっていません。** 指摘がないという意味ではありません。"
 	case len(r.Runs) == 0:
-		return "**レビューしていません。** この差分に合う視点がありません。"
+		return "**レビューしていません。** モデルに読ませるものを変えていません（生成したもの、lockfile、画像、計測のデータだけの変更）。"
 	case shown > 0:
 		return count
 	default:
@@ -172,6 +200,11 @@ func headline(r Review) string {
 // finding は、指摘を1つ書く。テストは、書いた全体が limit バイトに収まるときだけ入れる。
 func finding(b *strings.Builder, lensName string, f Finding, limit int) {
 	fmt.Fprintf(b, "\n### %s `%s`\n\n%s。%s\n\n", f.ID, strings.ReplaceAll(inline(f.File), "`", ""), lensName, checkText(f))
+	if f.Check == Quoted {
+		fmt.Fprintf(b, "- 書いてあること: %s\n- 合わない点: %s\n- 決まりか、合わなくなった文: %s\n- 差分の行: %s\n",
+			inline(f.Detail.When), inline(f.Detail.Result), inline(f.Detail.Rule), inline(f.Detail.Evidence))
+		return
+	}
 	fmt.Fprintf(b, "- 起きる条件: %s\n- 起きる結果: %s\n- 根拠: %s\n", inline(f.Detail.When), inline(f.Detail.Result), inline(f.Detail.Evidence))
 	if f.Check != string(sandbox.Failed) {
 		return
@@ -193,6 +226,9 @@ func language(f Finding) string {
 func checkText(f Finding) string {
 	if f.Check == string(sandbox.Failed) {
 		return "付けたテストが、いまのコードで落ちました（テストの期待が正しいかは、読んで確かめてください）"
+	}
+	if f.Check == Quoted {
+		return "写した文と差分の行が、どちらもそのとおりにあることを確かめました（合わないという判断が正しいかは、読んで確かめてください）"
 	}
 	why := f.Detail.WhyNoTest
 	if f.Detail.Test != "" {

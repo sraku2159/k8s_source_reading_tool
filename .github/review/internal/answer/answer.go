@@ -15,6 +15,7 @@ type Finding struct {
 	When      string `json:"when"`
 	Result    string `json:"result"`
 	Evidence  string `json:"evidence"`
+	Rule      string `json:"rule"` // 決まりか、合わなくなった文の写し（lens.Claims だけ）
 	Test      string `json:"test"`
 	WhyNoTest string `json:"why_no_test"`
 }
