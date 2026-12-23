@@ -1,6 +1,7 @@
 # 組み込みの Kubernetes のビルドの定義（api/catalog/v1/kubernetesbuild.proto の KubernetesBuildDefinition）。Kubernetes の
 # バージョンの番号ではなく、make が go build のフラグを組み立てるスクリプト（hack/lib/golang.sh）の中身で選ぶ
-# （docs/decisions/0035-version-differences.md）。
+# （docs/decisions/0035-version-differences.md）。v1.6 から v1.36 の書き方に合う候補があり、どの候補にも合わなければ、理由を
+# 出してビルドしない。
 
 # どの変数でも、最適化とインライン化を無効にし、記号表とデバッグ情報を残し、デバッグ情報のソースのパスを絶対パスにする（追跡の
 # 実装が、絶対パスを前提にリポジトリのパスへ直す。internal/adapter/internal/sourcepath）。

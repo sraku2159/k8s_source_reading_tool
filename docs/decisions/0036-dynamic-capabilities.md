@@ -75,20 +75,20 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 | 機能 | 動的に決める方法 | 確かめた根拠 | 動的にできない部分 |
 |---|---|---|---|
-| ビルドの Go | ソースのファイルを表の順に読む（`.go-version` → `build/build-image/cross/VERSION` → `go.mod`、#794・#816） | v1.23 の go.mod は go 1.16 で最低は go1.17.0（ADR 0035 の一覧の「ビルドに使う Go」） | arm64 の Go の配布物は golang.org/toolchain に 1.8.5 からしかない。それより前は amd64 の Go で GOARCH=arm64 にしてクロスコンパイルする仕組みを作る（Go 1.5 から。1.4 以前は arm64 に出せない） |
-| デバッグ用のビルド | make の変数は DBG があるかないかによらず、`GOLDFLAGS=` と `GOGCFLAGS` を渡す（#796）。`-gcflags` の `all=` は Go のバージョン（buildinfo ではなくビルドに使う Go）で選ぶ | Go 1.9 以前は `all=` がない（調査の §2） | v1.0・v1.1 の arm64 の依存の直し（assetfs の Size、kr/pty の ztypes_arm64.go）。書き換えの仕組み（overlay）で、組み込みの直しとして持つ |
-| etcd のビルドとバージョン | `server/go.mod`・`go.mod` があるかで分ける（#808）。バージョンは `build/dependencies.yaml` → `hack/lib/etcd.sh`（#799） | v1.2 の etcd.sh は 2.2.1 | etcd 3.3 以前（GOPATH の形）のビルドの手順は別に書く |
+| ビルドの Go | ソースのファイルを表の順に読む（`.go-version` → `build/build-image/cross/VERSION` → `go.mod` → `Makefile` → `.travis.yml`、#794・#816・#872・#906） | v1.23 の go.mod は go 1.16 で最低は go1.17.0（ADR 0035 の一覧の「ビルドに使う Go」） | arm64 の Go の配布物は golang.org/toolchain に 1.8.5 からしかない。それより前のバージョンが書いてあれば 1.8.7 でビルドし、理由を出す（#906。v1.6〜v1.8 はこれでビルドできる）。1.8.7 ではビルドできないソースには、amd64 の Go で GOARCH=arm64 にしてクロスコンパイルする仕組みが要る（Go 1.5 から。1.4 以前は arm64 に出せない） |
+| デバッグ用のビルド | make に渡す変数は、`hack/lib/golang.sh` の書き方で選ぶ（#796・#907）。`-gcflags` に `all=` を書けない Go 1.9 以前では、標準ライブラリをソースごとの GOROOT に用意する | Go 1.9 以前は `all=` がない（調査の §2） | v1.0・v1.1 の arm64 の依存の直し（assetfs の Size、kr/pty の ztypes_arm64.go）。書き換えの仕組み（overlay）で、組み込みの直しとして持つ |
+| etcd のビルドとバージョン | `server/go.mod`・`go.mod`・`cmd/vendor` があるかで分ける（#808・#908）。バージョンは `build/dependencies.yaml` → `hack/lib/etcd.sh`（#799） | v1.2 の etcd.sh は 2.2.1 | etcd 2.x のビルドの手順は別に書く |
 | 起動の引数 | 定義の起動オプションのうち、バイナリが受け取らないものを外し、外したことを出す。受け取るかは、`--help` になければ `<バイナリ> --名前= --help` を実行した答えで決める（`flag-accepted`、#840）。足す引数は、`components.yaml` の `extraArgs` に条件と理由を書く | pflag の `--help` は起動オプションとデフォルトを出す。`--service-account-issuer` は v1.10 から、`--authentication-kubeconfig` は v1.12 前後（調査の §4）。受け取らない起動オプションの答えは、pflag が `unknown flag: --名前`、Go の `flag` が `flag provided but not defined: -名前` | 名前が変わった引数（例: v0.2 の `--address`・`--port`）の対応は候補として書く |
 | 起動の環境変数 | `components.yaml` の `env` に、変数と条件と理由を書く。条件は、環境変数を渡さずに実行した `<バイナリ> --help` の答え（`help:output`）などで書く（#901、下の「環境変数」） | etcd の v3.2.32・v3.3.27・v3.4.13・v3.4.39 は、対応していない CPU で `ETCD_UNSUPPORTED_ARCH` がなければ、`--help` にも答えずに「etcd on unsupported platform without ETCD_UNSUPPORTED_ARCH=arm64 set」と出して終わる（v3.4.13 の etcdmain/etcd.go#L604-L619）。v3.5.0 は arm64 に対応している | なし（条件と変数を足す） |
 | 保存の方式 | kube-apiserver の `--help` の `--storage-backend` で決める。ない → etcd v2 だけ。あって `'etcd3' (default)` → そのまま。あって `'etcd2' (default)` → `--storage-backend=etcd3` を足し、デフォルトでない設定として出す | v1.2.0 にこの起動オプションはない。v1.3.0・v1.5.0 は「Options: 'etcd2' (default), 'etcd3'」、v1.6.0 は「'etcd3' (default), 'etcd2'」、v1.13.0 から「'etcd3' (default)」（server_run_options.go#L317、etcd.go#L84-L85、#L143-L144） | etcd v2 だけのバージョン（v1.2 以前）は、etcd を v2 の API で動かす（etcd 3.5 までの `--enable-v2`。3.6.8 には `enable-v2` がない）。観測の定義（etcd v2 の書き込みの関数）は別に作る |
-| 準備の確認 | 候補の URL を順に試し、404・403 なら次へ（#795・#813）。ポートは、`--help` の `--secure-port` のデフォルトがあれば https、なければ `--port` の http を候補の条件にする（`--help` のデフォルトで決めてよいかは確かめが要る） | kube-controller-manager の 10257 は v1.12 から、それより前は 10252（ports.go）。kube-scheduler の 10259 は v1.13 から、前は 10251 | v1.11 の kube-controller-manager は SecureServing の項目があるが、10257 で待ち受けるかは確かめていない |
-| Leader election のロック | `--help` では決めない。クラスタにあるロックのオブジェクト（Lease と、leader election の annotation が付いた Endpoints・ConfigMap）を見て、あるものを消す（#802）。設定で `--leader-elect-resource-lock` を変えても、別のバージョンのロックがデータに残っていても、同じ処理で消せる。長く止める設定はロックの種類によらず効くので、いつも使える | デフォルトは v1.20 から leases、v1.17〜1.19 は endpointsleases（Endpoints と Lease の両方）、v1.16 以前は endpoints（defaults.go と、公式のバイナリの `--help`） | v1.15 以前の kube-scheduler がリーダーを失ったときのログ（`lost master`）は、まだ見分けない |
+| 準備の確認 | 候補の URL を順に試し、404・403 か接続の拒否なら次へ（#795・#813・#909）。https のポートがないバージョンのために、http のポートの URL も候補に入れる | kube-controller-manager の 10257 は v1.12 から、それより前は 10252（ports.go）。kube-scheduler の 10259 は v1.13 から、前は 10251 | なし（候補の URL を足す） |
+| Leader election のロック | `--help` では決めない。クラスタにあるロックのオブジェクト（Lease と、leader election の annotation が付いた Endpoints・ConfigMap）を見て、あるものを消す（#802）。設定で `--leader-elect-resource-lock` を変えても、別のバージョンのロックがデータに残っていても、同じ処理で消せる。長く止める設定はロックの種類によらず効くので、いつも使える | デフォルトは v1.20 から leases、v1.17〜1.19 は endpointsleases（Endpoints と Lease の両方）、v1.16 以前は endpoints（defaults.go と、公式のバイナリの `--help`） | リーダーを失ったときのログの文は、候補として `components.yaml` に書く（v1.15 以前の kube-scheduler は `lost master`、#909） |
 | DWARF の読み方 | 節の名前の表（#793）。埋め込みの項目は、短い名前（`ObjectMeta`）で見つからなければ、型の名前の末尾が合う埋め込みの項目を探す。`runtime.curg.parentGoid` は `runtime.g` にその項目があるときだけ使う。amd64 の goroutine の番号は、buildinfo の Go のバージョンで R14（1.17 から）か TLS かを選ぶ（buildinfo がない Go 1.12 以前は TLS） | Go 1.8 以前は埋め込みの項目の名前が型のパス全体（調査の §3）。parentGoid は Go 1.21 から | なし（読み方の表に足す） |
 | 観測の定義 | ソースとバイナリにある関数だけを使う（#819 の `variants` と `requires`）。関数の場所は決め打ちのパスでなく、受け手の型と関数の名前でバイナリの記号から探す（下の「関数の探し方」） | scheduleOne は v1.9 の plugin/pkg/scheduler から v1.10 の pkg/scheduler へ、受け手と名前はそのまま。workqueue は v1.4 の pkg/util/workqueue から v1.6 の staging の client-go へ | 名前が変わった関数（v1.36 の `ScheduleOne`）、なくなった処理（Deployment は v1.2 から）は候補として書く。etcd v2 の保存の関数の定義は別に作る |
 | 送信と watch | discovery で使える API のグループとバージョンを読み、送るオブジェクトの種類を選ぶ。テンプレートと項目の説明は `/openapi/v3`、なければ `/openapi/v2`、それもなければ `/swagger.json`（v1.9 以前）から作る（#911）。discovery がないか、どの文書もない（404）なら、送信は使えないとして理由を出す | v1.0.0 は discovery が 404、list と作成と strategic merge patch は動く（調査の §1） | v0.2（v1beta1 の別の形）は client-go で送れない。送る仕組みを別に作るか、使えないままにする |
 | Delve | バイナリの Go のバージョンで、Delve の表から選ぶ（#800） | 各 Delve の compat.go | Delve の表は Delve のリリースの事実なので、データとして持ち続ける。公式の範囲より古い Go に使う v1.5.0 だけ、検査を外すことも表に書く（0005 の「決めたこと」の8） |
 | 定義を読む（gopls） | 参照先の Go と go.mod の有無で、gopls の動かし方（モジュールか GOPATH か）を選ぶ（#805） | v0.2・v1.0 は `GO111MODULE=off` と GOPATH で定義へ移動できた（調査の §1） | gopls の表（Go のバージョンと gopls のバージョン）はデータとして持つ |
-| 使い方のタブ | website のブランチ `release-<N>` があるかで決め、なければ参照先の `docs/` を読む（#804） | release-1.4 から。1.9 以前は docs/ の下（調査の §4） | ページの場所が違う古いブランチの読み方は表に足す |
+| 使い方のタブ | website のブランチ `release-<N>` があるかで決める（#804）。ページの置き場所と書き方は、`docs.yaml` の `layouts` の順に探す（#913） | release-1.4 から。1.9 以前は docs/ の下（調査の §4） | release-1.5 以前の読み方は確かめていない。ブランチのない v1.3 以前で、参照先の `docs/` を読む仕組みはまだない |
 
 ### 事実の集め方（#835）
 
@@ -162,14 +162,16 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 
 ### 動的に決めても、別に作る必要が残るもの
 
+v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 で対応した（それぞれの違いをどこに置いたかは [ADR 0035](0035-version-differences.md) の一覧）。v1.5 以前で動かすには、次のものが残る。
+
 - etcd v2 の API で保存するときの観測の定義と、etcd を v2 で動かす設定（v1.2 以前。v1.3〜v1.5 は `--storage-backend=etcd3` で避けられる）。
 - Deployment と ReplicaSet がないバージョン（v1.1 以前）の、ReplicationController を中心にした観測の定義とゴール。
 - v0.2 の API の形（v1beta1、discovery なし）でのオブジェクトの送信と表示。
-- arm64 の配布物がない古い Go（1.8.5 より前）を用意する仕組み。
+- arm64 の配布物がない古い Go（1.8.5 より前）を用意する仕組み。v1.6〜v1.8 と etcd 3.0・3.1 は Go 1.8.7 でビルドできたので、要らない。v1.4 以前には Go 1.7.6 が合う（調査の §2）。
 - v1.0・v1.1 の arm64 のビルドに要る依存の直し（組み込みの書き換えとして持つ）。
-- etcd 3.3 以前（GOPATH の形）と etcd 2.x のビルドの手順。
-- 名前が変わった起動オプションと関数の候補（例: `--address`・`--port`、`ScheduleOne`）。
-- Delve と gopls の、Go のバージョンごとの表。
+- etcd 2.x のビルドの手順。
+- 名前が変わった起動オプションと関数の候補のうち、v1.5 以前のもの（例: v0.2 の `--address`・`--port`）。v1.6 からの候補は `components.yaml` と `probes.yaml` にある。
+- Delve と gopls の、Go のバージョンごとの表。Delve の表は Go 1.7 から（#800）。
 
 ## 外部注入（2026-12-22 13:03 の本人の方針を受けて足した）
 
@@ -212,7 +214,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | #811 | `vendor/` の付いた関数の名前、`staging/src/` と `vendor/` のパス | `tracer/ebpf/binfo/binfo.go`、`session.go` | 出せる（パスの書き換えの規則の表）。名前の比べ方はコード |
 | #812 | Delve の行（v1.25.0、v1.22.1） | `delve/version.go`、`contract-old.sh` | `delve/delve.yaml`（`delve.proto`）に出した（#831）。どのバージョンにも契約テストがあることは、テストで確かめる |
 | #813 | kube-apiserver の予備の URL、403 も「口がない」 | `components.yaml`、`process/start.go` | URL はもうデータ。どの状態のコードで次へ進むかも出せる |
-| #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した |
+| #815 | デバッグ用のビルドの手がかりと変数（`debugVariants`）、GOPATH の形の目印 | `builder/kubernetes/kubernetes.go` | `builder/kubernetes/kubernetes.yaml`（`kubernetesbuild.proto`）に出した（#830）。書ける変数は `DBG`・`GOLDFLAGS`・`GOGCFLAGS`・`GOFLAGS`・`CGO_ENABLED` で、値も決めた引数だけ（`GOLDFLAGS` に `-extld` を書けると、任意のコマンドを動かせるため）。#808 の etcd のビルドも `builder/etcd/etcd.yaml`（`etcdbuild.proto`）に出し、シェルはコードに残した。標準ライブラリの用意と `-s -w` の打ち消し（#907）、GOPATH の形のビルド（#908）は、コードの実装を名前で選ぶ |
 | #816 | `build/build-image/cross/VERSION` の読み方 | `domain/source.go` | パスは出せる。タグの読み方はコードの実装（名前で選ぶ） |
 | #817 | `hack/lib/etcd.sh` の `ETCD_VERSION` | `dependencyreader/kubernetes` の `dependencies.yaml` | 移した（#829。パスと RE2 の正規表現） |
 | #819 | 観測の定義の `variants` と `requires` | `probes.yaml`、`probe.proto` | もうデータ |

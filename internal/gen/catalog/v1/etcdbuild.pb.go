@@ -89,7 +89,13 @@ type EtcdLayout struct {
 	//   unlisted-vendor  vendor/ があるのに vendor/modules.txt がないソースの読み方。Go 1.14 以降では、go.mod と go.sum のコピーを使って
 	//                    依存を取り、それより前の Go では vendor/ をそのまま使う。
 	//   listed-vendor    vendor/ と vendor/modules.txt があるソースの読み方。Go 1.13 以前でも vendor/ を使う。
-	Modules       string `protobuf:"bytes,5,opt,name=modules,proto3" json:"modules,omitempty"`
+	//   gopath           go.mod がないソースの読み方。gopath_src を GOPATH の src に見せて、import_path でビルドする。
+	Modules string `protobuf:"bytes,5,opt,name=modules,proto3" json:"modules,omitempty"`
+	// gopath_src は、GOPATH の src に見せるディレクトリ（参照先の直下からの相対パス）。modules が gopath のときだけ書く。import_path の
+	// 場所に、参照先の直下を指すシンボリックリンクがあること。
+	GopathSrc string `protobuf:"bytes,6,opt,name=gopath_src,json=gopathSrc,proto3" json:"gopath_src,omitempty"`
+	// import_path は、参照先の直下のパッケージの import パス。modules が gopath のときだけ書く。
+	ImportPath    string `protobuf:"bytes,7,opt,name=import_path,json=importPath,proto3" json:"import_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -159,13 +165,27 @@ func (x *EtcdLayout) GetModules() string {
 	return ""
 }
 
+func (x *EtcdLayout) GetGopathSrc() string {
+	if x != nil {
+		return x.GopathSrc
+	}
+	return ""
+}
+
+func (x *EtcdLayout) GetImportPath() string {
+	if x != nil {
+		return x.ImportPath
+	}
+	return ""
+}
+
 var File_catalog_v1_etcdbuild_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_etcdbuild_proto_rawDesc = "" +
 	"\n" +
 	"\x1acatalog/v1/etcdbuild.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"O\n" +
 	"\x13EtcdBuildDefinition\x128\n" +
-	"\alayouts\x18\x01 \x03(\v2\x1e.kaidoku.catalog.v1.EtcdLayoutR\alayouts\"\xb1\x01\n" +
+	"\alayouts\x18\x01 \x03(\v2\x1e.kaidoku.catalog.v1.EtcdLayoutR\alayouts\"\xf1\x01\n" +
 	"\n" +
 	"EtcdLayout\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12=\n" +
@@ -174,7 +194,11 @@ const file_catalog_v1_etcdbuild_proto_rawDesc = "" +
 	"conditions\x12\x10\n" +
 	"\x03dir\x18\x03 \x01(\tR\x03dir\x12(\n" +
 	"\x10git_sha_variable\x18\x04 \x01(\tR\x0egitShaVariable\x12\x18\n" +
-	"\amodules\x18\x05 \x01(\tR\amodulesB\xe2\x01\n" +
+	"\amodules\x18\x05 \x01(\tR\amodules\x12\x1d\n" +
+	"\n" +
+	"gopath_src\x18\x06 \x01(\tR\tgopathSrc\x12\x1f\n" +
+	"\vimport_path\x18\a \x01(\tR\n" +
+	"importPathB\xe2\x01\n" +
 	"\x16com.kaidoku.catalog.v1B\x0eEtcdbuildProtoP\x01ZNgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/catalog/v1;catalogv1\xa2\x02\x03KCX\xaa\x02\x12Kaidoku.Catalog.V1\xca\x02\x12Kaidoku\\Catalog\\V1\xe2\x02\x1eKaidoku\\Catalog\\V1\\GPBMetadata\xea\x02\x14Kaidoku::Catalog::V1b\x06proto3"
 
 var (

@@ -32,6 +32,10 @@ type Layout struct {
 	GitSHAVariable string
 	// Modules は、依存の読み方の実装の名前。
 	Modules ModuleMode
+	// GopathSrc は、GOPATH の src に見せるディレクトリ（参照先の直下からの相対パス）。Modules が ModulesGopath のときだけ使う。
+	GopathSrc string
+	// ImportPath は、参照先の直下のパッケージの import パス。Modules が ModulesGopath のときだけ使う。
+	ImportPath string
 }
 
 // ModuleMode は、依存のモジュールの読み方の実装の名前。
@@ -47,10 +51,12 @@ const (
 	// ModulesListedVendor は、vendor/ と vendor/modules.txt があるソースの読み方。Go 1.14 からの go build は自分で vendor/ を使うが、それより
 	// 前の Go は、頼まないと vendor/ を使わず、ソースの go.mod に依存を書き足すことがある。
 	ModulesListedVendor ModuleMode = "listed-vendor"
+	// ModulesGopath は、go.mod がないソースの読み方。Layout.GopathSrc を GOPATH の src に見せて、Layout.ImportPath でビルドする。
+	ModulesGopath ModuleMode = "gopath"
 )
 
 // moduleModes は、定義に書ける ModuleMode。
-var moduleModes = []ModuleMode{ModulesDefault, ModulesUnlistedVendor, ModulesListedVendor}
+var moduleModes = []ModuleMode{ModulesDefault, ModulesUnlistedVendor, ModulesListedVendor, ModulesGopath}
 
 // Builtin は、組み込みの定義（etcd.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの誤りなので
 // （テストで確かめる）、そのときは panic する。
@@ -82,7 +88,10 @@ func LoadDefinition(b []byte) (Definition, error) {
 			return Definition{}, fmt.Errorf("etcd build definition: layouts[%d] %q: %w", i, l.GetId(), err)
 		}
 		d.Layouts = append(d.Layouts, domain.Candidate[Layout]{
-			ID: l.GetId(), When: when, Value: Layout{Dir: l.GetDir(), GitSHAVariable: l.GetGitShaVariable(), Modules: ModuleMode(l.GetModules())},
+			ID: l.GetId(), When: when, Value: Layout{
+				Dir: l.GetDir(), GitSHAVariable: l.GetGitShaVariable(), Modules: ModuleMode(l.GetModules()),
+				GopathSrc: l.GetGopathSrc(), ImportPath: l.GetImportPath(),
+			},
 		})
 	}
 	if err := d.validate(); err != nil {
@@ -93,6 +102,26 @@ func LoadDefinition(b []byte) (Definition, error) {
 
 // variablePattern は、-ldflags の -X に渡す変数の形。-ldflags は空白と引用符で区切られるので、ほかの引数を足せる文字を除く。
 var variablePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./~-]*\.[A-Za-z_][A-Za-z0-9_]*$`)
+
+// importPathPattern は、go build に渡す import パスの形。`-` で始まるもの（go build の引数になる）と `...` を除く。
+var importPathPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_~-]*([./][A-Za-z0-9_~-]+)*$`)
+
+// validateGopath は、GOPATH の形のための項目が、Modules が ModulesGopath のときだけ、正しい形で書かれていることを確かめる。
+func (l Layout) validateGopath() error {
+	if l.Modules != ModulesGopath {
+		if l.GopathSrc != "" || l.ImportPath != "" {
+			return fmt.Errorf("gopathSrc and importPath are only for modules %q: %w", ModulesGopath, domain.ErrInvalidArgument)
+		}
+		return nil
+	}
+	if !sourcefacts.ValidPath(l.GopathSrc) {
+		return fmt.Errorf("gopathSrc %q is not a path inside the source: %w", l.GopathSrc, domain.ErrInvalidArgument)
+	}
+	if !importPathPattern.MatchString(l.ImportPath) {
+		return fmt.Errorf("importPath %q is not an import path: %w", l.ImportPath, domain.ErrInvalidArgument)
+	}
+	return nil
+}
 
 // validate は、定義の形を確かめる。
 func (d Definition) validate() error {
@@ -111,6 +140,9 @@ func (d Definition) validate() error {
 		}
 		if !variablePattern.MatchString(c.Value.GitSHAVariable) {
 			return fmt.Errorf("layout %q: gitShaVariable %q is not in the form <import path>.<name>: %w", c.ID, c.Value.GitSHAVariable, domain.ErrInvalidArgument)
+		}
+		if err := c.Value.validateGopath(); err != nil {
+			return fmt.Errorf("layout %q: %w", c.ID, err)
 		}
 	}
 	return nil
