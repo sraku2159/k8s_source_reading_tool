@@ -468,6 +468,47 @@ func TestRetryClone(t *testing.T) {
 	}
 }
 
+// clone が失敗しても、ブロックしたシグナルを元に戻し、対象は動き続ける。
+func TestFailedCloneReleasesSignals(t *testing.T) {
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	pid := tg.cmd.Process.Pid
+	ctx := context.Background()
+	before := blockingThreads(pid)
+	sent := make(chan error, 1)
+	defer forksnap.SetBeforeClone(func(pid, tid int) {
+		var r unix.PtraceRegs
+		err := unix.PtraceGetRegs(tid, &r)
+		setCloneFlags(&r, unix.CLONE_THREAD) // CLONE_SIGHAND がないので EINVAL になる
+		err = errors.Join(err, unix.PtraceSetRegs(tid, &r), unix.Tgkill(pid, tid, unix.SIGUSR1))
+		select {
+		case sent <- err:
+		default:
+		}
+	})()
+	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
+		t.Fatal(err)
+	}
+	if h := collect(t, s, 1)[0]; !errors.Is(h.Err, unix.EINVAL) || h.Child != 0 {
+		t.Errorf("hit = %+v, want EINVAL without a child", h)
+	}
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the target to unblock the signals", func() bool { return blockingThreads(pid) <= before })
+	waitFor(t, "the target to receive the signal", func() bool { return readInt(t, pid, tg.usr1) > 0 })
+	last := readInt(t, pid, tg.last)
+	waitFor(t, "the target to call handle again", func() bool { return readInt(t, pid, tg.last) > last })
+}
+
 // waitFor は、cond が true になるのを 2 秒まで待つ。
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
