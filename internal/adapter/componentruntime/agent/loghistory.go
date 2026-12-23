@@ -2,13 +2,12 @@ package agent
 
 import (
 	"slices"
-	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// logHistoryLines は、logHistory が覚えておく行数。エージェントが残していて流し直す行数（1万行）以上にすると、時計が戻った
-// ログでも、流し直された行をすべて見分けられる。
+// logHistoryLines は、logHistory が少なくとも覚えておく行数。エージェントが流し直す行数（componentruntime/process の
+// maxLogLines）以上にする。そうすると、流し直しは必ず覚えている行から始まり、流し済みの行をすべて見分けられる。
 const logHistoryLines = 10000
 
 // logHistory は、流したログの行を新しい順に logHistoryLines 行以上覚え、求め直した流れの中で流し済みの行を見分ける。
@@ -23,8 +22,6 @@ const logHistoryLines = 10000
 //     流し済みの行がすべて古くなって捨てられた場合で、捨てられた行は流せない。
 type logHistory struct {
 	lines []domain.LogLine
-	// dropped は、覚えきれずに忘れた行があるか。
-	dropped bool
 }
 
 // lineKey は、行を見分ける値。
@@ -41,7 +38,6 @@ func (h *logHistory) add(l domain.LogLine) {
 	// 毎回詰め直さず、2倍にたまったら新しい logHistoryLines 行だけにする。
 	if len(h.lines) > 2*logHistoryLines {
 		h.lines = slices.Clone(h.lines[len(h.lines)-logHistoryLines:])
-		h.dropped = true
 	}
 }
 
@@ -55,11 +51,6 @@ func (h *logHistory) replayed() func(domain.LogLine) bool {
 		left[keyOf(l)]++
 	}
 	last := keyOf(h.lines[len(h.lines)-1])
-	// 忘れた行かどうかは、時刻で決めるしかない。
-	var forgotten time.Time
-	if h.dropped {
-		forgotten = h.lines[0].Time
-	}
 	overlap, reached := false, false // 流し済みの行が来たか、最後に流した行まで来たか
 	return func(l domain.LogLine) bool {
 		k := keyOf(l)
@@ -69,9 +60,6 @@ func (h *logHistory) replayed() func(domain.LogLine) bool {
 			reached = reached || k == last
 			return true
 		}
-		if overlap {
-			return !reached
-		}
-		return l.Time.Before(forgotten)
+		return overlap && !reached
 	}
 }

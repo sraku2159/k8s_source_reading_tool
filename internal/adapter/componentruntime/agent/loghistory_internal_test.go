@@ -107,7 +107,8 @@ func TestResubscribeSkipsReplayedLogsTwice(t *testing.T) {
 	})
 }
 
-// 覚えきれないほど流したあとも、エージェントが流し直す1万行をすべて見分け、それより古い行は時刻で見分ける。
+// 覚えきれないほど流したあとも、エージェントが流し直す行をすべて見分ける。エージェントが起動し直していたら、時計が戻っていても
+// 新しい行を捨てない。
 func TestLogHistoryForgetsOldLines(t *testing.T) {
 	const sent = 3 * logHistoryLines
 	var h logHistory
@@ -117,12 +118,13 @@ func TestLogHistoryForgetsOldLines(t *testing.T) {
 	if n := len(h.lines); n < logHistoryLines || n > 2*logHistoryLines {
 		t.Errorf("remembers %d lines, want %d to %d", n, logHistoryLines, 2*logHistoryLines)
 	}
-	for _, from := range []int{0, sent - logHistoryLines} {
-		replayed := h.replayed()
-		for i := from; i <= sent; i++ {
-			if got, want := replayed(line(i, "x")), i < sent; got != want {
-				t.Fatalf("replay from %d: replayed(line %d) = %v, want %v", from, i, got, want)
-			}
+	replayed := h.replayed()
+	for i := sent - logHistoryLines; i <= sent; i++ {
+		if got, want := replayed(line(i, "x")), i < sent; got != want {
+			t.Fatalf("replayed(line %d) = %v, want %v", i, got, want)
 		}
+	}
+	if h.replayed()(line(-1, "after a restart")) {
+		t.Error("a new line from a restarted agent counts as replayed")
 	}
 }
