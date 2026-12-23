@@ -42,7 +42,7 @@ type Config struct {
 	// SocketParent は、ソケットを置くディレクトリを作る場所。既定は os.TempDir()。
 	// Unix ドメインソケットのパスは 108 バイトほどまでなので、短いパスにする。
 	SocketParent string
-	// StartTimeout は、dlv が待ち受けを始めるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
+	// StartTimeout は、dlv が待ち受けを始めて、接続に答えるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
 	StartTimeout time.Duration
 	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
 	// 溢れた分は捨て、その数を domain.TracerEvent の Lost で知らせる。
@@ -160,8 +160,13 @@ func (s *server) connect(ctx context.Context, listen listenKind, sock string, ti
 	defer deadline.Stop()
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
+	var network, addr string
+	var listening bool
 	for {
-		if network, addr, ok := listen.address(sock, s.output.text()); ok {
+		if !listening { // 出力は末尾しか持たないので、番地が分かったら読み直さない
+			network, addr, listening = listen.address(sock, s.output.text())
+		}
+		if listening {
 			if conn, err := net.Dial(network, addr); err == nil {
 				client := rpc2.NewClientFromConn(conn)
 				if refused = client.CallAPI("GetVersion", api.GetVersionIn{}, &api.GetVersionOut{}); refused == nil {

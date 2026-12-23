@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/rpc"
 	"net/rpc/jsonrpc"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ func TestConnectRetriesWhenDelveRefuses(t *testing.T) {
 	}
 	defer l.Close()
 	const refusals = 2
+	s := &server{exited: make(chan struct{}), output: &tail{max: 256}}
+	fmt.Fprintf(s.output, "%s%s\n", listeningPrefix, l.Addr())
 	go func() {
 		srv := rpc.NewServer()
 		_ = srv.Register(RPCServer{})
@@ -38,14 +41,13 @@ func TestConnectRetriesWhenDelveRefuses(t *testing.T) {
 				return
 			}
 			if i < refusals {
+				fmt.Fprintln(s.output, strings.Repeat("x", 256)) // 断ったログで、番地の行が出力から消える
 				c.Close()
 				continue
 			}
 			go srv.ServeCodec(jsonrpc.NewServerCodec(c))
 		}
 	}()
-	s := &server{exited: make(chan struct{}), output: &tail{max: 4096}}
-	fmt.Fprintf(s.output, "%s%s\n", listeningPrefix, l.Addr())
 	if err := s.connect(t.Context(), listenTCPLocalhost, "", 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
