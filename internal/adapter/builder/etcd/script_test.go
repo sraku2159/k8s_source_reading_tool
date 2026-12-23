@@ -182,8 +182,71 @@ func TestPlanRejectsEditsBeforeOverlay(t *testing.T) {
 	}
 }
 
-// etcd 3.3 以前（go.mod のない GOPATH の形）は、go を呼ばずに理由を出して終える。
-func TestBuildScriptRejectsGopathLayout(t *testing.T) {
+// etcd 3.0 から 3.3 は、cmd/vendor を src に見せた GOPATH でビルドする。リンクの先は、参照先を別の場所に移しても変わらない。
+func TestBuildScriptGopathLayout(t *testing.T) {
+	dir := layout(t, "main.go", "cmd/vendor/example.com/dep/dep.go")
+	src := source(dir)
+	src.GoVersion = "1.10.4"
+	p, err := etcd.Builder{}.Plan(src, etcd.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2回目は、前に作ったリンクを作り直す。
+	for range 2 {
+		ran, args, out, err := runPlan(t, p)
+		if err != nil {
+			t.Fatalf("run: %v\n%s", err, out)
+		}
+		if ran != dir {
+			t.Errorf("go ran in %q, want %q", ran, dir)
+		}
+		want := []string{
+			"build", "-gcflags=all=-N -l",
+			"-ldflags=-X=github.com/coreos/etcd/version.GitSHA=" + commit[:7],
+			"-o", p.Binary, "github.com/coreos/etcd",
+		}
+		if !slices.Equal(args, want) {
+			t.Errorf("go args = %q, want %q", args, want)
+		}
+	}
+	gopath := filepath.Join(dir, "_kaidoku", "gopath")
+	for _, want := range []string{"GOPATH=" + gopath, "GO111MODULE=off", "CGO_ENABLED=0"} {
+		if !slices.Contains(p.Command.Env, want) {
+			t.Errorf("env = %q, want it to contain %q", p.Command.Env, want)
+		}
+	}
+	if link, err := os.Readlink(filepath.Join(gopath, "src")); err != nil || link != "../../cmd/vendor" {
+		t.Errorf("GOPATH src -> %q (err = %v), want ../../cmd/vendor", link, err)
+	}
+	if _, err := os.Stat(filepath.Join(gopath, "src", "example.com", "dep", "dep.go")); err != nil {
+		t.Errorf("the vendored dependency is not in GOPATH: %v", err)
+	}
+}
+
+// Go 1.9 以前では、専用の GOROOT に標準ライブラリを用意してから、対象のパッケージを絞らない -gcflags でビルドする。
+func TestPlanGopathLayoutBeforePatternFlags(t *testing.T) {
+	dir := layout(t, "main.go", "cmd/vendor/example.com/dep/dep.go")
+	src := source(dir)
+	src.GoVersion = "1.8.7"
+	p, err := etcd.Builder{}.Plan(src, etcd.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := p.Command.Args
+	if !slices.Contains(args, filepath.Join(dir, "_kaidoku", "goroot")) {
+		t.Errorf("args = %q, want the isolated GOROOT", args)
+	}
+	want := []string{
+		"go", "build", "-gcflags=-N -l", "-ldflags=-X=github.com/coreos/etcd/version.GitSHA=" + commit[:7],
+		"-o", p.Binary, "github.com/coreos/etcd",
+	}
+	if got := args[len(args)-len(want):]; !slices.Equal(got, want) {
+		t.Errorf("args end with %q, want %q", got, want)
+	}
+}
+
+// どの形にも合わないソース（etcd 2 以前など）は、go を呼ばずに理由を出して終える。
+func TestBuildScriptRejectsUnknownLayout(t *testing.T) {
 	dir := layout(t, "main.go")
 	p, err := etcd.Builder{}.Plan(source(dir), etcd.Target)
 	if err != nil {
@@ -191,9 +254,9 @@ func TestBuildScriptRejectsGopathLayout(t *testing.T) {
 	}
 	_, _, out, err := runPlan(t, p)
 	if err == nil {
-		t.Fatal("got no error for the GOPATH layout, want an error")
+		t.Fatal("got no error for an unknown layout, want an error")
 	}
-	if !strings.Contains(out, "etcd 3.3 and older") {
+	if !strings.Contains(out, "etcd 2 and older") {
 		t.Errorf("output = %q, want the reason", out)
 	}
 }

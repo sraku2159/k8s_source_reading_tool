@@ -30,5 +30,11 @@ message EtcdLayout {
   //   unlisted-vendor  vendor/ があるのに vendor/modules.txt がないソースの読み方。Go 1.14 以降では、go.mod と go.sum のコピーを使って
   //                    依存を取り、それより前の Go では vendor/ をそのまま使う。
   //   listed-vendor    vendor/ と vendor/modules.txt があるソースの読み方。Go 1.13 以前でも vendor/ を使う。
+  //   gopath           go.mod がないソースの読み方。gopath_src を GOPATH の src に見せて、import_path でビルドする。
   string modules = 5;
+  // gopath_src は、GOPATH の src に見せるディレクトリ（参照先の直下からの相対パス）。modules が gopath のときだけ書く。import_path の
+  // 場所に、参照先の直下を指すシンボリックリンクがあること。
+  string gopath_src = 6;
+  // import_path は、参照先の直下のパッケージの import パス。modules が gopath のときだけ書く。
+  string import_path = 7;
 }

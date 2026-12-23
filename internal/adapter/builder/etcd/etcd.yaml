@@ -2,7 +2,7 @@
 # 表示に使う変数（scripts/build_lib.sh が -X で設定するもの）は、etcd のバージョンで違う。バージョンの番号ではなく、ファイルがあるか
 # で分ける（docs/decisions/0035-version-differences.md）。
 #
-# どちらもない etcd 3.3 以前（GOPATH の形）は、まだビルドできない。
+# etcd 2 以前（Godeps/_workspace の形）は、まだビルドできない。
 layouts:
   # etcd 3.5 から: server/ のモジュール。
   - id: server-module
@@ -31,3 +31,16 @@ layouts:
     conditions:
       - {fact: "file:go.mod", op: present}
     gitShaVariable: go.etcd.io/etcd/version.GitSHA
+  # etcd 3.0 から 3.3: go.mod がなく、依存は cmd/vendor にある。cmd/vendor/github.com/coreos/etcd はリポジトリの直下へのシンボリック
+  # リンクなので、cmd/vendor を GOPATH の src に見せると、etcd も依存もビルドできる。上流の build も同じようにするが、cmd/etcd を
+  # 対象にする（https://github.com/etcd-io/etcd/blob/v3.3.10/build#L39 ）。ここでは直下の main を対象にして、関数の名前とソースのパスに
+  # cmd/vendor/ が付かないようにする。どちらの main も、etcdmain.Main を呼ぶ同じファイル。
+  - id: gopath-cmd-vendor
+    conditions:
+      - {fact: "file:go.mod", op: absent}
+      - {fact: "file:cmd/vendor", op: present}
+      - {fact: "file:main.go", op: present}
+    gitShaVariable: github.com/coreos/etcd/version.GitSHA
+    modules: gopath
+    gopathSrc: cmd/vendor
+    importPath: github.com/coreos/etcd

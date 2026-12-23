@@ -14,6 +14,10 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 	if _, err := etcd.LoadDefinition([]byte(layoutOf(variable))); err != nil {
 		t.Fatalf("LoadDefinition of a valid file: %v", err)
 	}
+	const gopath = variable + ", modules: gopath"
+	if _, err := etcd.LoadDefinition([]byte(layoutOf(gopath + ", gopathSrc: cmd/vendor, importPath: github.com/coreos/etcd"))); err != nil {
+		t.Fatalf("LoadDefinition of a valid GOPATH layout: %v", err)
+	}
 	for name, body := range map[string]string{
 		"not yaml":                "layouts: [",
 		"no layouts":              "{}",
@@ -27,6 +31,13 @@ func TestLoadDefinitionRejectsInvalidFiles(t *testing.T) {
 		"no variable":             layoutOf("dir: server"),
 		"variable without a name": layoutOf("gitShaVariable: version"),
 		"unknown modules":         layoutOf(variable + ", modules: readonly"),
+		"no GOPATH src":           layoutOf(gopath + ", importPath: example.com/etcd"),
+		"GOPATH src outside":      layoutOf(gopath + ", gopathSrc: ../vendor, importPath: example.com/etcd"),
+		"no import path":          layoutOf(gopath + ", gopathSrc: cmd/vendor"),
+		"flag as an import path":  layoutOf(gopath + ", gopathSrc: cmd/vendor, importPath: -toolexec=x"),
+		"import path pattern":     layoutOf(gopath + ", gopathSrc: cmd/vendor, importPath: example.com/..."),
+		"GOPATH src with modules": layoutOf(variable + ", gopathSrc: cmd/vendor"),
+		"import path of modules":  layoutOf(variable + ", importPath: example.com/etcd"),
 		"more linker flags":       layoutOf("gitShaVariable: 'a.B=1 -extld=x a.C'"),
 	} {
 		if _, err := etcd.LoadDefinition([]byte(body)); err == nil {

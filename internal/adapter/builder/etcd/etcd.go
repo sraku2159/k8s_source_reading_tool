@@ -13,8 +13,11 @@ package etcd
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/builder/internal/goroot"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcefacts"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -56,6 +59,20 @@ fi
 exec go build "-gcflags=all=-N -l" "$@" -o "$out" .
 `
 
+// gopathScript は、go.mod がないソース（ModulesGopath）で、buildScript の代わりに動かすスクリプト。
+//
+// 引数は、$1 が GOPATH（絶対パス）、$2 がその src からのシンボリックリンクの先、そのあとが動かすコマンド。リンクはこのツールのディレクトリに
+// 作り、ソースには何も書かない。
+const gopathScript = `set -eu
+gopath=$1
+target=$2
+shift 2
+mkdir -p "$gopath"
+rm -f "$gopath/src"
+ln -s "$target" "$gopath/src"
+exec "$@"
+`
+
 // unsupportedScript は、ビルドの方法がないソースのときに、ビルドの代わりに動かすスクリプト。理由（$1）をビルドのログに出して
 // 終了コード 2 で終える。計画を誤りにせずビルドの失敗にするのは、理由をビルドのログで読めるようにするため。
 const unsupportedScript = `printf '%s\n' "$1" >&2
@@ -73,7 +90,8 @@ const scriptName = "kaidoku-etcd-build"
 //
 // buildScript は、そのディレクトリで `go build -gcflags=all=-N -l [-mod=...] [-modfile=...] [-ldflags=...] [-overlay=<パス>] -o <Binary> .`
 // を動かす。依存の読み方（-mod と -modfile）は、定義の Layout.Modules とビルドに使う Go で決める（Layout.moduleArgs）。
-// どの形にも合わない etcd（3.3 以前）では、buildScript の代わりに、理由を出して終了コード 2 で終える unsupportedScript を動かす。
+// go.mod がない etcd（3.0 から 3.3）では、gopathScript が GOPATH を組み立て、そこで go build を動かす（Layout.gopathCommand）。
+// どの形にも合わない etcd（2 以前）では、buildScript の代わりに、理由を出して終了コード 2 で終える unsupportedScript を動かす。
 // 環境変数に CGO_ENABLED=0 と GOCACHE を足す。-ldflags に -s、-w は付けない（記号表とデバッグ情報を残す）。
 // バイナリは <src.Dir>/_kaidoku/bin/etcd、ビルドのキャッシュ（GOCACHE）は <src.Dir>/_kaidoku/go-build にする。
 //
@@ -124,27 +142,54 @@ func (b Builder) Plan(src domain.BuildSource, target string) (domain.BuildPlan, 
 	if err != nil {
 		return domain.BuildPlan{}, fmt.Errorf("etcd builder: %w", err)
 	}
-	args := []string{"mise", "exec", "go@" + src.GoVersion, "--", "sh", "-c"}
-	if sel.Chosen == nil {
-		args = append(args, unsupportedScript, scriptName,
-			fmt.Sprintf("etcd builder: %s in %s: etcd 3.3 and older (GOPATH layout) cannot be built yet", sourcefacts.Reason(sel), src.Dir))
-	} else {
+	run := []string{"sh", "-c", unsupportedScript, scriptName,
+		fmt.Sprintf("etcd builder: %s in %s: etcd 2 and older cannot be built yet", sourcefacts.Reason(sel), src.Dir)}
+	env := []string{"CGO_ENABLED=0", "GOCACHE=" + filepath.Join(out, "go-build")}
+	if sel.Chosen != nil {
 		layout := sel.Chosen.Value
-		modfile, flags := layout.moduleArgs(src.GoVersion, filepath.Join(out, "build.mod"))
-		args = append(args, buildScript, scriptName, binary, "./"+layout.Dir, modfile)
-		args = append(args, flags...)
-		args = append(args, layout.buildFlags(src.Resolved.Commit, overlay)...)
+		flags := layout.buildFlags(src.Resolved.Commit, overlay)
+		if layout.Modules == ModulesGopath {
+			gopath := filepath.Join(out, "gopath")
+			run = layout.gopathCommand(src.GoVersion, out, gopath, binary, flags)
+			env = append(env, "GO111MODULE=off", "GOPATH="+gopath)
+		} else {
+			run = layout.moduleCommand(src.GoVersion, out, binary, flags)
+		}
 	}
 	return domain.BuildPlan{
 		Source: src,
 		Target: target,
 		Command: domain.Command{
-			Args: args,
-			Env:  []string{"CGO_ENABLED=0", "GOCACHE=" + filepath.Join(out, "go-build")},
+			Args: append([]string{"mise", "exec", "go@" + src.GoVersion, "--"}, run...),
+			Env:  env,
 			Dir:  src.Dir,
 		},
 		Binary: binary,
 	}, nil
+}
+
+// moduleCommand は、go.mod のあるソースをビルドするコマンドを返す。out は OutputDir の絶対パス、flags は go build に足す引数。
+func (l Layout) moduleCommand(goVersion, out, binary string, flags []string) []string {
+	modfile, moduleFlags := l.moduleArgs(goVersion, filepath.Join(out, "build.mod"))
+	return slices.Concat([]string{"sh", "-c", buildScript, scriptName, binary, "./" + l.Dir, modfile}, moduleFlags, flags)
+}
+
+// patternFlagsGo は、-gcflags に対象のパッケージ（all=）を書け、標準ライブラリを GOROOT でなくビルドのキャッシュに書くようになった
+// Go のバージョン（https://go.dev/doc/go1.10#build）。
+const patternFlagsGo = "1.10"
+
+// gopathCommand は、go.mod のないソースを、gopath を GOPATH にしてビルドするコマンドを返す。out は OutputDir の絶対パス、flags は
+// go build に足す引数。Go 1.9 以前では、標準ライブラリを専用の GOROOT に用意してからビルドする（goroot.Command）。
+func (l Layout) gopathCommand(goVersion, out, gopath, binary string, flags []string) []string {
+	src := path.Join("..", "..", l.GopathSrc) // _kaidoku/gopath から見た、参照先の中のディレクトリ。
+	build := func(gcflags string) []string {
+		return slices.Concat([]string{"sh", "-c", gopathScript, scriptName, gopath, src, "go", "build", "-gcflags=" + gcflags},
+			flags, []string{"-o", binary, path.Join(l.ImportPath, l.Dir)})
+	}
+	if domain.CompareGoVersions(goVersion, patternFlagsGo) < 0 {
+		return goroot.Command(filepath.Join(out, "goroot"), "", build("-N -l")...)
+	}
+	return build("all=-N -l")
 }
 
 // overlayGo は、go build が -overlay を受け取るようになった Go のバージョン（https://go.dev/doc/go1.16#overlay-flag）。
