@@ -128,7 +128,7 @@ func TestPlanDebugVariables(t *testing.T) {
 		tag  string
 		want []string
 	}{
-		{"v1.12.0", []string{"GOGCFLAGS=all=-N -l"}},
+		{"v1.12.0", []string{"GOFLAGS='-gcflags=all=-N -l'", "GOGCFLAGS=runtime="}},
 		{"v1.14.0", []string{"GOGCFLAGS=all=-N -l -D"}},
 		{"v1.15.0", []string{"GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"}},
 		{"v1.20.0", []string{"GOLDFLAGS=", "GOGCFLAGS=all=-N -l -D"}},

@@ -95,7 +95,8 @@ type KubernetesDebugVariant struct {
 	// 区切って書ける引数を決めておく。
 	//   DBG          1
 	//   GOLDFLAGS    空だけ
-	//   GOGCFLAGS    all=-N、-N、-l、-D、-trimpath=
+	//   GOGCFLAGS    all=-N、-N、-l、-D、-trimpath=、runtime=
+	//   GOFLAGS      '-gcflags=all=-N -l'（引用符も書く）
 	//   CGO_ENABLED  0（make の環境変数にもなる）
 	Vars []string `protobuf:"bytes,3,rep,name=vars,proto3" json:"vars,omitempty"`
 	// standard_library は、標準ライブラリを用意する実装の名前。make をそのまま動かせばよければ空。
