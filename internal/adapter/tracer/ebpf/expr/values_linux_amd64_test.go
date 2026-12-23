@@ -4,6 +4,7 @@ package expr_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -229,6 +230,42 @@ func TestFunctionsInInterface(t *testing.T) {
 			})
 			if !hit {
 				t.Error("never stopped at main.boxed")
+			}
+		})
+	}
+}
+
+// TestPointersInInterface は、interface に入れた構造体の中のポインタが、そのまま渡したポインタと同じ番地になること（#932）。大きさ 0 の
+// フィールドとポインタ1つだけの構造体を、interface の data に直接置くかは、Go のバージョンで違う。式の .(型) でも同じに読む。
+func TestPointersInInterface(t *testing.T) {
+	for _, b := range testtarget.Builds() {
+		t.Run(b.String(), func(t *testing.T) {
+			bin := open(t, b)
+			f := fn(t, bin, "main.boxedLead")
+			prog, err := expr.CompileWithValues(bin, entryVars(t, bin, f), "", []string{"inIface.(main.lead).p.Name", "inWide.(main.wide).q.Name"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			hit := false
+			stopAt(t, testtarget.Binary(t, b), "a\n", []uint64{f.Entry}, func(_ uint64, regs []uint64, mem expr.Memory) {
+				hit = true
+				frame := expr.Run(prog, regs, mem)
+				if _, got := prog.Eval(frame, 0); !slices.Equal(got, []string{"a", "a"}) {
+					t.Errorf("extracted %q, want the name of the owner twice", got)
+				}
+				args := prog.Values(frame, 0, classifier(t, bin, mem)).Args
+				plain, ok := find(args, []string{"plain", "p"})
+				if !ok || !strings.HasPrefix(plain.Text, "(*main.owner)(0x") {
+					t.Fatalf("plain = %+v", plain)
+				}
+				for _, path := range [][]string{{"inIface", "", "p"}, {"inWide", "", "p"}, {"inWide", "", "q"}} {
+					if v, ok := find(args, path); !ok || v.Text != plain.Text {
+						t.Errorf("%q = %q (found %v), want the same address as plain, %s", path, v.Text, ok, plain.Text)
+					}
+				}
+			})
+			if !hit {
+				t.Error("never stopped at main.boxedLead")
 			}
 		})
 	}

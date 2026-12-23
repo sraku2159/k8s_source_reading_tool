@@ -619,7 +619,7 @@ func (c *compiler) assert(v val, name string) (val, error) {
 	}
 	data, err := c.word(v, 8, 8)
 	out := val{t: t, none: typ.none || data.none, guards: append(append([]guard{}, v.guards...), guard{slot: typ.slot, want: want})}
-	if direct(t) {
+	if direct(c.b, want, t) {
 		out.parts = []part{{slot: data.slot, size: 8}}
 		return out, err
 	}
@@ -757,15 +757,25 @@ func isByte(t dwarf.Type) bool {
 	return n == 1 && kindOf(t) == kUint
 }
 
-// direct は、interface の中身の欄に値そのものを置く型か（Go の runtime の isdirectiface と同じ: ポインタの形の型）。
-func direct(t dwarf.Type) bool {
+// direct は、型の記述子の番地が addr の型 t が、interface の data に値を直接置く型か。バイナリの中の記述子から
+// 決め（binfo.Binary.DirectInterface）、分からなければ型の形から決める。
+func direct(b *binfo.Binary, addr uint64, t dwarf.Type) bool {
+	if d, ok := b.DirectInterface(addr); ok {
+		return d
+	}
+	return directShape(t)
+}
+
+// directShape は、t がポインタの形の型か。Go 1.25 までのコンパイラは、この形の型だけを interface の data に
+// そのまま置く（https://github.com/golang/go/blob/go1.25.0/src/cmd/compile/internal/types/type.go?plain=1#L1859）。
+func directShape(t dwarf.Type) bool {
 	switch u := binfo.Underlying(t).(type) {
 	case *dwarf.PtrType, *dwarf.FuncType:
 		return true
 	case *dwarf.StructType:
-		return kindOf(t) == kStruct && len(u.Field) == 1 && direct(u.Field[0].Type)
+		return kindOf(t) == kStruct && len(u.Field) == 1 && directShape(u.Field[0].Type)
 	case *dwarf.ArrayType:
-		return u.Count == 1 && direct(u.Type)
+		return u.Count == 1 && directShape(u.Type)
 	}
 	return false
 }

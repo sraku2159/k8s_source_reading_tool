@@ -25,6 +25,11 @@ func TestBuiltinDefinitions(t *testing.T) {
 			TypeSize:    {{typ: "internal/abi.Type", field: "Size_"}, {typ: "runtime._type", field: "size"}},
 			PointerElem: {{typ: "internal/abi.PtrType", field: "Elem"}, {typ: "runtime.ptrtype", field: "elem"}},
 		},
+		marks: []directMark{
+			{fieldName: fieldName{typ: "internal/abi.Type", field: "TFlag"}, bit: 5},
+			{fieldName: fieldName{typ: "internal/abi.Type", field: "Kind_"}, bit: 5},
+			{fieldName: fieldName{typ: "runtime._type", field: "kind"}, bit: 5},
+		},
 	}
 	if got := Builtin(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Builtin =\n%+v\nwant\n%+v", got, want)
@@ -56,6 +61,8 @@ runtimeFields:
   - {name: itab-type, names: [{type: a.Itab, field: T}]}
   - {name: type-size, names: [{type: a.Type, field: S}]}
   - {name: pointer-elem, names: [{type: a.Ptr, field: E}]}
+directInterfaceMarks:
+  - {type: a.Type, field: Flag, bit: 0}
 `
 
 func TestRegisterChecksTheGoVersion(t *testing.T) {
@@ -97,6 +104,9 @@ func TestLoadDefinitionsRejectsInvalidFiles(t *testing.T) {
 			"  - {name: type-size, names: [{type: a.Type, field: S}]}\n  - {name: type-size, names: [{type: a.Type, field: S}]}\n"},
 		"missing runtime field": {"  - {name: type-size, names: [{type: a.Type, field: S}]}\n", ""},
 		"name without a field":  {"{type: a.Ptr, field: E}", "{type: a.Ptr}"},
+		"mark without a field":  {"{type: a.Type, field: Flag, bit: 0}", "{type: a.Type, bit: 0}"},
+		"mark without a bit":    {", bit: 0", ""},
+		"bit out of range":      {"bit: 0", "bit: 8"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(validDefinitions, change[0]) {

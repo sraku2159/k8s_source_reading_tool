@@ -28,3 +28,12 @@ runtimeFields:
     names:
       - {type: internal/abi.PtrType, field: Elem}
       - {type: runtime.ptrtype, field: elem}
+
+# 同じバージョンの Go が使うのはどれか1つで、使わない項目のビットはいつも 0。
+directInterfaceMarks:
+  # Go 1.26 から（https://github.com/golang/go/blob/go1.26.0/src/internal/abi/type.go?plain=1#L126 の TFlagDirectIface）。
+  - {type: internal/abi.Type, field: TFlag, bit: 5}
+  # Go 1.21 から 1.25 まで（https://github.com/golang/go/blob/go1.25.0/src/internal/abi/type.go?plain=1#L83 の KindDirectIface）。
+  - {type: internal/abi.Type, field: Kind_, bit: 5}
+  # Go 1.20 まで（https://github.com/golang/go/blob/go1.20.14/src/runtime/typekind.go?plain=1#L35 の kindDirectIface）。
+  - {type: runtime._type, field: kind, bit: 5}

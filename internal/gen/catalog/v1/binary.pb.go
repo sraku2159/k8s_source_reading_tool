@@ -36,8 +36,12 @@ type BinaryCatalog struct {
 	GoroutineRegisters []*GoroutineRegister `protobuf:"bytes,2,rep,name=goroutine_registers,json=goroutineRegisters,proto3" json:"goroutine_registers,omitempty"`
 	// runtime_fields は、Go の runtime の型の項目。
 	RuntimeFields []*RuntimeField `protobuf:"bytes,3,rep,name=runtime_fields,json=runtimeFields,proto3" json:"runtime_fields,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// direct_interface_marks は、interface の data に値を直接置く型の、型の記述子に付くビット。バイナリの DWARF にある項目を
+	// すべて見て、どれか1つでも立っていれば、直接置く型とする。1つも書かないか、書いた項目が DWARF に1つもなければ、
+	// 型の形だけで決める（Go 1.25 までのコンパイラと同じ決め方）。
+	DirectInterfaceMarks []*DirectInterfaceMark `protobuf:"bytes,4,rep,name=direct_interface_marks,json=directInterfaceMarks,proto3" json:"direct_interface_marks,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *BinaryCatalog) Reset() {
@@ -87,6 +91,13 @@ func (x *BinaryCatalog) GetGoroutineRegisters() []*GoroutineRegister {
 func (x *BinaryCatalog) GetRuntimeFields() []*RuntimeField {
 	if x != nil {
 		return x.RuntimeFields
+	}
+	return nil
+}
+
+func (x *BinaryCatalog) GetDirectInterfaceMarks() []*DirectInterfaceMark {
+	if x != nil {
+		return x.DirectInterfaceMarks
 	}
 	return nil
 }
@@ -278,6 +289,70 @@ func (x *RuntimeField) GetNames() []*RuntimeFieldName {
 	return nil
 }
 
+// DirectInterfaceMark は、型の記述子の1バイトの項目の中の、1つのビット。
+type DirectInterfaceMark struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// type は、型の記述子の型の名前（例: internal/abi.Type）。
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// field は、項目の名前（例: TFlag）。
+	Field string `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	// bit は、ビットの番号（最下位が 0。0 から 7）。必ず書く。
+	Bit           *int32 `protobuf:"varint,3,opt,name=bit,proto3,oneof" json:"bit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DirectInterfaceMark) Reset() {
+	*x = DirectInterfaceMark{}
+	mi := &file_catalog_v1_binary_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DirectInterfaceMark) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DirectInterfaceMark) ProtoMessage() {}
+
+func (x *DirectInterfaceMark) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_binary_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DirectInterfaceMark.ProtoReflect.Descriptor instead.
+func (*DirectInterfaceMark) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_binary_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DirectInterfaceMark) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *DirectInterfaceMark) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *DirectInterfaceMark) GetBit() int32 {
+	if x != nil && x.Bit != nil {
+		return *x.Bit
+	}
+	return 0
+}
+
 // RuntimeFieldName は、型と項目の名前の組。
 type RuntimeFieldName struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -291,7 +366,7 @@ type RuntimeFieldName struct {
 
 func (x *RuntimeFieldName) Reset() {
 	*x = RuntimeFieldName{}
-	mi := &file_catalog_v1_binary_proto_msgTypes[4]
+	mi := &file_catalog_v1_binary_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -303,7 +378,7 @@ func (x *RuntimeFieldName) String() string {
 func (*RuntimeFieldName) ProtoMessage() {}
 
 func (x *RuntimeFieldName) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_binary_proto_msgTypes[4]
+	mi := &file_catalog_v1_binary_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -316,7 +391,7 @@ func (x *RuntimeFieldName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeFieldName.ProtoReflect.Descriptor instead.
 func (*RuntimeFieldName) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_binary_proto_rawDescGZIP(), []int{4}
+	return file_catalog_v1_binary_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RuntimeFieldName) GetType() string {
@@ -337,11 +412,12 @@ var File_catalog_v1_binary_proto protoreflect.FileDescriptor
 
 const file_catalog_v1_binary_proto_rawDesc = "" +
 	"\n" +
-	"\x17catalog/v1/binary.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"\xff\x01\n" +
+	"\x17catalog/v1/binary.proto\x12\x12kaidoku.catalog.v1\x1a\x1acatalog/v1/candidate.proto\"\xde\x02\n" +
 	"\rBinaryCatalog\x12M\n" +
 	"\x0edebug_sections\x18\x01 \x03(\v2&.kaidoku.catalog.v1.DebugSectionNamingR\rdebugSections\x12V\n" +
 	"\x13goroutine_registers\x18\x02 \x03(\v2%.kaidoku.catalog.v1.GoroutineRegisterR\x12goroutineRegisters\x12G\n" +
-	"\x0eruntime_fields\x18\x03 \x03(\v2 .kaidoku.catalog.v1.RuntimeFieldR\rruntimeFields\"D\n" +
+	"\x0eruntime_fields\x18\x03 \x03(\v2 .kaidoku.catalog.v1.RuntimeFieldR\rruntimeFields\x12]\n" +
+	"\x16direct_interface_marks\x18\x04 \x03(\v2'.kaidoku.catalog.v1.DirectInterfaceMarkR\x14directInterfaceMarks\"D\n" +
 	"\x12DebugSectionNaming\x12\x16\n" +
 	"\x06prefix\x18\x01 \x01(\tR\x06prefix\x12\x16\n" +
 	"\x06decode\x18\x02 \x01(\tR\x06decode\"\xa8\x01\n" +
@@ -355,7 +431,12 @@ const file_catalog_v1_binary_proto_rawDesc = "" +
 	"\t_register\"^\n" +
 	"\fRuntimeField\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12:\n" +
-	"\x05names\x18\x02 \x03(\v2$.kaidoku.catalog.v1.RuntimeFieldNameR\x05names\"<\n" +
+	"\x05names\x18\x02 \x03(\v2$.kaidoku.catalog.v1.RuntimeFieldNameR\x05names\"^\n" +
+	"\x13DirectInterfaceMark\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
+	"\x05field\x18\x02 \x01(\tR\x05field\x12\x15\n" +
+	"\x03bit\x18\x03 \x01(\x05H\x00R\x03bit\x88\x01\x01B\x06\n" +
+	"\x04_bit\"<\n" +
 	"\x10RuntimeFieldName\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05fieldB\xdf\x01\n" +
@@ -373,26 +454,28 @@ func file_catalog_v1_binary_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_binary_proto_rawDescData
 }
 
-var file_catalog_v1_binary_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_catalog_v1_binary_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_catalog_v1_binary_proto_goTypes = []any{
-	(*BinaryCatalog)(nil),      // 0: kaidoku.catalog.v1.BinaryCatalog
-	(*DebugSectionNaming)(nil), // 1: kaidoku.catalog.v1.DebugSectionNaming
-	(*GoroutineRegister)(nil),  // 2: kaidoku.catalog.v1.GoroutineRegister
-	(*RuntimeField)(nil),       // 3: kaidoku.catalog.v1.RuntimeField
-	(*RuntimeFieldName)(nil),   // 4: kaidoku.catalog.v1.RuntimeFieldName
-	(*Condition)(nil),          // 5: kaidoku.catalog.v1.Condition
+	(*BinaryCatalog)(nil),       // 0: kaidoku.catalog.v1.BinaryCatalog
+	(*DebugSectionNaming)(nil),  // 1: kaidoku.catalog.v1.DebugSectionNaming
+	(*GoroutineRegister)(nil),   // 2: kaidoku.catalog.v1.GoroutineRegister
+	(*RuntimeField)(nil),        // 3: kaidoku.catalog.v1.RuntimeField
+	(*DirectInterfaceMark)(nil), // 4: kaidoku.catalog.v1.DirectInterfaceMark
+	(*RuntimeFieldName)(nil),    // 5: kaidoku.catalog.v1.RuntimeFieldName
+	(*Condition)(nil),           // 6: kaidoku.catalog.v1.Condition
 }
 var file_catalog_v1_binary_proto_depIdxs = []int32{
 	1, // 0: kaidoku.catalog.v1.BinaryCatalog.debug_sections:type_name -> kaidoku.catalog.v1.DebugSectionNaming
 	2, // 1: kaidoku.catalog.v1.BinaryCatalog.goroutine_registers:type_name -> kaidoku.catalog.v1.GoroutineRegister
 	3, // 2: kaidoku.catalog.v1.BinaryCatalog.runtime_fields:type_name -> kaidoku.catalog.v1.RuntimeField
-	5, // 3: kaidoku.catalog.v1.GoroutineRegister.conditions:type_name -> kaidoku.catalog.v1.Condition
-	4, // 4: kaidoku.catalog.v1.RuntimeField.names:type_name -> kaidoku.catalog.v1.RuntimeFieldName
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 3: kaidoku.catalog.v1.BinaryCatalog.direct_interface_marks:type_name -> kaidoku.catalog.v1.DirectInterfaceMark
+	6, // 4: kaidoku.catalog.v1.GoroutineRegister.conditions:type_name -> kaidoku.catalog.v1.Condition
+	5, // 5: kaidoku.catalog.v1.RuntimeField.names:type_name -> kaidoku.catalog.v1.RuntimeFieldName
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_binary_proto_init() }
@@ -402,13 +485,14 @@ func file_catalog_v1_binary_proto_init() {
 	}
 	file_catalog_v1_candidate_proto_init()
 	file_catalog_v1_binary_proto_msgTypes[2].OneofWrappers = []any{}
+	file_catalog_v1_binary_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_binary_proto_rawDesc), len(file_catalog_v1_binary_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

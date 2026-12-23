@@ -114,6 +114,22 @@ func boxed(plain hooks, inIface, inStruct any) bool {
 	return plain.Label != nil && inIface != nil && inStruct != nil
 }
 
+// lead は、大きさ 0 のフィールドとポインタ1つだけの構造体。Go 1.26 からは interface の data に値を直接置き、1.25 までは
+// 値を指すポインタを置く。wide は、どのバージョンでも値を指すポインタを置く。
+type lead struct {
+	_ [0]func()
+	p *owner
+}
+
+type wide struct{ p, q *owner }
+
+// boxedLead の引数は、どれも同じポインタを持つ（boxed と同じ確かめ方。#932）。
+//
+//go:noinline
+func boxedLead(plain lead, inIface any, plainWide wide, inWide any) bool {
+	return plain.p != nil && inIface != nil && plainWide.q != nil && inWide != nil
+}
+
 // dropTypePage は、interface の値 v の中身の型の記述子があるページを、このプロセスのメモリから外す
 // （MADV_DONTNEED。次に触ると読み直される）。プロセスが触っていない記述子のページがメモリに載っておらず、
 // カーネルの eBPF が読めないとき（#686）を再現する。
@@ -162,6 +178,7 @@ func main() {
 		_ = describe(r.Body, r.Err, r.status)
 		_ = bigFrame(len(n))
 		_ = boxed(hooks{Label: labelFunc}, hook(labelFunc), hooks{Label: labelFunc})
+		_ = boxedLead(lead{p: r.Body.(*owner)}, lead{p: r.Body.(*owner)}, wide{p: r.Body.(*owner), q: r.Body.(*owner)}, wide{p: r.Body.(*owner), q: r.Body.(*owner)})
 		fmt.Println("handled", r.Name, handle(r))
 	}
 }
