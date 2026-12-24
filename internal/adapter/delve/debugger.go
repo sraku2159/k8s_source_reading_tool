@@ -343,7 +343,12 @@ func (s *debugSession) Continue(context.Context) error {
 
 // Detach は port.DebugSession を満たす。ブレークポイントをすべて外して取り外し、対象を動かし続ける
 // （止まっていれば、そこから続きを実行する）。ソケットのディレクトリも消す。2回目以降は何もせずに nil を返す。
+// ほかの操作が dlv の答えを待っていて ctx が終わったら、接続を閉じて、その操作をやめさせる。
 func (s *debugSession) Detach(ctx context.Context) error {
+	ctx, cancel := detachContext(ctx)
+	defer cancel()
+	giveUp := context.AfterFunc(ctx, func() { _ = s.srv.conn.Close() })
+	defer giveUp()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.detached {
@@ -352,8 +357,6 @@ func (s *debugSession) Detach(ctx context.Context) error {
 	s.detached = true
 	clear(s.refs)
 	close(s.stop)
-	ctx, cancel := detachContext(ctx)
-	defer cancel()
 	// 止まっていれば run は Continue を待っているので、Halt を送らずに終わる。
 	haltErr := s.srv.haltUntil(ctx, s.paused.Load, s.done, nil)
 	err := s.srv.close(ctx)

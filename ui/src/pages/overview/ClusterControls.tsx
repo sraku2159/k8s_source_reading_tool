@@ -285,6 +285,7 @@ export function ClusterControls({
           releases={releaseSources}
           // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
           operation={pending ? "" : operation}
+          notRestored={clusterSources.state === "loaded" ? clusterSources.notRestored : []}
           starting={pending}
           failure={failure?.text}
           change={confirming?.change ?? change}

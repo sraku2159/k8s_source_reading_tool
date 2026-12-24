@@ -1195,6 +1195,36 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls.map(([req]) => req.resetSettings)).toEqual([["kube-proxy"], []]);
   });
 
+  it.each([
+    [{ component: "", cause: "unreadable" }, "前の起動の内容を読み戻せなかったので"],
+    [{ component: "kube-proxy", cause: "old-record" }, "kube-proxy の前の起動の内容を読み戻せなかったので"],
+  ])("does not say that no option was changed when the changes are lost (%o)", async (problem, want) => {
+    open({
+      listSources: () => ({ notRestored: [problem] }),
+      previewStart: () => ({ components: [{ component: "kube-proxy", build: "build", reason: "first" }] }),
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    const options = await dialog.findByRole("region", { name: "変えた起動オプション" });
+    expect(options.textContent).toContain(want);
+    expect(options.textContent).not.toContain("変えた起動オプションはありません。");
+  });
+
+  it("says that no option was changed when only the process was not restored", async () => {
+    open({
+      listSources: () => ({ notRestored: [{ component: "kube-proxy", cause: "other-process" }] }),
+      previewStart: () => ({ components: [{ component: "kube-proxy", build: "build", reason: "first" }] }),
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    const options = await dialog.findByRole("region", { name: "変えた起動オプション" });
+    expect(options.textContent).toContain("変えた起動オプションはありません。");
+  });
+
   it("explains what was not restored after the backend restarted", async () => {
     open({
       listSources: () => ({
