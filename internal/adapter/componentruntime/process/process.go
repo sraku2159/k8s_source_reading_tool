@@ -224,8 +224,8 @@ type proc struct {
 	loaded   domain.Settings
 	done     chan struct{}
 	stopping bool
-	// unfinished は、KillTimeout を過ぎても残っていたので、stop が待つのをやめたこと。
-	unfinished bool
+	// unfinished は、KillTimeout を過ぎても残っていたので、待つのをやめた理由。待つのをやめていなければ nil。
+	unfinished error
 	// exited は、プロセスがなくなったこと。done が閉じる少し前に true になる。
 	exited bool
 }
@@ -466,8 +466,8 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	if p := c.proc; p != nil {
 		unfinished := p.unfinished
 		r.mu.Unlock()
-		if unfinished {
-			return domain.Process{}, fmt.Errorf("process runtime: %q cannot start before it has stopped: %w", name, unfinishedError(p.pid))
+		if unfinished != nil {
+			return domain.Process{}, fmt.Errorf("process runtime: %q cannot start before it has stopped: %w", name, unfinished)
 		}
 		return processOf(name, p), nil
 	}
@@ -537,15 +537,20 @@ func (r *Runtime) release(ctx context.Context, c *component) error {
 	return r.settleStart(c, p, nil)
 }
 
-// abort は、起動の途中のプロセス p を止めて、理由 err を返す。止め終えられなければ、そのことも足す。
+// abort は、起動の途中のプロセス p を止めて、理由 err を返す。止め終えられなければ、そのことも足し、p.unfinished に残す。
 func (r *Runtime) abort(p *proc, err error) error {
 	r.mu.Lock()
 	p.stopping = true
 	r.mu.Unlock()
-	if stopErr := r.terminate(context.Background(), p); stopErr != nil {
-		return errors.Join(err, stopErr)
+	stopErr := r.terminate(context.Background(), p)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// 待つのをやめた直後に終わっていれば、止まったことにする。
+	if stopErr == nil || p.exited {
+		return err
 	}
-	return err
+	p.unfinished = stopErr
+	return errors.Join(err, stopErr)
 }
 
 func (r *Runtime) logRun(c *component, text string) {
@@ -627,7 +632,8 @@ func (r *Runtime) newReadiness(def domain.ComponentDefinition) (readiness, error
 }
 
 // settleStart は、起動の結果 err から c の状態を running か failed にし、failed なら誤りを返す。待つあいだにプロセスが
-// 終わっていたら（c.proc が p でなくなっていたら）、失敗にする。起動できなかったときの p は nil。
+// 終わっていたら（c.proc が p でなくなっていたら）、失敗にする。起動できなかったときの p は nil。止め終えられなかった p は、
+// stop と同じく、残っているものとして覚えたまま shutting-down にする。
 func (r *Runtime) settleStart(c *component, p *proc, err error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -636,7 +642,12 @@ func (r *Runtime) settleStart(c *component, p *proc, err error) error {
 		err = errors.New("exited right after it became ready")
 	}
 	if err != nil {
-		if p != nil && c.proc == p {
+		remains := p != nil && c.proc == p
+		if remains && p.unfinished != nil {
+			r.setState(c, domain.StateShuttingDown, p.unfinished.Error())
+			return fmt.Errorf("process runtime: start %q: %w", c.def.Name, err)
+		}
+		if remains {
 			c.proc = nil
 		}
 		r.setState(c, domain.StateFailed, "start: "+err.Error())
@@ -770,7 +781,7 @@ func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 	p.exited = true
 	switch {
 	case c.proc != p:
-	case p.unfinished:
+	case p.unfinished != nil:
 		c.proc = nil
 		r.setState(c, domain.StateStopped, "")
 	case !p.stopping:
@@ -843,7 +854,7 @@ func (r *Runtime) stop(ctx context.Context, c *component) error {
 		r.mu.Unlock()
 		return nil
 	}
-	p.stopping, p.unfinished = true, false
+	p.stopping, p.unfinished = true, nil
 	r.setState(c, domain.StateShuttingDown, "")
 	r.mu.Unlock()
 	err := r.terminate(ctx, p)
@@ -851,7 +862,7 @@ func (r *Runtime) stop(ctx context.Context, c *component) error {
 	defer r.mu.Unlock()
 	// 待つのをやめた直後に終わっていれば、止まったことにする（wait はもう unfinished を見ない）。
 	if err != nil && !p.exited {
-		p.unfinished = true
+		p.unfinished = err
 		r.setState(c, domain.StateShuttingDown, err.Error())
 		return fmt.Errorf("process runtime: stop %q: %w", c.def.Name, err)
 	}

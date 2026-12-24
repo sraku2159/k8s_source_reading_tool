@@ -1,4 +1,4 @@
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import {
   Alert,
   Anchor,
@@ -86,10 +86,13 @@ const operations: readonly Operation[] = [
 /** 手順の状態の表示名（ClusterProgress.status）。知らない値はそのまま出す。 */
 const progressLabels: Record<string, string> = { started: "実行中", succeeded: "完了", failed: "失敗" };
 
+/** 別の操作が進行中で断られた理由。その操作が終わったあとも残る文なので、断られたときのこととして書く。 */
+const busyReason = "別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください";
+
 /** 操作を始められなかったときの文。別の操作が進行中（aborted）なら、そのことを伝える。 */
 export function describeFailure(name: string, err: unknown): string {
   return failureMessage(`${name}の開始`, err, {
-    [Code.Aborted]: "別の操作が進行中です。終わってからもう一度試してください",
+    [Code.Aborted]: busyReason,
     [Code.AlreadyExists]: "別のトレースを記録しています。その記録を終えてからもう一度試してください",
   });
 }
@@ -111,9 +114,17 @@ export function describeProgress(p: ClusterProgress): string {
 export function ClusterControls({ list, clusterSources }: { list: ComponentList; clusterSources: ClusterSources }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<{ text: string; busy: boolean }>();
   const [progress, setProgress] = useState<ClusterProgress>();
   const { operation, reload: reloadOperation } = useRunningOperation();
+  const [lastOperation, setLastOperation] = useState(operation);
+  if (operation !== lastOperation) {
+    setLastOperation(operation);
+    // 断られた原因の操作が終わったら、その文は要らない。
+    if (operation === "" && failure?.busy) {
+      setFailure(undefined);
+    }
+  }
   const releases = useReleases();
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
@@ -171,7 +182,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
       (err: unknown) => {
         setPending(false);
         reloadOperation();
-        setFailure(describeFailure(op.name, err));
+        setFailure({ text: describeFailure(op.name, err), busy: ConnectError.from(err).code === Code.Aborted });
       },
     );
   };
@@ -263,7 +274,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
           operation={pending ? "" : operation}
           starting={pending}
-          failure={failure}
+          failure={failure?.text}
           change={confirming?.change ?? change}
           onLaunchChange={setChosenLaunch}
           onStart={(resets) =>
@@ -276,7 +287,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
             {operationLabel(operation)}が進行中です。終わるまで、ほかの操作は始められません。
           </Text>
         )}
-        {failure && !confirming ? <Alert color="danger">{failure}</Alert> : null}
+        {failure && !confirming ? <Alert color="danger">{failure.text}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>

@@ -1267,7 +1267,7 @@ describe("OverviewPage cluster controls", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
     fireEvent.click(await dialog.findByRole("radio", { name: "消して起動" }));
     fireEvent.click(dialog.getByRole("button", { name: "データを消して起動" }));
-    expect(await dialog.findByText(/別の操作が進行中です。終わってからもう一度/)).toBeTruthy();
+    expect(await dialog.findByText(/別の操作が進行中だったので、始めていません/)).toBeTruthy();
     expect(dialog.getByRole<HTMLInputElement>("radio", { name: "消して起動" }).checked).toBe(true);
 
     busy = false;
@@ -1275,6 +1275,25 @@ describe("OverviewPage cluster controls", () => {
     await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "起動の前の確認" })).toBeNull());
     expect(startCluster.mock.calls.map(([req]) => req.resetData)).toEqual([true, true]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops the refusal when the operation that caused it ends", async () => {
+    let operation = "";
+    const { feed } = open({
+      getStatus: () => ({ operation }),
+      startCluster: () => {
+        operation = "rebuild";
+        throw new ConnectError("busy", Code.Aborted);
+      },
+    });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    await startFromConfirm();
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    await dialog.findByText(/コンポーネントのビルドし直しが進行中です/);
+    await dialog.findByText(/始めていません/);
+    operation = "";
+    act(() => feed.push("cluster-progress", { step: "start", target: "etcd", status: "succeeded" }));
+    await vi.waitFor(() => expect(dialog.queryAllByRole("alert")).toEqual([]));
   });
 
   it("says another operation is running when the API aborts", async () => {
@@ -1285,7 +1304,7 @@ describe("OverviewPage cluster controls", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "クラスタを停止" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "クラスタの停止の開始に失敗しました。別の操作が進行中です。終わってからもう一度試してください（aborted）: busy",
+      "クラスタの停止の開始に失敗しました。別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください（aborted）: busy",
     );
   });
 

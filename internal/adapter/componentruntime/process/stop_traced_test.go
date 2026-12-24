@@ -4,6 +4,7 @@ package process_test
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -113,6 +114,41 @@ func TestStopOfATracedProcess(t *testing.T) {
 	must(t, tracer.Process.Kill(), "kill the tracer")
 	waitChange(t, changes, func(c domain.StateChange) bool { return c.State == domain.StateStopped })
 	must(t, r.Stop(ctx, good), "Stop again")
+	if _, err := r.Start(ctx, good); err != nil {
+		t.Errorf("Start after the tracer went away: %v", err)
+	}
+}
+
+// TestAbortedStartOfATracedProcess は、起動の途中のプロセスに、ほかのプロセスが ptrace で取り付いていて、起動をやめても止め終えられない
+// ときも、残っていることを覚えていて、止めたことにしたり、2つ目を起動したりしないことを確かめる。
+func TestAbortedStartOfATracedProcess(t *testing.T) {
+	ctx := testContext(t)
+	r := newRuntime(t, process.Config{StopTimeout: 200 * time.Millisecond, KillTimeout: 200 * time.Millisecond}, definition(t, good))
+	must(t, r.Build(ctx, good, plan(good, goodSource(t)), domain.Settings{}), "Build")
+	p, err := r.StartHeld(ctx, good)
+	must(t, err, "StartHeld")
+	tracer := attachTracer(t, p.PID)
+	changes, err := r.States(ctx)
+	must(t, err, "States")
+	who := fmt.Sprintf("process %d (", tracer.Process.Pid)
+
+	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	if err := r.Release(short, good); err == nil || !strings.Contains(err.Error(), who) {
+		t.Fatalf("Release = %v, want an error that names %q", err, who)
+	}
+	if st, _ := r.State(ctx, good); st != domain.StateShuttingDown {
+		t.Errorf("State = %q, want %q", st, domain.StateShuttingDown)
+	}
+	if err := r.Stop(ctx, good); err == nil {
+		t.Error("Stop succeeded while the process remained")
+	}
+	if p, err := r.Start(ctx, good); err == nil {
+		t.Errorf("Start = %+v while the previous process remained", p)
+	}
+
+	must(t, tracer.Process.Kill(), "kill the tracer")
+	waitChange(t, changes, func(c domain.StateChange) bool { return c.State == domain.StateStopped })
 	if _, err := r.Start(ctx, good); err != nil {
 		t.Errorf("Start after the tracer went away: %v", err)
 	}
