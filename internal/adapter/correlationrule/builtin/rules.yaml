@@ -18,6 +18,9 @@ rules:
       - {from: {probe: apiserver-etcd-write, fields: [key, revision]}, to: {probe: etcd-mvcc-put, fields: [key, revision]}}
       - {from: {probe: etcd-mvcc-put, fields: [key, revision]}, to: {probe: etcd-watch-notify, fields: [key, revision]}}
       - {from: {probe: etcd-watch-notify, fields: [key, revision]}, to: {probe: apiserver-etcd-watch-recv, fields: [key, revision]}}
+      # Kubernetes v1.31 以前は apiserver-etcd-write を置けず（probes.yaml）、保存と応答を結ぶものがない。だれも watch して
+      # いないキー（Event など）の保存は、通知もないので孤立する（#980）。そこで、保存を、同じ書き込みの応答に直接結ぶ。
+      - {from: {probe: etcd-mvcc-put, fields: [key, revision]}, to: {probe: etcd-txn-done, fields: [key, revision]}, unlessObserved: [apiserver-etcd-write]}
   # 0009: etcd の受信の入口では revision が決まらないので、同じ goroutine の書き込みの戻りの行に結ぶ。
   # etcd v3.6.8 が使う grpc-go v1.71.1 のサーバーは、numServerWorkers が 0 なら stream（unary の呼び出しも1つの
   # stream）ごとに go f() でハンドラーを動かす（grpc-go v1.71.1 server.go:1035、server.go:1038、server.go:1046）。
@@ -32,18 +35,19 @@ rules:
     edges:
       - {from: {probe: etcd-txn-recv, fields: [key, "$goroutine"]}, to: {probe: etcd-txn-done, fields: [key, "$goroutine"]}}
   # 0002: kube-controller-manager の workqueue は、キーで追加から sync に結び、取り出しまでの同じキーの追加を
-  # 1回の処理にまとめる。Add の中の分岐の行（workqueue-branch）を観測しているときは、分岐を通して結ぶので、
+  # 1回の処理にまとめる。Add の中の分岐の行（workqueue-branch）を観測したときは、分岐を通して結ぶので、
   # 追加から sync へは直接結ばない（0002 の案C の AddBranch）。kcm-workqueue-merged と kcm-workqueue-insert は Add の中の
-  # 分岐の行で、どちらかは Add のたびに必ず通る（キューを止めているときを除く）ので、記録に1つもなければ分岐の行を観測していない。
-  # Kubernetes v1.30 以前では merged を観測しない（probes.yaml のその定義のコメント）ので、待っていたキーにまとまった Add は
-  # sync に直接は結ばれない。
+  # 分岐の行で、どちらかは Add のたびに同じ goroutine で必ず通る（キューを止めているときを除く）。
+  # Kubernetes v1.30 以前では merged を観測できない（probes.yaml のその定義のコメント）。そこでは、次に insert を通らなかった Add が、
+  # 待っていたキーにまとまった Add になる（v1.14.10 staging/src/k8s.io/client-go/util/workqueue/queue.go:108）。まとまったキーは
+  # 次の sync が処理するので、直接結ぶ（#980）。
   - name: workqueue-key
     kind: workqueue-key
     sameComponent: true
     ordered: true
     edges:
-      - {from: {probe: kcm-workqueue-add, fields: [key]}, to: {probe: kcm-deployment-sync, fields: [key]}, unlessObserved: [kcm-workqueue-merged, kcm-workqueue-insert]}
-      - {from: {probe: kcm-workqueue-add, fields: [key]}, to: {probe: kcm-replicaset-sync, fields: [key]}, unlessObserved: [kcm-workqueue-merged, kcm-workqueue-insert]}
+      - {from: {probe: kcm-workqueue-add, fields: [key]}, to: {probe: kcm-deployment-sync, fields: [key]}, unlessNext: [kcm-workqueue-merged, kcm-workqueue-insert]}
+      - {from: {probe: kcm-workqueue-add, fields: [key]}, to: {probe: kcm-replicaset-sync, fields: [key]}, unlessNext: [kcm-workqueue-merged, kcm-workqueue-insert]}
     merge:
       add: [{probe: kcm-workqueue-add, fields: [key]}]
       drain: [{probe: kcm-deployment-sync, fields: [key]}, {probe: kcm-replicaset-sync, fields: [key]}]
@@ -175,6 +179,22 @@ rules:
       - {from: {probe: scheduler-schedule-one, fields: [uid]}, to: {probe: scheduler-scheduling-cycle, fields: [uid]}}
       - {from: {probe: scheduler-scheduling-cycle, fields: [uid]}, to: {probe: scheduler-assume, fields: [uid]}}
       - {from: {probe: scheduler-scheduling-cycle, fields: [uid]}, to: {probe: scheduler-scheduling-failure, fields: [uid]}}
+      # 途中の段階が関数に分かれていない古いバージョンでは、観測する箇所がない（probes.yaml。scheduleOnePod と runBindingCycle は
+      # v1.36、schedulingCycle と bindingCycle は v1.26 から）。その段階を観測していないときは、前後の段階を直接結ぶ（#980）。
+      # queue への追加は1回で、割り当ては失敗してやり直すことがあるので、後の段階ごとに前で最も近いものに結ぶ（latest）。
+      - {from: {probe: scheduler-queue-add, fields: [uid]}, to: {probe: scheduler-scheduling-cycle, fields: [uid]}, latest: true, unlessObserved: [scheduler-schedule-one]}
+      - {from: {probe: scheduler-queue-add, fields: [uid]}, to: {probe: scheduler-assume, fields: [uid]}, latest: true, unlessObserved: [scheduler-schedule-one, scheduler-scheduling-cycle]}
+      - {from: {probe: scheduler-queue-add, fields: [uid]}, to: {probe: scheduler-scheduling-failure, fields: [uid]}, latest: true, unlessObserved: [scheduler-schedule-one, scheduler-scheduling-cycle]}
+      - {from: {probe: scheduler-assume, fields: [uid]}, to: {probe: scheduler-binding-cycle, fields: [uid]}, latest: true, unlessObserved: [scheduler-run-binding-cycle]}
+      - {from: {probe: scheduler-assume, fields: [uid]}, to: {probe: scheduler-bind, fields: [uid]}, latest: true, unlessObserved: [scheduler-run-binding-cycle, scheduler-binding-cycle]}
+  # v1.6 の kube-scheduler は、bind を呼ぶ関数もなく、Binding に Pod の UID を書かない（probes.yaml の scheduler-binder-bind）ので、
+  # assume と bind を Pod の名前空間と名前で結ぶ（#980）。
+  - name: scheduler-pod-name
+    kind: pod-name
+    sameComponent: true
+    ordered: true
+    edges:
+      - {from: {probe: scheduler-assume, fields: [namespace, name], sep: "/"}, to: {probe: scheduler-binder-bind, fields: [namespace, name], sep: "/"}, latest: true, unlessObserved: [scheduler-bind]}
   # 0003: binding cycle は ScheduleOne の goroutine が起こした子の goroutine で動く。ScheduleOne の goroutine は
   # すべての Pod で1つなので、子への関連付けは UID と goroutine の組で決め、子の中の段階は goroutine で結ぶ。
   - name: scheduler-goroutine
@@ -200,6 +220,9 @@ rules:
     kind: uid
     edges:
       - {from: {probe: scheduler-binder-bind, fields: [uid]}, to: {probe: apiserver-pod-status, fields: [uid]}}
+      # v1.6 の bind には UID がない（scheduler-pod-name）。assume には UID があるので、bind を飛ばして assume から結ぶ（#980）。
+      # 名前では結ばない。記録の途中で同じ名前の Pod を作り直すと、前後の Pod の bind と更新が混ざるため。
+      - {from: {probe: scheduler-assume, fields: [uid]}, to: {probe: apiserver-pod-status, fields: [uid]}, unlessObserved: [scheduler-bind]}
   # 0002 と 0003: kube-apiserver は etcd の watch のイベントの ModRevision を rev にし（Kubernetes v1.36.0
   # staging/src/k8s.io/apiserver/pkg/storage/etcd3/event.go:67）、オブジェクトを decode するときに
   # resourceVersion をその rev にする（同 watcher.go:712、watcher.go:771）。観測箇所 apiserver-etcd-watch-recv の
@@ -211,6 +234,10 @@ rules:
     kind: resourceVersion
     edges:
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: scheduler-queue-add, fields: [resourceVersion]}}
+      # v1.9 以前は scheduler-queue-add を置けない（probes.yaml）。assume する Pod は、informer が受け取った Pod の写しか、やり直しで
+      # kube-apiserver から取り直した Pod（v1.6.13 plugin/pkg/scheduler/factory/factory.go:539）なので、resourceVersion で直接結ぶ
+      # （#980）。
+      - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: scheduler-assume, fields: [resourceVersion]}, unlessObserved: [scheduler-queue-add]}
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-deployment-add-event, fields: [resourceVersion]}}
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-deployment-update-event, fields: [resourceVersion]}}
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-deployment-rs-add-event, fields: [resourceVersion]}}

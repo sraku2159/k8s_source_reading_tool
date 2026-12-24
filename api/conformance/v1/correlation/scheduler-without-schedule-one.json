@@ -1,0 +1,36 @@
+{
+  "name": "scheduler-without-schedule-one",
+  "note": "v1.26〜v1.35 の kube-scheduler（#980）。Pod を取り出す関数と、binding cycle を別の goroutine で始める関数がない。queue への追加を scheduling cycle に、assume を binding cycle に、Pod の UID で結ぶ。a は1回目に assume のあと binding cycle の前に失敗し、2回目で bind まで進む。binding cycle は、直前の2回目の assume だけに結ぶ。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"a","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20Z","extracted":{"key":"/registry/pods/default/a","revision":"13"}}},
+    {"id":"e1","truth":"a","event":{"probe":"scheduler-queue-add","component":"kube-scheduler","goroutine":"40","time":"2023-11-14T22:13:20.001Z","extracted":{"uid":"uid-a","name":"a","resourceVersion":"13"}}},
+    {"id":"e2","truth":"b","event":{"probe":"scheduler-queue-add","component":"kube-scheduler","goroutine":"40","time":"2023-11-14T22:13:20.002Z","extracted":{"uid":"uid-b","name":"b","resourceVersion":"14"}}},
+    {"id":"e3","truth":"a","event":{"probe":"scheduler-scheduling-cycle","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.003Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e4","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.004Z","extracted":{"uid":"uid-a","name":"a","node":"n3"}}},
+    {"id":"e5","truth":"a","event":{"probe":"scheduler-scheduling-failure","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.005Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e6","truth":"b","event":{"probe":"scheduler-scheduling-cycle","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.006Z","extracted":{"uid":"uid-b","name":"b"}}},
+    {"id":"e7","truth":"b","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.007Z","extracted":{"uid":"uid-b","name":"b","node":"n1"}}},
+    {"id":"e8","truth":"a","event":{"probe":"scheduler-scheduling-cycle","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.008Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e9","truth":"b","event":{"probe":"scheduler-binding-cycle","component":"kube-scheduler","goroutine":"900","time":"2023-11-14T22:13:20.009Z","extracted":{"uid":"uid-b","name":"b"}}},
+    {"id":"e10","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.010Z","extracted":{"uid":"uid-a","name":"a","node":"n2"}}},
+    {"id":"e11","truth":"b","event":{"probe":"scheduler-bind","component":"kube-scheduler","goroutine":"900","time":"2023-11-14T22:13:20.011Z","extracted":{"uid":"uid-b","name":"b","node":"n1"}}},
+    {"id":"e12","truth":"a","event":{"probe":"scheduler-binding-cycle","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.012Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e13","truth":"a","event":{"probe":"scheduler-bind","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.013Z","extracted":{"uid":"uid-a","name":"a","node":"n2"}}}
+  ],
+  "wantLinks": [
+    {"rule":"resource-version","from":"e0","to":"e1","basis":[{"kind":"resourceVersion","value":"13"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e3","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e8","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e2","to":"e6","basis":[{"kind":"uid","value":"kube-scheduler/uid-b"}]},
+    {"rule":"scheduler-pod-uid","from":"e3","to":"e4","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e3","to":"e5","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e6","to":"e7","basis":[{"kind":"uid","value":"kube-scheduler/uid-b"}]},
+    {"rule":"scheduler-pod-uid","from":"e8","to":"e10","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e7","to":"e9","basis":[{"kind":"uid","value":"kube-scheduler/uid-b"}]},
+    {"rule":"scheduler-pod-uid","from":"e10","to":"e12","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-goroutine","from":"e9","to":"e11","basis":[{"kind":"goroutine","value":"kube-scheduler/900"}]},
+    {"rule":"scheduler-goroutine","from":"e12","to":"e13","basis":[{"kind":"goroutine","value":"kube-scheduler/901"}]}
+  ],
+  "wantMerges": []
+}

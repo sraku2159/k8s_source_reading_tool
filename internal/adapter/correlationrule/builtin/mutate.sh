@@ -36,7 +36,7 @@ mutate "watch の通知と受信を結ばない" rules.yaml $'      - {from: {pr
 mutate "同じ goroutine の次のイベントかを見ない（Next）" rule.go 'm.next = m.next || (ok && n == l.To)' 'm.next = true'
 mutate "次のイベントをコンポーネントで分けない" rule.go 'k := g{e.Component, e.Goroutine}' 'k := g{"", e.Goroutine}'
 mutate "続きの行を通っても積み直しに結ぶ（UnlessNext を見ない）" rule.go 'if ok && slices.Contains(edge.UnlessNext, events[n].Probe) {' 'if false {'
-mutate "分岐の行を観測していても追加から sync へ直接結ぶ（UnlessObserved を見ない）" rule.go 'if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {' 'if false {'
+mutate "途中の段階を観測していても前後を直接結ぶ（UnlessObserved を見ない）" rule.go 'if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {' 'if false {'
 mutate "作成を、前で最も近い sync ではなく後で最も近い作成に絞る（Latest を見ない）" rule.go $'case edge.Latest:\n\t\t\tm.latest = true' $'case edge.Latest:\n\t\t\tm.nearest = true'
 mutate "前で最も近い sync ではなく最も遠い sync に結ぶ" rule.go 'return tx.After(ty)' 'return tx.Before(ty)'
 mutate "持ち主のキーを引かない（Via を見ない）" rule.go 'if edge.Via != nil && !r.via(events, from, to, *edge.Via) {' 'if false {'
@@ -45,6 +45,15 @@ mutate "値の区切りを端ごとに変えない（Sep を見ない）" rule.g
 mutate "Pod 以外の書き込みも sync に結ぶ" rules.yaml $'  - name: kcm-owner-uid\n    kind: uid\n    require: {resource: "pods"}\n' $'  - name: kcm-owner-uid\n    kind: uid\n'
 mutate "Touch した追加を積み直しにも結ぶ" rules.yaml ', unlessNext: [kcm-workqueue-touch]' ''
 mutate "Done の積み直しから sync へ結ばない" rules.yaml $'      - {from: {probe: kcm-workqueue-requeue, fields: [key]}, to: {probe: kcm-deployment-sync, fields: [key]}}\n' ''
+mutate "まとまった追加だけでなく、待ちに入れた追加も sync へ直接結ぶ" rules.yaml 'unlessNext: [kcm-workqueue-merged, kcm-workqueue-insert]' 'unlessNext: [kcm-workqueue-merged]'
+mutate "queue への追加を、やり直しの assume に結ばない" rules.yaml 'to: {probe: scheduler-assume, fields: [uid]}, latest: true' 'to: {probe: scheduler-assume, fields: [uid]}'
+mutate "assume を、後のすべての bind に結ぶ相手として選ぶ（前で最も近い assume に絞らない）" rules.yaml 'to: {probe: scheduler-binder-bind, fields: [namespace, name], sep: "/"}, latest: true' 'to: {probe: scheduler-binder-bind, fields: [namespace, name], sep: "/"}'
+mutate "UID のない bind を、名前空間を見ずに結ぶ" rules.yaml '{probe: scheduler-assume, fields: [namespace, name], sep: "/"}, to: {probe: scheduler-binder-bind, fields: [namespace, name], sep: "/"}' '{probe: scheduler-assume, fields: [name], sep: "/"}, to: {probe: scheduler-binder-bind, fields: [name], sep: "/"}'
+mutate "bind まで進まなかった assume も、次の binding cycle に結ぶ" rules.yaml 'to: {probe: scheduler-binding-cycle, fields: [uid]}, latest: true' 'to: {probe: scheduler-binding-cycle, fields: [uid]}'
+mutate "bind まで進まなかった assume も、次の bind に結ぶ" rules.yaml 'to: {probe: scheduler-bind, fields: [uid]}, latest: true' 'to: {probe: scheduler-bind, fields: [uid]}'
+mutate "bind の関数を観測できるバージョンでも、assume と bind を名前で結ぶ" rules.yaml 'fields: [namespace, name], sep: "/"}, latest: true, unlessObserved: [scheduler-bind]' 'fields: [namespace, name], sep: "/"}, latest: true'
+mutate "bind の関数を観測できるバージョンでも、assume から status の更新へ結ぶ" rules.yaml 'to: {probe: apiserver-pod-status, fields: [uid]}, unlessObserved: [scheduler-bind]' 'to: {probe: apiserver-pod-status, fields: [uid]}'
+mutate "queue への追加を観測できるバージョンでも、watch のイベントから assume へ結ぶ" rules.yaml ', unlessObserved: [scheduler-queue-add]' ''
 # Lost のイベントを除く判定（e.Lost > 0）は、Lost のイベントが Probe を持たず、どの端の Probe とも合わないので、
 # 外してもテストでは見分けられない。変異の対象にしていない。
 for f in "${FILES[@]}"; do cp "$f.orig" "$f"; done

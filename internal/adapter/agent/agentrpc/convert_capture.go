@@ -36,27 +36,33 @@ func capturePlanFromProto(p *agentv1.CapturePlan) domain.CapturePlan {
 
 func captureToProto(c domain.Capture) *agentv1.Capture {
 	return &agentv1.Capture{
-		Id:        string(c.ID),
-		Component: string(c.Component),
-		Pid:       int64(c.PID),
-		Function:  c.Function,
-		Goroutine: int64(c.Goroutine),
-		At:        commonproto.TimeToProto(c.At),
-		Paused:    durationpb.New(c.Paused),
-		DiskUsage: c.DiskUsage,
+		Id:              string(c.ID),
+		Component:       string(c.Component),
+		Pid:             int64(c.PID),
+		Function:        c.Function,
+		Goroutine:       int64(c.Goroutine),
+		At:              commonproto.TimeToProto(c.At),
+		Paused:          durationpb.New(c.Paused),
+		DiskUsage:       c.DiskUsage,
+		Binary:          c.Binary,
+		BinaryDiskUsage: c.BinaryDiskUsage,
+		Missing:         c.Missing,
 	}
 }
 
 func captureFromProto(c *agentv1.Capture) domain.Capture {
 	return domain.Capture{
-		ID:        domain.CaptureID(c.GetId()),
-		Component: domain.ComponentName(c.GetComponent()),
-		PID:       int(c.GetPid()),
-		Function:  c.GetFunction(),
-		Goroutine: domain.GoroutineID(c.GetGoroutine()),
-		At:        commonproto.TimeFromProto(c.GetAt()),
-		Paused:    c.GetPaused().AsDuration(),
-		DiskUsage: c.GetDiskUsage(),
+		ID:              domain.CaptureID(c.GetId()),
+		Component:       domain.ComponentName(c.GetComponent()),
+		PID:             int(c.GetPid()),
+		Function:        c.GetFunction(),
+		Goroutine:       domain.GoroutineID(c.GetGoroutine()),
+		At:              commonproto.TimeFromProto(c.GetAt()),
+		Paused:          c.GetPaused().AsDuration(),
+		DiskUsage:       c.GetDiskUsage(),
+		Binary:          c.GetBinary(),
+		BinaryDiskUsage: c.GetBinaryDiskUsage(),
+		Missing:         c.GetMissing(),
 	}
 }
 

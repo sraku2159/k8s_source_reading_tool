@@ -1,0 +1,28 @@
+{
+  "name": "kcm-merged-add-without-line",
+  "note": "v1.30 以前の kube-controller-manager（#980）。待っていたキーにまとまった Add の行（kcm-workqueue-merged）を観測できない。待ちに入れた add は insert と push の行を通して sync に結び、まとまった add（同じ goroutine の次のイベントが insert でない）は次の sync に直接結ぶ。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"web","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"10","time":"2023-11-14T22:13:20Z","extracted":{"key":"default/web"}}},
+    {"id":"e1","truth":"web","event":{"probe":"kcm-workqueue-insert","component":"kube-controller-manager","goroutine":"10","time":"2023-11-14T22:13:20.001Z","extracted":{"key":"default/web"}}},
+    {"id":"e2","truth":"web","event":{"probe":"kcm-workqueue-push","component":"kube-controller-manager","goroutine":"10","time":"2023-11-14T22:13:20.002Z","extracted":{"key":"default/web"}}},
+    {"id":"e3","truth":"web","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"11","time":"2023-11-14T22:13:20.003Z","extracted":{"key":"default/web"}}},
+    {"id":"e4","truth":"db","event":{"probe":"kcm-workqueue-add","component":"kube-controller-manager","goroutine":"11","time":"2023-11-14T22:13:20.004Z","extracted":{"key":"default/db"}}},
+    {"id":"e5","truth":"db","event":{"probe":"kcm-workqueue-insert","component":"kube-controller-manager","goroutine":"11","time":"2023-11-14T22:13:20.005Z","extracted":{"key":"default/db"}}},
+    {"id":"e6","truth":"db","event":{"probe":"kcm-workqueue-push","component":"kube-controller-manager","goroutine":"11","time":"2023-11-14T22:13:20.006Z","extracted":{"key":"default/db"}}},
+    {"id":"e7","truth":"web","event":{"probe":"kcm-deployment-sync","component":"kube-controller-manager","goroutine":"20","time":"2023-11-14T22:13:20.007Z","extracted":{"key":"default/web"}}},
+    {"id":"e8","truth":"db","event":{"probe":"kcm-deployment-sync","component":"kube-controller-manager","goroutine":"21","time":"2023-11-14T22:13:20.008Z","extracted":{"key":"default/db"}}}
+  ],
+  "wantLinks": [
+    {"rule":"workqueue-branch","from":"e0","to":"e1","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]},
+    {"rule":"workqueue-branch","from":"e1","to":"e2","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]},
+    {"rule":"workqueue-branch","from":"e4","to":"e5","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/db"}]},
+    {"rule":"workqueue-branch","from":"e5","to":"e6","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/db"}]},
+    {"rule":"workqueue-branch","from":"e2","to":"e7","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]},
+    {"rule":"workqueue-branch","from":"e6","to":"e8","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/db"}]},
+    {"rule":"workqueue-key","from":"e3","to":"e7","basis":[{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}]}
+  ],
+  "wantMerges": [
+    {"rule":"workqueue-key","events":["e0","e3"],"key":{"kind":"workqueue-key","value":"kube-controller-manager/default/web"}}
+  ]
+}

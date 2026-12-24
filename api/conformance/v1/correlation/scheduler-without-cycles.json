@@ -1,0 +1,42 @@
+{
+  "name": "scheduler-without-cycles",
+  "note": "v1.10〜v1.25 の kube-scheduler（#980）。scheduling cycle と binding cycle の関数がなく、観測できるのは queue への追加、assume、bind、失敗だけ。a は1回目に置ける Node がなく、2回目は bind に失敗し、3回目は assume のあと bind の前に失敗し、4回目で bind まで進む。queue への追加は1回なので、失敗も assume もすべてそれに結び、bind は直前の assume だけに結ぶ。b の処理が間に入る。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"a","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20Z","extracted":{"key":"/registry/pods/default/a","revision":"13"}}},
+    {"id":"e1","truth":"a","event":{"probe":"scheduler-queue-add","component":"kube-scheduler","goroutine":"40","time":"2023-11-14T22:13:20.001Z","extracted":{"uid":"uid-a","name":"a","resourceVersion":"13"}}},
+    {"id":"e2","truth":"b","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20.002Z","extracted":{"key":"/registry/pods/default/b","revision":"14"}}},
+    {"id":"e3","truth":"a","event":{"probe":"scheduler-scheduling-failure","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.003Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e4","truth":"b","event":{"probe":"scheduler-queue-add","component":"kube-scheduler","goroutine":"40","time":"2023-11-14T22:13:20.004Z","extracted":{"uid":"uid-b","name":"b","resourceVersion":"14"}}},
+    {"id":"e5","truth":"b","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.005Z","extracted":{"uid":"uid-b","name":"b","node":"n1"}}},
+    {"id":"e6","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.006Z","extracted":{"uid":"uid-a","name":"a","node":"n1"}}},
+    {"id":"e7","truth":"b","event":{"probe":"scheduler-bind","component":"kube-scheduler","goroutine":"900","time":"2023-11-14T22:13:20.007Z","extracted":{"uid":"uid-b","name":"b","node":"n1"}}},
+    {"id":"e8","truth":"a","event":{"probe":"scheduler-bind","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.008Z","extracted":{"uid":"uid-a","name":"a","node":"n1"}}},
+    {"id":"e9","truth":"a","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.009Z","extracted":{"uid":"uid-a","name":"a","node":"n1","namespace":"default"}}},
+    {"id":"e10","truth":"b","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"900","time":"2023-11-14T22:13:20.010Z","extracted":{"uid":"uid-b","name":"b","node":"n1","namespace":"default"}}},
+    {"id":"e11","truth":"a","event":{"probe":"scheduler-scheduling-failure","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.011Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e12","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.012Z","extracted":{"uid":"uid-a","name":"a","node":"n3"}}},
+    {"id":"e13","truth":"a","event":{"probe":"scheduler-scheduling-failure","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.013Z","extracted":{"uid":"uid-a","name":"a"}}},
+    {"id":"e14","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.014Z","extracted":{"uid":"uid-a","name":"a","node":"n2"}}},
+    {"id":"e15","truth":"a","event":{"probe":"scheduler-bind","component":"kube-scheduler","goroutine":"902","time":"2023-11-14T22:13:20.015Z","extracted":{"uid":"uid-a","name":"a","node":"n2"}}},
+    {"id":"e16","truth":"a","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"902","time":"2023-11-14T22:13:20.016Z","extracted":{"uid":"uid-a","name":"a","node":"n2","namespace":"default"}}}
+  ],
+  "wantLinks": [
+    {"rule":"resource-version","from":"e0","to":"e1","basis":[{"kind":"resourceVersion","value":"13"}]},
+    {"rule":"resource-version","from":"e2","to":"e4","basis":[{"kind":"resourceVersion","value":"14"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e3","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e6","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e11","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e12","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e13","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e1","to":"e14","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e4","to":"e5","basis":[{"kind":"uid","value":"kube-scheduler/uid-b"}]},
+    {"rule":"scheduler-pod-uid","from":"e5","to":"e7","basis":[{"kind":"uid","value":"kube-scheduler/uid-b"}]},
+    {"rule":"scheduler-pod-uid","from":"e6","to":"e8","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-pod-uid","from":"e14","to":"e15","basis":[{"kind":"uid","value":"kube-scheduler/uid-a"}]},
+    {"rule":"scheduler-goroutine","from":"e8","to":"e9","basis":[{"kind":"goroutine","value":"kube-scheduler/901"}]},
+    {"rule":"scheduler-goroutine","from":"e7","to":"e10","basis":[{"kind":"goroutine","value":"kube-scheduler/900"}]},
+    {"rule":"scheduler-goroutine","from":"e15","to":"e16","basis":[{"kind":"goroutine","value":"kube-scheduler/902"}]}
+  ],
+  "wantMerges": []
+}

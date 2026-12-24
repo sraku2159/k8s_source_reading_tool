@@ -2,7 +2,7 @@ import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type { Capture } from "../gen/ui/v1/ui_pb";
-import { captureListUrl } from "./capture/captures";
+import { captureListUrl, missingCaptureNote } from "./capture/captures";
 import { Loading } from "../ui/Loading";
 import { useCaptureDumpReader, useCaptures } from "./capture/useCaptures";
 import { DumpGoroutines } from "./dump/DumpGoroutines";
@@ -22,17 +22,11 @@ export function CaptureDumpPage() {
       <Title order={1} size="h2">
         関数の入口で取ったスナップショット {captureId}
       </Title>
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">
-          スナップショットを取った瞬間の goroutine
-          です。1つ選ぶと、そのスタックと引数・ローカル変数を右のパネルに出します。
-        </Text>
-        <Group>
-          <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
-            スナップショットの一覧に戻る
-          </Anchor>
-        </Group>
-      </Stack>
+      <Group>
+        <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
+          スナップショットの一覧に戻る
+        </Anchor>
+      </Group>
     </>
   );
   if (list.state !== "loaded") {
@@ -65,6 +59,29 @@ function CaptureView({
       </Stack>
     );
   }
+  const taken = (
+    <>
+      {header}
+      <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
+        <Text size="sm">
+          goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に {capture.component}{" "}
+          の{" "}
+          <Code fw={600} title={capture.function}>
+            {shortFunction(capture.function)}
+          </Code>{" "}
+          を呼んだときに取りました。止めた時間は {formatDuration(capture.paused)}です。
+        </Text>
+      </Paper>
+    </>
+  );
+  if (capture.missing) {
+    return (
+      <Stack component="section" gap="md">
+        {taken}
+        <Alert color="warning">{missingCaptureNote}</Alert>
+      </Stack>
+    );
+  }
   return (
     <DumpGoroutines
       key={reader.key}
@@ -72,17 +89,11 @@ function CaptureView({
       entry={capture.goroutine}
       header={
         <>
-          {header}
-          <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
-            <Text size="sm">
-              goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に{" "}
-              {capture.component} の{" "}
-              <Code fw={600} title={capture.function}>
-                {shortFunction(capture.function)}
-              </Code>{" "}
-              を呼んだときに取りました。止めた時間は {formatDuration(capture.paused)}です。
-            </Text>
-          </Paper>
+          {taken}
+          <Text size="sm" c="dimmed">
+            スナップショットを取った瞬間の goroutine
+            です。1つ選ぶと、そのスタックと引数・ローカル変数を右のパネルに出します。
+          </Text>
         </>
       }
     />

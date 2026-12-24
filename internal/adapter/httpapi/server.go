@@ -218,8 +218,8 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewTraceServiceHandler(traces, limit))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.Recording.DetailedFunctions}, limit))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Recording.Probes, sources: s.cluster.Operations.Sources}, limit))
-	api.Handle(uiv1connect.NewSnapshotServiceHandler(newSnapshotService(s.ctx, cfg.Snapshots), limit))
-	api.Handle(uiv1connect.NewCaptureServiceHandler(newCaptureService(s.ctx, cfg.Snapshots, cfg.Goals.Captures), limit))
+	api.Handle(uiv1connect.NewSnapshotServiceHandler(newSnapshotService(s.ctx, &s.pending, cfg.Snapshots), limit))
+	api.Handle(uiv1connect.NewCaptureServiceHandler(newCaptureService(s.ctx, &s.pending, cfg.Snapshots, cfg.Goals.Captures), limit))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, limit))
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{cfg: cfg.Sources}, limit))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.Sources.Edits}, limit))
@@ -234,7 +234,8 @@ func (s *Server) services(cfg Config) http.Handler {
 // Handler は Host と Origin を検査したうえでリクエストを処理する。
 func (s *Server) Handler() http.Handler { return guard(s.port, s.mux) }
 
-// Wait は、進行中の操作が終わるのを待つ。Config.Context を終わらせてから呼ぶ。
+// Wait は、進行中の操作が終わり、ダンプの中を見るために開いたスナップショットを閉じ終えるのを待つ。Config.Context を
+// 終わらせてから呼ぶ。
 func (s *Server) Wait() { s.pending.Wait() }
 
 // GetStatus は uiv1connect.ClusterServiceHandler を満たす。

@@ -145,6 +145,28 @@ func TestTargetsWithShadowedNames(t *testing.T) {
 	}
 }
 
+// 同じ名前で型の違う変数があり、デバッグ情報からはどれがその行の変数か分からないとき（Go 1.8 以前）は、式の型に合うものを読む。前の Go は
+// KAIDOKU_BINFO_GO_VERSIONS に挙げて確かめる。
+func TestPlanWithShadowedNames(t *testing.T) {
+	for _, tc := range testtarget.Toolchains() {
+		t.Run("go="+tc, func(t *testing.T) {
+			bin, err := binfo.Open(testtarget.OldGo(t, tc, runtime.GOARCH))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = bin.Close() })
+			s := &session{bin: bin}
+			p := domain.Probe{
+				ID: "shadowed", Function: "main.answer", File: "testdata/oldgo/main.go", Line: testtarget.OldGoShadowedLine(t),
+				Extract: []domain.Extraction{{Name: "name", Expr: "reply.(*main.pod).Name"}},
+			}
+			if ps, err := s.plan(p); err != nil || len(ps) != 1 {
+				t.Errorf("plan(%+v) = %d places, %v; want 1", p, len(ps), err)
+			}
+		})
+	}
+}
+
 // 呼び出し側に埋め込まれた箇所の入口でも、引数だけを読む。
 func TestInlinedEntryTargetsReadOnlyArguments(t *testing.T) {
 	bin := openTarget(t, testtarget.Build{Optimized: true})

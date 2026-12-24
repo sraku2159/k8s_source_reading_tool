@@ -340,9 +340,7 @@ func (d *DiskReports) snapshotBytes(ctx context.Context) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		for _, c := range list {
-			sum += c.DiskUsage
-		}
+		sum += domain.CaptureDiskUsage(list)
 	}
 	return sum, nil
 }

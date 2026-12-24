@@ -70,6 +70,13 @@ func (b *Binary) Vars(f *Func, pc uint64) ([]Var, error) {
 	return out, nil
 }
 
+// Unnumbered は、変数の名前 name から、コンパイラが付けた番号を除いた名前と、番号があったかを返す。Go 1.8 以前は、デバッグ情報に
+// 変数のスコープがなく、1つの関数に同じ名前の変数が2つ以上あると、2つ目からの名前の末尾に #番号 を付ける。番号の順は宣言の順とは限らない。
+func Unnumbered(name string) (string, bool) {
+	name, _, numbered := strings.Cut(name, "#")
+	return name, numbered
+}
+
 // InlinedVars は、埋め込まれた箇所 s の最初の番地で見える、埋め込まれた関数の引数とローカル変数を返す。
 // 場所は埋め込んだ側の本体のもの（最適化したビルドなので、場所のない変数が多い）。
 func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {

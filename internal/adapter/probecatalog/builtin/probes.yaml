@@ -195,16 +195,22 @@ probes:
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume"
     stepKind: scheduler-assume
     description: "選んだノードを、kube-scheduler のキャッシュの中だけで Pod に割り当てる。kube-apiserver に書く前に、次の Pod の割り当てがこの Pod を数に入れられるようにする。"
+    # resourceVersion は、scheduler-queue-add を置けない v1.9 以前で kube-apiserver の watch のイベントに、namespace は、UID のない
+    # v1.6 の scheduler-binder-bind に結ぶのに使う（関連付けのルールの resource-version と scheduler-pod-name）。
     extract:
       - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: namespace, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Namespace}
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
       - {name: node, expr: host}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
     variants:
       # v1.35 以前は Pod を受け取る。
       - extract:
           - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: namespace, expr: assumed.ObjectMeta.Namespace}
           - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: resourceVersion, expr: assumed.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       # v1.38 から、(*Scheduler).assume がなく、AssumeAndReserveInCache が、選んだノードを Pod に書いてからキャッシュの AssumePod を
@@ -219,13 +225,17 @@ probes:
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.8、v1.9
         extract:
           - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: namespace, expr: assumed.ObjectMeta.Namespace}
           - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: resourceVersion, expr: assumed.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.7
         extract:
           - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: namespace, expr: pod.ObjectMeta.Namespace}
           - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       # v1.6 には assume がなく、scheduleOne が、選んだノードを Pod に書いてからキャッシュの AssumePod を呼ぶ（v1.6.0
@@ -233,7 +243,9 @@ probes:
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler/schedulercache.(*schedulerCache).AssumePod"
         extract:
           - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: namespace, expr: pod.ObjectMeta.Namespace}
           - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
           - {name: node, expr: pod.Spec.NodeName}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-scheduling-failure
@@ -348,8 +360,8 @@ probes:
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind" # v1.10〜v1.16
         extract: *bindingToCreate
-      # v1.9 以前。v1.6 は Binding に Pod の uid を書かない（v1.6.0 plugin/pkg/scheduler/scheduler.go:194）ので、uid は空になり、
-      # 関連付けのルールの pod-bound-status では結ばれない。
+      # v1.9 以前。v1.6 は Binding に Pod の uid を書かない（v1.6.0 plugin/pkg/scheduler/scheduler.go:194）ので、uid は空になる。
+      # 関連付けのルールは、namespace と name で結ぶ（scheduler-pod-name）。
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler/factory.(*binder).Bind"
         extract: *bindingToCreate
   # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。

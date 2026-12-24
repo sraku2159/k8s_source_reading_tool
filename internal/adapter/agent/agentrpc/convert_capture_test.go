@@ -15,6 +15,7 @@ func TestCaptureRoundTrip(t *testing.T) {
 	capture := domain.Capture{
 		ID: "c1", Component: "kube-controller-manager", PID: 42, Function: "main.f", Goroutine: 7,
 		At: at, Paused: 1500 * time.Microsecond, DiskUsage: 29 << 20,
+		Binary: "1:42", BinaryDiskUsage: 149 << 20, Missing: true,
 	}
 	plans := []domain.CapturePlan{
 		{},
