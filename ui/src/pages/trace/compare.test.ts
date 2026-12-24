@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import type { StepSchema } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema, type Trace } from "../../gen/ui/v1/ui_pb";
+import type { StepRow } from "./traceView";
 import {
   atLeastOnceKinds,
   compareRuleOf,
@@ -27,9 +28,12 @@ function traceOf(id: string, kinds: readonly [string, string][]): Trace {
 /** 組ごとの [コンポーネント, 種類, A の数, B の数, 結果]。 */
 const summary = (c: TraceComparison) => c.groups.map((g) => [g.component, g.kind, g.a.length, g.b.length, g.status]);
 
+/** traceOf で作ったステップの、並びの中の番号。 */
+const numberOf = (row: StepRow | undefined) => row && Number(row.step.id.split("-").at(-1));
+
 /** 組の pairs を [A のステップの番号, B のステップの番号, 違いか] に直す。 */
 const pairsOf = (c: TraceComparison, kind: string) =>
-  c.groups.find((g) => g.kind === kind)?.pairs.map((p) => [p.a?.order, p.b?.order, p.differs]);
+  c.groups.find((g) => g.kind === kind)?.pairs.map((p) => [numberOf(p.a), numberOf(p.b), p.differs]);
 
 describe("compareTraces", () => {
   it("treats traces with the same counts per component and kind as the same shape, ignoring IDs, times and order", () => {
@@ -43,10 +47,10 @@ describe("compareTraces", () => {
     const b = create(TraceSchema, {
       id: "b",
       steps: [
-        { id: "x", component: kcm, kind: "pod-create", time: { seconds: 5n } },
-        { id: "y", component: "etcd", kind: "etcd-write", time: { seconds: 1n } },
-        { id: "z", component: kcm, kind: "pod-create" },
-        { id: "w", component: "kube-apiserver", kind: "apiserver-etcd-write" },
+        { id: "b-1", component: kcm, kind: "pod-create", time: { seconds: 5n } },
+        { id: "b-2", component: "etcd", kind: "etcd-write", time: { seconds: 1n } },
+        { id: "b-3", component: kcm, kind: "pod-create" },
+        { id: "b-4", component: "kube-apiserver", kind: "apiserver-etcd-write" },
       ],
       result: {},
     });
@@ -197,22 +201,21 @@ describe("compareTraces", () => {
     const a = create(TraceSchema, {
       id: "a",
       steps: [
-        { id: "s1", component: kcm, kind: "pod-create" },
-        { id: "s2", component: "kube-scheduler", kind: "scheduler-bind" },
+        { id: "a-1", component: kcm, kind: "pod-create" },
+        { id: "a-2", component: "kube-scheduler", kind: "scheduler-bind" },
       ],
-      losses: [{ id: "s3", component: "etcd", count: 3n }],
-      result: { uncorrelated: ["s2"] },
+      losses: [{ id: "a-3", component: "etcd", count: 3n }],
+      result: { uncorrelated: ["a-2"] },
     });
     // 記録の途中（result がない）なら、関連付けられなかった処理はまだ分からないが、捨てた数の知らせは比べない。
     const b = create(TraceSchema, {
       id: "b",
-      steps: [{ id: "t1", component: kcm, kind: "pod-create" }],
-      losses: [{ id: "t2", component: "etcd", count: 1n }],
+      steps: [{ id: "b-1", component: kcm, kind: "pod-create" }],
+      losses: [{ id: "b-2", component: "etcd", count: 1n }],
     });
     const c = compareTraces(a, b);
     expect(c.same).toBe(true);
     expect(summary(c)).toEqual([[kcm, "pod-create", 1, 1, "same"]]);
-    // 比べたステップの番号は、トレースのページと同じ処理の流れの順の番号。
     expect(pairsOf(c, "pod-create")).toEqual([[1, 1, false]]);
     expect(c.excluded).toEqual({ a: 1, b: 0 });
   });

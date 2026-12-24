@@ -237,7 +237,7 @@ describe("ReadPage", () => {
     open("/traces/t1/read/s2?panel=steps", {
       traces: { getTrace: () => ({ trace: timed }), getStepValues: () => ({ values }) },
     });
-    const neighbors = await screen.findByRole("region", { name: "時間の順" });
+    const neighbors = await screen.findByRole("region", { name: "処理の流れの順" });
     const before = within(neighbors).getByLabelText("このステップの前のアクセス");
     expect(before.textContent?.replace(/\d\d:\d\d:\d\d\.\d{3}/, "")).toBe(
       "このステップの前のアクセス:  tcp 10.96.0.100:80 → 10.244.0.9:8080 送り元 10.244.0.5:40000（pod-network で観測）",
@@ -250,10 +250,10 @@ describe("ReadPage", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "前後のステップ" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps"));
 
-    const neighbors = screen.getByRole("region", { name: "時間の順" });
-    const previous = within(neighbors).getByLabelText("時間の順で前のステップ");
+    const neighbors = screen.getByRole("region", { name: "処理の流れの順" });
+    const previous = within(neighbors).getByLabelText("処理の流れの順で前のステップ");
     expect(previous.textContent).toBe("前へ: ステップ 1 kube-apiserver createHandler");
-    const next = within(neighbors).getByLabelText("時間の順で次のステップ");
+    const next = within(neighbors).getByLabelText("処理の流れの順で次のステップ");
     expect(within(next).getByRole("link", { name: "ステップ 3" }).getAttribute("href")).toBe(
       "/traces/t1/read/s3?panel=steps",
     );
@@ -264,7 +264,7 @@ describe("ReadPage", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
     expect(screen.getByRole("tab", { name: "前後のステップ" }).getAttribute("aria-selected")).toBe("true");
     expect(
-      within(screen.getByRole("region", { name: "時間の順" })).getByText("次のステップはありません。"),
+      within(screen.getByRole("region", { name: "処理の流れの順" })).getByText("次のステップはありません。"),
     ).toBeTruthy();
     expect(screen.getByRole("region", { name: "今のステップのソース" }).textContent).toContain(
       "スタックがないので、ソースを出せません。",
@@ -707,7 +707,9 @@ describe("ReadPage", () => {
     const { router } = open("/traces/t1/read/s2?frame=1&panel=steps");
     const center = await screen.findByRole("region", { name: "今のステップのソース" });
     expect(within(center).getByLabelText("開いているフレーム").textContent).toBe("フレーム 2 / 2 runtime.goexit");
-    fireEvent.click(within(screen.getByRole("region", { name: "時間の順" })).getByRole("link", { name: "ステップ 3" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "処理の流れの順" })).getByRole("link", { name: "ステップ 3" }),
+    );
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
     expect(router.state.location.search).toBe("?panel=steps");
     // s3 はスタックがないので、フレームをたどる操作は出さない。
@@ -726,8 +728,8 @@ describe("ReadPage", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual([
-      "時間の順で前のステップに移るK",
-      "時間の順で次のステップに移るJ",
+      "処理の流れの順で前のステップに移るK",
+      "処理の流れの順で次のステップに移るJ",
       "外へ出る（呼び出し元のフレームを開く）H",
       "横のパネルで「変数」を開く",
       "横のパネルで「定義」を開く",
@@ -735,7 +737,7 @@ describe("ReadPage", () => {
       "横のパネルで「ブレークポイント」を開く",
       "横のパネルで「スナップショット」を開く",
     ]);
-    fireEvent.click(within(page).getByRole("option", { name: "時間の順で次のステップに移る" }));
+    fireEvent.click(within(page).getByRole("option", { name: "処理の流れの順で次のステップに移る" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));
     // 開いていたタブのまま移る。
     expect(router.state.location.search).toBe("?panel=steps");
@@ -745,7 +747,7 @@ describe("ReadPage", () => {
     const again = within(await screen.findByRole("listbox", { name: "操作" })).getByRole("group", {
       name: "このページ",
     });
-    expect(within(again).queryByRole("option", { name: "時間の順で次のステップに移る" })).toBeNull();
+    expect(within(again).queryByRole("option", { name: "処理の流れの順で次のステップに移る" })).toBeNull();
     fireEvent.click(within(again).getByRole("option", { name: "横のパネルで「変数」を開く" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=variables"));
   });

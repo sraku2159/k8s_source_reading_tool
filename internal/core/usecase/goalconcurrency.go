@@ -68,6 +68,10 @@ func contentRevision(g domain.Goal) GoalRevision {
 		writeString(h, string(s.Steps.Trace))
 		writeString(h, string(s.Steps.From))
 		writeString(h, string(s.Steps.To))
+		writeCount(h, len(s.Steps.StepIDs))
+		for _, id := range s.Steps.StepIDs {
+			writeString(h, string(id))
+		}
 	}
 	writeCount(h, len(g.StepNotes))
 	for _, n := range g.StepNotes {

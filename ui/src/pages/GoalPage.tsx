@@ -44,6 +44,7 @@ import {
 import { GoalEditVersions } from "./goal/GoalEditVersions";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
+import { useFirstSteps } from "./goal/useFirstSteps";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
 import { ChangeNoteAlert } from "./probes/ChangeNoteAlert";
 import { readUrl } from "./read/readView";
@@ -294,6 +295,7 @@ function SubgoalFields({
   subgoals: readonly SubgoalEdit[];
   onChange: (subgoals: SubgoalEdit[]) => void;
 }) {
+  const firstSteps = useFirstSteps(subgoals.flatMap((s) => s.steps ?? []));
   return (
     <Fieldset legend="サブゴール" variant="unstyled">
       <Stack gap="xs">
@@ -319,17 +321,7 @@ function SubgoalFields({
                     style={{ flex: 1 }}
                     styles={s.done ? { input: { textDecoration: "line-through" } } : undefined}
                   />
-                  {s.steps ? (
-                    <Button
-                      component={Link}
-                      to={readUrl(s.steps.trace, s.steps.from)}
-                      leftSection={<Glyph icon={actionIcons.openFile} />}
-                      variant="subtle"
-                      aria-label={`${name} の範囲を読む画面で開く`}
-                    >
-                      読む
-                    </Button>
-                  ) : null}
+                  {s.steps ? <ReadRangeButton name={name} trace={s.steps.trace} step={firstSteps.of(s.steps)} /> : null}
                   <Button
                     leftSection={<Glyph icon={actionIcons.remove} />}
                     color="danger"
@@ -344,6 +336,11 @@ function SubgoalFields({
             })}
           </Stack>
         )}
+        {firstSteps.fellBack ? (
+          <Text size="sm" c="dimmed">
+            範囲のトレースを読めないサブゴールがあります。その「読む」は、保存したときの始まりのステップを開きます。
+          </Text>
+        ) : null}
         <Group>
           <Button
             leftSection={<Glyph icon={actionIcons.add} />}
@@ -355,6 +352,29 @@ function SubgoalFields({
         </Group>
       </Stack>
     </Fieldset>
+  );
+}
+
+/** サブゴールの範囲を、読む画面で最初のステップ step から開くボタン。step がまだ決まらなければ、読み込み中と出して押せなくする。 */
+function ReadRangeButton({ name, trace, step }: { name: string; trace: string; step: string | undefined }) {
+  const icon = <Glyph icon={actionIcons.openFile} />;
+  if (step === undefined) {
+    return (
+      <Button leftSection={icon} variant="subtle" disabled aria-label={`${name} の範囲のトレースを読み込み中`}>
+        読み込み中
+      </Button>
+    );
+  }
+  return (
+    <Button
+      component={Link}
+      to={readUrl(trace, step)}
+      leftSection={icon}
+      variant="subtle"
+      aria-label={`${name} の範囲を読む画面で開く`}
+    >
+      読む
+    </Button>
   );
 }
 

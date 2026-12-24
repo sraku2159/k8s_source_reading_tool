@@ -44,7 +44,7 @@ func TestGoalService(t *testing.T) {
 	goal := &uiv1.Goal{
 		Id: "ignored", Title: "Deployment から Pod ができるまで", Object: "kind: Deployment\n",
 		Subgoals: []*uiv1.GoalSubgoal{
-			{Title: "ReplicaSet を作るところ", Done: true, Note: "syncDeployment", Steps: &uiv1.GoalStepRange{Trace: "t1", From: "s1", To: "s4"}},
+			{Title: "ReplicaSet を作るところ", Done: true, Note: "syncDeployment", Steps: &uiv1.GoalStepRange{Trace: "t1", From: "s2", To: "s4", StepIds: []string{"s2", "s1", "s4"}}},
 			{Title: "手で足したサブゴール"},
 		},
 		Note:        "# メモ",

@@ -39,12 +39,11 @@ export function describeBasis(key: CorrelationKey): BasisPart[] {
 }
 
 /**
- * 関連付けの相手。トレースのステップなら order（処理の流れの順の番号、1から）と step を、Service へのアクセスなら access を
- * 持つ。どちらでもなければ（トレースにない相手）、id だけを持つ。
+ * 関連付けの相手。トレースのステップなら step を、Service へのアクセスなら access を持つ。どちらでもなければ（トレースに
+ * ない相手）、id だけを持つ。
  */
 export interface StepRef {
   id: string;
-  order?: number;
   step?: Step;
   access?: Access;
 }
@@ -60,18 +59,19 @@ export interface StepLinkView {
 /** ステップのページに出すもの。 */
 export interface StepView {
   step: Step;
-  order: number;
+  /** トレースのステップの並び（処理の流れの順）の中の位置（1から）。 */
+  position: number;
   /** 記録の途中か（関連付けは、完了したときに決まる）。 */
   recording: boolean;
   /** 関連付けられなかった処理か。 */
   uncorrelated: boolean;
-  /** 前のステップとの関連付け、次のステップとの関連付けの順。それぞれ相手の番号の順に並べる。 */
+  /** 前のステップとの関連付け、次のステップとの関連付けの順。それぞれ相手の並びの順に並べる。 */
   links: StepLinkView[];
 }
 
 /**
  * トレースのうち、ステップ stepId に関わるものを、ステップのページに出す形にする。トレースにないステップなら
- * undefined。関連付けの相手が Service へのアクセス（ステップではないので番号がない）なら、アクセスを
+ * undefined。関連付けの相手が Service へのアクセス（ステップではないので並びに位置がない）なら、アクセスを
  * 持たせてステップの相手の後に並べる。相手がトレースにないときは、相手の ID だけを持たせる。
  */
 export function buildStepView(trace: Trace, stepId: string): StepView | undefined {
@@ -80,14 +80,16 @@ export function buildStepView(trace: Trace, stepId: string): StepView | undefine
   if (step === undefined) {
     return undefined;
   }
-  const orders = new Map(trace.steps.map((s, i) => [s.id, { step: s, order: i + 1 }]));
+  const positions = new Map(trace.steps.map((s, i) => [s.id, i]));
+  const steps = new Map(trace.steps.map((s) => [s.id, s]));
   const accesses = new Map(trace.accesses.map((a) => [a.id, a]));
   const ref = (id: string): StepRef => {
     const access = accesses.get(id);
-    return access ? { id, access } : { id, ...orders.get(id) };
+    const step = steps.get(id);
+    return { id, ...(access ? { access } : step ? { step } : {}) };
   };
-  const byOrder = (a: StepLinkView, b: StepLinkView) =>
-    (a.other.order ?? Number.MAX_SAFE_INTEGER) - (b.other.order ?? Number.MAX_SAFE_INTEGER);
+  const positionOf = (l: StepLinkView) => positions.get(l.other.id) ?? trace.steps.length;
+  const byPosition = (a: StepLinkView, b: StepLinkView) => positionOf(a) - positionOf(b);
   const links = trace.result?.links ?? [];
   const incoming = links
     .filter((l) => l.to === stepId)
@@ -97,9 +99,9 @@ export function buildStepView(trace: Trace, stepId: string): StepView | undefine
     .map((l): StepLinkView => ({ direction: "to", other: ref(l.to), rule: l.rule, basis: l.basis }));
   return {
     step,
-    order: index + 1,
+    position: index + 1,
     recording: trace.result === undefined,
     uncorrelated: (trace.result?.uncorrelated ?? []).includes(stepId),
-    links: [...incoming.sort(byOrder), ...outgoing.sort(byOrder)],
+    links: [...incoming.sort(byPosition), ...outgoing.sort(byPosition)],
   };
 }

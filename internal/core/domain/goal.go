@@ -54,16 +54,46 @@ type Subgoal struct {
 	Steps StepRange
 }
 
-// StepRange は、トレースの中で続いたステップの範囲。Trace.Steps の並びで From から To まで（両端を含む）。
+// StepRange は、トレースの中で続いたステップの範囲。
 // ゼロ値は範囲がないことを表す。範囲が指すトレースやステップが消えたときも、範囲がないものとして扱う。
 type StepRange struct {
 	Trace TraceID
-	From  StepID
-	To    StepID
+	// From と To は、範囲を決めたときの並びで、範囲の最初と最後のステップ。
+	From StepID
+	To   StepID
+	// StepIDs は、From から To までのすべてのステップ（両端を含む）。範囲を決めたときの並びで持つ。ステップの並べ方
+	// （Trace.InFlowOrder）が変わっても、範囲に入る処理が変わらないように、両端だけでなくすべて持つ。
+	// この項目を足す前に保存した範囲では空で、From から To までを、記録に届いた順（Trace.Steps の並び）で読む。
+	StepIDs []StepID
 }
 
 // IsZero は、範囲がないかを返す。
-func (r StepRange) IsZero() bool { return r == StepRange{} }
+func (r StepRange) IsZero() bool {
+	return r.Trace == "" && r.From == "" && r.To == "" && len(r.StepIDs) == 0
+}
+
+// Clone は、スライスまで写した範囲を返す。
+func (r StepRange) Clone() StepRange {
+	r.StepIDs = slices.Clone(r.StepIDs)
+	return r
+}
+
+// validate は、範囲がないか、トレースと両端がそろい、StepIDs があれば両端を最初と最後に持つことを確かめる。
+func (r StepRange) validate() error {
+	if r.IsZero() {
+		return nil
+	}
+	if r.Trace == "" || r.From == "" || r.To == "" {
+		return fmt.Errorf("a trace and both ends of its steps are needed: %w", ErrInvalidArgument)
+	}
+	if len(r.StepIDs) == 0 {
+		return nil
+	}
+	if r.StepIDs[0] != r.From || r.StepIDs[len(r.StepIDs)-1] != r.To {
+		return fmt.Errorf("the steps do not start at %s and end at %s: %w", r.From, r.To, ErrInvalidArgument)
+	}
+	return uniqueIDs("step", r.StepIDs)
+}
 
 // StepNote は、トレースのステップに書いたメモ。
 type StepNote struct {
@@ -84,6 +114,9 @@ func (g Goal) Closed() bool { return !g.ClosedAt.IsZero() }
 // Clone は、スライスまで写したゴールを返す。置き場が持つ値と、渡した値や返した値が中身を共有しないようにする。
 func (g Goal) Clone() Goal {
 	g.Subgoals = slices.Clone(g.Subgoals)
+	for i := range g.Subgoals {
+		g.Subgoals[i].Steps = g.Subgoals[i].Steps.Clone()
+	}
 	g.Traces = slices.Clone(g.Traces)
 	g.StepNotes = slices.Clone(g.StepNotes)
 	g.Breakpoints = slices.Clone(g.Breakpoints)
@@ -102,8 +135,8 @@ func (g Goal) Validate() error {
 		if strings.TrimSpace(s.Title) == "" {
 			return fmt.Errorf("subgoal %d needs a title: %w", i, ErrInvalidArgument)
 		}
-		if r := s.Steps; !r.IsZero() && (r.Trace == "" || r.From == "" || r.To == "") {
-			return fmt.Errorf("subgoal %d needs a trace and both ends of its steps: %w", i, ErrInvalidArgument)
+		if err := s.Steps.validate(); err != nil {
+			return fmt.Errorf("subgoal %d: %w", i, err)
 		}
 	}
 	if err := uniqueIDs("trace", g.Traces); err != nil {

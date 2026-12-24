@@ -17,7 +17,7 @@ import {
   missingCounts,
   shapeDiff,
   shapeOf,
-  stepOrder,
+  stepNumber,
   stepsOf,
   waitFinished,
   waitForTraceOf,
@@ -167,7 +167,7 @@ test("Deployment を送信して、etcd での保存のステップを開く", a
   await expect(page.getByLabel("ステップの概要")).toContainText("etcd");
   const links = page.getByRole("region", { name: "関連付け" });
   const fromWrite = links.getByRole("listitem", {
-    name: `前のステップ ステップ ${stepOrder(trace, (write as StepJson).id)}`,
+    name: `前のステップ ステップ ${stepNumber(trace, (write as StepJson).id)}`,
   });
   await expect(fromWrite).toContainText("kube-apiserver");
   await expect(fromWrite).toContainText("etcd-key-revision");
@@ -274,7 +274,7 @@ async function expectLinkBasis(page: Page, trace: TraceJson, link: LinkJson): Pr
   await page.goto(`/traces/${encodeURIComponent(trace.id)}/steps/${encodeURIComponent(link.to)}`);
   const region = page.getByRole("region", { name: "関連付け" });
   const item = region
-    .getByRole("listitem", { name: `前のステップ ステップ ${stepOrder(trace, link.from)}` })
+    .getByRole("listitem", { name: `前のステップ ステップ ${stepNumber(trace, link.from)}` })
     .filter({ hasText: `（ルール ${link.rule ?? ""}）` })
     .first();
   const basis = item.getByRole("list", { name: "根拠" });

@@ -59,14 +59,12 @@ export function readUrl(traceId: string, stepId: string, panel?: SidePanel, show
 }
 
 /**
- * 読む画面の時間の順に並べるステップ。トレースのページと同じく、関係しないステップ（Result.unrelated）は、showUnrelated
+ * 読む画面の処理の流れの順に並べるステップ。トレースのページと同じく、関係しないステップ（Result.unrelated）は、showUnrelated
  * でなければ除く。ただし、開いているステップ stepId は、関係しなくても残す（そのステップの前後を出すため）。
  */
 function visibleSteps(trace: Trace, stepId: string, showUnrelated: boolean) {
   const unrelated = unrelatedIds(trace);
-  return trace.steps
-    .map((step, i) => ({ step, order: i + 1 }))
-    .filter(({ step }) => showUnrelated || step.id === stepId || !unrelated.has(step.id));
+  return trace.steps.filter((step) => showUnrelated || step.id === stepId || !unrelated.has(step.id));
 }
 
 /** 処理の流れの順で、ステップの前と次のステップ。端のステップでは片方が undefined。 */
@@ -77,18 +75,17 @@ export interface NeighborSteps {
 
 /**
  * トレースの中で、ステップ stepId の前と次のステップを返す。関係しないステップは、showUnrelated でなければ飛ばす
- * （visibleSteps）。order は、すべてのステップで振った番号（トレースのページと同じ）。トレースにないステップなら、
- * どちらも undefined。
+ * （visibleSteps）。トレースにないステップなら、どちらも undefined。
  */
 export function neighborSteps(trace: Trace, stepId: string, showUnrelated = false): NeighborSteps {
   const steps = visibleSteps(trace, stepId, showUnrelated);
-  const index = steps.findIndex(({ step }) => step.id === stepId);
+  const index = steps.findIndex((step) => step.id === stepId);
   if (index < 0) {
     return {};
   }
   const at = (i: number): StepRef | undefined => {
-    const v = steps[i];
-    return v ? { id: v.step.id, order: v.order, step: v.step } : undefined;
+    const step = steps[i];
+    return step ? { id: step.id, step } : undefined;
   };
   return { previous: at(index - 1), next: at(index + 1) };
 }
@@ -107,7 +104,7 @@ export interface NeighborAccesses {
  * しないものを除く。トレースにないステップなら、どちらも空。
  */
 export function neighborAccesses(trace: Trace, stepId: string, showUnrelated = false): NeighborAccesses {
-  const steps = visibleSteps(trace, stepId, showUnrelated).map(({ step }) => step);
+  const steps = visibleSteps(trace, stepId, showUnrelated);
   const index = steps.findIndex((s) => s.id === stepId);
   if (index < 0) {
     return { before: [], after: [] };

@@ -17,6 +17,7 @@ import { buildStepView, type StepView } from "./trace/stepView";
 import type { TraceState } from "./trace/traceState";
 import { useTraceOutlet } from "./trace/traceOutlet";
 import { formatClock } from "../api/timestamp";
+import { stepNumber } from "./trace/stepNumber";
 import { describeStep, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
 import { useStackViews, type StackViewControls } from "./values/useStackViews";
@@ -84,7 +85,7 @@ function StepSummary({ view }: { view: StepView }) {
     <>
       <Text size="sm" aria-label="ステップの概要" style={{ overflowWrap: "anywhere" }}>
         <Text span inherit c="dimmed" ff="monospace">
-          {view.order}.{" "}
+          {stepNumber(step.id)}.{" "}
         </Text>
         {step.time ? (
           <Text span inherit c="dimmed" ff="monospace">

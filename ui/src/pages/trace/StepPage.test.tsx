@@ -401,7 +401,7 @@ describe("StepPage", () => {
         },
       }),
     );
-    expect((await screen.findByLabelText("ステップの概要")).textContent).toBe("2. kube-scheduler schedulePod");
+    expect((await screen.findByLabelText("ステップの概要")).textContent).toBe("9. kube-scheduler schedulePod");
     expect(screen.getByRole("region", { name: "関連付け" }).textContent).toContain(
       "関連付けは、記録が完了したときに決まります。",
     );

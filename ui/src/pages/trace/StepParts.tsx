@@ -5,6 +5,7 @@ import type { Access, CorrelationKey } from "../../gen/trace/v1/trace_pb";
 import type { StepValuesState } from "./stepValues";
 import { describeBasis, type StepLinkView, type StepView } from "./stepView";
 import { formatClock } from "../../api/timestamp";
+import { stepNumber } from "./stepNumber";
 import { describeAccessSource, describeAccessTarget, describeStep } from "./traceView";
 
 /** ステップのページと読む画面で使う部品。 */
@@ -50,7 +51,7 @@ function LinkItem({ link, linkTo }: { link: StepLinkView; linkTo: (stepId: strin
     return <AccessLinkItem link={link} access={other.access} />;
   }
   const side = link.direction === "from" ? "前のステップ" : "次のステップ";
-  const name = `ステップ ${other.order ?? other.id}`;
+  const name = `ステップ ${stepNumber(other.id)}`;
   return (
     <Paper component="li" aria-label={`${side} ${name}`} withBorder p="xs" radius="sm">
       <Text size="sm" style={{ overflowWrap: "anywhere" }}>

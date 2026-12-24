@@ -51,12 +51,12 @@ function deploymentTrace(
     })),
     // 関連付けられなかった処理（比べない）。
     { component: "etcd", kind: "etcd-compact", function: "compact" },
-  ].map((s, i) => ({ ...s, id: `${id}-s${i + 1}` }));
+  ].map((s, i) => ({ ...s, id: `s${i + 1}` }));
   return {
     id,
     header: { object: deployment(replicas), startedAt: { seconds: started } },
     steps,
-    result: { uncorrelated: [`${id}-s${steps.length}`], finishedAt: { seconds: started + 10n } },
+    result: { uncorrelated: [`s${steps.length}`], finishedAt: { seconds: started + 10n } },
   };
 }
 
@@ -125,7 +125,7 @@ describe("TraceComparePage", () => {
 
     // ステップを押すと、そのトレースのステップのページを開ける。
     expect(within(pods).getByRole("link", { name: "11. createPods" }).getAttribute("href")).toBe(
-      "/traces/r3/steps/r3-s11",
+      "/traces/r3/steps/s11",
     );
     // 比べた2つのトレースを開ける。
     const headers = screen.getByRole("table", { name: "比べたトレース" });

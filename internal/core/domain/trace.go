@@ -45,7 +45,8 @@ type ObservationLink struct {
 // TraceID はトレースの ID。
 type TraceID string
 
-// StepID はトレースの中のステップの ID。
+// StepID はトレースの中のステップの ID。記録するとき（usecase.Recorder）は、届いた順に s1、s2… と振る。アクセスと捨てた数の
+// 知らせも、同じ番号の並びを使う。画面はこの番号でステップを呼び、StepIDs のない StepRange を読むときの順にも使う。
 type StepID string
 
 // SubmittedObject は、トレースのきっかけになった送信。

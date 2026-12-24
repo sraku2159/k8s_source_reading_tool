@@ -49,7 +49,7 @@ func TestConvertRoundTrip(t *testing.T) {
 	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	g := domain.Goal{
 		ID: "goal-3", Title: "t", Object: "kind: Pod\n", Note: "n", Conclusion: "c", ClosedAt: at.Add(time.Hour),
-		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}}, {Title: "手"}},
+		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn", Steps: domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}}, {Title: "手"}},
 		Traces:      []domain.TraceID{"t1"},
 		StepNotes:   []domain.StepNote{{Trace: "t1", Step: "s1", Note: "x"}},
 		Breakpoints: []domain.GoalBreakpoint{{Component: "kube-scheduler", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}}},
@@ -81,6 +81,35 @@ func TestConvertRoundTrip(t *testing.T) {
 	open.Probes = domain.GoalProbes{}
 	if m := toProto(open, 1); m.Probes != nil {
 		t.Fatalf("toProto of a goal without probes has probes %v, want none", m.Probes)
+	}
+}
+
+// 範囲のステップの一覧（stepIds）を足す前に保存したゴールも、両端だけの範囲として読む。
+func TestRangeSavedWithoutItsSteps(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goals")
+	s := newStore(t, root)
+	if err := os.MkdirAll(filepath.Join(root, "goal-8"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saved := `{"format": "kaidoku-dev/goal", "version": 1, "id": "goal-8", "title": "Deployment を保存する",
+		"subgoals": [{"title": "保存", "steps": {"trace": "t1", "from": "s13", "to": "s18"}}]}`
+	path := filepath.Join(root, "goal-8", goalFileName)
+	if err := os.WriteFile(path, []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.Get(context.Background(), "goal-8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.StepRange{Trace: "t1", From: "s13", To: "s18"}
+	if len(g.Subgoals) != 1 || !reflect.DeepEqual(g.Subgoals[0].Steps, want) {
+		t.Fatalf("Subgoals = %+v, want one with the steps %+v", g.Subgoals, want)
+	}
+	if err := g.Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want nil, so that the goal can be saved again", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != saved {
+		t.Fatalf("reading the goal rewrote its file to %s (%v)", data, err)
 	}
 }
 

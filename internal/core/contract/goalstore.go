@@ -25,7 +25,7 @@ func sampleGoal(title string) domain.Goal {
 		Title:  title,
 		Object: "apiVersion: apps/v1\nkind: Deployment\n",
 		Subgoals: []domain.Subgoal{
-			{Title: "kube-apiserver が受け取る", Note: "a", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}},
+			{Title: "kube-apiserver が受け取る", Note: "a", Steps: domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}},
 			{Title: "etcd に書く", Done: true},
 		},
 		Note:       "# メモ\n",

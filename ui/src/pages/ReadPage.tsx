@@ -387,7 +387,7 @@ const panelLabels: Record<SidePanel, string> = {
 };
 
 /**
- * 読む画面で操作の一覧（Cmd+K）に足す操作。時間の順で前と次のステップに移る操作（端のステップでは片方だけ）、
+ * 読む画面で操作の一覧（Cmd+K）に足す操作。処理の流れの順で前と次のステップに移る操作（端のステップでは片方だけ）、
  * 記録したスタックの外へ出る・中へ入る操作（端のフレームでは片方だけ）、横のパネルのタブを開く操作（今開いている
  * タブは除く）。
  */
@@ -415,7 +415,7 @@ export function readCommands({
           {
             id: `read:step:${side}`,
             group: "このページ",
-            label: `時間の順で${side}のステップに移る`,
+            label: `処理の流れの順で${side}のステップに移る`,
             keywords: ["ステップ", side === "前" ? "戻る" : "進む"],
             shortcut: side === "前" ? readShortcuts.previousStep : readShortcuts.nextStep,
             run: () => goToStep(target.id),
@@ -457,7 +457,7 @@ export function readCommands({
 }
 
 /**
- * 読む画面のキーボードのショートカット（docs/decisions/0023-goal-driven-reading.md の 2、0028 の 7）。時間の順の前と次は
+ * 読む画面のキーボードのショートカット（docs/decisions/0023-goal-driven-reading.md の 2、0028 の 7）。処理の流れの順の前と次は
  * 上下（K と J）、スタックの外と中は左右（H と L）にする。どれも修飾キーなしの1文字なので、入力欄やエディタで打って
  * いるあいだは反応しない。
  */
@@ -522,7 +522,7 @@ function FrameControls({
 }
 
 /**
- * 時間の順の前と次のステップに移るボタン（docs/decisions/0023-goal-driven-reading.md の 2）。開いているタブのまま移る。
+ * 処理の流れの順の前と次のステップに移るボタン（docs/decisions/0023-goal-driven-reading.md の 2）。開いているタブのまま移る。
  * 端のステップでは押せない。
  */
 function StepMoves({
@@ -540,7 +540,7 @@ function StepMoves({
         size="compact-sm"
         variant="default"
         disabled={!previous}
-        title={`時間の順で前のステップに移る（${readShortcuts.previousStep}）`}
+        title={`処理の流れの順で前のステップに移る（${readShortcuts.previousStep}）`}
         onClick={() => previous && onMove(previous.id)}
       >
         前のステップ
@@ -550,7 +550,7 @@ function StepMoves({
         size="compact-sm"
         variant="default"
         disabled={!next}
-        title={`時間の順で次のステップに移る（${readShortcuts.nextStep}）`}
+        title={`処理の流れの順で次のステップに移る（${readShortcuts.nextStep}）`}
         onClick={() => next && onMove(next.id)}
       >
         次のステップ
@@ -566,7 +566,7 @@ function StepHeading({ traceId, total, view }: { traceId: string; total: number;
     <Group justify="space-between" align="baseline" gap="xs">
       <Text size="sm" aria-label="ステップの概要" style={{ overflowWrap: "anywhere" }}>
         <Text span inherit c="dimmed" ff="monospace">
-          {view.order} / {total} 件目{" "}
+          {view.position} / {total} 件目{" "}
         </Text>
         <Text span inherit fw={500}>
           {step.component}

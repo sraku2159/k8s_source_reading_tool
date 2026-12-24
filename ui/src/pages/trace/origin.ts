@@ -4,9 +4,8 @@ import type { Trace } from "../../gen/ui/v1/ui_pb";
 export interface OriginView {
   /** 名前空間/名前（名前空間に属さないものは名前だけ）。 */
   name: string;
-  /** 作ったステップの ID と、処理の流れの順の番号。 */
+  /** 作ったステップの ID。 */
   stepId: string;
-  order: number;
   /** オブジェクトを置いた etcd のキー。種類が分かる。 */
   key?: string;
   /** 作成を要求したユーザー。 */
@@ -16,15 +15,13 @@ export interface OriginView {
 /** 分ける基準にしたオブジェクト。送信したオブジェクトを基準にしたトレースと、基準を残していないトレースでは undefined。 */
 export function originOf(trace: Trace): OriginView | undefined {
   const origin = trace.result?.origin;
-  const index = trace.steps.findIndex((s) => s.id === origin?.step);
-  const step = trace.steps[index];
+  const step = trace.steps.find((s) => s.id === origin?.step);
   if (!origin || !step) {
     return undefined;
   }
   return {
     name: origin.namespace ? `${origin.namespace}/${origin.name}` : origin.name,
     stepId: step.id,
-    order: index + 1,
     key: step.extracted.key || undefined,
     requester: step.extracted.requester || undefined,
   };

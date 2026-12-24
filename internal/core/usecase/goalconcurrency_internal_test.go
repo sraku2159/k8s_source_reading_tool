@@ -54,6 +54,11 @@ func TestContentRevision(t *testing.T) {
 			g.Subgoals = []domain.Subgoal{{Title: "ReplicaSet", Done: false, Note: "n"}}
 			return g
 		}, false},
+		{"サブゴールの範囲のステップ", func(g domain.Goal) domain.Goal {
+			g = g.Clone()
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1", To: "s2", StepIDs: []domain.StepID{"s1", "s3", "s2"}}
+			return g
+		}, false},
 		{"サブゴールの範囲", func(g domain.Goal) domain.Goal {
 			g.Subgoals = []domain.Subgoal{{Title: "ReplicaSet", Done: true, Note: "n", Steps: domain.StepRange{Trace: "t1", From: "s1", To: "s2"}}}
 			return g

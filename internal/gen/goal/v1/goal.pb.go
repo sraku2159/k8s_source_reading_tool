@@ -583,12 +583,15 @@ func (x *Subgoal) GetSteps() *StepRange {
 	return nil
 }
 
-// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to まで。
+// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。from と to は範囲の最初と最後のステップ。
 type StepRange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Trace         string                 `protobuf:"bytes,1,opt,name=trace,proto3" json:"trace,omitempty"`
-	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
-	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Trace string                 `protobuf:"bytes,1,opt,name=trace,proto3" json:"trace,omitempty"`
+	From  string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To    string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	// step_ids は、from から to までのすべてのステップ（両端を含む）。足すだけの項目なので version は 1 のまま（#1014）。この項目を
+	// 足す前に保存した範囲では空で、from から to までを、記録に届いた順で読む。
+	StepIds       []string `protobuf:"bytes,4,rep,name=step_ids,json=stepIds,proto3" json:"step_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -642,6 +645,13 @@ func (x *StepRange) GetTo() string {
 		return x.To
 	}
 	return ""
+}
+
+func (x *StepRange) GetStepIds() []string {
+	if x != nil {
+		return x.StepIds
+	}
+	return nil
 }
 
 // StepNote は、トレースのステップに書いたメモ（domain.StepNote）。
@@ -833,11 +843,12 @@ const file_goal_v1_goal_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x120\n" +
-	"\x05steps\x18\x04 \x01(\v2\x1a.kaidoku.goal.v1.StepRangeR\x05steps\"E\n" +
+	"\x05steps\x18\x04 \x01(\v2\x1a.kaidoku.goal.v1.StepRangeR\x05steps\"`\n" +
 	"\tStepRange\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"H\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\x12\x19\n" +
+	"\bstep_ids\x18\x04 \x03(\tR\astepIds\"H\n" +
 	"\bStepNote\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04step\x18\x02 \x01(\tR\x04step\x12\x12\n" +

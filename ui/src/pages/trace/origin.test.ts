@@ -20,7 +20,6 @@ describe("originOf", () => {
       {
         name: "default/web",
         stepId: "s2",
-        order: 2,
         key: "/registry/services/specs/default/web",
         requester: "system:admin",
       },
@@ -28,7 +27,7 @@ describe("originOf", () => {
     [
       "a cluster-scoped object on a step without values",
       { origin: { step: "s3", name: "team-a" } },
-      { name: "team-a", stepId: "s3", order: 3, key: undefined, requester: undefined },
+      { name: "team-a", stepId: "s3", key: undefined, requester: undefined },
     ],
   ])("%s", (_, result, want) => {
     expect(originOf(create(TraceSchema, { steps, result }))).toEqual(want);

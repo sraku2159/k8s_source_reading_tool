@@ -13,7 +13,9 @@ import {
   describeStep,
   describeTraceError,
   formatKey,
+  formatNumbers,
   hasLaterTimeFirst,
+  hasNumbersOutOfOrder,
   describeRestartReason,
   interleaveMarks,
   interleaveSnapshots,
@@ -63,16 +65,10 @@ describe("buildTraceView", () => {
     ]);
   });
 
-  it("lists the correlated steps in the recorded order, keeping their numbers", () => {
+  it("lists the correlated steps in the order of the trace", () => {
     const view = buildTraceView(finished);
     expect(view.recording).toBe(false);
-    expect(view.rows.map((r) => [r.order, r.step.id])).toEqual([
-      [1, "s1"],
-      [2, "s2"],
-      [3, "s3"],
-      [4, "s4"],
-      [5, "s5"],
-    ]);
+    expect(view.rows.map((r) => r.step.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
   });
 
   it("marks the steps merged into one processing and summarizes each group", () => {
@@ -84,8 +80,8 @@ describe("buildTraceView", () => {
       undefined,
       undefined,
     ]);
-    expect(view.merges.map((m) => [m.group, formatKey(m.key), m.rows.map((r) => r.order)])).toEqual([
-      [1, "workqueue-key=default/web", [2, 3]],
+    expect(view.merges.map((m) => [m.group, formatKey(m.key), formatNumbers(m.rows)])).toEqual([
+      [1, "workqueue-key=default/web", "2、3"],
     ]);
   });
 
@@ -100,10 +96,7 @@ describe("buildTraceView", () => {
 
   it("puts the uncorrelated steps last and skips unknown IDs", () => {
     const view = buildTraceView(finished);
-    expect(view.unmatched.map((r) => [r.order, r.step.id])).toEqual([
-      [6, "s6"],
-      [7, "s7"],
-    ]);
+    expect(view.unmatched.map((r) => r.step.id)).toEqual(["s6", "s7"]);
   });
 
   it("hides the unrelated steps by default, with the merge groups holding them, and recounts the repetitions", () => {
@@ -122,10 +115,10 @@ describe("buildTraceView", () => {
     });
     const hidden = buildTraceView(trace);
     expect(hidden.unrelatedCount).toBe(2);
-    expect(hidden.rows.map((r) => [r.order, r.step.id, r.merge, r.repetition, r.unrelated])).toEqual([
-      [1, "s1", undefined, undefined, undefined],
-      [2, "s2", undefined, undefined, undefined],
-      [4, "s4", undefined, undefined, undefined],
+    expect(hidden.rows.map((r) => [r.step.id, r.merge, r.repetition, r.unrelated])).toEqual([
+      ["s1", undefined, undefined, undefined],
+      ["s2", undefined, undefined, undefined],
+      ["s4", undefined, undefined, undefined],
     ]);
     expect(hidden.merges).toEqual([]);
     expect(hidden.repetitions).toEqual([]);
@@ -133,12 +126,12 @@ describe("buildTraceView", () => {
 
     const shown = buildTraceView(trace, { showUnrelated: true });
     expect(shown.unrelatedCount).toBe(2);
-    expect(shown.rows.map((r) => [r.order, r.step.id, r.merge?.group, r.repetition?.count, r.unrelated])).toEqual([
-      [1, "s1", undefined, undefined, undefined],
-      [2, "s2", 1, 2, undefined],
-      [3, "s3", 1, 2, true],
-      [4, "s4", 2, 2, undefined],
-      [5, "s5", 2, 2, true],
+    expect(shown.rows.map((r) => [r.step.id, r.merge?.group, r.repetition?.count, r.unrelated])).toEqual([
+      ["s1", undefined, undefined, undefined],
+      ["s2", 1, 2, undefined],
+      ["s3", 1, 2, true],
+      ["s4", 2, 2, undefined],
+      ["s5", 2, 2, true],
     ]);
     expect(shown.merges.map((m) => m.group)).toEqual([1, 2]);
   });
@@ -190,7 +183,6 @@ describe("formatting", () => {
 describe("interleaveSnapshots", () => {
   const row = (id: string, seconds?: bigint): StepRow => ({
     step: create(StepSchema, { id, ...(seconds === undefined ? {} : { time: { seconds } }) }),
-    order: 0,
   });
   const at = (seconds: bigint, nanos = 0) => create(TimestampSchema, { seconds, nanos });
   const labels = (lines: ReturnType<typeof interleaveSnapshots>) =>
@@ -221,7 +213,6 @@ describe("mergeMarks and interleaveMarks", () => {
   const at = (seconds: bigint) => create(TimestampSchema, { seconds });
   const row = (id: string, seconds: bigint): StepRow => ({
     step: create(StepSchema, { id, time: { seconds } }),
-    order: 0,
   });
   const markLabel = (l: MarkLine): string => {
     switch (l.kind) {
@@ -356,10 +347,17 @@ describe("the order of the times", () => {
 
   it("finds a row put before the rows of an earlier time", () => {
     const rows = (times: (number | undefined)[]) =>
-      times.map((ms, i): StepRow => ({ step: create(StepSchema, { id: `s${i}`, ...at(ms) }), order: i + 1 }));
+      times.map((ms, i): StepRow => ({ step: create(StepSchema, { id: `s${i}`, ...at(ms) }) }));
     expect(hasLaterTimeFirst(rows(flow))).toBe(true);
     expect(hasLaterTimeFirst(rows([3, undefined, 1]))).toBe(true);
     expect(hasLaterTimeFirst(rows([1, undefined, 1, 4]))).toBe(false);
     expect(hasLaterTimeFirst([])).toBe(false);
+  });
+
+  it("finds a row numbered before the row above it", () => {
+    const rows = (ids: string[]) => ids.map((id): StepRow => ({ step: create(StepSchema, { id }) }));
+    expect(hasNumbersOutOfOrder(rows(["s1", "s3", "s2"]))).toBe(true);
+    expect(hasNumbersOutOfOrder(rows(["s1", "s3", "s7"]))).toBe(false);
+    expect(hasNumbersOutOfOrder(rows(["b", "a"]))).toBe(false);
   });
 });

@@ -93,11 +93,14 @@ message Subgoal {
   StepRange steps = 4;
 }
 
-// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to まで。
+// StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。from と to は範囲の最初と最後のステップ。
 message StepRange {
   string trace = 1;
   string from = 2;
   string to = 3;
+  // step_ids は、from から to までのすべてのステップ（両端を含む）。足すだけの項目なので version は 1 のまま（#1014）。この項目を
+  // 足す前に保存した範囲では空で、from から to までを、記録に届いた順で読む。
+  repeated string step_ids = 4;
 }
 
 // StepNote は、トレースのステップに書いたメモ（domain.StepNote）。

@@ -1,9 +1,9 @@
-import { create } from "@bufbuild/protobuf";
 import { Alert, Button, Fieldset, Group, NativeSelect, Paper, Stack, Text } from "@mantine/core";
 import { useCallback, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useFetched } from "../../api/loadable";
-import { GoalStepRangeSchema, type Trace } from "../../gen/ui/v1/ui_pb";
+import type { Step } from "../../gen/trace/v1/trace_pb";
+import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
@@ -13,8 +13,10 @@ import { shortFunction } from "../../api/functionName";
 import { traceLabel } from "../trace/traceList";
 import { formatDateTime } from "../../api/timestamp";
 import { describeTraceError } from "../trace/traceView";
+import { stepNumber } from "../trace/stepNumber";
 import type { SubgoalEdit } from "./goals";
-import { moveRange, newestTrace, rangeChoices, type RangeChoice, type SubgoalDraft } from "./subgoalDrafts";
+import { makeStepRange } from "./stepRange";
+import { moveRange, newestTrace, rangeChoices, type SubgoalDraft } from "./subgoalDrafts";
 import { useSubgoalDraft } from "./useSubgoalDraft";
 
 /**
@@ -120,13 +122,13 @@ function DraftFromTraces({
   );
 }
 
-/** 下書きを、サブゴールの欄に入れる形にする。説明はサブゴールのメモに入れ、範囲はそのトレースのステップにする。 */
-export function draftsToSubgoals(traceId: string, drafts: readonly SubgoalDraft[]): SubgoalEdit[] {
+/** 下書きを、サブゴールの欄に入れる形にする。説明はサブゴールのメモに入れ、範囲は trace のステップにする。 */
+export function draftsToSubgoals(trace: Trace, drafts: readonly SubgoalDraft[]): SubgoalEdit[] {
   return drafts.map((d) => ({
     title: d.title,
     done: false,
     note: d.description,
-    steps: create(GoalStepRangeSchema, { trace: traceId, from: d.from, to: d.to }),
+    steps: makeStepRange(trace, d.from, d.to),
   }));
 }
 
@@ -156,7 +158,7 @@ function DraftList({
       trace={result.trace}
       initial={result.drafts}
       subgoalCount={subgoalCount}
-      onApply={(drafts) => onApply(draftsToSubgoals(traceId, drafts))}
+      onApply={(drafts) => onApply(draftsToSubgoals(result.trace, drafts))}
       onCancel={onCancel}
     />
   );
@@ -253,11 +255,10 @@ function EditableDrafts({
 
 /** ステップの ID から、一覧に出す短い名前（「#12 etcd: mvcc.(*storeTxnWrite).put」）を作る関数。 */
 function labeler(trace: Trace) {
-  const index = new Map(trace.steps.map((s, i) => [s.id, i]));
+  const steps = new Map(trace.steps.map((s) => [s.id, s]));
   return (id: string) => {
-    const i = index.get(id);
-    const step = i === undefined ? undefined : trace.steps[i];
-    return step && i !== undefined ? `#${i + 1} ${step.component}: ${shortFunction(step.function)}` : id;
+    const step = steps.get(id);
+    return step ? `#${stepNumber(id)} ${step.component}: ${shortFunction(step.function)}` : id;
   };
 }
 
@@ -270,7 +271,7 @@ function RangeModal({
   onChoose,
 }: {
   draft: SubgoalDraft;
-  choices: RangeChoice[];
+  choices: readonly Step[];
   label: (id: string) => string;
   onClose: () => void;
   onChoose: (from: string, to: string) => void;

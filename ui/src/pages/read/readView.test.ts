@@ -36,15 +36,15 @@ describe("neighborSteps", () => {
       { id: "s3", component: "kube-controller-manager" },
     ],
   });
-  const ids = (n: ReturnType<typeof neighborSteps>) => [n.previous?.id, n.previous?.order, n.next?.id, n.next?.order];
+  const ids = (n: ReturnType<typeof neighborSteps>) => [n.previous?.id, n.next?.id];
 
   it("returns the previous and next steps in recorded order", () => {
-    expect(ids(neighborSteps(trace, "s2"))).toEqual(["s1", 1, "s3", 3]);
+    expect(ids(neighborSteps(trace, "s2"))).toEqual(["s1", "s3"]);
   });
 
   it("leaves out the side past the ends and steps not in the trace", () => {
-    expect(ids(neighborSteps(trace, "s1"))).toEqual([undefined, undefined, "s2", 2]);
-    expect(ids(neighborSteps(trace, "s3"))).toEqual(["s2", 2, undefined, undefined]);
+    expect(ids(neighborSteps(trace, "s1"))).toEqual([undefined, "s2"]);
+    expect(ids(neighborSteps(trace, "s3"))).toEqual(["s2", undefined]);
     expect(neighborSteps(trace, "nope")).toEqual({});
   });
 });
@@ -116,9 +116,9 @@ describe("neighbors with the unrelated filter", () => {
   });
   const ids = (accesses: { id: string }[]) => accesses.map((a) => a.id);
 
-  it("skips the unrelated steps by default, keeping the numbers of all steps", () => {
+  it("skips the unrelated steps by default", () => {
     const { previous, next } = neighborSteps(trace, "s3");
-    expect([previous?.id, previous?.order, next?.id]).toEqual(["s1", 1, undefined]);
+    expect([previous?.id, next?.id]).toEqual(["s1", undefined]);
     expect(neighborSteps(trace, "s3", true).next?.id).toBe("s4");
   });
 

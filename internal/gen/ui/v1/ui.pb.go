@@ -4029,7 +4029,7 @@ type Trace struct {
 	Id     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Header *v11.Header            `protobuf:"bytes,2,opt,name=header,proto3" json:"header,omitempty"`
 	// steps は、処理の流れの順のステップ（domain.Trace.InFlowOrder）。時刻の順で、関連付けの元は先より前に置く。ID は記録に届いた順に
-	// 振るので、番号の順とは限らない。
+	// s1、s2… と振る（アクセスと捨てた数の知らせも同じ番号の並びを使う）ので、番号の順とは限らない。画面はこの番号でステップを呼ぶ。
 	Steps []*v11.Step `protobuf:"bytes,3,rep,name=steps,proto3" json:"steps,omitempty"`
 	// snapshots は、記録の途中に取ったスナップショットのマーク。取った順に並べる。
 	Snapshots []*v11.SnapshotMark `protobuf:"bytes,4,rep,name=snapshots,proto3" json:"snapshots,omitempty"`
@@ -11915,13 +11915,16 @@ func (x *GoalSubgoal) GetSteps() *GoalStepRange {
 	return nil
 }
 
-// GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to
-// まで（両端を含む）。3つとも入れるか、範囲ごと持たない。
+// GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。範囲がなければ、メッセージごと持たない。
 type GoalStepRange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Trace         string                 `protobuf:"bytes,1,opt,name=trace,proto3" json:"trace,omitempty"`
-	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
-	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Trace string                 `protobuf:"bytes,1,opt,name=trace,proto3" json:"trace,omitempty"`
+	// from と to は、範囲の最初と最後のステップ。
+	From string `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To   string `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	// step_ids は、from から to までのすべてのステップ（両端を含む）。from で始まり to で終わる。この項目を足す前に保存した範囲
+	// では空で、from から to までを、記録に届いた順（ステップの ID の番号の順）で読む。
+	StepIds       []string `protobuf:"bytes,4,rep,name=step_ids,json=stepIds,proto3" json:"step_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11975,6 +11978,13 @@ func (x *GoalStepRange) GetTo() string {
 		return x.To
 	}
 	return ""
+}
+
+func (x *GoalStepRange) GetStepIds() []string {
+	if x != nil {
+		return x.StepIds
+	}
+	return nil
 }
 
 // GoalStepNote は、トレースのステップに書いたメモ（domain.StepNote）。
@@ -15930,11 +15940,12 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x122\n" +
-	"\x05steps\x18\x04 \x01(\v2\x1c.kaidoku.ui.v1.GoalStepRangeR\x05steps\"I\n" +
+	"\x05steps\x18\x04 \x01(\v2\x1c.kaidoku.ui.v1.GoalStepRangeR\x05steps\"d\n" +
 	"\rGoalStepRange\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"L\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\x12\x19\n" +
+	"\bstep_ids\x18\x04 \x03(\tR\astepIds\"L\n" +
 	"\fGoalStepNote\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04step\x18\x02 \x01(\tR\x04step\x12\x12\n" +
