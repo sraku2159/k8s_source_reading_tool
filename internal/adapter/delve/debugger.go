@@ -192,14 +192,24 @@ func (s *debugSession) ClearBreakpoint(ctx context.Context, id domain.Breakpoint
 }
 
 // call は fn を run の goroutine で呼ばせて、その結果を返す。動いているあいだは Halt で止めさせる。mu を持って呼ぶ。
-func (s *debugSession) call(ctx context.Context, fn func() error) error {
+func (s *debugSession) call(ctx context.Context, fn func() error) error { return s.await(ctx, nil, fn) }
+
+// await は call と同じに fn を呼ばせ、fn が終わるか、fn が started を閉じるまで待つ。started を閉じた fn は、戻るまで run の
+// goroutine を使い続ける（対象は止まったまま）。started が nil なら、fn が終わるまで待つ。mu を持って呼ぶ。
+func (s *debugSession) await(ctx context.Context, started <-chan struct{}, fn func() error) error {
 	if s.detached {
 		return fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
 	}
 	o := &debugOp{fn: fn, done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている
-	err := s.srv.haltUntil(ctx, s.paused.Load, o.done, s.done)
+	ready := started
+	if ready == nil {
+		ready = o.done
+	}
+	err := s.srv.haltUntil(ctx, s.paused.Load, ready, s.done)
 	select {
+	case <-started:
+		return nil
 	case <-o.done:
 		return o.err
 	default:

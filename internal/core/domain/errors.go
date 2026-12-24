@@ -22,6 +22,9 @@ var (
 	// ErrComponentNotRunning は、コンポーネントのプロセスが動いていないことを表す。ErrNotReady の1つで、errors.Is で
 	// ErrNotReady とも一致する。
 	ErrComponentNotRunning = fmt.Errorf("component is not running: %w", ErrNotReady)
+	// ErrDebuggerAttached は、プロセスにデバッガが付いているあいだは、できない操作であることを表す（付いているデバッガがコアダンプを
+	// 取れないときのスナップショット）。ErrNotReady の1つで、errors.Is で ErrNotReady とも一致する。
+	ErrDebuggerAttached = fmt.Errorf("a debugger is attached: %w", ErrNotReady)
 	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
 	ErrConflict = errors.New("conflict")
 )

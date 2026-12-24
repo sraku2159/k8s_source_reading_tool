@@ -38,6 +38,7 @@ var kinds = []Kind{
 	{domain.ErrAlreadyExists, connect.CodeAlreadyExists, "already-exists"},
 	// ErrNotReady の1つなので、ErrNotReady より先に調べる。
 	{domain.ErrComponentNotRunning, connect.CodeFailedPrecondition, "component-not-running"},
+	{domain.ErrDebuggerAttached, connect.CodeFailedPrecondition, "debugger-attached"},
 	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
 	{domain.ErrTraceFinished, connect.CodeFailedPrecondition, "trace-finished"},
 	{domain.ErrConflict, connect.CodeAborted, "conflict"},

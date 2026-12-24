@@ -1,6 +1,6 @@
 import { Code } from "@connectrpc/connect";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { domainErrorKind, failureMessage, type FailureReasons } from "../../api/failure";
 
 /** スナップショットのページの URL。id があれば、その行へのアンカー（#）を付ける。 */
 export function snapshotsUrl(id?: string): string {
@@ -30,6 +30,13 @@ export function recoveredNote(s: Pick<Snapshot, "dumps">): string {
 /** 開けないダンプ（SnapshotDump.missing）の説明。 */
 export const missingDumpNote = "ダンプのファイルか、そのときのバイナリがコンテナに見つからないので、開けません";
 
+/**
+ * ブレークポイントを置いたまま取れなかった理由と、取る方法。デバッガがコアダンプを取れない、古い Go でビルドしたバージョンでだけ
+ * 返る（docs/decisions/0011-snapshot-storage.md の「追記: ブレークポイントを置いたまま取る」）。
+ */
+const debuggerAttachedReason =
+  "ブレークポイントを置いたコンポーネントがあります。このバージョンで使うデバッガは、置いたままではスナップショットを取れません。ブレークポイントをすべて外してから、取り直してください";
+
 /** スナップショットの操作の誤りの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
@@ -39,5 +46,8 @@ const codeDescriptions: FailureReasons = {
 
 /** スナップショットの操作 action（例: スナップショットの取得）に失敗したときの文。 */
 export function describeSnapshotError(action: string, err: unknown): string {
+  if (domainErrorKind(err) === "debugger-attached") {
+    return `${action}に失敗しました。${debuggerAttachedReason}`;
+  }
   return failureMessage(action, err, codeDescriptions);
 }
