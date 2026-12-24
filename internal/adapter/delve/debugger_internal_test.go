@@ -62,7 +62,7 @@ func TestDetachInterruptsAnUnansweredStack(t *testing.T) {
 		stopped: make(chan domain.StopEvent),
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
-		refs:    map[domain.ValueRef]valueRef{},
+		refs:    newValueRefs(),
 	}
 	s.paused.Store(true)
 	go func() { // 止まっていて Continue を待つ run の代わり。

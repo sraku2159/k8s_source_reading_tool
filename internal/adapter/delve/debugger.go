@@ -60,7 +60,7 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 		stop:        make(chan struct{}),
 		done:        make(chan struct{}),
 		breakpoints: map[int]domain.Location{},
-		refs:        map[domain.ValueRef]valueRef{},
+		refs:        newValueRefs(),
 	}
 	go s.run()
 	return s, nil
@@ -71,13 +71,6 @@ type debugOp struct {
 	fn   func() error
 	err  error
 	done chan struct{}
-}
-
-// valueRef は、LoadValue で開く値。止まっているあいだだけ有効で、Continue で捨てる。
-type valueRef struct {
-	name      string
-	expr      string
-	goroutine int64
 }
 
 // debugSession は port.DebugSession を満たす。
@@ -114,9 +107,8 @@ type debugSession struct {
 	bpMu        sync.Mutex
 	breakpoints map[int]domain.Location
 
-	// refs と nextRef は mu を持って触る。
-	refs    map[domain.ValueRef]valueRef
-	nextRef int
+	// refs は、LoadValue で開く値。止まっているあいだだけ使え、Continue で捨てる。mu を持って触る。
+	refs valueRefs
 }
 
 // SetBreakpoint は port.DebugSession を満たす。Location は Function を優先し、なければ File と Line を使う。
@@ -257,7 +249,7 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 	if err := s.ready(); err != nil {
 		return nil, nil, err
 	}
-	return readStack(s.srv.client, s.tree, g, depth, s.refFunc(int64(g)))
+	return readStack(s.srv.client, s.tree, g, depth, s.refs.of(int64(g)))
 }
 
 // readStack は、goroutine g のスタックと値を読む（DebugSession.Stack と、ダンプの SnapshotView.Stack で共通）。
@@ -287,29 +279,19 @@ func readStack(c *rpc2.RPCClient, tree sourcepath.Tree, g domain.GoroutineID, de
 	return convertFrames(tree, frames), values, nil
 }
 
-// refFunc は、goroutine g のスコープで続きを読む参照を作る関数を返す。mu を持って使う。
-func (s *debugSession) refFunc(g int64) refFunc {
-	return func(v *api.Variable, expr string) domain.ValueRef {
-		s.nextRef++
-		ref := domain.ValueRef("v" + strconv.Itoa(s.nextRef))
-		s.refs[ref] = valueRef{name: v.Name, expr: expr, goroutine: g}
-		return ref
-	}
-}
-
 // LoadValue は port.DebugSession を満たす。参照は、それを返した Stack と同じ止まり方のあいだだけ使える。
 // 続きを実行したあとの参照には domain.ErrNotFound を返す。
 func (s *debugSession) LoadValue(_ context.Context, ref domain.ValueRef) (domain.Value, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.refs[ref]
+	r, ok := s.refs.get(ref)
 	if !ok {
 		return domain.Value{}, fmt.Errorf("delve: value %q: %w", ref, domain.ErrNotFound)
 	}
 	if err := s.ready(); err != nil {
 		return domain.Value{}, err
 	}
-	return loadValue(s.srv.client, ref, r, s.refFunc(r.goroutine))
+	return loadValue(s.srv.client, ref, r, s.refs.of(r.goroutine))
 }
 
 // loadValue は、参照 id が指す値 r の中身を読む（DebugSession.LoadValue と、ダンプの SnapshotView.LoadValue で共通）。
@@ -332,7 +314,7 @@ func (s *debugSession) Continue(context.Context) error {
 	}
 	// run が次に止まって paused を true にするより前に、false にしておく。
 	s.paused.Store(false)
-	clear(s.refs)
+	s.refs.clear()
 	select {
 	case s.resume <- struct{}{}:
 		return nil
@@ -355,7 +337,7 @@ func (s *debugSession) Detach(ctx context.Context) error {
 		return nil
 	}
 	s.detached = true
-	clear(s.refs)
+	s.refs.clear()
 	close(s.stop)
 	// 止まっていれば run は Continue を待っているので、Halt を送らずに終わる。
 	haltErr := s.srv.haltUntil(ctx, s.paused.Load, s.done, nil)
