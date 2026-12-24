@@ -20,8 +20,8 @@ export function describeRecordingScope(status: RecordingStatus): string {
     return `この記録は、${traceLabel(status)}です。関係する処理への絞り込みはせず、すべての処理を出します。`;
   }
   if (status.object?.name) {
-    const op = operationLabel(status.object.operation) || "データ";
-    return `この記録は、${traceLabel(status)} の${op}を送信して始めたものです。記録が終わると、送信したデータに関係しない処理を隠します。${howToShow}`;
+    const op = operationLabel(status.object.operation);
+    return `この記録は、${traceLabel(status)} の送信${op ? `（${op}）` : ""}で始めたものです。記録が終わると、送信したデータに関係しない処理を隠します。${howToShow}`;
   }
   return `この記録は、送信を待たずに始めたものです。記録が終わると、${byFirstCreated}${howToShow}`;
 }

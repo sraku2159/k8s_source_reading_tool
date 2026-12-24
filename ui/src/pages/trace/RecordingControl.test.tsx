@@ -72,7 +72,7 @@ describe("RecordingControl", () => {
     });
     await within(control).findByRole("link", { name: "記録中のトレースを見る" });
     expect(control.textContent).toContain(
-      "この記録は、apps/v1 Deployment default/web の作成を送信して始めたものです。",
+      "この記録は、apps/v1 Deployment default/web の送信（作成）で始めたものです。",
     );
     expect(control.textContent).not.toContain("最初に作られたオブジェクト");
   });

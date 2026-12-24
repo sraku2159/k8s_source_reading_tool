@@ -15,7 +15,7 @@ describe("describeRecordingScope", () => {
 
   it("names the submitted object, and says the trace is narrowed to it", () => {
     expect(describeRecordingScope({ state: "recording", traceId: "t1", object: web, startup: [] })).toBe(
-      "この記録は、apps/v1 Deployment default/web の作成を送信して始めたものです。記録が終わると、送信したデータに関係しない処理を隠します。隠した処理は、トレースのページで出せます。",
+      "この記録は、apps/v1 Deployment default/web の送信（作成）で始めたものです。記録が終わると、送信したデータに関係しない処理を隠します。隠した処理は、トレースのページで出せます。",
     );
   });
 
