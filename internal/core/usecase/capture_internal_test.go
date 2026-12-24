@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 残りは、コンポーネントごとに残しているスナップショットを引き、そのコンポーネントの取り付けの数で割る。
+// 残りは、コンポーネントごとに残しているスナップショット（残したバイナリは、同じビルドなら1回）を引き、そのコンポーネントの取り付けの数で割る。
 func TestCaptureBudgets(t *testing.T) {
 	fn := []domain.DetailedFunction{{Component: "a", Function: "p.f"}}
 	targets := []captureTarget{
@@ -16,7 +16,10 @@ func TestCaptureBudgets(t *testing.T) {
 		{process: domain.Process{Component: "a", PID: 2}, functions: fn},
 		{process: domain.Process{Component: "b", PID: 3}, functions: fn},
 	}
-	stored := []domain.Capture{{Component: "a", DiskUsage: 40}, {Component: "b", DiskUsage: 120}, {Component: "c", DiskUsage: 7}}
+	stored := []domain.Capture{
+		{Component: "a", DiskUsage: 10, Binary: "1:1", BinaryDiskUsage: 20}, {Component: "a", DiskUsage: 10, Binary: "1:1", BinaryDiskUsage: 20},
+		{Component: "b", DiskUsage: 120}, {Component: "c", DiskUsage: 7},
+	}
 	got := captureBudgets(targets, stored, 100)
 	want := map[domain.ComponentName]int64{"a": 30, "b": -20}
 	if !reflect.DeepEqual(got, want) {

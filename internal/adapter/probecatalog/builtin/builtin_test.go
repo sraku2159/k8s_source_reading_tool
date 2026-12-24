@@ -35,6 +35,7 @@ var (
 	kubernetesV1_25_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.25.0"}, Commit: "a866cbe2e5bbaa01cfd5e969aa3e033f3282a8a2"}
 	kubernetesV1_35_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.35.0"}, Commit: "66452049f3d692768c39c797b21b793dce80314e"}
 	kubernetesV1_36_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.36.0"}, Commit: "ecf6decece6a6de25a57aad9ba90b6ce580f6f78"}
+	kubernetesV1_38_0 = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v1.38.0"}, Commit: "bc998a1c03da86cbfa27d4904077a94ac827033f"}
 	etcdV3_3_10       = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.3.10"}, Commit: "27fc7e2296f506182f58ce846e48f36b34fe6842"}
 	etcdV3_4_13       = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.4.13"}, Commit: "ae9734ed278b7a1a7dfc82e800471ebbf9fce56f"}
 	etcdV3_5_4        = domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.5.4"}, Commit: "08407ff7600eb16c4445d5f21c4fafaf19412e24"}
@@ -63,6 +64,7 @@ var testdataDirs = map[string]string{
 	kubernetesV1_25_0.Commit: "kubernetes-v1.25.0",
 	kubernetesV1_35_0.Commit: "kubernetes-v1.35.0",
 	kubernetesV1_36_0.Commit: "kubernetes-v1.36.0",
+	kubernetesV1_38_0.Commit: "kubernetes-v1.38.0",
 	etcdV3_3_10.Commit:       "etcd-v3.3.10",
 	etcdV3_4_13.Commit:       "etcd-v3.4.13",
 	etcdV3_5_4.Commit:        "etcd-v3.5.4",
@@ -120,8 +122,8 @@ func TestNewNeedsBrowser(t *testing.T) {
 
 func TestContract(t *testing.T) {
 	for _, c := range components {
-		// すべて置けるソース、古いバージョンのソース、知らないコミット（関数の入口と戻りだけ）。
-		srcs := []domain.ResolvedSource{sourceOf(c), unknownCommit, kubernetesV1_35_0, kubernetesV1_25_0, kubernetesV1_15_0}
+		// すべて置けるソース、ほかのバージョンのソース、知らないコミット（関数の入口と戻りだけ）。
+		srcs := []domain.ResolvedSource{sourceOf(c), unknownCommit, kubernetesV1_38_0, kubernetesV1_35_0, kubernetesV1_25_0, kubernetesV1_15_0}
 		if c == componentbuiltin.Etcd {
 			srcs = []domain.ResolvedSource{sourceOf(c), unknownCommit, etcdV3_5_4, etcdV3_4_13, etcdV3_3_10}
 		}
@@ -133,7 +135,7 @@ func TestContract(t *testing.T) {
 				// 知らないコミットではソースが読めないので、行の定義のあるコンポーネントには置けなかった定義がある。
 				withLines := c == componentbuiltin.KubeControllerManager || c == componentbuiltin.Etcd
 				unplaced := src == unknownCommit && withLines
-				if want, ok := unplacedInOldVersions[src]; ok {
+				if want, ok := unplacedInOtherVersions[src]; ok {
 					unplaced = slices.ContainsFunc(want, func(id domain.ProbeID) bool { return componentOf(t, id) == c })
 				}
 				var unplaceable *domain.Probe
@@ -148,8 +150,9 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// unplacedInOldVersions は、古いバージョンのソースで置けない定義。どれも、同じ処理をする関数がない。
-var unplacedInOldVersions = map[domain.ResolvedSource][]domain.ProbeID{
+// unplacedInOtherVersions は、ほかのバージョンのソースで置けない定義。どれも、同じ処理をする関数がない。
+var unplacedInOtherVersions = map[domain.ResolvedSource][]domain.ProbeID{
+	kubernetesV1_38_0: nil,
 	kubernetesV1_35_0: {
 		"kcm-consistency-wrote-at", "scheduler-schedule-one", "scheduler-run-binding-cycle", "kube-proxy-nftables-endpoint-dnats",
 	},
@@ -275,12 +278,12 @@ func TestUnplacedFor(t *testing.T) {
 	}
 }
 
-// 古いバージョンのソースでは、同じ処理をする関数がない定義だけが、関数がないという理由で置けない。ほかはすべて置ける。
+// ほかのバージョンのソースでは、同じ処理をする関数がない定義だけが、関数がないという理由で置けない。ほかはすべて置ける。
 // workqueue の Add の中の行の2つは、関数は別の名前であるので、行がないという理由になる。
-func TestUnplacedForOldVersions(t *testing.T) {
+func TestUnplacedForOtherVersions(t *testing.T) {
 	c := newCatalog(t)
 	ctx := context.Background()
-	for src, want := range unplacedInOldVersions {
+	for src, want := range unplacedInOtherVersions {
 		var got []domain.ProbeID
 		for _, comp := range components {
 			if (comp == componentbuiltin.Etcd) != strings.HasPrefix(src.Spec.Ref, "v3.") {
@@ -315,7 +318,7 @@ func TestUnplacedForOldVersions(t *testing.T) {
 }
 
 // 名前、引数、型が違うバージョンでは、そのバージョンの書き方で返す。
-func TestProbesForOldVersions(t *testing.T) {
+func TestProbesForOtherVersions(t *testing.T) {
 	for _, tc := range []struct {
 		src       domain.ResolvedSource
 		id        domain.ProbeID
@@ -324,6 +327,9 @@ func TestProbesForOldVersions(t *testing.T) {
 		condition string
 		first     string // 最初に取り出す式
 	}{
+		{kubernetesV1_38_0, "kcm-workqueue-add", "k8s.io/client-go/util/workqueue.(*pausableDelayingType[string]).Add", 0, "", "item"},
+		{kubernetesV1_38_0, "kcm-consistency-wrote-at", "k8s.io/client-go/util/consistency.(*consistencyStore).WroteAt", 0, "", "owner.Namespace"},
+		{kubernetesV1_38_0, "scheduler-assume", "k8s.io/kubernetes/pkg/scheduler/backend/cache.(*cacheImpl).AssumePod", 0, "", "pod.ObjectMeta.UID"},
 		{kubernetesV1_35_0, "scheduler-assume", "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume", 0, "", "assumed.ObjectMeta.UID"},
 		{kubernetesV1_35_0, "kcm-workqueue-add", "k8s.io/client-go/util/workqueue.(*delayingType[string]).Add", 0, "", "item"},
 		{kubernetesV1_25_0, "kcm-workqueue-add", "k8s.io/client-go/util/workqueue.(*delayingType).Add", 0, "len(item.(string)) > 0", "item.(string)"},
@@ -353,6 +359,26 @@ func TestProbesForOldVersions(t *testing.T) {
 		if p.Function != tc.function || p.Line != tc.line || p.Condition != tc.condition || p.Extract[0].Expr != tc.first {
 			t.Errorf("%s = %s line %d if %q reading %q, want %s line %d if %q reading %q",
 				name, p.Function, p.Line, p.Condition, p.Extract[0].Expr, tc.function, tc.line, tc.condition, tc.first)
+		}
+	}
+}
+
+// scheduling queue の Pod の attempts は、参照先のソースで、QueuedPodInfo が直接持つか、埋め込んだ QueueingParams が持つかに
+// 合わせて読む。
+func TestAttemptsOfQueuedPod(t *testing.T) {
+	for src, want := range map[domain.ResolvedSource]string{
+		kubernetesV1_36_0: "podInfo.Attempts", kubernetesV1_38_0: "podInfo.QueueingParams.Attempts",
+	} {
+		probes := probesFor(t, componentbuiltin.KubeScheduler, src)
+		for _, id := range []domain.ProbeID{"scheduler-schedule-one", "scheduler-scheduling-failure"} {
+			i := slices.IndexFunc(probes, func(p domain.Probe) bool { return p.ID == id })
+			if i < 0 {
+				t.Errorf("%s: %s is not placed", src.Spec.Ref, id)
+				continue
+			}
+			if !slices.Contains(probes[i].Extract, domain.Extraction{Name: "attempts", Expr: want}) {
+				t.Errorf("%s: %s reads %v, want attempts from %s", src.Spec.Ref, id, probes[i].Extract, want)
+			}
 		}
 	}
 }
@@ -495,6 +521,12 @@ var notFromExperiment = map[domain.ProbeID]string{
 	"apiserver-etcd-delete": "#680",
 }
 
+// addedToExperiment は、実験のあとで取り出す値を足した観測する箇所と、足した式。古いバージョンの assume を、kube-apiserver の watch の
+// イベントと bind に結ぶのに使う（#980）。
+var addedToExperiment = map[domain.ProbeID][]string{
+	"scheduler-assume": {"assumedPodInfo.PodInfo.Pod.ObjectMeta.Namespace", "assumedPodInfo.PodInfo.Pod.ObjectMeta.ResourceVersion"},
+}
+
 // asInExperiment は、movedFromExperiment の観測する箇所の関数を、実験で置いた関数に戻した probes を返す。
 func asInExperiment(probes []domain.Probe) []domain.Probe {
 	out := slices.Clone(probes)
@@ -509,7 +541,8 @@ func asInExperiment(probes []domain.Probe) []domain.Probe {
 // TestCoversChosenExperimentProbes は、選んだ案の tracepoint をすべて定義が同じ位置で含み、定義の式が実験で読んだ
 // 式のどれかであることを確かめる。行と戻りの式は、同じ関数の入口の tracepoint で読んだ式でもよい（etcd の Txn の
 // 戻りの行のキーは、実験では入口で読んだ）。実験の行は Kubernetes v1.36.0 と etcd v3.6.8 のもの。定義は、ここに
-// 挙げた実験の tracepoint のほかには何も持たない。実験のあとで関数を変えたものは movedFromExperiment で照らす。
+// 挙げた実験の tracepoint のほかには何も持たない。実験のあとで関数を変えたものは movedFromExperiment で、式を足したものは
+// addedToExperiment で照らす。
 func TestCoversChosenExperimentProbes(t *testing.T) {
 	for _, tc := range []struct {
 		file      string
@@ -546,9 +579,9 @@ func TestCoversChosenExperimentProbes(t *testing.T) {
 				if len(p.Extract) == 0 {
 					t.Errorf("probe %s extracts nothing", p.ID)
 				}
-				read := tp.Vars
+				read := slices.Concat(tp.Vars, addedToExperiment[p.ID])
 				if tp.point() != domain.ProbeEntry {
-					read = append(slices.Clone(read), entryVars[p.Function]...)
+					read = append(read, entryVars[p.Function]...)
 				}
 				for _, x := range p.Extract {
 					if !slices.Contains(read, x.Expr) {

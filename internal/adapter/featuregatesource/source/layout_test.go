@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/source"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -59,7 +60,7 @@ layouts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := source.New(repo, layouts...)
+	s, err := source.New(repo, sourceversion.KubeVersionRules, layouts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestLayoutsRejectInvalidDefinitions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			layouts, err := source.LoadLayouts([]byte(b))
 			if err == nil {
-				_, err = source.New(repo, layouts...)
+				_, err = source.New(repo, sourceversion.KubeVersionRules, layouts...)
 			}
 			if err == nil {
 				t.Error("LoadLayouts and New returned no error")
@@ -104,17 +105,21 @@ func TestLayoutsRejectInvalidDefinitions(t *testing.T) {
 	}
 }
 
-// failingReader は、どのファイルにも err を返す FileReader。
-type failingReader struct{ err error }
+// failingBrowser は、どのファイルとディレクトリにも err を返す Browser。
+type failingBrowser struct{ err error }
 
-func (r failingReader) ReadFile(context.Context, domain.ResolvedSource, string) ([]byte, error) {
-	return nil, r.err
+func (b failingBrowser) ReadFile(context.Context, domain.ResolvedSource, string) ([]byte, error) {
+	return nil, b.err
+}
+
+func (b failingBrowser) ListDir(context.Context, domain.ResolvedSource, string) ([]domain.DirEntry, error) {
+	return nil, b.err
 }
 
 // 条件のファイルを読めない（ないのとは違う）ときは、その誤りを返す。
 func TestListReturnsReadErrors(t *testing.T) {
 	broken := errors.New("disk error")
-	s, err := source.New(failingReader{broken})
+	s, err := source.New(failingBrowser{broken}, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +131,7 @@ func TestListReturnsReadErrors(t *testing.T) {
 // 置き場所が変わったら、前に読んだ参照先も、新しい置き場所で読み直す。
 func TestNewFromFollowsTheCurrentLayouts(t *testing.T) {
 	layouts := source.Layouts()
-	s, err := source.NewFrom(repo, func() []source.Layout { return layouts })
+	s, err := source.NewFrom(repo, sourceversion.KubeVersionRules, func() []source.Layout { return layouts })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +157,7 @@ func TestNewFromFollowsTheCurrentLayouts(t *testing.T) {
 	if _, err := s.List(t.Context(), "kube-apiserver", domain.ResolvedSource{Commit: kubeCommit}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("List without layouts: %v, want ErrNotFound", err)
 	}
-	if _, err := source.NewFrom(repo, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+	if _, err := source.NewFrom(repo, sourceversion.KubeVersionRules, nil); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("NewFrom without layouts: %v, want ErrInvalidArgument", err)
 	}
 }

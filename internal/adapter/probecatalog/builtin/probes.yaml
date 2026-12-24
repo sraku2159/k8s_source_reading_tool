@@ -13,8 +13,9 @@
 # 本体の中で、at を含み、前の行が before を含む行（before が空なら at だけ）がちょうど1つあり、式が読む変数がその行で
 # 見えるとき、その行で返す。置けない定義は、近い行や別の関数に付けず、理由と一緒に UnplacedFor で返す。
 #
-# variants は、同じ処理をする関数の名前、引数、型が違う、古いバージョンでの書き方（#801）。上から順に確かめ、最初に置けた
-# 書き方で返す。名前が似ていても、することが違う関数は書かない。たとえば次のものは、古いバージョンでは置かない。
+# variants は、同じ処理をする関数の名前、引数、型が違う、ほかのバージョンでの書き方（#801）。本体に書くのは、デフォルトの
+# 参照先（v1.36.0）での書き方。上から順に確かめ、最初に置けた書き方で返す。名前が似ていても、することが違う関数は書かない。
+# たとえば次のものは、古いバージョンでは置かない。
 #   - scheduler-schedule-one、scheduler-run-binding-cycle、scheduler-scheduling-cycle、scheduler-binding-cycle:
 #     この処理は関数に分かれておらず、ScheduleOne（scheduleOne）の本体と、その中の関数リテラルに書いてある。
 #   - kube-proxy-nftables-endpoint-dnats: v1.35 以前の writeServiceToEndpointRules は、DNAT でなく、endpoint ごとの chain
@@ -28,13 +29,15 @@
 #   - scheduler-scheduling-failure: v1.13 以前は、失敗を1つの関数にまとめていない。schedule、assume、bind（v1.7 は schedule と
 #     bind、v1.6 は scheduleOne）の中に、Pod を queue に戻して理由を書く処理がそれぞれある。
 #   - scheduler-bind: v1.6 は、scheduleOne の中の関数リテラルに書いてある。
-# requires は、引数の名前が同じで型だけが違うバージョンを見分けるために書く。
-# sourcecheck_test.go（build tag sourcecheck）で、v1.6.0 から v1.37.0 までのマイナーバージョンと etcd 3.0〜3.6 のソースで、
-# どの定義が置けるかを確かめた（置けないものは missingUntil）。古い書き方の式は、v1.30.0・v1.25.0・v1.20.0・v1.15.0 と
-# etcd v3.5.21・v3.4.13・v3.3.10 をビルドしたバイナリの DWARF で、読む手順に翻訳できることを確かめた。v1.26.0 と v1.23.0 の
-# kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも確かめた。v1.6.0・v1.7.0・v1.8.0・v1.10.0・v1.12.0・v1.14.0 と
-# etcd 3.0.17・3.1.12・3.2.24・3.3.10 では、ビルドして起動し、Deployment の作成から Pod の割り当てまでが値と一緒に記録される
-# ことを確かめた（amd64。kube-proxy は起動していない）。
+# requires は、引数の名前が同じで型だけが違うバージョンや、関数は残っているがもう通らないバージョン（absent）を見分けるために
+# 書く。
+# sourcecheck_test.go（build tag sourcecheck）で、v1.6.0 から v1.38.0 までのマイナーバージョンと etcd 3.0〜3.7 のソースで、
+# どの定義が置けるかを確かめた（置けないものは missingUntil）。式が読む項目が型にあるかまでは、ソースでは確かめない。
+# 古い書き方の式は、v1.30.0・v1.25.0・v1.20.0・v1.15.0 と etcd v3.5.21・v3.4.13・v3.3.10 をビルドしたバイナリの DWARF で、
+# 読む手順に翻訳できることを確かめた。v1.26.0 と v1.23.0 の kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも
+# 確かめた。v1.6.0・v1.7.0・v1.8.0・v1.10.0・v1.12.0・v1.14.0・v1.37.4・v1.38.0 と、それぞれの依存の情報にある etcd では、
+# ビルドして起動し、Deployment の作成から Pod の割り当てまでが値と一緒に記録されることを確かめた（amd64。v1.14.0 までは
+# kube-proxy を起動していない）。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -67,8 +70,15 @@ probes:
     description: "controller が、処理するオブジェクトのキー（namespace/name）を workqueue に積む。informer のイベントの handler などから呼ばれる。積んだキーは、空いている worker が取り出して sync する。"
     extract:
       - {name: key, expr: item}
-    requires: [{type: k8s.io/client-go/util/workqueue.delayingType, field: TypedInterface}]
+    requires:
+      - {type: k8s.io/client-go/util/workqueue.delayingType, field: TypedInterface}
+      - {type: k8s.io/client-go/util/workqueue.pausableDelayingType, field: delayingType, absent: true}
     variants:
+      # v1.38 から、client-go は、作った delayingType を、Pause と Resume を足す pausableDelayingType で包む（v1.38.0
+      # staging/src/k8s.io/client-go/util/workqueue/delaying_queue.go:124）。controller の Add は、包んだ型の Add（これも
+      # コンパイラが作る）を通り、delayingType の Add を通らない。
+      - function: "k8s.io/client-go/util/workqueue.(*pausableDelayingType[string]).Add"
+        requires: [{type: k8s.io/client-go/util/workqueue.pausableDelayingType, field: delayingType}]
       # v1.30 以前は型引数がなく、キーは interface{}。文字列でないキーの workqueue は、Typed[string] と同じく観測しない。
       - function: "k8s.io/client-go/util/workqueue.(*delayingType).Add"
         requires: [{type: k8s.io/client-go/util/workqueue.delayingType, field: Interface}]
@@ -116,6 +126,9 @@ probes:
       - {name: ownerUID, expr: ownerUID}
       - {name: resource, expr: resource.Resource}
       - {name: resourceVersion, expr: rv}
+    variants:
+      # v1.38 から、client-go に移り、型の名前が変わった（v1.38.0 staging/src/k8s.io/client-go/util/consistency/consistency.go:133）。
+      - function: "k8s.io/client-go/util/consistency.(*consistencyStore).WroteAt"
   # kube-scheduler: 0003 の案B（experiments/scheduler-queue/tracepoints/b.json）の9つの関数。どれも、今の goroutine の
   # 親の ID（runtime.curg.parentGoid、0003 の tracepoints/b.json）を parentGoroutine として取り出す。
   - id: scheduler-queue-add
@@ -157,6 +170,17 @@ probes:
       - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
       - {name: attempts, expr: podInfo.Attempts}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    requires: [{type: k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo, field: Attempts}]
+    variants:
+      # v1.37 から、試した回数は、QueuedPodInfo が埋め込む QueueingParams にある。
+      - requires: [{type: k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo, field: QueueingParams}]
+        extract:
+          - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+          - {name: namespace, expr: podInfo.PodInfo.Pod.ObjectMeta.Namespace}
+          - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
+          - {name: attempts, expr: podInfo.QueueingParams.Attempts}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-scheduling-cycle
     component: kube-scheduler
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).schedulingCycle"
@@ -171,28 +195,47 @@ probes:
     function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).assume"
     stepKind: scheduler-assume
     description: "選んだノードを、kube-scheduler のキャッシュの中だけで Pod に割り当てる。kube-apiserver に書く前に、次の Pod の割り当てがこの Pod を数に入れられるようにする。"
+    # resourceVersion は、scheduler-queue-add を置けない v1.9 以前で kube-apiserver の watch のイベントに、namespace は、UID のない
+    # v1.6 の scheduler-binder-bind に結ぶのに使う（関連付けのルールの resource-version と scheduler-pod-name）。
     extract:
       - {name: uid, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.UID}
+      - {name: namespace, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Namespace}
       - {name: name, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.Name}
+      - {name: resourceVersion, expr: assumedPodInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
       - {name: node, expr: host}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
     variants:
       # v1.35 以前は Pod を受け取る。
       - extract:
           - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: namespace, expr: assumed.ObjectMeta.Namespace}
           - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: resourceVersion, expr: assumed.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+      # v1.38 から、(*Scheduler).assume がなく、AssumeAndReserveInCache が、選んだノードを Pod に書いてからキャッシュの AssumePod を
+      # 呼ぶ（v1.38.0 pkg/scheduler/algorithm.go:781）。AssumeAndReserveInCache は、割り当て済みの Pod のリソースを変えるときに
+      # 何もしないで戻るので、AssumePod に置く。
+      - function: "k8s.io/kubernetes/pkg/scheduler/backend/cache.(*cacheImpl).AssumePod"
+        extract:
+          - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: node, expr: pod.Spec.NodeName}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.8、v1.9
         extract:
           - {name: uid, expr: assumed.ObjectMeta.UID}
+          - {name: namespace, expr: assumed.ObjectMeta.Namespace}
           - {name: name, expr: assumed.ObjectMeta.Name}
+          - {name: resourceVersion, expr: assumed.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler.(*Scheduler).assume" # v1.7
         extract:
           - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: namespace, expr: pod.ObjectMeta.Namespace}
           - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
           - {name: node, expr: host}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       # v1.6 には assume がなく、scheduleOne が、選んだノードを Pod に書いてからキャッシュの AssumePod を呼ぶ（v1.6.0
@@ -200,7 +243,9 @@ probes:
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler/schedulercache.(*schedulerCache).AssumePod"
         extract:
           - {name: uid, expr: pod.ObjectMeta.UID}
+          - {name: namespace, expr: pod.ObjectMeta.Namespace}
           - {name: name, expr: pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: pod.ObjectMeta.ResourceVersion}
           - {name: node, expr: pod.Spec.NodeName}
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
   - id: scheduler-scheduling-failure
@@ -215,7 +260,17 @@ probes:
       - {name: attempts, expr: podInfo.Attempts}
       - {name: code, expr: status.code}
       - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+    requires: [{type: k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo, field: Attempts}]
     variants:
+      # v1.37 から（scheduler-schedule-one と同じ）。
+      - requires: [{type: k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo, field: QueueingParams}]
+        extract:
+          - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
+          - {name: name, expr: podInfo.PodInfo.Pod.ObjectMeta.Name}
+          - {name: resourceVersion, expr: podInfo.PodInfo.Pod.ObjectMeta.ResourceVersion}
+          - {name: attempts, expr: podInfo.QueueingParams.Attempts}
+          - {name: code, expr: status.code}
+          - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       # v1.24〜v1.26。失敗の理由を status でなく error で受け取るので、code は読めない。
       - extract: &failureOfQueuedPod
           - {name: uid, expr: podInfo.PodInfo.Pod.ObjectMeta.UID}
@@ -305,8 +360,8 @@ probes:
           - {name: parentGoroutine, expr: runtime.curg.parentGoid}
       - function: "k8s.io/kubernetes/pkg/scheduler/factory.(*binder).Bind" # v1.10〜v1.16
         extract: *bindingToCreate
-      # v1.9 以前。v1.6 は Binding に Pod の uid を書かない（v1.6.0 plugin/pkg/scheduler/scheduler.go:194）ので、uid は空になり、
-      # 関連付けのルールの pod-bound-status では結ばれない。
+      # v1.9 以前。v1.6 は Binding に Pod の uid を書かない（v1.6.0 plugin/pkg/scheduler/scheduler.go:194）ので、uid は空になる。
+      # 関連付けのルールは、namespace と name で結ぶ（scheduler-pod-name）。
       - function: "k8s.io/kubernetes/plugin/pkg/scheduler/factory.(*binder).Bind"
         extract: *bindingToCreate
   # kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）。

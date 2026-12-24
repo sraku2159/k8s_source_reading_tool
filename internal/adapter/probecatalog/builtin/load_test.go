@@ -84,7 +84,7 @@ probes:
         file: b/pkg/f.go
         condition: ""
         extract: [{name: key, expr: z}]
-        requires: [{type: b/pkg.T, field: G}]
+        requires: [{type: b/pkg.T, field: G, absent: true}]
 `
 	got, err := load([]byte(in))
 	if err != nil {
@@ -101,7 +101,7 @@ probes:
 		variants: []definition{
 			{probe: base, point: domain.ProbeLine, pkg: "a/pkg", recv: "T", fn: "M", anchor: lineAnchor{At: "old"}},
 			{probe: moved, point: domain.ProbeLine, pkg: "b/pkg", recv: "T", fn: "M", anchor: lineAnchor{At: "new"},
-				requires: []requirement{{pkg: "b/pkg", typ: "T", field: "G"}}},
+				requires: []requirement{{pkg: "b/pkg", typ: "T", field: "G", absent: true}}},
 		},
 	}}
 	if !reflect.DeepEqual(got, want) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/source"
 	gitbrowser "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -21,6 +22,10 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		return source.NewFrom(browser, current)
+		versions, err := definitions.CurrentWhole(kubernetesVersionDefinition, env.Definitions)
+		if err != nil {
+			return nil, err
+		}
+		return source.NewFrom(browser, versions, current)
 	})
 }

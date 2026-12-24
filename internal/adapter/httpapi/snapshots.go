@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -63,12 +64,12 @@ type snapshotService struct {
 
 var _ uiv1connect.SnapshotServiceHandler = snapshotService{}
 
-// newSnapshotService は、cfg を使う snapshotService を返す。開いたダンプは、ctx が終わったら閉じる。
-func newSnapshotService(ctx context.Context, cfg SnapshotConfig) snapshotService {
+// newSnapshotService は、cfg を使う snapshotService を返す。開いたダンプは、ctx が終わったら閉じ、閉じ終えるまでを pending に数える。
+func newSnapshotService(ctx context.Context, pending *sync.WaitGroup, cfg SnapshotConfig) snapshotService {
 	s := snapshotService{snapshots: cfg.Control}
 	if cfg.Reader != nil {
 		s.views = newOpenViews(openSnapshotDump(cfg.Reader), cfg.ViewIdle)
-		context.AfterFunc(ctx, s.views.closeAll)
+		s.views.closeWhenDone(ctx, pending)
 	}
 	return s
 }

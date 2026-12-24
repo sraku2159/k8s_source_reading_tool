@@ -26,6 +26,9 @@ func (fixedRecording) RecordStart(ctx context.Context, _ domain.ComponentName, r
 	return run(ctx)
 }
 func (r fixedRecording) Current() (domain.TraceID, bool) { return domain.TraceID(r), true }
+func (r fixedRecording) CurrentRecording() (usecase.CurrentRecording, bool) {
+	return usecase.CurrentRecording{ID: domain.TraceID(r)}, true
+}
 func (fixedRecording) LastEnded() (usecase.EndedRecording, bool) {
 	return usecase.EndedRecording{}, false
 }

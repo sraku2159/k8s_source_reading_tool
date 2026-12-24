@@ -137,7 +137,7 @@ func fromProtoRequires(rs []*catalogv1.TypeRequirement) ([]requirement, error) {
 		if !ok || recv != "" || r.GetField() == "" {
 			return nil, fmt.Errorf("a requirement needs a type with its package and a field, got type %q and field %q", r.GetType(), r.GetField())
 		}
-		out = append(out, requirement{pkg: pkg, typ: name, field: r.GetField()})
+		out = append(out, requirement{pkg: pkg, typ: name, field: r.GetField(), absent: r.GetAbsent()})
 	}
 	return out, nil
 }

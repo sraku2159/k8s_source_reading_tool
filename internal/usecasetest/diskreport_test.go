@@ -129,7 +129,7 @@ func TestDiskReport(t *testing.T) {
 		Traces:    traces,
 		Goals:     goals,
 		Snapshots: diskSnapshots{list: []domain.Snapshot{{Dumps: []domain.ComponentDump{{DiskUsage: 3, Size: 900}, {DiskUsage: 4}}}}},
-		Captures:  diskCaptures{list: []domain.Capture{{DiskUsage: 5}}},
+		Captures:  diskCaptures{list: []domain.Capture{{DiskUsage: 2, Binary: "1:1", BinaryDiskUsage: 1}, {DiskUsage: 2, Binary: "1:1", BinaryDiskUsage: 1}}},
 		Now:       func() time.Time { return now },
 	})
 	got, err := uc.Report(t.Context())

@@ -20,9 +20,11 @@ import (
 //
 //	git clone --depth 1 --branch v1.36.0 https://github.com/kubernetes/kubernetes ~/src/kubernetes-v1.36.0
 //	git clone --depth 1 --branch v1.37.0 https://github.com/kubernetes/kubernetes ~/src/kubernetes-v1.37.0
+//	git clone --depth 1 --branch v1.38.0 https://github.com/kubernetes/kubernetes ~/src/kubernetes-v1.38.0
 //	git clone --depth 1 --branch v3.6.8 https://github.com/etcd-io/etcd ~/src/etcd-v3.6.8
 //	KAIDOKU_GOPLS=$(go env GOPATH)/bin/gopls \
 //	KAIDOKU_K8S_V1_36_0=~/src/kubernetes-v1.36.0 KAIDOKU_K8S_V1_37_0=~/src/kubernetes-v1.37.0 \
+//	KAIDOKU_K8S_V1_38_0=~/src/kubernetes-v1.38.0 \
 //	KAIDOKU_ETCD=~/src/etcd-v3.6.8 \
 //	go test -count=1 -timeout 60m -tags gopls -run Acceptance -v ./internal/adapter/codenavigator/gopls/...
 //
@@ -57,6 +59,7 @@ func TestAcceptanceKubernetes(t *testing.T) {
 	for _, v := range []struct{ env, queries string }{
 		{"KAIDOKU_K8S_V1_36_0", "queries.json"},
 		{"KAIDOKU_K8S_V1_37_0", "queries-v1.37.0.json"},
+		{"KAIDOKU_K8S_V1_38_0", "queries-v1.38.0.json"},
 	} {
 		t.Run(v.env, func(t *testing.T) {
 			root := os.Getenv(v.env)

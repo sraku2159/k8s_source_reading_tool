@@ -397,6 +397,10 @@ message Capture {
   google.protobuf.Duration paused = 7;
   // disk_usage は、写しのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
   int64 disk_usage = 8;
+  // binary、binary_disk_usage、missing は、開くのに使うバイナリ（domain.Capture の同じ名前の項目）。
+  string binary = 9;
+  int64 binary_disk_usage = 10;
+  bool missing = 11;
 }
 
 // CaptureSkipReason は、入口に当たったのに写さなかった理由（domain.CaptureSkipReason）。

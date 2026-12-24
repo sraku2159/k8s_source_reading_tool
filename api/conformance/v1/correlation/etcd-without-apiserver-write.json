@@ -1,0 +1,27 @@
+{
+  "name": "etcd-without-apiserver-write",
+  "note": "v1.31 以前の kube-apiserver と etcd（#980）。kube-apiserver の書き込みを観測できないので、etcd の保存を、キーと revision が同じ応答に結ぶ。Event（だれも watch していない）の保存には通知がない。失敗した Txn の応答の revision は、ほかの書き込みの revision と同じになりうるので、結ばない。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"d","event":{"probe":"etcd-txn-recv","component":"etcd","goroutine":"30","time":"2023-11-14T22:13:20Z","extracted":{"key":"/registry/deployments/default/web"}}},
+    {"id":"e1","truth":"v","event":{"probe":"etcd-txn-recv","component":"etcd","goroutine":"31","time":"2023-11-14T22:13:20.001Z","extracted":{"key":"/registry/events/default/web.1"}}},
+    {"id":"e2","truth":"d","event":{"probe":"etcd-mvcc-put","component":"etcd","goroutine":"20","time":"2023-11-14T22:13:20.002Z","extracted":{"key":"/registry/deployments/default/web","revision":"12"}}},
+    {"id":"e3","truth":"f","event":{"probe":"etcd-txn-recv","component":"etcd","goroutine":"32","time":"2023-11-14T22:13:20.003Z","extracted":{"key":"/registry/deployments/default/web"}}},
+    {"id":"e4","truth":"d","event":{"probe":"etcd-watch-notify","component":"etcd","goroutine":"41","time":"2023-11-14T22:13:20.004Z","extracted":{"key":"/registry/deployments/default/web","revision":"12"}}},
+    {"id":"e5","truth":"v","event":{"probe":"etcd-mvcc-put","component":"etcd","goroutine":"20","time":"2023-11-14T22:13:20.005Z","extracted":{"key":"/registry/events/default/web.1","revision":"13"}}},
+    {"id":"e6","truth":"v","event":{"probe":"etcd-txn-done","component":"etcd","goroutine":"31","time":"2023-11-14T22:13:20.006Z","extracted":{"key":"/registry/events/default/web.1","revision":"13","succeeded":"true"}}},
+    {"id":"e7","truth":"d","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20.007Z","extracted":{"key":"/registry/deployments/default/web","revision":"12"}}},
+    {"id":"e8","truth":"f","event":{"probe":"etcd-txn-done","component":"etcd","goroutine":"32","time":"2023-11-14T22:13:20.008Z","extracted":{"key":"/registry/deployments/default/web","revision":"12","succeeded":"false"}}},
+    {"id":"e9","truth":"d","event":{"probe":"etcd-txn-done","component":"etcd","goroutine":"30","time":"2023-11-14T22:13:20.009Z","extracted":{"key":"/registry/deployments/default/web","revision":"12","succeeded":"true"}}}
+  ],
+  "wantLinks": [
+    {"rule":"etcd-key-revision","from":"e2","to":"e4","basis":[{"kind":"etcd-key-revision","value":"/registry/deployments/default/web@12"}]},
+    {"rule":"etcd-key-revision","from":"e4","to":"e7","basis":[{"kind":"etcd-key-revision","value":"/registry/deployments/default/web@12"}]},
+    {"rule":"etcd-key-revision","from":"e2","to":"e9","basis":[{"kind":"etcd-key-revision","value":"/registry/deployments/default/web@12"}]},
+    {"rule":"etcd-key-revision","from":"e5","to":"e6","basis":[{"kind":"etcd-key-revision","value":"/registry/events/default/web.1@13"}]},
+    {"rule":"etcd-txn-goroutine","from":"e0","to":"e9","basis":[{"kind":"goroutine","value":"etcd//registry/deployments/default/web@30"}]},
+    {"rule":"etcd-txn-goroutine","from":"e1","to":"e6","basis":[{"kind":"goroutine","value":"etcd//registry/events/default/web.1@31"}]},
+    {"rule":"etcd-txn-goroutine","from":"e3","to":"e8","basis":[{"kind":"goroutine","value":"etcd//registry/deployments/default/web@32"}]}
+  ],
+  "wantMerges": []
+}

@@ -229,7 +229,7 @@ func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config
 	if err != nil {
 		return agent.Config{}, err
 	}
-	if cfg.Captures, err = newCaptures(forker, cfg.Snapshots, opts.captures); err != nil {
+	if cfg.Captures, err = newCaptures(forker, cfg.Snapshots, opts.captures, cfg.OnError); err != nil {
 		return agent.Config{}, err
 	}
 	return cfg, nil
@@ -237,15 +237,15 @@ func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config
 
 // newCaptures は、詳しく記録する関数のスナップショットの仕組み（forkcapture）を組み立てる。forker が nil なら
 // nil を返す（エージェントはその操作に domain.ErrNotReady を返す）。コアダンプの取り方と開き方は、スナップショットと
-// 同じもの（snaps.Dumper、snaps.Opener）を使うので、どちらかがなければ誤りを返す。
-func newCaptures(forker forkcapture.Forker, snaps agent.SnapshotConfig, dir string) (port.Captures, error) {
+// 同じもの（snaps.Dumper、snaps.Opener）を使うので、どちらかがなければ誤りを返す。onError は forkcapture.Config.OnError。
+func newCaptures(forker forkcapture.Forker, snaps agent.SnapshotConfig, dir string, onError func(error)) (port.Captures, error) {
 	if forker == nil {
 		return nil, nil
 	}
 	if snaps.Dumper == nil || snaps.Opener == nil {
 		return nil, fmt.Errorf("agent: -use forker= needs -use dumper= and -use dumpopener=: %w", domain.ErrInvalidArgument)
 	}
-	c, err := forkcapture.New(forkcapture.Config{Dir: dir, Forker: forker, Dumper: snaps.Dumper, Opener: snaps.Opener})
+	c, err := forkcapture.New(forkcapture.Config{Dir: dir, Forker: forker, Dumper: snaps.Dumper, Opener: snaps.Opener, OnError: onError})
 	if err != nil {
 		return nil, err
 	}

@@ -23,7 +23,25 @@ import (
 
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
 
-var target = domain.Process{Component: "kube-controller-manager", PID: 101, BinaryPath: "/kaidoku/bin/kube-controller-manager"}
+// target は、スナップショットを取るプロセス。BinaryPath は TestMain で作る。
+var target = domain.Process{Component: "kube-controller-manager", PID: 101}
+
+const builtBinary = "the binary the process was started from"
+
+func TestMain(m *testing.M) { os.Exit(runWithBinary(m)) }
+
+func runWithBinary(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "forkcapture-build-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	target.BinaryPath = filepath.Join(dir, "kube-controller-manager")
+	if err := os.WriteFile(target.BinaryPath, []byte(builtBinary), 0o755); err != nil {
+		panic(err)
+	}
+	return m.Run()
+}
 
 // world は、偽のヘルパーと gcore と Delve が共有する、偽のプロセスとスナップショット。
 type world struct {
@@ -113,10 +131,10 @@ type fakeCore struct {
 	Pad       string
 }
 
-// OpenDump は agent.DumpOpener を満たす。
+// OpenDump は agent.DumpOpener を満たす。スナップショットを取ったときのバイナリでなければ開けない。
 func (w *world) OpenDump(_ context.Context, core, binary string) (port.SnapshotView, error) {
-	if binary != target.BinaryPath {
-		return nil, fmt.Errorf("fake delve: binary %q, want %q", binary, target.BinaryPath)
+	if b, err := os.ReadFile(binary); err != nil || string(b) != builtBinary {
+		return nil, fmt.Errorf("fake delve: binary %q = %q, %v; want the one the process was started from", binary, b, err)
 	}
 	b, err := os.ReadFile(core)
 	if err != nil {
@@ -198,12 +216,23 @@ func newCapturesPending(t *testing.T, w *world, dir string, pending int) *forkca
 
 func newFixture(t *testing.T) contract.CaptureFixture {
 	w := newWorld()
-	c := newCaptures(t, w, t.TempDir())
+	dir, p := t.TempDir(), built(t)
+	c := newCaptures(t, w, dir)
+	remove := func(t *testing.T, path string) {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return contract.CaptureFixture{
-		Capturer: c, Store: c, Target: target, Function: syncDeployment,
-		Trigger: func(*testing.T) { w.hit(syncDeployment, 21) },
-		Missing: domain.Process{Component: target.Component, PID: 999},
-		Running: func(*testing.T, domain.Process) bool { return true },
+		Capturer: c, Store: c, Target: p, Function: syncDeployment,
+		Trigger:     func(*testing.T) { w.hit(syncDeployment, 21) },
+		Missing:     domain.Process{Component: target.Component, PID: 999},
+		Running:     func(*testing.T, domain.Process) bool { return true },
+		RemoveBuild: func(t *testing.T) { remove(t, p.BinaryPath) },
+		LoseBinary: func(t *testing.T, id domain.CaptureID) {
+			remove(t, p.BinaryPath)
+			remove(t, filepath.Join(dir, string(id)+".bin"))
+		},
 	}
 }
 
@@ -296,6 +325,176 @@ func TestStoresCompressedAndSurvivesRestart(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(dir, ".*")); len(left) != 0 {
 		t.Errorf("temporary files left: %v", left)
 	}
+}
+
+// take は、process の入口に n 回当ててスナップショットを取り、返す。
+func take(t *testing.T, w *world, c *forkcapture.Captures, process domain.Process, n int) []domain.Capture {
+	t.Helper()
+	s, err := c.Capture(t.Context(), process)
+	if err != nil {
+		t.Fatalf("Capture: %v", err)
+	}
+	if err := s.SetPlan(t.Context(), plan(n, 0)); err != nil {
+		t.Fatalf("SetPlan: %v", err)
+	}
+	for range n {
+		w.hit(syncDeployment, 21)
+	}
+	var out []domain.Capture
+	for _, e := range drain(t, s) {
+		if e.Kind != domain.CaptureTaken {
+			t.Fatalf("event %+v, want taken", e)
+		}
+		out = append(out, e.Capture)
+	}
+	if len(out) != n {
+		t.Fatalf("took %d captures, want %d", len(out), n)
+	}
+	return out
+}
+
+// built は、コンポーネントをビルドしたことにして、そのバイナリで動くプロセスを返す。
+func built(t *testing.T) domain.Process {
+	t.Helper()
+	p := target
+	p.BinaryPath = filepath.Join(t.TempDir(), "kube-controller-manager")
+	if err := os.WriteFile(p.BinaryPath, []byte(builtBinary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// openAndClose は、x を開いて入口のフレームを読み、閉じる。
+func openAndClose(t *testing.T, c *forkcapture.Captures, x domain.Capture) {
+	t.Helper()
+	v, err := c.Open(t.Context(), x.ID)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if frames, _, err := v.Stack(t.Context(), 21, 0); err != nil || len(frames) == 0 || frames[0].Function != syncDeployment {
+		t.Errorf("Stack = %v, %v", frames, err)
+	}
+	if err := v.Close(t.Context()); err != nil {
+		t.Errorf("view Close: %v", err)
+	}
+}
+
+func files(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+// ビルドし直して前のビルドが消えても、前に取ったスナップショットを開ける。同じビルドのものは1つのバイナリを共有し、
+// 全部消すとバイナリも消える（#976）。
+func TestOpensAfterTheBuildIsRemoved(t *testing.T) {
+	w := newWorld()
+	dir := t.TempDir()
+	c := newCaptures(t, w, dir)
+	p := built(t)
+	taken := take(t, w, c, p, 2)
+	if err := os.Remove(p.BinaryPath); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := c.List(t.Context())
+	if err != nil || !slices.Equal(list, taken) {
+		t.Fatalf("List after the build is removed = %+v, %v; want %+v", list, err, taken)
+	}
+	a, b := list[0], list[1]
+	if a.Missing || a.Binary == "" || a.Binary != b.Binary || a.BinaryDiskUsage <= 0 {
+		t.Errorf("binaries = %+v and %+v, want one shared binary", a, b)
+	}
+	if got, want := domain.CaptureDiskUsage(list), a.DiskUsage+b.DiskUsage+a.BinaryDiskUsage; got != want {
+		t.Errorf("CaptureDiskUsage = %d, want %d (the shared binary once)", got, want)
+	}
+	openAndClose(t, newCaptures(t, w, dir), a)
+
+	for _, x := range list {
+		if err := c.Delete(t.Context(), x.ID); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+	}
+	if left := files(t, dir); len(left) != 0 {
+		t.Errorf("files after deleting every capture: %v, want none", left)
+	}
+}
+
+// バイナリを残すようにする前に取ったものは、取ったときのビルドがまだあれば、起動したときに残す。もうなければ、開けない
+// ことを一覧に出し、開くと、ビルドし直したために消えたことが分かる誤りを返す（#976）。
+func TestCapturesWithoutKeptBinary(t *testing.T) {
+	w := newWorld()
+	dir := t.TempDir()
+	c := newCaptures(t, w, dir)
+	p := built(t)
+	x := take(t, w, c, p, 1)[0]
+	kept := filepath.Join(dir, string(x.ID)+".bin")
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	list, err := c.List(t.Context())
+	if err != nil || len(list) != 1 || list[0].Missing || list[0].BinaryDiskUsage != 0 {
+		t.Fatalf("List while the build is there = %+v, %v; want it openable without a kept binary", list, err)
+	}
+	openAndClose(t, c, x)
+
+	newCaptures(t, w, dir)
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("the binary is not kept after the restart: %v", err)
+	}
+
+	for _, path := range []string{kept, p.BinaryPath} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c = newCaptures(t, w, dir)
+	if list, err = c.List(t.Context()); err != nil || len(list) != 1 || !list[0].Missing {
+		t.Errorf("List after the build is gone = %+v, %v; want it listed as missing", list, err)
+	}
+	if _, err := c.Open(t.Context(), x.ID); !errors.Is(err, domain.ErrNotFound) || !strings.Contains(err.Error(), "built again") {
+		t.Errorf("Open after the build is gone = %v, want ErrNotFound with the reason", err)
+	}
+	if err := c.Delete(t.Context(), x.ID); err != nil {
+		t.Errorf("Delete: %v", err)
+	}
+}
+
+// 開いたまま、または置く途中でエージェントが終わると、圧縮していないコアダンプや、目録のないファイルが残る。次に起動した
+// ときに消し、取り終えたスナップショットは残す（#975）。
+func TestRemovesLeftoversOfThePreviousAgent(t *testing.T) {
+	w := newWorld()
+	dir := t.TempDir()
+	c := newCaptures(t, w, dir)
+	x := take(t, w, c, target, 1)[0]
+	want := files(t, dir)
+	if _, err := c.Open(t.Context(), x.ID); err != nil { // 閉じずに、次のエージェントに替わる。
+		t.Fatalf("Open: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".dump-1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"half.core.zst", "half.bin", "half.json.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := files(t, dir); len(got) != len(want)+5 {
+		t.Fatalf("files before the restart = %v, want the leftovers beside %v", got, want)
+	}
+
+	again := newCaptures(t, w, dir)
+	if got := files(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files after the restart = %v, want %v", got, want)
+	}
+	openAndClose(t, again, x)
 }
 
 // MaxBytes に達したら、スナップショットを捨てて domain.CaptureOverBudget で知らせる。

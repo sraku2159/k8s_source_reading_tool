@@ -43,7 +43,8 @@ const kinds: Record<string, KindInfo> = {
   traces: { label: "トレース", description: "記録したトレース。" },
   snapshots: {
     label: "スナップショット",
-    description: "コンポーネントのコンテナの中にあります。スナップショットのページから消せます。",
+    description:
+      "コンポーネントのコンテナの中にあります。スナップショットのページから消せます。関数の入口で取ったものは、開くために残したバイナリも含みます。",
   },
 };
 

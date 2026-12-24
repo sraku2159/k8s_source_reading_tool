@@ -5,16 +5,20 @@ import { recordingEnded, startFailureMessage, stopFailureMessage, toRecordingSta
 
 describe("toRecordingStatus", () => {
   it("reads the recording trace, or idle", () => {
-    expect(toRecordingStatus({ recording: true, traceId: "t1" })).toEqual({ state: "recording", traceId: "t1" });
-    expect(toRecordingStatus({ recording: false, traceId: "" })).toEqual({ state: "idle" });
+    expect(toRecordingStatus({ recording: true, traceId: "t1", startup: ["etcd"] })).toEqual({
+      state: "recording",
+      traceId: "t1",
+      startup: ["etcd"],
+    });
+    expect(toRecordingStatus({ recording: false, traceId: "", startup: [] })).toEqual({ state: "idle" });
   });
 });
 
 describe("recordingEnded", () => {
   it("is ended when nothing or another trace is recording, and not while unknown", () => {
     expect(recordingEnded("t1", { state: "idle" })).toBe(true);
-    expect(recordingEnded("t1", { state: "recording", traceId: "t2" })).toBe(true);
-    expect(recordingEnded("t1", { state: "recording", traceId: "t1" })).toBe(false);
+    expect(recordingEnded("t1", { state: "recording", traceId: "t2", startup: [] })).toBe(true);
+    expect(recordingEnded("t1", { state: "recording", traceId: "t1", startup: [] })).toBe(false);
     expect(recordingEnded("t1", { state: "unknown", message: "down" })).toBe(false);
   });
 });

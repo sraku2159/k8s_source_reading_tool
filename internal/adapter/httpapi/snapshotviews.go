@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -33,6 +34,8 @@ type openView struct {
 	ready chan struct{}
 	view  port.SnapshotView
 	err   error
+	// cancel は、開いている途中なら取り消す（サーバーを終えるとき）。
+	cancel context.CancelFunc
 	// users は、いまこのダンプを使っている要求の数。0 のあいだだけ、時間切れで閉じる。
 	users int
 	timer *time.Timer
@@ -49,6 +52,10 @@ type openViews[K comparable] struct {
 
 	mu    sync.Mutex
 	views map[K]*openView
+	// closed は、closeAll を呼んだこと。そのあとは開かない（開いても、閉じる機会がない）。
+	closed bool
+	// closing は、表から外して、まだ閉じ終えていないダンプの数。
+	closing sync.WaitGroup
 }
 
 // newOpenViews は、open でダンプを開く openViews を返す。idle が 0 以下なら DefaultSnapshotViewIdle。
@@ -90,24 +97,9 @@ func (o *openViews[K]) use(ctx context.Context, key K, f func(port.SnapshotView)
 
 // acquire は key のダンプを開いて（開いていれば待って）使い始める。開けなかったときは覚えず、次の要求で開き直す。
 func (o *openViews[K]) acquire(ctx context.Context, key K) (*openView, error) {
-	o.mu.Lock()
-	v, ok := o.views[key]
-	if !ok {
-		v = &openView{ready: make(chan struct{})}
-		o.views[key] = v
-	}
-	v.users++
-	if v.timer != nil {
-		v.timer.Stop()
-	}
-	o.mu.Unlock()
-
-	if !ok {
-		// 開くのは、この要求が取り消されても続ける（openTimeout）。
-		go func() {
-			v.view, v.err = o.open(ctx, key)
-			close(v.ready)
-		}()
+	v, err := o.enter(ctx, key)
+	if err != nil {
+		return nil, err
 	}
 	select {
 	case <-v.ready:
@@ -117,7 +109,7 @@ func (o *openViews[K]) acquire(ctx context.Context, key K) (*openView, error) {
 	}
 	if v.err != nil {
 		o.release(key, v)
-		o.forget(key, v)
+		o.drop(key, v)
 		return nil, v.err
 	}
 	o.mu.Lock()
@@ -131,10 +123,30 @@ func (o *openViews[K]) acquire(ctx context.Context, key K) (*openView, error) {
 	return v, nil
 }
 
-func (o *openViews[K]) open(ctx context.Context, key K) (port.SnapshotView, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
-	defer cancel()
-	return o.openFunc(ctx, key)
+// enter は、key のダンプ（まだなければ、開き始めたもの）を返し、使っている要求に数える。
+func (o *openViews[K]) enter(ctx context.Context, key K) (*openView, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closed {
+		return nil, fmt.Errorf("httpapi: the server is stopping: %w", domain.ErrNotReady)
+	}
+	v, ok := o.views[key]
+	if !ok {
+		// 開くのは、この要求が取り消されても続ける（openTimeout）。
+		opening, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
+		v = &openView{ready: make(chan struct{}), cancel: cancel}
+		o.views[key] = v
+		go func() {
+			defer cancel()
+			v.view, v.err = o.openFunc(opening, key)
+			close(v.ready)
+		}()
+	}
+	v.users++
+	if v.timer != nil {
+		v.timer.Stop()
+	}
+	return v, nil
 }
 
 // release は使い終わったことを記し、どの要求も使っていなければ、idle のあと閉じるようにする。
@@ -155,20 +167,26 @@ func (o *openViews[K]) release(key K, v *openView) {
 // expire は、時間切れのときに、まだどの要求も使っていなければ閉じる。
 func (o *openViews[K]) expire(key K, v *openView) {
 	o.mu.Lock()
-	idle := o.views[key] == v && v.users == 0
-	if idle {
-		delete(o.views, key)
-	}
+	idle := v.users == 0 && o.takeLocked(key, v)
 	o.mu.Unlock()
 	if idle {
-		closeView(v)
+		o.closeTaken(v)
 	}
 }
 
-// forget は、key がまだ v を指していれば外す。外したら true。
-func (o *openViews[K]) forget(key K, v *openView) bool {
+// drop は、key がまだ v を指していれば外して閉じる。
+func (o *openViews[K]) drop(key K, v *openView) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	taken := o.takeLocked(key, v)
+	o.mu.Unlock()
+	if taken {
+		o.closeTaken(v)
+	}
+}
+
+// takeLocked は、key がまだ v を指していれば表から外し、true を返す。true なら、呼んだ側が closeTaken で閉じる。外してから
+// 閉じ終えるまでを closing に数えるので、closeAll は、ほかで閉じている途中のものも待てる。o.mu を持って呼ぶ。
+func (o *openViews[K]) takeLocked(key K, v *openView) bool {
 	if o.views[key] != v {
 		return false
 	}
@@ -176,19 +194,38 @@ func (o *openViews[K]) forget(key K, v *openView) bool {
 	if v.timer != nil {
 		v.timer.Stop()
 	}
+	o.closing.Add(1)
 	return true
 }
 
-// drop は、key がまだ v を指していれば外して閉じる。
-func (o *openViews[K]) drop(key K, v *openView) {
-	if o.forget(key, v) {
-		closeView(v)
-	}
+// closeTaken は、takeLocked で外したダンプを閉じる。
+func (o *openViews[K]) closeTaken(v *openView) {
+	defer o.closing.Done()
+	closeView(v)
 }
 
-// closeAll は、開いたダンプをすべて閉じる（サーバーを終えるとき）。
+// closeWhenDone は、ctx が終わったら、開いたダンプをすべて閉じる（closeAll）。閉じ終えるまでを pending に数えるので、
+// サーバーを終える側は pending を待ってからプロセスを終える。待たずに終えると、閉じる要求がコンテナのエージェントに
+// 届かず、dlv core と伸ばしたコアダンプが残る（#975）。
+func (o *openViews[K]) closeWhenDone(ctx context.Context, pending *sync.WaitGroup) {
+	pending.Add(1)
+	context.AfterFunc(ctx, func() {
+		defer pending.Done()
+		o.closeAll()
+	})
+}
+
+// closeAll は、開いたダンプをすべて閉じ、そのあとは開かないようにする（サーバーを終えるとき）。開いている途中のものは
+// 取り消し、時間切れなどですでに閉じ始めていたものも、閉じ終えるまで待つ。
 func (o *openViews[K]) closeAll() {
+	o.mu.Lock()
+	o.closed = true
+	for _, v := range o.views {
+		v.cancel()
+	}
+	o.mu.Unlock()
 	o.closeMatching(func(K) bool { return true })
+	o.closing.Wait()
 }
 
 // closeMatching は、match が true を返すキーの開いたダンプをすべて閉じる（スナップショットを消すときなど）。
@@ -197,18 +234,17 @@ func (o *openViews[K]) closeMatching(match func(K) bool) {
 	o.mu.Lock()
 	var closing []*openView
 	for k, v := range o.views {
-		if match(k) {
-			delete(o.views, k)
-			if v.timer != nil {
-				v.timer.Stop()
-			}
+		if match(k) && o.takeLocked(k, v) {
 			closing = append(closing, v)
 		}
 	}
 	o.mu.Unlock()
+	// 1つが遅くても、ほかを待たせない。
+	var wg sync.WaitGroup
 	for _, v := range closing {
-		closeView(v)
+		wg.Go(func() { o.closeTaken(v) })
 	}
+	wg.Wait()
 }
 
 // closeView は、開いたダンプを閉じる。開いている途中なら、開き終わるのを待ってから閉じる。閉じるときの誤りは、

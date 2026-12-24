@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Operation } from "../../gen/trace/v1/trace_pb";
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -44,7 +45,7 @@ describe("RecordingControl", () => {
     expect(document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
       "kubectl など、この画面の外から送る前に押します",
     );
-    expect(control.textContent).toContain("関係する処理への絞り込みはしません");
+    expect(control.textContent).toContain("「記録を始める」で始めた記録が終わると、");
 
     fireEvent.click(button);
     const link = await within(control).findByRole("link", { name: "記録中のトレースを見る" });
@@ -52,6 +53,28 @@ describe("RecordingControl", () => {
     expect(within(control).getByLabelText("記録の状態").textContent).toBe("記録中");
     expect(within(control).queryByRole("button", { name: "記録を始める" })).toBeNull();
     expect(state.starts).toBe(1);
+    expect(control.textContent).toContain("この記録は、送信を待たずに始めたものです。");
+  });
+
+  // 送信で始めた記録でも「送ったオブジェクトが分からない」と出ていた（#973）。
+  it("names the submitted object while the recording started by a submission is running", async () => {
+    const control = await openControl({
+      getRecording: () => ({
+        recording: true,
+        traceId: "t1",
+        object: {
+          gvk: { group: "apps", version: "v1", kind: "Deployment" },
+          namespace: "default",
+          name: "web",
+          operation: Operation.CREATE,
+        },
+      }),
+    });
+    await within(control).findByRole("link", { name: "記録中のトレースを見る" });
+    expect(control.textContent).toContain(
+      "この記録は、apps/v1 Deployment default/web の送信（作成）で始めたものです。",
+    );
+    expect(control.textContent).not.toContain("最初に作られたオブジェクト");
   });
 
   it("puts the trace into the open goal picked before starting", async () => {

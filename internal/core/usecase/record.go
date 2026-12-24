@@ -49,7 +49,7 @@ type RecorderConfig struct {
 	OnError func(error)
 	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
 	DetailedFunctions DetailedFunctionLister
-	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計の上限（バイト）。
+	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの大きさの合計（domain.CaptureDiskUsage）の上限（バイト）。
 	// 0 なら DefaultCaptureBudget。負なら error。
 	CaptureBudget int64
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。

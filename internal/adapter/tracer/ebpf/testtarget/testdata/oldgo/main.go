@@ -65,6 +65,25 @@ func check(n int) error {
 	return nil
 }
 
+// answer は、同じ名前で型の違う変数 reply を、中のブロックと外側で宣言する（etcd 3.2 の (*EtcdServer).Txn と同じ形。#980）。
+//
+//go:noinline
+func answer(p *pod, cached bool) (*pod, error) {
+	if cached {
+		var reply *pod
+		reply = p
+		return reply, nil
+	}
+	reply, err := wrap(p)
+	if err != nil {
+		return nil, err
+	}
+	return reply.(*pod), nil // probe:shadowed
+}
+
+//go:noinline
+func wrap(p *pod) (interface{}, error) { return p, nil }
+
 // atMost は、入口のスタックの確かめがなく、比較の分岐がある（#945）。Go 1.8 の arm64 は、ほかの関数を呼ばない関数にも確かめを
 // 入れるので、go:nosplit で外す。
 //
@@ -103,6 +122,7 @@ func main() {
 		_, _ = unnamed(1)
 		_, _ = blank(1)
 		_ = retry("retry", 1)
+		_, _ = answer(&pod{}, false)
 		_, _ = sync(sc.Text(), &pod{meta: meta{UID: "u-1"}, Name: "web", Replicas: 3}, &pod{meta: meta{UID: "u-2"}, Name: "obj", Replicas: 5})
 	}
 }

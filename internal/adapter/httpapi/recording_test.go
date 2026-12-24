@@ -16,6 +16,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
@@ -26,6 +27,9 @@ type stubRecording struct {
 	next     int
 	starts   []domain.SubmittedObject
 	startErr error
+	// object と startup は、記録の途中の記録が何を記録しているか。
+	object  domain.SubmittedObject
+	startup []domain.ComponentName
 	// stopErr は StopTrace が返す誤り。stuck なら、StopTrace で終えずに記録の途中のままにする。
 	stopErr error
 	stuck   bool
@@ -47,6 +51,7 @@ func (r *stubRecording) RecordStart(ctx context.Context, component domain.Compon
 	r.next++
 	r.current = domain.TraceID("t" + strconv.Itoa(r.next))
 	r.recordedStarts = append(r.recordedStarts, component)
+	r.object, r.startup = domain.SubmittedObject{}, []domain.ComponentName{component}
 	r.mu.Unlock()
 	defer func() { _, _ = r.Stop(ctx) }()
 	return run(ctx)
@@ -64,7 +69,17 @@ func (r *stubRecording) Start(_ context.Context, object domain.SubmittedObject) 
 	r.next++
 	r.current = domain.TraceID("t" + strconv.Itoa(r.next))
 	r.starts = append(r.starts, object)
+	r.object, r.startup = object, nil
 	return r.current, nil
+}
+
+func (r *stubRecording) CurrentRecording() (usecase.CurrentRecording, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.current == "" {
+		return usecase.CurrentRecording{}, false
+	}
+	return usecase.CurrentRecording{ID: r.current, Object: r.object, Startup: slices.Clone(r.startup)}, true
 }
 
 func (r *stubRecording) Stop(context.Context) (domain.TraceID, error) {
@@ -165,6 +180,60 @@ func TestRecordingStartStop(t *testing.T) {
 	if state.Msg.GetRecording() || state.Msg.GetTraceId() != "" {
 		t.Errorf("GetRecording after stop = %v, want not recording", state.Msg)
 	}
+}
+
+// GetRecording は、記録の途中なら、送信したオブジェクトか、起動するコンポーネントを返す。
+func TestGetRecordingReturnsWhatIsRecorded(t *testing.T) {
+	web := domain.SubmittedObject{
+		GVK:       domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"},
+		Namespace: "default", Name: "web", Operation: domain.OperationCreate,
+	}
+	get := func(t *testing.T, rec *stubRecording) *uiv1.GetRecordingResponse {
+		t.Helper()
+		res, err := newFixtureWith(t, nil, withRecording(rec)).traceClient().GetRecording(t.Context(), connect.NewRequest(&uiv1.GetRecordingRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg
+	}
+
+	t.Run("submission", func(t *testing.T) {
+		rec := &stubRecording{}
+		if _, err := rec.Start(t.Context(), web); err != nil {
+			t.Fatal(err)
+		}
+		got := get(t, rec)
+		o := got.GetObject()
+		if o.GetGvk().GetKind() != "Deployment" || o.GetNamespace() != "default" || o.GetName() != "web" || o.GetOperation() != tracev1.Operation_OPERATION_CREATE {
+			t.Errorf("object = %v, want the created Deployment default/web", o)
+		}
+		if len(got.GetStartup()) != 0 {
+			t.Errorf("startup = %q, want none", got.GetStartup())
+		}
+	})
+	t.Run("without a submission", func(t *testing.T) {
+		rec := &stubRecording{}
+		if _, err := rec.Start(t.Context(), domain.SubmittedObject{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := get(t, rec); !got.GetRecording() || got.GetObject().GetName() != "" || len(got.GetStartup()) != 0 {
+			t.Errorf("GetRecording = %v, want recording without an object and startup", got)
+		}
+	})
+	t.Run("startup", func(t *testing.T) {
+		rec := &stubRecording{}
+		_ = rec.RecordStart(t.Context(), "etcd", func(context.Context) error {
+			if got := get(t, rec); !slices.Equal(got.GetStartup(), []string{"etcd"}) || got.GetObject().GetName() != "" {
+				t.Errorf("GetRecording = %v, want the startup of etcd without an object", got)
+			}
+			return nil
+		})
+	})
+	t.Run("not recording", func(t *testing.T) {
+		if got := get(t, &stubRecording{}); got.GetObject() != nil || len(got.GetStartup()) != 0 {
+			t.Errorf("GetRecording = %v, want no object and startup", got)
+		}
+	})
 }
 
 // GetRecording は、最後に終わった記録と、終わった理由を返す。まだ終わった記録がなければ空にする。
