@@ -80,6 +80,8 @@ type Config struct {
 	Goals GoalConfig
 	// Features は、選んだ参照先で使える機能と、バージョンの組み合わせ、外の定義。
 	Features FeatureConfig
+	// Releases は、正式リリースの一覧。nil なら failed_precondition を返す。
+	Releases Releases
 	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。
 	Disk Disk
 	// Events は、イベントの配信。
@@ -224,6 +226,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{cfg: cfg.Sources}, limit))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.Sources.Edits}, limit))
 	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{cfg: cfg.Features}, limit))
+	api.Handle(uiv1connect.NewReleaseServiceHandler(releaseService{releases: cfg.Releases}, limit))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, limit))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals}, limit))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events.Handler, limit))

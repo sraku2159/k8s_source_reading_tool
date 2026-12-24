@@ -1,18 +1,22 @@
-import { Alert, Button, Collapse, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Collapse, Group, Stack, Text } from "@mantine/core";
 import { useId, useState } from "react";
 import type { Component, ComponentSource } from "../../gen/ui/v1/ui_pb";
+import type { SourceReleases } from "../../gen/ui/v1/release_pb";
 import { describePins, pinPlaceholder, type ComponentPins } from "./componentPins";
+import { releasesFor } from "./releases";
+import { VersionInput } from "./VersionInput";
 
 /**
  * コンポーネントごとのバージョンの入力（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の1）。ふだんは閉じて
  * おき、別のバージョンにしたコンポーネントがあれば、閉じていてもどれかを書く。pins は入力の値、sources は最後の起動の
- * 参照先。unchecked は、コンポーネントの一覧を読めず、pins のコンポーネントが定義にあるかを確かめていないこと（このとき
+ * 参照先、releases は選べる正式リリース（ソースごと）。unchecked は、コンポーネントの一覧を読めず、pins のコンポーネントが定義にあるかを確かめていないこと（このとき
  * 入力は出ないので、pins は最後の起動での指定のままか、空）。
  */
 export function ComponentVersionInputs({
   components,
   sources,
   pins,
+  releases,
   unchecked,
   disabled,
   onChange,
@@ -20,6 +24,7 @@ export function ComponentVersionInputs({
   components: readonly Component[];
   sources: readonly ComponentSource[];
   pins: ComponentPins;
+  releases: readonly SourceReleases[];
   unchecked: boolean;
   disabled: boolean;
   onChange: (pins: ComponentPins) => void;
@@ -60,13 +65,14 @@ export function ComponentVersionInputs({
             <Alert color="neutral">コンポーネントの一覧を読めるまで、入力は出ません。</Alert>
           ) : (
             components.map(({ name }) => (
-              <TextInput
+              <VersionInput
                 key={name}
                 label={`${name} のバージョン`}
                 placeholder={pinPlaceholder(name, sources)}
                 value={pins[name] ?? ""}
+                releases={releasesFor(releases, name)}
                 disabled={disabled}
-                onChange={(e) => onChange({ ...pins, [name]: e.currentTarget.value })}
+                onChange={(ref) => onChange({ ...pins, [name]: ref })}
               />
             ))
           )}

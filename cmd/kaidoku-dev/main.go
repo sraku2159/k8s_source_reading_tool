@@ -293,6 +293,7 @@ func newEnv(opts options, log *slog.Logger) (Env, error) {
 	if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 		return Env{}, fmt.Errorf("create work directory: %w", err)
 	}
+	env.Releases = newKnownReleases(env.WorkDir, log)
 	return env, nil
 }
 

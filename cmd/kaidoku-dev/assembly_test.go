@@ -46,6 +46,7 @@ var optionalCalls = map[string]string{
 	"FeatureService/ListFeatures":                 `{}`,
 	"FeatureService/GetDefinitions":               `{}`,
 	"FeatureService/CheckVersionSkew":             `{}`,
+	"ReleaseService/ListReleases":                 `{}`,
 	"DiskService/GetDiskUsage":                    `{}`,
 	"GoalService/ListGoals":                       `{}`,
 	"GoalService/OpenGoal":                        `{"id":"g1"}`,

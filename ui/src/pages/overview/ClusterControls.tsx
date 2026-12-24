@@ -9,7 +9,6 @@ import {
   Paper,
   Stack,
   Text,
-  TextInput,
   Title,
   type ButtonProps,
 } from "@mantine/core";
@@ -23,12 +22,22 @@ import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import { LaunchMode, type ClusterProgress } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
-import { describePlannedVersion, lastStartedVersion, startRequest, type StartInput } from "./kubernetesVersion";
+import {
+  describePlannedVersion,
+  kubernetesSource,
+  lastStartedVersion,
+  startRequest,
+  type StartInput,
+} from "./kubernetesVersion";
 import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
+import { ReleaseNotice } from "./ReleaseNotice";
+import { releasesOf } from "./releases";
 import { StartConfirmModal } from "./StartConfirmModal";
 import type { ClusterSources } from "./useClusterSources";
 import type { ComponentList } from "./useComponentList";
+import { useReleases } from "./useReleases";
+import { VersionInput } from "./VersionInput";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -90,6 +99,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [progress, setProgress] = useState<ClusterProgress>();
+  const releases = useReleases();
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
   const [typedPins, setTypedPins] = useState<ComponentPins>();
@@ -113,6 +123,8 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   const pins = typedPins ?? lastPins;
   const launch = chosenLaunch ?? startedLaunchChoice(lastLaunchMode, lastPins);
 
+  const releaseSources = releases.list?.sources ?? [];
+
   const input: StartInput = { version, pins, launch, record };
   const run = (op: Operation, resetData = false) => {
     setConfirming(undefined);
@@ -134,19 +146,21 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
         <Title order={2} size="h3">
           クラスタの操作
         </Title>
-        <TextInput
+        <VersionInput
           label="Kubernetes のバージョン"
-          description="起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。"
+          description="正式リリースの一覧から選ぶか、起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。"
           placeholder={
             loading
               ? "最後に起動したバージョンを読み込み中"
               : `空ならデフォルトのバージョン${defaultVersion ? `（${defaultVersion}）` : ""}`
           }
           value={version}
+          releases={releasesOf(releaseSources, kubernetesSource)?.releases ?? []}
           disabled={pending || loading}
-          onChange={(e) => setTyped(e.currentTarget.value)}
+          onChange={setTyped}
           maw={480}
         />
+        <ReleaseNotice releases={releases} version={version} disabled={pending || loading} onChoose={setTyped} />
         <Text size="sm" aria-label="起動するバージョン">
           {loading
             ? "最後に起動したバージョンを読み込んでいます。読み込みが終わるまで、クラスタを起動できません。"
@@ -168,6 +182,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           components={components}
           sources={lastStarted}
           pins={pins}
+          releases={releaseSources}
           unchecked={list.state === "failed"}
           disabled={pending || loading}
           onChange={setTypedPins}

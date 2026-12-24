@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -56,6 +57,42 @@ func InitBare(ctx context.Context, path string) error {
 	args := []string{"init", "--bare", "--quiet", "--", path}
 	_, err := run(ctx, command(ctx, "", true, args...), args)
 	return err
+}
+
+// RemoteRefs は、location のリポジトリのブランチとタグを、名前（refs/heads/main など）から、指すオブジェクトのハッシュへの表で返す。
+// 注釈付きのタグは、名前のあとに ^{} を付けた項目に、タグの指すコミットも入れる。名前とハッシュを聞くだけで、中身は取り込まない。
+// Git と同じく、全体設定は外す。ctx が終わったら、相手が答えないままでも、すぐに戻る。
+func RemoteRefs(ctx context.Context, location string) (map[string]string, error) {
+	// --heads と --tags を付けると、GitHub は refs/pull の下（Pull Request の数だけある）を送らない。
+	args := []string{"ls-remote", "--quiet", "--heads", "--tags", "--", location}
+	cmd := command(ctx, "", true, args...)
+	// ctx が終わって git を止めても、つながったまま答えを待つ子（git-remote-https）が出力のパイプを持って残るので、待つのをやめる。
+	cmd.WaitDelay = time.Second
+	out, err := run(ctx, cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	return parseRefs(out), nil
+}
+
+// LocalRefs は、クローン dir のブランチとタグを、名前から、指すオブジェクトのハッシュへの表で返す。
+func LocalRefs(ctx context.Context, dir string) (map[string]string, error) {
+	out, err := Git(ctx, dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags")
+	if err != nil {
+		return nil, err
+	}
+	return parseRefs(out), nil
+}
+
+// parseRefs は、「ハッシュ 名前」の行を、名前からハッシュへの表にする。
+func parseRefs(out []byte) map[string]string {
+	refs := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) == 2 {
+			refs[f[1]] = f[0]
+		}
+	}
+	return refs
 }
 
 func run(ctx context.Context, cmd *exec.Cmd, args []string) ([]byte, error) {

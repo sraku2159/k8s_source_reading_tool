@@ -16,6 +16,7 @@ import {
   SnapshotService,
   TraceService,
 } from "../gen/ui/v1/ui_pb";
+import { ReleaseService } from "../gen/ui/v1/release_pb";
 
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
@@ -103,6 +104,13 @@ export type FeatureClient = Client<typeof FeatureService>;
 
 export function createFeatureClient(transport: Transport): FeatureClient {
   return createClient(FeatureService, transport);
+}
+
+/** ソースのリポジトリの正式リリースの一覧（api/ui/v1 の ReleaseService）。 */
+export type ReleaseClient = Client<typeof ReleaseService>;
+
+export function createReleaseClient(transport: Transport): ReleaseClient {
+  return createClient(ReleaseService, transport);
 }
 
 export function createSourceClient(transport: Transport): SourceClient {

@@ -122,6 +122,10 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	if err != nil {
 		return appFeatures{}, err
 	}
+	releases, err := newReleaseList(env, parts, log)
+	if err != nil {
+		return appFeatures{}, err
+	}
 	disk, err := newDiskReports(ctx, env, opts, parts.cluster, parts.catalog, shared.traces, shared.goals)
 	if err != nil {
 		return appFeatures{}, err
@@ -136,6 +140,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 			Sources:     sources,
 			Goals:       goals.api,
 			Features:    features,
+			Releases:    releases,
 			Disk:        disk,
 			Events:      httpapi.EventConfig{Handler: parts.events, Publisher: parts.events},
 		},

@@ -1,4 +1,5 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import {
   type PreviewStartResponseSchema,
   type StartClusterRequest,
 } from "../../gen/ui/v1/ui_pb";
+import type { ListReleasesRequest, ListReleasesResponseSchema } from "../../gen/ui/v1/release_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -67,11 +69,17 @@ const components: MessageInitShape<typeof ComponentSchema>[] = [
   { name: "kube-scheduler", dependsOn: ["kube-apiserver"], connections: [{ to: "kube-apiserver", label: "watch" }] },
 ];
 
-function open(cluster: FakeServices["cluster"] = {}, features: FakeServices["features"] = {}, path = "/") {
+function open(
+  cluster: FakeServices["cluster"] = {},
+  features: FakeServices["features"] = {},
+  path = "/",
+  listReleases?: NonNullable<FakeServices["releases"]>["listReleases"],
+) {
   const feed = createEventFeed();
   const transport = createFakeTransport({
     cluster: { listComponents: () => ({ components }), ...cluster },
     features,
+    releases: listReleases && { listReleases },
     watchEvents: feed.watchEvents,
   });
   const { router } = renderAt(routes, path, transport);
@@ -528,7 +536,7 @@ describe("OverviewPage cluster controls", () => {
   it("starts the cluster from the Kubernetes version that was typed", async () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     open({ startCluster });
-    const input = await screen.findByRole("textbox", { name: "Kubernetes のバージョン" });
+    const input = await screen.findByRole("combobox", { name: "Kubernetes のバージョン" });
     fireEvent.change(input, { target: { value: "v1.35.0" } });
     // どのバージョンでも、観測できない箇所は決め打ちせず、使える機能のページで確かめてもらう。
     const controls = screen.getByRole("region", { name: "クラスタの操作" });
@@ -537,6 +545,115 @@ describe("OverviewPage cluster controls", () => {
     await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
     expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.35.0");
     expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.location).toBe("");
+  });
+
+  describe("with the list of releases", () => {
+    const release = (tag: string, line: string) => ({ tag, line });
+    const checkedAt = timestampFromDate(new Date(2026, 11, 24, 13, 50, 12));
+    const releases = (problem = ""): MessageInitShape<typeof ListReleasesResponseSchema> => ({
+      checkInterval: { seconds: 86400n },
+      sources: [
+        {
+          source: "kubernetes",
+          components: ["kube-apiserver", "kube-scheduler"],
+          releases: [release("v1.38.0", "1.38"), release("v1.37.4", "1.37"), release("v1.37.3", "1.37")],
+          checkedAt,
+          problem,
+        },
+        { source: "etcd", components: ["etcd"], releases: [release("v3.7.3", "3.7")], checkedAt },
+      ],
+    });
+    const lastStarted = [
+      {
+        component: "kube-apiserver",
+        source: { name: "kubernetes", build: { resolved: { spec: { ref: "v1.37.4" } } } },
+      },
+    ];
+    const optionsOf = async (name: string) => {
+      const input = await screen.findByRole<HTMLInputElement>("combobox", { name });
+      await vi.waitFor(() => expect(input.disabled).toBe(false));
+      fireEvent.click(input);
+      // jsdom では大きさが 0 なので、開いた一覧も visibility: hidden になる。
+      return vi.waitFor(() => {
+        const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
+        return within(list!).getAllByRole("option", { hidden: true });
+      });
+    };
+
+    it("lets the version be chosen, for the whole cluster and for one component", async () => {
+      const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+      open({ startCluster, listSources: () => ({ lastStarted }) }, {}, "/", () => releases());
+      await screen.findByText("最新の正式リリースは v1.38.0 です。");
+      // 最後に起動したバージョンが入っていても、ほかのバージョンも選べる。
+      const versions = await optionsOf("Kubernetes のバージョン");
+      expect(versions.map((o) => o.textContent)).toEqual(["v1.38.0最新", "v1.37.4", "v1.37.3"]);
+      fireEvent.click(versions[2]!);
+      fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
+      const etcd = await optionsOf("etcd のバージョン");
+      expect(etcd.map((o) => o.textContent)).toEqual(["v3.7.3最新"]);
+      fireEvent.click(etcd[0]!);
+      await startFromConfirm();
+      await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+      const req = startCluster.mock.calls[0]?.[0];
+      expect([req?.pins.kubernetes?.ref, req?.componentPins.etcd?.ref]).toEqual(["v1.37.3", "v3.7.3"]);
+    });
+
+    it("keeps the last started version until the newer release is chosen", async () => {
+      open({ listSources: () => ({ lastStarted }) }, {}, "/", () => releases());
+      const input = await screen.findByDisplayValue<HTMLInputElement>("v1.37.4");
+      fireEvent.click(await screen.findByRole("button", { name: "v1.38.0 を入力する" }));
+      expect(input.value).toBe("v1.38.0");
+      expect(screen.queryByRole("button", { name: "v1.38.0 を入力する" })).toBeNull();
+    });
+
+    it("shows when the list was checked, checks it again, and keeps the list when that fails", async () => {
+      const listReleases = vi.fn(({ refresh }: ListReleasesRequest) => releases(refresh ? "no route" : ""));
+      open({}, {}, "/", listReleases);
+      const section = await screen.findByRole("region", { name: "正式リリース" });
+      await vi.waitFor(() =>
+        expect(section.textContent).toContain("2026-12-24 13:50:12 に確かめました。24 時間たつと"),
+      );
+      expect(within(section).queryByRole("alert")).toBeNull();
+      fireEvent.click(within(section).getByRole("button", { name: "GitHub に確かめ直す" }));
+      const alert = await within(section).findByRole("alert", { name: "正式リリースを確かめられませんでした" });
+      expect(alert.textContent).toContain("kubernetes の一覧は、2026-12-24 13:50:12 に確かめたものです。");
+      expect(alert.textContent).toContain("理由: no route");
+      expect(alert.textContent).not.toContain("etcd"); // etcd は確かめられた。
+      expect(section.textContent).toContain("最新の正式リリースは v1.38.0 です。");
+      expect(listReleases.mock.calls.map(([req]) => req.refresh)).toEqual([false, true]);
+    });
+
+    it("keeps the list when it cannot be read again", async () => {
+      open({}, {}, "/", ({ refresh }) => {
+        if (refresh) {
+          throw new ConnectError("backend is down", Code.Unavailable);
+        }
+        return releases();
+      });
+      const section = await screen.findByRole("region", { name: "正式リリース" });
+      await within(section).findByText("最新の正式リリースは v1.38.0 です。");
+      fireEvent.click(within(section).getByRole("button", { name: "GitHub に確かめ直す" }));
+      const alert = await within(section).findByRole("alert");
+      expect(alert.textContent).toContain("一覧を読み直せませんでした。前に読んだ一覧を出しています。");
+      expect(alert.textContent).toContain("backend is down");
+      expect(section.textContent).toContain("最新の正式リリースは v1.38.0 です。");
+      expect(section.textContent).toContain("2026-12-24 13:50:12 に確かめました");
+    });
+
+    it("can start from a typed version when there is no list", async () => {
+      const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+      open({ startCluster }, {}, "/", () => {
+        throw new ConnectError("not configured", Code.FailedPrecondition);
+      });
+      const section = await screen.findByRole("region", { name: "正式リリース" });
+      expect((await within(section).findByRole("alert")).textContent).toContain("not configured");
+      expect(section.textContent).not.toContain("確かめられていません。"); // 確かめたかどうかは分からない。
+      fireEvent.change(screen.getByRole("combobox", { name: "Kubernetes のバージョン" }), {
+        target: { value: "release-1.38" },
+      });
+      await startFromConfirm();
+      await vi.waitFor(() => expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("release-1.38"));
+    });
   });
 
   it("shows the last started version and starts with the default when the input is cleared", async () => {
@@ -577,10 +694,13 @@ describe("OverviewPage cluster controls", () => {
         };
       },
     });
-    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Kubernetes のバージョン" });
+    const input = await screen.findByRole<HTMLInputElement>("combobox", { name: "Kubernetes のバージョン" });
     const planned = screen.getByLabelText("起動するバージョン");
     const start = screen.getByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
-    const scheduler = await screen.findByLabelText<HTMLInputElement>("kube-scheduler のバージョン");
+    const scheduler = await screen.findByRole<HTMLInputElement>("combobox", {
+      name: "kube-scheduler のバージョン",
+      hidden: true, // 「コンポーネントごとに変える」を開くまで、画面には出ない。
+    });
     expect([input.disabled, start.disabled, scheduler.disabled]).toEqual([true, true, true]);
     expect(planned.textContent).toContain("読み込んでいます");
     await act(async () => {
@@ -618,7 +738,9 @@ describe("OverviewPage cluster controls", () => {
     const toggle = screen.getByRole("button", { name: "コンポーネントごとに変える" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
-    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.35.0" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "kube-scheduler のバージョン" }), {
+      target: { value: "v1.35.0" },
+    });
     expect(screen.getByLabelText("別のバージョンにするコンポーネント").textContent).toBe(
       "kube-scheduler は v1.35.0 で起動します。",
     );
@@ -653,7 +775,9 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
-    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.35.0" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "kube-scheduler のバージョン" }), {
+      target: { value: "v1.35.0" },
+    });
     const mixed = await confirm();
     expect(mixed.getByRole<HTMLInputElement>("radio", { name: "そのまま起動" }).checked).toBe(true);
     fireEvent.click(mixed.getByRole("radio", { name: "合わせて起動" }));
@@ -691,7 +815,7 @@ describe("OverviewPage cluster controls", () => {
       }),
     );
     open({ startCluster, previewStart });
-    fireEvent.change(await screen.findByRole("textbox", { name: "Kubernetes のバージョン" }), {
+    fireEvent.change(await screen.findByRole("combobox", { name: "Kubernetes のバージョン" }), {
       target: { value: "v1.35.0" },
     });
     fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
@@ -839,9 +963,13 @@ describe("OverviewPage cluster controls", () => {
     }));
     const { feed } = open({}, { checkVersionSkew });
     await vi.waitFor(() => expect(feed.opened).toBeGreaterThan(0));
-    fireEvent.change(screen.getByLabelText("Kubernetes のバージョン"), { target: { value: "v1.36.0" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Kubernetes のバージョン" }), {
+      target: { value: "v1.36.0" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "コンポーネントごとに変える" }));
-    fireEvent.change(await screen.findByLabelText("kube-scheduler のバージョン"), { target: { value: "v1.37.0" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "kube-scheduler のバージョン" }), {
+      target: { value: "v1.37.0" },
+    });
     const notice = await screen.findByRole("alert", { name: "公式の範囲から外れるバージョンの組み合わせ" });
     expect(notice.textContent).toContain("kube-scheduler 1.37 は、kube-apiserver 1.36 より");
     expect(checkVersionSkew.mock.lastCall?.[0].plan?.pins["kubernetes"]?.ref).toBe("v1.36.0");
