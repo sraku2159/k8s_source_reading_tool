@@ -10,6 +10,7 @@ import {
   snapshotWhileSubmitting,
   stepUrl,
   submitAndWait,
+  syncDeploymentFn,
   tryCall,
   waitNoRecording,
 } from "./support/detail";
@@ -58,7 +59,21 @@ async function detailedLimit(request: APIRequestContext, fn: string): Promise<nu
   return res.functions?.find((f) => f.component === kcm && f.function === fn)?.limit;
 }
 
-test("[165][217][157][227] ステップから関数を指定し、回数を変えて記録し、トレースから開いて、画面で消す", async ({
+/** 観測する箇所 probe のステップの、名前が fn で終わる関数のフレームの、ファイルと行（protojson の int64 なので文字列）。 */
+async function framePlaceOf(
+  request: APIRequestContext,
+  traceId: string,
+  probe: string,
+  fn: string,
+): Promise<{ file: string; line: string }> {
+  const step = (await getTrace(request, traceId, true)).steps?.find((s) => s.probe === probe);
+  const frames = (step as { stack?: { function?: string; file?: string; line?: string }[] } | undefined)?.stack ?? [];
+  const { file = "", line = "" } = frames.find((f) => f.function?.endsWith(fn)) ?? {};
+  expect(Number(line), `${probe} のステップの行`).toBeGreaterThan(0);
+  return { file, line };
+}
+
+test("[165][217][157][225][227] ステップから関数を指定し、回数を変えて記録し、トレースから開いて、画面で消す", async ({
   page,
   request,
 }) => {
@@ -179,11 +194,8 @@ test("[214] 観測する箇所と同じ行にブレークポイントを置く�
   // 観測する箇所のうち、行で置くものの場所を、トレースのステップから読む。
   const trace = await submitAndWait(request, newName("overlap"));
   const probe = "kcm-deployment-sync-got";
-  const step = (await getTrace(request, trace.id, true)).steps?.find((s) => s.probe === probe);
-  const frames = (step as { stack?: { function?: string; file?: string; line?: string }[] } | undefined)?.stack ?? [];
-  const place = frames.find((f) => f.function?.endsWith(".syncDeployment"));
-  expect(Number(place?.line), `${probe} のステップの行`).toBeGreaterThan(0);
-  const at = `${place?.file}:${place?.line}`;
+  const place = await framePlaceOf(request, trace.id, probe, ".syncDeployment");
+  const at = `${place.file}:${place.line}`;
   try {
     await setBreakpoint(page, kcm, at);
     const note = page.getByRole("note", { name: /^ブレークポイント .+ の知らせ$/ }).filter({ hasText: probe });
@@ -260,6 +272,43 @@ test("[101][102] 取り出す値を増やしてから消し、説明を付けて
 
     await page.getByRole("button", { name: `${id} を外す` }).click();
     await expect(page.getByRole("status")).toHaveText(`${id} を外しました。`);
+  } finally {
+    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("[96][99] 関数の中の行を観測する定義を足すと、一覧に位置が出て、送ったときに記録される", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const id = testName("line-probe");
+  // 行で置いてある組み込みの定義と同じ行に置く（命令のある行を、本物のトレースから読む）。
+  const first = await submitAndWait(request, newName("line-source"));
+  const place = await framePlaceOf(request, first.id, "kcm-deployment-sync-got", ".syncDeployment");
+  try {
+    await page.goto(`/components/${kcm}/probes`);
+    const form = page.getByRole("form", { name: "観測する箇所を足す" });
+    await form.getByLabel("ID", { exact: true }).fill(id);
+    await form.getByLabel("関数", { exact: true }).fill(syncDeploymentFn);
+    await form.getByRole("radio", { name: "関数の中の行" }).check();
+    await form.getByLabel("ファイル", { exact: true }).fill(place.file);
+    await form.getByLabel("行", { exact: true }).fill(place.line);
+    await form.getByLabel("ステップの種類", { exact: true }).fill("check9-line");
+    await form.getByLabel("取り出す値 1 の名前").fill("key");
+    await form.getByLabel("取り出す値 1 の式").fill("key");
+    await form.getByRole("button", { name: "足す", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText(`${id} を足しました。`);
+    const item = page.getByRole("listitem", { name: id, exact: true });
+    await expect(item).toContainText("足したもの");
+    await expect(item).toContainText(place.line);
+    await expect(page.getByLabel(`${id} を置けない理由`)).toHaveCount(0);
+
+    const name = newName("line-send");
+    const trace = await submitAndWait(request, name);
+    const steps = (await getTrace(request, trace.id, true)).steps?.filter((s) => s.probe === id) ?? [];
+    expect(steps.map((s) => (s as { extracted?: Record<string, string> }).extracted?.key)).toContain(`default/${name}`);
   } finally {
     await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
   }

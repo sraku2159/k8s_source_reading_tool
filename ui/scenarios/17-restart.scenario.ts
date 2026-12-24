@@ -4,8 +4,9 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { call, clusterStatus, traces } from "./support/api";
 import { ensureClusterRunning, stopCluster, waitRunning } from "./support/cluster";
-import { clickClusterButton, waitAllState } from "./support/component";
+import { clickClusterButton, flagLoadedCell, flagRow, openSettings, waitAllState } from "./support/component";
 import { stoppedComponents, tryCall, waitNoRecording } from "./support/detail";
+import { snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox } from "./support/goals";
 import { kubectl } from "./support/kubectl";
@@ -19,6 +20,9 @@ const startupFn = "k8s.io/kubernetes/cmd/kube-controller-manager/app.Run";
 
 const goals = new GoalBox();
 
+/** このファイルで取ったスナップショット。各テストのあとに消す。 */
+const snapshots: string[] = [];
+
 test.beforeEach(async ({ request }) => {
   await ensureClusterRunning(request);
   await waitNoRecording(request);
@@ -28,6 +32,9 @@ test.beforeEach(async ({ request }) => {
 test.afterEach(async ({ request }) => {
   for (const component of await stoppedComponents(request)) {
     await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+  }
+  for (const snapshotId of snapshots.splice(0)) {
+    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
   }
   await goals.finish(request);
   await ensureClusterRunning(request);
@@ -40,7 +47,7 @@ async function startWithRecording(page: Page): Promise<void> {
   await clickClusterButton(page, "クラスタを起動");
 }
 
-test("[37][212][223][35][36][40] 停止しているあいだの案内と失敗の文を見てから、起動を最初から記録する", async ({
+test("[37][212][223][69][35][36][40][149] 停止しているあいだの案内と失敗の文を見てから、起動を最初から記録する", async ({
   page,
   request,
 }) => {
@@ -61,6 +68,11 @@ test("[37][212][223][35][36][40] 停止しているあいだの案内と失敗�
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   await form.getByLabel("コンポーネント").selectOption(kcm);
   await expect(form.getByRole("note", { name: "動いていないコンポーネントの案内" })).toContainText(kcm);
+
+  // 設定値の表は読めるが、起動時に読んだ値はない。
+  const settings = await openSettings(page, kcm);
+  await expect(settings).toContainText("コンポーネントが動いていないので、起動時に読んだ値はありません。");
+  await expect(flagLoadedCell(flagRow(page, "leader-elect"))).toHaveText("—");
 
   // スナップショットは取れず、理由が出る。
   await page.goto("/snapshots");
@@ -130,13 +142,16 @@ test("[201][213] 停止しているあいだに置いたブレークポイント
   expect(errors).toEqual([]);
 });
 
-test("[250] 記録の途中でバックエンドを再起動しても、クラスタ、ゴール、トレースは残り、記録は途中で終わったと出る", async ({
+test("[250][224] 記録の途中でバックエンドを再起動しても、クラスタ、ゴール、トレース、スナップショットは残り、記録は途中で終わったと出る", async ({
   page,
   request,
 }) => {
   test.setTimeout(10 * 60_000);
   const id = await goals.create(request, { title: testName("backend-restart") });
   await call(request, "GoalService", "OpenGoal", { id });
+  const { snapshot } = await call<{ snapshot?: { id: string } }>(request, "SnapshotService", "TakeSnapshot");
+  const snapshotId = snapshot?.id ?? "";
+  snapshots.push(snapshotId);
   const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
   expect((await recording(request)).recording).toBe(true);
   const edits = (await clusterStatus(request)).components.map((c) => c.component).sort();
@@ -160,6 +175,13 @@ test("[250] 記録の途中でバックエンドを再起動しても、クラ�
   await expect(page.getByRole("heading", { name: `トレース ${traceId}` })).toBeVisible();
   await expect(page.getByLabel("記録の状態")).not.toContainText("記録中");
   await expect(page.getByRole("button", { name: "トレースを読み直す" })).toHaveCount(0);
+
+  // 再起動の前に取ったスナップショットは、一覧に残り、開ける。
+  await page.goto("/snapshots");
+  await snapshotItem(page, snapshotId)
+    .getByRole("link", { name: `${kcm} のダンプの goroutine を見る` })
+    .click();
+  await expect(page.getByLabel("goroutine の数")).toContainText("goroutine は", { timeout: 5 * 60_000 });
 
   // ディスクのページも、再起動の直後から読める。
   await page.goto("/disk");
