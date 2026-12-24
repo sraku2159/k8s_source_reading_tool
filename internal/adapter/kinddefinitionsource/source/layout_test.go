@@ -26,6 +26,7 @@ func TestLayouts(t *testing.T) {
 			Conditions: []domain.Condition{{Fact: apiTypes, Op: domain.OpPresent}},
 			Roots: append([]source.Root{
 				{GroupsDir: "staging/src/k8s.io/api", Informers: source.Informers{Dir: "staging/src/k8s.io/client-go/informers"}},
+				{GroupsDir: "staging/src/k8s.io/apiextensions-api/pkg/apis"},
 			}, staging...),
 		},
 		{

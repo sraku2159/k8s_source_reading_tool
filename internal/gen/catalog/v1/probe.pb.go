@@ -101,8 +101,8 @@ type ProbeDefinition struct {
 	// description は、このステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、このステップから
 	// 始まるサブゴールの説明に使う。書かなくてもよい。
 	Description string `protobuf:"bytes,10,opt,name=description,proto3" json:"description,omitempty"`
-	// requires は、この定義の書き方で置くために、参照先のソースにあるべき型。引数の名前が同じで型だけが違うバージョンを
-	// 見分けるために書く。空なら確かめない。
+	// requires は、この定義の書き方で置くために、参照先のソースにあるべき（absent なら、あってはいけない）型。引数の名前が
+	// 同じで型だけが違うバージョンや、関数は残っているがもう通らないバージョンを見分けるために書く。空なら確かめない。
 	Requires []*TypeRequirement `protobuf:"bytes,13,rep,name=requires,proto3" json:"requires,omitempty"`
 	// variants は、同じ処理をする関数の名前、引数、型が違うバージョンでの書き方（#801）。参照先のソースで、定義そのもの、
 	// variants の順に確かめ、最初に置けた書き方で観測する。どの書き方でも置けなければ、理由を付けて外す。
@@ -246,7 +246,7 @@ type ProbeVariant struct {
 	Condition *string `protobuf:"bytes,4,opt,name=condition,proto3,oneof" json:"condition,omitempty"`
 	// extract は取り出す値。書くときは、取り出す値をすべて書く。
 	Extract []*ProbeExtraction `protobuf:"bytes,5,rep,name=extract,proto3" json:"extract,omitempty"`
-	// requires は、この書き方で置くために、参照先のソースにあるべき型。
+	// requires は、この書き方で置くために、参照先のソースにあるべき（absent なら、あってはいけない）型。
 	Requires      []*TypeRequirement `protobuf:"bytes,6,rep,name=requires,proto3" json:"requires,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -324,13 +324,16 @@ func (x *ProbeVariant) GetRequires() []*TypeRequirement {
 	return nil
 }
 
-// TypeRequirement は、参照先のソースにあるべき構造体。
+// TypeRequirement は、参照先のソースにあるべき（absent なら、あってはいけない）構造体。
 type TypeRequirement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// type は、パッケージのパスと型の名前（例: "k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo"）。
 	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	// field は、その構造体が直接持つ項目の名前。埋め込んだ項目は型の名前（例: "PodInfo"）。
-	Field         string `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	Field string `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	// absent が true なら、その項目を持つ構造体が、参照先のソースにないこと。関数と型は残っているが、新しい型が代わりに
+	// 使われて、もう通らないバージョンを見分けるために書く。
+	Absent        bool `protobuf:"varint,3,opt,name=absent,proto3" json:"absent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +380,13 @@ func (x *TypeRequirement) GetField() string {
 		return x.Field
 	}
 	return ""
+}
+
+func (x *TypeRequirement) GetAbsent() bool {
+	if x != nil {
+		return x.Absent
+	}
+	return false
 }
 
 // LineAnchor は、関数の中の行を探す手がかり。行番号の代わりにコードの並びで持つので、関数の外の変更で行がずれた
@@ -520,10 +530,11 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\aextract\x18\x05 \x03(\v2#.kaidoku.catalog.v1.ProbeExtractionR\aextract\x12?\n" +
 	"\brequires\x18\x06 \x03(\v2#.kaidoku.catalog.v1.TypeRequirementR\brequiresB\f\n" +
 	"\n" +
-	"_condition\";\n" +
+	"_condition\"S\n" +
 	"\x0fTypeRequirement\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
-	"\x05field\x18\x02 \x01(\tR\x05field\"4\n" +
+	"\x05field\x18\x02 \x01(\tR\x05field\x12\x16\n" +
+	"\x06absent\x18\x03 \x01(\bR\x06absent\"4\n" +
 	"\n" +
 	"LineAnchor\x12\x0e\n" +
 	"\x02at\x18\x01 \x01(\tR\x02at\x12\x16\n" +

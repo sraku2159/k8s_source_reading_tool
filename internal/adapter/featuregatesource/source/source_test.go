@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"reflect"
+	"regexp"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/source"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// files は、コミットとパスからファイルの中身を引く FileReader。
+// files は、コミットとパスからファイルの中身を引く Browser。
 type files map[string]map[string]string
 
 func (f files) ReadFile(_ context.Context, src domain.ResolvedSource, path string) ([]byte, error) {
@@ -21,6 +24,20 @@ func (f files) ReadFile(_ context.Context, src domain.ResolvedSource, path strin
 		return nil, fmt.Errorf("%s at %s: %w", path, src.Commit, domain.ErrNotFound)
 	}
 	return []byte(body), nil
+}
+
+// ListDir は、dir のすぐ下のファイルの名前を返す。
+func (f files) ListDir(_ context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error) {
+	var out []domain.DirEntry
+	for p := range f[src.Commit] {
+		if path.Dir(p) == path.Clean(dir) {
+			out = append(out, domain.DirEntry{Name: path.Base(p)})
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("directory %q at %s: %w", dir, src.Commit, domain.ErrNotFound)
+	}
+	return out, nil
 }
 
 // kubeFeatures と genericFeatures は、v1.36.0 の pkg/features と apiserver の kube_features.go を縮めた形。
@@ -120,7 +137,7 @@ var repo = files{
 
 func newSource(t *testing.T) *source.Source {
 	t.Helper()
-	s, err := source.New(repo)
+	s, err := source.New(repo, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +195,7 @@ func TestListEtcd(t *testing.T) {
 
 // 名前の const が渡したファイルにないときは、表の項目のキーの位置を定義の位置にする。
 func TestDefinitionWithoutConst(t *testing.T) {
-	gates, err := source.Parse(source.File{Path: "a/features.go", Body: []byte(`package features
+	gates, err := source.Parse(domain.KubeVersion{}, source.File{Path: "a/features.go", Body: []byte(`package features
 
 var m = map[featuregate.Feature]featuregate.FeatureSpec{
 	other.Unknown: {Default: true, PreRelease: featuregate.Beta},
@@ -193,6 +210,66 @@ var m = map[featuregate.Feature]featuregate.FeatureSpec{
 	}
 }
 
+// compatFeatures は、v1.38.0 の pkg/features/kube_features.go の DRANodeAllocatableResources を縮めた形。
+const compatFeatures = `package features
+
+var m = map[featuregate.Feature]featuregate.VersionedSpecs{
+	SampleCompat: {
+		{Version: version.MustParse("1.36"), Default: false, PreRelease: featuregate.Alpha},
+		{Version: version.MustParse("1.38"), Default: false, PreRelease: featuregate.Beta},
+		{Version: version.MustParse("1.38"), Default: true, PreRelease: featuregate.Beta, MinCompatibilityVersion: version.MustParse("1.38")},
+	},
+}
+`
+
+// MinCompatibilityVersion のある項目は、参照先のバージョンの1つ前のマイナーバージョンがそれ以上のときだけ使う。
+func TestMinCompatibilityVersion(t *testing.T) {
+	const base = "staging/src/k8s.io/component-base/version/base.go"
+	for version, want := range map[string]bool{"1.38": false, "1.39": true} {
+		s, err := source.New(files{kubeCommit: {
+			"pkg/features/kube_features.go": compatFeatures,
+			base:                            "package version\n\nconst (\n\tDefaultKubeBinaryVersion = \"" + version + "\"\n)\n",
+		}}, sourceversion.KubeVersionRules)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := s.Get(t.Context(), "SampleCompat", domain.ResolvedSource{Commit: kubeCommit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Default != want || g.Stage != domain.StageBeta {
+			t.Errorf("SampleCompat at %s = %s default=%t, want beta default=%t", version, g.Stage, g.Default, want)
+		}
+	}
+
+	// バージョンの読み方が動かしたまま変わったら、同じコミットでも読み直す。
+	rules := func(pattern string) domain.KubeVersionRules {
+		return domain.KubeVersionRules{{Name: "a", Reader: domain.KubeVersionFileText, Path: "versions.txt", Pattern: regexp.MustCompile(pattern)}}
+	}
+	current := rules(`old=(.+)`)
+	reloaded, err := source.New(files{kubeCommit: {
+		"pkg/features/kube_features.go": compatFeatures, "versions.txt": "old=1.38\nnew=1.39\n",
+	}}, func() domain.KubeVersionRules { return current })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{false, true} {
+		if g, err := reloaded.Get(t.Context(), "SampleCompat", domain.ResolvedSource{Commit: kubeCommit}); err != nil || g.Default != want {
+			t.Errorf("SampleCompat with the rules %v = %t, %v, want %t", current, g.Default, err, want)
+		}
+		current = rules(`new=(.+)`)
+	}
+
+	// バージョンが分からなければ、どちらのデフォルトの値とも決めずに誤りにする。
+	unknown, err := source.New(files{kubeCommit: {"pkg/features/kube_features.go": compatFeatures}}, sourceversion.KubeVersionRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unknown.List(t.Context(), "kube-apiserver", domain.ResolvedSource{Commit: kubeCommit}); err == nil {
+		t.Error("List without the Kubernetes version returned no error")
+	}
+}
+
 func TestErrors(t *testing.T) {
 	s := newSource(t)
 	if _, err := s.List(t.Context(), "kube-apiserver", domain.ResolvedSource{Commit: "3333333333333333333333333333333333333333"}); !errors.Is(err, domain.ErrNotFound) {
@@ -204,13 +281,16 @@ func TestErrors(t *testing.T) {
 	if _, err := s.Get(t.Context(), "SampleBeta", domain.ResolvedSource{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Get without a commit: %v, want ErrInvalidArgument", err)
 	}
-	if _, err := source.New(nil); !errors.Is(err, domain.ErrInvalidArgument) {
-		t.Errorf("New(nil): %v, want ErrInvalidArgument", err)
+	if _, err := source.New(nil, sourceversion.KubeVersionRules); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New without a browser: %v, want ErrInvalidArgument", err)
+	}
+	if _, err := source.New(repo, nil); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("New without version rules: %v, want ErrInvalidArgument", err)
 	}
 	broken := files{kubeCommit: {"pkg/features/kube_features.go": `package features
 var m = map[featuregate.Feature]featuregate.FeatureSpec{X: {Default: compute(), PreRelease: featuregate.Alpha}}
 `}}
-	b, err := source.New(broken)
+	b, err := source.New(broken, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}

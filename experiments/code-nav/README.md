@@ -36,6 +36,7 @@ KAIDOKU_K8S=~/src/kaidoku/kubernetes-v1.37.0 KAIDOKU_QUERIES="$PWD/queries-v1.37
 | --- | --- |
 | `queries.json` | どの案にも同じ条件で投げる問い合わせと、期待する答え（`パス:行`）。v1.36.0 の行で書いている |
 | `queries-v1.37.0.json` | `remapq` で v1.37.0 の行に置き換えた問い合わせ |
+| `queries-v1.38.0.json` | `remapq` で v1.38.0 の行に置き換えた問い合わせ。gopls の受入テスト（`internal/adapter/codenavigator/gopls`）で使う |
 | `cmd/lspbench` | gopls を LSP（stdio）で起動し、読み込みの時間、RSS、問い合わせの応答時間と答えを測る |
 | `cmd/scipbench` | SCIP の索引を読み込み、同じ問い合わせに答える。読み込みの時間とメモリ、応答時間を測る |
 | `cmd/cgbench` | callgraph の出力（TSV）を読み込み、関数の呼び出し元を引く |

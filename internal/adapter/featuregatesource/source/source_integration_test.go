@@ -11,8 +11,9 @@
 //	  go test -tags integration -count=1 -v ./internal/adapter/featuregatesource/source/
 //
 // 各ディレクトリは git のリポジトリで、HEAD のコミットを読む。環境変数のないほうは skip する。
-// KAIDOKU_K8S_HELP に kube-apiserver の --help の出力のファイルを渡すと、--feature-gates に並ぶ（GA でない）
-// feature gate の名前、段階、デフォルト値が、ソースから読んだものと一致するかも確かめる。
+// KAIDOKU_K8S_HELP に --help の出力のファイルを渡すと、--feature-gates に並ぶ（GA でない）feature gate の名前、段階、
+// デフォルト値が、ソースから読んだものと一致するかも確かめる。kube-controller-manager だけが並べるものがあるので
+// （v1.38.0 の LeaderElectionRecovery など）、kube-controller-manager の出力を渡す。
 package source_test
 
 import (
@@ -24,6 +25,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/featuregatesource/source"
 	gitbrowser "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcebrowser/git"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceversion"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -42,7 +44,7 @@ func realFixture(t *testing.T, env string, component domain.ComponentName) contr
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := source.New(b)
+	s, err := source.New(b, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,7 @@ func TestContractEtcd(t *testing.T) {
 
 var helpGate = regexp.MustCompile(`^\s+kube:([A-Za-z0-9]+)=true\|false \(([A-Z]+) - default=(true|false)\)`)
 
-func TestMatchesKubeAPIServerHelp(t *testing.T) {
+func TestMatchesHelp(t *testing.T) {
 	helpFile := os.Getenv("KAIDOKU_K8S_HELP")
 	if helpFile == "" {
 		t.Skip("KAIDOKU_K8S_HELP is not set")

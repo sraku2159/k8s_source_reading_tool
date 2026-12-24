@@ -8,6 +8,9 @@ layouts:
     roots:
       - groupsDir: staging/src/k8s.io/api
         informers: {dir: staging/src/k8s.io/client-go/informers}
+      # v1.38 から。CustomResourceDefinition の公開の型が、apiextensions-apiserver からこのモジュールに移った
+      # （https://github.com/kubernetes/kubernetes/blob/v1.38.0/staging/src/k8s.io/apiextensions-api/pkg/apis/apiextensions/v1/types.go?plain=1#L403）。
+      - groupsDir: staging/src/k8s.io/apiextensions-api/pkg/apis
       - groupsDir: staging/src/k8s.io/apiextensions-apiserver/pkg/apis
       - groupsDir: staging/src/k8s.io/kube-aggregator/pkg/apis
   # 型が pkg/api と pkg/apis にある kubernetes/kubernetes（v1.7 まで）。コントローラーは、client-go でなく pkg/client の informer を使う
