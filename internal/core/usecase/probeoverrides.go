@@ -361,13 +361,20 @@ func (ov overlay) addedFor(component domain.ComponentName) []addedProbe {
 	return out
 }
 
-// apply は、base に重ねた結果を返す。base は変えない。
+// apply は、base に重ねた結果を返す。組み込みの定義を置き換えた足した定義は、組み込みの CarryTo（画面では変えられない）を
+// 引き継ぐ。base は変えない。
 func (ov overlay) apply(component domain.ComponentName, src domain.ResolvedSource, base []domain.Probe) []domain.Probe {
 	var active []domain.Probe
 	replaced := map[domain.ProbeID]bool{}
+	carryTo := map[domain.ProbeID]domain.ProbeID{}
+	for _, p := range base {
+		carryTo[p.ID] = p.CarryTo
+	}
 	for _, a := range ov.addedFor(component) {
 		if a.activeFor(src) {
-			active = append(active, a.probe)
+			p := a.probe
+			p.CarryTo = carryTo[p.ID]
+			active = append(active, p)
 			replaced[a.probe.ID] = true
 		}
 	}

@@ -57,6 +57,7 @@ func TestProtoRoundTrip(t *testing.T) {
 	}
 	full.Uncorrelated = []domain.StepID{"s3"}
 	full.Unrelated = []domain.StepID{"lease-1"}
+	full.Origin = &domain.TraceOrigin{Step: "s1", Namespace: "default", Name: "sample"}
 	full.Captures = []domain.CaptureMark{
 		{Capture: "kube-controller-manager-1-1", Component: "kube-controller-manager", Function: "pkg.f", Goroutine: 21,
 			At: time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC), Paused: 3 * time.Millisecond, Step: "s1"},

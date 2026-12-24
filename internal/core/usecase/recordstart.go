@@ -17,8 +17,8 @@ type recordPlan struct {
 	traced []Target
 	// fitted は、コンポーネントごとの、追跡の方式に渡す前の定義。定義のないコンポーネントも入れる。
 	fitted map[domain.ComponentName]domain.FittedProbes
-	// kinds は、観測する箇所ごとのステップの種類（Recording.kinds の初めの値）。
-	kinds map[probeRef]string
+	// roles は、観測する箇所ごとの、イベントの扱い（Recording.roles の初めの値）。
+	roles map[probeRef]probeRole
 	// components は、接続の観測を取り付けるコンポーネント。定義があるかとは関係ない（RecorderConfig.Net）。
 	components []domain.ComponentName
 }
@@ -28,7 +28,7 @@ type recordPlan struct {
 func planRecording(targets, all []Target, fitted []domain.FittedProbes) (recordPlan, error) {
 	plan := recordPlan{
 		fitted:     map[domain.ComponentName]domain.FittedProbes{},
-		kinds:      map[probeRef]string{},
+		roles:      map[probeRef]probeRole{},
 		components: componentsOf(all),
 	}
 	for i, t := range targets {
@@ -38,7 +38,7 @@ func planRecording(targets, all []Target, fitted []domain.FittedProbes) (recordP
 			continue
 		}
 		for _, p := range fitted[i].Probes {
-			plan.kinds[probeRef{c, p.ID}] = p.StepKind
+			plan.roles[probeRef{c, p.ID}] = roleOf(p)
 		}
 		plan.traced = append(plan.traced, t)
 	}

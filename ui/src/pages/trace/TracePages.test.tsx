@@ -435,6 +435,36 @@ describe("TracePage of a start", () => {
     expect(note).toContain("最初に作られたオブジェクトに関係しない処理 1 件を隠しています。");
     expect(note).toContain("コンポーネントの起動の処理は、関係しない処理に入ります。");
   });
+
+  const createdByKubectl = (requester: string, unrelated: string[]): MessageInitShape<typeof TraceSchema> => ({
+    id: "t1",
+    header: { object: { gvk: {} } },
+    steps: [
+      { id: "s1", component: "kube-apiserver", extracted: { key: "/registry/ipaddresses/10.96.0.7" } },
+      { id: "s2", component: "kube-apiserver", extracted: { key: "/registry/services/specs/default/web", requester } },
+    ],
+    result: { finishedAt: { seconds: 160n }, unrelated, origin: { step: "s2", namespace: "default", name: "web" } },
+  });
+
+  it("names the created object the steps were narrowed from, and links to the step that created it", async () => {
+    open("/traces/t1", { getTrace: () => ({ trace: createdByKubectl("system:admin", ["s1"]) }) });
+    const note = await screen.findByLabelText("関係しない処理");
+    expect(note.textContent).toContain(
+      "最初に作られたオブジェクト default/web に関係しない処理 1 件を隠しています。送信したオブジェクトが記録にないので、ステップ 2 で作られた default/web（/registry/services/specs/default/web、要求したユーザーは system:admin）を基準に分けました。kube-apiserver が自分で作ったもの（Service の IPAddress など）は、基準にしません。",
+    );
+    expect(note.textContent).not.toContain("コンポーネントの起動の処理");
+    expect(within(note).getByRole("link", { name: "ステップ 2" }).getAttribute("href")).toBe("/traces/t1/steps/s2");
+  });
+
+  it("names the created object when nothing was hidden, and says when its user is not known", async () => {
+    open("/traces/t1", { getTrace: () => ({ trace: createdByKubectl("", []) }) });
+    const note = await screen.findByLabelText("関係しない処理");
+    expect(note.textContent).toContain("最初に作られたオブジェクト default/web に関係しない処理はありません。");
+    expect(note.textContent).toContain(
+      "要求したユーザーを読めなかったので、kube-apiserver が自分で作ったものを基準にしていることがあります。",
+    );
+    expect(within(note).queryByRole("button")).toBeNull();
+  });
 });
 
 describe("TracePage restarts", () => {

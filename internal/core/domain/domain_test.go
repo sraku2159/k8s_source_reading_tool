@@ -143,6 +143,8 @@ func TestTraceValidate(t *testing.T) {
 			Uncorrelated: []domain.StepID{"b"},
 			Unrelated:    []domain.StepID{"a"},
 		}, true},
+		{"origin", &domain.TraceResult{Origin: &domain.TraceOrigin{Step: "a", Name: "web"}}, true},
+		{"unknown origin step", &domain.TraceResult{Origin: &domain.TraceOrigin{Step: "z", Name: "web"}}, false},
 		{"unknown unrelated step", &domain.TraceResult{Unrelated: []domain.StepID{"z"}}, false},
 		{"both uncorrelated and unrelated", &domain.TraceResult{Uncorrelated: []domain.StepID{"a"}, Unrelated: []domain.StepID{"a"}}, false},
 	}

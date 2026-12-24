@@ -49,6 +49,30 @@ func TestProbeOverridesContract(t *testing.T) {
 	})
 }
 
+// 使う人が組み込みの定義を置き換えても、ステップにしない定義（domain.Probe.CarryTo）は、ステップにしないまま使う。CarryTo は画面で
+// 変えられず、足した定義には入らない。
+func TestProbeOverridesKeepCarryTo(t *testing.T) {
+	ctx := testContext(t)
+	carried := domain.Probe{ID: "requester", Component: kcm, Function: "pkg.request", Detail: domain.DetailStep, StepKind: "requester", CarryTo: "write"}
+	o := usecase.NewProbeOverrides(probefake.New(append(slices.Clone(kcmProbes), carried)...))
+	replaced := carried
+	replaced.CarryTo, replaced.Condition = "", "n > 0"
+	mustDo(t, o.Set(ctx, replaced, deploymentHeader.Source))
+	mustDo(t, o.Set(ctx, addedProcessNext, deploymentHeader.Source))
+	probes, err := o.ProbesFor(ctx, kcm, deploymentHeader.Source)
+	mustDo(t, err)
+	got := map[domain.ProbeID]domain.Probe{}
+	for _, p := range probes {
+		got[p.ID] = p
+	}
+	if p := got["requester"]; p.CarryTo != "write" || p.Condition != "n > 0" {
+		t.Errorf("replaced probe = %+v, want its new condition and CarryTo", p)
+	}
+	if got[addedProcessNext.ID].CarryTo != "" {
+		t.Error("an added probe without a built-in one is carried")
+	}
+}
+
 // まだビルドしていない（参照先のコミットがない）コンポーネントでも、組み込みにも足した定義にもない ID は外せず、一覧に行を
 // 増やさない。置けるか分からない組み込みの ID、足した定義、前に付けた外したマークは外せる。
 func TestProbeOverridesRemoveBeforeBuild(t *testing.T) {
