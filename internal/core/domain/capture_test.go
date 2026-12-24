@@ -32,3 +32,29 @@ func TestCapturePlanValidate(t *testing.T) {
 		}
 	}
 }
+
+// 残したバイナリは、同じコンポーネントの同じファイルなら1回だけ数える。ファイルの名前はコンテナの中だけで一意なので、
+// コンポーネントが違えば別に数える。共有しているか分からないものは、それぞれ数える。
+func TestCaptureDiskUsage(t *testing.T) {
+	kcm := func(disk int64, binary string) domain.Capture {
+		return domain.Capture{Component: "kube-controller-manager", DiskUsage: disk, Binary: binary, BinaryDiskUsage: 100}
+	}
+	scheduler := domain.Capture{Component: "kube-scheduler", DiskUsage: 4, Binary: "1:1", BinaryDiskUsage: 100}
+	for name, tc := range map[string]struct {
+		captures []domain.Capture
+		want     int64
+	}{
+		"ない":        {nil, 0},
+		"同じビルド":     {[]domain.Capture{kcm(1, "1:1"), kcm(2, "1:1")}, 103},
+		"違うビルド":     {[]domain.Capture{kcm(1, "1:1"), kcm(2, "1:2")}, 203},
+		"違うコンポーネント": {[]domain.Capture{kcm(1, "1:1"), scheduler}, 205},
+		"分からない":     {[]domain.Capture{kcm(1, ""), kcm(2, "")}, 203},
+		"残していない":    {[]domain.Capture{{DiskUsage: 7}, {DiskUsage: 8, Missing: true}}, 15},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := domain.CaptureDiskUsage(tc.captures); got != tc.want {
+				t.Errorf("CaptureDiskUsage = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

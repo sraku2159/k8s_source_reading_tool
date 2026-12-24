@@ -48,7 +48,8 @@ type CaptureStore interface {
 	// List は、残しているスナップショットを At の古いものから順に返す。
 	List(ctx context.Context) ([]domain.Capture, error)
 	// Open はスナップショットを開く。返す SnapshotView の Goroutines にはスナップショットを取ったプロセスの goroutine が、Stack には
-	// domain.Capture.Goroutine の入口のフレームが入る。知らない ID、ファイルが消えているときは domain.ErrNotFound を返す。
+	// domain.Capture.Goroutine の入口のフレームが入る。知らない ID、ファイルが消えているとき、取ったときのバイナリが残って
+	// いないとき（List の domain.Capture.Missing）は domain.ErrNotFound を返す。取ったあとでコンポーネントをビルドし直しても開ける。
 	Open(ctx context.Context, id domain.CaptureID) (SnapshotView, error)
 	// Delete はスナップショットのファイルを消し、目録から除く。知らない ID には domain.ErrNotFound を返す。開いている
 	// SnapshotView があっても消す（そのあとの読み取りは誤りを返してよい）。

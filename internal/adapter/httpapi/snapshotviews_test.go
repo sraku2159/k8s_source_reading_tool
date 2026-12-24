@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -153,4 +155,70 @@ func TestOpenViewsReopenAndCloseSnapshot(t *testing.T) {
 		t.Errorf("opened %d, closed %v; want 3 opened, s1 closed and s2 open", opened, closed)
 	}
 	o.closeAll()
+}
+
+// 終えるときは、開いている途中のダンプを取り消して待たず、そのあとの要求では開かない。
+func TestOpenViewsCloseAllStopsOpening(t *testing.T) {
+	opening := make(chan struct{})
+	o := newOpenViews(func(ctx context.Context, _ viewKey) (port.SnapshotView, error) {
+		close(opening)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}, time.Hour)
+	done := make(chan error, 1)
+	go func() { done <- goroutines(context.Background(), o, keyA) }()
+	<-opening
+	o.closeAll()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("a request waiting for the dump = %v, want canceled", err)
+	}
+	if err := goroutines(t.Context(), o, keyA); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("open after closeAll = %v, want ErrNotReady", err)
+	}
+}
+
+// slowCloseView は、release が閉じるまで、閉じ終えない port.SnapshotView。
+type slowCloseView struct {
+	stubView
+	release chan struct{}
+}
+
+func (v *slowCloseView) Close(ctx context.Context) error {
+	<-v.release
+	return v.stubView.Close(ctx)
+}
+
+// 終えるときは、時間切れや、消したことで閉じ始めていたダンプも、閉じ終えるまで待つ。待たずにプロセスが終わると、閉じる
+// 要求がコンテナのエージェントに届かない（#975）。
+func TestOpenViewsCloseAllWaitsForClosingViews(t *testing.T) {
+	for name, startClose := range map[string]func(*openViews[viewKey]){
+		"時間切れ": func(*openViews[viewKey]) { time.Sleep(time.Minute) },
+		"消した":  func(o *openViews[viewKey]) { go o.closeMatching(func(viewKey) bool { return true }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v := &slowCloseView{release: make(chan struct{})}
+				o := newOpenViews(func(context.Context, viewKey) (port.SnapshotView, error) { return v, nil }, time.Minute)
+				if err := goroutines(t.Context(), o, keyA); err != nil {
+					t.Fatal(err)
+				}
+				startClose(o)
+				synctest.Wait()
+
+				done := make(chan struct{})
+				go func() { o.closeAll(); close(done) }()
+				synctest.Wait()
+				select {
+				case <-done:
+					t.Error("closeAll returned while a dump was still closing")
+				default:
+				}
+				close(v.release)
+				<-done
+				if !v.isClosed() {
+					t.Error("the dump is still open after closeAll")
+				}
+			})
+		})
+	}
 }

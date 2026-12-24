@@ -3,6 +3,7 @@ package agent_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
@@ -53,6 +54,9 @@ func TestContract(t *testing.T) {
 				// エージェントが起動していないプロセス。
 				Missing: domain.Process{Component: agenttest.Component, PID: 999},
 				Running: func(*testing.T, domain.Process) bool { return true },
+				// 偽の実装は中身を値で持つので、ビルドが消えても変わらない。
+				RemoveBuild: func(*testing.T) {},
+				LoseBinary:  func(_ *testing.T, id domain.CaptureID) { inner.LoseBinary(id) },
 			}
 		}
 		t.Run(tr.name+"/Capturer", func(t *testing.T) { contract.RunCapturer(t, newFixture) })
@@ -113,6 +117,38 @@ func TestFindsCapturesAfterRestart(t *testing.T) {
 			}
 			if _, err := again.Open(ctx, e.Capture.ID); !errors.Is(err, domain.ErrNotFound) {
 				t.Errorf("Open after Delete: %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
+// 閉じずに放っておいたスナップショットは、エージェントが閉じる。そのあと読むと domain.ErrNotReady なので、呼ぶ側は
+// 開き直せる（#975）。
+func TestAgentClosesAbandonedView(t *testing.T) {
+	for _, tr := range transports {
+		t.Run(tr.name, func(t *testing.T) {
+			later := &laterCaptures{}
+			a, p := agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}),
+				boxagent.Config{Captures: later, Snapshots: boxagent.SnapshotConfig{ViewIdle: 10 * time.Millisecond}})
+			inner := fake.New(fake.Process{Process: p, Functions: []string{syncDeployment}})
+			later.Captures = inner
+			ctx := t.Context()
+			c := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: tr.wrap(t, a)})
+			s, err := c.Capture(ctx, p)
+			if err != nil {
+				t.Fatalf("Capture: %v", err)
+			}
+			if err := s.SetPlan(ctx, domain.CapturePlan{Targets: []domain.CaptureTarget{{Function: syncDeployment, Limit: 1}}}); err != nil {
+				t.Fatalf("SetPlan: %v", err)
+			}
+			inner.Hit(p, syncDeployment, 21)
+			v, err := c.Open(ctx, (<-s.Events()).Capture.ID)
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			time.Sleep(200 * time.Millisecond)
+			if _, err := v.Goroutines(ctx); !errors.Is(err, domain.ErrNotReady) {
+				t.Errorf("read an abandoned view = %v, want ErrNotReady", err)
 			}
 		})
 	}
