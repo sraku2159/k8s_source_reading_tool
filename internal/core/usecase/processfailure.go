@@ -1,6 +1,10 @@
 package usecase
 
-import "github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+import (
+	"time"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+)
 
 // ProcessFailure は、コンポーネントのプロセスの起動か実行の失敗。項目の名前は api/ui/v1 の ProcessFailure の
 // protojson の形にそろえる。
@@ -10,6 +14,24 @@ type ProcessFailure struct {
 	// ExitCode は、プロセスが Stop を経ずに自分で終わったときの終了コード（domain.ProcessExit.Code）。プロセスを
 	// 作れなかったとき、準備ができるのを待つのをやめて止めたとき、変化を受け取っていないときは nil。
 	ExitCode *int `json:"exitCode,omitempty"`
+	// StartedAt は、失敗したプロセスの起動を始めた時刻（launch）。変化を受け取っていなければ時刻のゼロ値。
+	StartedAt time.Time `json:"startedAt,omitzero"`
+}
+
+// launch は、コンポーネントの最後の起動。State は最後に受け取った変化の状態、At は起動を始めた時刻（受け取っていなければゼロ値）。
+type launch struct {
+	State domain.ComponentState
+	At    time.Time
+}
+
+// nextLaunch は、prev のあとに変化 change を受けたときの、最後の起動を返す。起動の途中にビルドの状態の変化が届いても、起動を始めた
+// 時刻は変えない。
+func nextLaunch(prev launch, change domain.StateChange) launch {
+	next := launch{State: change.State, At: prev.At}
+	if change.State == domain.StateInitializing && prev.State != domain.StateInitializing {
+		next.At = change.Time
+	}
+	return next
 }
 
 // nextFailure は、前の失敗 prev のあとに変化 change を受けたときの失敗を返す。プロセスが失敗していなければ nil。

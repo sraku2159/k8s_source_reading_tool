@@ -307,7 +307,7 @@ function Progress({ progress }: { progress: ClusterProgress }) {
       </Group>
       {progress.status === "failed" ? (
         <Alert color="danger" aria-label="手順の失敗">
-          {progress.step} に失敗しました: {progress.error}
+          {progress.target ? `${progress.step} ` : operationLabel(progress.step)}に失敗しました: {progress.error}
         </Alert>
       ) : null}
     </>

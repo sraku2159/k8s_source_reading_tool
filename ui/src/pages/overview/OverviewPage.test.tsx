@@ -108,6 +108,25 @@ describe("a component that cannot finish stopping", () => {
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
+  it("tells next to the controls what stopped, what still runs and what to do", async () => {
+    open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "running", process: "running" },
+          { component: "kube-apiserver", state: "stopped", process: "stopped" },
+          { ...stopping, component: "kube-scheduler", reason },
+        ],
+      }),
+    });
+    const alert = await screen.findByRole("alert", { name: "止め終えられないコンポーネントがあります" });
+    expect(within(alert).getByRole("link", { name: "kube-scheduler" }).getAttribute("href")).toContain(
+      "component=kube-scheduler",
+    );
+    expect(alert.textContent).toContain(reason);
+    expect(alert.textContent).toContain("ほかに、etcd が動いています。");
+    expect(alert.textContent).toContain("そのあとで、クラスタを停止し直すか、起動し直せます。");
+  });
+
   it("says nothing while a stop goes on as usual", async () => {
     open({ getStatus: () => ({ components: [stopping] }) }, {}, "/?component=etcd");
     await screen.findByRole("dialog", { name: "etcd" });
@@ -364,6 +383,28 @@ describe("OverviewPage diagram", () => {
 
     act(() => feed.push("component-state", { component: "etcd", state: "running", process: "running" }));
     await vi.waitFor(() => expect(within(panel).queryByRole("alert")).toBeNull());
+  });
+
+  it("leaves out the log lines of the process before the one that failed", async () => {
+    const at = (seconds: number) => ({ seconds: BigInt(seconds) });
+    open({
+      getStatus: () => ({
+        components: [{ component: "etcd", state: "failed", failure: { exitCode: 1, startedAt: at(100) } }],
+      }),
+      watchLogs: async function* (_, ctx) {
+        yield {
+          lines: [
+            { text: "Error: the previous process", time: at(99) },
+            { text: "the failed process", time: at(100) },
+          ],
+        };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    await within(panel).findByText("the failed process");
+    expect(panel.textContent).not.toContain("the previous process");
   });
 
   it("shows the line that looks like the cause when a long usage hides it from the last lines", async () => {
@@ -755,7 +796,9 @@ describe("OverviewPage cluster controls", () => {
       fireEvent.click(within(same).getByRole("button", { name: "起動しない" }));
       fireEvent.click(latest);
       const newer = await confirm();
-      expect(newer.textContent).toContain("最後に起動したバージョンから変わります");
+      expect(within(newer).getByRole("region", { name: "前に記録したトレース" }).textContent).toContain(
+        "最後に起動したバージョンから変わります",
+      );
       expect(within(newer).getByRole("alert", { name: "前のバージョンに戻せなくなることがあります" })).toBeTruthy();
       expect(within(newer).getByRole("alert", { name: title }).textContent).toContain(
         "Kubernetes v1.38.0（確かめたのは 1.6 から 1.37 まで）",

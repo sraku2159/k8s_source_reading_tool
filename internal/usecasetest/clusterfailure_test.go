@@ -414,3 +414,47 @@ func TestClusterAnswersDuringOperations(t *testing.T) {
 		t.Errorf("relay: %v", err)
 	}
 }
+
+// unstoppable は、name のプロセスだけを止め終えられない port.ProcessSupervisor。
+type unstoppable struct {
+	port.ProcessSupervisor
+	name domain.ComponentName
+}
+
+func (u unstoppable) Stop(ctx context.Context, name domain.ComponentName) error {
+	if name == u.name {
+		return errDisk
+	}
+	return u.ProcessSupervisor.Stop(ctx, name)
+}
+
+// TestStopGoesOnPastAComponentThatCannotStop は、止め終えられないコンポーネントがあっても、残りをすべて止め、止め終えられなかった
+// ものの誤りを返すことを確かめる。
+func TestStopGoesOnPastAComponentThatCannotStop(t *testing.T) {
+	ctx := testContext(t)
+	h := newHarness(t)
+	parts := newSwitchable(h)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	broken := h.config
+	broken.Processes = unstoppable{ProcessSupervisor: h.config.Processes, name: kcm}
+	restore := parts.use(broken)
+	if err := h.cluster.Stop(ctx); !errors.Is(err, errDisk) {
+		t.Fatalf("Stop = %v, want the failure of %s", err, kcm)
+	}
+	for _, name := range names() {
+		want := domain.StateStopped
+		if name == kcm {
+			want = domain.StateRunning
+		}
+		if got, err := h.runtime.State(ctx, name); err != nil || got != want {
+			t.Errorf("%s is %v (%v), want %v", name, got, err, want)
+		}
+	}
+	restore()
+	if err := h.cluster.Stop(ctx); err != nil {
+		t.Errorf("Stop again: %v", err)
+	}
+	h.expectAll(ctx, domain.StateStopped)
+}

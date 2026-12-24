@@ -298,6 +298,9 @@ message Result {
   // （domain.TraceResult.Origin）。送信したオブジェクトを基準にしたとき、分けなかったとき、この項目を足す前のトレースでは
   // 書かない。足すだけの項目なのでバージョンは 7 のまま。
   Origin origin = 11;
+  // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（domain.TraceResult.Interrupted）。足すだけの項目なので
+  // バージョンは 7 のまま。
+  bool interrupted = 12;
 }
 
 // Origin は、記録の中で最初に作られたオブジェクトと、作ったステップ（domain.TraceOrigin）。

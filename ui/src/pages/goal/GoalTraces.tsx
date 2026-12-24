@@ -82,6 +82,11 @@ function TraceRow({ id, summary }: { id: string; summary: TraceSummary | undefin
           記録の途中
         </Badge>
       )}
+      {summary.interrupted ? (
+        <Badge variant="light" size="sm" color="warning">
+          途中で終了
+        </Badge>
+      ) : null}
     </Group>
   );
 }

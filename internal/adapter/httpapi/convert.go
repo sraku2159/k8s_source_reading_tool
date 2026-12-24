@@ -91,7 +91,7 @@ func processFailureToProto(f *usecase.ProcessFailure) *uiv1.ProcessFailure {
 	if f == nil {
 		return nil
 	}
-	out := &uiv1.ProcessFailure{Reason: f.Reason}
+	out := &uiv1.ProcessFailure{Reason: f.Reason, StartedAt: commonproto.TimeToProto(f.StartedAt)}
 	if f.ExitCode != nil {
 		out.ExitCode = proto.Int32(int32(*f.ExitCode))
 	}

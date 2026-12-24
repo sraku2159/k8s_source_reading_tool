@@ -150,6 +150,14 @@ describe("TracePage", () => {
     expect(sections.at(-1)).toBe("関連付けられなかった処理");
   });
 
+  it("tells that the recording was cut off, and does not call it recording", async () => {
+    const interrupted = { ...finishedTrace, result: { ...finishedTrace.result, interrupted: true } };
+    open("/traces/t1", { getTrace: () => ({ trace: interrupted }) });
+    await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
+    expect(screen.getByLabelText("記録の状態").textContent).toContain("途中で終了");
+    expect(screen.queryByRole("button", { name: "トレースを読み直す" })).toBeNull();
+  });
+
   it("opens a step from its row", async () => {
     const { router } = open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });

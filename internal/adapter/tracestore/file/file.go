@@ -41,7 +41,7 @@
 // 読める古い版は codecs に並べる（版 2 と 3 は domain の構造体を encoding/json でそのまま書いた形で、
 // いまの Go の構造体で読む）。書くのはいつも formatVersion。古い版のトレースは読むだけにし、書き足そうとしたら
 // domain.ErrTraceFinished を返す（記録は1つのプロセスの中で終わるので、古い版の記録の途中のトレースは、
-// 途中で止まったもの）。testdata/golden の比較のテストで、形式が黙って変わらないことを確かめる。
+// 途中で止まったもの。読むときは、途中で終わったトレース（domain.TraceResult.Interrupted）として返す）。testdata/golden の比較のテストで、形式が黙って変わらないことを確かめる。
 package file
 
 import (
@@ -455,6 +455,9 @@ func (s *Store) load(id domain.TraceID) (loaded, error) {
 		t.Result = &result
 	case !errors.Is(err, fs.ErrNotExist):
 		return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
+	case m.Version != formatVersion:
+		// 書き足せないので、続きは記録されない。関連付けは残っていない。
+		t.Result = &domain.TraceResult{Interrupted: true}
 	}
 	if c.mark != nil {
 		lines, err := readLines(filepath.Join(s.dir(id), marksFile))

@@ -12,7 +12,8 @@ import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { PausedRecordingNote } from "./trace/PausedRecordingNote";
-import { RecordingBadge } from "./trace/RecordingBadge";
+import { InterruptedNote } from "./trace/InterruptedNote";
+import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import { RecordingEndNote } from "./trace/RecordingEndNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
 import { originOf, type OriginView } from "./trace/origin";
@@ -164,7 +165,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
           <time>{formatDateTime(trace.header?.startedAt)}</time>
         </Text>
         <Text size="sm" span>
-          <RecordingBadge finished={!view.recording}>
+          <RecordingBadge state={recordingStateOf(trace.result)}>
             <time>{formatDateTime(trace.result?.finishedAt)}</time>
           </RecordingBadge>
         </Text>
@@ -176,6 +177,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       </Group>
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
+      {trace.result?.interrupted ? <InterruptedNote /> : null}
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />

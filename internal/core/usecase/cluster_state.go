@@ -9,7 +9,7 @@ import (
 )
 
 // clusterState は、Cluster が覚えていて、操作の途中でも待たずに読めるもの（用意したソース、起動したプロセス、設定値など）。
-// 書き換えるのは、Cluster.lock を取った操作だけにする。failures と unfinishedStops だけは、RelayStates が書き換える。どのメソッドも中で
+// 書き換えるのは、Cluster.lock を取った操作だけにする。failures、launches、unfinishedStops だけは、RelayStates が書き換える。どのメソッドも中で
 // ロックを取り、待たせるものを呼ばずに放すので、同時に呼んでよい。newClusterState で作る。
 type clusterState struct {
 	// mu は、changes のほかのすべてを守る。
@@ -35,6 +35,8 @@ type clusterState struct {
 	processes map[domain.ComponentName]domain.Process
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。
 	failures map[domain.ComponentName]ProcessFailure
+	// launches は、コンポーネントごとの、受け取った変化から分かる最後の起動。
+	launches map[domain.ComponentName]launch
 	// unfinishedStops は、コンポーネントごとの、プロセスを止め終えられない理由。止めている途中でなければ、ない。
 	unfinishedStops map[domain.ComponentName]string
 	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。
@@ -63,6 +65,7 @@ func newClusterState(last LastStart) *clusterState {
 		processes:       map[domain.ComponentName]domain.Process{},
 		failures:        map[domain.ComponentName]ProcessFailure{},
 		unfinishedStops: map[domain.ComponentName]string{},
+		launches:        map[domain.ComponentName]launch{},
 		fits:            map[domain.ComponentName]launchFit{},
 	}
 }
@@ -293,7 +296,7 @@ func (s *clusterState) failure(name domain.ComponentName) *ProcessFailure {
 	return nil
 }
 
-// recordFailure は、変化 change を受けたあとの失敗（nextFailure）を覚え、それを返す。プロセスが失敗していなければ、覚えていた
+// recordFailure は、変化 change を受けたあとの失敗（nextFailure）を、失敗したプロセスの起動を始めた時刻と一緒に覚え、それを返す。プロセスが失敗していなければ、覚えていた
 // 失敗を消して nil を返す。
 func (s *clusterState) recordFailure(change domain.StateChange) *ProcessFailure {
 	s.mu.Lock()
@@ -302,11 +305,13 @@ func (s *clusterState) recordFailure(change domain.StateChange) *ProcessFailure 
 	if f, ok := s.failures[change.Component]; ok {
 		prev = &f
 	}
+	s.launches[change.Component] = nextLaunch(s.launches[change.Component], change)
 	next := nextFailure(prev, change)
 	if next == nil {
 		delete(s.failures, change.Component)
 		return nil
 	}
+	next.StartedAt = s.launches[change.Component].At
 	s.failures[change.Component] = *next
 	return next
 }
