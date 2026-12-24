@@ -9,6 +9,7 @@ import {
   filterLogLines,
   formatLogTime,
   initialLogs,
+  linesSince,
   logsReducer,
   parseLogKind,
   type LogStreamEvent,
@@ -133,5 +134,23 @@ describe("describeLogError", () => {
     ],
   ])("describes %j", (error, want) => {
     expect(describeLogError("etcd", error)).toBe(want);
+  });
+});
+
+describe("linesSince", () => {
+  const at = (ms: number) => timestampFromDate(new Date(ms));
+  const lines = [
+    create(LogLineSchema, { text: "before", time: at(999) }),
+    create(LogLineSchema, { text: "at", time: at(1000) }),
+    create(LogLineSchema, { text: "no time" }),
+    create(LogLineSchema, { text: "after", time: at(2001) }),
+  ];
+
+  it("leaves out the lines written before the time, and keeps the lines without a time", () => {
+    expect(linesSince(lines, at(1000)).map((l) => l.text)).toEqual(["at", "no time", "after"]);
+  });
+
+  it("keeps every line when the time is not known", () => {
+    expect(linesSince(lines, undefined)).toBe(lines);
   });
 });

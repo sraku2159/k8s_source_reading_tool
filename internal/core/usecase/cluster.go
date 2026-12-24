@@ -884,7 +884,8 @@ func (c *Cluster) reprepare(ctx context.Context, ps domain.PreparedSource) (doma
 	return out, nil
 }
 
-// Stop は、すべてのコンポーネントを、依存する側から順に止める。ビルドの結果と設定値は残す。
+// Stop は、すべてのコンポーネントを、依存する側から順に止める。止め終えられないコンポーネントがあっても、ほかは止める。ビルドの結果と
+// 設定値は残す。
 func (c *Cluster) Stop(ctx context.Context) error {
 	unlock, err := c.lock(ctx)
 	if err != nil {
@@ -900,18 +901,20 @@ func (c *Cluster) Stop(ctx context.Context) error {
 }
 
 // stopAll は、order の逆の順にすべての Stop を呼ぶ。止まっているコンポーネントの Stop は何もしない
-// （port.ProcessSupervisor.Stop）ので、状態を見て飛ばすことはしない。
+// （port.ProcessSupervisor.Stop）ので、状態を見て飛ばすことはしない。止め終えられないコンポーネントがあっても、ほかの Stop も呼び、
+// 誤りをまとめて返す（1つのために、残りが動いたまま操作だけが終わらないように）。
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
+	var errs []error
 	for _, name := range slices.Backward(order) {
 		// 止める手順を始めたら、成否によらず追跡の対象から外す（失敗しても、動いているとは言えない）。
 		c.state.clearStarted(name)
 		if err := c.report.step(ctx, StepStop, string(name), func() error {
 			return c.processes.Stop(ctx, name)
 		}); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // ResetData は、すべてのコンポーネントが保存したデータ（etcd のデータなど）を消す。次の Start で、

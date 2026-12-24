@@ -240,6 +240,12 @@ export async function clickClusterButton(page: Page, label: string): Promise<voi
         .getByRole("button", { name: "この内容で起動" })
         .click();
     }
+    if (label === "データを初期化") {
+      await page
+        .getByRole("dialog", { name: "データを初期化する前の確認" })
+        .getByRole("button", { name: "データを消す" })
+        .click();
+    }
     await expect(button).toBeEnabled();
     await expect(busy).toHaveCount(0);
   }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });

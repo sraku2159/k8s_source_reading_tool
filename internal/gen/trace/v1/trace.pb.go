@@ -1711,7 +1711,10 @@ type Result struct {
 	// origin は、送信したオブジェクトが分からない記録で、関係する処理に分ける基準にしたオブジェクト
 	// （domain.TraceResult.Origin）。送信したオブジェクトを基準にしたとき、分けなかったとき、この項目を足す前のトレースでは
 	// 書かない。足すだけの項目なのでバージョンは 7 のまま。
-	Origin        *Origin `protobuf:"bytes,11,opt,name=origin,proto3" json:"origin,omitempty"`
+	Origin *Origin `protobuf:"bytes,11,opt,name=origin,proto3" json:"origin,omitempty"`
+	// interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（domain.TraceResult.Interrupted）。足すだけの項目なので
+	// バージョンは 7 のまま。
+	Interrupted   bool `protobuf:"varint,12,opt,name=interrupted,proto3" json:"interrupted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1821,6 +1824,13 @@ func (x *Result) GetOrigin() *Origin {
 		return x.Origin
 	}
 	return nil
+}
+
+func (x *Result) GetInterrupted() bool {
+	if x != nil {
+		return x.Interrupted
+	}
+	return false
 }
 
 // Origin は、記録の中で最初に作られたオブジェクトと、作ったステップ（domain.TraceOrigin）。
@@ -2275,7 +2285,7 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x04runs\x18\x03 \x03(\v2\x1d.kaidoku.trace.v1.OverheadRunR\x04runs\"\x8f\x01\n" +
 	"\vOverheadRun\x12<\n" +
 	"\fwith_tracing\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\vwithTracing\x12B\n" +
-	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\x9c\x05\n" +
+	"\x0fwithout_tracing\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x0ewithoutTracing\"\xbe\x05\n" +
 	"\x06Result\x12,\n" +
 	"\x05links\x18\x01 \x03(\v2\x16.kaidoku.trace.v1.LinkR\x05links\x124\n" +
 	"\x06merges\x18\x02 \x03(\v2\x1c.kaidoku.trace.v1.MergeGroupR\x06merges\x12\"\n" +
@@ -2290,7 +2300,8 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"startError\x12B\n" +
 	"\bunplaced\x18\n" +
 	" \x03(\v2&.kaidoku.trace.v1.Result.UnplacedEntryR\bunplaced\x120\n" +
-	"\x06origin\x18\v \x01(\v2\x18.kaidoku.trace.v1.OriginR\x06origin\x1a]\n" +
+	"\x06origin\x18\v \x01(\v2\x18.kaidoku.trace.v1.OriginR\x06origin\x12 \n" +
+	"\vinterrupted\x18\f \x01(\bR\vinterrupted\x1a]\n" +
 	"\rUnplacedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
 	"\x05value\x18\x02 \x01(\v2 .kaidoku.trace.v1.UnplacedProbesR\x05value:\x028\x01\"N\n" +

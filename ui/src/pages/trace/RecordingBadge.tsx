@@ -1,30 +1,39 @@
 import { Badge } from "@mantine/core";
 import type { ReactNode } from "react";
+import type { Result } from "../../gen/trace/v1/trace_pb";
 import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
 
+/** トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。 */
+export type RecordingState = "recording" | "finished" | "interrupted";
+
+/** 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。 */
+export function recordingStateOf(result: Pick<Result, "interrupted"> | undefined): RecordingState {
+  if (result === undefined) {
+    return "recording";
+  }
+  return result.interrupted ? "interrupted" : "finished";
+}
+
+const looks = {
+  recording: { label: "記録中", color: "recording", icon: <span className="kd-recording-dot" aria-hidden="true" /> },
+  finished: { label: "完了", color: "success", icon: <Glyph icon={badgeIcons.done} size="small" /> },
+  interrupted: { label: "途中で終了", color: "warning", icon: <Glyph icon={badgeIcons.interrupted} size="small" /> },
+} as const;
+
 /**
- * トレースの記録の状態（完了か記録中か）のバッジ。完了はチェックのアイコンを文字の前に置く。完了したときは、children（完了した時刻など）をバッジのあとに続ける。
+ * トレースの記録の状態のバッジ。完了と途中で終了は、アイコンを文字の前に置き、children（終わった時刻など）をバッジのあとに続ける。
  * 記録の状態は aria-label「記録の状態」で読めるようにする。記録中は、文字の前の点をゆっくり明滅させ、まだ記録が
  * 続いていることを見せる（点は飾りなので、読み上げと文字には含めない）。
  */
-export function RecordingBadge({ finished, children }: { finished: boolean; children?: ReactNode }) {
+export function RecordingBadge({ state, children }: { state: RecordingState; children?: ReactNode }) {
+  const { label, color, icon } = looks[state];
   return (
     <span aria-label="記録の状態" style={{ whiteSpace: "nowrap" }}>
-      <Badge
-        variant="light"
-        color={finished ? "success" : "recording"}
-        leftSection={
-          finished ? (
-            <Glyph icon={badgeIcons.done} size="small" />
-          ) : (
-            <span className="kd-recording-dot" aria-hidden="true" />
-          )
-        }
-      >
-        {finished ? "完了" : "記録中"}
+      <Badge variant="light" color={color} leftSection={icon}>
+        {label}
       </Badge>
-      {finished && children ? <> {children}</> : null}
+      {state !== "recording" && children ? <> {children}</> : null}
     </span>
   );
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
+	tracestorefile "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/file"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -132,12 +134,12 @@ var controlPlane = []domain.ComponentName{"etcd", "kube-apiserver", "kube-contro
 
 // startBackendBox は、controlPlane をすべて api に任せたバックエンドのコンテナを始め、受け付けを始めたときに書く UI とエージェントの
 // アドレスの行と、バックエンドの鍵を返す。
-func startBackendBox(t *testing.T, api agent.API) (uiLine, agentLine string, backend domain.AgentCredentials) {
+func startBackendBox(t *testing.T, api agent.API, workDir string) (uiLine, agentLine string, backend domain.AgentCredentials) {
 	t.Helper()
 	boxAddr, backend := serveBox(t, api)
 	args := []string{
 		"-listen", "127.0.0.1:0", "-ui", "127.0.0.1:0",
-		"-credentials", "/unused", "-workdir", t.TempDir(), "-build-box", agentrpctest.Box,
+		"-credentials", "/unused", "-workdir", workDir, "-build-box", agentrpctest.Box,
 		"-use", "sourcefetcher=" + Fake, "-use", "componentcatalog=" + Fake, "-use", "sourcecatalog=" + Fake,
 	}
 	for _, n := range controlPlane {
@@ -222,7 +224,7 @@ func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
 	default:
 	}
 
-	startBackendBox(t, api)
+	startBackendBox(t, api, t.TempDir())
 	select {
 	case <-resumed:
 	default:
@@ -233,6 +235,34 @@ func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
 	}
 }
 
+// バックエンドは、強制終了した前のバックエンドが記録の途中のまま残したトレースを、始まるときに、途中で終わったものとして完了する。
+func TestServeBackendBoxFinishesInterruptedTraces(t *testing.T) {
+	workDir := t.TempDir()
+	store, err := tracestorefile.New(filepath.Join(workDir, "traces"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.Create(t.Context(), domain.TraceHeader{StartedAt: time.Now().Add(-time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiLine, _, _ := startBackendBox(t, api, workDir)
+
+	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
+	traces := uiv1connect.NewTraceServiceClient(http.DefaultClient, base+"/api")
+	res, err := traces.ListTraces(t.Context(), connect.NewRequest(&uiv1.ListTracesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := res.Msg.GetTraces(); len(list) != 1 || list[0].GetId() != string(id) || !list[0].GetFinished() || !list[0].GetInterrupted() {
+		t.Errorf("ListTraces = %v, want %s finished as interrupted", list, id)
+	}
+}
+
 // バックエンドの箱は、UI と API と、コンポーネントを置かないこの箱のエージェントの API を受け付け、コンポーネントは
 // それを置いた箱のエージェント越しに読む。
 func TestServeBackendBox(t *testing.T) {
@@ -240,7 +270,7 @@ func TestServeBackendBox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uiLine, agentLine, backend := startBackendBox(t, api)
+	uiLine, agentLine, backend := startBackendBox(t, api, t.TempDir())
 
 	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
 	expectControlPlane(t, base, len(catalogfake.ControlPlane()))

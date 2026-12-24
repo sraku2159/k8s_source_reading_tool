@@ -28,7 +28,7 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 		return recordingParts{}, err
 	}
 	prune, pruning := prunePeriodically(ctx, retention, log)
-	control, editor, err := newRecording(env, opts, parts.cluster, shared.traces, shared.probes, shared.lines, shared.detailed, parts.events, pauses, log, prune)
+	control, editor, err := newRecording(ctx, env, opts, parts.cluster, shared.traces, shared.probes, shared.lines, shared.detailed, parts.events, pauses, log, prune)
 	if err != nil {
 		return recordingParts{}, err
 	}
@@ -55,7 +55,7 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 // プロセスを写す（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil なら写さない。
 // pauses は、ブレークポイントで止まっていた時間で、記録を自動で終える時間に数えない。ブレークポイントを組み立てなければ nil。
 // afterStop は、記録を終えるたびに呼ぶ（古い版のトレースを消すきっかけ）。待たずに戻る関数を渡す。
-func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, pauses usecase.PauseSource, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
+func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, pauses usecase.PauseSource, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
 		if _, ok := opts.use[tracers.point]; !ok {
@@ -101,6 +101,10 @@ func newRecording(env Env, opts options, cluster *usecase.Cluster, store port.Tr
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	// 前のバックエンドが途中のまま残した記録を、次の記録を始める前に終える。終えられなくても、読めるトレースはあるので続ける。
+	if err := recorder.FinishInterrupted(ctx); err != nil {
+		log.Warn("finish the traces the previous backend left unfinished", "err", err)
 	}
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{
 		Recorder: recorder,
