@@ -5,7 +5,8 @@ import { parse } from "yaml";
 import { call } from "./support/api";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { namePrefix } from "./support/env";
+import { collectErrors, testName, uniqueSuffix } from "./support/page";
 import {
   chooseOperation,
   deleteDeployments,
@@ -60,7 +61,7 @@ function deploymentSpec(name: string): { replicas: unknown; image: unknown } {
 
 test("Deployment のテンプレートを選び、YAML を編集して送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-yaml-${uniqueSuffix()}`;
+  const name = testName("yaml");
   await waitIdle(request);
   await openKind(page, deploymentKind);
   // テンプレートの metadata.name（web）、replicas、image の行を、エディタで書き換える。
@@ -83,7 +84,7 @@ test("Deployment のテンプレートを選び、YAML を編集して送信す�
 
 test("フォームで replicas を変え、image を入力して送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-form-${uniqueSuffix()}`;
+  const name = testName("form");
   await prepareDeployment(request, name);
   const image = "registry.k8s.io/pause:3.9";
 
@@ -143,7 +144,7 @@ function replicasOwners(name: string): { manager?: string; operation?: string; s
 
 test("patch で replicas を変え、マニフェストにないフィールドは残す", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-patch-${uniqueSuffix()}`;
+  const name = testName("patch");
   await prepareDeployment(request, name);
   // 画面のマニフェストにないラベルを kubectl で足しておく。patch は今のオブジェクトに重ねるので、このラベルは残る。
   kubectl(["label", "deployment", name, "-n", "default", "kaidoku-scenario=kept"]);
@@ -169,7 +170,7 @@ test("patch で replicas を変え、マニフェストにないフィールド�
 
 test("apply で、ほかの持ち主が持つ replicas も上書きする", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-apply-${uniqueSuffix()}`;
+  const name = testName("apply");
   await prepareDeployment(request, name);
   // kubectl scale で replicas を 2 にする。replicas の持ち主が kubectl の scale になるので、apply は持ち主の衝突を
   // --force-conflicts で押し切って上書きすることになる。
@@ -194,7 +195,7 @@ test("apply で、ほかの持ち主が持つ replicas も上書きする", asyn
 
 test("scale で replicas だけを変える", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-scale-${uniqueSuffix()}`;
+  const name = testName("scale");
   await prepareDeployment(request, name);
 
   // scale はエディタのマニフェストの名前と namespace だけを使う。テンプレートの image（nginx）やコンテナの名前（web）は
@@ -288,7 +289,7 @@ test("CRD を送信し、その CR をテンプレートから作成する", asy
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
   const group = `s${suffix}.scenarios.kaidoku.example`;
-  const name = `scn-widget-${suffix}`;
+  const name = `${namePrefix}widget-${suffix}`;
 
   // CRD を送信する（画面と同じ SubmitObject で送る。CRD の作成の記録は確かめないので、記録しないで送る）。
   await waitIdle(request);
@@ -321,7 +322,7 @@ test("CRD を送信し、その CR をテンプレートから作成する", asy
 
 test("作成したオブジェクトを削除する", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-delete-${uniqueSuffix()}`;
+  const name = testName("delete");
   await prepareDeployment(request, name);
 
   await openKind(page, deploymentKind);

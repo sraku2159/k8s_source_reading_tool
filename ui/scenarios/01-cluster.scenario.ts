@@ -1,6 +1,6 @@
 // 要件の「クラスタの起動と設定の受入条件」を、本物の kaidoku-dev を相手に行ごとに試す（docs/requirements.md）。
 // クラスタは1つなので、停止やビルドし直しをした行は、終わったら動いている状態とデフォルトの設定値に戻す。
-// 「データを初期化」は作成済みのオブジェクトをすべて消すので、その行はこのファイルの最後に置く。
+// 「データを初期化」は作成済みのオブジェクトをすべて消すので、その行は erase/ に分けた（指定したときだけ動く）。
 import { expect, test, type Page } from "@playwright/test";
 import { submit, waitForTrace } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
@@ -35,7 +35,7 @@ import {
 import { components, startTimeoutMs } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, componentState, openOverview, uniqueSuffix } from "./support/page";
+import { collectErrors, componentState, openOverview, testName } from "./support/page";
 
 /** kube-apiserver をビルドし直したあと、リーダーを失って終わるコンポーネントがないか見続ける長さ。 */
 const leaderLossWindowMs = 15_000;
@@ -193,7 +193,7 @@ test("kube-controller-manager の詳細ページで設定値を1つ変え、ビ�
 
 test("Deployment を作成したあと、kube-apiserver をビルドし直す", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scenario-keep-${uniqueSuffix()}`;
+  const name = testName("keep");
   const created = await submit(request, "create", deployment(name, 1));
   // 記録の途中で kube-apiserver を止めないよう、記録が終わるのを待つ。
   await waitForTrace(request, name);
@@ -404,28 +404,21 @@ test.fixme("作ったコンテナと保存したデータを削除し、同じ�
 // 環境の用意（Provisioner）とクラスタの起動（Cluster.Start）のテストが通ることを見る。
 test.fixme("実行環境を偽の実装に差し替えて、テストを動かす", () => {});
 
-// データを初期化すると、ほかのシナリオが作ったオブジェクトも消えるので、このファイルの最後に置く。
-test("クラスタを停止し、etcd のデータを初期化してから起動する", async ({ page, request }) => {
+test("[39] クラスタが動いているあいだは、データを初期化する前の確認で消せない", async ({ page }) => {
   const errors = collectErrors(page);
-  const name = `scenario-reset-${uniqueSuffix()}`;
-  await submit(request, "create", deployment(name, 1));
-  await waitForTrace(request, name);
-  expect(deploymentUid(name)).not.toBe("");
-
   await openOverview(page);
-  await clickClusterButton(page, "クラスタを停止");
+  await page
+    .getByRole("region", { name: "クラスタの操作" })
+    .getByRole("button", { name: "データを初期化", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "データを初期化する前の確認" });
+  await expect(dialog).toContainText("クラスタが動いているので、まだ消せません");
+  // 動いているコンポーネントの名前を出す。消すボタンは押せない。
   for (const c of components) {
-    await expect(componentState(page, c)).toHaveText("停止", { timeout: startTimeoutMs });
+    await expect(dialog).toContainText(c);
   }
-  await clickClusterButton(page, "データを初期化");
-  // 初期化は裏で進む。終わるまでは起動を受け付けないので、起動のボタンは受け付けられるまで押し直す。
-  await clickClusterButton(page, "クラスタを起動");
-  await expect(page.getByLabel("手順の失敗")).toHaveCount(0);
-  for (const c of components) {
-    await expect(componentState(page, c)).toHaveText("起動中", { timeout: startTimeoutMs });
-  }
-  // 作成済みのオブジェクトが消えた、空の状態で起動している。
-  expect(deploymentUid(name)).toBe("");
-  expect(kubectl(["get", "deployments", "-n", "default", "-o", "name"]).trim()).toBe("");
+  await expect(dialog.getByRole("button", { name: "データを消す" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "消さない" }).click();
+  await expect(dialog).toBeHidden();
   expect(errors).toEqual([]);
 });

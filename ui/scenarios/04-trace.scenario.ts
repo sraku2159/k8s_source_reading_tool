@@ -5,10 +5,10 @@
 // トレースの中身は GetTrace の応答（support/trace.ts）で数え、画面にも同じものが出ることを確かめる。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { call, submit } from "./support/api";
-import { deploymentPathComponents } from "./support/env";
+import { deploymentPathComponents, namePrefix } from "./support/env";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, openOverview, uniqueSuffix } from "./support/page";
+import { collectErrors, openOverview, testName, uniqueSuffix } from "./support/page";
 import { deleteDeployments, formField, openKind, pressSubmit, resultValue } from "./support/submit";
 import {
   etcdKeyRevisions,
@@ -91,7 +91,7 @@ function writesWithoutEtcdSteps(trace: TraceJson, fragment: string): string[] {
 
 test("replicas: 3 の Deployment を送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-trace-${uniqueSuffix()}`;
+  const name = testName("trace");
   await sendFromUi(page, request, name, 3);
   const id = await traceIdOf(request, name);
   const trace = await getTrace(request, id);
@@ -145,7 +145,7 @@ test("replicas: 3 の Deployment を送信する", async ({ page, request }) => 
 
 test("Deployment を送信して、etcd での保存のステップを開く", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-etcd-${uniqueSuffix()}`;
+  const name = testName("etcd");
   const resourceVersion = await sendFromUi(page, request, name);
   expect(resourceVersion).not.toBe("");
   const id = await traceIdOf(request, name);
@@ -224,7 +224,7 @@ function positionComponents(captions: readonly string[]): string[] {
 
 test("送信の直後に全体図を見る", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-overview-${uniqueSuffix()}`;
+  const name = testName("overview");
   await waitIdle(request);
   await openOverview(page);
   const seen = await watchPosition(page);
@@ -292,7 +292,7 @@ async function expectLinkBasis(page: Page, trace: TraceJson, link: LinkJson): Pr
 
 test("トレースのステップどうしの関連付けを開く", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-links-${uniqueSuffix()}`;
+  const name = testName("links");
   const id = await sendFromApi(request, name);
   const trace = await getTrace(request, id, true);
   const links = trace.result?.links ?? [];
@@ -310,7 +310,7 @@ test("トレースのステップどうしの関連付けを開く", async ({ pa
 
 test("送信中に起きるリースの更新などの処理を確認する", async ({ page, request }) => {
   const errors = collectErrors(page);
-  const name = `scn-related-${uniqueSuffix()}`;
+  const name = testName("related");
   const id = await sendFromApi(request, name);
   const related = await getTrace(request, id);
   const all = await getTrace(request, id, true);
@@ -351,7 +351,7 @@ test("名前だけを変えた Deployment を5回送信する", async ({ page, r
   const suffix = uniqueSuffix();
   const ids: string[] = [];
   for (const i of [1, 2, 3, 4, 5]) {
-    ids.push(await sendFromApi(request, `scn-same-${suffix}-${i}`, 3));
+    ids.push(await sendFromApi(request, `${namePrefix}same-${suffix}-${i}`, 3));
   }
   // 送信した内容で数が決まるステップ（Pod と binding の POST）が、5回とも replicas の数だけある。
   for (const id of ids) {
@@ -368,8 +368,8 @@ test("名前だけを変えた Deployment を5回送信する", async ({ page, r
 test("kubectl apply で Deployment を送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
-  const fromUi = `scn-ui-${suffix}`;
-  const fromKubectl = `scn-apply-${suffix}`;
+  const fromUi = `${namePrefix}ui-${suffix}`;
+  const fromKubectl = `${namePrefix}apply-${suffix}`;
   await sendFromUi(page, request, fromUi, 3);
   const uiTrace = await traceIdOf(request, fromUi);
 
@@ -406,8 +406,8 @@ test("replicas だけを変えた Deployment を2回送信し、2つのトレー
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
   // 同じ名前では2回目が更新になり、別の処理になるので、名前の末尾だけを変えた2つを作る（比べるのは種類ごとの数で、名前は比べない）。
-  const two = `scn-cmp-${suffix}-a`;
-  const three = `scn-cmp-${suffix}-b`;
+  const two = `${namePrefix}cmp-${suffix}-a`;
+  const three = `${namePrefix}cmp-${suffix}-b`;
   await sendFromApi(request, two, 2);
   await sendFromApi(request, three, 3);
 

@@ -17,9 +17,10 @@ import {
   shownLocation,
   sideTab,
 } from "../e2e/tests/readScreen";
+import { call } from "./support/api";
 import { deleteDeployments, firstStepOf, stepUrl, submitAndWait } from "./support/detail";
 import { cleanupKubeconfig } from "./support/kubectl";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { collectErrors, testName } from "./support/page";
 import { goplsTimeoutMs } from "./support/source";
 
 const kcm = "kube-controller-manager";
@@ -55,7 +56,7 @@ let syncStepCache: { traceId: string; stepId: string; name: string } | undefined
 /** Deployment を1つ送り、そのトレースの syncDeployment（観測する箇所 kcm-deployment-sync）のステップを返す。 */
 async function syncStep(request: APIRequestContext) {
   if (syncStepCache === undefined) {
-    const name = `read-${uniqueSuffix()}`;
+    const name = testName("read");
     created.push(name);
     const trace = await submitAndWait(request, name);
     const step = await firstStepOf(request, trace.id, "kcm-deployment-sync");
@@ -204,5 +205,195 @@ test("読む画面でメニューを畳み、長い行の折り返しと画面�
   await expect(wrap()).not.toBeChecked();
   await chooseColorScheme(page, "暗い");
   await expect.poll(() => backgroundLightness(editorIn(readCenter(page)))).toBeLessThan(0.5);
+  expect(errors).toEqual([]);
+});
+
+/** 読む画面の横のパネルのタブ（readScreen.ts の sideTab にない名前も使う）。 */
+const panelTab = (page: Page, name: string) =>
+  page.getByRole("tablist", { name: "横のパネル" }).getByRole("tab", { name, exact: true });
+
+/** 今のステップの ID（URL の /read/<id>）。 */
+const openedStep = (page: Page) => decodeURIComponent(/\/read\/([^/?#]+)/.exec(page.url())?.[1] ?? "");
+
+/** ステップの ID の番号（s12 なら 12）。画面では「ステップ 12」と出す。 */
+const numberOf = (stepId: string) => stepId.replace(/^s/, "");
+
+test("[169][178] ボタンと K と J で前と次のステップに移ると、前後のステップのタブの相手と合う", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const { traceId, stepId } = await syncStep(request);
+  await page.goto(`${readUrl(traceId, stepId)}?panel=steps`);
+  await expect(panelTab(page, "前後のステップ")).toHaveAttribute("aria-selected", "true");
+  const flow = page.getByRole("region", { name: "処理の流れの順" });
+  const other = (side: "前" | "次") => flow.getByRole("listitem", { name: `処理の流れの順で${side}のステップ` });
+  const moves = page.getByRole("group", { name: "ステップの移動" });
+  /** side の相手のステップの番号。 */
+  const otherNumber = async (side: "前" | "次") => {
+    const link = other(side).getByRole("link");
+    await expect(link).toHaveText(/^ステップ \d+$/);
+    return ((await link.textContent()) ?? "").replace("ステップ ", "");
+  };
+
+  // 次のステップに移ると、開いているのはタブに出ていた相手で、そこの「前」は元のステップになる。タブは開いたまま。
+  const next = await otherNumber("次");
+  await moves.getByRole("button", { name: "次のステップ" }).click();
+  await expect.poll(() => numberOf(openedStep(page))).toBe(next);
+  await expect(panelTab(page, "前後のステップ")).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => otherNumber("前")).toBe(numberOf(stepId));
+  await moves.getByRole("button", { name: "前のステップ" }).click();
+  await expect.poll(() => openedStep(page)).toBe(stepId);
+
+  // K と J も同じ。
+  await expect.poll(() => otherNumber("次")).toBe(next);
+  await page.keyboard.press("j");
+  await expect.poll(() => numberOf(openedStep(page))).toBe(next);
+  await expect.poll(() => otherNumber("前")).toBe(numberOf(stepId));
+  await page.keyboard.press("k");
+  await expect.poll(() => openedStep(page)).toBe(stepId);
+
+  // 並びの番号（N / 全体 件目）は、次に移ると進む（あいだに関係しないステップがあると、1つより多く進む）。
+  const position = async () =>
+    Number(/^(\d+) \//.exec((await readCenter(page).getByLabel("ステップの概要").textContent()) ?? "")?.[1]);
+  const at = await position();
+  await page.keyboard.press("j");
+  await expect.poll(position).toBeGreaterThan(at);
+  expect(errors).toEqual([]);
+});
+
+test("[169] 最初のステップでは前に、最後のステップでは次に移れない", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const { traceId } = await syncStep(request);
+  // GetTrace は、関係するステップだけを処理の流れの順に返す（読む画面が並べるものと同じ）。
+  const { trace } = await call<{ trace?: { steps?: { id: string }[] } }>(request, "TraceService", "GetTrace", {
+    id: traceId,
+  });
+  const ids = (trace?.steps ?? []).map((s) => s.id);
+  expect(ids.length).toBeGreaterThan(1);
+  const moves = page.getByRole("group", { name: "ステップの移動" });
+  for (const [id, side, key] of [
+    [ids[0], "前", "k"],
+    [ids[ids.length - 1], "次", "j"],
+  ] as const) {
+    await page.goto(`${readUrl(traceId, id ?? "")}?panel=steps`);
+    await expect(page.getByText(`${side}のステップはありません。`)).toBeVisible();
+    await expect(moves.getByRole("button", { name: `${side}のステップ` })).toBeDisabled();
+    await page.keyboard.press(key);
+    await expect.poll(() => openedStep(page)).toBe(id);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("[170][171] ボタンと H と L でスタックを外と中にたどると、ソースと変数がそのフレームのものになる", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const { traceId, stepId } = await syncStep(request);
+  await openRead(page, traceId, stepId);
+  const stack = page.getByRole("group", { name: "スタック" });
+  const opened = stack.getByLabel("開いているフレーム");
+  const list = page.getByRole("list", { name: "記録したスタック" });
+  const current = list.locator("li[aria-current=true]");
+  /** N 番目（1から）のフレームを開いていること。真ん中の見出しと、変数のタブの選んでいる行が、同じ関数になる。 */
+  const expectFrame = async (n: number) => {
+    await expect(opened).toContainText(new RegExp(`^フレーム ${n} / \\d+`));
+    const name = (await opened.locator("code").textContent()) ?? "";
+    await expect(current).toHaveCount(1);
+    await expect(current.locator("code").first()).toHaveText(name);
+    await expect(current).toContainText("この関数のコードを表示しています。");
+  };
+  await expectFrame(1);
+  await expect(stack.getByRole("button", { name: "中へ入る" })).toBeDisabled();
+  await stack.getByRole("button", { name: "外へ出る" }).click();
+  await expect(page).toHaveURL(/frame=1/);
+  await expectFrame(2);
+  // 呼び出し元のソースに替わる（syncDeployment の宣言の行ではなく、呼び出している行）。
+  await expect(editorLines(readCenter(page))).toContainText("syncHandler");
+  await page.keyboard.press("h");
+  await expectFrame(3);
+  await page.keyboard.press("l");
+  await expectFrame(2);
+  await stack.getByRole("button", { name: "中へ入る" }).click();
+  await expectFrame(1);
+  await expect(editorLines(readCenter(page))).toContainText(syncDeploymentSignature);
+  expect(errors).toEqual([]);
+});
+
+test("[176] 定義をたどったあと「この関数のコードを表示する」で、選んでいる関数のコードに戻る", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const { traceId, stepId } = await syncStep(request);
+  const frameLine = await openRead(page, traceId, stepId);
+  const center = readCenter(page);
+  await clickIdentifier(center, syncDeploymentSignature, "DeploymentController", { definition: true });
+  const side = definitionSource(page);
+  await expect(editorLines(side)).toContainText(typeDeclaration, { timeout: goplsTimeoutMs });
+  await side.getByRole("button", { name: "真ん中で開く" }).click();
+  await expect(editorLines(center)).toContainText(typeDeclaration);
+
+  await panelTab(page, "変数").click();
+  await expect(page.getByText("この関数のコードを表示しています。")).toHaveCount(0);
+  await page.getByRole("button", { name: "この関数のコードを表示する" }).click();
+  await expect(shownLocation(center, controllerFile, frameLine)).toBeVisible();
+  await expect(page.getByText("この関数のコードを表示しています。")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("[179][182] 観測する箇所とスナップショットのタブに、API と同じ一覧が出る", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const { traceId, stepId } = await syncStep(request);
+  await openRead(page, traceId, stepId);
+  await panelTab(page, "観測する箇所").click();
+  await expect(page).toHaveURL(/panel=probes/);
+  const { probes = [] } = await call<{ probes?: { definition?: { id?: string } }[] }>(
+    request,
+    "ProbeService",
+    "ListProbes",
+    { component: kcm },
+  );
+  expect(probes.length).toBeGreaterThan(0);
+  for (const p of probes) {
+    await expect(page.getByRole("listitem", { name: p.definition?.id ?? "", exact: true })).toBeAttached();
+  }
+
+  await panelTab(page, "スナップショット").click();
+  await expect(page).toHaveURL(/panel=snapshots/);
+  const { snapshots = [] } = await call<{ snapshots?: { id: string }[] }>(request, "SnapshotService", "ListSnapshots");
+  const items = page.getByRole("list", { name: "スナップショット", exact: true }).getByRole("listitem", {
+    name: /^スナップショット /,
+  });
+  if (snapshots.length === 0) {
+    await expect(page.getByText(/^スナップショットはまだありません。/)).toBeVisible();
+  }
+  await expect(items).toHaveCount(snapshots.length);
+  // 真ん中のソースは、タブを替えても出たまま。
+  await expect(editorLines(readCenter(page))).toContainText(syncDeploymentSignature);
+  expect(errors).toEqual([]);
+});
+
+test("[7] 操作の一覧から、次のステップ、スタックの外、横のパネルのタブを開く", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const { traceId, stepId } = await syncStep(request);
+  await openRead(page, traceId, stepId);
+  const run = async (query: string, label: string) => {
+    await page.keyboard.press("ControlOrMeta+K");
+    const dialog = page.getByRole("dialog", { name: "操作の一覧" });
+    await dialog.getByRole("combobox", { name: "操作を探す" }).fill(query);
+    await dialog
+      .getByRole("group", { name: "このページ" })
+      .getByRole("option", { name: new RegExp(label) })
+      .click();
+    await expect(dialog).toBeHidden();
+  };
+  await run("外へ", "外へ出る");
+  await expect(page.getByLabel("開いているフレーム")).toContainText(/^フレーム 2 \//);
+  await run("観測する箇所", "観測する箇所");
+  await expect(panelTab(page, "観測する箇所")).toHaveAttribute("aria-selected", "true");
+  await run("次の", "次のステップに移る");
+  await expect.poll(() => openedStep(page)).not.toBe(stepId);
   expect(errors).toEqual([]);
 });

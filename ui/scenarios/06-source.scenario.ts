@@ -5,7 +5,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { call, submit, waitForTrace } from "./support/api";
 import { deployment } from "./support/manifests";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { collectErrors, testName } from "./support/page";
 import {
   codeUrl,
   currentLine,
@@ -213,7 +213,7 @@ test.describe("データの追跡とソースコードリーディング", () =>
   test("スタックトレースのフレームを選ぶ", async ({ page, context, request, baseURL }) => {
     const errors = collectErrors(page);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
-    const name = `source-frame-${uniqueSuffix()}`;
+    const name = testName("source-frame");
     await submit(request, "create", deployment(name));
     try {
       const trace = await waitForTrace(request, name);

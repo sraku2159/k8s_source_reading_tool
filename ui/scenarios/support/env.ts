@@ -31,3 +31,9 @@ export const components = [...deploymentPathComponents, "kube-proxy"] as const;
 
 /** クラスタが起動するまで待つ時間。初回はソースの取得と5つのビルドで20分ほどかかる。 */
 export const startTimeoutMs = Number(process.env.KAIDOKU_START_TIMEOUT_MS ?? 45 * 60_000);
+
+/** シナリオが作るものの名前の頭。 */
+export const namePrefix = process.env.KAIDOKU_NAME_PREFIX ?? "check9-";
+
+/** etcd のデータを消すシナリオ（erase/）を動かすか。デフォルトでは動かさない。 */
+export const eraseData = process.env.KAIDOKU_ERASE_DATA === "1";

@@ -1,5 +1,6 @@
 // 画面の操作で共通に使う部品。
 import { expect, type Page } from "@playwright/test";
+import { namePrefix } from "./env";
 
 /** ページで出た誤り（console.error と捕まえられなかった例外）を集める。最後に expect(errors).toEqual([]) で確かめる。 */
 export function collectErrors(page: Page): string[] {
@@ -25,4 +26,12 @@ export async function openOverview(page: Page): Promise<void> {
 /** 送信したオブジェクトの名前が重ならないよう、時刻から作った接尾辞。 */
 export function uniqueSuffix(): string {
   return Date.now().toString(36);
+}
+
+/**
+ * シナリオで作るものの名前（ゴール、Deployment、観測する箇所など）。前からあるものと見分けられるよう、どれも check9- で始める。
+ * 前の回で残ったものだけを消したいときは、KAIDOKU_NAME_PREFIX で頭を変える。
+ */
+export function testName(what: string): string {
+  return `${namePrefix}${what}-${uniqueSuffix()}`;
 }

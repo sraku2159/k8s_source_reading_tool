@@ -1,11 +1,13 @@
 // 追加した機能を、本物の kaidoku-dev を相手に受入条件の行ごとに試すシナリオ（scenarios/）の設定。
 // e2e/（偽のバックエンドで回すテスト）とは別にし、kaidoku-dev up でコンテナを用意した Mac で回す。回し方は scenarios/README.md。
 import { defineConfig, devices } from "@playwright/test";
-import { baseURL } from "./scenarios/support/env";
+import { baseURL, eraseData } from "./scenarios/support/env";
 
 export default defineConfig({
   testDir: "scenarios",
   testMatch: "**/*.scenario.ts",
+  // erase/ は etcd のデータを消すので、KAIDOKU_ERASE_DATA=1 を指定したときは erase/ だけを、しないときはほかだけを動かす。
+  testIgnore: eraseData ? "scenarios/*.scenario.ts" : "scenarios/erase/**",
   forbidOnly: true,
   outputDir: "scenarios/results",
   reporter: [

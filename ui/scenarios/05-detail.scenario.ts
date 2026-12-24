@@ -30,7 +30,7 @@ import {
 import { components } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { collectErrors, testName } from "./support/page";
 import { openKind, openSendStep, replaceEditorLine } from "./support/submit";
 
 const kcm = "kube-controller-manager";
@@ -41,7 +41,7 @@ const created: string[] = [];
 
 /** 送るオブジェクトの名前を作り、後で消すために覚える。 */
 function newName(prefix: string): string {
-  const name = `${prefix}-${uniqueSuffix()}`;
+  const name = testName(prefix);
   created.push(name);
   return name;
 }
@@ -431,7 +431,7 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
 test("追跡したまま、観測する箇所を1つ足して、Deployment を送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = newName("detail-probe-add");
-  const id = `scenario-added-${uniqueSuffix()}`;
+  const id = testName("added");
   // 組み込みの定義にない、syncDeployment から呼ばれる関数の入口。送った Deployment を指す値を取り出す。
   const addedFn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getReplicaSetsForDeployment";
   await waitNoRecording(request);
