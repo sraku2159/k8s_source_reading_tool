@@ -7587,8 +7587,12 @@ type Breakpoint struct {
 	// まだ置いていない。起動したときに置く）、set（設定済み）、failed（失敗: 置こうとして置けなかった。次に置こうとする
 	// とき、つまり component の起動か OpenGoal まで、この状態のまま）のどれか。変わると breakpoint-changed のイベントで届く。
 	State string `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
-	// error は、state が failed のときの、置けなかった理由（表示用）。
-	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// error は、state が failed のときの、置けなかった理由の元の文（英語）。
+	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// reason は、置けなかった理由のうち、決まったものの名前。function-not-in-binary（動いているバイナリにその関数がない）、
+	// file-not-in-binary（そのファイルが入っていない）、line-not-in-binary（その行に当たるコードがない）のどれか。
+	// ほかの理由と、state が failed でないときは空。
+	Reason        string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7661,6 +7665,13 @@ func (x *Breakpoint) GetState() string {
 func (x *Breakpoint) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *Breakpoint) GetReason() string {
+	if x != nil {
+		return x.Reason
 	}
 	return ""
 }
@@ -12775,8 +12786,10 @@ func (x *ProbeRef) GetId() string {
 type GoalBreakpointFailure struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Breakpoint *GoalBreakpoint        `protobuf:"bytes,1,opt,name=breakpoint,proto3" json:"breakpoint,omitempty"`
-	// message は、置けなかった理由（表示用）。
-	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// message は、置けなかった理由の元の文（英語）。
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// reason は Breakpoint.reason と同じ。
+	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12821,6 +12834,13 @@ func (x *GoalBreakpointFailure) GetBreakpoint() *GoalBreakpoint {
 func (x *GoalBreakpointFailure) GetMessage() string {
 	if x != nil {
 		return x.Message
+	}
+	return ""
+}
+
+func (x *GoalBreakpointFailure) GetReason() string {
+	if x != nil {
+		return x.Reason
 	}
 	return ""
 }
@@ -15657,7 +15677,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x12BreakpointLocation\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x12\n" +
 	"\x04line\x18\x02 \x01(\x03R\x04line\x12\x1a\n" +
-	"\bfunction\x18\x03 \x01(\tR\bfunction\"\xc1\x01\n" +
+	"\bfunction\x18\x03 \x01(\tR\bfunction\"\xd9\x01\n" +
 	"\n" +
 	"Breakpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
@@ -15665,7 +15685,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\blocation\x18\x03 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\x12\x1a\n" +
 	"\boverlaps\x18\x04 \x03(\tR\boverlaps\x12\x14\n" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"s\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\"s\n" +
 	"\x14SetBreakpointRequest\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12=\n" +
 	"\blocation\x18\x02 \x01(\v2!.kaidoku.ui.v1.BreakpointLocationR\blocation\"R\n" +
@@ -15994,12 +16015,13 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\aremoved\x18\x02 \x03(\v2\x17.kaidoku.ui.v1.ProbeRefR\aremoved\"8\n" +
 	"\bProbeRef\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"p\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\x88\x01\n" +
 	"\x15GoalBreakpointFailure\x12=\n" +
 	"\n" +
 	"breakpoint\x18\x01 \x01(\v2\x1d.kaidoku.ui.v1.GoalBreakpointR\n" +
 	"breakpoint\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x17\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x17\n" +
 	"\x15GetCurrentGoalRequest\"A\n" +
 	"\x16GetCurrentGoalResponse\x12'\n" +
 	"\x04goal\x18\x01 \x01(\v2\x13.kaidoku.ui.v1.GoalR\x04goal\"u\n" +

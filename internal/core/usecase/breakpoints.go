@@ -63,8 +63,35 @@ type BreakpointInfo struct {
 	Overlaps []domain.ProbeID
 	// State は、動いているプロセスに置けているか。
 	State BreakpointState
-	// Error は、State が BreakpointFailed のときの、置けなかった理由（表示用）。
+	// Error は、State が BreakpointFailed のときの、置けなかった理由の元の文。
 	Error string
+	// Reason は、置けなかった理由のうち、決まったもの（BreakpointFailureReasonOf）。ほかの理由なら空。
+	Reason BreakpointFailureReason
+}
+
+// BreakpointFailureReason は、ブレークポイントを置けなかった理由のうち、決まったものの名前。画面は、これで使う人に向けた文を選ぶ。
+type BreakpointFailureReason string
+
+const (
+	// FunctionNotInBinary は、動いているバイナリにその関数がないこと（domain.ErrFunctionNotInBinary）。
+	FunctionNotInBinary BreakpointFailureReason = "function-not-in-binary"
+	// FileNotInBinary は、動いているバイナリにそのファイルが入っていないこと（domain.ErrFileNotInBinary）。
+	FileNotInBinary BreakpointFailureReason = "file-not-in-binary"
+	// LineNotInBinary は、その行に当たるコードがバイナリにないこと（domain.ErrLineNotInBinary）。
+	LineNotInBinary BreakpointFailureReason = "line-not-in-binary"
+)
+
+// BreakpointFailureReasonOf は、置けなかった誤り err の理由の名前を返す。決まった理由でなければ空。
+func BreakpointFailureReasonOf(err error) BreakpointFailureReason {
+	switch {
+	case errors.Is(err, domain.ErrFunctionNotInBinary):
+		return FunctionNotInBinary
+	case errors.Is(err, domain.ErrFileNotInBinary):
+		return FileNotInBinary
+	case errors.Is(err, domain.ErrLineNotInBinary):
+		return LineNotInBinary
+	}
+	return ""
 }
 
 // clone は、Overlaps を複製した i を返す（呼び出し側が書き換えても、Breakpoints が持つ値は変わらない）。
@@ -99,6 +126,7 @@ type BreakpointChangedEvent struct {
 	Overlaps  []string                `json:"overlaps,omitempty"`
 	State     string                  `json:"state"`
 	Error     string                  `json:"error,omitempty"`
+	Reason    string                  `json:"reason,omitempty"`
 }
 
 // BreakpointEventLocation は BreakpointChangedEvent の位置。
@@ -121,6 +149,7 @@ func NewBreakpointChangedEvent(i BreakpointInfo) BreakpointChangedEvent {
 		Overlaps:  overlaps,
 		State:     string(i.State),
 		Error:     i.Error,
+		Reason:    string(i.Reason),
 	}
 }
 
@@ -169,26 +198,29 @@ type breakpointEntry struct {
 	seq  int
 	// local は、取り付けたデバッガの中での ID。置き直せていなければ空。
 	local domain.BreakpointID
-	// failure は、最後に置こうとして置けなかった理由。置けたら空にする。
-	failure string
+	// failure は、最後に置こうとして置けなかった理由。置けたら nil にする。
+	failure error
 }
 
 // view は、e の今の状態を入れた BreakpointInfo を返す（呼び出し側が書き換えても、e は変わらない）。
 func (e *breakpointEntry) view() BreakpointInfo {
 	i := e.info.clone()
-	i.State, i.Error = entryState(e.local, e.failure)
+	i.State = entryState(e.local, e.failure)
+	if i.State == BreakpointFailed {
+		i.Error, i.Reason = e.failure.Error(), BreakpointFailureReasonOf(e.failure)
+	}
 	return i
 }
 
 // entryState は、デバッガの中での ID と置けなかった理由から、ブレークポイントの状態を決める。
-func entryState(local domain.BreakpointID, failure string) (BreakpointState, string) {
+func entryState(local domain.BreakpointID, failure error) BreakpointState {
 	switch {
 	case local != "":
-		return BreakpointSet, ""
-	case failure != "":
-		return BreakpointFailed, failure
+		return BreakpointSet
+	case failure != nil:
+		return BreakpointFailed
 	default:
-		return BreakpointPending, ""
+		return BreakpointPending
 	}
 }
 
@@ -253,7 +285,7 @@ func (b *Breakpoints) set(ctx context.Context, component domain.ComponentName, l
 	defer b.mu.Unlock()
 	a, err := b.attach(ctx, component)
 	if a == nil && remember && errors.Is(err, domain.ErrNotReady) {
-		return b.add(ctx, component, loc, nil, "", "").view(), nil
+		return b.add(ctx, component, loc, nil, "", nil).view(), nil
 	}
 	if a == nil {
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
@@ -269,12 +301,12 @@ func (b *Breakpoints) set(ctx context.Context, component domain.ComponentName, l
 		}
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
 	}
-	return b.add(ctx, component, loc, a, bp.ID, "").view(), nil
+	return b.add(ctx, component, loc, a, bp.ID, nil).view(), nil
 }
 
 // add は、ブレークポイントを覚えて返す（mu を持って呼ぶ）。a が nil なら、デバッガにはまだ置いていない（動いていない
-// コンポーネントの場所か、置けなかった場所で、次に取り付けたときに置く）。failure は置けなかった理由（置けていれば空）。
-func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, loc domain.Location, a *attachment, local domain.BreakpointID, failure string) *breakpointEntry {
+// コンポーネントの場所か、置けなかった場所で、次に取り付けたときに置く）。failure は置けなかった理由（置けていれば nil）。
+func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, loc domain.Location, a *attachment, local domain.BreakpointID, failure error) *breakpointEntry {
 	b.seq++
 	e := &breakpointEntry{
 		info: BreakpointInfo{
@@ -396,7 +428,7 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 // retry は、置けなかった（BreakpointFailed の）e を、コンポーネントが動いていれば置き直す（mu を持って呼ぶ）。置けたか、
 // 動いていないか、もともと置けなかったものでなければ nil を返す。置き直せなければ、理由を覚えて誤りを返す。
 func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
-	if e.local != "" || e.failure == "" {
+	if e.local != "" || e.failure == nil {
 		return nil
 	}
 	c := e.info.Component
@@ -421,11 +453,11 @@ func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
 	before := e.view()
 	bp, err := a.session.SetBreakpoint(ctx, e.info.Location)
 	if err != nil {
-		e.failure = err.Error()
+		e.failure = err
 		b.changed(ctx, before, e)
 		return fmt.Errorf("set breakpoint in %s: %w", c, err)
 	}
-	e.local, e.failure = bp.ID, ""
+	e.local, e.failure = bp.ID, nil
 	a.global[bp.ID] = e.info.ID
 	e.info.Overlaps = b.overlaps(ctx, c, e.info.Location)
 	b.changed(ctx, before, e)
@@ -466,18 +498,18 @@ func (b *Breakpoints) place(ctx context.Context, p domain.GoalBreakpoint) (Break
 	a, err := b.attach(ctx, p.Component)
 	if a == nil {
 		if errors.Is(err, domain.ErrNotReady) {
-			return b.add(ctx, p.Component, loc, nil, "", "").view(), nil
+			return b.add(ctx, p.Component, loc, nil, "", nil).view(), nil
 		}
-		return b.add(ctx, p.Component, loc, nil, "", err.Error()).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
+		return b.add(ctx, p.Component, loc, nil, "", err).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
 	}
 	if err != nil {
 		b.onError(err)
 	}
 	bp, err := a.session.SetBreakpoint(ctx, loc)
 	if err != nil {
-		return b.add(ctx, p.Component, loc, nil, "", err.Error()).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
+		return b.add(ctx, p.Component, loc, nil, "", err).view(), fmt.Errorf("set breakpoint in %s: %w", p.Component, err)
 	}
-	return b.add(ctx, p.Component, loc, a, bp.ID, "").view(), nil
+	return b.add(ctx, p.Component, loc, a, bp.ID, nil).view(), nil
 }
 
 // List は置いたブレークポイントを、置いた順に返す。
@@ -646,7 +678,7 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 	session, err := b.debugger.Attach(ctx, process)
 	if err != nil {
 		err = fmt.Errorf("attach debugger: %w", err)
-		b.failAll(ctx, component, err.Error())
+		b.failAll(ctx, component, err)
 		return nil, err
 	}
 	a = &attachment{process: process, session: session, global: map[domain.BreakpointID]domain.BreakpointID{}}
@@ -658,10 +690,10 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 		before := e.view()
 		bp, err := session.SetBreakpoint(ctx, e.info.Location)
 		if err != nil {
-			e.failure = err.Error()
+			e.failure = err
 			errs = append(errs, fmt.Errorf("set breakpoint %s again: %w", e.info.ID, err))
 		} else {
-			e.local, e.failure = bp.ID, ""
+			e.local, e.failure = bp.ID, nil
 			a.global[bp.ID] = e.info.ID
 			// 動いていないあいだに覚えた場所は、観測する箇所と重なるかをまだ確かめていない。
 			e.info.Overlaps = b.overlaps(ctx, component, e.info.Location)
@@ -672,7 +704,7 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 }
 
 // failAll は、component のブレークポイントを、置けなかった（理由は failure）ことにする（mu を持って呼ぶ）。
-func (b *Breakpoints) failAll(ctx context.Context, component domain.ComponentName, failure string) {
+func (b *Breakpoints) failAll(ctx context.Context, component domain.ComponentName, failure error) {
 	for _, e := range b.ordered(component) {
 		before := e.view()
 		e.local, e.failure = "", failure

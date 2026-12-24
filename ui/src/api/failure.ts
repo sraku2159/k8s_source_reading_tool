@@ -55,6 +55,23 @@ export function failureMessage(action: string, err: unknown, reasons: FailureRea
   return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
 }
 
+/** 失敗の知らせ。text は使う人に向けた文、detail は元の誤りの文（英語）で、開いたときだけ見せる（ErrorDetail）。なければ空。 */
+export interface FailureNotice {
+  text: string;
+  detail: string;
+}
+
+/** 理由の分からない失敗で、元の誤りを見てもらう文。元の誤り（ErrorDetail）と一緒に出す。 */
+export const seeOriginal = "原因は「元の誤りを見る」で確かめてください";
+
+/**
+ * failureMessage と同じ理由を選び、バックエンドの文を分けて返す。理由が分からなければ、元の誤りを見てもらう文にする。
+ */
+export function failureNotice(action: string, err: unknown, reasons: FailureReasons = {}): FailureNotice {
+  const e = ConnectError.from(err);
+  return { text: `${action}に失敗しました。${reasonFor(e, reasons) ?? seeOriginal}。`, detail: e.rawMessage };
+}
+
 /** 誤りを、そのまま画面に出す文にする（Error ならその文、ほかは文字列にしたもの）。 */
 export function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

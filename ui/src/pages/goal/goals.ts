@@ -10,7 +10,7 @@ import {
   type UnsavedProbes,
 } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
-import { describeLocation } from "../breakpoint/breakpoints";
+import { describeLocation, placeReasonText } from "../breakpoint/breakpoints";
 import { describePoint } from "../probes/probes";
 import { shortFunction } from "../../api/functionName";
 
@@ -167,12 +167,13 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
   );
 }
 
-/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。 */
+/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。元の誤りは含めない。 */
 export function describeFailure(f: GoalBreakpointFailure): string {
+  const reason = placeReasonText(f.reason);
   if (!f.breakpoint) {
-    return f.message;
+    return reason;
   }
-  return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${f.message}`;
+  return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${reason}`;
 }
 
 /**

@@ -9,6 +9,7 @@ import { ActionError } from "../../ui/ActionError";
 import { AppModal } from "../../ui/AppModal";
 import { closeWhenDone } from "../../ui/closeWhenDone";
 import { EmptyState } from "../../ui/EmptyState";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons, breakpointStateIcon } from "../../ui/icons";
 import {
@@ -314,6 +315,7 @@ function StateNote({ breakpoint }: { breakpoint: Breakpoint }) {
   return view.color === "danger" ? (
     <Alert color="danger" role="note" aria-label={`ブレークポイント ${breakpoint.id} の状態の説明`}>
       {view.detail}
+      <ErrorDetail text={breakpoint.error} />
     </Alert>
   ) : (
     <Text size="xs" c="dimmed" aria-label={`ブレークポイント ${breakpoint.id} の状態の説明`}>

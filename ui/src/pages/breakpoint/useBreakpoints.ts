@@ -2,7 +2,13 @@ import { useCallback, useEffect, useReducer, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { useAction } from "../../api/loadable";
 import type { Breakpoint, BreakpointLocation } from "../../gen/ui/v1/ui_pb";
-import { applyChangedBreakpoint, describeBreakpointError, reduceStops, type Stops } from "./breakpoints";
+import {
+  applyChangedBreakpoint,
+  describeBreakpointError,
+  describeBreakpointFailure,
+  reduceStops,
+  type Stops,
+} from "./breakpoints";
 
 /** 置いたブレークポイントの一覧の状態。 */
 export type BreakpointList =
@@ -45,7 +51,7 @@ export function useBreakpoints() {
   );
   useDropped(reload);
 
-  const { error: actionError, act } = useAction(describeBreakpointError, reload);
+  const { error: actionError, act } = useAction(describeBreakpointFailure, reload);
   /** 操作を行い、成否にかかわらず読み直す。失敗したら action の文を actionError に出す。成否を返す。 */
   const run = (action: string, call: () => Promise<unknown>) => act(action, call).then((r) => r.ok);
 

@@ -16,6 +16,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
+import { ErrorDetail } from "../ui/ErrorDetail";
 import { Glyph } from "../ui/Glyph";
 import { usePageCommands } from "../ui/PageCommands";
 import { actionIcons } from "../ui/icons";
@@ -160,7 +161,10 @@ function OpenNotice({ opened, onDiscardAndOpen }: { opened: OpenedGoal; onDiscar
           <Text size="sm">次のブレークポイントは今置けませんでした。場所はゴールに残しています。</Text>
           <List size="sm">
             {opened.failures.map((f, i) => (
-              <List.Item key={i}>{describeFailure(f)}</List.Item>
+              <List.Item key={i}>
+                {describeFailure(f)}
+                <ErrorDetail text={f.message} />
+              </List.Item>
             ))}
           </List>
         </Alert>

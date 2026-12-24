@@ -1377,8 +1377,12 @@ message Breakpoint {
   // まだ置いていない。起動したときに置く）、set（設定済み）、failed（失敗: 置こうとして置けなかった。次に置こうとする
   // とき、つまり component の起動か OpenGoal まで、この状態のまま）のどれか。変わると breakpoint-changed のイベントで届く。
   string state = 5;
-  // error は、state が failed のときの、置けなかった理由（表示用）。
+  // error は、state が failed のときの、置けなかった理由の元の文（英語）。
   string error = 6;
+  // reason は、置けなかった理由のうち、決まったものの名前。function-not-in-binary（動いているバイナリにその関数がない）、
+  // file-not-in-binary（そのファイルが入っていない）、line-not-in-binary（その行に当たるコードがない）のどれか。
+  // ほかの理由と、state が failed でないときは空。
+  string reason = 7;
 }
 
 message SetBreakpointRequest {
@@ -2038,8 +2042,10 @@ message ProbeRef {
 // GoalBreakpointFailure は、ゴールを開いたときに置けなかったブレークポイントの場所と、その理由。
 message GoalBreakpointFailure {
   GoalBreakpoint breakpoint = 1;
-  // message は、置けなかった理由（表示用）。
+  // message は、置けなかった理由の元の文（英語）。
   string message = 2;
+  // reason は Breakpoint.reason と同じ。
+  string reason = 3;
 }
 
 message GetCurrentGoalRequest {}

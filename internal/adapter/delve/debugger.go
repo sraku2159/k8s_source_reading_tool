@@ -138,7 +138,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 		}
 		bp, err := s.create(req, shift)
 		if err != nil {
-			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, err)
+			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, placeError(err))
 		}
 		s.bpMu.Lock()
 		s.breakpoints[bp.ID] = loc
@@ -151,6 +151,35 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	}
 	return domain.Breakpoint{ID: domain.BreakpointID(strconv.Itoa(id)), Location: loc}, nil
 }
+
+// placeErrors は、場所がバイナリにないときの Delve の誤りの文と、それが表す domain の誤り。Delve は RPC の誤りを文でだけ返すので、
+// 文で見分ける（pkg/proc の ErrFunctionNotFound と ErrCouldNotFindLine）。先頭が大文字の Delve もあるので、小文字にして比べる。
+var placeErrors = []struct {
+	text string
+	err  error
+}{
+	{"could not find function", domain.ErrFunctionNotInBinary},
+	{"could not find file", domain.ErrFileNotInBinary},
+	{"could not find statement", domain.ErrLineNotInBinary},
+}
+
+// placeError は、ブレークポイントを置けなかった Delve の誤り err に、場所がバイナリにないという理由が読めれば、その domain の
+// 誤りを添える。err の文は変えない。
+func placeError(err error) error {
+	text := strings.ToLower(err.Error())
+	for _, p := range placeErrors {
+		if strings.Contains(text, p.text) {
+			return &unplacedError{reason: p.err, err: err}
+		}
+	}
+	return err
+}
+
+// unplacedError は、文は元の誤り err のままで、errors.Is では reason とも一致する誤り。
+type unplacedError struct{ reason, err error }
+
+func (e *unplacedError) Error() string   { return strings.TrimSpace(e.err.Error()) }
+func (e *unplacedError) Unwrap() []error { return []error{e.reason, e.err} }
 
 // create は req のブレークポイントを置き、置いた番地を shift が変えたら、外して変えた番地に置き直す。run の goroutine で
 // 呼ぶ（対象が止まっているあいだ）。

@@ -387,7 +387,11 @@ function StepButtons({
         <span />
       )}
       {step < lastStep ? (
-        <Button rightSection={<Glyph icon={actionIcons.next} />} onClick={() => onMove(step + 1)} disabled={block !== undefined}>
+        <Button
+          rightSection={<Glyph icon={actionIcons.next} />}
+          onClick={() => onMove(step + 1)}
+          disabled={block !== undefined}
+        >
           次へ
         </Button>
       ) : null}

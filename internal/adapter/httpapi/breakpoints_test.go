@@ -11,6 +11,7 @@ import (
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/connecterr"
 	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -265,6 +266,16 @@ func TestBreakpointServiceOverlaps(t *testing.T) {
 		}
 		if got := b.GetOverlaps(); !slices.Equal(got, want) {
 			t.Errorf("listed %s overlaps = %v, want %v", b.GetId(), got, want)
+		}
+	}
+}
+
+// 画面は、置いたときの誤り（connecterr の名前）と、一覧やイベントの理由（Breakpoint.reason）を、同じ名前で見分ける。
+func TestBreakpointFailureReasonsMatchErrorNames(t *testing.T) {
+	for _, err := range []error{domain.ErrFunctionNotInBinary, domain.ErrFileNotInBinary, domain.ErrLineNotInBinary} {
+		k, ok := connecterr.Classify(err)
+		if reason := usecase.BreakpointFailureReasonOf(err); !ok || k.Name != string(reason) {
+			t.Errorf("%v: the error name is %q, the reason is %q; want the same", err, k.Name, reason)
 		}
 	}
 }

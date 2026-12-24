@@ -358,13 +358,31 @@ test("[199] 置けなかったブレークポイントの理由を出し、外�
   await openGoalPage(page, id);
   expect((await getGoal(request, id)).breakpoints, "置けなくても、場所はゴールに残る").toHaveLength(1);
   const notice = page.getByLabel("置けなかったブレークポイント");
-  await expect(notice).toContainText(`${kcm} の ${missing}: `);
+  await expect(notice).toContainText(`${kcm} の ${missing}: この関数が、動いているバイナリにありません`);
   await expect(placed(page)).toContainText("失敗");
-  await expect(placed(page).getByRole("note")).toContainText("置けませんでした: ");
+  await expect(placed(page).getByRole("note")).toContainText("この関数が、動いているバイナリにありません");
+  // 元の英語の文は、開いたときだけ見せる。
+  const original = placed(page).getByRole("note").locator("pre");
+  await expect(original).toBeHidden();
+  await placed(page).getByRole("note").getByText("元の誤りを見る").click();
+  await expect(original).toContainText("could not find function");
   await placed(page)
     .getByRole("button", { name: / を外す$/ })
     .click();
   await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
+
+  // 画面から置こうとしたときも、日本語の理由を出す。
+  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("コンポーネント").selectOption(kcm);
+  await dialog.getByLabel("位置").fill(missing);
+  await dialog.getByRole("button", { name: "置く", exact: true }).click();
+  const failure = dialog.getByRole("alert", { name: "操作の失敗" });
+  await expect(failure).toContainText("この関数が、動いているバイナリにありません");
+  await expect(failure.locator("pre")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
   await openGoalPage(page, id);
   await expect(notice).toHaveCount(0);
   expect((await getGoal(request, id)).breakpoints ?? []).toEqual([]);
@@ -422,7 +440,10 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
   const empty = page.getByText("このゴールで取ったスナップショットはまだありません。");
   const taken: string[] = [];
   try {
+    // デバッガを付けたままでも取れる。
     await openGoalPage(page, a);
+    await placeBreakpoint(page, kcm, quietFn);
+    await expect(placed(page)).toContainText("設定済み");
     await page.getByRole("tab", { name: "スナップショット" }).click();
     await expect(empty).toBeVisible();
     await page.getByRole("button", { name: "スナップショットを取る" }).click();
@@ -433,6 +454,9 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
     const item = page.getByRole("listitem", { name: `スナップショット ${snapshot}`, exact: true });
     await expect(item).toBeVisible();
     expect((await getGoal(request, a)).snapshots).toEqual([snapshot]);
+    await page.getByRole("tab", { name: "ブレークポイント" }).click();
+    await expect(placed(page), "取ったあとも、ブレークポイントは残る").toContainText("設定済み");
+    expect(await breakpointIds(request, kcm, quietFn)).toHaveLength(1);
 
     // タブは URL に残る。ほかのゴールには出ない。
     await openGoalPage(page, b, "?panel=snapshots");

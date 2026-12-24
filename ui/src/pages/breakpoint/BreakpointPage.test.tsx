@@ -197,6 +197,28 @@ describe("BreakpointPage", () => {
     expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("main.main");
   });
 
+  it("says in Japanese why the place is not in the binary, and keeps the original message to open", async () => {
+    const original =
+      "set breakpoint in etcd: delve: set breakpoint at {File: Line:0 Function:main.nope}: could not find function main.nope";
+    open(
+      fakeBreakpoints({
+        setBreakpoint: () => {
+          throw new ConnectError(original, Code.NotFound, { [domainErrorHeader]: "function-not-in-binary" });
+        },
+      }).service,
+    );
+    const form = await openForm();
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.nope" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const alert = await screen.findByRole("alert", { name: "操作の失敗" });
+    expect(alert.textContent).toContain(
+      "ブレークポイントを置くことに失敗しました。この関数が、動いているバイナリにありません。",
+    );
+    const detail = within(alert).getByText(original).closest("details");
+    expect(detail?.open).toBe(false);
+  });
+
   it("tells how to place a breakpoint in a component that is not running", async () => {
     open(
       fakeBreakpoints({
@@ -305,11 +327,15 @@ describe("BreakpointPage", () => {
       location: handler,
       state: "failed",
       error: "could not find statement",
+      reason: "line-not-in-binary",
     });
     await waitFor(() => expect(within(item).getByLabelText("ブレークポイント b1 の状態").textContent).toBe("失敗"));
     expect(within(item).getByRole("note", { name: "ブレークポイント b1 の状態の説明" }).textContent).toContain(
-      "置けませんでした: could not find statement",
+      "置けませんでした。この行に当たるコードが、動いているバイナリにありません",
     );
+    // 元の英語の文は、開いたときだけ見せる。
+    const detail = within(item).getByText("could not find statement").closest("details");
+    expect(detail?.open).toBe(false);
 
     feed.push("breakpoint-changed", { id: "b9", component: "etcd", location: main, state: "set" });
     feed.push("breakpoint-changed", { id: "b1", component: "kube-scheduler", location: handler, state: "set" });

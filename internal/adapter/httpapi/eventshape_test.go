@@ -102,10 +102,11 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		{
 			name: "breakpoint-changed to failed by function",
 			v: usecase.NewBreakpointChangedEvent(usecase.BreakpointInfo{ID: "bp-3", Component: "kube-scheduler",
-				Location: domain.Location{Function: "main.run"}, State: usecase.BreakpointFailed, Error: "could not find function"}),
+				Location: domain.Location{Function: "main.run"}, State: usecase.BreakpointFailed, Error: "could not find function",
+				Reason: usecase.FunctionNotInBinary}),
 			into: &uiv1.Breakpoint{},
 			want: &uiv1.Breakpoint{Id: "bp-3", Component: "kube-scheduler", Location: &uiv1.BreakpointLocation{Function: "main.run"},
-				State: "failed", Error: "could not find function"},
+				State: "failed", Error: "could not find function", Reason: "function-not-in-binary"},
 		},
 		{
 			name: "breakpoint-continued",

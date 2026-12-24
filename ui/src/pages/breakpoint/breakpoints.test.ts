@@ -6,6 +6,7 @@ import {
   applyChangedBreakpoint,
   breakpointStateView,
   describeBreakpointError,
+  describeBreakpointFailure,
   describeLocation,
   describeStopLocation,
   overlapNotice,
@@ -73,15 +74,20 @@ describe("overlapNotice", () => {
 
 describe("breakpointStateView", () => {
   it("names the state, and explains pending and failed", () => {
-    const bp = (state: string, error = "") => create(BreakpointSchema, { id: "b1", component: "etcd", state, error });
+    const bp = (state: string, reason = "") =>
+      create(BreakpointSchema, { id: "b1", component: "etcd", state, reason, error: reason ? "original" : "" });
     expect(breakpointStateView(bp("pending"))).toEqual({
       label: "準備中",
       color: "neutral",
       detail: "etcd が動いていないので、まだ置いていません。起動したときに置きます",
     });
     expect(breakpointStateView(bp("set"))).toEqual({ label: "設定済み", color: "success" });
-    expect(breakpointStateView(bp("failed", "could not find statement"))?.detail).toBe(
-      "置けませんでした: could not find statement。次に etcd が起動したときか、ゴールを開き直したときに、もう一度置きます",
+    expect(breakpointStateView(bp("failed", "file-not-in-binary"))?.detail).toBe(
+      "置けませんでした。このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです。次に etcd が起動したときか、ゴールを開き直したときに、もう一度置きます",
+    );
+    // 知らない理由は、元の誤りを見てもらう。
+    expect(breakpointStateView(bp("failed", "new-reason"))?.detail).toMatch(
+      /^置けませんでした。原因は「元の誤りを見る」/,
     );
     expect(breakpointStateView(bp("failed"))?.detail).toMatch(/^置けませんでした。次に/);
     expect(breakpointStateView(bp(""))).toBeUndefined();
@@ -118,6 +124,20 @@ describe("reduceStops", () => {
   it("gives a new key when the same component stops again", () => {
     expect(stopKey(stop("etcd", 1n))).not.toBe(stopKey(stop("etcd", 2n)));
     expect(stopKey(stop("etcd", 1n))).toBe(stopKey(stop("etcd", 1n)));
+  });
+});
+
+describe("describeBreakpointFailure", () => {
+  it("explains the code, and keeps the original message apart", () => {
+    const err = new ConnectError(`component "etcd" is not running`, Code.FailedPrecondition);
+    expect(describeBreakpointFailure("ブレークポイントを置くこと", err)).toEqual({
+      text: "ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）。",
+      detail: 'component "etcd" is not running',
+    });
+    expect(describeBreakpointFailure("x", new ConnectError("boom", Code.Internal))).toEqual({
+      text: "xに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "boom",
+    });
   });
 });
 

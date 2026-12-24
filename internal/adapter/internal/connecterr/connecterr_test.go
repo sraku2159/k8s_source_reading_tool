@@ -19,6 +19,9 @@ func TestClassify(t *testing.T) {
 		name string
 	}{
 		{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrFunctionNotInBinary), connect.CodeNotFound, "function-not-in-binary"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrFileNotInBinary), connect.CodeNotFound, "file-not-in-binary"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrLineNotInBinary), connect.CodeNotFound, "line-not-in-binary"},
 		{fmt.Errorf("trace %q: %w", "t1", domain.ErrTraceFinished), connect.CodeFailedPrecondition, "trace-finished"},
 		{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
 		{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},

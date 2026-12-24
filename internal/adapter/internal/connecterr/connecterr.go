@@ -32,6 +32,10 @@ var kinds = []Kind{
 	// 追跡を取り付けられなかった理由（docs/decisions/0020-submit-when-recording-fails.md）。
 	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
+	// ErrNotFound の1つなので、ErrNotFound より先に調べる。
+	{domain.ErrFunctionNotInBinary, connect.CodeNotFound, "function-not-in-binary"},
+	{domain.ErrFileNotInBinary, connect.CodeNotFound, "file-not-in-binary"},
+	{domain.ErrLineNotInBinary, connect.CodeNotFound, "line-not-in-binary"},
 	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
 	{domain.ErrInvalidArgument, connect.CodeInvalidArgument, "invalid-argument"},
 	{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},

@@ -25,6 +25,12 @@ var (
 	// ErrDebuggerAttached は、プロセスにデバッガが付いているあいだは、できない操作であることを表す（付いているデバッガがコアダンプを
 	// 取れないときのスナップショット）。ErrNotReady の1つで、errors.Is で ErrNotReady とも一致する。
 	ErrDebuggerAttached = fmt.Errorf("a debugger is attached: %w", ErrNotReady)
+	// ErrFunctionNotInBinary、ErrFileNotInBinary、ErrLineNotInBinary は、ブレークポイントを置く場所が、動いているバイナリに
+	// ないこと（関数がない、ファイルが入っていない、その行に当たるコードがない）を表す。port.DebugSession の SetBreakpoint が、
+	// 理由が分かるときに包んで返す。ErrNotFound の1つで、errors.Is で ErrNotFound とも一致する。
+	ErrFunctionNotInBinary = fmt.Errorf("the function is not in the binary: %w", ErrNotFound)
+	ErrFileNotInBinary     = fmt.Errorf("the file is not in the binary: %w", ErrNotFound)
+	ErrLineNotInBinary     = fmt.Errorf("the line has no code in the binary: %w", ErrNotFound)
 	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
 	ErrConflict = errors.New("conflict")
 )

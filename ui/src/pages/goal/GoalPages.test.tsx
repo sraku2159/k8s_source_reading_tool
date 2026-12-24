@@ -401,7 +401,8 @@ describe("GoalPage", () => {
           failures: [
             {
               breakpoint: { component: "kube-apiserver", location: { function: "main.run" } },
-              message: "置けません",
+              message: "could not find function main.run",
+              reason: "function-not-in-binary",
             },
           ],
         }),
@@ -409,7 +410,8 @@ describe("GoalPage", () => {
       "/goals/g1",
     );
     const alert = await screen.findByRole("alert", { name: "置けなかったブレークポイント" });
-    expect(alert.textContent).toContain("kube-apiserver の main.run: 置けません");
+    expect(alert.textContent).toContain("kube-apiserver の main.run: この関数が、動いているバイナリにありません");
+    expect(within(alert).getByText("could not find function main.run").closest("details")?.open).toBe(false);
   });
 
   it("reads the goal without opening it when breakpoints cannot be used", async () => {
