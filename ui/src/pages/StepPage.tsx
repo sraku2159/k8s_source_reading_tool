@@ -9,6 +9,7 @@ import { FrameSource } from "./source/FrameSource";
 import { SourceTraceContext } from "./source/sourceTrace";
 import { shortFunction } from "../api/functionName";
 import { callFlow, describeFolded, toggleOpened, type FlowFrame } from "./trace/stepFlow";
+import { ExtractedValues } from "./trace/ExtractedValues";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
 import { frameValuesAt, stackIndex } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
@@ -17,10 +18,11 @@ import { useTraceOutlet } from "./trace/traceOutlet";
 import { formatClock } from "../api/timestamp";
 import { describeStep, unrelatedParam } from "./trace/traceView";
 import { useStepValues } from "./trace/useStepValues";
+import { useStackViews, type StackViewControls } from "./values/useStackViews";
 import { FrameVariables } from "./values/ValueTree";
 
 /**
- * トレースの1つのステップ。ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
+ * トレースの1つのステップ。観測したときに取り出した値、ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
  * 関数の流れ（主要な関数を出し、標準ライブラリと vendor の関数は折りたたむ）と、各フレームの引数とローカル変数を出す。
  * トレースは親のトレースのページが読んだものを使い、値はステップごとに GetStepValues で読む。
  */
@@ -68,6 +70,7 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
         </Anchor>
       </Group>
       <StepSummary view={view} />
+      <ExtractedValues step={view.step} />
       <StepLinks view={view} linkTo={(id) => `../steps/${encodeURIComponent(id)}`} />
       <FlowSection view={view} traceId={traceId} />
     </>
@@ -108,6 +111,8 @@ function StepSummary({ view }: { view: StepView }) {
 function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const { step } = view;
+  // 関数の変数を閉じて開き直しても、開いた値が残るよう、見方はこの並びで持つ。
+  const controls = useStackViews().of(step.id);
   const blocks = callFlow(step.stack);
   const values = useStepValues(traceId, step.id, view.recording);
   // フレームの値。値のないフレームと、まだ読めていないときは undefined。
@@ -122,7 +127,15 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
         <ol aria-label="呼び出し元から順の関数" style={frameListStyle}>
           {blocks.map((block, i) => {
             if (block.kind === "main") {
-              return <FrameItem key={i} component={step.component} flow={block.frame} values={valuesOf(block.frame)} />;
+              return (
+                <FrameItem
+                  key={i}
+                  component={step.component}
+                  flow={block.frame}
+                  values={valuesOf(block.frame)}
+                  controls={controls}
+                />
+              );
             }
             const open = opened.has(i);
             return (
@@ -142,7 +155,13 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
                 {open ? (
                   <ol aria-label="折りたたんだ関数" style={foldedListStyle}>
                     {block.frames.map((flow) => (
-                      <FrameItem key={flow.depth} component={step.component} flow={flow} values={valuesOf(flow)} />
+                      <FrameItem
+                        key={flow.depth}
+                        component={step.component}
+                        flow={flow}
+                        values={valuesOf(flow)}
+                        controls={controls}
+                      />
                     ))}
                   </ol>
                 ) : null}
@@ -159,10 +178,12 @@ function FrameItem({
   component,
   flow,
   values,
+  controls,
 }: {
   component: string;
   flow: FlowFrame;
   values: FrameValues | undefined;
+  controls: StackViewControls;
 }) {
   const [open, setOpen] = useState(false);
   const { frame } = flow;
@@ -211,7 +232,7 @@ function FrameItem({
       </div>
       {values && open ? (
         <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">
-          <FrameVariables values={values} />
+          <FrameVariables values={values} path={flow.depth.toString()} controls={controls} />
         </Paper>
       ) : null}
     </li>

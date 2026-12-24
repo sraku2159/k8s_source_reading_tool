@@ -71,6 +71,10 @@ type ObjectRef struct {
 	UID       string
 	// OwnerUID は、持ち主（ownerReferences のうち controller のもの）の UID。Pod なら ReplicaSet の UID。
 	OwnerUID string
+	// Resource は、種類を表す etcd のキーの部分（/registry/ と名前空間のあいだ。例: Service なら services/specs）。
+	// 名前だけでは、別の種類の同じ名前のオブジェクトと見分けられないイベント（kube-proxy の書き込みなど）で埋める。空でない
+	// ものは、種類も同じと分かっているオブジェクトとだけ、名前で同じとみなす。
+	Resource string
 }
 
 // ObjectChange は、オブジェクトの変更（作成、更新、削除）を受け取ったこと。追跡に頼らずに、送信した処理が

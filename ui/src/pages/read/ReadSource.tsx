@@ -31,6 +31,8 @@ import { useSaveAndRebuild } from "./useSaveAndRebuild";
 
 /** 読む画面の真ん中のソースが受け取るもの。 */
 export interface ReadSourceProps {
+  /** デフォルトは center。 */
+  place?: "center" | "stop";
   component: string;
   /** 開いた位置の並び。最後の位置を出す。 */
   stack: LocationStack;
@@ -48,7 +50,7 @@ export interface ReadSourceProps {
  * 並びに2つ以上あれば「前の位置に戻る」を出す。真ん中のパネルの残りの高さいっぱいに広がる（親は高さの決まった縦の
  * flex にする）。
  */
-export function ReadSource({ component, stack, onBack, wrap, onWrap, onOpen }: ReadSourceProps) {
+export function ReadSource({ place = "center", component, stack, onBack, wrap, onWrap, onOpen }: ReadSourceProps) {
   const current = currentLocation(stack);
   return (
     <Stack gap="xs" style={fillStyle}>
@@ -61,7 +63,7 @@ export function ReadSource({ component, stack, onBack, wrap, onWrap, onOpen }: R
       ) : null}
       <SourceAt
         key={`${stack.length}\n${current.file}\n${current.line}`}
-        place="center"
+        place={place}
         component={component}
         location={current}
         wrap={wrap}
@@ -81,8 +83,11 @@ const editorStyle: CSSProperties = { flex: "1 1 0", minHeight: "16rem", position
 /** エディタの下の部分（選んだ識別子、探した結果、行の周辺情報）。エディタを広く取るため、高さを抑えてスクロールする。 */
 const belowStyle: CSSProperties = { flex: "0 1 auto", maxHeight: "40%", overflow: "auto" };
 
-/** ソースを出す場所。center は真ん中、side は横のパネルの「定義」タブ。 */
-export type SourcePlace = "center" | "side";
+/**
+ * ソースを出す場所。center は真ん中、stop は真ん中に出した止まったところのソース（StopSource。読むだけで、定義は同じ場所に
+ * 開く）、side は横のパネルの「定義」タブ。
+ */
+export type SourcePlace = "center" | "stop" | "side";
 
 interface SourceAtProps {
   place: SourcePlace;
@@ -95,7 +100,7 @@ interface SourceAtProps {
 }
 
 /**
- * 1つの位置のソース。位置ごとに key で作り直す。真ん中（center）では行の周辺情報も出す。横のパネル（side）は幅が
+ * 1つの位置のソース。位置ごとに key で作り直す。真ん中（center と stop）では行の周辺情報も出す。横のパネル（side）は幅が
  * 狭いので、見出しとエディタと識別子から探す部分だけを出す。
  */
 export function SourceAt({ component, location, ...rest }: SourceAtProps) {
@@ -266,7 +271,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           </Text>
         )}
         <NavigationResult nav={nav} onOpen={onOpen} />
-        {place === "center" ? (
+        {place !== "side" ? (
           <LineDetails
             key={detailLine}
             component={component}
@@ -311,6 +316,7 @@ function EditProgress({ saveError, sending, notice, error }: EditProgressProps) 
 const identifierHints: Record<SourcePlace, string> = {
   center:
     "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。その行の周辺情報も出します。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、横のパネルの「定義」タブに定義を開きます。",
+  stop: "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。その行の周辺情報も出します。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、ここに定義を開きます。",
   side: "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、このタブに次の定義を開きます。",
 };
 

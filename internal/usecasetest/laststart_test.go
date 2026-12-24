@@ -20,7 +20,7 @@ func refsOf(list []usecase.ComponentSource) map[domain.ComponentName]string {
 }
 
 // TestLastStartedSurvivesTheBackend は、バックエンドを作り直しても、最後に起動したソースが分かることを確かめる。いま使える
-// ビルドを表す Sources は、作り直すと空になる。
+// ビルドを表す Sources は、読み戻す（Restore）まで空。
 func TestLastStartedSurvivesTheBackend(t *testing.T) {
 	h := newHarness(t, upstreamDefault())
 	ctx := testContext(t)

@@ -5,6 +5,7 @@ import { useComponentStates } from "../cluster/useComponentStates";
 import { ClusterControls } from "./overview/ClusterControls";
 import { ComponentDiagram } from "./overview/ComponentDiagram";
 import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
+import { NotRestoredAlert } from "./overview/NotRestoredAlert";
 import type { PositionState } from "./overview/currentPosition";
 import type { PaceSummary } from "./overview/pacing";
 import { startedPins, type ComponentPins } from "./overview/componentPins";
@@ -39,6 +40,7 @@ export function OverviewPage() {
       <Title order={1} size="h2">
         全体図
       </Title>
+      {clusterSources.state === "loaded" ? <NotRestoredAlert problems={clusterSources.notRestored} /> : null}
       <ClusterControls list={list} clusterSources={clusterSources} />
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />

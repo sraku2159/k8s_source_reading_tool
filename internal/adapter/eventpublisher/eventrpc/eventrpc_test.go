@@ -179,7 +179,8 @@ func readKinds(t *testing.T, client uiv1connect.EventServiceClient, after string
 	return kinds
 }
 
-// 再起動（別の世代）したあとに、前の世代の id で求め直しても、新しい世代のイベントを最初から送る。
+// 再起動（別の世代）したあとに、前の世代の id で求め直すと、欠けたことを知らせてから、新しい世代のイベントを最初から送る。
+// まだイベントがなくても、すぐに知らせる（UI は、これを受けて状態を取り直す）。
 func TestResumeWithIDFromAnotherGeneration(t *testing.T) {
 	old := eventrpc.New(eventrpc.Config{})
 	for range 3 {
@@ -193,17 +194,21 @@ func TestResumeWithIDFromAnotherGeneration(t *testing.T) {
 	if eventrpc.Cursor(fresh, 3) == lastID {
 		t.Fatal("two publishers share a generation")
 	}
+	client := serve(t, fresh)
+	if got := readKinds(t, client, lastID, 1); len(got) != 1 || got[0] != "dropped" {
+		t.Fatalf("got %v before any event, want dropped", got)
+	}
 	for range 5 {
 		if _, err := fresh.Publish(context.Background(), domain.UIEventClusterProgress, []byte(`{}`)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// 前の世代の 3 番は、新しい世代の番号としては途中だが、続きとして扱わない。
-	got := readKinds(t, serve(t, fresh), lastID, 5)
-	if len(got) != 5 {
-		t.Fatalf("got %v (after %q), want all 5 events of the new generation", got, lastID)
+	got := readKinds(t, client, lastID, 6)
+	if len(got) != 6 || got[0] != "dropped" {
+		t.Fatalf("got %v (after %q), want dropped and then all 5 events of the new generation", got, lastID)
 	}
-	for _, k := range got {
+	for _, k := range got[1:] {
 		if k != string(domain.UIEventClusterProgress) {
 			t.Errorf("got kind %q, want cluster-progress", k)
 		}

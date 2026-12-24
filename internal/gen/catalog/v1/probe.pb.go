@@ -106,7 +106,10 @@ type ProbeDefinition struct {
 	Requires []*TypeRequirement `protobuf:"bytes,13,rep,name=requires,proto3" json:"requires,omitempty"`
 	// variants は、同じ処理をする関数の名前、引数、型が違うバージョンでの書き方（#801）。参照先のソースで、定義そのもの、
 	// variants の順に確かめ、最初に置けた書き方で観測する。どの書き方でも置けなければ、理由を付けて外す。
-	Variants      []*ProbeVariant `protobuf:"bytes,14,rep,name=variants,proto3" json:"variants,omitempty"`
+	Variants []*ProbeVariant `protobuf:"bytes,14,rep,name=variants,proto3" json:"variants,omitempty"`
+	// carry_to に観測する箇所の id を書くと、観測したイベントをステップにせず、取り出した値を、同じ goroutine で次に観測した
+	// その箇所のイベントに渡す（domain.Probe.CarryTo）。値が必要な位置と、値を読める位置が違うときに書く。
+	CarryTo       string `protobuf:"bytes,15,opt,name=carry_to,json=carryTo,proto3" json:"carry_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,6 +233,13 @@ func (x *ProbeDefinition) GetVariants() []*ProbeVariant {
 		return x.Variants
 	}
 	return nil
+}
+
+func (x *ProbeDefinition) GetCarryTo() string {
+	if x != nil {
+		return x.CarryTo
+	}
+	return ""
 }
 
 // ProbeVariant は、観測する箇所の、別のバージョンでの書き方。書いた項目だけを定義の項目と入れ替え、書かない項目は定義の
@@ -506,7 +516,7 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\n" +
 	"\x16catalog/v1/probe.proto\x12\x12kaidoku.catalog.v1\"Z\n" +
 	"\fProbeCatalog\x12;\n" +
-	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probesJ\x04\b\x01\x10\x02R\asources\"\x85\x04\n" +
+	"\x06probes\x18\x02 \x03(\v2#.kaidoku.catalog.v1.ProbeDefinitionR\x06probesJ\x04\b\x01\x10\x02R\asources\"\xa0\x04\n" +
 	"\x0fProbeDefinition\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x1a\n" +
@@ -521,7 +531,8 @@ const file_catalog_v1_probe_proto_rawDesc = "" +
 	"\vdescription\x18\n" +
 	" \x01(\tR\vdescription\x12?\n" +
 	"\brequires\x18\r \x03(\v2#.kaidoku.catalog.v1.TypeRequirementR\brequires\x12<\n" +
-	"\bvariants\x18\x0e \x03(\v2 .kaidoku.catalog.v1.ProbeVariantR\bvariantsJ\x04\b\x05\x10\x06R\x05lines\"\xa7\x02\n" +
+	"\bvariants\x18\x0e \x03(\v2 .kaidoku.catalog.v1.ProbeVariantR\bvariants\x12\x19\n" +
+	"\bcarry_to\x18\x0f \x01(\tR\acarryToJ\x04\b\x05\x10\x06R\x05lines\"\xa7\x02\n" +
 	"\fProbeVariant\x12\x1a\n" +
 	"\bfunction\x18\x01 \x01(\tR\bfunction\x12\x12\n" +
 	"\x04file\x18\x02 \x01(\tR\x04file\x126\n" +

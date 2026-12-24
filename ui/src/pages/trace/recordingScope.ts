@@ -3,7 +3,7 @@ import type { RecordingStatus } from "./useRecording";
 
 /** 送信したオブジェクトが分からない記録で、記録が終わったあとの分け方（docs/decisions/0016-trace-filtering.md）。 */
 const byFirstCreated =
-  "記録の中で最初に作られたオブジェクトに関係しない処理を隠します。作られたオブジェクトがなければ、すべての処理を出します。";
+  "記録の中で最初に作られたオブジェクトに関係しない処理を隠します。kube-apiserver が自分で作ったもの（Service の IPAddress など）は数えません。作られたオブジェクトがなければ、すべての処理を出します。";
 
 /** 隠した処理の出し方（トレースのページの「関係しない処理も出す」）。 */
 const howToShow = "隠した処理は、トレースのページで出せます。";

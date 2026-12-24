@@ -15,6 +15,7 @@ import { PausedRecordingNote } from "./trace/PausedRecordingNote";
 import { RecordingBadge } from "./trace/RecordingBadge";
 import { RecordingEndNote } from "./trace/RecordingEndNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
+import { originOf, type OriginView } from "./trace/origin";
 import { StartupSummary } from "./trace/StartupSummary";
 import { isStartup } from "./trace/startup";
 import { UnplacedProbesNote } from "./trace/UnplacedProbesNote";
@@ -179,7 +180,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       <StartupSummary trace={trace} />
       <UnplacedProbesNote trace={trace} />
       <MissingValuesNote header={trace.header} />
-      <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} />
+      <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} origin={originOf(trace)} />
       {view.rows.length === 0 ? <EmptyState>まだステップがありません。</EmptyState> : null}
       {view.rows.length > 0 ||
       trace.snapshots.length > 0 ||
@@ -248,15 +249,31 @@ function Row({ label, style, children }: { label: string; style?: CSSProperties;
 
 /**
  * 隠した処理の数と、出すかの切り替え。submitted は、送信したオブジェクトがトレースに残っているか。残っていなければ、
- * 記録の中で最初に作られたオブジェクトを基準に分けている（docs/decisions/0016-trace-filtering.md）ので、そう書く。
+ * 記録の中で最初に作られたオブジェクトを基準に分けている（docs/decisions/0016-trace-filtering.md）ので、そう書く。どの
+ * オブジェクトを基準にしたかがトレースに残っていれば（origin）、隠した処理がなくても出す。
  */
-function UnrelatedToggle({ view, submitted }: { view: TraceView; submitted: boolean }) {
+function UnrelatedToggle({
+  view,
+  submitted,
+  origin,
+}: {
+  view: TraceView;
+  submitted: boolean;
+  origin: OriginView | undefined;
+}) {
   const [params, setParams] = useSearchParams();
   if (view.unrelatedCount === 0) {
-    return null;
+    return origin ? (
+      <Group gap="xs" aria-label="関係しない処理">
+        <Text size="sm" c="dimmed">
+          最初に作られたオブジェクト {origin.name} に関係しない処理はありません。
+          <OriginNote origin={origin} />
+        </Text>
+      </Group>
+    ) : null;
   }
   const shown = params.get(unrelatedParam) === "show";
-  const basis = submitted ? "送信したデータ" : "最初に作られたオブジェクト";
+  const basis = submitted ? "送信したデータ" : `最初に作られたオブジェクト${origin ? ` ${origin.name} ` : ""}`;
   const toggle = () =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -273,7 +290,8 @@ function UnrelatedToggle({ view, submitted }: { view: TraceView; submitted: bool
         {shown
           ? `${basis}に関係しない処理 ${view.unrelatedCount} 件も、薄い行で出しています。`
           : `${basis}に関係しない処理 ${view.unrelatedCount} 件を隠しています。`}
-        {submitted
+        {origin ? <OriginNote origin={origin} /> : null}
+        {submitted || origin
           ? null
           : "送信したオブジェクトが記録にないので、最初に作られたオブジェクトを基準に分けました。コンポーネントの起動の処理は、関係しない処理に入ります。"}
       </Text>{" "}
@@ -285,6 +303,24 @@ function UnrelatedToggle({ view, submitted }: { view: TraceView; submitted: bool
         {shown ? "関係しない処理を隠す" : "関係しない処理も出す"}
       </Button>
     </Group>
+  );
+}
+
+/** 送信したオブジェクトが分からない記録で、どのオブジェクトを、なぜ基準にしたか。 */
+function OriginNote({ origin }: { origin: OriginView }) {
+  const facts = [origin.key, origin.requester ? `要求したユーザーは ${origin.requester}` : undefined].filter(Boolean);
+  return (
+    <>
+      送信したオブジェクトが記録にないので、
+      <Anchor component={Link} to={`steps/${encodeURIComponent(origin.stepId)}`} inherit>
+        ステップ {origin.order}
+      </Anchor>{" "}
+      で作られた {origin.name}
+      {facts.length > 0 ? `（${facts.join("、")}）` : ""}を基準に分けました。
+      {origin.requester
+        ? "kube-apiserver が自分で作ったもの（Service の IPAddress など）は、基準にしません。"
+        : "要求したユーザーを読めなかったので、kube-apiserver が自分で作ったものを基準にしていることがあります。"}
+    </>
   );
 }
 

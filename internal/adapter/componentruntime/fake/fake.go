@@ -47,6 +47,8 @@ type component struct {
 	// binary は、最後に成功したビルドの Binary を起動用に複製した先（偽の実装では、複製せずパスだけを決める）。
 	// ビルドごとに違うパスにする。
 	binary string
+	// running は、動いているプロセスのバイナリ。動いているあいだにビルドし直しても変わらない。
+	running string
 	// loaded は、動いているプロセスが起動時に読み込んだ設定値。
 	loaded domain.Settings
 	pid    int
@@ -279,7 +281,7 @@ func (s *Runtime) startHeld(name domain.ComponentName) (domain.Process, error) {
 	c.build.StartedAfter = true
 	s.setState(c, domain.StateInitializing, "")
 	s.nextPID++
-	c.pid = s.nextPID
+	c.pid, c.running = s.nextPID, c.binary
 	c.launched = c.changes.Apply(c.spec.Args)
 	c.launchedEnv = slices.Clone(c.changes.Env)
 	c.loaded = cloneSettings(c.settings)
@@ -345,7 +347,7 @@ func (s *Runtime) LastBuild(_ context.Context, name domain.ComponentName) (domai
 }
 
 func (s *Runtime) process(c *component) domain.Process {
-	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.binary}
+	return domain.Process{Component: c.spec.Name, PID: c.pid, BinaryPath: c.running}
 }
 
 // Stop は port.ProcessSupervisor を満たす。

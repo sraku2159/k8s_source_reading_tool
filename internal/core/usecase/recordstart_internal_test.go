@@ -32,7 +32,7 @@ func TestPlanRecording(t *testing.T) {
 	want := recordPlan{
 		traced:     []Target{kcm1, kcm2},
 		fitted:     map[domain.ComponentName]domain.FittedProbes{"kcm": probes("a", "b"), "sched": missing},
-		kinds:      map[probeRef]string{{"kcm", "a"}: "kind-a", {"kcm", "b"}: "kind-b"},
+		roles:      map[probeRef]probeRole{{"kcm", "a"}: {kind: "kind-a"}, {"kcm", "b"}: {kind: "kind-b"}},
 		components: []domain.ComponentName{"kcm", "sched", "proxy"},
 	}
 	if !reflect.DeepEqual(got, want) {

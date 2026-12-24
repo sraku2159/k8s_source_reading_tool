@@ -45,14 +45,15 @@ export function omissionNote({
   return unknown ? unknownNote : omissionNotes[point];
 }
 
-/**
- * スタックの添え字 index のフレームの値。引数もローカル変数もないフレームは undefined。ただし、まだ値がないので出していない
- * 変数の案内（omissionNote）があるフレームは、案内を出せるように返す。
- */
-export function frameValuesAt(values: StepValues, index: number): FrameValues | undefined {
+/** フレームに、出す変数か、まだ値がないので出していない変数の案内（omissionNote）があるか。 */
+export function hasFrameContent(frame: FrameValues): boolean {
+  return frame.args.length + frame.locals.length > 0 || omissionNote(frame) !== undefined;
+}
+
+/** スタックの添え字 index のフレームの値。出すもの（hasFrameContent）のないフレームは undefined。 */
+export function frameValuesAt(values: Pick<StepValues, "frames">, index: number): FrameValues | undefined {
   const frame = values.frames[index];
-  const shown = frame && (frame.args.length + frame.locals.length > 0 || omissionNote(frame) !== undefined);
-  return shown ? frame : undefined;
+  return frame && hasFrameContent(frame) ? frame : undefined;
 }
 
 /**

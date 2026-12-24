@@ -21,13 +21,14 @@ export function describeVersions({ planned, previous }: Pick<ComponentPreview, "
   return before === undefined || before === after ? after : `${before} → ${after}`;
 }
 
-/** ビルドするかと、その理由（domain.BuildOutlook と domain.BuildReason の値ごと）。 */
+/** ビルドするかと、その理由（domain.BuildOutlook と domain.BuildReason の値ごと。settings だけは画面で付ける。withReset）。 */
 const buildTexts: Record<string, string> = {
   "build first": "ビルドします。このツールを起動してから、まだビルドしていません。",
   "build changed": "ビルドします。前のビルドと違うバージョンです。",
   "build edited": "ビルドします。重ねていた書き換えを外し、元のソースに戻します。",
   "build failed": "ビルドします。最後のビルドが成功していません。",
   "build working-tree": "ビルドします。作業ツリーは、いつもビルドし直します。",
+  "build settings": "ビルドします。変えた起動オプションをデフォルトに戻します。",
   "reuse same": "前のビルドを使います。",
   "undecided moving": "起動してから決まります。指定の指すコミットを起動のときに調べ、前のビルドと違えばビルドします。",
   "undecided follows":
@@ -119,12 +120,14 @@ export function describeDataSource(s: DataSourcePreview): { text: string; warn: 
 }
 
 /**
- * 残っているデータのうち、書いたものと違い、古いとは限らないバージョンで開くものがあるか。開いたあとは、前のバージョンで開けなくなることが
- * ある（etcd 3.7 で開いたデータは、3.6 では起動できない）。
+ * 残っているデータを、書いたものと違うバージョンで開くかもしれないか。開いたあとは、前のバージョンで開けなくなることがある（etcd 3.7 で
+ * 開いたデータは、3.6 では起動できない）。どのバージョンが書いたかの記録が1つもなければ、違うかもしれないものとする。
  */
-export function opensNotOlder(data: readonly DataPreview[]): boolean {
+export function mayOpenOther(data: readonly DataPreview[]): boolean {
   return data.some((d) =>
-    d.sources.some((s) => s.order === "not-older" && s.planned !== undefined && refText(s.planned) !== s.newestRef),
+    d.sources.length === 0
+      ? d.incomplete
+      : d.sources.some((s) => s.planned === undefined || refText(s.planned) !== writtenBy(s)),
   );
 }
 

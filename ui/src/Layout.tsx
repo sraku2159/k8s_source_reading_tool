@@ -8,14 +8,11 @@ import {
   NavLink,
   Stack,
   Text,
-  em,
-  getBreakpointValue,
   useMantineColorScheme,
-  useMantineTheme,
   type AppShellProps,
   type NavLinkProps,
 } from "@mantine/core";
-import { useDisclosure, useHotkeys, useMediaQuery } from "@mantine/hooks";
+import { useDisclosure, useHotkeys } from "@mantine/hooks";
 import IconArrowBackUp from "@tabler/icons-react/icons/IconArrowBackUp";
 import IconCommand from "@tabler/icons-react/icons/IconCommand";
 import IconLayoutSidebarLeftCollapse from "@tabler/icons-react/icons/IconLayoutSidebarLeftCollapse";
@@ -36,6 +33,7 @@ import { ToneControl } from "./ui/ToneControl";
 import { toneIds, tones, type ToneId } from "./ui/tones";
 import { goalBarHeight, headerHeight, navRailWidth, navWidth } from "./ui/chrome";
 import { useNavCollapsed } from "./ui/navCollapse";
+import { useNarrowScreen } from "./ui/useNarrowScreen";
 
 const goalBarStyle: CSSProperties = {
   position: "sticky",
@@ -288,9 +286,8 @@ function NavMenu({
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
   const [collapsed, toggleCollapsed] = useNavCollapsed();
-  const { breakpoints } = useMantineTheme();
-  // AppShell と同じく、sm の幅より狭い画面ではナビを上に重ねて出すので、畳まずにラベルを付ける。
-  const narrow = useMediaQuery(`(max-width: ${em(getBreakpointValue("sm", breakpoints) - 0.1)})`);
+  // 狭い画面ではナビを上に重ねて出すので、畳まずにラベルを付ける。
+  const narrow = useNarrowScreen();
   const railed = collapsed && !narrow;
   const location = useLocation();
   const active = activeNavItem(location.pathname);

@@ -148,7 +148,12 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
 
   // 入力が空でも、画面に出したデフォルトを指定して起動する。
   const input: StartInput = { version: version.trim() || defaultVersion, pins, launch, record };
-  const change = versionChange(input, lastRead && { sources: lastRead.lastStarted, version: started, pins: lastPins });
+  // 前の起動の記録を読み戻せないと lastStarted は空になるが、起動したことがないのではない。
+  const lastKnown = lastRead !== undefined && (lastStarted.length > 0 || lastRead.notRestored.length === 0);
+  const change = versionChange(
+    input,
+    lastKnown ? { sources: lastStarted, version: started, pins: lastPins } : undefined,
+  );
   const run = (op: Operation, input: StartInput) => {
     setConfirming(undefined);
     setPending(true);
@@ -244,8 +249,8 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           releases={releaseSources}
           change={confirming?.change ?? change}
           onLaunchChange={setChosenLaunch}
-          onStart={(resetData) =>
-            confirming ? run(confirming.op, { ...confirming.input, launch, resetData }) : undefined
+          onStart={(resets) =>
+            confirming ? run(confirming.op, { ...confirming.input, launch, ...resets }) : undefined
           }
           onClose={() => setConfirming(undefined)}
         />

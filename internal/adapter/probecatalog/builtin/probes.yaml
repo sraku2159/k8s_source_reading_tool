@@ -379,6 +379,22 @@ probes:
       - {name: succeeded, expr: resp.Succeeded}
       # 比べた ModRevision。0 で成功なら作成（#624、objectidentifier/builtin の Created）。
       - {name: expectedRevision, expr: expectedRevision}
+  # 作成を要求したユーザー。送信したデータと、kube-apiserver が要求の途中で自分に要求して作ったもの（Service の ClusterIP を
+  # 表す IPAddress など）を見分けるのに使う（objectidentifier/builtin の Created）。etcd に書く関数からはユーザーを読めないので、
+  # 引数に持つ関数で読み、同じ goroutine の次の書き込みに渡す（carryTo）。検証の admission は、書き込みと同じ goroutine で、書き込みの
+  # 直前にこの関数を呼ぶ（v1.38.0 staging/src/k8s.io/apiserver/pkg/registry/rest/create.go の AdmissionToValidateObjectFunc、
+  # pkg/registry/generic/registry/store.go の create）。Server-Side Apply で作るときも operation は CREATE になる。
+  # 引数の userInfo と operation の名前は、v1.6 から同じ。v1.8 までは検証の admission を書き込みと別の goroutine で呼ぶので、読んだ
+  # ユーザーは書き込みに付かない（AdmissionToValidateObjectFunc は v1.9 から）。
+  - id: apiserver-create-requester
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/admission.NewAttributesRecord
+    condition: 'operation == "CREATE"'
+    carryTo: apiserver-etcd-write
+    stepKind: apiserver-create-requester
+    description: "オブジェクトの作成を要求したユーザーを読む。ステップにはせず、直後の etcd への書き込みのステップに、要求したユーザーとして出す。"
+    extract:
+      - {name: requester, expr: userInfo.(*user.DefaultInfo).Name}
   # etcd の watch の通知を kube-apiserver が受け取ったところ。呼び出しは watcher.go の1か所だけ（0009）。
   - id: apiserver-etcd-watch-recv
     component: kube-apiserver

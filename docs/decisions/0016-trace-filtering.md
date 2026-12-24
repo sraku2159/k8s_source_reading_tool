@@ -96,3 +96,14 @@
 2026-12-19 追記（#680）: Service へのアクセス（0030）はオブジェクトを指さないので、送ったオブジェクトから関連付けでたどれないと、いつも関係しないものになっていた。そこで、関係するとしたステップ（たどれたものと、関係するオブジェクトを指すもの）に関連付けでつながるアクセスも、関係するものにした（`usecase` の `narrow` の 5）。アクセスは、届いた先の Pod の status の更新に `pod-endpoint` のルールでつながるので、関係する Pod に届いたアクセスが出る。同じ名前の Service では関係させない（本人の判断。Service は label selector で Pod を選ぶので、名前は当てにならない）。アクセスからさらに先へは広げない。
 
 2026-12-22 追記: コンポーネントの起動を最初から記録したトレース（[0037](0037-hold-at-start.md) の 6）は、関係する処理に絞らない。送信したデータがないのに 2 の「記録の最初に作られたオブジェクト」を起点にすると、起動の途中で作られたオブジェクト（Namespace など）が起点になり、`main.main` を含む起動の処理のほとんどが関係しない処理に入って隠れた（本物のクラスタの確認で、1095 件が隠れた）。起動の記録かどうかは `domain.TraceHeader.Startup` で見分ける。この項目を足す前の起動の記録にはこの項目がなく、kubectl で送る前に始めた記録と区別できないので、保存した分け方は変えず、画面で「最初に作られたオブジェクトを基準に分けた」ことを知らせる。
+
+2026-12-24 追記（#996）: 「記録の最初に作られたオブジェクト」から、kube-apiserver が自分に要求して作ったものを除く。
+
+- 起きていたこと: ClusterIP のある Service を作ると、kube-apiserver は、Service を etcd に書く前に、ClusterIP を表す IPAddress を自分への要求で作る（kubernetes v1.38.0 `pkg/registry/core/service/ipallocator/ipallocator.go` の `createIPAddress`）。kubectl で Service を作った記録では IPAddress が起点になり、Service の処理がすべて関係しない処理に入った。
+- 見分け方: 作成を要求したユーザー。kube-apiserver が自分に要求するときのユーザーは `system:apiserver` だけ（`staging/src/k8s.io/apiserver/pkg/authentication/user/user.go` の `APIServerUser`）。IPAddress という種類の名前では見分けない（ほかの種類で同じことが起きるため）。ほかのコンポーネントが作ったものは、今までどおり起点になる。Deployment を更新したときの ReplicaSet のように、controller が作ったものしかない記録があるため。
+- 読み方: etcd に書く関数（`OptimisticPut`）からはユーザーを読めない。検証の admission が、書き込みと同じ goroutine で、書き込みの直前に呼ぶ `admission.NewAttributesRecord` の引数 `userInfo` を読み（`staging/src/k8s.io/apiserver/pkg/registry/rest/create.go` の `AdmissionToValidateObjectFunc`）、その goroutine の次の etcd への書き込みに渡す。間に、使う人が足した観測があっても渡す。goroutine の ID はプロセスが変わると同じ番号をまた使うので、取り付けたプロセスごとに分けて持つ。この観測はステップにしない（`domain.Probe.CarryTo`）ので、トレースに並ぶステップは増えない。渡した値は、書き込みのステップの取り出した値（`requester`）として残る。
+- 起点になるものがなければ（kube-apiserver が中で作ったものしかない）、作られたオブジェクトがないときと同じく、絞らない。ユーザーを読めなかった作成は、今までどおり起点になりうる。
+- 起点が Service のときは、kube-proxy がその Service のルールを書いたステップも、起点を指すステップとする。書き込みから取り出す Service のポートの名前（`名前空間/名前:ポート`）は、種類まで分かる（`domain.ObjectRef.Resource`）ので、同じ名前の Deployment とは結ばない。書き込みに関連付けでつながるアクセスも、たどれるものになる。画面から送信したときは、送信したオブジェクトだけを起点にする今までの分け方のまま。
+- 何を起点にしたかを `domain.TraceResult.Origin` に残し、トレースのページに、オブジェクト、作ったステップ、要求したユーザーを出す。前に記録したトレースには残っていないので、今までの文のままにする。
+- 採らなかった案: 作成の要求の始まりの順で決める（要求の始まりを観測するステップが増えるか、同じ仕組みが要る。kube-apiserver が要求と関係なく作るものを除けない）。書き込むオブジェクトの `managedFields` の書き手を読む（書き込む値は 512 バイトまでしか読めず、大きいオブジェクトで読めない。暗号化した Secret も読めない）。
+- 確かめたこと: 動いている kube-apiserver（v1.38.0、`-N -l`）に eBPF の追跡を付け、ClusterIP のある Service、ない Service、Server-Side Apply で作った Service、Deployment、`generateName` の ConfigMap で、書き込みの直前に同じ goroutine でユーザーを読めた。`admission.NewAttributesRecord` の `userInfo` と `operation` の名前は v1.6 から v1.38 まで同じ。v1.8 までは、検証の admission を書き込みと別の goroutine で呼ぶので、ユーザーは書き込みに付かず、画面には要求したユーザーを読めなかったと出る（`AdmissionToValidateObjectFunc` は v1.9 から）。

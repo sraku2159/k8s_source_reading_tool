@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -61,8 +62,10 @@ type ClusterConfig struct {
 	BeforeRun func(ctx context.Context, l Launch)
 	// LastStarted は、前のバックエンドが SaveLastStarted で残した、最後の起動の内容（LastStarted の始めの値）。なければゼロ値。
 	LastStarted LastStart
-	// SaveLastStarted は、最後の起動の内容を、バックエンドを作り直したあとも読めるように残す。nil なら残さない。残せなくても
-	// 起動は続け、StepRememberStart の失敗を配信する。
+	// LastStartedErr は、前のバックエンドが残した記録を読めなかった理由。読めたか、記録がなければ nil。Restore が画面に知らせる。
+	LastStartedErr error
+	// SaveLastStarted は、最後の起動の内容を、バックエンドを作り直したあとも読めるように残す。起動したあとも、ビルドし直しと
+	// 起動し直しのたびに呼ぶ。nil なら残さない。残せなくても起動は続け、StepRememberStart の失敗を配信する。
 	SaveLastStarted func(LastStart) error
 	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
 	// 作る。
@@ -97,7 +100,9 @@ type Cluster struct {
 	leases        port.LeaseRemover
 	beforeRun     func(ctx context.Context, l Launch)
 	saveStarted   func(LastStart) error
-	workDir       string
+	// lastStartedErr は ClusterConfig.LastStartedErr。
+	lastStartedErr error
+	workDir        string
 	// preparer は、ビルドの前にソースを用意する。
 	preparer sourcePreparer
 	// report は、手順の進み具合を UI に配信する。
@@ -176,6 +181,8 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 		beforeRun:     cfg.BeforeRun,
 		saveStarted:   cfg.SaveLastStarted,
 		workDir:       workDir,
+
+		lastStartedErr: cfg.LastStartedErr,
 		preparer: sourcePreparer{
 			fetcher:    cfg.Fetcher,
 			readers:    maps.Clone(cfg.DependencyReaders),
@@ -220,9 +227,10 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 //
 // ソースコードは、作業ツリーの指定（SourceSpec.WorkingTree）なら作業ツリーをそのまま使い、それ以外はコミットの
 // ファイルを取り出して使う。Go の版は、ソースごとに .go-version（なければ go.mod）から決める。
-// ビルドの計画はコンポーネントの定義の Builder で作る。前に成功したビルドと同じ計画になるコンポーネント
-// （domain.BuildPlan.SameBuild）は、ビルドを省いて前のビルドの結果を使う。設定値は、コンポーネントごとに最後に
-// Rebuild で渡したもの（なければデフォルト）。
+// ビルドの計画はコンポーネントの定義の Builder で作る。前に成功したビルドと、計画（domain.BuildPlan.SameBuild）も設定値も
+// 同じになるコンポーネントは、ビルドを省いて前のビルドの結果を使う。設定値は、参照先を変えても、コンポーネントごとに最後に
+// Rebuild で渡したもの（なければデフォルト）を使う。バイナリが受け取らない値で起動に失敗しても、知らせずに外すことはしない。
+// spec.ResetSettings のコンポーネントは、デフォルトに戻す。定義にない名前には domain.ErrNotFound を返す。
 //
 // 起動の引数は、spec.LaunchMode が domain.LaunchFitted なら、起動する前にビルドしたバイナリに合わせる（domain.FitArgs）。
 // domain.LaunchAsDefined なら定義のまま渡し、バイナリが受け取らなければ、そのコンポーネントの失敗になる。定義の環境変数は、
@@ -247,6 +255,11 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 	if err != nil {
 		return nil, err
 	}
+	for _, name := range spec.ResetSettings {
+		if _, ok := defs[name]; !ok {
+			return nil, fmt.Errorf("reset the settings of %q: %w", name, domain.ErrNotFound)
+		}
+	}
 	prepared, list, err := c.preparer.prepareSources(ctx, order, defs, sources, spec.Pins)
 	if err != nil {
 		return nil, err
@@ -260,15 +273,20 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 		view = append(view, ComponentSource{Component: name, Source: ps})
 	}
 	c.state.setSelectedSources(view)
+	settings := make(map[domain.ComponentName]domain.Settings, len(view))
 	for _, v := range view {
-		if err := c.buildOrReuse(ctx, defs[v.Component], v.Source.Build, c.state.componentSettings(v.Component)); err != nil {
+		settings[v.Component] = c.state.componentSettings(v.Component)
+		if slices.Contains(spec.ResetSettings, v.Component) {
+			settings[v.Component] = domain.Settings{}
+		}
+		if err := c.buildOrReuse(ctx, defs[v.Component], v.Source.Build, settings[v.Component]); err != nil {
 			return nil, err
 		}
 	}
 	c.built = &prepared
 	c.launchMode = spec.LaunchMode()
-	c.state.setAllSources(view)
-	if err := c.rememberStart(ctx, LastStart{Sources: view, Launch: c.launchMode}); err != nil {
+	c.state.setAllSources(view, settings)
+	if err := c.remember(ctx); err != nil {
 		return nil, err
 	}
 	if err := c.stopAll(ctx, order); err != nil {
@@ -293,6 +311,9 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 			_, err := c.launch(ctx, name, false)
 			return err
 		}); err != nil {
+			return nil, err
+		}
+		if err := c.remember(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -333,37 +354,11 @@ func (c *Cluster) SelectedSources() []ComponentSource {
 	return c.state.selectedSources()
 }
 
-// LastStart は、最後の起動の内容。ゼロ値は、まだ一度も起動していないこと。
-type LastStart struct {
-	// Sources は、ビルドに成功したソース。起動の順。
-	Sources []ComponentSource
-	// Launch は、起動の引数の渡し方。
-	Launch domain.LaunchMode
-}
-
-func (l LastStart) clone() LastStart {
-	return LastStart{Sources: cloneSources(l.Sources), Launch: l.Launch}
-}
-
 // LastStarted は、最後の Start のうち、ビルドに成功したものの内容を返す。Sources と違い、このバックエンドがまだ起動して
-// いなくても、前のバックエンドが残したもの（ClusterConfig.LastStarted）を返す。起動の入力に、最後に起動したバージョンと渡し方を出すのに
+// いなくて、Restore で読み戻せなかったときも、前のバックエンドが残したもの（ClusterConfig.LastStarted）を返す。起動の入力に、最後に起動したバージョンと渡し方を出すのに
 // 使う。いま使えるビルドがあるかは表さないので、ほかの判断には使わない。操作の途中でも待たずに答える。
 func (c *Cluster) LastStarted() LastStart {
 	return c.state.lastStart()
-}
-
-// rememberStart は、last を LastStarted が返すものにし、あれば SaveLastStarted で残す。残せなければ、失敗を配信して続ける。
-func (c *Cluster) rememberStart(ctx context.Context, last LastStart) error {
-	c.state.setLastStart(last)
-	if c.saveStarted == nil {
-		return nil
-	}
-	if err := c.saveStarted(last.clone()); err != nil {
-		return c.report(ctx, ProgressEvent{
-			Step: StepRememberStart, Status: StatusFailed, Error: fmt.Sprintf("%s: %v", StepRememberStart, err),
-		})
-	}
-	return nil
 }
 
 func cloneSources(list []ComponentSource) []ComponentSource {
@@ -456,7 +451,7 @@ func (c *Cluster) buildTarget(ctx context.Context, def domain.ComponentDefinitio
 	return domain.ChooseBuildTarget(def, facts)
 }
 
-// buildOrReuse は、def を src からビルドする。前に成功したビルドと同じ計画で、そのビルドがまだ最後のビルドなら、
+// buildOrReuse は、def を src からビルドする。前に成功したビルドと計画も設定値も同じで、そのビルドがまだ最後のビルドなら、
 // ビルドを省いて前のビルドの結果を使う。計画の Binary（ビルドの出力）が残っているかは見ない。起動するのは
 // BuildRunner が自分の置き場に複製したもので、成功したビルドの複製は次に成功するまで残る（port.BuildRunner.Build の
 // doc）。ビルドの出力は、別の Box の中にあって、ここからは見えないこともある。
@@ -466,7 +461,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	if err != nil {
 		return c.report.step(ctx, StepBuild, string(name), func() error { return err })
 	}
-	if prev, ok := c.state.plan(name); ok && prev.SameBuild(plan) {
+	if prev, ok := c.state.plan(name); ok && prev.plan.SameBuild(plan) && sameSettings(settings, prev.settings) {
 		last, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
@@ -478,14 +473,14 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	return c.build(ctx, name, plan, settings)
 }
 
-// build は計画どおりにビルドし、成功したら計画を覚える。
+// build は計画どおりにビルドし、成功したら計画と設定値を覚える。
 func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	if err := c.report.step(ctx, StepBuild, string(name), func() error {
 		return c.builds.Build(ctx, name, plan, cloneSettings(settings))
 	}); err != nil {
 		return err
 	}
-	c.state.setPlan(name, plan)
+	c.state.setPlan(name, builtPlan{plan: plan, settings: cloneSettings(settings)})
 	return nil
 }
 
@@ -493,7 +488,7 @@ func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan dom
 // ものは新しいソースになる（Sources は、すべて成功するまで前のまま）。まだなければ false。操作の途中でも待たずに答える。
 func (c *Cluster) LastBuilt(name domain.ComponentName) (domain.BuildSource, bool) {
 	p, ok := c.state.plan(name)
-	return p.Source, ok
+	return p.plan.Source, ok
 }
 
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。
@@ -539,11 +534,14 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	defer unlock()
 
 	if c.built == nil {
-		return domain.Process{}, fmt.Errorf("rebuild %s: the cluster has not been built yet: %w", name, domain.ErrNotReady)
+		return domain.Process{}, c.notBuilt("rebuild", name)
 	}
 	def, err := c.catalog.Get(ctx, name)
 	if err != nil {
 		return domain.Process{}, fmt.Errorf("rebuild %s: %w", name, err)
+	}
+	if _, ok := c.state.source(name); !ok {
+		return domain.Process{}, c.notBuilt("rebuild", name)
 	}
 	ps, ok := c.built.of(def)
 	if !ok {
@@ -571,9 +569,19 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 	}
 	built := c.built.with(def, ps)
 	c.built = &built
-	c.state.setSource(name, used)
-	c.state.setComponentSettings(name, settings)
+	c.state.setSource(name, used, settings)
+	if err := c.remember(ctx); err != nil {
+		return domain.Process{}, err
+	}
 	return c.restart(ctx, def, false)
+}
+
+// notBuilt は、name をまだビルドしていないか、前の起動から読み戻せなかったので、操作 op ができないことを返す。
+func (c *Cluster) notBuilt(op string, name domain.ComponentName) error {
+	if err := NotRestoredError(c.NotRestored(), name); err != nil {
+		return fmt.Errorf("%s %s: %w", op, name, err)
+	}
+	return fmt.Errorf("%s %s: the cluster has not been built yet: %w", op, name, domain.ErrNotReady)
 }
 
 // withEdit は、ps に版 id を重ねたソースを返す。版のファイルを書き出し、go build -overlay の JSON を置く。
@@ -594,8 +602,7 @@ func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id dom
 		return domain.PreparedSource{}, fmt.Errorf("edit %s is for %s at %s, not %s at %s: %w",
 			id, v.Source, v.Commit, ps.Name, ps.Build.Resolved.Commit, domain.ErrInvalidArgument)
 	}
-	dir := filepath.Join(c.workDir, "edits", string(id))
-	files, err := c.edits.Export(ctx, id, filepath.Join(dir, "files"))
+	files, err := c.edits.Export(ctx, id, filepath.Join(c.editDir(id), "files"))
 	if err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
 	}
@@ -603,7 +610,7 @@ func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id dom
 	if err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
 	}
-	path := filepath.Join(dir, "overlay.json")
+	path := c.overlayFile(id)
 	if err := c.writeFile(path, overlay); err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("edit %s: write the overlay: %w", id, err)
 	}
@@ -614,6 +621,8 @@ func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id dom
 // RestartFailed は、1つのコンポーネントが自分で終わったまま（domain.StateFailed）なら、ビルドし直さずに、最後に
 // 成功したビルドで起動し直し、restarted に true を返す。ほかのコンポーネントには触らない。リーダーを失って自分で
 // 終わったコンポーネントを起動し直すのに使う（docs/experiments/0005-breakpoint-lease.md の案C）。
+// 最後のビルドが、いま選んでいるソースのものでなければ（すべてのビルドがそろう前に Start が失敗したか、バックエンドが落ちた）、
+// 起動し直さずに domain.ErrConflict を返す（checkBinary）。
 // 状態はロックを取ってから確かめるので、待っているあいだにほかの操作（Start、Rebuild など）が起動していれば、
 // 何もせずに false を返す（動いているプロセスを止めない）。
 // leader election に加わるコンポーネントは、起動する前に Lease を消す（Leases があれば）。
@@ -626,11 +635,14 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 	defer unlock()
 
 	if c.built == nil {
-		return domain.Process{}, false, fmt.Errorf("restart %s: the cluster has not been built yet: %w", name, domain.ErrNotReady)
+		return domain.Process{}, false, c.notBuilt("restart", name)
 	}
 	def, err := c.catalog.Get(ctx, name)
 	if err != nil {
 		return domain.Process{}, false, fmt.Errorf("restart %s: %w", name, err)
+	}
+	if _, ok := c.state.source(name); !ok {
+		return domain.Process{}, false, c.notBuilt("restart", name)
 	}
 	state, err := c.processes.State(ctx, name)
 	if err != nil {
@@ -664,8 +676,26 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 		if err := c.removeLease(ctx, def); err != nil {
 			return domain.Process{}, err
 		}
-		return c.launch(ctx, def.Name, again)
+		p, err := c.launch(ctx, def.Name, again)
+		if err != nil {
+			return domain.Process{}, err
+		}
+		return p, c.remember(ctx)
 	})
+}
+
+// checkBinary は、ビルドし直さずに起動したプロセス p が、前に起動したプロセスと同じバイナリかを確かめる。違えば、覚えているソースと
+// 違うビルドなので、違うソースの行で追跡しないように止めて、誤りを返す。追跡の対象にする前に呼ぶ。
+func (c *Cluster) checkBinary(ctx context.Context, p domain.Process) error {
+	before, known := c.state.process(p.Component)
+	if !known || p.BinaryPath == before.BinaryPath {
+		return nil
+	}
+	err := fmt.Errorf("the last build of %s is not from the source of the last start, so start the cluster again: %w", p.Component, domain.ErrConflict)
+	if serr := c.processes.Stop(ctx, p.Component); serr != nil {
+		return errors.Join(err, serr)
+	}
+	return err
 }
 
 // recordDataWriter は、def のコンポーネントを起動する前に、そのソースのバージョンを、def と、def が直接依存する
@@ -753,10 +783,13 @@ const abandonTimeout = 10 * time.Second
 
 // launch は、止まっている name を起動して準備ができるまで待ち、追跡の対象にする。beforeRun があれば、最初の命令の前で
 // 待たせて起動し、追跡の対象にして beforeRun を呼んでから動かす。準備ができる前に終わったら、対象から外して誤りを返す。
-// again は Launch.Again。
+// again は Launch.Again で、前と違うバイナリが起動したら、動かさずに誤りを返す（checkBinary）。
 func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again bool) (domain.Process, error) {
 	if c.beforeRun == nil {
 		p, err := c.processes.Start(ctx, name)
+		if err == nil && again {
+			err = c.checkBinary(ctx, p)
+		}
 		if err != nil {
 			return domain.Process{}, err
 		}
@@ -768,6 +801,11 @@ func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again b
 	if err != nil {
 		c.abandon(ctx, name)
 		return domain.Process{}, err
+	}
+	if again {
+		if err := c.checkBinary(ctx, p); err != nil {
+			return domain.Process{}, err
+		}
 	}
 	c.state.setStarted(name, p)
 	for _, t := range c.Targets() {
@@ -973,6 +1011,11 @@ func (c *Cluster) startOrder(ctx context.Context) ([]domain.ComponentName, error
 		return nil, fmt.Errorf("component catalog: %w", err)
 	}
 	return order, nil
+}
+
+// sameSettings は、a と b が同じ設定値かを返す。空と nil は区別しない。
+func sameSettings(a, b domain.Settings) bool {
+	return maps.Equal(a.Flags, b.Flags) && maps.Equal(a.FeatureGates, b.FeatureGates)
 }
 
 func cloneSettings(s domain.Settings) domain.Settings {

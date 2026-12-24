@@ -383,7 +383,9 @@ describe("ComponentSettingsPage", () => {
       watchEvents: feed.watchEvents,
     });
     renderAt(routes, "/components/kube-apiserver", transport);
-    await screen.findByText("クラスタを起動してビルドすると、設定値を読めます。");
+    await screen.findByText(
+      "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。",
+    );
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     built = true;
     act(() => feed.push("component-state", { component: "kube-apiserver", state: "running" }));

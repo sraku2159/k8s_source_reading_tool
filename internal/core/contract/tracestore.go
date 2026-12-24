@@ -466,6 +466,8 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 				{Function: "k8s.io/apiserver/pkg/endpoints/handlers.CreateResource", File: "staging/src/k8s.io/apiserver/pkg/endpoints/handlers/create.go", Line: 52},
 			},
 			Keys: []domain.CorrelationKey{{Kind: domain.KeyAuditID, Value: "audit-1"}, {Kind: domain.KeyResourceVersion, Value: "101"}},
+			// 読めなかった値は空の文字列のまま残る。
+			Extracted: map[string]string{"key": "/registry/deployments/default/sample-0", "revision": "101", "requester": ""},
 		},
 		{
 			ID: "s3", Probe: "deployment-sync", Component: "kube-controller-manager", Kind: "controller-sync",
@@ -502,6 +504,7 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 		Merges:       []domain.MergeGroup{{Steps: []domain.StepID{steps[1].ID, steps[2].ID}, Key: domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}}},
 		Uncorrelated: []domain.StepID{steps[2].ID},
 		Unrelated:    []domain.StepID{steps[0].ID},
+		Origin:       &domain.TraceOrigin{Step: steps[1].ID, Namespace: "default", Name: "sample-0"},
 		Overhead: &domain.Overhead{
 			WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond,
 			Runs: []domain.OverheadRun{{WithTracing: 1500 * time.Millisecond, WithoutTracing: 200 * time.Millisecond}},

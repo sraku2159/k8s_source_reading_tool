@@ -261,16 +261,81 @@ func (r *NameReferences) search(ctx context.Context, s searchState, pos domain.P
 	return References{Component: s.component, Searched: true, Items: items}, nil
 }
 
-// InformerAccessor は、informer の Interface のファイルの中身 content から、種類 kind の informer を
-// 取り出すメソッド（`Pods() PodInformer` の Pods）の行と列（1から、バイトで数える）を返す。なければ ok が false。
+// InformerAccessor は、informer の Interface のファイルの中身 content から、種類 kind の informer を取り出すメソッド
+// （`Pods() PodInformer` の Pods）の、Interface の中の行と列（1から、バイトで数える）を返す。なければ ok が false。
+//
+// メソッドは、同じファイルの実装が返す構造体（`return &podInformer{...}`）で見分ける。戻り値の型の名前は Kubernetes の
+// バージョンで違うが（v1.37 までは PodInformer、v1.38.0 は TypedPodInformer）、構造体の名前は同じなため
+// （https://github.com/kubernetes/kubernetes/blob/v1.38.0/staging/src/k8s.io/client-go/informers/core/v1/interface.go）。
 func InformerAccessor(content []byte, kind string) (line, col int, ok bool) {
-	re := regexp.MustCompile(`^\s*([A-Z][A-Za-z0-9_]*)\(\)\s+` + regexp.QuoteMeta(kind) + `Informer\s*$`)
-	for i, text := range strings.Split(string(content), "\n") {
-		if m := re.FindStringSubmatchIndex(text); m != nil {
-			return i + 1, m[2] + 1, true
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", content, parser.SkipObjectResolution)
+	if err != nil || kind == "" {
+		return 0, 0, false
+	}
+	method := methodReturning(f, strings.ToLower(kind[:1])+kind[1:]+"Informer")
+	if method == "" {
+		return 0, 0, false
+	}
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			if pos, ok := interfaceMethod(spec, method); ok {
+				p := fset.Position(pos)
+				return p.Line, p.Column, true
+			}
 		}
 	}
 	return 0, 0, false
+}
+
+// methodReturning は、f の中で、本体が `return &structName{...}` だけのメソッドの名前を返す。なければ空。
+func methodReturning(f *ast.File, structName string) string {
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Recv == nil || fd.Body == nil || len(fd.Body.List) != 1 {
+			continue
+		}
+		ret, ok := fd.Body.List[0].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			continue
+		}
+		ref, ok := ret.Results[0].(*ast.UnaryExpr)
+		if !ok || ref.Op != token.AND {
+			continue
+		}
+		lit, ok := ref.X.(*ast.CompositeLit)
+		if !ok {
+			continue
+		}
+		if id, ok := lit.Type.(*ast.Ident); ok && id.Name == structName {
+			return fd.Name.Name
+		}
+	}
+	return ""
+}
+
+// interfaceMethod は、spec が interface の型の宣言なら、そのメソッド name の名前の位置を返す。
+func interfaceMethod(spec ast.Spec, name string) (token.Pos, bool) {
+	ts, ok := spec.(*ast.TypeSpec)
+	if !ok {
+		return token.NoPos, false
+	}
+	it, ok := ts.Type.(*ast.InterfaceType)
+	if !ok {
+		return token.NoPos, false
+	}
+	for _, m := range it.Methods.List {
+		for _, id := range m.Names {
+			if id.Name == name {
+				return id.Pos(), true
+			}
+		}
+	}
+	return token.NoPos, false
 }
 
 // flagVariableArg は、起動オプションの登録に渡す値の変数（`&o.Generic.ClientConnection.QPS` など）。

@@ -155,7 +155,7 @@ describe("rebuildEnd", () => {
 describe("error messages", () => {
   it("explains a component not built yet, an unknown component and other errors", () => {
     expect(settingsErrorMessage(new ConnectError("not built", Code.FailedPrecondition), "etcd")).toBe(
-      "クラスタを起動してビルドすると、設定値を読めます。",
+      "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。",
     );
     expect(settingsErrorMessage(new ConnectError("no", Code.NotFound), "foo")).toBe(
       "設定値の取得に失敗しました。foo は定義にないコンポーネントです（not_found）: no",

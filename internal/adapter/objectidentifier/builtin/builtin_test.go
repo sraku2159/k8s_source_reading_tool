@@ -37,6 +37,9 @@ func TestObjects(t *testing.T) {
 			"uid and another key", map[string]string{extracted.UID: "u1", extracted.Key: "/registry/replicasets/default/web-7c9f"},
 			[]domain.ObjectRef{{UID: "u1"}, {Namespace: "default", Name: "web-7c9f"}},
 		},
+		{"service port", map[string]string{extracted.ServicePort: "default/web:http"}, []domain.ObjectRef{{Namespace: "default", Name: "web", Resource: "services/specs"}}},
+		{"service port without a name", map[string]string{extracted.ServicePort: "default/web"}, []domain.ObjectRef{{Namespace: "default", Name: "web", Resource: "services/specs"}}},
+		{"broken service port", map[string]string{extracted.ServicePort: "web:http"}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -52,14 +55,24 @@ func TestCreated(t *testing.T) {
 	create := func(key, expected, succeeded string) map[string]string {
 		return map[string]string{extracted.Key: key, extracted.ExpectedRevision: expected, extracted.Succeeded: succeeded}
 	}
+	by := func(user string, x map[string]string) map[string]string {
+		x[extracted.Requester] = user
+		return x
+	}
+	service := domain.ObjectRef{Namespace: "default", Name: "web", Resource: "services/specs"}
 	cases := []struct {
 		name      string
 		extracted map[string]string
 		want      domain.ObjectRef
 		wantOK    bool
 	}{
-		{"create", create("/registry/deployments/default/web", "0", "true"), domain.ObjectRef{Namespace: "default", Name: "web"}, true},
-		{"cluster-scoped create", create("/registry/namespaces/team-a", "0", "true"), domain.ObjectRef{Name: "team-a"}, true},
+		{"create", create("/registry/deployments/default/web", "0", "true"), domain.ObjectRef{Namespace: "default", Name: "web", Resource: "deployments"}, true},
+		{"cluster-scoped create", create("/registry/namespaces/team-a", "0", "true"), domain.ObjectRef{Name: "team-a", Resource: "namespaces"}, true},
+		{"custom resource", create("/registry/example.com/widgets/default/w1", "0", "true"), domain.ObjectRef{Namespace: "default", Name: "w1", Resource: "example.com/widgets"}, true},
+		{"service by a user", by("system:admin", create("/registry/services/specs/default/web", "0", "true")), service, true},
+		{"service by an unknown user", create("/registry/services/specs/default/web", "0", "true"), service, true},
+		{"ip address by kube-apiserver itself", by("system:apiserver", create("/registry/ipaddresses/10.96.0.10", "0", "true")), domain.ObjectRef{}, false},
+		{"endpoints by a controller", by("system:kube-controller-manager", create("/registry/services/endpoints/default/web", "0", "true")), domain.ObjectRef{Namespace: "default", Name: "web", Resource: "services/endpoints"}, true},
 		{"update", create("/registry/deployments/default/web", "41", "true"), domain.ObjectRef{}, false},
 		{"create that failed", create("/registry/deployments/default/web", "0", "false"), domain.ObjectRef{}, false},
 		{"event object", create("/registry/events/default/web.17f3a", "0", "true"), domain.ObjectRef{}, false},
@@ -87,7 +100,7 @@ func TestObjectsContract(t *testing.T) {
 			Creation: domain.Event{Probe: builtin.ProbeAPIServerEtcdWrite, Extracted: map[string]string{
 				extracted.Key: "/registry/deployments/default/web", extracted.ExpectedRevision: "0", extracted.Succeeded: "true",
 			}},
-			Created: domain.ObjectRef{Namespace: "default", Name: "web"},
+			Created: domain.ObjectRef{Namespace: "default", Name: "web", Resource: "deployments"},
 		}
 	})
 }

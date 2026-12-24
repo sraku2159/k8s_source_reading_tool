@@ -94,6 +94,38 @@ test("変数のタブに引数とローカル変数が出て、開閉のボタ�
   expect(errors).toEqual([]);
 });
 
+test("変数は1行ずつに収まり、パネルを広げても、狭い画面でも、開いた値が残る", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const center = await openRead(page);
+  const frame = frameVariables(page);
+  await frame.getByRole("button", { name: "dc を開く", exact: true }).click();
+  await frame.getByRole("button", { name: "*dc を開く", exact: true }).click();
+  const workers = frame.getByRole("listitem", { name: "workers", exact: true });
+  await expect(workers).toContainText("5");
+
+  // 値が折り返すと、行は1行の高さ（24px）の倍になる。
+  const heights = () => frame.locator(".kd-var-row").evaluateAll((rows) => rows.map((r) => r.clientHeight));
+  expect(Math.max(...(await heights()))).toBeLessThan(30);
+
+  const width = async () => (await frame.boundingBox())?.width ?? 0;
+  const before = await width();
+  await page.getByRole("button", { name: "パネルを広げる" }).click();
+  await expect.poll(width).toBeGreaterThan(before * 1.4);
+  await expect(workers).toBeVisible();
+  await page.getByRole("button", { name: "パネルを元の大きさに戻す" }).click();
+  await expect.poll(async () => Math.abs((await width()) - before)).toBeLessThan(3);
+
+  // 狭い画面では、コードの下にパネルを並べる。
+  await page.setViewportSize({ width: 390, height: 844 });
+  const top = async (l: typeof frame) => (await l.boundingBox())?.y ?? 0;
+  await expect.poll(async () => (await top(frame)) > (await top(center))).toBe(true);
+  await expect.poll(width).toBeGreaterThan(300);
+  await expect(workers).toBeAttached();
+  expect(Math.max(...(await heights()))).toBeLessThan(30);
+  expect(errors).toEqual([]);
+});
+
 test("Cmd か Ctrl を押しながらクリックすると定義のタブに開き、前へ、次へ、真ん中で開くでたどれる", async ({ page }) => {
   const errors = collectErrors(page);
   const center = await openRead(page);

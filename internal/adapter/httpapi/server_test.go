@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +41,8 @@ type stubCluster struct {
 	stops   int
 	stopErr error
 	sources []usecase.ComponentSource
+	// notRestored は NotRestored が返すもの。
+	notRestored []usecase.RestoreProblem
 	// lastStarted は LastStarted が返すもの。
 	lastStarted usecase.LastStart
 	// rebuilt は Rebuild に渡された名前と設定値。rebuildErr があればすぐに返し、なければ release まで待つ。
@@ -87,6 +90,8 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 
 func (c *stubCluster) LastStarted() usecase.LastStart { return c.lastStarted }
+
+func (c *stubCluster) NotRestored() []usecase.RestoreProblem { return c.notRestored }
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
 	return c.rebuild(ctx, rebuildCall{name: name, settings: settings})
 }
@@ -350,6 +355,7 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 		ComponentPins: map[string]*commonv1.SourceSpec{"kube-scheduler": {Ref: "v1.35.0"}},
 		LaunchMode:    uiv1.LaunchMode_LAUNCH_MODE_FITTED,
 		ResetData:     true,
+		ResetSettings: []string{"kube-proxy"},
 	}))
 	if err != nil {
 		t.Fatalf("start: %v", err)
@@ -359,6 +365,9 @@ func TestStartPassesPinsAndIsNotReentrant(t *testing.T) {
 		pins := spec.Pins
 		if spec.Launch != domain.LaunchFitted {
 			t.Errorf("launch = %q, want %q", spec.Launch, domain.LaunchFitted)
+		}
+		if want := []domain.ComponentName{"kube-proxy"}; !slices.Equal(spec.ResetSettings, want) {
+			t.Errorf("ResetSettings = %v, want %v", spec.ResetSettings, want)
 		}
 		if !spec.ResetData {
 			t.Error("ResetData = false, want true")
@@ -573,9 +582,13 @@ func TestListSources(t *testing.T) {
 		Component: "etcd",
 		Source:    domain.PreparedSource{Name: "etcd", Build: domain.BuildSource{Resolved: domain.ResolvedSource{Spec: domain.SourceSpec{Ref: "v3.4.13"}}}},
 	}}}
+	f.cluster.notRestored = []usecase.RestoreProblem{{Component: "etcd", Cause: usecase.RestoreOtherProcess, Detail: "process 7"}}
 	resp, err := f.clusterClient().ListSources(t.Context(), connect.NewRequest(&uiv1.ListSourcesRequest{}))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := (&uiv1.RestoreProblem{Component: "etcd", Cause: "other-process", Detail: "process 7"}); len(resp.Msg.GetNotRestored()) != 1 || !proto.Equal(resp.Msg.GetNotRestored()[0], want) {
+		t.Errorf("not restored = %v, want %v", resp.Msg.GetNotRestored(), want)
 	}
 	if last := resp.Msg.GetLastStarted(); len(last) != 1 || last[0].GetComponent() != "etcd" || last[0].GetSource().GetBuild().GetResolved().GetSpec().GetRef() != "v3.4.13" {
 		t.Errorf("last started = %v, want etcd v3.4.13", last)

@@ -24,6 +24,7 @@ type StartPreviewConfig struct {
 	Cluster interface {
 		LastBuilt(name domain.ComponentName) (domain.BuildSource, bool)
 		Sources() []ComponentSource
+		ComponentSettings(name domain.ComponentName) domain.Settings
 		Status(ctx context.Context) ([]ComponentStateEvent, error)
 	}
 	Catalog port.ComponentCatalog
@@ -58,6 +59,10 @@ type ComponentPreview struct {
 	Go *domain.GoChoice
 	// Running は、いまプロセスがあり、止めてから起動し直すこと。
 	Running bool
+	// Settings は、変えてある設定値。StartSpec.ResetSettings で戻さなければ、参照先を変えても、このまま起動に使う。Planned が
+	// 受け取る値かは分からない。バイナリはまだなく、あっても、--help は値を確かめない起動オプションが多いため
+	// （docs/decisions/0036-dynamic-capabilities.md の「変えた設定値を持ち越すとき」）。
+	Settings domain.Settings
 }
 
 // DataPreview は、コンポーネント1つに残っているデータの扱い。
@@ -205,7 +210,7 @@ func lastSource(name domain.ComponentName, last []ComponentSource) (domain.Prepa
 }
 
 func (p *StartPreviewer) component(name domain.ComponentName, planned domain.PlannedReference, states []ComponentStateEvent) ComponentPreview {
-	out := ComponentPreview{Component: name, Planned: planned}
+	out := ComponentPreview{Component: name, Planned: planned, Settings: p.cfg.Cluster.ComponentSettings(name)}
 	build := domain.LastBuild{}
 	if i := slices.IndexFunc(states, func(e ComponentStateEvent) bool { return e.Component == string(name) }); i >= 0 {
 		build.Phase = domain.BuildPhase(states[i].Build)

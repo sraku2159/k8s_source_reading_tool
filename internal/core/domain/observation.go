@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"time"
 )
 
@@ -102,8 +103,8 @@ type Probe struct {
 	// runtime.curg、比較、整数の + と -、&& と || だけを書ける。map の添字、関数とメソッドの呼び出し、スライスの
 	// 切り出し、& と * は書けない。構文は ValidateExprs で確かめる。この文法の式は、Delve でも同じ意味になる。
 	Condition string
-	// Extract は、関連付けのために取り出す値の式。入口では引数、行ではその行で見える引数とローカル変数、
-	// 戻りでは引数と名前のある戻り値を読める。名前のない戻り値（Delve の表示の ~r0）は書けない。
+	// Extract は、取り出す値の式。関連付けと絞り込みに使い、ステップにも残して画面に出す（Step.Extracted）。
+	// 入口では引数、行ではその行で見える引数とローカル変数、戻りでは引数と名前のある戻り値を読める。名前のない戻り値（Delve の表示の ~r0）は書けない。
 	// 結果は文字列、整数、真偽値のどれかになる式にする（構造体、スライス、ポインタそのものは取り出さない）。
 	Extract []Extraction
 	// StepKind はトレースに出すステップの種類（例: apiserver-create、etcd-write）。
@@ -111,6 +112,11 @@ type Probe struct {
 	// Description は、このステップで何が起きるかの説明（2〜3文、例: どのリソースを、どの関数が、何に書くか）。
 	// トレースからサブゴールを下書きするとき、このステップから始まるサブゴールの説明に使う。空でもよい。
 	Description string
+	// CarryTo が空でなければ、観測したイベントをステップにせず、取り出した値を、同じプロセスの同じ goroutine で次に観測した
+	// CarryTo の定義のイベントに渡す（Event.Carried）。間にほかの定義のイベントがあっても渡す。値が必要な位置（例: etcd への
+	// 書き込みの戻り）と、値を読める位置（例: 要求したユーザーを引数に持つ関数）が違うときに使う。組み込みの定義だけが使い、
+	// StepKind は一覧に出す名前としてだけ使う。追跡の方式はこの項目を見ない（記録のユースケースが見る）。
+	CarryTo ProbeID
 }
 
 // ProbePoint は、観測する箇所が関数のどこを観測するか。
@@ -184,6 +190,18 @@ type Event struct {
 	// （string() の結果も同じ）、整数は10進、真偽値は true か false にする。読めない値は空にする
 	// （docs/decisions/0008-probe-expressions.md の「取り出した値の文字列」）。
 	Extracted map[string]string
+}
+
+// Carried は、Probe.CarryTo の定義が取り出した値 values を Extracted に足したイベントを返す。e が自分で取り出した値は
+// 置き換えない。e と values は書き換えない。
+func (e Event) Carried(values map[string]string) Event {
+	if len(values) == 0 {
+		return e
+	}
+	merged := maps.Clone(values)
+	maps.Copy(merged, e.Extracted)
+	e.Extracted = merged
+	return e
 }
 
 // LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ。Count は1以上。

@@ -3,6 +3,8 @@ import IconAlertTriangle from "@tabler/icons-react/icons/IconAlertTriangle";
 import IconArrowBackUp from "@tabler/icons-react/icons/IconArrowBackUp";
 import IconArrowBarToDown from "@tabler/icons-react/icons/IconArrowBarToDown";
 import IconArrowBarUp from "@tabler/icons-react/icons/IconArrowBarUp";
+import IconArrowsDiagonal from "@tabler/icons-react/icons/IconArrowsDiagonal";
+import IconArrowsDiagonalMinimize2 from "@tabler/icons-react/icons/IconArrowsDiagonalMinimize2";
 import IconArrowDown from "@tabler/icons-react/icons/IconArrowDown";
 import IconArrowLeft from "@tabler/icons-react/icons/IconArrowLeft";
 import IconArrowRight from "@tabler/icons-react/icons/IconArrowRight";
@@ -98,6 +100,9 @@ export const actionIcons = {
   draft: IconWand,
   /** 範囲などを調整する。 */
   adjust: IconAdjustments,
+  /** 横のパネルを広げる、元の大きさに戻す。 */
+  widen: IconArrowsDiagonal,
+  unwiden: IconArrowsDiagonalMinimize2,
 } as const satisfies Record<string, TablerIcon>;
 
 /** 開閉のボタンの矢印。閉じていれば右向きで、開くと下向きに回す（DisclosureGlyph）。 */

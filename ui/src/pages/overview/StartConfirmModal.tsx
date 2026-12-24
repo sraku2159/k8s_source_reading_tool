@@ -5,6 +5,8 @@ import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
+import { ChangedSettings } from "./ChangedSettings";
+import { withReset } from "./changedOptions";
 import type { StartInput, VersionChange } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
@@ -13,7 +15,7 @@ import {
   describeBuild,
   describeDataSource,
   describeVersions,
-  opensNotOlder,
+  mayOpenOther,
   opensOlder,
   summarizeGo,
   summarizeStart,
@@ -23,10 +25,9 @@ import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
- * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データを残すか消すかを選ばせる。見込みを
- * 読めなくても、データを残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
- * 起動を選んだとき（resetData は、データを消してから起動すること）。releases は正式リリースの一覧、change は、最後の起動からの
- * バージョンの変わり方。
+ * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
+ * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
+ * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -41,17 +42,27 @@ interface ConfirmProps {
   releases: readonly SourceReleases[];
   change: VersionChange;
   onLaunchChange: (choice: LaunchChoice) => void;
-  onStart: (resetData: boolean) => void;
+  onStart: (resets: StartResets) => void;
   onClose: () => void;
 }
 
-/** 確認の中身。閉じると消えるので、データを消す選択は、開くたびに「残す」に戻る。 */
+/** 起動の前の確認で選ぶ、起動の前に元に戻すもの（StartInput の同じ名前の項目）。 */
+export type StartResets = Pick<StartInput, "resetData" | "resetSettings">;
+
+/** 確認の中身。閉じると消えるので、元に戻す選択は、開くたびに「残す」に戻る。 */
 function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
+  const [resetSettings, setResetSettings] = useState<string[]>([]);
   return (
     <>
-      <Preview input={input} resetData={resetData} onResetDataChange={setResetData} />
+      <Preview
+        input={input}
+        resetData={resetData}
+        onResetDataChange={setResetData}
+        resetSettings={resetSettings}
+        onResetSettingsChange={setResetSettings}
+      />
       {change === "none" ? null : (
         <Text size="sm">
           {change === "changed"
@@ -70,7 +81,11 @@ function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: 
         <Button variant="default" onClick={onClose}>
           起動しない
         </Button>
-        <Button data-autofocus color={resetData ? "danger" : undefined} onClick={() => onStart(resetData)}>
+        <Button
+          data-autofocus
+          color={resetData ? "danger" : undefined}
+          onClick={() => onStart({ resetData, resetSettings })}
+        >
           {resetData ? "データを消して起動" : "この内容で起動"}
         </Button>
       </Group>
@@ -84,7 +99,13 @@ interface ResetChoice {
   onResetDataChange: (reset: boolean) => void;
 }
 
-function Preview({ input, ...reset }: { input: StartInput } & ResetChoice) {
+interface PreviewProps extends ResetChoice {
+  input: StartInput;
+  resetSettings: readonly string[];
+  onResetSettingsChange: (reset: string[]) => void;
+}
+
+function Preview({ input, resetSettings, onResetSettingsChange, ...reset }: PreviewProps) {
   const value = useStartPreview(input);
   switch (value.state) {
     case "loading":
@@ -97,13 +118,21 @@ function Preview({ input, ...reset }: { input: StartInput } & ResetChoice) {
     case "failed":
       return (
         <Alert color="neutral">
-          何が起きるかを調べられませんでした: {value.message}。このまま起動することはできます。
+          何が起きるかを調べられませんでした: {value.message}
+          。データと変えた起動オプションを残したまま、起動することはできます。
         </Alert>
       );
     case "loaded":
       return (
         <>
-          <Builds components={value.preview.components} />
+          <Builds components={withReset(value.preview.components, resetSettings)} />
+          <Part title="変えた起動オプション">
+            <ChangedSettings
+              components={value.preview.components}
+              reset={resetSettings}
+              onChange={onResetSettingsChange}
+            />
+          </Part>
           <Data data={value.preview.data} {...reset} />
         </>
       );
@@ -225,10 +254,11 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
       ) : (
         <>
           {details}
-          {opensNotOlder(data) ? (
-            <Text size="sm">
-              違うバージョンで開いたデータは、前のバージョンでは開けなくなることがあります。そのときは、前のバージョンに戻すのに、データを消すことになります。
-            </Text>
+          {mayOpenOther(data) ? (
+            <Alert color="neutral" title="前のバージョンに戻せなくなることがあります">
+              残したデータを新しいバージョンの {data.map((d) => d.component).join("、")}{" "}
+              で開くと、前のバージョンでは開けなくなることがあります。そのあとで前のバージョンに戻すには、データを消すことになります。
+            </Alert>
           ) : null}
         </>
       )}

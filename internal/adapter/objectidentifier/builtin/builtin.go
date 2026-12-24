@@ -28,6 +28,8 @@ var _ port.ObjectIdentifier = Identifier{}
 //   - namespace、name、uid、ownerUID: 1つのオブジェクトにまとめる。
 //   - key: etcd のキー（/registry/ で始まる）なら、最後の2つの区切りを名前空間と名前に、区切りが2つ
 //     （/registry/<種類>/<名前>）なら名前だけにする。それ以外は workqueue のキー（`名前空間/名前` か `名前`）とみなす。
+//   - servicePort: kube-proxy が書いたルールの Service。種類も分かっているので Resource を埋め、同じ名前の Deployment などと
+//     同じものとみなされないようにする（名前だけでは Service と関係させない。0016 の 2026-12-19 の追記）。
 func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 	var out []domain.ObjectRef
 	own := domain.ObjectRef{
@@ -42,7 +44,24 @@ func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 	if ref, ok := objectOfKey(e.Extracted[extracted.Key]); ok && !slices.ContainsFunc(out, func(r domain.ObjectRef) bool { return r.Namespace == ref.Namespace && r.Name == ref.Name }) {
 		out = append(out, ref)
 	}
+	if ref, ok := serviceOfPort(e.Extracted[extracted.ServicePort]); ok {
+		out = append(out, ref)
+	}
 	return out
+}
+
+// serviceResource は、Service を etcd に置くキーの、種類の部分。
+const serviceResource = "services/specs"
+
+// serviceOfPort は、kube-proxy の Service のポートの名前（`名前空間/名前:ポートの名前` か `名前空間/名前`。Kubernetes v1.38.0
+// pkg/proxy/types.go の ServicePortName.String）が指す Service を返す。
+func serviceOfPort(port string) (domain.ObjectRef, bool) {
+	service, _, _ := strings.Cut(port, ":")
+	ns, name, ok := strings.Cut(service, "/")
+	if !ok || ns == "" || name == "" {
+		return domain.ObjectRef{}, false
+	}
+	return domain.ObjectRef{Namespace: ns, Name: name, Resource: serviceResource}, true
 }
 
 // eventsPrefix は Event のキーの頭。core の Event と events.k8s.io の Event は同じところに置く。
@@ -61,15 +80,40 @@ const eventsPrefix = etcdPrefix + "events/"
 //
 // Event（/registry/events/）の作成は返さない。Event は、コンポーネントが処理の結果として作る記録で、送信した
 // データにはならない。記録の最初に作られたオブジェクトを起点にするとき（0016）、関係しない Event を起点にしないため。
+//
+// kube-apiserver が自分に要求して作ったもの（requester が apiserverUser）も返さない。Service を作る要求の途中で作る
+// IPAddress のように、送信したデータより先に作られるものがある（kubernetes v1.38.0
+// pkg/registry/core/service/ipallocator/ipallocator.go の createIPAddress）。要求したユーザーを観測していない記録では、
+// requester が空なので見分けられず、作成とみなす。
+//
+// 返す値には、キーから分かる種類（Resource）も入れる。
 func (Identifier) Created(e domain.Event) (domain.ObjectRef, bool) {
 	if e.Extracted[extracted.ExpectedRevision] != "0" || e.Extracted[extracted.Succeeded] != "true" {
 		return domain.ObjectRef{}, false
 	}
 	key := e.Extracted[extracted.Key]
-	if !strings.HasPrefix(key, etcdPrefix) || strings.HasPrefix(key, eventsPrefix) {
+	if !strings.HasPrefix(key, etcdPrefix) || strings.HasPrefix(key, eventsPrefix) || e.Extracted[extracted.Requester] == apiserverUser {
 		return domain.ObjectRef{}, false
 	}
-	return objectOfKey(key)
+	ref, ok := objectOfKey(key)
+	if ok {
+		ref.Resource = resourceOfKey(key, ref)
+	}
+	return ref, ok
+}
+
+// apiserverUser は、kube-apiserver が自分に要求するときのユーザーの名前（kubernetes v1.38.0
+// staging/src/k8s.io/apiserver/pkg/authentication/user/user.go の APIServerUser）。
+const apiserverUser = "system:apiserver"
+
+// resourceOfKey は、オブジェクト ref を指す etcd のキー key の、種類の部分を返す（/registry/services/specs/default/web なら
+// services/specs）。
+func resourceOfKey(key string, ref domain.ObjectRef) string {
+	suffix := "/" + ref.Name
+	if ref.Namespace != "" {
+		suffix = "/" + ref.Namespace + suffix
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(key, etcdPrefix), suffix)
 }
 
 // objectOfKey は、etcd のキーか workqueue のキーが指すオブジェクトを返す。

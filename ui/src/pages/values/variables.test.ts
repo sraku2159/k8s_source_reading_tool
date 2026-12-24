@@ -3,17 +3,17 @@ import { describe, expect, it } from "vitest";
 import { FrameValuesSchema, Space, ValueDoubt, ValueSchema } from "../../gen/common/v1/common_pb";
 import {
   childEntries,
+  describePlace,
   fieldsNotKeptReason,
   frameVariableGroups,
   isNotReadText,
   maxSummaryLength,
   notReadReason,
   shortTypeName,
-  spaceBadges,
   summarizeValue,
   truncate,
   variablePlace,
-  rowReasons,
+  rowFacts,
   variableRow,
 } from "./variables";
 
@@ -304,29 +304,34 @@ describe("variableRow", () => {
   });
 });
 
-describe("rowReasons", () => {
-  const reasons = (init: Parameters<typeof value>[0]) => rowReasons(variableRow(value(init), "err", false));
+describe("rowFacts", () => {
+  const facts = (init: Parameters<typeof value>[0]) =>
+    rowFacts(variableRow(value(init), "err", false)).map((f) => [f.label, f.value]);
 
-  it("has nothing to explain for a value that was read", () => {
-    expect(reasons({ text: "nil" })).toEqual([]);
+  it("gives the texts a row may cut in full, and where the value is", () => {
+    const path = `"${"/etc/kubernetes".repeat(10)}"`;
+    expect(facts({ type: "k8s.io/api/core/v1.Name", text: path, space: Space.STACK, address: 0xc000n })).toEqual([
+      ["名前", "err"],
+      ["値", path],
+      ["型", "k8s.io/api/core/v1.Name"],
+      ["置き場所", "スタック（番地 0xc000）"],
+    ]);
   });
 
   it("explains a value that was not read, and a value that may be from before the assignment", () => {
-    expect(reasons({ unreadable: "optimized away" })).toEqual([
-      {
-        kind: "summary",
-        label: "err を読めなかった理由",
-        button: "読めません",
-        text: "読めませんでした: optimized away",
-      },
+    expect(facts({ unreadable: "optimized away" })).toEqual([
+      ["名前", "err"],
+      ["読めない理由", "optimized away"],
     ]);
-    expect(reasons({ type: "string", text: "(string len 12, not read)" }).map((r) => [r.kind, r.label])).toEqual([
-      ["summary", "err の中身を読んでいない理由"],
+    expect(facts({ type: "string", text: "(string len 12, not read)" })).toContainEqual([
+      "読んでいない理由",
+      notReadReason,
     ]);
-    expect(reasons({ text: "nil", doubt: ValueDoubt.SAME_NAME }).map((r) => [r.kind, r.button])).toEqual([
-      ["doubt", "代入前の可能性"],
+    expect(facts({ unreadable: "x", doubt: ValueDoubt.SAME_NAME }).map(([label]) => label)).toEqual([
+      "名前",
+      "読めない理由",
+      "代入前の可能性",
     ]);
-    expect(reasons({ unreadable: "x", doubt: ValueDoubt.NO_SOURCE }).map((r) => r.kind)).toEqual(["summary", "doubt"]);
   });
 });
 
@@ -450,28 +455,17 @@ describe("variableRow place", () => {
   });
 });
 
-describe("spaceBadges", () => {
-  it("shows nothing when the space is not known", () => {
-    expect(spaceBadges({})).toEqual([]);
-  });
-
-  it("shows the space with its address, then the space it points to", () => {
-    expect(spaceBadges({ space: "stack", address: "0xc000123450", pointsTo: "heap" })).toEqual([
-      { kind: "space", label: "スタック", title: "この値がある空間: スタック（番地 0xc000123450）" },
-      { kind: "pointsTo", label: "→ ヒープ", title: "指す先の空間: ヒープ" },
-    ]);
-  });
-
-  it("leaves out the address for a value in a register", () => {
-    expect(spaceBadges({ space: "register", pointsTo: "bss" })).toEqual([
-      { kind: "space", label: "レジスタ", title: "この値がある空間: レジスタ" },
-      { kind: "pointsTo", label: "→ BSS", title: "指す先の空間: BSS" },
-    ]);
-  });
-
-  it("shows only where a value points when its own space is not known", () => {
-    expect(spaceBadges({ pointsTo: "text" })).toEqual([
-      { kind: "pointsTo", label: "→ コード", title: "指す先の空間: コード" },
-    ]);
+describe("describePlace", () => {
+  it.each([
+    ["nothing known", {}, ""],
+    [
+      "both spaces",
+      { space: "stack", address: "0xc000123450", pointsTo: "heap" },
+      "スタック（番地 0xc000123450）、指す先はヒープ",
+    ],
+    ["a register", { space: "register", pointsTo: "bss" }, "レジスタ、指す先はBSS"],
+    ["only the target", { pointsTo: "text" }, "指す先はコード"],
+  ] as const)("describes %s", (_, place, want) => {
+    expect(describePlace(place)).toBe(want);
   });
 });

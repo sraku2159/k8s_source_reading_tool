@@ -171,6 +171,9 @@ message Step {
   // lost は版 4 まで使った。0 より大きいステップは、観測の代わりに、追跡の方式がその位置で捨てたイベントの数を表し、
   // id、component、time だけを持つ。版 5 では書かず、捨てた数は Loss で書く。
   int64 lost = 10 [deprecated = true];
+  // extracted は、観測する箇所で取り出した値（domain.Step.Extracted、名前から値）。読めなかった値は空の文字列にする。足すだけの
+  // 項目なのでバージョンは 7 のまま。この項目を足す前のトレースと、値を取り出さない箇所のステップでは空。
+  map<string, string> extracted = 11;
 }
 
 // StepValues は、ステップのスタックの各フレームの値（domain.StepValues）。Step.stack と同じ順に並べる。
@@ -291,6 +294,19 @@ message Result {
   // （domain.TraceResult.Unplaced）。途中で観測を始めた定義と外した定義も until と一緒に入れる。until を足す前のトレースは、最後に
   // 置いたときの観測しない定義だけを持ち、なくなったコンポーネントを空で入れている。足すだけの項目なのでバージョンは 7 のまま。
   map<string, UnplacedProbes> unplaced = 10;
+  // origin は、送信したオブジェクトが分からない記録で、関係する処理に分ける基準にしたオブジェクト
+  // （domain.TraceResult.Origin）。送信したオブジェクトを基準にしたとき、分けなかったとき、この項目を足す前のトレースでは
+  // 書かない。足すだけの項目なのでバージョンは 7 のまま。
+  Origin origin = 11;
+}
+
+// Origin は、記録の中で最初に作られたオブジェクトと、作ったステップ（domain.TraceOrigin）。
+message Origin {
+  // step は、オブジェクトを作った kube-apiserver の書き込みのステップの ID。
+  string step = 1;
+  // namespace は、名前空間に属さないオブジェクトでは空。
+  string namespace = 2;
+  string name = 3;
 }
 
 // CaptureMark は、詳しく記録する関数の入口で取ったスナップショットのマーク（domain.CaptureMark）。スナップショットの
