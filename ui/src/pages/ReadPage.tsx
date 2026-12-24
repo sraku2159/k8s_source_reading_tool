@@ -1,5 +1,6 @@
-import { Alert, Anchor, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
-import { useState, type CSSProperties } from "react";
+import { Alert, Anchor, Box, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
+import { useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { Glyph } from "../ui/Glyph";
@@ -10,6 +11,7 @@ import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
 import { BreakpointTools } from "./breakpoint/BreakpointTools";
+import type { StopCode, StopCodeControls } from "./breakpoint/stopCode";
 import { Loading } from "../ui/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
 import { definitionAt, type DefinitionLocation } from "./read/definitionView";
@@ -25,12 +27,12 @@ import {
 } from "./read/readView";
 import { ProbeTools } from "./probes/ProbeTools";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
+import { StopSource } from "./read/StopSource";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "../api/functionName";
-import { frameValuesAt } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
 import { describeStep, unrelatedParam } from "./trace/traceView";
 import { SourceTraceContext } from "./source/sourceTrace";
@@ -39,13 +41,15 @@ import { useTrace } from "./trace/useTrace";
 import { useGoals } from "./goal/useGoals";
 import { readPageGoal } from "./read/readGoal";
 import { usePageGoal } from "../ui/PageGoal";
-import { FrameVariables } from "./values/ValueTree";
+import { StackFrames } from "./values/StackFrames";
+import { useStackViews, type StackViews } from "./values/useStackViews";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
  * ソースを（トレースを記録したときのもので）出し、横のパネルに変数、前後のステップ、開いた定義、観測する箇所、ブレークポイント、スナップショットをタブで出す。横のパネルは開いたままで、幅を変えられる。
  * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
- * 「外へ出る」「中へ入る」で、記録したスタックの呼び出し元と呼び出し先のフレームに移れる。
+ * 「外へ出る」「中へ入る」か、「変数」タブのスタックで、記録したスタックの別のフレームに移れる。「ブレークポイント」タブの
+ * 止まったところのスタックで関数を選ぶと、真ん中がその関数のソースに替わり、「ステップのコードに戻る」で読んでいた場所に戻る。
  * 開いているタブ、定義、フレームは URL のクエリ（panel、def、frame）に持つので、ブラウザで戻ったときと URL を渡したときも
  * 同じに開く。
  */
@@ -82,6 +86,12 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
 /** 横のパネルのタブ。「定義」タブのエディタがパネルの高さいっぱいに広がるよう、パネルの高さに合わせる。 */
 const tabsStyle: CSSProperties = { height: "100%", display: "flex", flexDirection: "column" };
 
+/**
+ * 止まったところのソースを出しているあいだの、今のステップのソース。書き換え中の中身とスクロールの位置を残すため、外さずに
+ * 隠す。大きさを保ったまま隠すので（display: none にしない）、エディタが位置を失わない。
+ */
+const coveredStyle: CSSProperties = { position: "absolute", inset: 0, visibility: "hidden", overflow: "hidden" };
+
 /** 「定義」タブの中身。タブの見出しの残りの高さを取る。 */
 const definitionTabStyle: CSSProperties = { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" };
 
@@ -98,7 +108,13 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const showUnrelated = params.get(unrelatedParam) === "show";
   const { step } = view;
   const frame = parseFrameIndex(params.get(frameParam), step.stack.length);
-  const selectFrame = (index: number) =>
+  const [stop, setStop] = useState<StopCode>();
+  const selectFrame = (index: number) => {
+    setStop(undefined);
+    // 開いているフレームを押し直しただけのときは、ブラウザの履歴を増やさない。
+    if (index === frame) {
+      return;
+    }
     setParams((p) => {
       const next = new URLSearchParams(p);
       if (index === 0) {
@@ -108,6 +124,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       }
       return next;
     });
+  };
   const navigate = useNavigate();
   const neighbors = neighborSteps(trace, step.id, showUnrelated);
   const goToStep = (id: string) => void navigate(readUrl(traceId, id, panel, showUnrelated), { viewTransition: true });
@@ -127,40 +144,76 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const start = frameStart(view, frame);
   // 別のフレームに移ったら、真ん中のソースの開いた位置の並びをそのフレームからやり直す。
   const centerKey = `${step.id}:${frame}`;
+  // 別のステップかフレームに移ったら、止まったところのソースをやめて、移った先のソースを出す。
+  const [stopKey, setStopKey] = useState(centerKey);
+  if (stopKey !== centerKey) {
+    setStopKey(centerKey);
+    setStop(undefined);
+  }
+  const stepSource = useRef<HTMLDivElement>(null);
+  // 押したボタンは消えるので、キーボードの位置を元のソースに移す。
+  const leaveStop = () => {
+    flushSync(() => setStop(undefined));
+    stepSource.current?.focus();
+  };
+  const views = useStackViews();
   const center = useCenterStack(centerKey, "location" in start ? start.location : undefined);
   const openInCenter =
     center && definitions.current?.component === step.component
-      ? (location: DefinitionLocation) => center.push({ file: location.path, line: location.line })
+      ? (location: DefinitionLocation) => {
+          setStop(undefined);
+          center.push({ file: location.path, line: location.line });
+        }
       : undefined;
   return (
     <SidePanelLayout
       id="reading"
       main={
         // ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。
-        <Stack component="section" aria-label="今のステップのソース" gap="xs" pr="xs" h="100%">
-          <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
-          <StepMoves neighbors={neighbors} onMove={goToStep} />
-          <FrameControls view={view} frame={frame} onSelect={selectFrame} />
-          {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
-          {center ? (
-            <SourceTraceContext value={traceId}>
-              <ReadSource
-                key={centerKey}
-                component={step.component}
-                stack={center.stack}
-                onBack={center.pop}
-                wrap={wrap}
-                onWrap={setWrap}
-                onOpen={(link) => {
-                  const location = definitionAt(step.component, link);
-                  if (location) {
-                    definitions.open(location);
-                  }
-                }}
-              />
-            </SourceTraceContext>
+        <Box pos="relative" h="100%">
+          <Stack
+            ref={stepSource}
+            component="section"
+            aria-label="今のステップのソース"
+            tabIndex={-1}
+            gap="xs"
+            pr="xs"
+            h="100%"
+            style={stop ? coveredStyle : undefined}
+          >
+            <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
+            <StepMoves neighbors={neighbors} onMove={goToStep} />
+            <FrameControls view={view} frame={frame} onSelect={selectFrame} />
+            {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
+            {center ? (
+              <SourceTraceContext value={traceId}>
+                <ReadSource
+                  key={centerKey}
+                  component={step.component}
+                  stack={center.stack}
+                  onBack={center.pop}
+                  wrap={wrap}
+                  onWrap={setWrap}
+                  onOpen={(link) => {
+                    const location = definitionAt(step.component, link);
+                    if (location) {
+                      definitions.open(location);
+                    }
+                  }}
+                />
+              </SourceTraceContext>
+            ) : null}
+          </Stack>
+          {stop ? (
+            <StopSource
+              key={`${stop.stop}\n${stop.frame}`}
+              code={stop}
+              wrap={wrap}
+              onWrap={setWrap}
+              onLeave={leaveStop}
+            />
           ) : null}
-        </Stack>
+        </Box>
       }
       side={
         <SideTabs
@@ -171,6 +224,13 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           showUnrelated={showUnrelated}
           onSelect={select}
           frame={frame}
+          onFrame={selectFrame}
+          stopCode={{
+            shown: stop,
+            show: setStop,
+            leave: (key) => setStop((shown) => (shown?.stop === key ? undefined : shown)),
+          }}
+          views={views}
           definitions={definitions}
           wrap={wrap}
           onOpenInCenter={openInCenter}
@@ -186,6 +246,11 @@ interface SideTabsProps extends ReadContentProps {
   showUnrelated: boolean;
   /** 真ん中に開いているスタックのフレームの番号。「変数」タブはこのフレームの変数を出す。 */
   frame: number;
+  onFrame: (index: number) => void;
+  /** 止まったところのコードを真ん中に出す操作。 */
+  stopCode: StopCodeControls;
+  /** スタックの見方（開いた変数など）。タブを移っても残るよう、タブの外に持つ。 */
+  views: StackViews;
   onSelect: (value: string | null) => void;
   definitions: DefinitionHistoryControls;
   wrap: boolean;
@@ -201,6 +266,9 @@ function SideTabs({
   showUnrelated,
   onSelect,
   frame,
+  onFrame,
+  stopCode,
+  views,
   definitions,
   wrap,
   onOpenInCenter,
@@ -216,7 +284,15 @@ function SideTabs({
         ))}
       </Tabs.List>
       <Tabs.Panel value="variables" pt="xs">
-        <FrameValues key={step.id} traceId={traceId} view={view} frame={frame} />
+        <StepStack
+          key={step.id}
+          traceId={traceId}
+          view={view}
+          frame={frame}
+          onFrame={onFrame}
+          codeShown={stopCode.shown === undefined}
+          views={views}
+        />
       </Tabs.Panel>
       <Tabs.Panel value="steps" pt="xs">
         <Stack gap="sm">
@@ -244,7 +320,7 @@ function SideTabs({
         </Stack>
       </Tabs.Panel>
       <Tabs.Panel value="breakpoints" pt="xs">
-        <BreakpointTools />
+        <BreakpointTools code={stopCode} views={views} />
       </Tabs.Panel>
       <Tabs.Panel value="snapshots" pt="xs">
         <SnapshotTools />
@@ -501,29 +577,46 @@ function frameStart(view: StepView, index: number): { location: SourceLocation }
   return { location: { file: frame.file, line: Number(frame.line) } };
 }
 
-/** スタックの index 番目のフレームの引数とローカル変数。 */
-function FrameValues({ traceId, view, frame: index }: { traceId: string; view: StepView; frame: number }) {
+/**
+ * 記録したスタックと、選んだフレームの引数とローカル変数。関数を選ぶと、真ん中のソースもそのフレームに移る。値は記録した
+ * もので変わらないので、開いた変数はステップごとに覚え、別のステップから戻ったときも同じに開く。
+ */
+function StepStack({
+  traceId,
+  view,
+  frame,
+  onFrame,
+  codeShown,
+  views,
+}: {
+  traceId: string;
+  view: StepView;
+  frame: number;
+  onFrame: (index: number) => void;
+  /** 真ん中に、今のステップのソースが出ているか（止まったところのソースを出しているあいだは false）。 */
+  codeShown: boolean;
+  views: StackViews;
+}) {
   const { step } = view;
   const values = useStepValues(traceId, step.id, view.recording);
-  const frame = step.stack[index];
-  if (!frame) {
+  if (step.stack.length === 0) {
     return <Text size="sm">スタックがないので、変数はありません。</Text>;
   }
-  const name = frameName(frame.function);
-  const frameValues = values.state === "loaded" ? frameValuesAt(values.values, index) : undefined;
   return (
-    <Stack component="section" aria-label="今のフレームの変数" gap="xs">
-      <Text size="sm">
-        <Code title={frame.function}>{name}</Code> の引数とローカル変数
+    <Stack component="section" aria-label="スタックと変数" gap="xs">
+      <Text size="xs" c="dimmed">
+        関数を押すと、その変数を開き、コードもその関数に移ります。
       </Text>
       <ValuesNote values={values} />
-      {values.state === "loaded" && !frameValues ? (
-        <Text size="sm" c="dimmed">
-          この関数には、引数とローカル変数が記録されていません。
-        </Text>
-      ) : null}
-      {/* フレームを替えたら、開いた値と理由を、別の変数の行に引き継がない。 */}
-      {frameValues ? <FrameVariables key={index} values={frameValues} /> : null}
+      <StackFrames
+        label="記録したスタック"
+        frames={step.stack}
+        values={values.state === "loaded" ? values.values.frames : undefined}
+        selected={frame}
+        onSelect={onFrame}
+        code={{ place: "main", shown: codeShown }}
+        controls={views.of(`step\n${step.id}`)}
+      />
     </Stack>
   );
 }

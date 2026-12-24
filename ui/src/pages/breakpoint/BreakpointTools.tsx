@@ -29,7 +29,10 @@ import { Loading } from "../../ui/Loading";
 import { goalsUrl } from "../goal/goals";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
 import { formatClock } from "../../api/timestamp";
+import { initialFrame, withFrame } from "../values/stackView";
 import { StackFrames } from "../values/StackFrames";
+import { useStackViews, type StackViews } from "../values/useStackViews";
+import type { StopCodeControls } from "./stopCode";
 
 /**
  * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面とゴールのページの横のパネルの「ブレークポイント」タブで使う。
@@ -38,8 +41,11 @@ import { StackFrames } from "../values/StackFrames";
  * モーダルにする（docs/decisions/0023-goal-driven-reading.md の 7）。止まったところのスタックと引数・ローカル変数、
  * 置いたものの一覧はパネルに出し、続きの実行と外すこともパネルでする。
  * 止まったことと動き出したことはイベントで届くので、ほかの画面で止まっても、開けばここに出る。
+ * code を渡すと、スタックで選んだ関数のコードをパネルの中でなく本文に出す（読む画面）。views を渡すと、スタックの見方
+ * （選んだ関数、開いた変数）をタブの外に覚え、タブを移って戻っても残す。
  */
-export function BreakpointTools() {
+export function BreakpointTools({ code, views }: { code?: StopCodeControls; views?: StackViews }) {
+  const ownViews = useStackViews();
   const { list, stops, actionError, set, clear, resume } = useBreakpoints();
   const [adding, { open, close }] = useDisclosure(false);
   const breakpoints = list.state === "loaded" ? list.breakpoints : [];
@@ -59,7 +65,13 @@ export function BreakpointTools() {
       </AppModal>
       {/* モーダルを開いているあいだは、失敗をモーダルの中に出す。 */}
       {adding ? null : <ActionError message={actionError} />}
-      <StopsSection stops={sortedStops(stops)} breakpoints={breakpoints} onResume={resume} />
+      <StopsSection
+        stops={sortedStops(stops)}
+        breakpoints={breakpoints}
+        onResume={resume}
+        code={code}
+        views={views ?? ownViews}
+      />
       <Title order={2} size="h3">
         置いたブレークポイント
       </Title>
@@ -106,15 +118,14 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
   );
 }
 
-function StopsSection({
-  stops,
-  breakpoints,
-  onResume,
-}: {
-  stops: readonly BreakpointStopped[];
+interface StopProps {
   breakpoints: readonly Breakpoint[];
   onResume: (component: string) => Promise<boolean>;
-}) {
+  code: StopCodeControls | undefined;
+  views: StackViews;
+}
+
+function StopsSection({ stops, ...rest }: StopProps & { stops: readonly BreakpointStopped[] }) {
   if (stops.length === 0) {
     return (
       <Text size="sm" c="dimmed" aria-label="止まっているコンポーネント">
@@ -125,24 +136,38 @@ function StopsSection({
   return (
     <Stack component="ol" aria-label="止まっているコンポーネント" gap="sm" m={0} p={0} style={{ listStyle: "none" }}>
       {stops.map((s) => (
-        <StopItem key={stopKey(s)} stop={s} breakpoints={breakpoints} onResume={onResume} />
+        <StopItem key={stopKey(s)} stop={s} {...rest} />
       ))}
     </Stack>
   );
 }
 
-function StopItem({
-  stop,
-  breakpoints,
-  onResume,
-}: {
-  stop: BreakpointStopped;
-  breakpoints: readonly Breakpoint[];
-  onResume: (component: string) => Promise<boolean>;
-}) {
+function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { stop: BreakpointStopped }) {
   const [resuming, setResuming] = useState(false);
-  const stack = useBreakpointStack(stop.component, stopKey(stop));
+  const key = stopKey(stop);
+  const stack = useBreakpointStack(stop.component, key);
+  // 値の参照は1回の止まりのあいだだけ使えるので、見方は止まりごとに持つ。
+  const controls = views.of(key);
   const load = useLoadBreakpointValue(stop.component);
+  const frames = stack.state === "loaded" ? stack.frames : [];
+  const selected = controls.view.frame ?? (stack.state === "loaded" ? initialFrame(stack.values) : 0);
+  const select = (index: number) => {
+    controls.update((view) => withFrame(view, index));
+    const frame = frames[index];
+    if (!frame?.file) {
+      code?.leave(key);
+      return;
+    }
+    code?.show({
+      stop: key,
+      component: stop.component,
+      time: stop.time,
+      frame: index,
+      function: frame.function,
+      file: frame.file,
+      line: Number(frame.line),
+    });
+  };
   return (
     <Paper
       component="li"
@@ -166,7 +191,12 @@ function StopItem({
             disabled={resuming}
             onClick={() => {
               setResuming(true);
-              void onResume(stop.component).then(() => setResuming(false));
+              void onResume(stop.component).then((resumed) => {
+                setResuming(false);
+                if (resumed) {
+                  code?.leave(key);
+                }
+              });
             }}
           >
             続ける
@@ -182,10 +212,17 @@ function StopItem({
         {stack.state === "loaded" && !stack.running ? (
           <StackFrames
             label={`${stop.component} のスタック`}
-            frames={stack.frames}
+            frames={frames}
             values={stack.values}
+            selected={selected}
+            onSelect={select}
+            code={
+              code
+                ? { place: "main", shown: code.shown?.stop === key && code.shown.frame === selected }
+                : { place: "inline", component: stop.component }
+            }
+            controls={controls}
             load={load}
-            component={stop.component}
           />
         ) : null}
       </Stack>

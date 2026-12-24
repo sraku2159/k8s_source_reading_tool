@@ -201,7 +201,7 @@ describe("ReadPage", () => {
     expect(handle.getAttribute("aria-orientation")).toBe("vertical");
     expect(screen.getByRole("tab", { name: "変数" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("tab", { name: "値" })).toBeNull();
-    const frame = await screen.findByRole("region", { name: "今のフレームの変数" });
+    const frame = await screen.findByRole("region", { name: "スタックと変数" });
     const args = await within(frame).findByRole("list", { name: "引数" });
     expect(within(args).getByLabelText("key").textContent).toBe('key string "default/web"');
     expect(within(frame).queryByRole("list", { name: "ローカル変数" })).toBeNull();
@@ -282,7 +282,7 @@ describe("ReadPage", () => {
   it("opens the variables tab from links made with the old name of the tab (panel=values)", async () => {
     const { router } = open("/traces/t1/read/s2?panel=values");
     expect((await screen.findByRole("tab", { name: "変数" })).getAttribute("aria-selected")).toBe("true");
-    expect(await screen.findByRole("region", { name: "今のフレームの変数" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "スタックと変数" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "前後のステップ" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?panel=steps"));
     fireEvent.click(screen.getByRole("tab", { name: "変数" }));
@@ -512,9 +512,11 @@ describe("ReadPage", () => {
       file: "/usr/local/go/src/runtime/asm_arm64.s",
       line: 1223n,
     });
-    const variables = screen.getByRole("region", { name: "今のフレームの変数" });
-    expect(variables.textContent).toContain("runtime.goexit の引数とローカル変数");
-    expect(variables.textContent).toContain("この関数には、引数とローカル変数が記録されていません。");
+    const variables = screen.getByRole("region", { name: "スタックと変数" });
+    expect(
+      within(variables).getByRole("button", { name: "runtime.goexit（変数なし）" }).getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(variables.textContent).toContain("この関数には、出せる引数とローカル変数がありません。");
 
     // 操作の一覧からも中へ入れる。
     fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
@@ -525,6 +527,112 @@ describe("ReadPage", () => {
     expect(await screen.findByText('"default/web"')).toBeTruthy();
   });
 
+  it("moves to a frame chosen in the stack of the variables tab", async () => {
+    const { router, opened } = open("/traces/t1/read/s2");
+    const stack = await screen.findByRole("list", { name: "記録したスタック" });
+    fireEvent.click(await within(stack).findByRole("button", { name: "runtime.goexit（変数なし）" }));
+    await vi.waitFor(() => expect(router.state.location.search).toBe("?frame=1"));
+    await vi.waitFor(() => expect(opened.at(-1)?.file).toBe("/usr/local/go/src/runtime/asm_arm64.s"));
+  });
+
+  it("keeps the opened variables when the tab is left and opened again, and per step", async () => {
+    const args = [{ name: "pod", type: "*v1.Pod", children: [{ name: "Name", type: "string", text: '"web"' }] }];
+    const stack = [{ function: "main.run", file: "main.go", line: 1n }];
+    const stacked: typeof trace = {
+      ...trace,
+      steps: ["s1", "s2", "s3"].map((id) => ({ id, component: "kube-scheduler", function: "run", stack })),
+    };
+    open("/traces/t1/read/s2", {
+      traces: { getTrace: () => ({ trace: stacked }), getStepValues: () => ({ values: { frames: [{ args }, {}] } }) },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "pod を開く" }));
+    fireEvent.click(screen.getByRole("tab", { name: "前後のステップ" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "変数" }));
+    expect(await screen.findByRole("list", { name: "pod の中身" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "次のステップ" }));
+    await screen.findByText("3 / 3 件目");
+    expect((await screen.findByRole("button", { name: "pod を開く" })).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "前のステップ" }));
+    expect(await screen.findByRole("list", { name: "pod の中身" })).toBeTruthy();
+  });
+
+  describe("止まったところのコード", () => {
+    const scheduleOne = {
+      function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).scheduleOne",
+      file: "pkg/scheduler/schedule_one.go",
+      line: 66n,
+    };
+    const run = {
+      function: "k8s.io/kubernetes/pkg/scheduler.(*Scheduler).Run",
+      file: "pkg/scheduler/scheduler.go",
+      line: 9n,
+    };
+    const openStopped = async () => {
+      const page = open("/traces/t1/read/s2?panel=breakpoints", {
+        breakpoints: {
+          listBreakpoints: () => ({
+            breakpoints: [],
+            stops: [{ component: "kube-scheduler", goroutine: 42n, time: { seconds: 1700000000n } }],
+          }),
+          getBreakpointStack: () => ({
+            frames: [scheduleOne, run],
+            values: [{ args: [{ name: "pod", type: "string", text: '"web"' }] }, {}],
+          }),
+          continueBreakpoint: () => ({}),
+        },
+      });
+      const stack = await screen.findByRole("list", { name: "kube-scheduler のスタック" });
+      return { ...page, stack };
+    };
+    const stepSource = () => screen.queryByRole("region", { name: "今のステップのソース" });
+    const stopSource = () => screen.queryByRole("region", { name: "止まったところのソース" });
+
+    it("stays on the step until a function of the stop is chosen, then shows its code and what it is", async () => {
+      const { stack, opened } = await openStopped();
+      expect(within(stack).getByLabelText("pod")).toBeTruthy();
+      expect([stepSource() !== null, stopSource()]).toEqual([true, null]);
+
+      fireEvent.click(within(stack).getByRole("button", { name: "この関数のコードを表示する" }));
+      const shown = within(await screen.findByRole("region", { name: "止まったところのソース" }));
+      expect(shown.getByLabelText("表示しているコード").textContent).toMatch(
+        /^kube-scheduler が \S+ に止まったときのスタックの scheduler\.\(\*Scheduler\)\.scheduleOne を表示しています$/,
+      );
+      expect(stepSource()).toBeNull();
+      expect(within(stack).getByText("この関数のコードを表示しています。")).toBeTruthy();
+      await vi.waitFor(() => expect(opened.at(-1)).toMatchObject({ component: "kube-scheduler", line: 66n }));
+
+      fireEvent.click(within(stack).getByRole("button", { name: /Run（変数なし）$/ }));
+      await vi.waitFor(() => expect(opened.at(-1)).toMatchObject({ file: "pkg/scheduler/scheduler.go", line: 9n }));
+    });
+
+    it("goes back to the same editor of the step, keeping what was typed there", async () => {
+      const { stack } = await openStopped();
+      const before = within(stepSource()!).getByRole("list", { name: /のソース$/ });
+      fireEvent.click(within(stack).getByRole("button", { name: "この関数のコードを表示する" }));
+      fireEvent.click(await screen.findByRole("button", { name: "ステップのコードに戻る" }));
+      const center = stepSource()!;
+      expect(stopSource()).toBeNull();
+      expect(within(center).getByRole("list", { name: /のソース$/ })).toBe(before);
+      expect(document.activeElement).toBe(center);
+      expect(within(stack).getByRole("button", { name: "この関数のコードを表示する" })).toBeTruthy();
+    });
+
+    it("goes back to the step when the component is resumed or another step is opened", async () => {
+      const { stack } = await openStopped();
+      const show = within(stack).getByRole("button", { name: "この関数のコードを表示する" });
+      fireEvent.click(show);
+      fireEvent.keyDown(document.body, { key: "k" });
+      await vi.waitFor(() => expect(stopSource()).toBeNull());
+
+      fireEvent.click(await screen.findByRole("button", { name: "この関数のコードを表示する" }));
+      await screen.findByRole("region", { name: "止まったところのソース" });
+      fireEvent.click(screen.getByRole("button", { name: "続ける" }));
+      await vi.waitFor(() => expect(stopSource()).toBeNull());
+      expect(stepSource()).toBeTruthy();
+    });
+  });
+
   it("does not carry an opened reason over to the variables of another frame", async () => {
     const unreadable = (name: string) => ({ args: [{ name, type: "string", unreadable: "optimized away" }] });
     open("/traces/t1/read/s2", {
@@ -533,11 +641,11 @@ describe("ReadPage", () => {
         getStepValues: () => ({ values: { frames: [unreadable("key"), unreadable("fn")] } }),
       },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "key を読めなかった理由" }));
-    expect(screen.getByRole("note", { name: "key を読めなかった理由" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "key string 読めません" }));
+    expect(screen.getByRole("note", { name: "key の説明" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "外へ出る" }));
-    expect(await screen.findByRole("button", { name: "fn を読めなかった理由" })).toBeTruthy();
-    expect(screen.queryByRole("note", { name: /を読めなかった理由$/ })).toBeNull();
+    expect(await screen.findByRole("button", { name: "fn string 読めません" })).toBeTruthy();
+    expect(screen.queryByRole("note", { name: /の説明$/ })).toBeNull();
   });
 
   it("opens the frame named in the URL and moves to the top frame of the next step", async () => {

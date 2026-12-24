@@ -9,8 +9,8 @@ export const readCenter = (page: Page) => page.getByRole("region", { name: "今�
 /** 横のパネルの「定義」タブの、開いた定義のソース。 */
 export const definitionSource = (page: Page) => page.getByRole("region", { name: "定義のソース", exact: true });
 
-/** 横のパネルの「変数」タブの、今のフレームの引数とローカル変数。 */
-export const frameVariables = (page: Page) => page.getByRole("region", { name: "今のフレームの変数", exact: true });
+/** 横のパネルの「変数」タブの、記録したスタックと、選んだフレームの引数とローカル変数。 */
+export const frameVariables = (page: Page) => page.getByRole("region", { name: "スタックと変数", exact: true });
 
 /** 横のパネルのタブ。 */
 export const sideTab = (page: Page, name: "変数" | "前後のステップ" | "定義") =>

@@ -7,7 +7,9 @@ import { actionIcons } from "../../ui/icons";
 import { Loading } from "../../ui/Loading";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
 import { shortFunction } from "../../api/functionName";
+import { initialFrame, withFrame } from "../values/stackView";
 import { FramePosition, StackFrames } from "../values/StackFrames";
+import { useStackViews } from "../values/useStackViews";
 import {
   type DumpReader,
   filterGoroutines,
@@ -167,6 +169,8 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
   const [tick, setTick] = useState(0);
   const stack = useDumpStack(reader, goroutine, tick);
   const load = useCallback((ref: string) => reader.loadValue(ref), [reader]);
+  // 開き直すと前の値の参照が使えなくなるので、見方は開き直すごとに新しくする。
+  const controls = useStackViews().of(tick.toString());
   const label = `goroutine ${goroutine.toString()} のスタック`;
   return (
     <Stack gap="xs">
@@ -182,11 +186,13 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
             label={label}
             frames={stack.frames}
             values={stack.values}
+            selected={controls.view.frame ?? initialFrame(stack.values)}
+            onSelect={(index) => controls.update((view) => withFrame(view, index))}
+            code={{ place: "inline", component: reader.component }}
+            controls={controls}
             load={load}
-            component={reader.component}
           />
-          {/* フレームの並び（左に xl の余白）と左をそろえる。 */}
-          <Group pl="xl">
+          <Group>
             <Button
               leftSection={<Glyph icon={actionIcons.reload} />}
               variant="default"

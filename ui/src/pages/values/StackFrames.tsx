@@ -1,18 +1,26 @@
-import { Box, Button, Code, Paper, Text } from "@mantine/core";
-import { useState } from "react";
+import { Box, Button, Code, Group, Text, UnstyledButton } from "@mantine/core";
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
-import { DisclosureGlyph } from "../../ui/Glyph";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
 import { FrameSource } from "../source/FrameSource";
 import { shortFunction } from "../../api/functionName";
+import { hasFrameContent } from "../trace/stepValues";
+import type { StackViewControls } from "./useStackViews";
 import { FrameVariables, type LoadValue } from "./ValueTree";
+import "./variables.css";
+
+/** フレームの関数の短い名前。名前が分からないときはそう書く。 */
+export function frameName(frame: Pick<Frame, "function"> | undefined): string {
+  return shortFunction(frame?.function ?? "") || "（名前の分からない関数）";
+}
 
 /** フレームの関数と位置の1行（関数は短い名前で、完全な名前は title に出す）。 */
 export function FramePosition({ frame }: { frame: Frame | undefined }) {
-  const name = shortFunction(frame?.function ?? "") || "（名前の分からない関数）";
   return (
     <>
       <Code fw={600} title={frame?.function} style={{ overflowWrap: "anywhere" }}>
-        {name}
+        {frameName(frame)}
       </Code>
       {frame?.file ? (
         <Text span size="xs" c="dimmed" ff="monospace" style={{ overflowWrap: "anywhere" }}>
@@ -24,69 +32,142 @@ export function FramePosition({ frame }: { frame: Frame | undefined }) {
 }
 
 /**
- * 止まったところやダンプの中の、1つの goroutine のスタック。frames は止まった関数から呼び出し元へ順に並び、
- * values は同じ順の各フレームの引数とローカル変数。変数のあるフレームは、開いて変数の一覧を出す。component を渡すと、
- * 各フレームからそのコンポーネントのソースコードを開ける。
+ * 選んだ関数のコードを出す場所。
+ *
+ * - inline: 関数の下に、ボタンで開くコードを出す。component が分からなければ出さない
+ * - main: 画面の本文に出す。関数を選ぶと本文のコードも替わる（onSelect を受けた側が替える）。shown は、選んでいる関数の
+ *   コードが今本文に出ているか
+ */
+export type FrameCode = { place: "inline"; component?: string } | { place: "main"; shown: boolean };
+
+/**
+ * 変数の入ったスタック。frames は止まった（観測した）関数から呼び出し元へ順に並び、1つの関数を1行で出す。選んだ関数
+ * （selected）だけ、その引数とローカル変数を下に開く。values は frames と同じ順の各フレームの変数で、まだ読めていなければ
+ * undefined。関数を選ぶと onSelect を呼ぶ。選んでいる関数をもう一度選んだときも呼ぶ（本文のコードを出し直せるように）。
  */
 export function StackFrames({
   label,
   frames,
   values,
+  selected,
+  onSelect,
+  code,
+  controls,
   load,
-  component,
 }: {
   label: string;
   frames: readonly Frame[];
-  values: readonly FrameValues[];
+  values: readonly FrameValues[] | undefined;
+  selected: number;
+  onSelect: (index: number) => void;
+  code: FrameCode;
+  controls: StackViewControls;
   load?: LoadValue;
-  component?: string;
 }) {
+  const list = useRef<HTMLOListElement>(null);
+  const last = useRef(selected);
+  // 前に選んでいた関数の変数を閉じると行がずれるので、選んだ関数の行が見えるところまで動かす。
+  useEffect(() => {
+    if (last.current !== selected) {
+      last.current = selected;
+      list.current?.children[selected]?.firstElementChild?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selected]);
   return (
-    <Box component="ol" aria-label={label} m={0} pl="xl">
-      {frames.map((frame, i) => (
-        <FrameItem key={i} frame={frame} values={values[i]} load={load} component={component} />
-      ))}
-    </Box>
+    <ol ref={list} aria-label={label} style={listStyle}>
+      {frames.map((frame, i) => {
+        const frameValues = values?.[i];
+        const empty = values !== undefined && !(frameValues && hasFrameContent(frameValues));
+        return (
+          <li key={i} style={frameStyle} aria-current={i === selected || undefined}>
+            <FrameRow frame={frame} empty={empty} selected={i === selected} onSelect={() => onSelect(i)} />
+            {i === selected ? (
+              <Box px="xs" pb="xs">
+                <FrameCodeLine frame={frame} code={code} onShow={() => onSelect(i)} />
+                {empty ? (
+                  <Text size="sm" c="dimmed">
+                    この関数には、出せる引数とローカル変数がありません。
+                  </Text>
+                ) : null}
+                {frameValues && !empty ? (
+                  <FrameVariables values={frameValues} path={i.toString()} controls={controls} load={load} />
+                ) : null}
+              </Box>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
-function FrameItem({
+const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0 };
+
+const frameStyle: CSSProperties = { borderBottom: "1px solid var(--mantine-color-default-border)" };
+
+/** 関数の1行。短い名前と、ファイルの名前と行。はみ出す分は「…」にし、全部は選んだときに下と title に出す。 */
+function FrameRow({
   frame,
-  values,
-  load,
-  component,
+  empty,
+  selected,
+  onSelect,
 }: {
   frame: Frame;
-  values: FrameValues | undefined;
-  load?: LoadValue;
-  component?: string;
+  empty: boolean;
+  selected: boolean;
+  onSelect: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const name = shortFunction(frame.function) || "（名前の分からない関数）";
-  const hasValues = values !== undefined && values.args.length + values.locals.length > 0;
+  const name = frameName(frame);
   return (
-    <Box component="li" py={4} style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
+    <UnstyledButton
+      className="kd-frame-row"
+      aria-expanded={selected}
+      aria-label={empty ? `${name}（変数なし）` : `${name} の引数とローカル変数`}
+      title={frame.function}
+      onClick={onSelect}
+    >
+      <Text span inherit fw={600} className="kd-cut" style={{ flex: 1 }}>
+        {name}
+      </Text>
+      {empty ? (
+        <Text span inherit c="dimmed" style={{ flexShrink: 0 }}>
+          変数なし
+        </Text>
+      ) : null}
+      {frame.file ? (
+        <Text span inherit c="dimmed" className="kd-cut" style={{ maxWidth: "45%" }}>
+          {`${frame.file.slice(frame.file.lastIndexOf("/") + 1)}:${frame.line}`}
+        </Text>
+      ) : null}
+    </UnstyledButton>
+  );
+}
+
+/** 選んだ関数の位置と、コードの出し方。 */
+function FrameCodeLine({ frame, code, onShow }: { frame: Frame; code: FrameCode; onShow: () => void }) {
+  return (
+    <Box py={4}>
       <FramePosition frame={frame} />
-      <FrameSource component={component} name={name} file={frame.file} line={frame.line} />
-      {hasValues ? (
-        <>
-          {" "}
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            aria-expanded={open}
-            aria-label={`${name} の引数とローカル変数`}
-            onClick={() => setOpen((o) => !o)}
-            leftSection={<DisclosureGlyph open={open} size="small" />}
-          >
-            引数とローカル変数
-          </Button>
-          {open ? (
-            <Paper bg="var(--mantine-color-neutral-light)" p="xs" mt={4} radius="sm">
-              <FrameVariables values={values} load={load} />
-            </Paper>
-          ) : null}
-        </>
+      {code.place === "inline" ? (
+        <FrameSource component={code.component} name={frameName(frame)} file={frame.file} line={frame.line} />
+      ) : null}
+      {code.place === "main" && frame.file !== "" ? (
+        <Group gap="xs" mt={2}>
+          {code.shown ? (
+            <Text size="xs" c="dimmed">
+              この関数のコードを表示しています。
+            </Text>
+          ) : (
+            <Button
+              size="compact-xs"
+              variant="light"
+              leftSection={<Glyph icon={actionIcons.openInCenter} size="small" />}
+              onClick={onShow}
+            >
+              この関数のコードを表示する
+            </Button>
+          )}
+        </Group>
       ) : null}
     </Box>
   );
