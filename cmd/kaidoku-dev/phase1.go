@@ -34,6 +34,11 @@ const (
 	// エージェントが、Pod のサンドボックスにこの範囲から IP を配る（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
 	// kube-proxy の --cluster-cidr（components.yaml）の中にあることはテストで確かめる。
 	nodePodCIDR = "10.244.0.0/24"
+	// nodeWritableSysctl は、模擬する Node のコンテナの中で書けるようにする sysctl。値は、コンテナを作るときに 1 にする
+	// （environment/container の pod-network の権限）。v1.12 までの kube-proxy は、値が 1 でもここに書き込み、書けないと終わる
+	// （https://github.com/kubernetes/kubernetes/blob/v1.12.10/pkg/proxy/iptables/proxier.go#L296）。v1.13 からは、1 なら
+	// 書き込まない。書けるようにしても値は変わらないので、バージョンでは分けない。
+	nodeWritableSysctl = "net.ipv4.conf.all.route_localnet"
 )
 
 // phase1Images は、フェーズ1の箱のイメージ（0013 の「決めたこと」の2、0015 の「決めたこと」の1）。
@@ -84,7 +89,8 @@ func publishComponentPorts(def domain.RuntimeDefinition, ports map[domain.Compon
 // boxCommand は、フェーズ1の箱のコンテナで PID 1 として動かすコマンド（container.Config.Command）を返す。
 //   - コンポーネントの箱: そのコンポーネントを置いたエージェント。コンポーネントは 0.0.0.0 で待ち受け、箱の IP を
 //     広告し、ほかのコンポーネントを箱の名前で引く。追跡は eBPF、デバッガとダンプの開き方は Delve、ダンプは gcore。
-//     pod-network の権限を持つ箱（模擬する Node）では、Pod のサンドボックスも作る（nodePodCIDR から IP を配る）。
+//     pod-network の権限を持つ箱（模擬する Node）では、Pod のサンドボックスも作り（nodePodCIDR から IP を配る）、
+//     kube-proxy が書き込む sysctl（nodeWritableSysctl）を書けるようにする。
 //   - ビルドの箱: すべてのコンポーネントをビルドするエージェント。作業用のディレクトリは共有の置き場に置き、
 //     できたバイナリをコンポーネントの箱から読めるようにする。
 //   - バックエンドの箱: バックエンドの箱のサブコマンド（backendBoxCommand）。模擬する Node の箱があれば、その箱で
@@ -132,7 +138,8 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 		}
 		if slices.Contains(box.Permissions, domain.PermissionPodNetwork) {
 			// Node の箱では、kube-proxy が書いた規則で宛先が書き換わる接続（Service へのアクセス）も観測する（0030）。
-			args = append(args, "-use", "sandbox=netns", "-pod-cidr", nodePodCIDR, "-use", "netobserver=ebpf")
+			args = append(args, "-use", "sandbox=netns", "-pod-cidr", nodePodCIDR, "-use", "netobserver=ebpf",
+				"-writable-sysctl", nodeWritableSysctl)
 		}
 		return args
 	case domain.WorkloadBuild:

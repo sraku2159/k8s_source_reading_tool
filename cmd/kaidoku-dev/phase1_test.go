@@ -202,6 +202,10 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if got := opts.use["netobserver"] == "ebpf"; got != node {
 				t.Errorf("box %s netobserver %q, want ebpf: %v", b.Name, opts.use["netobserver"], node)
 			}
+			// kube-proxy が書き込む sysctl を書けるようにするのも、模擬する Node のコンテナだけ。
+			if got := slices.Equal(opts.writableSysctls, []string{nodeWritableSysctl}); got != node || (!node && len(opts.writableSysctls) > 0) {
+				t.Errorf("box %s writable sysctls %q, want %s: %v", b.Name, opts.writableSysctls, nodeWritableSysctl, node)
+			}
 		case domain.WorkloadBuild:
 			if len(opts.components) != len(def.Topology.Replicas) {
 				t.Errorf("build box components %v, want all of %v", opts.components, def.Topology.Replicas)

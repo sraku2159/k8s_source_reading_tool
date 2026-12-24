@@ -210,6 +210,7 @@ func TestAgentOptions(t *testing.T) {
 		{"host without a name", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "=etcd-0"}},
 		{"host without a host", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "etcd="}},
 		{"host without =", []string{"-credentials", "/nonexistent", "-component", "etcd", "-host", "etcd"}},
+		{"writable path that is not a sysctl", []string{"-credentials", "/nonexistent", "-component", "kube-proxy", "-writable-sysctl", "../sysrq-trigger"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

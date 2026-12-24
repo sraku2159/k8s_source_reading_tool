@@ -14,8 +14,9 @@ type NodeObservation struct {
 	Ready bool
 	// Schedulable は、allocatable に Pod の数と CPU とメモリがあり、Pod を割り当てられること。
 	Schedulable bool
-	// LeaseRenewed は、Node の Lease の最後の更新の時刻。Lease がなければゼロ値。
-	LeaseRenewed time.Time
+	// Heartbeat は、Node が動いていると最後に伝えた時刻（Lease の更新の時刻か、Lease で確かめないクラスタでは Ready の
+	// lastHeartbeatTime）。伝えていなければゼロ値。
+	Heartbeat time.Time
 }
 
 // NodeSimulatorFixture は NodeSimulator の契約テストの入力。Observe、MarkNotReady、Remove は、Sync の結果を
@@ -31,8 +32,8 @@ type NodeSimulatorFixture struct {
 	Remove func(ctx context.Context)
 }
 
-// leaseResolution は、2回の Sync のあいだに待つ時間。Lease の更新の時刻が進んだことを見分けられる長さにする。
-const leaseResolution = 10 * time.Millisecond
+// heartbeatResolution は、2回の Sync のあいだに待つ時間。Heartbeat が進んだことを見分けられる長さにする。
+const heartbeatResolution = 10 * time.Millisecond
 
 // RunNodeSimulator は NodeSimulator の契約テスト。
 func RunNodeSimulator(t *testing.T, newFixture func(t *testing.T) NodeSimulatorFixture) {
@@ -43,8 +44,8 @@ func RunNodeSimulator(t *testing.T, newFixture func(t *testing.T) NodeSimulatorF
 		if !ok {
 			t.Fatalf("%s: no node", what)
 		}
-		if !got.Ready || !got.Schedulable || got.LeaseRenewed.IsZero() {
-			t.Fatalf("%s: node = %+v, want ready, schedulable and a renewed lease", what, got)
+		if !got.Ready || !got.Schedulable || got.Heartbeat.IsZero() {
+			t.Fatalf("%s: node = %+v, want ready, schedulable and a heartbeat", what, got)
 		}
 		return got
 	}
@@ -61,21 +62,20 @@ func RunNodeSimulator(t *testing.T, newFixture func(t *testing.T) NodeSimulatorF
 		observe(t, ctx, f, "after Sync")
 	})
 
-	t.Run("RenewsLease", func(t *testing.T) {
+	t.Run("SendsHeartbeat", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := testContext(t)
 		if err := f.Simulator.Sync(ctx); err != nil {
 			t.Fatalf("Sync: %v", err)
 		}
 		first := observe(t, ctx, f, "after the first Sync")
-		// Lease の時刻の分解能（kube-apiserver ではマイクロ秒）より長く待ってから、もう一度そろえる。
-		time.Sleep(leaseResolution)
+		time.Sleep(heartbeatResolution)
 		if err := f.Simulator.Sync(ctx); err != nil {
 			t.Fatalf("second Sync: %v", err)
 		}
 		second := observe(t, ctx, f, "after the second Sync")
-		if !second.LeaseRenewed.After(first.LeaseRenewed) {
-			t.Errorf("lease renewed at %v, then at %v; want the second Sync to renew it", first.LeaseRenewed, second.LeaseRenewed)
+		if !second.Heartbeat.After(first.Heartbeat) {
+			t.Errorf("heartbeat at %v, then at %v; want the second Sync to advance it", first.Heartbeat, second.Heartbeat)
 		}
 	})
 
