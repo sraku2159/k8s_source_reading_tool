@@ -54,6 +54,8 @@ type openViews[K comparable] struct {
 	views map[K]*openView
 	// closed は、closeAll を呼んだこと。そのあとは開かない（開いても、閉じる機会がない）。
 	closed bool
+	// closing は、表から外して、まだ閉じ終えていないダンプの数。
+	closing sync.WaitGroup
 }
 
 // newOpenViews は、open でダンプを開く openViews を返す。idle が 0 以下なら DefaultSnapshotViewIdle。
@@ -107,7 +109,7 @@ func (o *openViews[K]) acquire(ctx context.Context, key K) (*openView, error) {
 	}
 	if v.err != nil {
 		o.release(key, v)
-		o.forget(key, v)
+		o.drop(key, v)
 		return nil, v.err
 	}
 	o.mu.Lock()
@@ -165,20 +167,26 @@ func (o *openViews[K]) release(key K, v *openView) {
 // expire は、時間切れのときに、まだどの要求も使っていなければ閉じる。
 func (o *openViews[K]) expire(key K, v *openView) {
 	o.mu.Lock()
-	idle := o.views[key] == v && v.users == 0
-	if idle {
-		delete(o.views, key)
-	}
+	idle := v.users == 0 && o.takeLocked(key, v)
 	o.mu.Unlock()
 	if idle {
-		closeView(v)
+		o.closeTaken(v)
 	}
 }
 
-// forget は、key がまだ v を指していれば外す。外したら true。
-func (o *openViews[K]) forget(key K, v *openView) bool {
+// drop は、key がまだ v を指していれば外して閉じる。
+func (o *openViews[K]) drop(key K, v *openView) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	taken := o.takeLocked(key, v)
+	o.mu.Unlock()
+	if taken {
+		o.closeTaken(v)
+	}
+}
+
+// takeLocked は、key がまだ v を指していれば表から外し、true を返す。true なら、呼んだ側が closeTaken で閉じる。外してから
+// 閉じ終えるまでを closing に数えるので、closeAll は、ほかで閉じている途中のものも待てる。o.mu を持って呼ぶ。
+func (o *openViews[K]) takeLocked(key K, v *openView) bool {
 	if o.views[key] != v {
 		return false
 	}
@@ -186,14 +194,14 @@ func (o *openViews[K]) forget(key K, v *openView) bool {
 	if v.timer != nil {
 		v.timer.Stop()
 	}
+	o.closing.Add(1)
 	return true
 }
 
-// drop は、key がまだ v を指していれば外して閉じる。
-func (o *openViews[K]) drop(key K, v *openView) {
-	if o.forget(key, v) {
-		closeView(v)
-	}
+// closeTaken は、takeLocked で外したダンプを閉じる。
+func (o *openViews[K]) closeTaken(v *openView) {
+	defer o.closing.Done()
+	closeView(v)
 }
 
 // closeWhenDone は、ctx が終わったら、開いたダンプをすべて閉じる（closeAll）。閉じ終えるまでを pending に数えるので、
@@ -208,7 +216,7 @@ func (o *openViews[K]) closeWhenDone(ctx context.Context, pending *sync.WaitGrou
 }
 
 // closeAll は、開いたダンプをすべて閉じ、そのあとは開かないようにする（サーバーを終えるとき）。開いている途中のものは
-// 取り消す。
+// 取り消し、時間切れなどですでに閉じ始めていたものも、閉じ終えるまで待つ。
 func (o *openViews[K]) closeAll() {
 	o.mu.Lock()
 	o.closed = true
@@ -217,6 +225,7 @@ func (o *openViews[K]) closeAll() {
 	}
 	o.mu.Unlock()
 	o.closeMatching(func(K) bool { return true })
+	o.closing.Wait()
 }
 
 // closeMatching は、match が true を返すキーの開いたダンプをすべて閉じる（スナップショットを消すときなど）。
@@ -225,11 +234,7 @@ func (o *openViews[K]) closeMatching(match func(K) bool) {
 	o.mu.Lock()
 	var closing []*openView
 	for k, v := range o.views {
-		if match(k) {
-			delete(o.views, k)
-			if v.timer != nil {
-				v.timer.Stop()
-			}
+		if match(k) && o.takeLocked(k, v) {
 			closing = append(closing, v)
 		}
 	}
@@ -237,7 +242,7 @@ func (o *openViews[K]) closeMatching(match func(K) bool) {
 	// 1つが遅くても、ほかを待たせない。
 	var wg sync.WaitGroup
 	for _, v := range closing {
-		wg.Go(func() { closeView(v) })
+		wg.Go(func() { o.closeTaken(v) })
 	}
 	wg.Wait()
 }

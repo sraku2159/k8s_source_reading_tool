@@ -168,6 +168,7 @@ describe("CaptureDumpPage", () => {
     expect((await screen.findByLabelText("スナップショットを取ったところ")).textContent).toContain(
       "kube-controller-manager の deployment.(*DeploymentController).syncDeployment を呼んだときに取りました。止めた時間は 3 ミリ秒です。",
     );
+    expect(screen.getByText(/1つ選ぶと/)).toBeTruthy();
     const list = await screen.findByRole("list", { name: "goroutine" });
     const items = within(list).getAllByRole("listitem", { name: /^goroutine \d+$/ });
     expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["goroutine 9", "goroutine 1"]);
@@ -207,6 +208,7 @@ describe("CaptureDumpPage", () => {
     );
     expect((await screen.findByRole("alert")).textContent).toBe(missingCaptureNote);
     expect(screen.getByLabelText("スナップショットを取ったところ").textContent).toContain("goroutine 9 が");
+    expect(screen.queryByText(/1つ選ぶと/)).toBeNull();
   });
 
   it("says when the snapshot is no longer in the list", async () => {

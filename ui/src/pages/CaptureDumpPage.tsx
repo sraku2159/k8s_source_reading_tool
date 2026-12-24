@@ -22,17 +22,11 @@ export function CaptureDumpPage() {
       <Title order={1} size="h2">
         関数の入口で取ったスナップショット {captureId}
       </Title>
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">
-          スナップショットを取った瞬間の goroutine
-          です。1つ選ぶと、そのスタックと引数・ローカル変数を右のパネルに出します。
-        </Text>
-        <Group>
-          <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
-            スナップショットの一覧に戻る
-          </Anchor>
-        </Group>
-      </Stack>
+      <Group>
+        <Anchor component={Link} to={captureListUrl(captureId)} size="sm">
+          スナップショットの一覧に戻る
+        </Anchor>
+      </Group>
     </>
   );
   if (list.state !== "loaded") {
@@ -88,5 +82,20 @@ function CaptureView({
       </Stack>
     );
   }
-  return <DumpGoroutines key={reader.key} reader={reader} entry={capture.goroutine} header={taken} />;
+  return (
+    <DumpGoroutines
+      key={reader.key}
+      reader={reader}
+      entry={capture.goroutine}
+      header={
+        <>
+          {taken}
+          <Text size="sm" c="dimmed">
+            スナップショットを取った瞬間の goroutine
+            です。1つ選ぶと、そのスタックと引数・ローカル変数を右のパネルに出します。
+          </Text>
+        </>
+      }
+    />
+  );
 }
