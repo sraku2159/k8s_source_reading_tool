@@ -27,6 +27,7 @@ import {
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
+import { addProbe, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { components } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -102,27 +103,6 @@ const bindRows = (page: Page) => stepRows(page).filter({ hasText: "defaultbinder
 /** トレースのページの、コンポーネントを起動し直したマーク。 */
 const restartMarks = (page: Page) => page.getByRole("listitem", { name: /の起動し直し$/ });
 
-/** トレースを開き、記録が完了した表示になるまで待つ。 */
-async function openFinishedTrace(page: Page, traceId: string): Promise<void> {
-  await page.goto(traceUrl(traceId));
-  await expect(page.getByLabel("記録の状態")).toHaveText(/^完了/, { timeout: 5 * 60_000 });
-}
-
-/** ブレークポイントのページで、component の location（関数の名前）にブレークポイントを置く。 */
-async function setBreakpoint(page: Page, component: string, location: string): Promise<void> {
-  await page.goto("/breakpoints");
-  // 置くフォームはモーダルの中にある（#526）。
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
-  const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-  const select = form.getByLabel("コンポーネント");
-  await expect(select.locator("option", { hasText: component })).toHaveCount(1);
-  await select.selectOption(component);
-  await form.getByLabel("位置").fill(location);
-  await form.getByRole("button", { name: "置く" }).click();
-  await expect(page.getByRole("alert", { name: "操作の失敗" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "置いたブレークポイント" })).toContainText(location);
-}
-
 /** ブレークポイントのページで、component の location のブレークポイントを「外す」で外す。 */
 async function clearBreakpointInUi(page: Page, request: APIRequestContext, component: string, location: string) {
   for (const id of await breakpointIds(request, component, location)) {
@@ -137,12 +117,6 @@ async function expectNothingStopped(page: Page): Promise<void> {
     timeout: 2 * 60_000,
   });
 }
-
-/** スナップショットの一覧の、id の行。 */
-const snapshotItem = (page: Page, id: string) =>
-  page
-    .getByRole("list", { name: "スナップショット", exact: true })
-    .getByRole("listitem", { name: `スナップショット ${id}` });
 
 /** スナップショットの一覧から component のダンプを開き、goroutine の1つのスタックと、引数・ローカル変数を開く。 */
 async function openDump(page: Page, snapshotId: string, component: string): Promise<void> {
@@ -165,23 +139,6 @@ async function openDump(page: Page, snapshotId: string, component: string): Prom
     .first()
     .click();
   await expect(stack.getByRole("list", { name: /^(引数|ローカル変数)$/ }).first()).toBeVisible();
-}
-
-/** 観測する箇所のページの、足す定義のフォームに書いて「足す」を押す。 */
-async function addProbe(page: Page, id: string, fn: string, extract: readonly [string, string][]): Promise<void> {
-  const form = page.getByRole("form", { name: "観測する箇所を足す" });
-  await form.getByLabel("ID", { exact: true }).fill(id);
-  await form.getByLabel("関数", { exact: true }).fill(fn);
-  await form.getByRole("radio", { name: "関数の入口" }).check();
-  await form.getByLabel("ステップの種類", { exact: true }).fill("scenario-added");
-  for (const [i, [name, expr]] of extract.entries()) {
-    if (i > 0) {
-      await form.getByRole("button", { name: "取り出す値を増やす" }).click();
-    }
-    await form.getByLabel(`取り出す値 ${i + 1} の名前`).fill(name);
-    await form.getByLabel(`取り出す値 ${i + 1} の式`).fill(expr);
-  }
-  await form.getByRole("button", { name: "足す", exact: true }).click();
 }
 
 test("kube-controller-manager で Deployment を処理したステップを開く", async ({ page, request }) => {
