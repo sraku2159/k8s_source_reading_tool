@@ -5,7 +5,7 @@
 // 動かし方（クローンにネットワークが要る。ファイルの取り出し（checkout）は要らない）:
 //
 //	git clone --filter=blob:none --no-checkout --depth 1 --branch v1.36.0 https://github.com/kubernetes/kubernetes <k8s>
-//	KAIDOKU_K8S_SOURCE=<k8s> KAIDOKU_K8S_V16_SOURCE=<v1.6.0 の k8s> go test -tags integration -count=1 -v ./internal/adapter/kinddefinitionsource/source/
+//	KAIDOKU_K8S_SOURCE=<k8s> KAIDOKU_K8S_V16_SOURCE=<v1.6.0 の k8s> KAIDOKU_K8S_V138_SOURCE=<v1.38.0 の k8s> go test -tags integration -count=1 -v ./internal/adapter/kinddefinitionsource/source/
 //
 // ディレクトリは git のリポジトリで、HEAD のコミットを読む。環境変数がなければ skip する。
 package source_test
@@ -35,6 +35,15 @@ func TestRealKinds(t *testing.T) {
 		{domain.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"}, "staging/src/k8s.io/api/rbac/v1/types.go"},
 		{domain.GroupVersionKind{Group: "internal.apiserver.k8s.io", Version: "v1alpha1", Kind: "StorageVersion"}, "staging/src/k8s.io/api/apiserverinternal/v1alpha1/types.go"},
 		{domain.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"}, "staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1/types.go"},
+		{domain.GroupVersionKind{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"}, "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go"},
+	})
+}
+
+// CustomResourceDefinition の型が apiextensions-api に移った Kubernetes（v1.38 から）の作業ツリーで確かめる。
+func TestRealKindsAfterAPIExtensionsModule(t *testing.T) {
+	checkRealKinds(t, "KAIDOKU_K8S_V138_SOURCE", []realKind{
+		{domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}, "staging/src/k8s.io/api/apps/v1/types.go"},
+		{domain.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"}, "staging/src/k8s.io/apiextensions-api/pkg/apis/apiextensions/v1/types.go"},
 		{domain.GroupVersionKind{Group: "apiregistration.k8s.io", Version: "v1", Kind: "APIService"}, "staging/src/k8s.io/kube-aggregator/pkg/apis/apiregistration/v1/types.go"},
 	})
 }

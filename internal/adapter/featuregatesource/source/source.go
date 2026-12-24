@@ -6,7 +6,10 @@
 // 作る道具）と同じ決まりで取り出す
 // （https://github.com/kubernetes/kubernetes/blob/v1.36.0/test/compatibility_lifecycle/cmd/feature_gates.go?plain=1#L393）。
 //   - 名前は map のキーの識別子の名前（genericfeatures.X なら X）。
-//   - VersionedSpecs は、Version が最も新しい項目を、その参照先での定義とする。
+//   - VersionedSpecs は、Version が最も新しい項目を、その参照先での定義とする。ただし、MinCompatibilityVersion のある項目は、
+//     参照先のバージョンの1つ前のマイナーバージョンがそれ以上のときだけ使う。Kubernetes は、--min-compatibility-version を
+//     渡さなければ、1つ前のマイナーバージョンのコンポーネントと一緒に動くものとしてデフォルトの値を決めるため
+//     （https://github.com/kubernetes/kubernetes/blob/v1.38.0/staging/src/k8s.io/component-base/featuregate/feature_gate.go?plain=1#L958-L978）。
 //   - KEP は、キーの識別子を定義した const の doc コメントの "kep: <URL>" の行から取る。
 //   - 定義の位置（Definition）は、キーの識別子を定義した const の識別子の位置。const が見つからなければ、表の項目の
 //     キーの位置。
@@ -35,10 +38,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// FileReader は、参照先のコミットのファイルを読む。port.SourceBrowser が満たす。
-type FileReader interface {
-	// ReadFile は、ファイルがなければ domain.ErrNotFound を包んだ error を返す。
+// Browser は、参照先のコミットのファイルとディレクトリを読む。port.SourceBrowser が満たす。どちらも、なければ
+// domain.ErrNotFound を包んだ error を返す。
+type Browser interface {
 	ReadFile(ctx context.Context, src domain.ResolvedSource, path string) ([]byte, error)
+	ListDir(ctx context.Context, src domain.ResolvedSource, dir string) ([]domain.DirEntry, error)
 }
 
 // Source は port.FeatureGateSource の、参照先のソースコードを読む実装。
@@ -51,17 +55,18 @@ var _ port.FeatureGateSource = (*Source)(nil)
 
 // reader は、1つの置き場所の集まりでの読み方と、読んだ結果。置き場所が変わったら作り直す。
 type reader struct {
-	files      FileReader
+	files      Browser
+	versions   func() domain.KubeVersionRules
 	candidates []domain.Candidate[Layout]
 	cache      commitcache.Cache[*gateSet]
 }
 
-func newReader(files FileReader, layouts []Layout) (*reader, error) {
+func newReader(files Browser, versions func() domain.KubeVersionRules, layouts []Layout) (*reader, error) {
 	cands, err := candidates(layouts)
 	if err != nil {
 		return nil, fmt.Errorf("feature gate source: %w", err)
 	}
-	return &reader{files: files, candidates: cands}, nil
+	return &reader{files: files, versions: versions, candidates: cands}, nil
 }
 
 type gateSet struct {
@@ -69,22 +74,23 @@ type gateSet struct {
 	byName map[string]domain.FeatureGate
 }
 
-// New は、files で参照先のファイルを読む Source を返す。layouts を省くと組み込みの置き場所（Layouts）を使う。
-func New(files FileReader, layouts ...Layout) (*Source, error) {
+// New は、files で参照先のファイルを、versions で参照先の Kubernetes のバージョンを読む Source を返す。layouts を省くと
+// 組み込みの置き場所（Layouts）を使う。
+func New(files Browser, versions func() domain.KubeVersionRules, layouts ...Layout) (*Source, error) {
 	if len(layouts) == 0 {
 		layouts = Layouts()
 	}
 	fixed := slices.Clone(layouts)
-	return NewFrom(files, func() []Layout { return fixed })
+	return NewFrom(files, versions, func() []Layout { return fixed })
 }
 
 // NewFrom は、呼ばれるたびに current の返す置き場所で読む Source を返す。外の定義を重ねた、いまの置き場所
 // （definitions.Kind.Current）を渡すのに使う。
-func NewFrom(files FileReader, current func() []Layout) (*Source, error) {
-	if files == nil || current == nil {
-		return nil, fmt.Errorf("feature gate source: no file reader or layouts: %w", domain.ErrInvalidArgument)
+func NewFrom(files Browser, versions func() domain.KubeVersionRules, current func() []Layout) (*Source, error) {
+	if files == nil || versions == nil || current == nil {
+		return nil, fmt.Errorf("feature gate source: no browser, version rules or layouts: %w", domain.ErrInvalidArgument)
 	}
-	r, err := derived.New(current, Layout.equal, func(layouts []Layout) (*reader, error) { return newReader(files, layouts) })
+	r, err := derived.New(current, Layout.equal, func(layouts []Layout) (*reader, error) { return newReader(files, versions, layouts) })
 	if err != nil {
 		return nil, err
 	}
@@ -139,11 +145,17 @@ func (s *Source) load(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 	return r.load(ctx, src)
 }
 
+// load は、参照先の feature gate を返す。結果は、コミットと、読んだ Kubernetes のバージョンの組ごとに覚える。バージョンの読み方は
+// 動かしたまま変わることがあり、変わると、同じコミットでもデフォルトの値が変わるため。
 func (r *reader) load(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
-	return r.cache.Load(src.Commit, func() (*gateSet, error) { return r.read(ctx, src) })
+	version, err := r.kubeVersion(ctx, src)
+	if err != nil {
+		return nil, fmt.Errorf("feature gate source: %w", err)
+	}
+	return r.cache.Load(src.Commit+"@"+version.String(), func() (*gateSet, error) { return r.read(ctx, src, version) })
 }
 
-func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (*gateSet, error) {
+func (r *reader) read(ctx context.Context, src domain.ResolvedSource, version domain.KubeVersion) (*gateSet, error) {
 	layout, err := r.layout(ctx, src)
 	if err != nil {
 		return nil, err
@@ -159,7 +171,7 @@ func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 		}
 		files = append(files, File{Path: path, Body: body})
 	}
-	gates, err := Parse(files...)
+	gates, err := Parse(version, files...)
 	if err != nil {
 		return nil, fmt.Errorf("feature gate source: %w", err)
 	}
@@ -168,6 +180,18 @@ func (r *reader) read(ctx context.Context, src domain.ResolvedSource) (*gateSet,
 		set.byName[g.Name] = g
 	}
 	return set, nil
+}
+
+// kubeVersion は、参照先の Kubernetes のバージョンを返す。Kubernetes でない参照先など、バージョンを読めなければゼロ値を返す。
+func (r *reader) kubeVersion(ctx context.Context, src domain.ResolvedSource) (domain.KubeVersion, error) {
+	v, err := r.versions().Read(
+		func(path string) ([]byte, error) { return r.files.ReadFile(ctx, src, path) },
+		func(dir string) ([]domain.DirEntry, error) { return r.files.ListDir(ctx, src, dir) },
+	)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.KubeVersion{}, nil
+	}
+	return v, err
 }
 
 // layout は、参照先に合う最初の置き場所を返す。書いた順に1つずつ調べ、合うものが見つかれば、うしろの置き場所の条件は調べない。
@@ -212,8 +236,10 @@ type File struct {
 // 同じ名前が2回出たら、前のものを使う（pkg/features が genericfeatures.X を載せ直したものなど）。名前は、キーの
 // 識別子を定義した const の文字列で、識別子の名前と違うことがある（RuntimeClassInImageCriApi の識別子は
 // RuntimeClassInImageCriAPI）。キーが別のパッケージの識別子なら、渡したほかのファイルの const から引く。
-// 引けなければ識別子の名前を使う。定義の位置のファイルは File.Path。
-func Parse(files ...File) ([]domain.FeatureGate, error) {
+// 引けなければ識別子の名前を使う。定義の位置のファイルは File.Path。kubeVersion は参照先の Kubernetes のバージョンで、
+// MinCompatibilityVersion のある項目を使うかを決める。分からなければゼロ値を渡し、そのときに MinCompatibilityVersion の
+// ある項目があれば誤りにする。
+func Parse(kubeVersion domain.KubeVersion, files ...File) ([]domain.FeatureGate, error) {
 	fset := token.NewFileSet()
 	parsed := make([]*ast.File, len(files))
 	perFile := make([]decls, len(files))
@@ -243,7 +269,7 @@ func Parse(files ...File) ([]domain.FeatureGate, error) {
 	var out []domain.FeatureGate
 	seen := map[string]bool{}
 	for i, file := range parsed {
-		gates, err := parseFile(fset, file, perFile[i], global)
+		gates, err := parseFile(fset, file, kubeVersion, perFile[i], global)
 		if err != nil {
 			return nil, err
 		}
@@ -257,7 +283,7 @@ func Parse(files ...File) ([]domain.FeatureGate, error) {
 	return out, nil
 }
 
-func parseFile(fset *token.FileSet, file *ast.File, local, global decls) ([]domain.FeatureGate, error) {
+func parseFile(fset *token.FileSet, file *ast.File, kubeVersion domain.KubeVersion, local, global decls) ([]domain.FeatureGate, error) {
 	var out []domain.FeatureGate
 	var perr error
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -268,7 +294,7 @@ func parseFile(fset *token.FileSet, file *ast.File, local, global decls) ([]doma
 		if !ok {
 			return true
 		}
-		gates, err := parseSpecMap(fset, lit, versioned, local, global)
+		gates, err := parseSpecMap(fset, lit, versioned, kubeVersion, local, global)
 		out = append(out, gates...)
 		perr = err
 		return false // 表の中は見ない
@@ -299,7 +325,7 @@ func specMap(n ast.Node) (lit *ast.CompositeLit, versioned, ok bool) {
 
 // parseSpecMap は、定義の表 lit の項目を FeatureGate にする。名前と KEP は、キーがこのファイルの識別子なら local、
 // pkg.Name なら global の宣言から引く。エラーになったら、そこまでに作ったものとエラーを返す。
-func parseSpecMap(fset *token.FileSet, lit *ast.CompositeLit, versioned bool, local, global decls) ([]domain.FeatureGate, error) {
+func parseSpecMap(fset *token.FileSet, lit *ast.CompositeLit, versioned bool, kubeVersion domain.KubeVersion, local, global decls) ([]domain.FeatureGate, error) {
 	var out []domain.FeatureGate
 	for _, elt := range lit.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
@@ -307,7 +333,7 @@ func parseSpecMap(fset *token.FileSet, lit *ast.CompositeLit, versioned bool, lo
 			continue
 		}
 		ident := identName(kv.Key)
-		g, skip, err := parseGate(kv.Value, versioned, local.bools)
+		g, skip, err := parseGate(kv.Value, versioned, kubeVersion, local.bools)
 		if err != nil {
 			return out, fmt.Errorf("feature gate %s at %s: %w", ident, fset.Position(kv.Pos()), err)
 		}
@@ -405,14 +431,28 @@ func fileDecls(fset *token.FileSet, file *ast.File) decls {
 type spec struct {
 	version       [3]int
 	hasVersion    bool
+	minCompat     [3]int
+	hasMinCompat  bool
 	def, lock     bool
 	preRelease    string
 	hasPreRelease bool
 }
 
+// usedByDefault は、sp の MinCompatibilityVersion を、Kubernetes のバージョン v のデフォルト（1つ前のマイナーバージョン）が
+// 満たすかを返す。v が分からなければ（ゼロ値）誤りにする。
+func (sp spec) usedByDefault(v domain.KubeVersion) (bool, error) {
+	if !sp.hasMinCompat {
+		return true, nil
+	}
+	if v == (domain.KubeVersion{}) {
+		return false, errors.New("MinCompatibilityVersion is set, but the Kubernetes version of the source is unknown")
+	}
+	return compareVersion([3]int{v.Major, v.Minor - 1}, sp.minCompat) >= 0, nil
+}
+
 // parseGate は map の値（VersionedSpecs か FeatureSpec）から定義を取り出す。その版でまだ使えない
 // （PreAlpha の）ものは skip を true にする。
-func parseGate(v ast.Expr, versioned bool, bools map[string]bool) (domain.FeatureGate, bool, error) {
+func parseGate(v ast.Expr, versioned bool, kubeVersion domain.KubeVersion, bools map[string]bool) (domain.FeatureGate, bool, error) {
 	lit, ok := v.(*ast.CompositeLit)
 	if !ok {
 		return domain.FeatureGate{}, false, errors.New("value is not a composite literal")
@@ -422,14 +462,25 @@ func parseGate(v ast.Expr, versioned bool, bools map[string]bool) (domain.Featur
 		if len(lit.Elts) == 0 {
 			return domain.FeatureGate{}, true, nil
 		}
-		for i, e := range lit.Elts {
+		found := false
+		for _, e := range lit.Elts {
 			sp, err := parseSpec(e, bools)
 			if err != nil {
 				return domain.FeatureGate{}, false, err
 			}
-			if i == 0 || !sp.hasVersion || compareVersion(sp.version, cur.version) >= 0 {
-				cur = sp
+			used, err := sp.usedByDefault(kubeVersion)
+			if err != nil {
+				return domain.FeatureGate{}, false, err
 			}
+			if !used {
+				continue
+			}
+			if !found || !sp.hasVersion || compareVersion(sp.version, cur.version) >= 0 {
+				cur, found = sp, true
+			}
+		}
+		if !found {
+			return domain.FeatureGate{}, true, nil
 		}
 	} else {
 		sp, err := parseSpec(lit, bools)
@@ -481,6 +532,9 @@ func parseSpec(e ast.Expr, bools map[string]bool) (spec, error) {
 		case "Version":
 			sp.version, err = parseVersion(kv.Value)
 			sp.hasVersion = err == nil
+		case "MinCompatibilityVersion":
+			sp.minCompat, err = parseVersion(kv.Value)
+			sp.hasMinCompat = err == nil
 		}
 		if err != nil {
 			return spec{}, err

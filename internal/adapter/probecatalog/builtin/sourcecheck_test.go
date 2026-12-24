@@ -14,10 +14,10 @@ package builtin
 //	  go test -count=1 -tags sourcecheck ./internal/adapter/probecatalog/builtin/
 //
 // etcd のバージョンは、Kubernetes の build/dependencies.yaml の etcd のバージョン（v1.35.0 は 3.6.6、v1.36.0 は 3.6.8、
-// v1.37.0 は 3.7.0）。このファイルのない v1.15 以前は、hack/lib/etcd.sh の etcd のバージョン（v1.6.0 は 3.0.17、v1.9.0 は
+// v1.37.0 は 3.7.0、v1.38.0 は 3.7.3）。このファイルのない v1.15 以前は、hack/lib/etcd.sh の etcd のバージョン（v1.6.0 は 3.0.17、v1.9.0 は
 // 3.1.10、v1.10.0 は 3.1.12、v1.12.0 は 3.2.24、v1.14.0 と v1.15.0 は 3.3.10）。Kubernetes の側で読む
 // ファイルは pkg/apis/core、pkg/controller、pkg/scheduler（v1.9 以前は plugin/pkg/scheduler と pkg/api）、pkg/proxy、pkg/registry/core/pod、
-// staging/src/k8s.io/client-go/util/workqueue、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
+// staging/src/k8s.io/client-go/util、staging/src/k8s.io/apiserver/pkg/storage/etcd3、
 // vendor/go.etcd.io/etcd/client/v3/kubernetes の下だけなので、sparse checkout でよい。式の型（フィールドが実在するか）は
 // 確かめない。式の評価は本物の Delve で確かめる。
 
