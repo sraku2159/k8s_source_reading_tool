@@ -96,11 +96,20 @@ test("[111] YAML を読めないあいだはフォームに知らせを出し、
   await expect(notice).toBeVisible();
   await expect(notice).toContainText("YAML を直すと同期します");
   await expect(formField(page, "metadata.name")).toHaveCount(0);
+  // 読めない YAML は送れないので、「次へ」を押せなくして理由を出す。
+  const next = page.getByRole("button", { name: "次へ", exact: true });
+  const reason = page.getByRole("note", { name: "次へ進めない理由" });
+  await expect(next).toBeDisabled();
+  await expect(reason).toContainText("YAML の書き方に誤りがあるので、送れません");
+  await reason.getByText("元の誤りを見る").click();
+  await expect(reason.locator("pre")).toContainText("at line");
 
   // かっこを自動で閉じるので、行の終わりは「{」のことも「{}」のこともある。
   await replaceEditorLine(page, /^\s*replicas:/, "replicas: 4");
   await expect(notice).toHaveCount(0);
   await expect(formField(page, "spec.replicas")).toHaveValue("4");
+  await expect(reason).toHaveCount(0);
+  await expect(next).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

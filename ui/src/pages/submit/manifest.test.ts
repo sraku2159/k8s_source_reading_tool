@@ -142,13 +142,14 @@ describe("readManifest", () => {
     { name: "an unclosed flow sequence", text: "a: [1\n" },
     { name: "a bad indentation", text: "a:\n  b: 1\n c: 2\n" },
     { name: "duplicate keys", text: "a: 1\na: 2\n" },
+    { name: "an alias without its anchor", text: "a: 1\nb: *x\n" },
     { name: "multiple documents", text: "a: 1\n---\nb: 2\n" },
   ];
   for (const c of invalid) {
     it(`says it cannot read ${c.name}`, () => {
       const r = readManifest(c.text);
       expect(r.state).toBe("invalid");
-      expect(r.state === "invalid" && r.message).toMatch(/at line \d+, column \d+/);
+      expect(r.state === "invalid" && r.message).toMatch(/at line \d+, column \d+|Unresolved alias/);
     });
   }
 

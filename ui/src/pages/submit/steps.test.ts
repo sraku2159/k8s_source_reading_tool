@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps } from "./steps";
+import { clampStep, lastStep, recordingModes, submitSteps, yamlStepBlock } from "./steps";
 
 describe("submitSteps", () => {
   it("has the three steps in order, ending at sending", () => {
@@ -12,14 +12,28 @@ describe("submitSteps", () => {
   });
 });
 
-describe("canLeaveYamlStep", () => {
+describe("yamlStepBlock", () => {
   it.each([
-    { kindChosen: false, manifest: "kind: Pod\n", want: false },
-    { kindChosen: true, manifest: "", want: false },
-    { kindChosen: true, manifest: "  \n", want: false },
-    { kindChosen: true, manifest: "kind: Pod\n", want: true },
-  ])("is $want with kindChosen $kindChosen and manifest $manifest", ({ kindChosen, manifest, want }) => {
-    expect(canLeaveYamlStep(kindChosen, manifest)).toBe(want);
+    [false, "kind: Pod\n", "種類を選ぶと"],
+    [true, "", "YAML が空なので"],
+    [true, "  \n", "YAML が空なので"],
+    [true, "kind: Pod\nmetadata: {name: x\n", "YAML の書き方に誤りがあるので"],
+    [true, "a: b: c\n", "YAML の書き方に誤りがあるので"],
+    [true, "a: *missing\n", "YAML の書き方に誤りがあるので"],
+    [true, "- kind: Pod\n", "YAML の一番上がオブジェクトでないので"],
+  ])("gives the reason with kindChosen %s and manifest %j", (kindChosen, manifest, reason) => {
+    expect(yamlStepBlock(kindChosen, manifest)?.reason).toContain(reason);
+  });
+
+  it("gives the original message and the line of a YAML error", () => {
+    const block = yamlStepBlock(true, "kind: Pod\na: b: c\n");
+    expect(block?.reason).toContain("2行目");
+    expect(block?.detail).toMatch(/at line 2/);
+  });
+
+  // バックエンドは、同じキーは後のものを、複数の文書は最初のものを読んで送れるので、止めない。
+  it.each(["kind: Pod\n", "a: 1\na: 2\n", "a: 1\n---\nb: 2\n"])("lets a YAML that can be sent pass: %j", (manifest) => {
+    expect(yamlStepBlock(true, manifest)).toBeUndefined();
   });
 });
 

@@ -190,6 +190,30 @@ describe("SubmitPage", () => {
     expect(screen.queryByLabelText("マニフェスト")).toBeNull();
   });
 
+  it("stops before sending a YAML that cannot be read, says why, and goes on once it is fixed", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    const reason = () => screen.queryByRole("note", { name: "次へ進めない理由" });
+    expect(reason()?.textContent).toContain("種類を選ぶと、次へ進めます");
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(reason()).toBeNull();
+    expect(nextButton().disabled).toBe(false);
+
+    fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata: {name: web\n" } });
+    expect(nextButton().disabled).toBe(true);
+    expect(reason()?.textContent).toContain("YAML の書き方に誤りがあるので、送れません");
+    expect(reason()?.textContent).toContain("元の誤りを見る");
+    // 手順の見出しを押しても、送る手順へは進めない。
+    fireEvent.click(screen.getByRole("button", { name: /送る/ }));
+    expect(screen.queryByRole("button", { name: "送信" })).toBeNull();
+
+    fireEvent.change(editor(), { target: { value: templates.Pod } });
+    expect(reason()).toBeNull();
+    toSendStep();
+    expect(sendButton().disabled).toBe(false);
+  });
+
   it("loads the template of the chosen kind into the editor, CRDs included", async () => {
     const fake = fakeObjects();
     renderPage({ objects: fake.objects });
