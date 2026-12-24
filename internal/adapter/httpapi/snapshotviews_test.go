@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -153,4 +154,24 @@ func TestOpenViewsReopenAndCloseSnapshot(t *testing.T) {
 		t.Errorf("opened %d, closed %v; want 3 opened, s1 closed and s2 open", opened, closed)
 	}
 	o.closeAll()
+}
+
+// 終えるときは、開いている途中のダンプを取り消して待たず、そのあとの要求では開かない。
+func TestOpenViewsCloseAllStopsOpening(t *testing.T) {
+	opening := make(chan struct{})
+	o := newOpenViews(func(ctx context.Context, _ viewKey) (port.SnapshotView, error) {
+		close(opening)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}, time.Hour)
+	done := make(chan error, 1)
+	go func() { done <- goroutines(context.Background(), o, keyA) }()
+	<-opening
+	o.closeAll()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("a request waiting for the dump = %v, want canceled", err)
+	}
+	if err := goroutines(t.Context(), o, keyA); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("open after closeAll = %v, want ErrNotReady", err)
+	}
 }

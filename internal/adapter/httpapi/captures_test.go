@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -53,6 +54,8 @@ type countingStore struct {
 	coreport.CaptureStore
 	mu             sync.Mutex
 	opened, closed int
+	// closeDelay は、閉じるのにかかる時間（コンテナのエージェントに閉じさせる往復と、dlv が終わるのを待つ時間）。
+	closeDelay time.Duration
 }
 
 func (s *countingStore) Open(ctx context.Context, id domain.CaptureID) (coreport.SnapshotView, error) {
@@ -78,6 +81,7 @@ type countingCaptureView struct {
 }
 
 func (v countingCaptureView) Close(ctx context.Context) error {
+	time.Sleep(v.s.closeDelay)
 	v.s.mu.Lock()
 	v.s.closed++
 	v.s.mu.Unlock()
@@ -230,5 +234,29 @@ func TestCaptureServiceInvalid(t *testing.T) {
 	list, err := none.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{}))
 	if err != nil || len(list.Msg.GetCaptures()) != 0 {
 		t.Errorf("ListCaptures without captures = %v, %v, want empty", list, err)
+	}
+}
+
+// バックエンドを終えるとき、開いたスナップショットを閉じ終えるまで Wait が待つ。待たずにプロセスが終わると、コンテナに
+// dlv core と伸ばしたコアダンプが残る（#975）。
+func TestWaitClosesOpenCaptures(t *testing.T) {
+	store := &countingStore{CaptureStore: takenCaptures(t), closeDelay: 50 * time.Millisecond}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Context, c.Snapshots.Captures = ctx, store })
+	client := f.captureClient()
+	list, err := client.ListCaptures(t.Context(), connect.NewRequest(&uiv1.ListCapturesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list.Msg.GetCaptures() {
+		if _, err := client.ListCaptureGoroutines(t.Context(), connect.NewRequest(&uiv1.ListCaptureGoroutinesRequest{CaptureId: c.GetId()})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop()
+	f.server.Wait()
+	if opened, closed := store.counts(); opened != 2 || closed != 2 {
+		t.Errorf("after Wait: opened %d and closed %d captures, want 2 and 2", opened, closed)
 	}
 }

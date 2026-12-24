@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -33,13 +34,14 @@ var _ uiv1connect.CaptureServiceHandler = captureService{}
 var errNoCaptures = fmt.Errorf("captures are not configured: %w", domain.ErrNotReady)
 
 // newCaptureService は、cfg の目録を使う captureService を返す。goal_id を添えた一覧は goals に任せる。開いたスナップショットは、
-// どの要求にも使われないまま cfg.ViewIdle が過ぎるか、消すか、ctx が終わったら閉じる。
-func newCaptureService(ctx context.Context, cfg SnapshotConfig, goals GoalCaptures) captureService {
+// どの要求にも使われないまま cfg.ViewIdle が過ぎるか、消すか、ctx が終わったら閉じる。終わったときに閉じ終えるまでを
+// pending に数える。
+func newCaptureService(ctx context.Context, pending *sync.WaitGroup, cfg SnapshotConfig, goals GoalCaptures) captureService {
 	if cfg.Captures == nil {
 		return captureService{}
 	}
 	s := captureService{store: cfg.Captures, goals: goals, space: cfg.space(), views: newOpenViews(cfg.Captures.Open, cfg.ViewIdle)}
-	context.AfterFunc(ctx, s.views.closeAll)
+	s.views.closeWhenDone(ctx, pending)
 	return s
 }
 

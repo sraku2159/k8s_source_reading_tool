@@ -298,6 +298,44 @@ func TestStoresCompressedAndSurvivesRestart(t *testing.T) {
 	}
 }
 
+// 開いたまま、または圧縮する途中でエージェントが終わると、圧縮していないコアダンプが残る。次に起動したときに消し、
+// 取ったスナップショットは残す（#975）。
+func TestRemovesLeftoversOfThePreviousAgent(t *testing.T) {
+	w := newWorld()
+	dir := t.TempDir()
+	c := newCaptures(t, w, dir)
+	s, err := c.Capture(t.Context(), target)
+	if err != nil {
+		t.Fatalf("Capture: %v", err)
+	}
+	if err := s.SetPlan(t.Context(), plan(1, 0)); err != nil {
+		t.Fatalf("SetPlan: %v", err)
+	}
+	w.hit(syncDeployment, 21)
+	x := drain(t, s)[0].Capture
+	if _, err := c.Open(t.Context(), x.ID); err != nil { // 閉じずに、次のエージェントに替わる。
+		t.Fatalf("Open: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".dump-1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".*")); len(left) != 2 {
+		t.Fatalf("temporary files before the restart: %v, want the opened and the dumping ones", left)
+	}
+
+	again := newCaptures(t, w, dir)
+	if left, _ := filepath.Glob(filepath.Join(dir, ".*")); len(left) != 0 {
+		t.Errorf("temporary files after the restart: %v, want none", left)
+	}
+	v, err := again.Open(t.Context(), x.ID)
+	if err != nil {
+		t.Fatalf("Open after the restart: %v", err)
+	}
+	if err := v.Close(t.Context()); err != nil {
+		t.Errorf("view Close: %v", err)
+	}
+}
+
 // MaxBytes に達したら、スナップショットを捨てて domain.CaptureOverBudget で知らせる。
 func TestOverBudget(t *testing.T) {
 	w := newWorld()

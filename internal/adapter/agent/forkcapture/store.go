@@ -40,7 +40,7 @@ const zstdLevel = zstd.SpeedDefault
 // store は、止まっているスナップショット child のコアダンプを取ってスナップショットを捨て、縮めて置き、目録を書く。返す Capture には
 // DiskUsage を入れる。失敗してもスナップショットは捨てる。
 func (c *Captures) store(ctx context.Context, x domain.Capture, binary string, child int) (domain.Capture, error) {
-	tmp, err := os.MkdirTemp(c.cfg.Dir, ".dump-")
+	tmp, err := os.MkdirTemp(c.cfg.Dir, dumpPrefix)
 	if err != nil {
 		_ = c.cfg.Discard(child)
 		return x, fmt.Errorf("forkcapture: %w", err)
@@ -213,7 +213,7 @@ func (c *Captures) Open(ctx context.Context, id domain.CaptureID) (port.Snapshot
 	if err != nil {
 		return nil, err
 	}
-	tmp, err := os.MkdirTemp(c.cfg.Dir, ".open-")
+	tmp, err := os.MkdirTemp(c.cfg.Dir, openPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("forkcapture: %w", err)
 	}
