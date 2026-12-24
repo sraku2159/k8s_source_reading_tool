@@ -660,7 +660,7 @@ describe("OverviewPage cluster controls", () => {
       expect(newer.textContent).toContain("最後に起動したバージョンから変わります");
       expect(newer.textContent).toContain("前のバージョンでは開けなくなることがあります");
       expect(within(newer).getByRole("alert", { name: title }).textContent).toContain(
-        "kubernetes v1.38.0（確かめたのは 1.6 から 1.37 まで）",
+        "Kubernetes v1.38.0（確かめたのは 1.6 から 1.37 まで）",
       );
     });
 
@@ -719,11 +719,21 @@ describe("OverviewPage cluster controls", () => {
       expect(within(section).queryByRole("alert")).toBeNull();
       fireEvent.click(within(section).getByRole("button", { name: "GitHub に確かめ直す" }));
       const alert = await within(section).findByRole("alert", { name: "正式リリースを確かめられませんでした" });
-      expect(alert.textContent).toContain("kubernetes の一覧は、2026-12-24 13:50:12 に確かめたものです。");
-      expect(alert.textContent).toContain("理由: no route");
+      expect(alert.textContent).toContain("Kubernetes の一覧は、2026-12-24 13:50:12 に確かめたものです。");
+      // 理由は日本語で出し、git の誤りの文は、開いたときだけ見せる。
+      expect(alert.textContent).toContain("リポジトリからタグの一覧を取れませんでした。");
+      expect(within(alert).getByText("no route").closest("details")?.open).toBe(false);
+      expect(section.textContent).not.toContain("確かめました");
       expect(alert.textContent).not.toContain("etcd"); // etcd は確かめられた。
       expect(section.textContent).toContain("最新の正式リリースは v1.38.0 です。");
       expect(listReleases.mock.calls.map(([req]) => req.refresh)).toEqual([false, true]);
+    });
+
+    it("says that it is checking while it waits for GitHub", async () => {
+      open({}, {}, "/", ({ refresh }) => (refresh ? new Promise<never>(() => {}) : releases()));
+      fireEvent.click(await screen.findByRole("button", { name: "GitHub に確かめ直す" }));
+      const button = await screen.findByRole<HTMLButtonElement>("button", { name: "GitHub に確かめています" });
+      expect([button.disabled, button.getAttribute("aria-busy")]).toEqual([true, "true"]);
     });
 
     it("keeps the list when it cannot be read again", async () => {
@@ -740,7 +750,7 @@ describe("OverviewPage cluster controls", () => {
       expect(alert.textContent).toContain("一覧を読み直せませんでした。前に読んだ一覧を出しています。");
       expect(alert.textContent).toContain("backend is down");
       expect(section.textContent).toContain("最新の正式リリースは v1.38.0 です。");
-      expect(section.textContent).toContain("2026-12-24 13:50:12 に確かめました");
+      expect(section.textContent).toContain("出しているのは、2026-12-24 13:50:12 の時点のものです。");
     });
 
     it("can start from a typed version when there is no list", async () => {

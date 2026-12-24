@@ -1,4 +1,5 @@
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { kubernetesSource } from "./kubernetesVersion";
 import { describeReleaseList, releaseProblems, releasesOf } from "./releases";
 import type { Releases } from "./useReleases";
@@ -21,18 +22,19 @@ export function ReleaseNotice({
   const sources = response?.sources ?? [];
   const list = releasesOf(sources, kubernetesSource);
   const latest = list?.releases[0]?.tag;
-  const problems =
-    failure === undefined
-      ? releaseProblems(sources)
-      : [
-          {
-            text: response
-              ? "一覧を読み直せませんでした。前に読んだ一覧を出しています。"
-              : "一覧を読めませんでした。バージョンを書けば、起動を試せます。",
-            reason: failure,
-          },
-        ];
   const checkHours = Number(response?.checkInterval?.seconds ?? 0n) / 3600;
+  const stale = failure !== undefined;
+  const problems = stale
+    ? [
+        {
+          text: response
+            ? "一覧を読み直せませんでした。前に読んだ一覧を出しています。"
+            : "一覧を読めませんでした。バージョンを書けば、起動を試せます。",
+          detail: failure,
+        },
+      ]
+    : releaseProblems(sources);
+  const description = response ? describeReleaseList(list, checkHours, stale) : "";
   return (
     <Stack component="section" aria-label="正式リリース" gap="xs">
       <Group gap="xs">
@@ -42,13 +44,21 @@ export function ReleaseNotice({
             {latest} を入力する
           </Button>
         ) : null}
-        <Button variant="default" size="xs" loading={checking} onClick={check}>
-          GitHub に確かめ直す
+        {/* loading を使うと、文字が消えて何をしているか分からないので、文字で出す。 */}
+        <Button
+          variant="default"
+          size="xs"
+          disabled={checking}
+          aria-busy={checking}
+          leftSection={checking ? <Loader size={14} /> : undefined}
+          onClick={check}
+        >
+          {checking ? "GitHub に確かめています" : "GitHub に確かめ直す"}
         </Button>
       </Group>
-      {response ? (
+      {description ? (
         <Text size="sm" c="dimmed" maw={640}>
-          {describeReleaseList(list, checkHours)}
+          {description}
         </Text>
       ) : null}
       {response === undefined && checking ? (
@@ -58,10 +68,16 @@ export function ReleaseNotice({
       ) : null}
       {problems.length > 0 ? (
         <Alert color="neutral" title="正式リリースを確かめられませんでした">
-          {problems.map(({ text, reason }) => (
-            <Text key={text} size="sm">
-              {text}理由: {reason}
-            </Text>
+          <Text size="sm">
+            {stale
+              ? "このツールのバックエンドから読めませんでした。"
+              : "リポジトリからタグの一覧を取れませんでした。ネットワークにつながっているかを確かめてください。"}
+          </Text>
+          {problems.map(({ text, detail }) => (
+            <div key={text}>
+              <Text size="sm">{text}</Text>
+              <ErrorDetail text={detail} />
+            </div>
           ))}
           <Text size="sm">
             取り込んだことのあるリリースのタグとコミットは、GitHub につながらなくても起動に使えます。
