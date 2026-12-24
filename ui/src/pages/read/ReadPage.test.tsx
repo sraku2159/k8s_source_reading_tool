@@ -674,6 +674,18 @@ describe("ReadPage", () => {
       act(() => feed.push("breakpoint-continued", { component: "kube-scheduler" }));
       await vi.waitFor(() => expect(stopSource()).toBeNull());
     });
+
+    it("goes back to the step when the component is resumed while another tab is open", async () => {
+      const { stack, feed } = await openStopped();
+      fireEvent.click(within(stack).getByRole("button", { name: "この関数のコードを表示する" }));
+      await screen.findByRole("region", { name: "止まったところのソース" });
+      fireEvent.click(screen.getByRole("tab", { name: "変数" }));
+      await vi.waitFor(() => expect(screen.queryByRole("list", { name: "kube-scheduler のスタック" })).toBeNull());
+      expect(stopSource()).toBeTruthy();
+      act(() => feed.push("breakpoint-continued", { component: "kube-scheduler" }));
+      await vi.waitFor(() => expect(stopSource()).toBeNull());
+      expect(stepSource()).toBeTruthy();
+    });
   });
 
   it("does not carry an opened reason over to the variables of another frame", async () => {

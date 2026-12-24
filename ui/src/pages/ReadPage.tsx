@@ -162,6 +162,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
     setStopKey(centerKey);
     setStop(undefined);
   }
+  const endStop = (key: string) => setStop((shown) => (shown?.code.stop === key ? undefined : shown));
   const stepSource = useRef<HTMLDivElement>(null);
   // 押したボタンは消えるので、キーボードの位置を元のソースに移す。
   const leaveStop = () => {
@@ -225,6 +226,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
               wrap={wrap}
               onWrap={setWrap}
               onLeave={leaveStop}
+              onEnded={() => endStop(stop.code.stop)}
             />
           ) : null}
         </Box>
@@ -243,7 +245,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           stopCode={{
             shown: stop && { stop: stop.code.stop, frame: canGoBack(stop.stack) ? undefined : stop.code.frame },
             show: (code) => setStop({ code, stack: startStack({ file: code.file, line: code.line }) }),
-            leave: () => setStop(undefined),
+            leave: endStop,
           }}
           views={views}
           definitions={definitions}

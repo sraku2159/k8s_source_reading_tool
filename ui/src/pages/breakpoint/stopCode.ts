@@ -19,6 +19,6 @@ export interface StopCodeControls {
   /** 今本文に出している止まり。frame は、本文がそのフレームの位置のとき。定義をたどって離れていれば undefined。 */
   shown: { stop: string; frame: number | undefined } | undefined;
   show: (code: StopCode) => void;
-  /** 元のコードに戻す。 */
-  leave: () => void;
+  /** 止まり stop（stopKey の値）のコードを出していれば、元のコードに戻す。 */
+  leave: (stop: string) => void;
 }
