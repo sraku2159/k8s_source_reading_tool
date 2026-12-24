@@ -1,21 +1,40 @@
 package usecase
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
+// informer を取り出すメソッドは、戻り値の型の名前がバージョンで違っても、実装が返す構造体で見つける。
 func TestInformerAccessor(t *testing.T) {
-	content := []byte("package v1\n\ntype Interface interface {\n" +
-		"\t// Pods returns a PodInformer.\n" +
-		"\tPods() PodInformer\n" +
-		"\t// PodTemplates returns a PodTemplateInformer.\n" +
-		"\tPodTemplates() PodTemplateInformer\n}\n")
-	if line, col, ok := InformerAccessor(content, "Pod"); !ok || line != 5 || col != 2 {
-		t.Errorf("Pod: got %d:%d %v, want 5:2", line, col, ok)
+	const impl = `
+func (v *version) Pods() %[1]sPodInformer {
+	return &podInformer{factory: v.factory}
+}
+
+func (v *version) PodTemplates() %[1]sPodTemplateInformer {
+	return &podTemplateInformer{factory: v.factory}
+}
+
+func (v *version) CSIDrivers() %[1]sCSIDriverInformer {
+	return &cSIDriverInformer{factory: v.factory}
+}
+`
+	for name, prefix := range map[string]string{"v1.37 and older": "", "v1.38": "Typed"} {
+		content := []byte("package v1\n\ntype Interface interface {\n" +
+			"\t// Pods returns a PodInformer.\n" +
+			"\tPods() " + prefix + "PodInformer\n" +
+			"\tPodTemplates() " + prefix + "PodTemplateInformer\n" +
+			"\tCSIDrivers() " + prefix + "CSIDriverInformer\n}\n" + fmt.Sprintf(impl, prefix))
+		for kind, want := range map[string]int{"Pod": 5, "PodTemplate": 6, "CSIDriver": 7, "Node": 0, "": 0} {
+			line, col, ok := InformerAccessor(content, kind)
+			if ok != (want != 0) || line != want || ok && col != 2 {
+				t.Errorf("%s, %q: got %d:%d %v, want line %d", name, kind, line, col, ok, want)
+			}
+		}
 	}
-	if line, _, ok := InformerAccessor(content, "PodTemplate"); !ok || line != 7 {
-		t.Errorf("PodTemplate: got line %d %v, want 7 (not the Pod line)", line, ok)
-	}
-	if _, _, ok := InformerAccessor(content, "Node"); ok {
-		t.Errorf("Node: found an accessor that is not there")
+	if _, _, ok := InformerAccessor([]byte("not go"), "Pod"); ok {
+		t.Error("found an accessor in a file that cannot be parsed")
 	}
 }
 
