@@ -1,7 +1,8 @@
-import { create } from "@bufbuild/protobuf";
+import { create, equals } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { failureMessage, type FailureReasons } from "../../api/failure";
 import {
+  GoalStepRangeSchema,
   GoalSubgoalSchema,
   type Goal,
   type GoalBreakpointFailure,
@@ -154,7 +155,7 @@ const sameSubgoals = (a: readonly SubgoalEdit[], b: readonly SubgoalEdit[]) =>
   );
 
 const sameSteps = (a: GoalStepRange | undefined, b: GoalStepRange | undefined) =>
-  a?.trace === b?.trace && a?.from === b?.from && a?.to === b?.to;
+  a === b || (a !== undefined && b !== undefined && equals(GoalStepRangeSchema, a, b));
 
 /** goal と edits で、書き換える項目が違うか（保存するものがあるか）。 */
 export function hasChanges(goal: Goal, edits: GoalEdits): boolean {

@@ -200,34 +200,16 @@ function toDraft(group: Group, describe: DescribeStep): SubgoalDraft {
   };
 }
 
-/** トレースのステップの並びで、範囲 from〜to に stepId が入るか。範囲のステップがトレースにないときは入らない。 */
-export function rangeContains(trace: Trace, range: { from: string; to: string }, stepId: string): boolean {
-  const index = (id: string) => trace.steps.findIndex((s) => s.id === id);
-  const [from, to, at] = [index(range.from), index(range.to), index(stepId)];
-  return from >= 0 && to >= 0 && at >= Math.min(from, to) && at <= Math.max(from, to);
-}
-
-/** 範囲を調整するときに選べるステップ1つ。order は、トレースのすべてのステップで振った番号（トレースのページと同じ）。 */
-export interface RangeChoice {
-  id: string;
-  order: number;
-  step: Step;
-}
-
 /**
  * 下書き index の範囲の始まりと終わりに選べるステップ。前の下書きの始まりから次の下書きの終わりまでの、関係する処理だけ
  * （下書きと同じ絞り方）を、トレースの並びで返す。前後の下書きがなければ、トレースの初めか終わりまで。
  */
-export function rangeChoices(trace: Trace, drafts: readonly SubgoalDraft[], index: number): RangeChoice[] {
+export function rangeChoices(trace: Trace, drafts: readonly SubgoalDraft[], index: number): Step[] {
   const position = new Map(trace.steps.map((s, i) => [s.id, i]));
   const first = position.get(drafts[index - 1]?.from ?? "") ?? 0;
   const last = position.get(drafts[index + 1]?.to ?? "") ?? trace.steps.length - 1;
   const unrelated = unrelatedIds(trace);
-  return trace.steps
-    .map((step, i) => ({ id: step.id, order: i + 1, step }))
-    .filter(
-      ({ step, order }) => order - 1 >= first && order - 1 <= last && step.lost === 0n && !unrelated.has(step.id),
-    );
+  return trace.steps.slice(first, last + 1).filter((step) => step.lost === 0n && !unrelated.has(step.id));
 }
 
 /**

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import type { Step } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
-import { draftSubgoals, moveRange, newestTrace, rangeChoices, rangeContains } from "./subgoalDrafts";
+import { draftSubgoals, moveRange, newestTrace, rangeChoices } from "./subgoalDrafts";
 
 const api = "kube-apiserver";
 const kcm = "kube-controller-manager";
@@ -289,31 +289,12 @@ describe("draftSubgoals", () => {
   });
 });
 
-describe("rangeContains", () => {
-  it("finds a step between both ends in the order of the trace", () => {
-    expect(rangeContains(deployment, { from: "e1", to: "e3" }, "e2")).toBe(true);
-    expect(rangeContains(deployment, { from: "e1", to: "e3" }, "a2")).toBe(false);
-    expect(rangeContains(deployment, { from: "gone", to: "e3" }, "e2")).toBe(false);
-    expect(rangeContains(deployment, { from: "e1", to: "gone" }, "e2")).toBe(false);
-  });
-
-  it("keeps a range saved when the steps were in the order they came", () => {
-    expect(rangeContains(deployment, { from: "e3", to: "e1" }, "e2")).toBe(true);
-    expect(rangeContains(deployment, { from: "e3", to: "e1" }, "a2")).toBe(false);
-  });
-});
-
 describe("adjusting a range", () => {
   const drafts = draftSubgoals(deployment, describeStep);
 
   it("offers the related steps from the start of the previous draft to the end of the next one", () => {
     expect(rangeChoices(deployment, drafts, 1).map((c) => c.id)).toEqual(["a1", "e1", "e2", "e3", "a2"]);
-    expect(rangeChoices(deployment, drafts, 0).map((c) => [c.id, c.order])).toEqual([
-      ["a1", 1],
-      ["e1", 2],
-      ["e2", 3],
-      ["e3", 4],
-    ]);
+    expect(rangeChoices(deployment, drafts, 0).map((c) => c.id)).toEqual(["a1", "e1", "e2", "e3"]);
   });
 
   it("moves one range and keeps both ends in the order of the trace", () => {

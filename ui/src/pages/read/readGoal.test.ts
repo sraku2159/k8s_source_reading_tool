@@ -23,6 +23,32 @@ describe("currentSubgoal", () => {
     expect(currentSubgoal(goal, trace, "s4")?.title).toBe("外側");
   });
 
+  // #1014: 並べ方を変える前に保存した区間は、両端（s13〜s18）だけを持つ。
+  it("keeps the steps of the subgoals saved before the steps were put in the order of the flow", () => {
+    const flow = create(TraceSchema, {
+      id: "t1",
+      steps: ["s12", "s14", "s25", "s15", "s18", "s13", "s47", "s19"].map((id) => ({ id })),
+    });
+    const saved = create(GoalSchema, {
+      subgoals: [
+        { title: "受け取る", steps: { trace: "t1", from: "s12", to: "s12" } },
+        { title: "保存する", steps: { trace: "t1", from: "s13", to: "s18" } },
+        { title: "同期する", steps: { trace: "t1", from: "s19", to: "s47" } },
+      ],
+    });
+    const titles = flow.steps.map((s) => [s.id, currentSubgoal(saved, flow, s.id)?.title]);
+    expect(titles).toEqual([
+      ["s12", "受け取る"],
+      ["s14", "保存する"],
+      ["s25", "同期する"],
+      ["s15", "保存する"],
+      ["s18", "保存する"],
+      ["s13", "保存する"],
+      ["s47", "同期する"],
+      ["s19", "同期する"],
+    ]);
+  });
+
   it("falls back to the first subgoal not done yet", () => {
     const g = create(GoalSchema, { subgoals: [{ title: "a", done: true }, { title: "b" }] });
     expect(currentSubgoal(g, trace, "s1")?.title).toBe("b");

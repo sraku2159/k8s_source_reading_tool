@@ -6,6 +6,7 @@ import { formatDuration } from "../../api/duration";
 import { shortFunction } from "../../api/functionName";
 import { deletionsByCapture, describeDeletion, describeSkipReason, groupSkips } from "./captureMarks";
 import { formatClock } from "../../api/timestamp";
+import { stepNumber } from "./stepNumber";
 import { type TraceView } from "./traceView";
 
 /**
@@ -21,7 +22,7 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
   if (captures.length === 0 && skips.length === 0) {
     return null;
   }
-  const orderOf = (stepId: string) => view.rows.find((r) => r.step.id === stepId)?.order;
+  const shownSteps = new Set(view.rows.map((r) => r.step.id));
   return (
     <Stack component="section" aria-label="関数の入口で取ったスナップショット" gap="xs">
       <Title order={2} size="h3">
@@ -31,7 +32,6 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
         <Paper withBorder radius="sm">
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {captures.map((c, i) => {
-              const order = c.step ? orderOf(c.step) : undefined;
               const deletion = deletions.get(c.capture);
               return (
                 <Text
@@ -69,11 +69,11 @@ export function CaptureMarkList({ trace, view }: { trace: Trace; view: TraceView
                       goroutine を見る
                     </Anchor>
                   )}
-                  {order !== undefined ? (
+                  {shownSteps.has(c.step) ? (
                     <>
                       {" ・ "}
                       <Anchor component={Link} to={`steps/${encodeURIComponent(c.step)}`} inherit>
-                        ステップ {order}
+                        ステップ {stepNumber(c.step)}
                       </Anchor>
                     </>
                   ) : null}

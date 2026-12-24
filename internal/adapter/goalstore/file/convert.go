@@ -3,6 +3,7 @@ package file
 import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	goalv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/goal/v1"
 )
@@ -126,9 +127,15 @@ func stepRangeToProto(r domain.StepRange) *goalv1.StepRange {
 	if r.IsZero() {
 		return nil
 	}
-	return &goalv1.StepRange{Trace: string(r.Trace), From: string(r.From), To: string(r.To)}
+	return &goalv1.StepRange{
+		Trace: string(r.Trace), From: string(r.From), To: string(r.To),
+		StepIds: commonproto.Map(r.StepIDs, func(id domain.StepID) string { return string(id) }),
+	}
 }
 
 func stepRangeFromProto(m *goalv1.StepRange) domain.StepRange {
-	return domain.StepRange{Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo())}
+	return domain.StepRange{
+		Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo()),
+		StepIDs: commonproto.Map(m.GetStepIds(), func(id string) domain.StepID { return domain.StepID(id) }),
+	}
 }

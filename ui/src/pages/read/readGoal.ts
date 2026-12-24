@@ -1,6 +1,6 @@
 import type { Goal, GoalSubgoal, Trace } from "../../gen/ui/v1/ui_pb";
 import type { PageGoal } from "../../ui/PageGoal";
-import { rangeContains } from "../goal/subgoalDrafts";
+import { stepsInRange } from "../goal/stepRange";
 
 /**
  * トレース traceId を結んだゴール。いくつかあれば開いているものを先にし、同じなら並び（ListGoals の、書き換えた時刻の
@@ -17,15 +17,16 @@ export function goalOfTrace(goals: readonly Goal[], traceId: string): Goal | und
  * 最初のサブゴール。範囲が指すトレースやステップがないものは、範囲がないものとして扱う。
  */
 export function currentSubgoal(goal: Goal, trace: Trace, stepId: string): GoalSubgoal | undefined {
-  const start = (s: GoalSubgoal) => trace.steps.findIndex((t) => t.id === s.steps?.from || t.id === s.steps?.to);
-  const containing = goal.subgoals.filter(
-    (s) => s.steps !== undefined && s.steps.trace === trace.id && rangeContains(trace, s.steps, stepId),
-  );
-  const inner = containing.reduce<GoalSubgoal | undefined>(
-    (best, s) => (best === undefined || start(s) > start(best) ? s : best),
+  const position = new Map(trace.steps.map((s, i) => [s.id, i]));
+  const containing = goal.subgoals.flatMap((subgoal) => {
+    const steps = subgoal.steps?.trace === trace.id ? stepsInRange(trace, subgoal.steps) : [];
+    return steps.some((s) => s.id === stepId) ? [{ subgoal, start: position.get(steps[0].id) ?? 0 }] : [];
+  });
+  const inner = containing.reduce<{ subgoal: GoalSubgoal; start: number } | undefined>(
+    (best, c) => (best === undefined || c.start > best.start ? c : best),
     undefined,
   );
-  return inner ?? goal.subgoals.find((s) => !s.done);
+  return inner?.subgoal ?? goal.subgoals.find((s) => !s.done);
 }
 
 /** ゴールの並びに出す、読む画面のゴール。ゴールに結ばれていないトレースでは undefined（出さない）。 */

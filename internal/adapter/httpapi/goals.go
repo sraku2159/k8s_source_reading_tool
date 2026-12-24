@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -282,9 +283,9 @@ func stepRangeToProto(r domain.StepRange) *uiv1.GoalStepRange {
 	if r.IsZero() {
 		return nil
 	}
-	return &uiv1.GoalStepRange{Trace: string(r.Trace), From: string(r.From), To: string(r.To)}
+	return &uiv1.GoalStepRange{Trace: string(r.Trace), From: string(r.From), To: string(r.To), StepIds: traceproto.StepIDsToProto(r.StepIDs)}
 }
 
 func stepRangeFromProto(m *uiv1.GoalStepRange) domain.StepRange {
-	return domain.StepRange{Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo())}
+	return domain.StepRange{Trace: domain.TraceID(m.GetTrace()), From: domain.StepID(m.GetFrom()), To: domain.StepID(m.GetTo()), StepIDs: traceproto.StepIDsFromProto(m.GetStepIds())}
 }

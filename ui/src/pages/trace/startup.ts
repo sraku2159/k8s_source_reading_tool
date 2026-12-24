@@ -5,8 +5,8 @@ import type { Step } from "../../gen/trace/v1/trace_pb";
 export interface ComponentProgress {
   component: string;
   count: number;
-  /** 最後に記録したステップと、その番号（1から）。1つもなければ持たない。 */
-  last?: { step: Step; order: number };
+  /** 最後のステップ。1つもなければ持たない。 */
+  last?: Step;
   /** 取りこぼしたイベント（Trace.losses）があるか。あれば、最後のステップより先に進んでいたかもしれない。 */
   lost: boolean;
 }
@@ -25,10 +25,10 @@ export function startupProgress(trace: Trace): ComponentProgress[] {
   const progress = new Map<string, Omit<ComponentProgress, "component" | "lost">>(
     (trace.header?.startup ?? []).map((component) => [component, { count: 0 }]),
   );
-  trace.steps.forEach((step, i) => {
+  trace.steps.forEach((step) => {
     const before = progress.get(step.component);
     if (before) {
-      progress.set(step.component, { count: before.count + 1, last: { step, order: i + 1 } });
+      progress.set(step.component, { count: before.count + 1, last: step });
     }
   });
   return [...progress].map(([component, p]) => ({ component, ...p, lost: lost.has(component) }));

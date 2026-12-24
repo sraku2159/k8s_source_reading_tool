@@ -890,7 +890,7 @@ message Trace {
   string id = 1;
   kaidoku.trace.v1.Header header = 2;
   // steps は、処理の流れの順のステップ（domain.Trace.InFlowOrder）。時刻の順で、関連付けの元は先より前に置く。ID は記録に届いた順に
-  // 振るので、番号の順とは限らない。
+  // s1、s2… と振る（アクセスと捨てた数の知らせも同じ番号の並びを使う）ので、番号の順とは限らない。画面はこの番号でステップを呼ぶ。
   repeated kaidoku.trace.v1.Step steps = 3;
   // snapshots は、記録の途中に取ったスナップショットのマーク。取った順に並べる。
   repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
@@ -1939,12 +1939,15 @@ message GoalSubgoal {
   GoalStepRange steps = 4;
 }
 
-// GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。トレースのステップの並びで from から to
-// まで（両端を含む）。3つとも入れるか、範囲ごと持たない。
+// GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。範囲がなければ、メッセージごと持たない。
 message GoalStepRange {
   string trace = 1;
+  // from と to は、範囲の最初と最後のステップ。
   string from = 2;
   string to = 3;
+  // step_ids は、from から to までのすべてのステップ（両端を含む）。from で始まり to で終わる。この項目を足す前に保存した範囲
+  // では空で、from から to までを、記録に届いた順（ステップの ID の番号の順）で読む。
+  repeated string step_ids = 4;
 }
 
 // GoalStepNote は、トレースのステップに書いたメモ（domain.StepNote）。

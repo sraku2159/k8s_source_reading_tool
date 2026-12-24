@@ -24,13 +24,14 @@ import { formatClock, formatDateTime } from "../api/timestamp";
 import {
   buildTraceView,
   hasLaterTimeFirst,
+  hasNumbersOutOfOrder,
   describeAccessSource,
   describeAccessTarget,
   describeFlowHook,
   describeLoss,
   describeStep,
   formatKey,
-  formatOrders,
+  formatNumbers,
   describeRestartReason,
   interleaveMarks,
   mergeMarks,
@@ -40,6 +41,7 @@ import {
   type TraceView,
   unrelatedParam,
 } from "./trace/traceView";
+import { stepNumber } from "./trace/stepNumber";
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
 import { useTrace } from "./trace/useTrace";
@@ -189,12 +191,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       view.accesses.length > 0 ||
       trace.losses.length > 0 ? (
         <>
-          {hasLaterTimeFirst(view.rows) ? (
-            <Text size="sm" c="dimmed">
-              時刻は処理を観測したときのものです。etcd
-              への書き込みのように終わったときに観測する処理は、そこから始まった処理より時刻が後でも、先に並べています。
-            </Text>
-          ) : null}
+          <OrderNote rows={view.rows} />
           <RowList label="ステップ">
             {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)).map(
               (line, i) => {
@@ -222,6 +219,23 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       <RepetitionList view={view} />
       {isStartup(trace) ? null : <UnmatchedList view={view} selected={selected} />}
     </>
+  );
+}
+
+/** 番号か時刻が、ステップの並びの順と違うときの説明。違わなければ何も出さない。 */
+function OrderNote({ rows }: { rows: readonly StepRow[] }) {
+  const notes = [
+    hasNumbersOutOfOrder(rows)
+      ? "ステップは処理の流れの順に並べています。番号は記録に届いた順に付けたものなので、並びの順とは違うことがあります。"
+      : "",
+    hasLaterTimeFirst(rows)
+      ? "時刻は処理を観測したときのものです。etcd への書き込みのように終わったときに観測する処理は、そこから始まった処理より時刻が後でも、先に並べています。"
+      : "",
+  ].filter(Boolean);
+  return notes.length === 0 ? null : (
+    <Text size="sm" c="dimmed">
+      {notes.join("")}
+    </Text>
   );
 }
 
@@ -322,7 +336,7 @@ function OriginNote({ origin }: { origin: OriginView }) {
     <>
       送信したオブジェクトが記録にないので、
       <Anchor component={Link} to={`steps/${encodeURIComponent(origin.stepId)}`} inherit>
-        ステップ {origin.order}
+        ステップ {stepNumber(origin.stepId)}
       </Anchor>{" "}
       で作られた {origin.name}
       {facts.length > 0 ? `（${facts.join("、")}）` : ""}を基準に分けました。
@@ -333,7 +347,7 @@ function OriginNote({ origin }: { origin: OriginView }) {
   );
 }
 
-/** 行の頭の、薄い色の等幅の文字（順番と時刻）。 */
+/** 行の頭の、薄い色の等幅の文字（番号と時刻）。 */
 function Dim({ children }: { children: ReactNode }) {
   return (
     <Text span size="xs" c="dimmed" ff="monospace">
@@ -346,13 +360,13 @@ function StepItem({ row, selected = false }: { row: StepRow; selected?: boolean 
   const { step, merge, repetition } = row;
   return (
     <Row
-      label={`ステップ ${row.order}`}
+      label={`ステップ ${stepNumber(step.id)}`}
       style={{
         opacity: row.unrelated ? 0.55 : undefined,
         background: selected ? "var(--mantine-color-accent-light)" : undefined,
       }}
     >
-      <Dim>{row.order}.</Dim>{" "}
+      <Dim>{stepNumber(step.id)}.</Dim>{" "}
       {step.time ? (
         <>
           <Dim>
@@ -527,7 +541,7 @@ function MergeList({ view }: { view: TraceView }) {
       <Stack component="ul" gap={4} m={0} pl="md">
         {view.merges.map((m) => (
           <Text component="li" size="sm" key={m.group}>
-            まとまり {m.group}: ステップ {formatOrders(m.rows)} の {m.rows.length} 件を、workqueue が1回で処理しました
+            まとまり {m.group}: ステップ {formatNumbers(m.rows)} の {m.rows.length} 件を、workqueue が1回で処理しました
             {m.key ? `（${formatKey(m.key)}）` : ""}
           </Text>
         ))}
@@ -545,7 +559,7 @@ function RepetitionList({ view }: { view: TraceView }) {
       <Stack component="ul" gap={4} m={0} pl="md">
         {view.repetitions.map((r) => (
           <Text component="li" size="sm" key={`${r.component}/${r.probe}`}>
-            {r.component} の {r.probe}: {r.rows.length} 回（ステップ {formatOrders(r.rows)}）
+            {r.component} の {r.probe}: {r.rows.length} 回（ステップ {formatNumbers(r.rows)}）
           </Text>
         ))}
       </Stack>

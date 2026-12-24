@@ -22,6 +22,7 @@ import { compareIds } from "./trace/compareSelection";
 import { isStartup } from "./trace/startup";
 import { operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "../api/timestamp";
+import { stepNumber } from "./trace/stepNumber";
 import { describeStep, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
 
@@ -275,7 +276,7 @@ function StepCell({ traceId, row }: { traceId: string; row: StepRow | undefined 
         to={`/traces/${encodeURIComponent(traceId)}/steps/${encodeURIComponent(row.step.id)}`}
         inherit
       >
-        {row.order}. {describeStep(row.step)}
+        {stepNumber(row.step.id)}. {describeStep(row.step)}
       </Anchor>
     </Table.Td>
   );

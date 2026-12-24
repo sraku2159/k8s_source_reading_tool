@@ -116,11 +116,13 @@ export async function submitWithoutRecording(
   return call(request, "ObjectService", "SubmitObject", { operation, manifest, withoutRecording: true });
 }
 
-/** ステップを記録した順の番号（画面の「ステップ N」の N）。trace は画面と同じく関係しない処理を含めて読んだもの。 */
-export function stepOrder(trace: TraceJson, stepId: string): number {
-  const i = (trace.steps ?? []).findIndex((s) => s.id === stepId);
-  expect(i, `トレースにステップ ${stepId} がない`).toBeGreaterThanOrEqual(0);
-  return i + 1;
+/** 画面でステップを呼ぶ番号（「ステップ N」の N）。ID（sN）の番号と同じ。 */
+export function stepNumber(trace: TraceJson, stepId: string): string {
+  expect(
+    (trace.steps ?? []).some((s) => s.id === stepId),
+    `トレースにステップ ${stepId} がない`,
+  ).toBe(true);
+  return stepId.replace(/^s/, "");
 }
 
 /** component の kind の種類のステップ。 */

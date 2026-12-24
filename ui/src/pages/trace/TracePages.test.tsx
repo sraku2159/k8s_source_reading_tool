@@ -328,7 +328,7 @@ describe("TracePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "関係しない処理も出す" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe("?unrelated=show"));
     await vi.waitFor(() => expect(within(steps).getAllByRole("listitem")).toHaveLength(7));
-    expect(stepTexts(steps).at(-1)).toBe("8. kube-controller-manager renewLease 関係しない");
+    expect(stepTexts(steps).at(-1)).toBe("9. kube-controller-manager renewLease 関係しない");
     // 切り替えでは取り直さない。
     expect(requests).toEqual([true]);
 
@@ -574,6 +574,22 @@ describe("TracePage snapshots", () => {
     result: { finishedAt: { seconds: 160n } },
     repetitions: [],
   };
+
+  // #1015: 並びの中の位置ではなく、URL の ID と同じ番号で呼ぶ。
+  it("calls each step by the number of its ID, and says why the numbers are not in order", async () => {
+    const steps = [
+      { id: "s2", component: "kube-apiserver", function: "OptimisticPut", time: { seconds: 1n } },
+      { id: "s4", component: "etcd", function: "put", time: { seconds: 2n } },
+      { id: "s1", component: "kube-apiserver", function: "parseEvent", time: { seconds: 3n } },
+    ];
+    const { router } = open("/traces/t1", { getTrace: () => ({ trace: { id: "t1", steps, result: {} } }) });
+    const list = await screen.findByRole("list", { name: "ステップ" });
+    expect(stepTexts(list)).toEqual(["2. kube-apiserver OptimisticPut", "4. etcd put", "1. kube-apiserver parseEvent"]);
+    expect(screen.getByText(/番号は記録に届いた順に付けたものなので、並びの順とは違うことがあります/)).toBeTruthy();
+    fireEvent.click(within(within(list).getByLabelText("ステップ 4")).getByRole("link"));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/steps/s4"));
+    expect((await screen.findByLabelText("ステップの概要")).textContent).toContain("4. ");
+  });
 
   it("shows a snapshot mark between the steps at the time it was taken, linking to the snapshot", async () => {
     const { router } = open("/traces/t1", { getTrace: () => ({ trace: timed }) });

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { isStartup, startupProgress } from "./startup";
 import { formatClock } from "../../api/timestamp";
+import { stepNumber } from "./stepNumber";
 import { describeStep } from "./traceView";
 
 /**
@@ -48,13 +49,13 @@ export function StartupSummary({ trace }: { trace: Trace }) {
               {last ? (
                 <>
                   {component}:{" "}
-                  <Anchor component={Link} to={`steps/${encodeURIComponent(last.step.id)}`} inherit>
-                    ステップ {last.order}
+                  <Anchor component={Link} to={`steps/${encodeURIComponent(last.id)}`} inherit>
+                    ステップ {stepNumber(last.id)}
                   </Anchor>{" "}
-                  <Code>{describeStep(last.step)}</Code>
-                  {last.step.time ? (
+                  <Code>{describeStep(last)}</Code>
+                  {last.time ? (
                     <>
-                      （<time>{formatClock(last.step.time)}</time>、全 {count} 件）
+                      （<time>{formatClock(last.time)}</time>、全 {count} 件）
                     </>
                   ) : (
                     `（全 ${count} 件）`

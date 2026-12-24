@@ -4,6 +4,7 @@ import { failureMessage } from "../../api/failure";
 import type { Access, CorrelationKey, Loss, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { isStartup } from "./startup";
+import { recordedNumber, stepNumber } from "./stepNumber";
 
 /** workqueue などで1回の処理にまとまったステップの組の中の1つであること。group は組の番号（1から）。 */
 export interface MergeMark {
@@ -17,10 +18,9 @@ export interface RepetitionMark {
   count: number;
 }
 
-/** トレースに並べる1つのステップ。order は処理の流れの順（Trace.steps の順）の番号（1から）。 */
+/** トレースに並べる1つのステップ。 */
 export interface StepRow {
   step: Step;
-  order: number;
   merge?: MergeMark;
   repetition?: RepetitionMark;
   /** 送信したデータに関係しないとみなしたステップか（Result.unrelated）。関係しない処理も出すときだけ付く。 */
@@ -81,8 +81,8 @@ export interface TraceViewOptions {
  * トレースを、ページに出す形に直す。ステップは trace.steps の順に並べ、まとまりと繰り返しのマークをステップの ID で付け、
  * 関連付けられなかった処理を最後に分ける。トレースにない ID への参照は読み飛ばす。
  * 関係しない処理は、既定では除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
- * 繰り返しは残ったステップで数え直す。番号（order、まとまりの group）は、出すかどうかを切り替えても変わらないよう、
- * すべてのステップで振ったものを使う。
+ * 繰り返しは残ったステップで数え直す。まとまりの番号（group）は、出すかどうかを切り替えても変わらないよう、すべての
+ * まとまりで振ったものを使う。
  */
 export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceViewOptions = {}): TraceView {
   const result = trace.result;
@@ -112,9 +112,8 @@ export function buildTraceView(trace: Trace, { showUnrelated = false }: TraceVie
   }
 
   const all = trace.steps
-    .map((step, i): StepRow => ({
+    .map((step): StepRow => ({
       step,
-      order: i + 1,
       merge: merges.get(step.id),
       repetition: repetitions.get(step.id),
       ...(unrelated.has(step.id) ? { unrelated: true } : {}),
@@ -154,8 +153,8 @@ export function formatKey(key: CorrelationKey | undefined): string {
 }
 
 /** ステップの番号の並びの表示（例: 3、4）。 */
-export function formatOrders(rows: readonly StepRow[]): string {
-  return rows.map((r) => r.order).join("、");
+export function formatNumbers(rows: readonly StepRow[]): string {
+  return rows.map((r) => stepNumber(r.step.id)).join("、");
 }
 
 /** トレースを読めなかったときの文。 */
@@ -234,6 +233,12 @@ export function positionAmong(steps: readonly { time?: Timestamp }[], at: Timest
 export function hasLaterTimeFirst(rows: readonly StepRow[]): boolean {
   const times = rows.flatMap(({ step }) => (step.time ? [toNanos(step.time)] : []));
   return times.some((t, i) => i > 0 && t < times[i - 1]);
+}
+
+/** 番号（記録に届いた順）が、並びの順と違う行があるか。 */
+export function hasNumbersOutOfOrder(rows: readonly StepRow[]): boolean {
+  const numbers = rows.flatMap(({ step }) => recordedNumber(step.id) ?? []);
+  return numbers.some((n, i) => i > 0 && n < numbers[i - 1]);
 }
 
 /**

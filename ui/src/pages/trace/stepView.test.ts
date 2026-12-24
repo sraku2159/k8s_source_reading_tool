@@ -60,13 +60,13 @@ describe("buildStepView", () => {
       },
     });
     const view = buildStepView(t, "s2");
-    expect(view?.order).toBe(2);
+    expect(view?.position).toBe(2);
     expect(view?.recording).toBe(false);
     expect(view?.uncorrelated).toBe(false);
-    expect(view?.links.map((l) => [l.direction, l.other.id, l.other.order, l.rule])).toEqual([
-      ["from", "s1", 1, "r1"],
-      ["to", "s3", 3, "r2"],
-      ["to", "s4", 4, "r3"],
+    expect(view?.links.map((l) => [l.direction, l.other.id, l.rule])).toEqual([
+      ["from", "s1", "r1"],
+      ["to", "s3", "r2"],
+      ["to", "s4", "r3"],
     ]);
     expect(view?.links[0]?.basis.map((b) => b.value)).toEqual(["/registry/x@9"]);
     expect(view?.links[0]?.other.step?.component).toBe("kube-apiserver");
@@ -83,9 +83,9 @@ describe("buildStepView", () => {
       },
     });
     const links = buildStepView(t, "s1")?.links ?? [];
-    expect(links.map((l) => [l.other.id, l.other.order, l.other.step])).toEqual([
-      ["s3", 3, t.steps[2]],
-      ["gone", undefined, undefined],
+    expect(links.map((l) => [l.other.id, l.other.step])).toEqual([
+      ["s3", t.steps[2]],
+      ["gone", undefined],
     ]);
   });
 
@@ -101,9 +101,9 @@ describe("buildStepView", () => {
       },
     });
     const links = buildStepView(t, "s1")?.links ?? [];
-    expect(links.map((l) => [l.other.id, l.other.order, l.other.step, l.other.access?.component])).toEqual([
-      ["s3", 3, t.steps[2], undefined],
-      ["a1", undefined, undefined, "kube-proxy"],
+    expect(links.map((l) => [l.other.id, l.other.step, l.other.access?.component])).toEqual([
+      ["s3", t.steps[2], undefined],
+      ["a1", undefined, "kube-proxy"],
     ]);
   });
 
@@ -112,7 +112,7 @@ describe("buildStepView", () => {
     expect(buildStepView(trace({ steps, result: { uncorrelated: ["s4"] } }), "s4")).toMatchObject({
       recording: false,
       uncorrelated: true,
-      order: 4,
+      position: 4,
     });
   });
 

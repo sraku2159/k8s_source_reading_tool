@@ -44,6 +44,7 @@ import {
 import { GoalEditVersions } from "./goal/GoalEditVersions";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
+import { useFirstSteps } from "./goal/useFirstSteps";
 import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
 import { ChangeNoteAlert } from "./probes/ChangeNoteAlert";
 import { readUrl } from "./read/readView";
@@ -294,6 +295,7 @@ function SubgoalFields({
   subgoals: readonly SubgoalEdit[];
   onChange: (subgoals: SubgoalEdit[]) => void;
 }) {
+  const firstStep = useFirstSteps(subgoals.flatMap((s) => s.steps ?? []));
   return (
     <Fieldset legend="サブゴール" variant="unstyled">
       <Stack gap="xs">
@@ -322,7 +324,7 @@ function SubgoalFields({
                   {s.steps ? (
                     <Button
                       component={Link}
-                      to={readUrl(s.steps.trace, s.steps.from)}
+                      to={readUrl(s.steps.trace, firstStep(s.steps))}
                       leftSection={<Glyph icon={actionIcons.openFile} />}
                       variant="subtle"
                       aria-label={`${name} の範囲を読む画面で開く`}

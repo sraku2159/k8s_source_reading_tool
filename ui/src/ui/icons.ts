@@ -88,7 +88,7 @@ export const actionIcons = {
   copy: IconCopy,
   openFile: IconFileCode,
   openInCenter: IconLayoutColumns,
-  /** 時間の順で前と次のステップへ（読む画面。ショートカットの K と J の上下にそろえる）。 */
+  /** 処理の流れの順で前と次のステップへ（読む画面。ショートカットの K と J の上下にそろえる）。 */
   previousStep: IconArrowUp,
   nextStep: IconArrowDown,
   stepIn: IconArrowBarToDown,

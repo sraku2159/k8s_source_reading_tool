@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -54,6 +55,24 @@ func TestGoalValidate(t *testing.T) {
 		{"blank title", func(g *domain.Goal) { g.Title = " \n" }, false},
 		{"blank subgoal title", func(g *domain.Goal) { g.Subgoals[1].Title = "" }, false},
 		{"subgoal with steps", func(g *domain.Goal) { g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1", To: "s3"} }, true},
+		{"subgoal with every step", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}
+		}, true},
+		{"subgoal with only one step", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s2", To: "s2", StepIDs: []domain.StepID{"s2"}}
+		}, true},
+		{"subgoal steps that start elsewhere", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}
+		}, false},
+		{"subgoal steps that end elsewhere", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s2", To: "s1", StepIDs: []domain.StepID{"s2", "s1", "s3"}}
+		}, false},
+		{"same subgoal step twice", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1", To: "s3", StepIDs: []domain.StepID{"s1", "s2", "s2", "s3"}}
+		}, false},
+		{"subgoal steps without the range", func(g *domain.Goal) {
+			g.Subgoals[0].Steps = domain.StepRange{StepIDs: []domain.StepID{"s1"}}
+		}, false},
 		{"subgoal steps without trace", func(g *domain.Goal) { g.Subgoals[0].Steps = domain.StepRange{From: "s1", To: "s3"} }, false},
 		{"subgoal steps without an end", func(g *domain.Goal) { g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1"} }, false},
 		{"empty trace", func(g *domain.Goal) { g.Traces = append(g.Traces, "") }, false},
@@ -106,17 +125,23 @@ func TestGoalClosed(t *testing.T) {
 }
 
 func TestGoalCloneDoesNotShare(t *testing.T) {
-	g := validGoal()
+	withRange := func() domain.Goal {
+		g := validGoal()
+		g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s2", To: "s1", StepIDs: []domain.StepID{"s2", "s1"}}
+		return g
+	}
+	g := withRange()
 	c := g.Clone()
 	c.Subgoals[0].Title = "changed"
+	c.Subgoals[0].Steps.StepIDs[0] = "changed"
 	c.Traces[0] = "changed"
 	c.StepNotes[0].Note = "changed"
 	c.Breakpoints[0].Component = "changed"
 	c.Snapshots[0] = "changed"
 	c.Probes.Added[0].Probe.Extract[0].Expr = "changed"
 	c.Probes.Removed[0].ID = "changed"
-	want := validGoal()
-	if g.Subgoals[0] != want.Subgoals[0] || g.Traces[0] != want.Traces[0] || g.StepNotes[0] != want.StepNotes[0] ||
+	want := withRange()
+	if !reflect.DeepEqual(g.Subgoals[0], want.Subgoals[0]) || g.Traces[0] != want.Traces[0] || g.StepNotes[0] != want.StepNotes[0] ||
 		g.Breakpoints[0] != want.Breakpoints[0] || g.Snapshots[0] != want.Snapshots[0] ||
 		g.Probes.Added[0].Probe.Extract[0] != want.Probes.Added[0].Probe.Extract[0] || g.Probes.Removed[0] != want.Probes.Removed[0] {
 		t.Fatalf("Clone shares slices with the original: got %+v, want %+v", g, want)

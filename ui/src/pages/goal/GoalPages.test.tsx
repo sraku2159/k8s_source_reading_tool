@@ -184,7 +184,7 @@ describe("GoalPage", () => {
     fireEvent.change(within(modal).getByRole("combobox", { name: "終わりのステップ" }), { target: { value: "e1" } });
     fireEvent.click(within(modal).getByRole("button", { name: "この範囲にする" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(tools).getAllByRole("listitem")[1]?.textContent).toContain("終わり: #2 etcd: e.Txn");
+    expect(within(tools).getAllByRole("listitem")[1]?.textContent).toContain("終わり: #e1 etcd: e.Txn");
 
     // サブゴールがあるので、置き換える前に確かめる。
     fireEvent.click(within(tools).getByRole("button", { name: "サブゴールにする" }));
@@ -201,12 +201,33 @@ describe("GoalPage", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     await waitFor(() => expect(fake.updated).toHaveLength(1));
-    expect(
-      fake.updated[0]?.goal?.subgoals.map((s) => [s.title, s.note, s.steps?.trace, s.steps?.from, s.steps?.to]),
-    ).toEqual([
-      ["kube-apiserver", "kube-apiserver: k.Put", "t2", "a1", "a1"],
-      ["kube-apiserver → etcd", "etcd が Txn を受け取る。", "t2", "e1", "e1"],
+    expect(fake.updated[0]?.goal?.subgoals.map((s) => [s.title, s.note, s.steps?.trace, s.steps?.stepIds])).toEqual([
+      ["kube-apiserver", "kube-apiserver: k.Put", "t2", ["a1"]],
+      ["kube-apiserver → etcd", "etcd が Txn を受け取る。", "t2", ["e1"]],
     ]);
+  });
+
+  it("opens the first step in the order of the flow for a range saved with only its ends", async () => {
+    const subgoals = [
+      { title: "保存する", steps: { trace: "t1", from: "s13", to: "s15" } },
+      { title: "消えたトレース", steps: { trace: "t9", from: "s1", to: "s2" } },
+      { title: "全部持つ", steps: { trace: "t1", from: "s20", to: "s13", stepIds: ["s20", "s13"] } },
+    ];
+    const getTrace = vi.fn(({ id }: { id: string }) => ({
+      trace: id === "t1" ? { id, steps: [{ id: "s14" }, { id: "s15" }, { id: "s13" }], result: {} } : undefined,
+    }));
+    renderAt(
+      routes,
+      "/goals/g1",
+      createFakeTransport({ goals: createGoalCatalog([{ ...goal, subgoals }]).service, traces: { getTrace } }),
+    );
+    const fields = await screen.findByRole("group", { name: "サブゴール" });
+    const hrefs = () =>
+      within(fields)
+        .getAllByRole("link", { name: /の範囲を読む画面で開く/ })
+        .map((a) => a.getAttribute("href"));
+    await waitFor(() => expect(hrefs()).toEqual(["/traces/t1/read/s14", "/traces/t9/read/s1", "/traces/t1/read/s20"]));
+    expect(getTrace).toHaveBeenCalledTimes(2);
   });
 
   it("says so when no trace is tied to the goal yet", async () => {
