@@ -1,6 +1,8 @@
 import type { ComboboxItemGroup, ComboboxParsedItemGroup, OptionsFilter } from "@mantine/core";
 import { formatDateTime } from "../../api/timestamp";
 import type { Release, SourceReleases } from "../../gen/ui/v1/release_pb";
+import { writtenPins, type ComponentPins } from "./componentPins";
+import { kubernetesSource } from "./kubernetesVersion";
 
 /** コンポーネント component のビルドに使うソースの正式リリース（新しいものから順）。一覧がなければ空。 */
 export function releasesFor(sources: readonly SourceReleases[], component: string): readonly Release[] {
@@ -42,6 +44,29 @@ export function describeReleaseList(list: SourceReleases | undefined, checkHours
     return "正式リリースの一覧は、まだ GitHub に確かめられていません。バージョンを書けば起動できます。";
   }
   return `一覧は、GitHub のタグのうち正式リリース（alpha、beta、rc を除く）です。${formatDateTime(list.checkedAt)} に確かめました。${checkHours} 時間たつと、この画面を開いたときに確かめ直します。`;
+}
+
+/**
+ * 起動に使うバージョンのうち、ツールの定義を確かめた範囲の外にある正式リリースの知らせ。なければ undefined。version は全体の、pins は
+ * コンポーネントごとのバージョン。一覧にないもの（ブランチやコミット）は、範囲の外かが分からないので入れない。
+ */
+export function describeUnchecked(
+  sources: readonly SourceReleases[],
+  { version, pins }: { version: string; pins: ComponentPins },
+): string | undefined {
+  const planned = [
+    { source: releasesOf(sources, kubernetesSource), ref: version.trim() },
+    ...Object.entries(writtenPins(pins)).map(([name, ref]) => ({
+      source: sources.find((s) => s.components.includes(name)),
+      ref,
+    })),
+  ];
+  const texts = planned.flatMap(({ source, ref }) =>
+    source?.releases.some((r) => r.tag === ref && r.unchecked)
+      ? [`${source.source} ${ref}（確かめたのは ${source.checkedOldest} から ${source.checkedNewest} まで）`]
+      : [],
+  );
+  return texts.length === 0 ? undefined : [...new Set(texts)].join("、");
 }
 
 /** 確かめられなかったソースごとの、いま出している一覧の説明と、失敗の理由。なければ空。 */

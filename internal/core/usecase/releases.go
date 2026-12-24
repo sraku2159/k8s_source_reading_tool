@@ -39,6 +39,11 @@ type SourceReleases struct {
 	Source domain.SourceName
 	// Components は、このソースからビルドするコンポーネント。定義の順。
 	Components []domain.ComponentName
+	// Default は、起動するときに指定しなければ使う参照先の名前。一覧を確かめたあとのもの。ほかのソースの依存の情報に従うソースと、
+	// デフォルトのないソースでは空。
+	Default string
+	// Checked は、ツールの定義を確かめたバージョンの範囲。
+	Checked domain.CheckedVersions
 	// Releases は、バージョンの新しいものから順に並ぶ。先頭が最新の正式リリース。
 	Releases []domain.Release
 	// CheckedAt は、Releases を確かめた時刻。一度も確かめられていなければゼロ値。
@@ -69,6 +74,16 @@ func NewKnownReleases(saved []ReleaseTags) *KnownReleases {
 		known[tags.Location] = releaseCheck{tags: tags}
 	}
 	return &KnownReleases{known: known}
+}
+
+// WithLatest は、defs のうち最新の正式リリースを使うもの（domain.SourceDefinition.LatestRelease）のデフォルトを、覚えているうちで
+// いちばん新しい正式リリースにしたものを返す。リモートには聞かないので、すぐに答える。defs は書き換えない。
+func (k *KnownReleases) WithLatest(defs []domain.SourceDefinition) []domain.SourceDefinition {
+	out := make([]domain.SourceDefinition, 0, len(defs))
+	for _, d := range defs {
+		out = append(out, d.WithLatest(domain.Releases(k.of(d.Default.Location).tags.Tags)))
+	}
+	return out
 }
 
 func (k *KnownReleases) of(location string) releaseCheck {
@@ -134,27 +149,45 @@ func (l *ReleaseList) List(ctx context.Context, refresh bool) ([]SourceReleases,
 	if err != nil {
 		return nil, fmt.Errorf("release list: %w", err)
 	}
-	sources, err := l.cfg.Sources.Sources(ctx)
+	before, err := l.cfg.Sources.Sources(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("release list: %w", err)
 	}
-	var out []SourceReleases
 	var locations []string
-	for _, s := range sources {
-		location := withDefaultLocation(domain.SourceSpec{}, s).Location
-		if components := builtFrom(s.Name, defs); location != "" && len(components) > 0 {
-			out = append(out, SourceReleases{Source: s.Name, Components: components})
+	for _, s := range before {
+		if location := releaseLocation(s, defs); location != "" {
 			locations = append(locations, location)
 		}
 	}
 	if err := l.check(ctx, locations, refresh); err != nil {
 		return nil, fmt.Errorf("release list: %w", err)
 	}
-	for i, location := range locations {
+	// 確かめた結果で、最新の正式リリースを使う定義のデフォルトが変わるので、読み直す。
+	sources, err := l.cfg.Sources.Sources(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("release list: %w", err)
+	}
+	var out []SourceReleases
+	for _, s := range sources {
+		location := releaseLocation(s, defs)
+		if location == "" {
+			continue
+		}
 		c := l.cfg.Known.of(location)
-		out[i].Releases, out[i].CheckedAt, out[i].Problem = domain.Releases(c.tags.Tags), c.tags.CheckedAt, c.problem
+		out = append(out, SourceReleases{
+			Source: s.Name, Components: builtFrom(s.Name, defs), Default: s.Default.Ref, Checked: s.Checked,
+			Releases: domain.Releases(c.tags.Tags), CheckedAt: c.tags.CheckedAt, Problem: c.problem,
+		})
 	}
 	return out, nil
+}
+
+// releaseLocation は、ソース s のリポジトリを返す。リポジトリが決まっていないか、どのコンポーネントのビルドにも使わなければ空。
+func releaseLocation(s domain.SourceDefinition, defs []domain.ComponentDefinition) string {
+	if len(builtFrom(s.Name, defs)) == 0 {
+		return ""
+	}
+	return withDefaultLocation(domain.SourceSpec{}, s).Location
 }
 
 // builtFrom は、ソース name からビルドするコンポーネントを、定義の順に返す。

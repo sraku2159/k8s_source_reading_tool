@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ui/v1/release.proto.
  */
 export const file_ui_v1_release: GenFile = /*@__PURE__*/
-  fileDesc("ChN1aS92MS9yZWxlYXNlLnByb3RvEg1rYWlkb2t1LnVpLnYxIiYKE0xpc3RSZWxlYXNlc1JlcXVlc3QSDwoHcmVmcmVzaBgBIAEoCCJ5ChRMaXN0UmVsZWFzZXNSZXNwb25zZRIuCgdzb3VyY2VzGAEgAygLMh0ua2FpZG9rdS51aS52MS5Tb3VyY2VSZWxlYXNlcxIxCg5jaGVja19pbnRlcnZhbBgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiKfAQoOU291cmNlUmVsZWFzZXMSDgoGc291cmNlGAEgASgJEhIKCmNvbXBvbmVudHMYAiADKAkSKAoIcmVsZWFzZXMYAyADKAsyFi5rYWlkb2t1LnVpLnYxLlJlbGVhc2USLgoKY2hlY2tlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcHJvYmxlbRgFIAEoCSIkCgdSZWxlYXNlEgsKA3RhZxgBIAEoCRIMCgRsaW5lGAIgASgJMmkKDlJlbGVhc2VTZXJ2aWNlElcKDExpc3RSZWxlYXNlcxIiLmthaWRva3UudWkudjEuTGlzdFJlbGVhc2VzUmVxdWVzdBojLmthaWRva3UudWkudjEuTGlzdFJlbGVhc2VzUmVzcG9uc2VCvQEKEWNvbS5rYWlkb2t1LnVpLnYxQgxSZWxlYXNlUHJvdG9QAVpEZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL3VpL3YxO3VpdjGiAgNLVViqAg1LYWlkb2t1LlVpLlYxygINS2FpZG9rdVxVaVxWMeICGUthaWRva3VcVWlcVjFcR1BCTWV0YWRhdGHqAg9LYWlkb2t1OjpVaTo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChN1aS92MS9yZWxlYXNlLnByb3RvEg1rYWlkb2t1LnVpLnYxIiYKE0xpc3RSZWxlYXNlc1JlcXVlc3QSDwoHcmVmcmVzaBgBIAEoCCJ5ChRMaXN0UmVsZWFzZXNSZXNwb25zZRIuCgdzb3VyY2VzGAEgAygLMh0ua2FpZG9rdS51aS52MS5Tb3VyY2VSZWxlYXNlcxIxCg5jaGVja19pbnRlcnZhbBgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiLkAQoOU291cmNlUmVsZWFzZXMSDgoGc291cmNlGAEgASgJEhIKCmNvbXBvbmVudHMYAiADKAkSKAoIcmVsZWFzZXMYAyADKAsyFi5rYWlkb2t1LnVpLnYxLlJlbGVhc2USLgoKY2hlY2tlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcHJvYmxlbRgFIAEoCRITCgtkZWZhdWx0X3JlZhgGIAEoCRIWCg5jaGVja2VkX29sZGVzdBgHIAEoCRIWCg5jaGVja2VkX25ld2VzdBgIIAEoCSI3CgdSZWxlYXNlEgsKA3RhZxgBIAEoCRIMCgRsaW5lGAIgASgJEhEKCXVuY2hlY2tlZBgDIAEoCDJpCg5SZWxlYXNlU2VydmljZRJXCgxMaXN0UmVsZWFzZXMSIi5rYWlkb2t1LnVpLnYxLkxpc3RSZWxlYXNlc1JlcXVlc3QaIy5rYWlkb2t1LnVpLnYxLkxpc3RSZWxlYXNlc1Jlc3BvbnNlQr0BChFjb20ua2FpZG9rdS51aS52MUIMUmVsZWFzZVByb3RvUAFaRGdpdGh1Yi5jb20vc3Jha3UyMTU5L2s4c19zb3VyY2VfcmVhZGluZ190b29sL2ludGVybmFsL2dlbi91aS92MTt1aXYxogIDS1VYqgINS2FpZG9rdS5VaS5WMcoCDUthaWRva3VcVWlcVjHiAhlLYWlkb2t1XFVpXFYxXEdQQk1ldGFkYXRh6gIPS2FpZG9rdTo6VWk6OlYxYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message kaidoku.ui.v1.ListReleasesRequest
@@ -102,6 +102,27 @@ export type SourceReleases = Message<"kaidoku.ui.v1.SourceReleases"> & {
    * @generated from field: string problem = 5;
    */
   problem: string;
+
+  /**
+   * default_ref は、起動するときに指定しなければ使う参照先の名前（ListSourcesResponse.defaults の ref）。確かめたあとのものなので、
+   * 最新の正式リリースを使う定義では、releases の先頭になる。ほかのソースの依存の情報に従うソース（etcd）では空。
+   *
+   * @generated from field: string default_ref = 6;
+   */
+  defaultRef: string;
+
+  /**
+   * checked_oldest と checked_newest は、ツールの定義を確かめたバージョンの範囲（両端を含む。例: 1.6 と 1.38）。範囲を決めて
+   * いなければ空。
+   *
+   * @generated from field: string checked_oldest = 7;
+   */
+  checkedOldest: string;
+
+  /**
+   * @generated from field: string checked_newest = 8;
+   */
+  checkedNewest: string;
 };
 
 /**
@@ -130,6 +151,13 @@ export type Release = Message<"kaidoku.ui.v1.Release"> & {
    * @generated from field: string line = 2;
    */
   line: string;
+
+  /**
+   * unchecked は、ツールの定義を確かめた範囲の外であること。起動はできるが、起動や観測に失敗することがある。
+   *
+   * @generated from field: bool unchecked = 3;
+   */
+  unchecked: boolean;
 };
 
 /**

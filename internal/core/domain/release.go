@@ -34,6 +34,31 @@ type Release struct {
 	Version ReleaseVersion
 }
 
+// CheckedVersions は、ツールの定義を確かめたバージョンの範囲（両端を含む）。ゼロ値は、範囲を決めていないことを表す。etcd のような
+// Kubernetes でないソースでも、パッチを除いたバージョンの形は同じなので、同じ型を使う。
+type CheckedVersions struct {
+	Oldest, Newest KubeVersion
+}
+
+// Covers は、v を確かめてあるかを返す。範囲を決めていなければ true。
+func (c CheckedVersions) Covers(v ReleaseVersion) bool {
+	line := KubeVersion{Major: v.Major, Minor: v.Minor}
+	return c == CheckedVersions{} || !line.before(c.Oldest) && !c.Newest.before(line)
+}
+
+// WithLatest は、最新の正式リリースを使う定義（LatestRelease）なら、Default を releases（Releases の順）の先頭にしたものを返す。
+// releases が空のときと、書いてある Ref のほうが新しいとき（確かめた一覧が古い）は、d のまま返す。
+func (d SourceDefinition) WithLatest(releases []Release) SourceDefinition {
+	if !d.LatestRelease || len(releases) == 0 {
+		return d
+	}
+	if written, ok := releaseVersionOf(d.Default.Ref); ok && written.Compare(releases[0].Version) > 0 {
+		return d
+	}
+	d.Default.Ref = releases[0].Tag.Name
+	return d
+}
+
 // officialTag は、正式リリースのタグの形。後ろに何か付くもの（v1.38.0-rc.1）と、前に付くもの（api/v3.6.8）は当たらない。
 var officialTag = regexp.MustCompile(`^v([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$`)
 

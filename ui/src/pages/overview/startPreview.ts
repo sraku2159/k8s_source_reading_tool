@@ -118,6 +118,16 @@ export function describeDataSource(s: DataSourcePreview): { text: string; warn: 
   }
 }
 
+/**
+ * 残っているデータのうち、書いたものと違い、古いとは限らないバージョンで開くものがあるか。開いたあとは、前のバージョンで開けなくなることが
+ * ある（etcd 3.7 で開いたデータは、3.6 では起動できない）。
+ */
+export function opensNotOlder(data: readonly DataPreview[]): boolean {
+  return data.some((d) =>
+    d.sources.some((s) => s.order === "not-older" && s.planned !== undefined && refText(s.planned) !== s.newestRef),
+  );
+}
+
 /** 残っているデータのうち、古いバージョンで開くものがあるか。 */
 export function opensOlder(data: readonly DataPreview[]): boolean {
   return data.some((d) => d.sources.some((s) => s.order === "older"));

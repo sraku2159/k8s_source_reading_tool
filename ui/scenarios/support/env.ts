@@ -12,6 +12,12 @@ export const kubeSourceBox = process.env.KAIDOKU_KUBE_BOX ?? "kaidoku-backend";
 /** kubectl のイメージ。 */
 export const kubectlImage = process.env.KAIDOKU_KUBECTL_IMAGE ?? "registry.k8s.io/kubectl:v1.36.0";
 
+/**
+ * クラスタが動いていないときに起動する Kubernetes のバージョン。06〜08 のシナリオがこのバージョンのソースの行を開くので、
+ * デフォルト（最新の正式リリース）に任せずに指定する。
+ */
+export const kubernetesRef = process.env.KAIDOKU_KUBERNETES_REF ?? "v1.36.0";
+
 /** Deployment を作ったときに処理が通るコンポーネント。kube-proxy は Service がないと何もしないので入らない。 */
 export const deploymentPathComponents = [
   "etcd",

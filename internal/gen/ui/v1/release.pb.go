@@ -137,7 +137,14 @@ type SourceReleases struct {
 	// checked_at は、releases を確かめた時刻。一度も確かめられていなければ載せない。
 	CheckedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
 	// problem は、最後の確かめが失敗した理由。成功していれば空。空でないとき、releases は前に確かめたもの。
-	Problem       string `protobuf:"bytes,5,opt,name=problem,proto3" json:"problem,omitempty"`
+	Problem string `protobuf:"bytes,5,opt,name=problem,proto3" json:"problem,omitempty"`
+	// default_ref は、起動するときに指定しなければ使う参照先の名前（ListSourcesResponse.defaults の ref）。確かめたあとのものなので、
+	// 最新の正式リリースを使う定義では、releases の先頭になる。ほかのソースの依存の情報に従うソース（etcd）では空。
+	DefaultRef string `protobuf:"bytes,6,opt,name=default_ref,json=defaultRef,proto3" json:"default_ref,omitempty"`
+	// checked_oldest と checked_newest は、ツールの定義を確かめたバージョンの範囲（両端を含む。例: 1.6 と 1.38）。範囲を決めて
+	// いなければ空。
+	CheckedOldest string `protobuf:"bytes,7,opt,name=checked_oldest,json=checkedOldest,proto3" json:"checked_oldest,omitempty"`
+	CheckedNewest string `protobuf:"bytes,8,opt,name=checked_newest,json=checkedNewest,proto3" json:"checked_newest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -207,13 +214,36 @@ func (x *SourceReleases) GetProblem() string {
 	return ""
 }
 
+func (x *SourceReleases) GetDefaultRef() string {
+	if x != nil {
+		return x.DefaultRef
+	}
+	return ""
+}
+
+func (x *SourceReleases) GetCheckedOldest() string {
+	if x != nil {
+		return x.CheckedOldest
+	}
+	return ""
+}
+
+func (x *SourceReleases) GetCheckedNewest() string {
+	if x != nil {
+		return x.CheckedNewest
+	}
+	return ""
+}
+
 // Release は、正式リリース1つ（domain.Release）。
 type Release struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// tag はタグの名前（例: v1.38.0）。参照先の指定（SourceSpec.ref）にそのまま使える。
 	Tag string `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
 	// line は、パッチを除いたバージョン（例: 1.38）。一覧をまとめるのに使う。
-	Line          string `protobuf:"bytes,2,opt,name=line,proto3" json:"line,omitempty"`
+	Line string `protobuf:"bytes,2,opt,name=line,proto3" json:"line,omitempty"`
+	// unchecked は、ツールの定義を確かめた範囲の外であること。起動はできるが、起動や観測に失敗することがある。
+	Unchecked     bool `protobuf:"varint,3,opt,name=unchecked,proto3" json:"unchecked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -262,6 +292,13 @@ func (x *Release) GetLine() string {
 	return ""
 }
 
+func (x *Release) GetUnchecked() bool {
+	if x != nil {
+		return x.Unchecked
+	}
+	return false
+}
+
 var File_ui_v1_release_proto protoreflect.FileDescriptor
 
 const file_ui_v1_release_proto_rawDesc = "" +
@@ -271,7 +308,7 @@ const file_ui_v1_release_proto_rawDesc = "" +
 	"\arefresh\x18\x01 \x01(\bR\arefresh\"\x91\x01\n" +
 	"\x14ListReleasesResponse\x127\n" +
 	"\asources\x18\x01 \x03(\v2\x1d.kaidoku.ui.v1.SourceReleasesR\asources\x12@\n" +
-	"\x0echeck_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\rcheckInterval\"\xd1\x01\n" +
+	"\x0echeck_interval\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\rcheckInterval\"\xc0\x02\n" +
 	"\x0eSourceReleases\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1e\n" +
 	"\n" +
@@ -280,10 +317,15 @@ const file_ui_v1_release_proto_rawDesc = "" +
 	"\breleases\x18\x03 \x03(\v2\x16.kaidoku.ui.v1.ReleaseR\breleases\x129\n" +
 	"\n" +
 	"checked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12\x18\n" +
-	"\aproblem\x18\x05 \x01(\tR\aproblem\"/\n" +
+	"\aproblem\x18\x05 \x01(\tR\aproblem\x12\x1f\n" +
+	"\vdefault_ref\x18\x06 \x01(\tR\n" +
+	"defaultRef\x12%\n" +
+	"\x0echecked_oldest\x18\a \x01(\tR\rcheckedOldest\x12%\n" +
+	"\x0echecked_newest\x18\b \x01(\tR\rcheckedNewest\"M\n" +
 	"\aRelease\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x12\n" +
-	"\x04line\x18\x02 \x01(\tR\x04line2i\n" +
+	"\x04line\x18\x02 \x01(\tR\x04line\x12\x1c\n" +
+	"\tunchecked\x18\x03 \x01(\bR\tunchecked2i\n" +
 	"\x0eReleaseService\x12W\n" +
 	"\fListReleases\x12\".kaidoku.ui.v1.ListReleasesRequest\x1a#.kaidoku.ui.v1.ListReleasesResponseB\xbd\x01\n" +
 	"\x11com.kaidoku.ui.v1B\fReleaseProtoP\x01ZDgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1;uiv1\xa2\x02\x03KUX\xaa\x02\rKaidoku.Ui.V1\xca\x02\rKaidoku\\Ui\\V1\xe2\x02\x19Kaidoku\\Ui\\V1\\GPBMetadata\xea\x02\x0fKaidoku::Ui::V1b\x06proto3"

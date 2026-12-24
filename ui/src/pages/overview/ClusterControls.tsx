@@ -27,15 +27,18 @@ import {
   kubernetesSource,
   lastStartedVersion,
   startRequest,
+  versionChange,
   type StartInput,
+  type VersionChange,
 } from "./kubernetesVersion";
 import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { ReleaseNotice } from "./ReleaseNotice";
 import { releasesOf } from "./releases";
 import { StartConfirmModal } from "./StartConfirmModal";
-import type { ClusterSources } from "./useClusterSources";
+import type { ClusterSources, LoadedClusterSources } from "./useClusterSources";
 import type { ComponentList } from "./useComponentList";
+import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
 import { useReleases } from "./useReleases";
 import { VersionInput } from "./VersionInput";
 
@@ -51,6 +54,16 @@ type Operation = {
   look: Pick<ButtonProps, "color" | "variant">;
   confirm?: boolean;
 };
+
+/**
+ * 「起動の前の確認」を開いたときの操作と入力と、最後の起動からのバージョンの変わり方。開いているあいだに、新しいリリースが見つかるか、
+ * 最後の起動を読み直しても、確認に出した内容で起動するように、開いたときのものを残す。
+ */
+interface Confirming {
+  op: Operation;
+  input: StartInput;
+  change: VersionChange;
+}
 
 const operations: readonly Operation[] = [
   {
@@ -105,7 +118,11 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   const [typedPins, setTypedPins] = useState<ComponentPins>();
   const [chosenLaunch, setChosenLaunch] = useState<LaunchChoice>();
   const [record, setRecord] = useState(false);
-  const [confirming, setConfirming] = useState<Operation>();
+  const [confirming, setConfirming] = useState<Confirming>();
+  const [lastRead, setLastRead] = useState<LoadedClusterSources>();
+  if (clusterSources.state === "loaded" && clusterSources !== lastRead) {
+    setLastRead(clusterSources);
+  }
   useEvents("cluster-progress", (p) => {
     if (!isUnrecorded(p)) {
       setProgress(p);
@@ -113,25 +130,31 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   });
   const components = list.state === "loaded" ? list.components : [];
   const loading = clusterSources.state === "loading";
-  const { lastStarted, lastLaunchMode, defaultVersion } =
-    clusterSources.state === "loaded"
-      ? clusterSources
-      : { lastStarted: [], lastLaunchMode: LaunchMode.UNSPECIFIED, defaultVersion: "" };
+  const releaseSources = releases.list?.sources ?? [];
+  const kubernetesReleases = releasesOf(releaseSources, kubernetesSource);
+  // 読み直せなかったときは、前に読んだものを使う。最後に起動したバージョンの入力が空になって、デフォルトで起動することがないように。
+  const { lastStarted, lastLaunchMode, ...sourceDefaults } = lastRead ?? {
+    lastStarted: [],
+    lastLaunchMode: LaunchMode.UNSPECIFIED,
+    defaultVersion: "",
+  };
+  // 一覧を確かめると、デフォルト（最新の正式リリース）が変わることがあるので、一覧の答えにあるほうを使う。
+  const defaultVersion = kubernetesReleases?.defaultRef || sourceDefaults.defaultVersion;
   const started = lastStartedVersion(lastStarted);
   const version = typed ?? started;
   const lastPins = startedPins(lastStarted, components);
   const pins = typedPins ?? lastPins;
   const launch = chosenLaunch ?? startedLaunchChoice(lastLaunchMode, lastPins);
 
-  const releaseSources = releases.list?.sources ?? [];
-
-  const input: StartInput = { version, pins, launch, record };
-  const run = (op: Operation, resetData = false) => {
+  // 入力が空でも、画面に出したデフォルトを指定して起動する。
+  const input: StartInput = { version: version.trim() || defaultVersion, pins, launch, record };
+  const change = versionChange(input, lastRead && { sources: lastRead.lastStarted, version: started, pins: lastPins });
+  const run = (op: Operation, input: StartInput) => {
     setConfirming(undefined);
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
-    op.call(cluster, { ...input, resetData }).then(
+    op.call(cluster, input).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -155,7 +178,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
               : `空ならデフォルトのバージョン${defaultVersion ? `（${defaultVersion}）` : ""}`
           }
           value={version}
-          releases={releasesOf(releaseSources, kubernetesSource)?.releases ?? []}
+          releases={kubernetesReleases?.releases ?? []}
           disabled={pending || loading}
           onChange={setTyped}
           maw={480}
@@ -164,11 +187,17 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
         <Text size="sm" aria-label="起動するバージョン">
           {loading
             ? "最後に起動したバージョンを読み込んでいます。読み込みが終わるまで、クラスタを起動できません。"
-            : describePlannedVersion({ version, pins }, { defaultVersion, started })}
+            : describePlannedVersion(
+                { version, pins },
+                { defaultVersion, latest: kubernetesReleases?.releases[0]?.tag, started },
+              )}
         </Text>
         {clusterSources.state === "failed" ? (
           <Alert color="neutral" aria-label="最後に起動したバージョン">
-            最後に起動したバージョンを読めませんでした: {clusterSources.message}
+            {lastRead
+              ? "最後に起動したバージョンを読み直せませんでした。前に読んだものを出しています。理由: "
+              : "最後に起動したバージョンを読めませんでした: "}
+            {clusterSources.message}
           </Alert>
         ) : null}
         <Text size="sm" c="dimmed">
@@ -187,7 +216,8 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           disabled={pending || loading}
           onChange={setTypedPins}
         />
-        <PlannedVersionSkew version={version} pins={pins} />
+        <UncheckedVersionNotice sources={releaseSources} version={input.version} pins={pins} />
+        <PlannedVersionSkew version={input.version} pins={pins} />
         <Checkbox
           label="起動を最初から記録する"
           description="各コンポーネントのプロセスを最初の命令の前で待たせ、観測を付けてから動かします。起動してすぐ終わったコンポーネントも、終わるまでに呼んだ関数を読めます。起動が終わるか失敗すると記録も終わり、「トレース」の一覧に入ります。ブレークポイントは、この設定によらず、動かす前に置きます。"
@@ -202,7 +232,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
               key={op.label}
               {...op.look}
               disabled={pending || (loading && op.confirm === true)}
-              onClick={() => (op.confirm ? setConfirming(op) : run(op))}
+              onClick={() => (op.confirm ? setConfirming({ op, input, change }) : run(op, input))}
             >
               {op.label}
             </Button>
@@ -210,9 +240,13 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
         </Group>
         <StartConfirmModal
           opened={confirming !== undefined}
-          input={input}
+          input={{ ...(confirming?.input ?? input), launch }}
+          releases={releaseSources}
+          change={confirming?.change ?? change}
           onLaunchChange={setChosenLaunch}
-          onStart={(resetData) => (confirming ? run(confirming, resetData) : undefined)}
+          onStart={(resetData) =>
+            confirming ? run(confirming.op, { ...confirming.input, launch, resetData }) : undefined
+          }
           onClose={() => setConfirming(undefined)}
         />
         {failure ? <Alert color="danger">{failure}</Alert> : null}

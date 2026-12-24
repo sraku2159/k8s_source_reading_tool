@@ -29,6 +29,10 @@ type SourceDefinition struct {
 	Name SourceName
 	// Default は、決め方が「指定」のときのデフォルトの参照先。Follow と両方は持たない。
 	Default SourceSpec
+	// LatestRelease は、Default.Ref の代わりに、最新の正式リリースを使うこと（WithLatest）。
+	LatestRelease bool
+	// Checked は、このツールの定義を確かめたバージョンの範囲。ゼロ値なら、範囲を決めていない。
+	Checked CheckedVersions
 	// Follow は、依存に従うときの規則。
 	Follow *DependencyRule
 }

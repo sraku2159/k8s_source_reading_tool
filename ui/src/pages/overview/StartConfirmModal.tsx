@@ -1,10 +1,11 @@
 import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
+import type { SourceReleases } from "../../gen/ui/v1/release_pb";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
-import type { StartInput } from "./kubernetesVersion";
+import type { StartInput, VersionChange } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
@@ -12,17 +13,20 @@ import {
   describeBuild,
   describeDataSource,
   describeVersions,
+  opensNotOlder,
   opensOlder,
   summarizeGo,
   summarizeStart,
 } from "./startPreview";
+import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
 import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
  * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データを残すか消すかを選ばせる。見込みを
  * 読めなくても、データを残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
- * 起動を選んだとき（resetData は、データを消してから起動すること）。
+ * 起動を選んだとき（resetData は、データを消してから起動すること）。releases は正式リリースの一覧、change は、最後の起動からの
+ * バージョンの変わり方。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -34,18 +38,30 @@ export function StartConfirmModal({ opened, ...body }: { opened: boolean } & Con
 
 interface ConfirmProps {
   input: StartInput;
+  releases: readonly SourceReleases[];
+  change: VersionChange;
   onLaunchChange: (choice: LaunchChoice) => void;
   onStart: (resetData: boolean) => void;
   onClose: () => void;
 }
 
 /** 確認の中身。閉じると消えるので、データを消す選択は、開くたびに「残す」に戻る。 */
-function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
+function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
   return (
     <>
       <Preview input={input} resetData={resetData} onResetDataChange={setResetData} />
+      {change === "none" ? null : (
+        <Text size="sm">
+          {change === "changed"
+            ? "最後に起動したバージョンから変わります。"
+            : "最後に起動したときのバージョンと同じかどうかは分かりません。"}
+          起動するバージョンと違うバージョンで記録したトレースのうち、ゴールに結んでいないものは、起動するバージョンで記録を始めてから、決まった日数（デフォルトは
+          7 日）がたつと消えます。残したいトレースは、ゴールに結んでください。
+        </Text>
+      )}
+      <UncheckedVersionNotice sources={releases} version={version} pins={pins} />
       <BuildSpaceNotice />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
@@ -207,7 +223,14 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           {details}
         </Alert>
       ) : (
-        details
+        <>
+          {details}
+          {opensNotOlder(data) ? (
+            <Text size="sm">
+              違うバージョンで開いたデータは、前のバージョンでは開けなくなることがあります。そのときは、前のバージョンに戻すのに、データを消すことになります。
+            </Text>
+          ) : null}
+        </>
       )}
     </Part>
   );

@@ -38,13 +38,16 @@ func TestEtcdFollowsKubernetes(t *testing.T) {
 	t.Fatal("no etcd source")
 }
 
-// kubernetes のデフォルトの参照先は、受入条件を通すバージョン（docs/decisions/0001-tech-stack.md）。
+// kubernetes のデフォルトの参照先は最新の正式リリースで、確かめられないときに使う参照先は、定義を確かめた範囲のいちばん新しい
+// マイナーバージョンにする（docs/decisions/0039-release-list-and-default.md）。
 func TestKubernetesDefault(t *testing.T) {
 	for _, s := range builtin.Sources() {
 		if s.Name == builtin.SourceKubernetes {
-			want := domain.SourceSpec{Location: "https://github.com/kubernetes/kubernetes", Ref: "v1.36.0"}
-			if s.Default != want || s.Follow != nil {
-				t.Errorf("kubernetes source = %+v, want the default %+v", s, want)
+			if s.Default.Location != "https://github.com/kubernetes/kubernetes" || !s.LatestRelease || s.Follow != nil {
+				t.Errorf("kubernetes source = %+v, want the latest release of kubernetes/kubernetes", s)
+			}
+			if v, ok := domain.KubeVersionOfTag(s.Default.Ref); !ok || v != s.Checked.Newest {
+				t.Errorf("ref = %q, want a release of the newest checked version %v", s.Default.Ref, s.Checked.Newest)
 			}
 			return
 		}
@@ -54,10 +57,12 @@ func TestKubernetesDefault(t *testing.T) {
 
 func TestLoadRejectsInvalidFiles(t *testing.T) {
 	for name, b := range map[string]string{
-		"unknown field":      "sources:\n  - name: a\n    defualt: {location: x}\n",
-		"no name":            "sources:\n  - default: {location: x}\n",
-		"default and follow": "sources:\n  - name: a\n    default: {location: x}\n    follow: {from: b}\n",
-		"not yaml":           "sources: [",
+		"unknown field":          "sources:\n  - name: a\n    defualt: {location: x}\n",
+		"no name":                "sources:\n  - default: {location: x}\n",
+		"default and follow":     "sources:\n  - name: a\n    default: {location: x}\n    follow: {from: b}\n",
+		"bad checked version":    "sources:\n  - name: a\n    checked: {oldest: \"1.6\", newest: \"v1.38.0\"}\n",
+		"checked range reversed": "sources:\n  - name: a\n    checked: {oldest: \"1.38\", newest: \"1.6\"}\n",
+		"not yaml":               "sources: [",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := builtin.Load([]byte(b)); err == nil {

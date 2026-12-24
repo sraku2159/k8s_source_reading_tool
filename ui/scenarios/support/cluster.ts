@@ -1,17 +1,19 @@
 // クラスタを起動して、すべてのコンポーネントが動くまで待つ部品。
 import { expect, type APIRequestContext } from "@playwright/test";
 import { call, clusterStatus, settledRunning } from "./api";
-import { components, startTimeoutMs } from "./env";
+import { components, kubernetesRef, startTimeoutMs } from "./env";
 
 /**
- * 進行中の操作がなく、すべてのコンポーネントが running になるまで待つ。そうでなければ、先に起動を頼む
+ * 進行中の操作がなく、すべてのコンポーネントが running になるまで待つ。そうでなければ、先に kubernetesRef での起動を頼む
  * （起動の途中なら aborted が返るので、それは待つ）。
  */
 export async function ensureClusterRunning(request: APIRequestContext, timeout = startTimeoutMs): Promise<void> {
   if (settledRunning(await clusterStatus(request), components)) {
     return;
   }
-  const res = await request.post("/api/kaidoku.ui.v1.ClusterService/StartCluster", { data: {} });
+  const res = await request.post("/api/kaidoku.ui.v1.ClusterService/StartCluster", {
+    data: { pins: { kubernetes: { ref: kubernetesRef } } },
+  });
   // 409（aborted）は別の操作が進行中のとき。起動の途中とみなして待つ。
   expect([200, 409], `StartCluster: ${res.status()} ${await res.text()}`).toContain(res.status());
   await waitRunning(request, timeout);

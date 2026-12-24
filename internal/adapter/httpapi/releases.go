@@ -49,9 +49,13 @@ func sourceReleasesToProto(s usecase.SourceReleases) *uiv1.SourceReleases {
 		Source:     string(s.Source),
 		Components: commonproto.Map(s.Components, func(n domain.ComponentName) string { return string(n) }),
 		Releases: commonproto.Map(s.Releases, func(r domain.Release) *uiv1.Release {
-			return &uiv1.Release{Tag: r.Tag.Name, Line: r.Version.Line()}
+			return &uiv1.Release{Tag: r.Tag.Name, Line: r.Version.Line(), Unchecked: !s.Checked.Covers(r.Version)}
 		}),
-		Problem: s.Problem,
+		Problem:    s.Problem,
+		DefaultRef: s.Default,
+	}
+	if s.Checked != (domain.CheckedVersions{}) {
+		out.CheckedOldest, out.CheckedNewest = s.Checked.Oldest.String(), s.Checked.Newest.String()
 	}
 	if !s.CheckedAt.IsZero() {
 		out.CheckedAt = timestamppb.New(s.CheckedAt)

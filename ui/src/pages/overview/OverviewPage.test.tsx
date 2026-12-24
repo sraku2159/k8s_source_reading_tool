@@ -5,13 +5,14 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   LaunchMode,
+  type ListSourcesResponseSchema,
   type CheckVersionSkewRequest,
   type ComponentSchema,
   type PreviewStartRequest,
   type PreviewStartResponseSchema,
   type StartClusterRequest,
 } from "../../gen/ui/v1/ui_pb";
-import type { ListReleasesRequest, ListReleasesResponseSchema } from "../../gen/ui/v1/release_pb";
+import type { ListReleasesRequest, ListReleasesResponseSchema, SourceReleasesSchema } from "../../gen/ui/v1/release_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -199,10 +200,11 @@ describe("OverviewPage diagram", () => {
     act(() => feed.push("current-position", { traceId: "t2", component: "kube-apiserver" }));
     await waitQueued(1);
     passDwell();
-    await vi.waitFor(() =>
-      expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: kube-apiserver"),
-    );
-    expect(screen.getByLabelText("kube-scheduler の処理").textContent).toBe("直前に通過");
+    // 図のノードは、上の文よりあとに描き直されることがあるので、両方がそろうまで待つ。
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText("処理の現在地").textContent).toBe("処理の現在地: kube-apiserver");
+      expect(screen.getByLabelText("kube-scheduler の処理").textContent).toBe("直前に通過");
+    });
     expect(screen.queryByLabelText("etcd の処理")).toBeNull();
   });
 
@@ -550,7 +552,10 @@ describe("OverviewPage cluster controls", () => {
   describe("with the list of releases", () => {
     const release = (tag: string, line: string) => ({ tag, line });
     const checkedAt = timestampFromDate(new Date(2026, 11, 24, 13, 50, 12));
-    const releases = (problem = ""): MessageInitShape<typeof ListReleasesResponseSchema> => ({
+    const releases = (
+      problem = "",
+      kubernetes: Omit<MessageInitShape<typeof SourceReleasesSchema>, "$typeName"> = {},
+    ): MessageInitShape<typeof ListReleasesResponseSchema> => ({
       checkInterval: { seconds: 86400n },
       sources: [
         {
@@ -559,6 +564,7 @@ describe("OverviewPage cluster controls", () => {
           releases: [release("v1.38.0", "1.38"), release("v1.37.4", "1.37"), release("v1.37.3", "1.37")],
           checkedAt,
           problem,
+          ...kubernetes,
         },
         { source: "etcd", components: ["etcd"], releases: [release("v3.7.3", "3.7")], checkedAt },
       ],
@@ -596,6 +602,103 @@ describe("OverviewPage cluster controls", () => {
       await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
       const req = startCluster.mock.calls[0]?.[0];
       expect([req?.pins.kubernetes?.ref, req?.componentPins.etcd?.ref]).toEqual(["v1.37.3", "v3.7.3"]);
+    });
+
+    it("starts the version shown as the default when the input is empty", async () => {
+      const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+      const listReleases = () => releases("", { defaultRef: "v1.38.0" });
+      // ListSources のデフォルトは、一覧を確かめる前のもの。
+      open(
+        { startCluster, listSources: () => ({ defaults: { kubernetes: { ref: "v1.36.0" } } }) },
+        {},
+        "/",
+        listReleases,
+      );
+      await vi.waitFor(() =>
+        expect(screen.getByLabelText("起動するバージョン").textContent).toBe(
+          "入力が空なので、デフォルトの v1.38.0（最新の正式リリース）で起動します。",
+        ),
+      );
+      await startFromConfirm();
+      await vi.waitFor(() => expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.38.0"));
+    });
+
+    it("tells before the start what changes with a newer version that is not checked yet", async () => {
+      const listReleases = () =>
+        releases("", {
+          releases: [{ ...release("v1.38.0", "1.38"), unchecked: true }, release("v1.37.4", "1.37")],
+          checkedOldest: "1.6",
+          checkedNewest: "1.37",
+        });
+      const previewStart = ({ plan }: PreviewStartRequest) => ({
+        data: [
+          {
+            component: "etcd",
+            sources: [
+              { source: "kubernetes", newestRef: "v1.37.4", planned: plan?.pins.kubernetes, order: "not-older" },
+            ],
+          },
+        ],
+      });
+      open({ previewStart, listSources: () => ({ lastStarted }) }, {}, "/", listReleases);
+      const title = "このツールでまだ確かめていないバージョンです";
+      const confirm = async () => {
+        fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+        const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
+        await within(dialog).findByText(/^kubernetes v1.37.4 が書いたデータを/);
+        return dialog;
+      };
+      await screen.findByDisplayValue("v1.37.4");
+      const latest = await screen.findByRole("button", { name: "v1.38.0 を入力する" });
+      const same = await confirm();
+      expect(same.textContent).not.toContain("ゴールに結んでいないもの");
+      expect(same.textContent).not.toContain("前のバージョンでは開けなく");
+      expect(within(same).queryByRole("alert", { name: title })).toBeNull();
+      fireEvent.click(within(same).getByRole("button", { name: "起動しない" }));
+      fireEvent.click(latest);
+      const newer = await confirm();
+      expect(newer.textContent).toContain("最後に起動したバージョンから変わります");
+      expect(newer.textContent).toContain("前のバージョンでは開けなくなることがあります");
+      expect(within(newer).getByRole("alert", { name: title }).textContent).toContain(
+        "kubernetes v1.38.0（確かめたのは 1.6 から 1.37 まで）",
+      );
+    });
+
+    it("starts the version shown in the confirmation even if a newer release is found meanwhile", async () => {
+      const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+      let answer: (list: ReturnType<typeof releases>) => void = () => {};
+      const answered = new Promise<ReturnType<typeof releases>>((resolve) => (answer = resolve));
+      open(
+        { startCluster, listSources: () => ({ defaults: { kubernetes: { ref: "v1.37.4" } } }) },
+        {},
+        "/",
+        () => answered,
+      );
+      const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+      await vi.waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+      const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
+      answer(releases("", { defaultRef: "v1.38.0" }));
+      await vi.waitFor(() =>
+        expect(screen.getByLabelText("起動するバージョン").textContent).toContain("デフォルトの v1.38.0"),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "この内容で起動" }));
+      await vi.waitFor(() => expect(startCluster.mock.calls[0]?.[0].pins.kubernetes?.ref).toBe("v1.37.4"));
+    });
+
+    it("keeps the last started version when it cannot be read again", async () => {
+      const listSources = vi
+        .fn<() => MessageInitShape<typeof ListSourcesResponseSchema>>()
+        .mockReturnValueOnce({ lastStarted })
+        .mockImplementation(() => {
+          throw new ConnectError("backend is down", Code.Unavailable);
+        });
+      const { feed } = open({ listSources }, {}, "/", () => releases("", { defaultRef: "v1.38.0" }));
+      const input = await screen.findByDisplayValue<HTMLInputElement>("v1.37.4");
+      act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
+      const alert = await screen.findByText(/最後に起動したバージョンを読み直せませんでした/);
+      expect(alert.textContent).toContain("backend is down");
+      expect(input.value).toBe("v1.37.4");
     });
 
     it("keeps the last started version until the newer release is chosen", async () => {

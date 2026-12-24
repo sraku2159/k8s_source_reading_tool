@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentSourceSchema, LaunchMode } from "../../gen/ui/v1/ui_pb";
-import { describePlannedVersion, lastStartedVersion, startRequest } from "./kubernetesVersion";
+import { describePlannedVersion, lastStartedVersion, startRequest, versionChange } from "./kubernetesVersion";
 
 const source = (name: string, ref: string, workingTree = false) =>
   create(ComponentSourceSchema, {
@@ -85,5 +85,28 @@ describe("describePlannedVersion", () => {
     ],
   ])("describes %j", (input, versions, text) => {
     expect(describePlannedVersion(input, versions)).toBe(text);
+  });
+});
+
+describe("versionChange", () => {
+  const sources = [source("kubernetes", "v1.37.4")];
+  const last = { sources, version: "v1.37.4", pins: { etcd: "v3.5.0" } };
+
+  it("compares the version of the cluster and of each component with the last start", () => {
+    expect(versionChange({ version: " v1.37.4 ", pins: { etcd: "v3.5.0", "kube-proxy": " " } }, last)).toBe("none");
+    expect(versionChange({ version: "v1.38.0", pins: { etcd: "v3.5.0" } }, last)).toBe("changed");
+    expect(versionChange({ version: "v1.37.4" }, last)).toBe("changed");
+  });
+
+  it("is none before the first start", () => {
+    expect(versionChange({ version: "v1.38.0" }, { sources: [], version: "", pins: {} })).toBe("none");
+  });
+
+  it("is unknown when the last start is not known, was a working tree, or used a ref that can move", () => {
+    expect(versionChange({ version: "v1.38.0" }, undefined)).toBe("unknown");
+    expect(versionChange({ version: "v1.38.0" }, { sources, version: "", pins: {} })).toBe("unknown");
+    expect(versionChange({ version: "master" }, { sources, version: "master", pins: {} })).toBe("unknown");
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    expect(versionChange({ version: commit }, { sources, version: commit, pins: {} })).toBe("none");
   });
 });

@@ -18,6 +18,9 @@ export type ClusterSources = Loadable<{
   defaultVersion: string;
 }>;
 
+/** 参照先を読めたときの結果。 */
+export type LoadedClusterSources = Extract<ClusterSources, { state: "loaded" }>;
+
 /** 参照先を読む。起動の手順が終わるたびに読み直す。 */
 export function useClusterSources(): ClusterSources {
   const { cluster } = useApi();

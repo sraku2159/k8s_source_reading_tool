@@ -158,9 +158,10 @@ func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := writeDefinitions(t, map[string]string{tc.file: tc.body})
+			builtin, _ := selected(t, "")
 			sources, components := selected(t, dir)
-			if got := sources["kubernetes"].Default.Ref; got != "v1.36.0" {
-				t.Errorf("kubernetes ref = %q, want the built-in v1.36.0", got)
+			if got, want := sources["kubernetes"].Default.Ref, builtin["kubernetes"].Default.Ref; got != want {
+				t.Errorf("kubernetes ref = %q, want the built-in %s", got, want)
 			}
 			if got := components["kube-scheduler"].Source; got != "kubernetes" {
 				t.Errorf("kube-scheduler source = %q, want the built-in kubernetes", got)

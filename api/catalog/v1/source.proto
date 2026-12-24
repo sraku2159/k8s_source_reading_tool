@@ -21,6 +21,15 @@ message SourceDefinition {
   SourceReference default = 2;
   // follow は、依存に従うときの規則。
   SourceFollow follow = 3;
+  // checked は、このツールの定義（ビルド、起動、観測する箇所など）を確かめたバージョンの範囲。範囲の外でも起動はでき、画面に、
+  // まだ確かめていないことを出すだけに使う。なければ、どのバージョンも確かめたとみなす。
+  CheckedVersions checked = 4;
+}
+
+// CheckedVersions は、確かめたバージョンの範囲（両端を含む）。パッチを除いた "1.38" の形で書く。
+message CheckedVersions {
+  string oldest = 1;
+  string newest = 2;
 }
 
 // SourceReference は参照先（domain.SourceSpec）。
@@ -29,6 +38,9 @@ message SourceReference {
   string location = 1;
   // ref はブランチ、タグ、コミットのどれか。
   string ref = 2;
+  // latest_release は、ref の代わりに、location の最新の正式リリースを使うこと。最新を GitHub に確かめられていないときと、ref のほうが
+  // 新しいときは、ref を使う（docs/decisions/0039-release-list-and-default.md）。
+  bool latest_release = 3;
 }
 
 // SourceFollow は、依存元のソースコードにある依存の情報からバージョンを読み、そのバージョンを参照先にする規則

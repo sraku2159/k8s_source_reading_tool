@@ -13,6 +13,7 @@ export function VersionInput({
 >) {
   const options = useMemo(() => releaseOptions(releases), [releases]);
   const latest = releases[0]?.tag;
+  const unchecked = useMemo(() => new Set(releases.filter((r) => r.unchecked).map((r) => r.tag)), [releases]);
   return (
     <Autocomplete
       {...input}
@@ -27,6 +28,11 @@ export function VersionInput({
           {option.value === latest ? (
             <Badge size="xs" variant="light" color="info">
               最新
+            </Badge>
+          ) : null}
+          {unchecked.has(option.value) ? (
+            <Badge size="xs" variant="light" color="warning">
+              まだ確かめていない
             </Badge>
           ) : null}
         </Group>

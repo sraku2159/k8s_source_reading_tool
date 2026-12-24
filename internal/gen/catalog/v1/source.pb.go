@@ -81,7 +81,10 @@ type SourceDefinition struct {
 	// default は、決め方が「指定」のときのデフォルトの参照先。
 	Default *SourceReference `protobuf:"bytes,2,opt,name=default,proto3" json:"default,omitempty"`
 	// follow は、依存に従うときの規則。
-	Follow        *SourceFollow `protobuf:"bytes,3,opt,name=follow,proto3" json:"follow,omitempty"`
+	Follow *SourceFollow `protobuf:"bytes,3,opt,name=follow,proto3" json:"follow,omitempty"`
+	// checked は、このツールの定義（ビルド、起動、観測する箇所など）を確かめたバージョンの範囲。範囲の外でも起動はでき、画面に、
+	// まだ確かめていないことを出すだけに使う。なければ、どのバージョンも確かめたとみなす。
+	Checked       *CheckedVersions `protobuf:"bytes,4,opt,name=checked,proto3" json:"checked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -137,20 +140,83 @@ func (x *SourceDefinition) GetFollow() *SourceFollow {
 	return nil
 }
 
+func (x *SourceDefinition) GetChecked() *CheckedVersions {
+	if x != nil {
+		return x.Checked
+	}
+	return nil
+}
+
+// CheckedVersions は、確かめたバージョンの範囲（両端を含む）。パッチを除いた "1.38" の形で書く。
+type CheckedVersions struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Oldest        string                 `protobuf:"bytes,1,opt,name=oldest,proto3" json:"oldest,omitempty"`
+	Newest        string                 `protobuf:"bytes,2,opt,name=newest,proto3" json:"newest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckedVersions) Reset() {
+	*x = CheckedVersions{}
+	mi := &file_catalog_v1_source_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckedVersions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckedVersions) ProtoMessage() {}
+
+func (x *CheckedVersions) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_source_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckedVersions.ProtoReflect.Descriptor instead.
+func (*CheckedVersions) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_source_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *CheckedVersions) GetOldest() string {
+	if x != nil {
+		return x.Oldest
+	}
+	return ""
+}
+
+func (x *CheckedVersions) GetNewest() string {
+	if x != nil {
+		return x.Newest
+	}
+	return ""
+}
+
 // SourceReference は参照先（domain.SourceSpec）。
 type SourceReference struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// location はリポジトリ（git の URL）。
 	Location string `protobuf:"bytes,1,opt,name=location,proto3" json:"location,omitempty"`
 	// ref はブランチ、タグ、コミットのどれか。
-	Ref           string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	Ref string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	// latest_release は、ref の代わりに、location の最新の正式リリースを使うこと。最新を GitHub に確かめられていないときと、ref のほうが
+	// 新しいときは、ref を使う（docs/decisions/0039-release-list-and-default.md）。
+	LatestRelease bool `protobuf:"varint,3,opt,name=latest_release,json=latestRelease,proto3" json:"latest_release,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SourceReference) Reset() {
 	*x = SourceReference{}
-	mi := &file_catalog_v1_source_proto_msgTypes[2]
+	mi := &file_catalog_v1_source_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -162,7 +228,7 @@ func (x *SourceReference) String() string {
 func (*SourceReference) ProtoMessage() {}
 
 func (x *SourceReference) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_source_proto_msgTypes[2]
+	mi := &file_catalog_v1_source_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -175,7 +241,7 @@ func (x *SourceReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceReference.ProtoReflect.Descriptor instead.
 func (*SourceReference) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_source_proto_rawDescGZIP(), []int{2}
+	return file_catalog_v1_source_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SourceReference) GetLocation() string {
@@ -190,6 +256,13 @@ func (x *SourceReference) GetRef() string {
 		return x.Ref
 	}
 	return ""
+}
+
+func (x *SourceReference) GetLatestRelease() bool {
+	if x != nil {
+		return x.LatestRelease
+	}
+	return false
 }
 
 // SourceFollow は、依存元のソースコードにある依存の情報からバージョンを読み、そのバージョンを参照先にする規則
@@ -212,7 +285,7 @@ type SourceFollow struct {
 
 func (x *SourceFollow) Reset() {
 	*x = SourceFollow{}
-	mi := &file_catalog_v1_source_proto_msgTypes[3]
+	mi := &file_catalog_v1_source_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -224,7 +297,7 @@ func (x *SourceFollow) String() string {
 func (*SourceFollow) ProtoMessage() {}
 
 func (x *SourceFollow) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_source_proto_msgTypes[3]
+	mi := &file_catalog_v1_source_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -237,7 +310,7 @@ func (x *SourceFollow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceFollow.ProtoReflect.Descriptor instead.
 func (*SourceFollow) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_source_proto_rawDescGZIP(), []int{3}
+	return file_catalog_v1_source_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SourceFollow) GetFrom() string {
@@ -281,14 +354,19 @@ const file_catalog_v1_source_proto_rawDesc = "" +
 	"\n" +
 	"\x17catalog/v1/source.proto\x12\x12kaidoku.catalog.v1\"O\n" +
 	"\rSourceCatalog\x12>\n" +
-	"\asources\x18\x01 \x03(\v2$.kaidoku.catalog.v1.SourceDefinitionR\asources\"\x9f\x01\n" +
+	"\asources\x18\x01 \x03(\v2$.kaidoku.catalog.v1.SourceDefinitionR\asources\"\xde\x01\n" +
 	"\x10SourceDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12=\n" +
 	"\adefault\x18\x02 \x01(\v2#.kaidoku.catalog.v1.SourceReferenceR\adefault\x128\n" +
-	"\x06follow\x18\x03 \x01(\v2 .kaidoku.catalog.v1.SourceFollowR\x06follow\"?\n" +
+	"\x06follow\x18\x03 \x01(\v2 .kaidoku.catalog.v1.SourceFollowR\x06follow\x12=\n" +
+	"\achecked\x18\x04 \x01(\v2#.kaidoku.catalog.v1.CheckedVersionsR\achecked\"A\n" +
+	"\x0fCheckedVersions\x12\x16\n" +
+	"\x06oldest\x18\x01 \x01(\tR\x06oldest\x12\x16\n" +
+	"\x06newest\x18\x02 \x01(\tR\x06newest\"f\n" +
 	"\x0fSourceReference\x12\x1a\n" +
 	"\blocation\x18\x01 \x01(\tR\blocation\x12\x10\n" +
-	"\x03ref\x18\x02 \x01(\tR\x03ref\"\x89\x01\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\x12%\n" +
+	"\x0elatest_release\x18\x03 \x01(\bR\rlatestRelease\"\x89\x01\n" +
 	"\fSourceFollow\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x16\n" +
 	"\x06reader\x18\x02 \x01(\tR\x06reader\x12\x12\n" +
@@ -310,22 +388,24 @@ func file_catalog_v1_source_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_source_proto_rawDescData
 }
 
-var file_catalog_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_catalog_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_catalog_v1_source_proto_goTypes = []any{
 	(*SourceCatalog)(nil),    // 0: kaidoku.catalog.v1.SourceCatalog
 	(*SourceDefinition)(nil), // 1: kaidoku.catalog.v1.SourceDefinition
-	(*SourceReference)(nil),  // 2: kaidoku.catalog.v1.SourceReference
-	(*SourceFollow)(nil),     // 3: kaidoku.catalog.v1.SourceFollow
+	(*CheckedVersions)(nil),  // 2: kaidoku.catalog.v1.CheckedVersions
+	(*SourceReference)(nil),  // 3: kaidoku.catalog.v1.SourceReference
+	(*SourceFollow)(nil),     // 4: kaidoku.catalog.v1.SourceFollow
 }
 var file_catalog_v1_source_proto_depIdxs = []int32{
 	1, // 0: kaidoku.catalog.v1.SourceCatalog.sources:type_name -> kaidoku.catalog.v1.SourceDefinition
-	2, // 1: kaidoku.catalog.v1.SourceDefinition.default:type_name -> kaidoku.catalog.v1.SourceReference
-	3, // 2: kaidoku.catalog.v1.SourceDefinition.follow:type_name -> kaidoku.catalog.v1.SourceFollow
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	3, // 1: kaidoku.catalog.v1.SourceDefinition.default:type_name -> kaidoku.catalog.v1.SourceReference
+	4, // 2: kaidoku.catalog.v1.SourceDefinition.follow:type_name -> kaidoku.catalog.v1.SourceFollow
+	2, // 3: kaidoku.catalog.v1.SourceDefinition.checked:type_name -> kaidoku.catalog.v1.CheckedVersions
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_source_proto_init() }
@@ -339,7 +419,7 @@ func file_catalog_v1_source_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_source_proto_rawDesc), len(file_catalog_v1_source_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

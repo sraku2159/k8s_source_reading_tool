@@ -19,7 +19,7 @@ go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
 
 ### バージョンごとの違いを、ビルドし直さずに変える
 
-ソースの取得元やコンポーネントの起動の引数は、同梱の定義で決まっています。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 にするには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
+ソースの取得元やコンポーネントの起動の引数は、同梱の定義で決まっています。Kubernetes のデフォルトのバージョンは、最新の正式リリースです（`latestRelease`、[0039](docs/decisions/0039-release-list-and-default.md)）。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 に固定するには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
 
 ```yaml
 sources:

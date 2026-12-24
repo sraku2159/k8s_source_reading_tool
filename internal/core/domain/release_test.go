@@ -31,3 +31,41 @@ func TestReleases(t *testing.T) {
 		t.Errorf("lines = %v, want %v", lines, want)
 	}
 }
+
+func TestCheckedVersionsCovers(t *testing.T) {
+	checked := domain.CheckedVersions{Oldest: domain.KubeVersion{Major: 1, Minor: 6}, Newest: domain.KubeVersion{Major: 1, Minor: 38}}
+	for v, want := range map[domain.ReleaseVersion]bool{
+		{Major: 1, Minor: 5, Patch: 9}: false, {Major: 1, Minor: 6}: true, {Major: 1, Minor: 38, Patch: 4}: true,
+		{Major: 1, Minor: 39}: false, {Major: 2, Minor: 7}: false,
+	} {
+		if got := checked.Covers(v); got != want {
+			t.Errorf("Covers(%+v) = %v, want %v", v, got, want)
+		}
+	}
+	if !(domain.CheckedVersions{}).Covers(domain.ReleaseVersion{Major: 9}) {
+		t.Error("a range that is not set does not cover v9.0.0, want every version covered")
+	}
+}
+
+func TestSourceDefinitionWithLatest(t *testing.T) {
+	releases := domain.Releases([]domain.SourceTag{{Name: "v1.36.10"}, {Name: "v1.38.0"}})
+	for _, tt := range []struct {
+		name     string
+		latest   bool
+		ref      string
+		releases []domain.Release
+		want     string
+	}{
+		{"the latest release", true, "v1.36.0", releases, "v1.38.0"},
+		{"not checked yet", true, "v1.36.0", nil, "v1.36.0"},
+		{"the list is older than the definition", true, "v1.39.0", releases, "v1.39.0"},
+		{"a fixed reference", false, "v1.36.0", releases, "v1.36.0"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := domain.SourceDefinition{Default: domain.SourceSpec{Location: "k8s", Ref: tt.ref}, LatestRelease: tt.latest}
+			if got := d.WithLatest(tt.releases).Default; got != (domain.SourceSpec{Location: "k8s", Ref: tt.want}) {
+				t.Errorf("Default = %+v, want %s", got, tt.want)
+			}
+		})
+	}
+}
