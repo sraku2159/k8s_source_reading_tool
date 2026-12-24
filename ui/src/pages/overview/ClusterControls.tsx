@@ -148,8 +148,10 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
 
   // 入力が空でも、画面に出したデフォルトを指定して起動する。
   const input: StartInput = { version: version.trim() || defaultVersion, pins, launch, record };
-  // 前の起動の記録を読み戻せないと lastStarted は空になるが、起動したことがないのではない。
-  const lastKnown = lastRead !== undefined && (lastStarted.length > 0 || lastRead.notRestored.length === 0);
+  // 読み直せなかったあとは、別の画面などから違うバージョンで起動しているかもしれない。前の起動の記録を読み戻せないときは、lastStarted が
+  // 空でも、起動したことがないのではない。
+  const lastKnown =
+    clusterSources.state === "loaded" && (lastStarted.length > 0 || clusterSources.notRestored.length === 0);
   const change = versionChange(
     input,
     lastKnown ? { sources: lastStarted, version: started, pins: lastPins } : undefined,
@@ -194,7 +196,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
             ? "最後に起動したバージョンを読み込んでいます。読み込みが終わるまで、クラスタを起動できません。"
             : describePlannedVersion(
                 { version, pins },
-                { defaultVersion, latest: kubernetesReleases?.releases[0]?.tag, started },
+                { defaultVersion, latest: kubernetesReleases?.releases[0]?.tag, started: lastKnown ? started : "" },
               )}
         </Text>
         {clusterSources.state === "failed" ? (

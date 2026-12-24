@@ -715,6 +715,11 @@ describe("OverviewPage cluster controls", () => {
       const alert = await screen.findByText(/最後に起動したバージョンを読み直せませんでした/);
       expect(alert.textContent).toContain("backend is down");
       expect(input.value).toBe("v1.37.4");
+      // 読めなかった起動が、違うバージョンだったかもしれない。
+      expect(screen.getByLabelText("起動するバージョン").textContent).toBe("v1.37.4 で起動します。");
+      fireEvent.click(screen.getByRole("button", { name: "クラスタを起動" }));
+      const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
+      expect(dialog.textContent).toContain("最後に起動したときのバージョンと同じかどうかは分かりません。");
     });
 
     it("keeps the last started version until the newer release is chosen", async () => {
