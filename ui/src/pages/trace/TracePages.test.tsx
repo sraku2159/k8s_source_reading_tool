@@ -158,6 +158,16 @@ describe("TracePage", () => {
     expect(screen.queryByRole("button", { name: "トレースを読み直す" })).toBeNull();
   });
 
+  it("says that an interrupted trace in an old format has no links, and does not guess how the start ended", async () => {
+    const old = { id: "t1", header: { startup: ["etcd"] }, result: { interrupted: true } };
+    open("/traces/t1", { getTrace: () => ({ trace: old }) });
+    const note = await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
+    expect(note.textContent).toContain("ステップの関連付けはありません");
+    const startup = screen.getByRole("region", { name: "コンポーネントごとの最後のステップ" });
+    expect(startup.textContent).toContain("etcd: ステップを記録していません。記録が終わったあとに");
+    expect(startup.textContent).toContain("起動がどう終わったかも残っていません");
+  });
+
   it("opens a step from its row", async () => {
     const { router } = open("/traces/t1", { getTrace: () => ({ trace: finishedTrace }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });

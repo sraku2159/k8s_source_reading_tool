@@ -457,4 +457,8 @@ func TestStopGoesOnPastAComponentThatCannotStop(t *testing.T) {
 		t.Errorf("Stop again: %v", err)
 	}
 	h.expectAll(ctx, domain.StateStopped)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatalf("Start again: %v", err)
+	}
+	h.expectAll(ctx, domain.StateRunning)
 }

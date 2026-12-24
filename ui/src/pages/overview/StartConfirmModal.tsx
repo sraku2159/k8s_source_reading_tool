@@ -12,6 +12,7 @@ import type { StartInput, VersionChange } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
+import { keptRecords, removedObjects } from "./resetData";
 import {
   describeBuild,
   describeDataSource,
@@ -271,7 +272,7 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           <Radio
             value="reset"
             label="消して起動"
-            description="起動する直前に、作成した Deployment や Pod などのオブジェクトをすべて消し、空の状態から起動します。元には戻せません。トレースとスナップショットは、この選択では消えません。"
+            description={`起動する直前に、${removedObjects}を消し、空の状態から起動します。元には戻せません。${keptRecords}は、この選択では消えません。`}
           />
         </Stack>
       </Radio.Group>

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
+	netfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
 	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
@@ -27,10 +29,11 @@ func (neverFinished) Finish(context.Context, domain.TraceID, domain.TraceResult)
 func TestFinishInterrupted(t *testing.T) {
 	ctx := testContext(t)
 	store := storefake.New()
+	probes := slices.Concat(kcmProbes, kubectlProbes())
 	record := func(store port.TraceStore) (domain.Trace, error) {
-		tracer := tracerfake.New(kcmProcess)
+		tracer, net := tracerfake.New(kcmProcess), netfake.New(kcm)
 		rec := newRecorder(t, usecase.RecorderConfig{
-			Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: store,
+			Tracer: tracer, Probes: probefake.New(probes...), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: store, Net: net,
 		})
 		recording, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess, Source: deploymentHeader.Source}})
 		if err != nil {
@@ -42,6 +45,10 @@ func TestFinishInterrupted(t *testing.T) {
 			tracer.Run(kcmProcess, syncDeployment("default/web"))
 			tracer.Run(kcmProcess, tracerfake.Call{Function: fnLeaseRenew, Goroutine: 5})
 		}
+		tracer.Run(kcmProcess, endpointRules("default/web:http", 100))
+		// アクセスはステップと別の流れで届くので、どちらの記録でも最後のステップのあとに届くようにする。
+		waitSteps(t, store, recording.ID(), 13)
+		net.Connect(kcm, serviceFlow())
 		tr, err := recording.Stop(ctx)
 		tr.ID = recording.ID()
 		return tr, err
@@ -57,7 +64,7 @@ func TestFinishInterrupted(t *testing.T) {
 
 	// 次のバックエンド。
 	next := newRecorder(t, usecase.RecorderConfig{
-		Tracer: tracerfake.New(), Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: store,
+		Tracer: tracerfake.New(), Probes: probefake.New(probes...), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: store,
 	})
 	if err := next.FinishInterrupted(ctx); err != nil {
 		t.Fatal(err)
@@ -72,12 +79,19 @@ func TestFinishInterrupted(t *testing.T) {
 	if got.Result == nil || !got.Result.Interrupted {
 		t.Fatalf("result = %+v, want an interrupted one", got.Result)
 	}
-	if last := got.Steps[len(got.Steps)-1].Time; !got.Result.FinishedAt.Equal(last) {
-		t.Errorf("finished at %v, want the time of the last step %v", got.Result.FinishedAt, last)
+	if len(got.Steps) != 13 || len(got.Accesses) != 1 {
+		t.Fatalf("%d steps and %d accesses, want 13 and 1", len(got.Steps), len(got.Accesses))
+	}
+	access := got.Accesses[0]
+	if last := access.Access.Time; !got.Result.FinishedAt.Equal(last) {
+		t.Errorf("finished at %v, want the time of the last access %v", got.Result.FinishedAt, last)
+	}
+	if !slices.ContainsFunc(got.Result.Links, func(l domain.Link) bool { return l.To == access.ID }) {
+		t.Errorf("links = %+v, want one to the access %s", got.Result.Links, access.ID)
 	}
 	want := *whole.Result
 	want.Interrupted, want.FinishedAt = true, got.Result.FinishedAt
-	if len(want.Links) != 4 || !reflect.DeepEqual(*got.Result, want) {
+	if !reflect.DeepEqual(*got.Result, want) {
 		t.Errorf("result = %+v\nwant   %+v", *got.Result, want)
 	}
 	if again, err := store.Get(ctx, whole.ID); err != nil || !reflect.DeepEqual(again.Result, whole.Result) {

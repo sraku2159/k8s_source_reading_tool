@@ -1,6 +1,6 @@
 // 要件の「クラスタの起動と設定の受入条件」を、本物の kaidoku-dev を相手に行ごとに試す（docs/requirements.md）。
 // クラスタは1つなので、停止やビルドし直しをした行は、終わったら動いている状態とデフォルトの設定値に戻す。
-// 「データを初期化」は確認なしで作成済みのオブジェクトを消すので、その行はこのファイルの最後に置く。
+// 「データを初期化」は作成済みのオブジェクトをすべて消すので、その行はこのファイルの最後に置く。
 import { expect, test, type Page } from "@playwright/test";
 import { submit, waitForTrace } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
@@ -404,7 +404,7 @@ test.fixme("作ったコンテナと保存したデータを削除し、同じ�
 // 環境の用意（Provisioner）とクラスタの起動（Cluster.Start）のテストが通ることを見る。
 test.fixme("実行環境を偽の実装に差し替えて、テストを動かす", () => {});
 
-// データを初期化すると、ほかのシナリオが作ったオブジェクトも確認なしで消えるので、このファイルの最後に置く。
+// データを初期化すると、ほかのシナリオが作ったオブジェクトも消えるので、このファイルの最後に置く。
 test("クラスタを停止し、etcd のデータを初期化してから起動する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = `scenario-reset-${uniqueSuffix()}`;

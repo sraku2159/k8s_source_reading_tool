@@ -19,10 +19,15 @@ export interface UnfinishedStops {
 /** プロセスの状態のうち、動いていないもの。まだ起動していなければ空。 */
 const notRunning: ReadonlySet<string> = new Set(["", "stopped", "failed"]);
 
+/** 動いている（起動の途中と、止めている途中と、止め終えられないものを含む）コンポーネントの名前。 */
+export function runningComponents(states: readonly Pick<ComponentState, "component" | "process">[]): string[] {
+  return states.filter((s) => !notRunning.has(s.process)).map((s) => s.component);
+}
+
 /** 状態の一覧から、止め終えられないコンポーネントと、まだ動いているほかのコンポーネントを分ける。 */
 export function unfinishedStops(states: readonly (StopState & Pick<ComponentState, "component">)[]): UnfinishedStops {
   return {
     stuck: states.filter(isUnfinishedStop).map(({ component, reason }) => ({ name: component, reason })),
-    running: states.filter((s) => !isUnfinishedStop(s) && !notRunning.has(s.process)).map((s) => s.component),
+    running: runningComponents(states.filter((s) => !isUnfinishedStop(s))),
   };
 }

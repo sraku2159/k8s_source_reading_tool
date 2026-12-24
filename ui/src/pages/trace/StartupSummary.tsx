@@ -14,6 +14,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
     return null;
   }
   const recording = trace.result === undefined;
+  const interrupted = trace.result?.interrupted ?? false;
   const error = trace.result?.startError ?? "";
   return (
     <>
@@ -41,6 +42,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
           {recording
             ? "記録の途中なので、ステップが加わると変わります。"
             : "記録のあいだにプロセスが終わったコンポーネントは、最後のステップを通ってから、次の観測する箇所に着くまでのあいだに終わったとみられます。観測する箇所を足すと、範囲を狭められます。起動の途中で記録を終えたときは、そのあとに進んだ分は残っていません。"}
+          {interrupted ? "この記録は途中で終わったので、起動がどう終わったかも残っていません。" : null}
         </Text>
         <List size="sm" spacing={4}>
           {startupProgress(trace).map(({ component, count, last, lost }) => (
@@ -63,6 +65,8 @@ export function StartupSummary({ trace }: { trace: Trace }) {
                 </>
               ) : recording ? (
                 `${component}: まだステップを記録していません。`
+              ) : interrupted ? (
+                `${component}: ステップを記録していません。記録が終わったあとに、観測する箇所を通ったのかもしれません。`
               ) : (
                 `${component}: ステップを記録していません。起動する前に操作が終わったか、追跡を取り付けられなかったか、観測する箇所を通っていません。`
               )}

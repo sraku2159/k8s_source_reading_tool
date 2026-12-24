@@ -177,7 +177,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       </Group>
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
-      {trace.result?.interrupted ? <InterruptedNote /> : null}
+      {trace.result?.interrupted ? <InterruptedNote result={trace.result} /> : null}
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />

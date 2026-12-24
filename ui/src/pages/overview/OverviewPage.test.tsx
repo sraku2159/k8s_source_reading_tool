@@ -94,6 +94,12 @@ async function startFromConfirm() {
   fireEvent.click(within(dialog).getByRole("button", { name: "この内容で起動" }));
 }
 
+/** 「データを初期化」を押し、開いた確認を返す。 */
+async function openResetConfirm() {
+  fireEvent.click(await screen.findByRole("button", { name: "データを初期化" }));
+  return within(await screen.findByRole("dialog", { name: "データを初期化する前の確認" }));
+}
+
 describe("a component that cannot finish stopping", () => {
   const reason = "process 243 was killed but does not go away until process 276 (dlv) exits";
   const stopping = { component: "etcd", state: "shutting-down", process: "shutting-down" };
@@ -666,6 +672,8 @@ describe("OverviewPage cluster controls", () => {
       await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
       if (label === "クラスタを起動") {
         await startFromConfirm();
+      } else if (label === "データを初期化") {
+        fireEvent.click((await openResetConfirm()).getByRole("button", { name: "データを消す" }));
       } else {
         fireEvent.click(button);
       }
@@ -1437,15 +1445,58 @@ describe("OverviewPage cluster controls", () => {
         return {};
       },
     });
-    const button = await screen.findByRole("button", { name: "データを初期化" });
+    const dialog = await openResetConfirm();
+    const button = dialog.getByRole("button", { name: "データを消す" });
     fireEvent.click(button);
-    expect((await screen.findByRole("alert")).textContent).toBe(
+    expect((await dialog.findByRole("alert")).textContent).toBe(
       "データの初期化の開始に失敗しました（internal）: disk full",
     );
     fail = false;
     await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);
-    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("removes the data only after saying what goes, what stays and that it cannot be undone", async () => {
+    const resetData = vi.fn(() => ({}));
+    open({ resetData });
+    const dialog = await openResetConfirm();
+    dialog.getByText(
+      /^etcd のデータを消します。作成した Deployment や Pod などのすべてのオブジェクトが消え.*元には戻せません。$/,
+    );
+    dialog.getByText(/^ゴール、トレース、スナップショットは消えません。/);
+    fireEvent.click(dialog.getByRole("button", { name: "消さない" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(resetData).not.toHaveBeenCalled();
+  });
+
+  it("does not remove the data while components run, and allows it once they stop", async () => {
+    const { feed } = open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "running", process: "running" },
+          { component: "kube-apiserver", state: "failed", process: "failed" },
+        ],
+      }),
+    });
+    const dialog = await openResetConfirm();
+    const alert = await dialog.findByRole("alert", { name: "クラスタが動いているので、まだ消せません" });
+    expect(alert.textContent).toContain("etcd が動いています。先に「クラスタを停止」を押してください。");
+    const button = dialog.getByRole("button", { name: "データを消す" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(dialog.queryByRole("alert")).toBeNull();
+  });
+
+  it("waits for a running operation before removing the data", async () => {
+    open({ getStatus: () => ({ operation: "stop" }) });
+    const dialog = await openResetConfirm();
+    const alert = await dialog.findByRole("alert", { name: "別の操作が進行中です" });
+    expect(alert.textContent).toContain("クラスタの停止が進行中です。終わるまで、データを消せません。");
+    expect((dialog.getByRole("button", { name: "データを消す" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the latest step of cluster-progress and the error of a failed step", async () => {
