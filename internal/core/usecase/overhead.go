@@ -235,7 +235,7 @@ func (m *OverheadMeter) settleAfter(ctx context.Context, obj domain.Object, op d
 	if err != nil {
 		return 0, res, err
 	}
-	rel := newRelatedObjects(domain.SubmittedObject{GVK: obj.GVK, Namespace: obj.Namespace, Name: obj.Name})
+	rel := newRelatedObjects(domain.ObjectRef{Namespace: obj.Namespace, Name: obj.Name})
 	rel.addAll([]domain.ObjectRef{{Namespace: obj.Namespace, Name: obj.Name, UID: cmp.Or(res.UID, uid)}})
 	last, err := waitSettled(ctx, changes, rel, m.settle, m.limit)
 	if err != nil {

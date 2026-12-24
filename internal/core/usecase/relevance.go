@@ -12,7 +12,7 @@ import (
 // access[i] はアクセスか（どれも correlate と同じ並び）。捨てた数の知らせは観測ではないので、ここには来ない。アクセスはオブジェクトを指さない
 // ので、関連付けでたどれたときか、4 のときだけ関係するものになる。
 //
-//  1. 送信したオブジェクト（名前空間と名前）を指すステップを起点に、関連付けとまとまりで（向きを問わず）たどれる
+//  1. 送信したオブジェクト（名前空間と名前）を指すステップ（sameObject）を起点に、関連付けとまとまりで（向きを問わず）たどれる
 //     ステップを関係するものとする。
 //  2. たどれないステップでも、関係するオブジェクトを指すものは関係するものとし、「関連付けられなかった処理」
 //     （Uncorrelated）に入れる。関係するオブジェクトは、送信したオブジェクト、たどれたステップが指すオブジェクト、
@@ -25,7 +25,7 @@ import (
 //
 // 送信したオブジェクトの名前が空なら絞らない。kubectl で送る前に始めた記録では、呼び出す側が startObject で
 // 起点を決めてから渡す。
-func narrow(object domain.SubmittedObject, access []bool, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
+func narrow(object domain.ObjectRef, access []bool, ids []domain.StepID, objects [][]domain.ObjectRef, result domain.TraceResult) domain.TraceResult {
 	if object.Name == "" {
 		return result
 	}
@@ -85,28 +85,41 @@ func reachAccesses(access, reached, kept []bool, adj map[int][]int) []bool {
 	return out
 }
 
-// startObject は、絞る起点にするオブジェクトを返す。送信したオブジェクト object の名前が分かればそれを、
-// 分からなければ（kubectl で送る前に始めた記録）、記録の中で最初に作られたオブジェクトを返す（0016）。
-// 最初は Time のいちばん早いイベントで、同じ時刻なら events の前のほう。作られたオブジェクトがなければ object を
-// そのまま返す（narrow は絞らない）。created は port.ObjectIdentifier.Created。
-func startObject(object domain.SubmittedObject, events []domain.Event, created func(domain.Event) (domain.ObjectRef, bool)) domain.SubmittedObject {
-	if object.Name != "" {
-		return object
+// narrowingStart は、絞る起点。
+type narrowingStart struct {
+	// object は起点にするオブジェクト。名前が空なら絞らない。
+	object domain.ObjectRef
+	// event は、object を作ったイベントの添字（startObject に渡した並び）。送信したオブジェクトなら -1。
+	event int
+}
+
+// origin は、記録の中から選んだ起点を、トレースに残す形にする。ids は、startObject に渡したイベントの ID を同じ順に並べた
+// もの。送信したオブジェクトを起点にしたときと、起点がないときは nil を返す。
+func (s narrowingStart) origin(ids []domain.StepID) *domain.TraceOrigin {
+	if s.event < 0 {
+		return nil
 	}
-	first := -1
-	var ref domain.ObjectRef
+	return &domain.TraceOrigin{Step: ids[s.event], Namespace: s.object.Namespace, Name: s.object.Name}
+}
+
+// startObject は、絞る起点を返す。送信したオブジェクト object の名前が分かればそれを、分からなければ（kubectl で送る前に
+// 始めた記録）、記録の中で最初に作られたオブジェクトを起点にする（0016）。最初は Time のいちばん早いイベントで、同じ時刻なら
+// events の前のほう。作られたオブジェクトがなければ、名前が空の起点を返す（narrow は絞らない）。created は
+// port.ObjectIdentifier.Created で、kube-apiserver が中で作ったものなど、送信したデータにならないものには false を返す。
+func startObject(object domain.SubmittedObject, events []domain.Event, created func(domain.Event) (domain.ObjectRef, bool)) narrowingStart {
+	start := narrowingStart{object: domain.ObjectRef{Namespace: object.Namespace, Name: object.Name}, event: -1}
+	if object.Name != "" {
+		return start
+	}
 	for i := range events {
-		if first >= 0 && !events[i].Time.Before(events[first].Time) {
+		if start.event >= 0 && !events[i].Time.Before(events[start.event].Time) {
 			continue
 		}
 		if o, ok := created(events[i]); ok && o.Name != "" {
-			first, ref = i, o
+			start = narrowingStart{object: o, event: i}
 		}
 	}
-	if first < 0 {
-		return object
-	}
-	return domain.SubmittedObject{Namespace: ref.Namespace, Name: ref.Name}
+	return start
 }
 
 // adjacency は、関連付けとまとまりで結ばれたステップの添字を、向きを問わずに返す。
@@ -131,13 +144,19 @@ func adjacency(index map[domain.StepID]int, result domain.TraceResult) map[int][
 	return adj
 }
 
+// sameObject は、o が起点 start と同じ名前空間と名前のものか。種類まで分かっている o（domain.ObjectRef.Resource）は、種類も
+// 同じときだけ同じとみなす。
+func sameObject(start, o domain.ObjectRef) bool {
+	return o.Name == start.Name && o.Namespace == start.Namespace && (o.Resource == "" || o.Resource == start.Resource)
+}
+
 // reach は、送信したオブジェクトを指すステップから adj でたどれるステップにマークを付けて返す。
-func reach(object domain.SubmittedObject, objects [][]domain.ObjectRef, adj map[int][]int) []bool {
+func reach(object domain.ObjectRef, objects [][]domain.ObjectRef, adj map[int][]int) []bool {
 	reached := make([]bool, len(objects))
 	var queue []int
 	for i := range objects {
 		if slices.ContainsFunc(objects[i], func(o domain.ObjectRef) bool {
-			return o.Name == object.Name && o.Namespace == object.Namespace
+			return sameObject(object, o)
 		}) {
 			reached[i] = true
 			queue = append(queue, i)
@@ -164,16 +183,18 @@ type relatedObjects struct {
 
 type namespacedName struct{ namespace, name string }
 
-func newRelatedObjects(object domain.SubmittedObject) *relatedObjects {
+func newRelatedObjects(object domain.ObjectRef) *relatedObjects {
 	return &relatedObjects{
 		names: map[namespacedName]bool{{object.Namespace, object.Name}: true},
 		uids:  map[string]bool{},
 	}
 }
 
+// addAll は、関係するステップが指すオブジェクトを足す。種類まで分かっている o（domain.ObjectRef.Resource）の名前は、種類を
+// 見ずに照らす names には足さない。
 func (r *relatedObjects) addAll(objects []domain.ObjectRef) {
 	for _, o := range objects {
-		if o.Name != "" {
+		if o.Name != "" && o.Resource == "" {
 			r.names[namespacedName{o.Namespace, o.Name}] = true
 		}
 		if o.UID != "" {
@@ -186,12 +207,13 @@ func (r *relatedObjects) anyRelated(objects []domain.ObjectRef) bool {
 	return slices.ContainsFunc(objects, r.related)
 }
 
-// related は、o が関係するオブジェクトか（同じ名前、同じ UID、持ち主の UID が関係する、名前が関係するものの子）を返す。
+// related は、o が関係するオブジェクトか（同じ名前、同じ UID、持ち主の UID が関係する、名前が関係するものの子）を返す。種類まで
+// 分かっている o（domain.ObjectRef.Resource）は、名前では関係するとしない（起点と同じ種類のものは reach がたどる）。
 func (r *relatedObjects) related(o domain.ObjectRef) bool {
 	if (o.UID != "" && r.uids[o.UID]) || (o.OwnerUID != "" && r.uids[o.OwnerUID]) {
 		return true
 	}
-	if o.Name == "" {
+	if o.Name == "" || o.Resource != "" {
 		return false
 	}
 	if r.names[namespacedName{o.Namespace, o.Name}] {

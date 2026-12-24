@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,8 +266,8 @@ type Recording struct {
 	// mu は、下のフィールドを守る。記録の途中に Attach でセッションが増える。
 	mu       sync.Mutex
 	sessions []*boundSession
-	// kinds は、観測する箇所ごとのステップの種類（domain.Probe.StepKind）。
-	kinds map[probeRef]string
+	// roles は、観測する箇所ごとの、イベントの扱い（ステップの種類と、ステップにせず値を渡す相手）。
+	roles map[probeRef]probeRole
 	// unread は、コンポーネントごとの、最後に観測する箇所を置いたときに外した値と定義。Reload は、これにないものだけを誤りで
 	// 知らせる。
 	unread map[domain.ComponentName][]unreadPart
@@ -301,6 +302,8 @@ type Recording struct {
 	ids      []domain.StepID
 	written  int
 	writeErr error
+	// carried は、ステップにしない観測（domain.Probe.CarryTo）が取り出した、別の観測のイベントに渡す値。
+	carried carriedValues
 
 	stopOnce sync.Once
 	trace    domain.Trace
@@ -357,7 +360,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	}
 
 	rec := &Recording{
-		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), kinds: plan.kinds,
+		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), roles: plan.roles,
 		unread:   map[domain.ComponentName][]unreadPart{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
 		captures:        r.startCaptures(ctx, targets),
@@ -424,7 +427,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 	if rec.closed {
 		return nil, detachAfter(ctx, s, rec.finished())
 	}
-	rec.setKindsLocked(t.Process.Component, probes)
+	rec.setRolesLocked(t.Process.Component, probes)
 	rec.addLocked(s, t)
 	rec.signalSessions()
 	return unread, nil
@@ -495,7 +498,7 @@ func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error
 		return rec.attach(ctx, t) // 定義がなければ何もしない
 	}
 	rec.mu.Lock()
-	rec.setKindsLocked(t.Process.Component, probes) // イベントより先に種類を覚える
+	rec.setRolesLocked(t.Process.Component, probes) // イベントより先に扱いを覚える
 	rec.mu.Unlock()
 	if fitted, err = setProbes(ctx, b.s, fitted); err != nil {
 		return nil, fmt.Errorf("set probes for %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
@@ -583,11 +586,11 @@ type boundSession struct {
 	ended  bool
 }
 
-// setKindsLocked は、観測する箇所ごとのステップの種類を覚える。rec.mu を持って呼ぶ。外した箇所の種類は消さない
+// setRolesLocked は、観測する箇所ごとのイベントの扱いを覚える。rec.mu を持って呼ぶ。外した箇所の扱いは消さない
 // （外す前に届いたイベントが、まだ書き手に渡っていないことがある）。
-func (rec *Recording) setKindsLocked(component domain.ComponentName, probes []domain.Probe) {
+func (rec *Recording) setRolesLocked(component domain.ComponentName, probes []domain.Probe) {
 	for _, p := range probes {
-		rec.kinds[probeRef{component, p.ID}] = p.StepKind
+		rec.roles[probeRef{component, p.ID}] = roleOf(p)
 	}
 }
 
@@ -599,7 +602,9 @@ func (rec *Recording) addLocked(s port.TraceSession, t Target) {
 	rec.readers++
 	go func() {
 		for e := range s.Events() {
-			rec.in <- tracerRecord(e, t.Process.Component)
+			r := tracerRecord(e, t.Process.Component)
+			r.session = b
+			rec.in <- r
 		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
@@ -640,11 +645,11 @@ func (rec *Recording) closeInLocked() {
 	}
 }
 
-// kind は、イベントの観測する箇所のステップの種類を返す。
-func (rec *Recording) kind(e domain.Event) string {
+// role は、イベントの観測する箇所の扱いを返す。
+func (rec *Recording) role(e domain.Event) probeRole {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	return rec.kinds[probeRef{e.Component, e.Probe}]
+	return rec.roles[probeRef{e.Component, e.Probe}]
 }
 
 // probeRef は、コンポーネントの中の観測する箇所。観測する箇所の ID はコンポーネントの中でだけ一意。
@@ -656,11 +661,15 @@ type probeRef struct {
 // write は、届いたものを保存先に足す。イベントはステップに、アクセスはトレースのアクセスに、捨てた数の知らせは
 // トレースの捨てた数の知らせにする。ID は届いた順に、どれにも1つの並びで振る。保存に失敗したら、以降は保存せずに
 // 読み捨てる（追跡の方式を詰まらせない）。失敗は Stop が返す。アクセスは静かな時間を測るときのステップに数えない
-// （送信と関係なく届きうるので）。
+// （送信と関係なく届きうるので）。ステップにしない観測（domain.Probe.CarryTo）のイベントは、保存せず、ID も振らずに、
+// 取り出した値を、渡す相手のイベントのために覚える。
 func (rec *Recording) write(ctx context.Context, in <-chan recorded) {
 	defer close(rec.done)
 	for r := range in {
 		if rec.writeErr != nil {
+			continue
+		}
+		if rec.hold(r) {
 			continue
 		}
 		rec.written++
@@ -671,15 +680,31 @@ func (rec *Recording) write(ctx context.Context, in <-chan recorded) {
 		case r.observed.Access != nil:
 			rec.writeErr = rec.writeAccess(ctx, id, *r.observed)
 		default:
-			rec.writeErr = rec.writeEvent(ctx, id, *r.observed)
+			rec.writeErr = rec.writeEvent(ctx, id, r.session, *r.observed.Event)
 		}
 	}
 }
 
-// writeEvent は、イベントをステップにして足す。
-func (rec *Recording) writeEvent(ctx context.Context, id domain.StepID, o domain.Observation) error {
-	e := *o.Event
-	step, values := newStep(rec.r.rules, id, e, rec.kind(e))
+// hold は、r がステップにしない観測（domain.Probe.CarryTo）のイベントなら、取り出した値を渡す相手のために覚えて true を返す。
+func (rec *Recording) hold(r recorded) bool {
+	if r.observed == nil || r.observed.Event == nil {
+		return false
+	}
+	e := *r.observed.Event
+	to := rec.role(e).carryTo
+	if to == "" {
+		return false
+	}
+	rec.carried.hold(r.session, e, to)
+	return true
+}
+
+// writeEvent は、セッション s のイベントをステップにして足す。ステップにしない観測がこのイベントのために取り出した値があれば、
+// 先に足す。
+func (rec *Recording) writeEvent(ctx context.Context, id domain.StepID, s *boundSession, observed domain.Event) error {
+	e := rec.carried.give(s, observed)
+	o := domain.ObservedEvent(e)
+	step, values := newStep(rec.r.rules, id, e, rec.role(e).kind)
 	if err := rec.r.store.AppendStep(ctx, rec.id, step, values); err != nil {
 		return fmt.Errorf("append step %s: %w", id, err)
 	}
@@ -728,10 +753,12 @@ func (rec *Recording) signalStepped() {
 }
 
 // recorded は、記録の書き手（write）に届くもの。観測（ステップになるイベントかアクセス）と、捨てた数の知らせの
-// どちらか1つだけを持つ。捨てた数の知らせは観測ではないので、関連付けのルールには渡さない。
+// どちらか1つだけを observed と lost に持つ。捨てた数の知らせは観測ではないので、関連付けのルールには渡さない。
 type recorded struct {
 	observed *domain.Observation
 	lost     *domain.LostEvents
+	// session は、イベントを流したセッション。追跡が流したもの（tracerRecord）でだけ埋める。
+	session *boundSession
 }
 
 func observedRecord(o domain.Observation) recorded { return recorded{observed: &o} }
@@ -816,7 +843,16 @@ func newStep(rules []port.CorrelationRule, id domain.StepID, e domain.Event, kin
 		Time:      e.Time,
 		Stack:     slices.Clone(e.Stack),
 		Keys:      correlationKeys(rules, e),
+		Extracted: extractedValues(e),
 	}, domain.StepValues{Frames: slices.Clone(e.Values)}
+}
+
+// extractedValues は、イベントの取り出した値のコピーを返す。なければ nil を返す。
+func extractedValues(e domain.Event) map[string]string {
+	if len(e.Extracted) == 0 {
+		return nil
+	}
+	return maps.Clone(e.Extracted)
 }
 
 // correlationKeys は、どれかの関連付けのルールがイベントから取り出したキーを、重ねずに、ルールの順に返す。
@@ -916,7 +952,9 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	result := correlate(rec.r.rules, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
 	if rec.r.objects != nil && !rec.startup {
-		result = narrow(startObject(rec.object, events, rec.r.objects.Created), accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
+		start := startObject(rec.object, events, rec.r.objects.Created)
+		result = narrow(start.object, accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
+		result.Origin = start.origin(eventIDs)
 	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead

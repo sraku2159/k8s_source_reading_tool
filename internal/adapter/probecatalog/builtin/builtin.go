@@ -71,6 +71,8 @@ const (
 	ValueIndex   = "index"
 	// ValuePodIP は、Pod の status の更新の Pod の IP（status.podIPs の最初のもの。関連付けのルールの pod-endpoint）。
 	ValuePodIP = "podIP"
+	// ValueRequester は、kube-apiserver に作成を要求したユーザーの名前（objectidentifier/builtin の Created）。
+	ValueRequester = "requester"
 )
 
 // kube-proxy の転送のルールの書き込み（関連付けのルールの service-access）の値の名前。ClusterIP は net.IP のバイト列で、

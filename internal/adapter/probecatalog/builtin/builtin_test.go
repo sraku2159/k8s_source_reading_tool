@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -383,6 +384,27 @@ func TestAttemptsOfQueuedPod(t *testing.T) {
 	}
 }
 
+// ステップにせず、ほかの定義のイベントに値を渡す定義（domain.Probe.CarryTo）は、作成を要求したユーザーだけで、etcd への書き込みに渡す。
+// どのバージョンのソースにも置ける。
+func TestCarriedProbes(t *testing.T) {
+	for _, src := range []domain.ResolvedSource{kubernetesV1_15_0, kubernetesV1_25_0, kubernetesV1_35_0, kubernetesV1_36_0, kubernetesV1_38_0} {
+		got := map[domain.ProbeID]domain.ProbeID{}
+		for _, c := range components {
+			if c == componentbuiltin.Etcd {
+				continue
+			}
+			for _, p := range probesFor(t, c, src) {
+				if p.CarryTo != "" {
+					got[p.ID] = p.CarryTo
+				}
+			}
+		}
+		if want := (map[domain.ProbeID]domain.ProbeID{"apiserver-create-requester": "apiserver-etcd-write"}); !maps.Equal(got, want) {
+			t.Errorf("%s: carried probes = %v, want %v", src.Spec.Ref, got, want)
+		}
+	}
+}
+
 // 確かめた結果はコミットごとに覚え、同じコミットのファイルを読み直さない。読めないコミットのファイルは読まない。
 func TestPlacementsAreRemembered(t *testing.T) {
 	b := &testdataBrowser{}
@@ -459,7 +481,7 @@ func TestExtractionNamesAreKnown(t *testing.T) {
 		builtin.ValueRevision, builtin.ValueNode, builtin.ValueAttempts, builtin.ValueCode, builtin.ValueParentGoroutine,
 		builtin.ValueSucceeded, builtin.ValueExpectedRevision, builtin.ValueWatchID, builtin.ValueIndex,
 		builtin.ValuePodIP, builtin.ValueServicePort, builtin.ValueChain, builtin.ValueClusterIPLen, builtin.ValuePort,
-		builtin.ValueProtocol,
+		builtin.ValueProtocol, builtin.ValueRequester,
 	}
 	known = append(known, builtin.ValueClusterIPBytes...)
 	for _, c := range components {
@@ -515,10 +537,13 @@ var movedFromExperiment = map[domain.ProbeID]string{
 }
 
 // notFromExperiment は、実験の tracepoint にない観測する箇所と、どこで確かめたか。Service へのアクセス（0030）の
-// つなぎのために足したもので、式は本物のバイナリ（Kubernetes v1.36.0、-N -l）の DWARF で翻訳できることを確かめた。
+// つなぎのために足したものは、式を本物のバイナリ（Kubernetes v1.36.0、-N -l）の DWARF で翻訳できることを確かめた。
+// apiserver-create-requester は、動いている kube-apiserver（v1.38.0、-N -l）で、Service と、その途中で作られる IPAddress の
+// ユーザーを読めることを確かめた。
 var notFromExperiment = map[domain.ProbeID]string{
-	"apiserver-pod-status":  "#680",
-	"apiserver-etcd-delete": "#680",
+	"apiserver-create-requester": "#996",
+	"apiserver-pod-status":       "#680",
+	"apiserver-etcd-delete":      "#680",
 }
 
 // addedToExperiment は、実験のあとで取り出す値を足した観測する箇所と、足した式。古いバージョンの assume を、kube-apiserver の watch の

@@ -100,6 +100,9 @@ type Step struct {
 	Time      time.Time
 	Stack     []Frame
 	Keys      []CorrelationKey
+	// Extracted は、観測する箇所で取り出した値（Event.Extracted、名前から値）。読めなかった値は空の文字列にする。
+	// この項目を足す前に記録したトレースと、値を取り出さない箇所のステップでは空。
+	Extracted map[string]string
 }
 
 // StepValues はステップのスタックの各フレームの値。Step.Stack と同じ順に並べる。
@@ -133,6 +136,9 @@ type TraceResult struct {
 	// Unrelated は、送信したデータに関係しないとみなしたステップ（docs/decisions/0016-trace-filtering.md の決まり）。
 	// ステップは保存したまま残し、取り出しと表示ではデフォルトで出さない。絞らなかったときは空。
 	Unrelated []StepID
+	// Origin は、送信したオブジェクトが分からない記録で、関係する処理に分ける基準にしたオブジェクト。送信したオブジェクトを
+	// 基準にしたとき、分けなかったとき、この項目を足す前に記録したトレースでは nil。
+	Origin *TraceOrigin
 	// Captures は、記録の途中に詳しく記録する関数の入口で取ったスナップショットのマーク。At の古いものから並べる。
 	Captures []CaptureMark
 	// CaptureSkips は、入口に当たったがスナップショットを取らなかったマーク。At の古いものから並べる。
@@ -147,6 +153,15 @@ type TraceResult struct {
 	// 記録したトレースは、最後に置いたときの観測しない定義だけを持つ（途中で直した定義は入れず、なくなれば空で入れる）。
 	Unplaced   map[ComponentName][]UnplacedProbe
 	FinishedAt time.Time
+}
+
+// TraceOrigin は、記録の中で最初に作られたオブジェクトと、それを作ったステップ
+// （docs/decisions/0016-trace-filtering.md）。どのオブジェクトを基準に分けたかを、見る人に知らせるのに使う。
+type TraceOrigin struct {
+	Step StepID
+	// Namespace は、名前空間に属さないオブジェクトでは空。
+	Namespace string
+	Name      string
 }
 
 // SnapshotMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0011-snapshot-storage.md の案「印1」）。
@@ -300,7 +315,7 @@ func (t Trace) Summarize() TraceSummary {
 
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
 // ステップ、アクセス（Accesses）、捨てた数の知らせ（Losses）は同じ ID の空間に置くので、ID が重なれば誤りとする。
-// 関連付け、まとまり、Uncorrelated、Unrelated は、ステップとアクセスを指せ、捨てた数の知らせを指せない。
+// 関連付け、まとまり、Uncorrelated、Unrelated、Origin は、ステップとアクセスを指せ、捨てた数の知らせを指せない。
 // 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまり、Uncorrelated と Unrelated の両方に
 // 入ったステップも誤りとする。
 func (t Trace) Validate() error {
@@ -336,6 +351,11 @@ func (t Trace) Validate() error {
 			if err := refer(id); err != nil {
 				return fmt.Errorf("merge group %w", err)
 			}
+		}
+	}
+	if o := t.Result.Origin; o != nil {
+		if err := refer(o.Step); err != nil {
+			return fmt.Errorf("origin %s/%s %w", o.Namespace, o.Name, err)
 		}
 	}
 	uncorrelated := make(map[StepID]bool, len(t.Result.Uncorrelated))

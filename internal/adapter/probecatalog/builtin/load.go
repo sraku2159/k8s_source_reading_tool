@@ -155,6 +155,7 @@ func fromProtoProbe(p *catalogv1.ProbeDefinition) domain.Probe {
 		StepKind:  p.GetStepKind(),
 		// Description は、サブゴールの下書きの説明（docs/decisions/0023-goal-driven-reading.md）。
 		Description: p.GetDescription(),
+		CarryTo:     domain.ProbeID(p.GetCarryTo()),
 	}
 	for _, x := range p.GetExtract() {
 		out.Extract = append(out.Extract, domain.Extraction{Name: x.GetName(), Expr: x.GetExpr()})

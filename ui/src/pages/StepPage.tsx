@@ -9,6 +9,7 @@ import { FrameSource } from "./source/FrameSource";
 import { SourceTraceContext } from "./source/sourceTrace";
 import { shortFunction } from "../api/functionName";
 import { callFlow, describeFolded, toggleOpened, type FlowFrame } from "./trace/stepFlow";
+import { ExtractedValues } from "./trace/ExtractedValues";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
 import { frameValuesAt, stackIndex } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
@@ -21,7 +22,7 @@ import { useStackViews, type StackViewControls } from "./values/useStackViews";
 import { FrameVariables } from "./values/ValueTree";
 
 /**
- * トレースの1つのステップ。ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
+ * トレースの1つのステップ。観測したときに取り出した値、ほかのステップとの関連付けと、その根拠になった値の種類と値、ステップの中で呼ばれた
  * 関数の流れ（主要な関数を出し、標準ライブラリと vendor の関数は折りたたむ）と、各フレームの引数とローカル変数を出す。
  * トレースは親のトレースのページが読んだものを使い、値はステップごとに GetStepValues で読む。
  */
@@ -69,6 +70,7 @@ function StepBody({ traceId, stepId, trace }: StepBodyProps) {
         </Anchor>
       </Group>
       <StepSummary view={view} />
+      <ExtractedValues step={view.step} />
       <StepLinks view={view} linkTo={(id) => `../steps/${encodeURIComponent(id)}`} />
       <FlowSection view={view} traceId={traceId} />
     </>

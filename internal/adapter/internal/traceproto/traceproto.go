@@ -274,6 +274,11 @@ func KeyToProtoOrNil(k domain.CorrelationKey) *tracev1.CorrelationKey {
 	return KeyToProto(k)
 }
 
+// extractedCopy は、取り出した値のコピーを返す。空なら nil を返す。
+func extractedCopy(m map[string]string) map[string]string {
+	return mapEntries(m, func(name, value string) (string, string) { return name, value })
+}
+
 // StepToProto は、ステップを変換する（値は含めない）。
 func StepToProto(s domain.Step) *tracev1.Step {
 	return &tracev1.Step{
@@ -286,6 +291,7 @@ func StepToProto(s domain.Step) *tracev1.Step {
 		Time:      commonproto.TimeToProto(s.Time),
 		Stack:     commonproto.FramesToProto(s.Stack),
 		Keys:      commonproto.Map(s.Keys, KeyToProto),
+		Extracted: extractedCopy(s.Extracted),
 	}
 }
 
@@ -301,6 +307,7 @@ func StepFromProto(p *tracev1.Step) domain.Step {
 		Time:      commonproto.TimeFromProto(p.GetTime()),
 		Stack:     commonproto.FramesFromProto(p.GetStack()),
 		Keys:      commonproto.Map(p.GetKeys(), KeyFromProto),
+		Extracted: extractedCopy(p.GetExtracted()),
 	}
 }
 
@@ -470,6 +477,21 @@ func StepIDsFromProto(ids []string) []domain.StepID {
 	return commonproto.Map(ids, func(id string) domain.StepID { return domain.StepID(id) })
 }
 
+// originToProto は、分ける基準にしたオブジェクトを変換する。なければ nil を返す。
+func originToProto(o *domain.TraceOrigin) *tracev1.Origin {
+	if o == nil {
+		return nil
+	}
+	return &tracev1.Origin{Step: string(o.Step), Namespace: o.Namespace, Name: o.Name}
+}
+
+func originFromProto(p *tracev1.Origin) *domain.TraceOrigin {
+	if p == nil {
+		return nil
+	}
+	return &domain.TraceOrigin{Step: domain.StepID(p.GetStep()), Namespace: p.GetNamespace(), Name: p.GetName()}
+}
+
 // ResultToProto は、関連付けの結果を変換する。
 func ResultToProto(r domain.TraceResult) *tracev1.Result {
 	var overhead *tracev1.Overhead
@@ -491,6 +513,7 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		}),
 		Uncorrelated: StepIDsToProto(r.Uncorrelated),
 		Unrelated:    StepIDsToProto(r.Unrelated),
+		Origin:       originToProto(r.Origin),
 		Captures:     commonproto.Map(r.Captures, CaptureMarkToProto),
 		CaptureSkips: commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
 		Overhead:     overhead,
@@ -521,6 +544,7 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		}),
 		Uncorrelated: StepIDsFromProto(p.GetUncorrelated()),
 		Unrelated:    StepIDsFromProto(p.GetUnrelated()),
+		Origin:       originFromProto(p.GetOrigin()),
 		Captures:     commonproto.Map(p.GetCaptures(), CaptureMarkFromProto),
 		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
 		Overhead:     overhead,

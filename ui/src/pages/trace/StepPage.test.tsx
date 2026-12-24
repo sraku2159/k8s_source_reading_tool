@@ -117,6 +117,32 @@ describe("StepPage", () => {
     expect(getTrace).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the values extracted at the step with what they mean, and says when none are recorded", async () => {
+    const scheduled: MessageInitShape<typeof TraceSchema> = {
+      id: "t1",
+      steps: [
+        {
+          id: "s1",
+          component: "kube-scheduler",
+          extracted: { attempts: "2", name: "web-1", note: "", resourceVersion: "9" },
+        },
+        { id: "s2", component: "kube-scheduler" },
+      ],
+      result: { finishedAt: { seconds: 160n } },
+    };
+    const { router } = open("/traces/t1/steps/s1", { getTrace: () => ({ trace: scheduled }) });
+    const section = () => screen.findByRole("region", { name: "取り出した値" });
+    expect(texts(await section())).toEqual([
+      "スケジューリングの試行回数（attempts）: 2 この Pod のスケジューリングは 2 回目です。回数には、このステップの試行も入ります。",
+      "名前（name）: web-1",
+      "resourceVersion: 9",
+      "note: 空の文字列か、読めなかった値です",
+    ]);
+    await act(() => router.navigate("/traces/t1/steps/s2"));
+    await screen.findByRole("heading", { name: "ID s2 のステップ" });
+    expect((await section()).textContent).toContain("このステップには、取り出した値が記録されていません。");
+  });
+
   it("shows a Service access at the other end of a link as an access, without a link to open", async () => {
     const getTrace = vi.fn(() => ({
       trace: {

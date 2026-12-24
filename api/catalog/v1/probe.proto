@@ -52,6 +52,9 @@ message ProbeDefinition {
   // variants は、同じ処理をする関数の名前、引数、型が違うバージョンでの書き方（#801）。参照先のソースで、定義そのもの、
   // variants の順に確かめ、最初に置けた書き方で観測する。どの書き方でも置けなければ、理由を付けて外す。
   repeated ProbeVariant variants = 14;
+  // carry_to に観測する箇所の id を書くと、観測したイベントをステップにせず、取り出した値を、同じ goroutine で次に観測した
+  // その箇所のイベントに渡す（domain.Probe.CarryTo）。値が必要な位置と、値を読める位置が違うときに書く。
+  string carry_to = 15;
 }
 
 // ProbeVariant は、観測する箇所の、別のバージョンでの書き方。書いた項目だけを定義の項目と入れ替え、書かない項目は定義の

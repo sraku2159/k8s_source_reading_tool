@@ -9,12 +9,15 @@ import (
 )
 
 func TestNarrow(t *testing.T) {
-	web := domain.SubmittedObject{Namespace: "default", Name: "web"}
+	web := domain.ObjectRef{Namespace: "default", Name: "web"}
 	key := domain.CorrelationKey{Kind: domain.KeyWorkqueueKey, Value: "x"}
 	link := func(from, to domain.StepID) domain.Link {
 		return domain.Link{From: from, To: to, Basis: []domain.CorrelationKey{key}}
 	}
 	ref := func(ns, name string) domain.ObjectRef { return domain.ObjectRef{Namespace: ns, Name: name} }
+	service := func(ns, name string) domain.ObjectRef {
+		return domain.ObjectRef{Namespace: ns, Name: name, Resource: "services/specs"}
+	}
 	type step struct {
 		id      domain.StepID
 		objects []domain.ObjectRef
@@ -22,7 +25,7 @@ func TestNarrow(t *testing.T) {
 	}
 	cases := []struct {
 		name             string
-		object           domain.SubmittedObject
+		object           domain.ObjectRef
 		steps            []step
 		result           domain.TraceResult
 		wantUncorrelated []domain.StepID
@@ -123,6 +126,48 @@ func TestNarrow(t *testing.T) {
 			},
 		},
 		{
+			// kube-proxy の書き込みは種類まで分かるので、Service を起点にしたときだけ、起点を指すものになる。つながったアクセスも
+			// たどれる。
+			name:   "rules of the service are reached from the service",
+			object: domain.ObjectRef{Namespace: "default", Name: "web", Resource: "services/specs"},
+			steps: []step{
+				{id: "create", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "proxy-write", objects: []domain.ObjectRef{service("default", "web")}},
+				{id: "access", access: true},
+				{id: "other-write", objects: []domain.ObjectRef{service("default", "db")}},
+				{id: "other-access", access: true},
+			},
+			result:           domain.TraceResult{Links: []domain.Link{link("proxy-write", "access"), link("other-write", "other-access")}, Uncorrelated: []domain.StepID{"create"}},
+			wantUncorrelated: []domain.StepID{"create"},
+			wantUnrelated:    []domain.StepID{"other-write", "other-access"},
+		},
+		{
+			// 画面から送った Deployment には、同じ名前の Service のルールを、名前だけでは関係させない（0016）。
+			name:   "rules of a service with the same name stay unrelated",
+			object: web,
+			steps: []step{
+				{id: "add", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "sync"},
+				{id: "proxy-write", objects: []domain.ObjectRef{service("default", "web")}},
+				{id: "access", access: true},
+			},
+			result:        domain.TraceResult{Links: []domain.Link{link("add", "sync"), link("proxy-write", "access")}},
+			wantUnrelated: []domain.StepID{"proxy-write", "access"},
+		},
+		{
+			// アクセスを通して kube-proxy の書き込みまでたどれても、その Service の名前で関係するものを広げない。
+			name:   "a reached service does not spread by its name",
+			object: web,
+			steps: []step{
+				{id: "pod-status", objects: []domain.ObjectRef{ref("default", "web")}},
+				{id: "access", access: true},
+				{id: "proxy-write", objects: []domain.ObjectRef{service("default", "front")}},
+				{id: "endpoints", objects: []domain.ObjectRef{ref("default", "front")}},
+			},
+			result:        domain.TraceResult{Links: []domain.Link{link("pod-status", "access"), link("proxy-write", "access")}, Uncorrelated: []domain.StepID{"endpoints"}},
+			wantUnrelated: []domain.StepID{"endpoints"},
+		},
+		{
 			name:             "no submitted object narrows nothing",
 			steps:            []step{{id: "add", objects: []domain.ObjectRef{ref("default", "web")}}, {id: "lease"}},
 			result:           domain.TraceResult{Uncorrelated: []domain.StepID{"add", "lease"}},
@@ -174,21 +219,22 @@ func TestStartObject(t *testing.T) {
 		o, ok := creations[e.Probe]
 		return o, ok
 	}
-	web := domain.SubmittedObject{Namespace: "default", Name: "web"}
+	ref := func(name string) domain.ObjectRef { return domain.ObjectRef{Namespace: "default", Name: name} }
+	none := narrowingStart{event: -1}
 	db := domain.SubmittedObject{Namespace: "default", Name: "db"}
 	cases := []struct {
 		name   string
 		object domain.SubmittedObject
 		events []domain.Event
-		want   domain.SubmittedObject
+		want   narrowingStart
 	}{
-		{"submitted object wins", db, []domain.Event{at(1, "create-web")}, db},
-		{"first created object", domain.SubmittedObject{}, []domain.Event{at(1, "lease"), at(2, "create-web"), at(3, "create-db")}, web},
-		{"earliest time, not first in order", domain.SubmittedObject{}, []domain.Event{at(3, "create-db"), at(2, "create-web")}, web},
-		{"same time keeps the earlier event", domain.SubmittedObject{}, []domain.Event{at(2, "create-db"), at(2, "create-web")}, db},
-		{"object without a name is skipped", domain.SubmittedObject{}, []domain.Event{at(1, "create-uid"), at(2, "create-web")}, web},
-		{"nothing created", domain.SubmittedObject{}, []domain.Event{at(1, "lease")}, domain.SubmittedObject{}},
-		{"no events", domain.SubmittedObject{}, nil, domain.SubmittedObject{}},
+		{"submitted object wins", db, []domain.Event{at(1, "create-web")}, narrowingStart{ref("db"), -1}},
+		{"first created object", domain.SubmittedObject{}, []domain.Event{at(1, "lease"), at(2, "create-web"), at(3, "create-db")}, narrowingStart{ref("web"), 1}},
+		{"earliest time, not first in order", domain.SubmittedObject{}, []domain.Event{at(3, "create-db"), at(2, "create-web")}, narrowingStart{ref("web"), 1}},
+		{"same time keeps the earlier event", domain.SubmittedObject{}, []domain.Event{at(2, "create-db"), at(2, "create-web")}, narrowingStart{ref("db"), 0}},
+		{"object without a name is skipped", domain.SubmittedObject{}, []domain.Event{at(1, "create-uid"), at(2, "create-web")}, narrowingStart{ref("web"), 1}},
+		{"nothing created", domain.SubmittedObject{}, []domain.Event{at(1, "lease")}, none},
+		{"no events", domain.SubmittedObject{}, nil, none},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -196,5 +242,17 @@ func TestStartObject(t *testing.T) {
 				t.Errorf("startObject = %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestNarrowingStartOrigin(t *testing.T) {
+	ids := []domain.StepID{"s1", "s3"}
+	web := domain.ObjectRef{Namespace: "default", Name: "web", Resource: "services/specs"}
+	if got := (narrowingStart{web, -1}).origin(ids); got != nil {
+		t.Errorf("origin of a submitted object = %+v, want nil", got)
+	}
+	want := &domain.TraceOrigin{Step: "s3", Namespace: "default", Name: "web"}
+	if got := (narrowingStart{web, 1}).origin(ids); !reflect.DeepEqual(got, want) {
+		t.Errorf("origin = %+v, want %+v", got, want)
 	}
 }
