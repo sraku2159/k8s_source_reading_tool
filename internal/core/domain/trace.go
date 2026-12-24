@@ -148,16 +148,27 @@ type TraceResult struct {
 	// StartError は、起動の記録（TraceHeader.Startup）で、起動の操作が失敗したときの理由。成功したとき、起動が終わる前に
 	// 記録を終えたとき、起動の記録でないときは空。
 	StartError string
+	// SubmitFailure は、記録を始めた送信が失敗したこと。成功したとき、送信で始めた記録でないとき、この項目を足す前に記録した
+	// トレースでは nil（#969）。
+	SubmitFailure *SubmitFailure
 	// Unplaced は、記録を始めたあとに取り付けた（起動の記録の続くコンポーネント、起動し直し）か定義を替えたことで、観測しない
 	// 定義が TraceHeader.Unplaced から変わったコンポーネントの、観測しなかった定義と理由のすべて。途中で観測を始めた（直した）定義と
 	// 途中で外した定義も、その時刻（UnplacedProbe.Until）と一緒に残す。変わったコンポーネントがなければ nil。2026-12-23 より前に
 	// 記録したトレースは、最後に置いたときの観測しない定義だけを持つ（途中で直した定義は入れず、なくなれば空で入れる）。
 	Unplaced map[ComponentName][]UnplacedProbe
 	// Interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと。そのあとの処理のステップと、Captures、
-	// CaptureSkips、Overhead、StartError、Unplaced は残っていない。
+	// CaptureSkips、Overhead、StartError、SubmitFailure、Unplaced は残っていない。
 	Interrupted bool
 	// FinishedAt は、記録を終えた時刻。Interrupted なら、最後に記録したものの時刻（分からなければゼロ値）。
 	FinishedAt time.Time
+}
+
+// SubmitFailure は、記録を始めた送信の失敗。
+type SubmitFailure struct {
+	// Reason は、送信先が返した理由（表示用）。
+	Reason string
+	// OutcomeUnknown は、時間切れなどで、オブジェクトが作られた（変わった）かどうかが分からないこと。false なら確かに断られた。
+	OutcomeUnknown bool
 }
 
 // TraceOrigin は、記録の中で最初に作られたオブジェクトと、それを作ったステップ

@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +56,12 @@ type tracedSubmission struct {
 
 func newTracedSubmission(t *testing.T, quiet, limit time.Duration) tracedSubmission {
 	t.Helper()
+	return newTracedSubmissionOf(t, quiet, limit, context.DeadlineExceeded)
+}
+
+// newTracedSubmissionOf は、名前が a のものを refusal で断る送信先を組み込む。
+func newTracedSubmissionOf(t *testing.T, quiet, limit time.Duration, refusal error) tracedSubmission {
+	t.Helper()
 	etcd := domain.Process{Component: "etcd", PID: 7, BinaryPath: "/bin/etcd"}
 	tracer := tracerfake.New(etcd)
 	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{
@@ -72,7 +80,7 @@ func newTracedSubmission(t *testing.T, quiet, limit time.Duration) tracedSubmiss
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.fixture = newFixtureWith(t, rejecting("a", context.DeadlineExceeded), withRecording(tracingRecording{s.tracing}))
+	s.fixture = newFixtureWith(t, rejecting("a", refusal), withRecording(tracingRecording{s.tracing}))
 	s.txn = func() { tracer.Run(etcd, tracerfake.Call{Function: etcdTxn, Goroutine: 1}) }
 	return s
 }
@@ -111,8 +119,32 @@ func TestStepsAfterATimedOutSubmissionAreRecorded(t *testing.T) {
 func TestRecordingOfATimedOutSubmissionEndsAtTheLimit(t *testing.T) {
 	s := newTracedSubmission(t, time.Hour, 200*time.Millisecond)
 	submitTimedOut(t, s)
-	if r := s.ended(t); r.Reason != usecase.StopMaxDuration || r.Trace.Header.Object.Name != "a" {
+	r := s.ended(t)
+	if r.Reason != usecase.StopMaxDuration || r.Trace.Header.Object.Name != "a" {
 		t.Errorf("ended = %s for %q, want max-duration for a", r.Reason, r.Trace.Header.Object.Name)
+	}
+	if f := r.Trace.Result.SubmitFailure; f == nil || !f.OutcomeUnknown || !strings.Contains(f.Reason, "deadline exceeded") {
+		t.Errorf("the failure in the trace = %+v, want the timeout with an unknown outcome", f)
+	}
+}
+
+// 断られた送信の記録には、断られた理由が残る。成功した送信の記録には何も残らない（#969）。
+func TestTraceTellsWhyTheSubmissionWasRefused(t *testing.T) {
+	s := newTracedSubmissionOf(t, time.Hour, time.Hour, fmt.Errorf("selector does not match: %w", domain.ErrInvalidArgument))
+	if err := submitConfigMap(t.Context(), s.fixture, "a", ""); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("submit a = %v, want invalid_argument", err)
+	}
+	if f := s.ended(t).Trace.Result.SubmitFailure; f == nil || f.OutcomeUnknown || !strings.Contains(f.Reason, "selector does not match") {
+		t.Errorf("the failure in the trace = %+v, want the reason the submission was refused", f)
+	}
+	if err := submitConfigMap(t.Context(), s.fixture, "b", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.tracing.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f := s.ended(t).Trace.Result.SubmitFailure; f != nil {
+		t.Errorf("the failure of the accepted submission = %+v, want none", f)
 	}
 }
 

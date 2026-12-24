@@ -20,8 +20,9 @@ type fixedRecording domain.TraceID
 func (fixedRecording) Start(context.Context, domain.SubmittedObject) (domain.TraceID, error) {
 	return "", nil
 }
-func (fixedRecording) Stop(context.Context) (domain.TraceID, error)    { return "", nil }
-func (fixedRecording) StopTrace(context.Context, domain.TraceID) error { return nil }
+func (fixedRecording) Stop(context.Context) (domain.TraceID, error)          { return "", nil }
+func (fixedRecording) SubmissionFailed(domain.TraceID, domain.SubmitFailure) {}
+func (fixedRecording) StopTrace(context.Context, domain.TraceID) error       { return nil }
 func (fixedRecording) RecordStart(ctx context.Context, _ domain.ComponentName, run func(context.Context) error) error {
 	return run(ctx)
 }

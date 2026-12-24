@@ -217,7 +217,8 @@ test("[158] 断られた送信のトレースで、失敗したと分かる", as
 
   await page.goto(traceUrl(found?.id ?? ""));
   await expect(page.getByRole("heading", { name: `トレース ${found?.id}` })).toBeVisible();
-  await expect(page.getByText("selector", { exact: false })).toBeVisible();
-  await expect(page.getByText(/送信に失敗/)).toBeVisible();
+  const alert = page.getByRole("alert").filter({ hasText: "この送信に失敗しました" });
+  await expect(alert).toContainText("selector");
+  await expect(alert).toContainText("断られたので、オブジェクトは作られていません");
   expect(errors).toEqual([]);
 });

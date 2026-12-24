@@ -26,6 +26,9 @@ type Recording interface {
 	// StopTrace は、トレース id の記録の途中なら終える。id を記録していなければ、ほかの記録を止めずに domain.ErrNotFound を
 	// 返す。ctx が先に終わったら、記録が終わるのを待たずに戻る（記録はそのあとで終わる）。
 	StopTrace(ctx context.Context, id domain.TraceID) error
+	// SubmissionFailed は、トレース id の記録を始めた送信が失敗したことを、記録を終えるときにトレースに残す。id を記録して
+	// いなければ何もしない。
+	SubmissionFailed(id domain.TraceID, f domain.SubmitFailure)
 	// RecordStart は、コンポーネントを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。
 	// component は run が起動するただ1つのコンポーネントで、空なら、クラスタのすべてのコンポーネントを起動する。run の
 	// 誤りをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。

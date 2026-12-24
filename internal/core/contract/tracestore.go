@@ -157,6 +157,23 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		}
 	})
 
+	t.Run("FailedSubmission", func(t *testing.T) {
+		// 失敗した送信の記録（#969）。
+		f := newFixture(t)
+		ctx := testContext(t)
+		id, err := f.Store.Create(ctx, sampleHeader("Deployment", "c0ffee", 0))
+		must(t, err, "Create")
+		want := &domain.SubmitFailure{Reason: "create: context deadline exceeded", OutcomeUnknown: true}
+		must(t, f.Store.Finish(ctx, id, domain.TraceResult{SubmitFailure: want, FinishedAt: sampleTime(1)}), "Finish")
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if got.Result == nil || !reflect.DeepEqual(got.Result.SubmitFailure, want) {
+				t.Errorf("%s: Get = %+v, want the failure %+v", name, got.Result, want)
+			}
+		}
+	})
+
 	t.Run("RestartMarks", func(t *testing.T) {
 		f := newFixture(t)
 		if f.SkipRestartMarks != "" {

@@ -373,6 +373,26 @@ describe("TracePage", () => {
   });
 });
 
+describe("TracePage of a failed submission", () => {
+  const refused = (outcomeUnknown: boolean): MessageInitShape<typeof TraceSchema> => ({
+    id: "t1",
+    header: { object: { gvk: { kind: "Deployment" }, name: "web", operation: Operation.CREATE } },
+    steps: [{ id: "s1", component: "kube-apiserver", function: "create" }],
+    result: { submitFailure: { reason: "selector does not match", outcomeUnknown }, finishedAt: { seconds: 160n } },
+  });
+
+  it.each([
+    [false, "断られたので、オブジェクトは作られていません"],
+    [true, "オブジェクトが作られたか（変わったか）は分かりません"],
+  ])("shows the reason, and whether the object was created (outcome unknown: %s)", async (unknown, text) => {
+    open("/traces/t1", { getTrace: () => ({ trace: refused(unknown) }) });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("この送信に失敗しました");
+    expect(alert.textContent).toContain("selector does not match");
+    expect(alert.textContent).toContain(text);
+  });
+});
+
 describe("TracePage of a start", () => {
   const failedStart: MessageInitShape<typeof TraceSchema> = {
     id: "t1",

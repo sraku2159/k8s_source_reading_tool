@@ -113,6 +113,7 @@ func (s *submissions) keep(started domain.TraceID, err error) error {
 	if !s.isCurrent(started) {
 		return failedSubmission(err, started, recordingEnded)
 	}
+	s.recording.SubmissionFailed(started, domain.SubmitFailure{Reason: err.Error(), OutcomeUnknown: true})
 	s.unfinished = started
 	return failedSubmission(err, started, recordingContinuing)
 }
@@ -125,6 +126,7 @@ func (s *submissions) abandon(ctx context.Context, started domain.TraceID, err e
 	if started == "" {
 		return toConnectError(err)
 	}
+	s.recording.SubmissionFailed(started, domain.SubmitFailure{Reason: err.Error()})
 	// 送信を取り消されても、記録は終える。
 	ended, endErr := s.end(context.WithoutCancel(ctx), started)
 	state := recordingEnded

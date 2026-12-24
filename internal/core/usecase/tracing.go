@@ -463,6 +463,17 @@ func (t *Tracing) StopTrace(ctx context.Context, id domain.TraceID) (domain.Trac
 	return a.end(ctx, StopByStarter)
 }
 
+// SubmissionFailed は、トレース id の記録を始めた送信が失敗したことを、記録を終えるときにトレースに残す
+// （domain.TraceResult.SubmitFailure）。id を記録していなければ何もしない。
+func (t *Tracing) SubmissionFailed(id domain.TraceID, f domain.SubmitFailure) {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a != nil && a.rec.ID() == id {
+		a.rec.setSubmitFailure(f)
+	}
+}
+
 // requestStop は、記録を reason で終えるよう watch に求める。すでに求めがあれば何もしない。
 func (a *activeRecording) requestStop(reason StopReason) {
 	select {
