@@ -2,6 +2,7 @@ import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantin
 import { useState, type ReactNode } from "react";
 import type { SourceReleases } from "../../gen/ui/v1/release_pb";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
+import { operationLabel } from "../../cluster/useRunningOperation";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
@@ -27,7 +28,8 @@ import { useStartPreview } from "./useStartPreview";
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
  * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
  * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
- * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。
+ * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。operation は進行中のクラスタの操作の名前（なければ空）で、
+ * 終わるまで起動できないようにする。starting は起動を始めるよう頼んでいる途中か、failure は始められなかった理由。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -41,6 +43,9 @@ interface ConfirmProps {
   input: StartInput;
   releases: readonly SourceReleases[];
   change: VersionChange;
+  operation: string;
+  starting: boolean;
+  failure: string | undefined;
   onLaunchChange: (choice: LaunchChoice) => void;
   onStart: (resets: StartResets) => void;
   onClose: () => void;
@@ -50,13 +55,25 @@ interface ConfirmProps {
 export type StartResets = Pick<StartInput, "resetData" | "resetSettings">;
 
 /** 確認の中身。閉じると消えるので、元に戻す選択は、開くたびに「残す」に戻る。 */
-function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: ConfirmProps) {
+function Confirm({
+  input,
+  releases,
+  change,
+  operation,
+  starting,
+  failure,
+  onLaunchChange,
+  onStart,
+  onClose,
+}: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
   const [resetSettings, setResetSettings] = useState<string[]>([]);
   return (
     <>
+      {/* 操作が終わると、動いているビルドと書き換えが変わっているので、見込みを読み直す。 */}
       <Preview
+        key={operation}
         input={input}
         resetData={resetData}
         onResetDataChange={setResetData}
@@ -77,13 +94,22 @@ function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: 
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
       {record ? <Text size="sm">起動を最初から記録します。記録は「トレース」の一覧に入ります。</Text> : null}
+      {operation === "" ? null : (
+        <Alert color="neutral" title="別の操作が進行中です">
+          {operationLabel(operation)}
+          が進行中です。終わるまで、クラスタを起動できません。選んだ内容は、このまま残ります。
+        </Alert>
+      )}
+      {failure ? <Alert color="danger">{failure}</Alert> : null}
       <Group gap="xs" justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="default" disabled={starting} onClick={onClose}>
           起動しない
         </Button>
         <Button
           data-autofocus
           color={resetData ? "danger" : undefined}
+          disabled={operation !== ""}
+          loading={starting}
           onClick={() => onStart({ resetData, resetSettings })}
         >
           {resetData ? "データを消して起動" : "この内容で起動"}

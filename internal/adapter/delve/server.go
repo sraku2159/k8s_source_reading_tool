@@ -22,6 +22,7 @@ import (
 	"github.com/go-delve/delve/service/api"
 	"github.com/go-delve/delve/service/rpc2"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/ptracer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/sourcepath"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -108,6 +109,10 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	}
 	s, err := launch(ctx, cfg, info, "attach", strconv.Itoa(p.PID))
 	if err != nil {
+		// dlv の誤りの文は権限の設定を疑うので、先に取り付いているものがあれば、それを書く。
+		if t, ok := ptracer.Of(p.PID); ok {
+			return nil, fmt.Errorf("delve: process %d: %s is already attached to it with ptrace: %w", p.PID, t, err)
+		}
 		return nil, fmt.Errorf("delve: process %d: %w", p.PID, err)
 	}
 	s.pid = p.PID

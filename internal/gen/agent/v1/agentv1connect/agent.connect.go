@@ -177,6 +177,9 @@ const (
 	AgentServiceNetEventsProcedure = "/kaidoku.agent.v1.AgentService/NetEvents"
 	// AgentServiceDetachNetProcedure is the fully-qualified name of the AgentService's DetachNet RPC.
 	AgentServiceDetachNetProcedure = "/kaidoku.agent.v1.AgentService/DetachNet"
+	// AgentServiceReleaseAttachmentsProcedure is the fully-qualified name of the AgentService's
+	// ReleaseAttachments RPC.
+	AgentServiceReleaseAttachmentsProcedure = "/kaidoku.agent.v1.AgentService/ReleaseAttachments"
 )
 
 // AgentServiceClient is a client for the kaidoku.agent.v1.AgentService service.
@@ -295,6 +298,10 @@ type AgentServiceClient interface {
 	NetEvents(context.Context, *connect.Request[v1.NetEventsRequest]) (*connect.ServerStreamForClient[v1.NetEventsResponse], error)
 	// DetachNet は、接続の観測を外し、ID を忘れる。
 	DetachNet(context.Context, *connect.Request[v1.DetachNetRequest]) (*connect.Response[v1.DetachNetResponse], error)
+	// ReleaseAttachments は、エージェントが付けて、まだ外していないもの（追跡、デバッガ、スナップショットを取る仕組み、接続の観測）を
+	// すべて外し、開いているダンプを閉じる。止まっていたプロセスは動き出す。前に返した ID は、どれも not_found になる。
+	// 強制終了したバックエンドが残したものを片付けるために、バックエンドが始まったときに1回呼ぶ。
+	ReleaseAttachments(context.Context, *connect.Request[v1.ReleaseAttachmentsRequest]) (*connect.Response[v1.ReleaseAttachmentsResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the kaidoku.agent.v1.AgentService service. By
@@ -614,6 +621,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("DetachNet")),
 			connect.WithClientOptions(opts...),
 		),
+		releaseAttachments: connect.NewClient[v1.ReleaseAttachmentsRequest, v1.ReleaseAttachmentsResponse](
+			httpClient,
+			baseURL+AgentServiceReleaseAttachmentsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ReleaseAttachments")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -670,6 +683,7 @@ type agentServiceClient struct {
 	attachNet          *connect.Client[v1.AttachNetRequest, v1.AttachNetResponse]
 	netEvents          *connect.Client[v1.NetEventsRequest, v1.NetEventsResponse]
 	detachNet          *connect.Client[v1.DetachNetRequest, v1.DetachNetResponse]
+	releaseAttachments *connect.Client[v1.ReleaseAttachmentsRequest, v1.ReleaseAttachmentsResponse]
 }
 
 // Build calls kaidoku.agent.v1.AgentService.Build.
@@ -927,6 +941,11 @@ func (c *agentServiceClient) DetachNet(ctx context.Context, req *connect.Request
 	return c.detachNet.CallUnary(ctx, req)
 }
 
+// ReleaseAttachments calls kaidoku.agent.v1.AgentService.ReleaseAttachments.
+func (c *agentServiceClient) ReleaseAttachments(ctx context.Context, req *connect.Request[v1.ReleaseAttachmentsRequest]) (*connect.Response[v1.ReleaseAttachmentsResponse], error) {
+	return c.releaseAttachments.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the kaidoku.agent.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Build は、箱に置いたコンポーネントを plan のとおりにビルドする。
@@ -1043,6 +1062,10 @@ type AgentServiceHandler interface {
 	NetEvents(context.Context, *connect.Request[v1.NetEventsRequest], *connect.ServerStream[v1.NetEventsResponse]) error
 	// DetachNet は、接続の観測を外し、ID を忘れる。
 	DetachNet(context.Context, *connect.Request[v1.DetachNetRequest]) (*connect.Response[v1.DetachNetResponse], error)
+	// ReleaseAttachments は、エージェントが付けて、まだ外していないもの（追跡、デバッガ、スナップショットを取る仕組み、接続の観測）を
+	// すべて外し、開いているダンプを閉じる。止まっていたプロセスは動き出す。前に返した ID は、どれも not_found になる。
+	// 強制終了したバックエンドが残したものを片付けるために、バックエンドが始まったときに1回呼ぶ。
+	ReleaseAttachments(context.Context, *connect.Request[v1.ReleaseAttachmentsRequest]) (*connect.Response[v1.ReleaseAttachmentsResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1358,6 +1381,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("DetachNet")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceReleaseAttachmentsHandler := connect.NewUnaryHandler(
+		AgentServiceReleaseAttachmentsProcedure,
+		svc.ReleaseAttachments,
+		connect.WithSchema(agentServiceMethods.ByName("ReleaseAttachments")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.agent.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceBuildProcedure:
@@ -1462,6 +1491,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceNetEventsHandler.ServeHTTP(w, r)
 		case AgentServiceDetachNetProcedure:
 			agentServiceDetachNetHandler.ServeHTTP(w, r)
+		case AgentServiceReleaseAttachmentsProcedure:
+			agentServiceReleaseAttachmentsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1673,4 +1704,8 @@ func (UnimplementedAgentServiceHandler) NetEvents(context.Context, *connect.Requ
 
 func (UnimplementedAgentServiceHandler) DetachNet(context.Context, *connect.Request[v1.DetachNetRequest]) (*connect.Response[v1.DetachNetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.DetachNet is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ReleaseAttachments(context.Context, *connect.Request[v1.ReleaseAttachmentsRequest]) (*connect.Response[v1.ReleaseAttachmentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.ReleaseAttachments is not implemented"))
 }

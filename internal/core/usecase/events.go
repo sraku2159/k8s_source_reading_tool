@@ -76,7 +76,9 @@ type ComponentStateEvent struct {
 	// BuildError は、最後のビルドが失敗したときの原因の要約。詳しい原因はビルドのログで示す。
 	BuildError string    `json:"buildError,omitempty"`
 	Time       time.Time `json:"time"`
-	Reason     string    `json:"reason,omitempty"`
+	// Reason は変化の理由（domain.StateChange.Reason）。Process が domain.StateShuttingDown なら、プロセスを止め終えられない
+	// 理由で、Cluster.Status も、止め終えるまでこれを返す。ほかの状態では、Cluster.Status の返す行では空。
+	Reason string `json:"reason,omitempty"`
 	// Edit は、最後に成功したビルドに重ねた書き換えの版（Sources の行の Build.Edit）。重ねていなければ空。
 	// 画面が、ビルドし直すときに今の版を引き継ぐのと、全体図に版を出すのに使う。RelayStates では配信するときの値を
 	// 載せる。Sources の行はビルドが成功したあとで置き換わるので、ビルドの成功を知らせる変化には前の版が載ることが
@@ -208,7 +210,7 @@ func stepValue[T any](ctx context.Context, r progressReporter, s Step, target st
 
 // Status は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図のページを開いたとき（開き直したとき）に、
 // RelayStates の配信を待たずに今の表示を出すために使う。操作の途中でも待たずに答える。
-// 失敗したプロセスの理由と終了コード（ProcessFailure）は、RelayStates が受け取った変化から答える。
+// 失敗したプロセスの理由と終了コード（ProcessFailure）と、プロセスを止め終えられない理由は、RelayStates が受け取った変化から答える。
 func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	order, err := c.startOrder(ctx)
 	if err != nil {
@@ -225,7 +227,11 @@ func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 		if err != nil {
 			return nil, fmt.Errorf("last build of %s: %w", name, err)
 		}
-		out = append(out, componentStateEvent(name, state, build, c.state.edit(name), now, "", currentFailure(c.state.failure(name), state, build), c.currentFit(name)))
+		reason := ""
+		if state == domain.StateShuttingDown {
+			reason = c.state.unfinishedStop(name)
+		}
+		out = append(out, componentStateEvent(name, state, build, c.state.edit(name), now, reason, currentFailure(c.state.failure(name), state, build), c.currentFit(name)))
 	}
 	return out, nil
 }
@@ -248,8 +254,12 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 		var first error
 		for change := range changes {
 			failure := c.state.recordFailure(change)
+			reason, unfinished := change.Reason, c.state.recordUnfinishedStop(change)
+			if change.State == domain.StateShuttingDown {
+				reason = unfinished
+			}
 			err := publish(ctx, c.events, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, change.Reason, failure, c.currentFit(change.Component)))
+				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, reason, failure, c.currentFit(change.Component)))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

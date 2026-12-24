@@ -66,6 +66,20 @@ func (r *registry[ID, E]) filter(keep func(E) bool) []E {
 	return out
 }
 
+// takeAll は、match が true を返すものを表から外して返す（順は決めない）。match は鍵を持ったまま呼ぶので、ほかの鍵を取らないこと。
+func (r *registry[ID, E]) takeAll(match func(E) bool) []E {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []E
+	for id, e := range r.entries {
+		if match(e) {
+			delete(r.entries, id)
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // drain は、すべてを表から外して返す（順は決めない）。
 func (r *registry[ID, E]) drain() []E {
 	r.mu.Lock()

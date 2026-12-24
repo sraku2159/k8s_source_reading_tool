@@ -262,6 +262,20 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 	return nil
 }
 
+// releaseTimeout は、前のバックエンドが残した取り付けを外すのを待つ上限。Delve を外せずに強制終了するときの時間より長くする。
+const releaseTimeout = 20 * time.Second
+
+// releaseLeftovers は、前のバックエンドが付けたまま残したもの（ブレークポイントの Delve、記録の観測など）を、すべてのエージェントに
+// 外させる。強制終了したバックエンドは外さずにいなくなるので、残すと、止まったままのコンポーネントが動き出さず、次のブレークポイントと
+// 記録がぶつかる（docs/decisions/0018-box-restart.md）。外せなくても、画面からクラスタを起動し直せるように、ログに書いて続ける。
+func releaseLeftovers(ctx context.Context, runtime *agentruntime.Runtime, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
+	defer cancel()
+	if err := runtime.ReleaseAttachments(ctx); err != nil {
+		log.Warn("release what the previous backend left attached", "err", err)
+	}
+}
+
 // backendKubeconfig は、opts で選ぶコンポーネントの定義から、バックエンドがクラスタに接続する admin の kubeconfig を
 // placed の認証局で opts.kubeDir に作り、そのパスを返す。作るものがなければ空（デフォルトの場所）を返す。
 func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[string][]byte) (string, error) {
@@ -296,6 +310,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	log := slog.New(slog.NewTextHandler(stderr, nil))
+	releaseLeftovers(ctx, runtime, log)
 
 	ui, err := net.Listen("tcp", opts.ui)
 	if err != nil {

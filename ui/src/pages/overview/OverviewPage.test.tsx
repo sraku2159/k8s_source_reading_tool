@@ -94,6 +94,28 @@ async function startFromConfirm() {
   fireEvent.click(within(dialog).getByRole("button", { name: "この内容で起動" }));
 }
 
+describe("a component that cannot finish stopping", () => {
+  const reason = "process 243 was killed but does not go away until process 276 (dlv) exits";
+  const stopping = { component: "etcd", state: "shutting-down", process: "shutting-down" };
+
+  it("shows why and what to do until it stops", async () => {
+    const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) }, {}, "/?component=etcd");
+    const alert = await screen.findByRole("alert", { name: "プロセスを止め終えられません" });
+    expect(alert.textContent).toContain(reason);
+    expect(alert.textContent).toContain("それを終わらせてください");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says nothing while a stop goes on as usual", async () => {
+    open({ getStatus: () => ({ components: [stopping] }) }, {}, "/?component=etcd");
+    await screen.findByRole("dialog", { name: "etcd" });
+    await vi.waitFor(() => expect(screen.getByLabelText("状態").textContent).toBe("シャットダウン中"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("OverviewPage diagram", () => {
   it("draws every component with its state and follows component-state events", async () => {
     const { feed } = open({
@@ -1278,6 +1300,78 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls.map(([req]) => req.record)).toEqual([false, true]);
   });
 
+  it("does not start over a running operation, and reads what happens again when it ends", async () => {
+    let operation = "rebuild";
+    const previewStart = vi.fn(() => ({}));
+    const startCluster = vi.fn(() => ({}));
+    const { feed } = open({ getStatus: () => ({ operation }), previewStart, startCluster });
+    expect((await screen.findByLabelText("進行中の操作")).textContent).toBe(
+      "コンポーネントのビルドし直しが進行中です。終わるまで、ほかの操作は始められません。",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    expect((await dialog.findByRole("alert")).textContent).toContain(
+      "コンポーネントのビルドし直しが進行中です。終わるまで、クラスタを起動できません。",
+    );
+    const start = dialog.getByRole<HTMLButtonElement>("button", { name: "この内容で起動" });
+    expect(start.disabled).toBe(true);
+    await vi.waitFor(() => expect(previewStart).toHaveBeenCalledTimes(1));
+
+    operation = "";
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("cluster-progress", { step: "start", target: "etcd", status: "succeeded" }));
+    await vi.waitFor(() => expect(start.disabled).toBe(false));
+    await vi.waitFor(() => expect(previewStart).toHaveBeenCalledTimes(2));
+    expect(screen.queryByLabelText("進行中の操作")).toBeNull();
+    fireEvent.click(start);
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the confirmation and the choices open when the start is refused", async () => {
+    let busy = true;
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => {
+      if (busy) {
+        throw new ConnectError("busy", Code.Aborted);
+      }
+      return {};
+    });
+    open({
+      startCluster,
+      previewStart: () => ({ data: [{ component: "etcd", sources: [{ source: "etcd", versions: ["v3.6.0"] }] }] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    fireEvent.click(await dialog.findByRole("radio", { name: "消して起動" }));
+    fireEvent.click(dialog.getByRole("button", { name: "データを消して起動" }));
+    expect(await dialog.findByText(/別の操作が進行中だったので、始めていません/)).toBeTruthy();
+    expect(dialog.getByRole<HTMLInputElement>("radio", { name: "消して起動" }).checked).toBe(true);
+
+    busy = false;
+    fireEvent.click(dialog.getByRole("button", { name: "データを消して起動" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "起動の前の確認" })).toBeNull());
+    expect(startCluster.mock.calls.map(([req]) => req.resetData)).toEqual([true, true]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops the refusal when the operation that caused it ends", async () => {
+    let operation = "";
+    const { feed } = open({
+      getStatus: () => ({ operation }),
+      startCluster: () => {
+        operation = "rebuild";
+        throw new ConnectError("busy", Code.Aborted);
+      },
+    });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    await startFromConfirm();
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    await dialog.findByText(/コンポーネントのビルドし直しが進行中です/);
+    await dialog.findByText(/始めていません/);
+    operation = "";
+    act(() => feed.push("cluster-progress", { step: "start", target: "etcd", status: "succeeded" }));
+    await vi.waitFor(() => expect(dialog.queryAllByRole("alert")).toEqual([]));
+  });
+
   it("says another operation is running when the API aborts", async () => {
     open({
       stopCluster: () => {
@@ -1286,7 +1380,7 @@ describe("OverviewPage cluster controls", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "クラスタを停止" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "クラスタの停止の開始に失敗しました。別の操作が進行中です。終わってからもう一度試してください（aborted）: busy",
+      "クラスタの停止の開始に失敗しました。別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください（aborted）: busy",
     );
   });
 
