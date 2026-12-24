@@ -13,6 +13,8 @@ if (typeof window !== "undefined") {
       dispatchEvent: () => false,
     });
   }
+  // jsdom は配置を計算しないので、見えるところまで動かす操作は何もしない。
+  window.Element.prototype.scrollIntoView ??= () => {};
   if (typeof window.ResizeObserver === "undefined") {
     window.ResizeObserver = class {
       observe() {}

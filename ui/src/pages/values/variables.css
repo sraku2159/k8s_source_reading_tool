@@ -1,22 +1,93 @@
 /*
- * 変数の一覧（ValueTree.tsx）の行。行の上にマウスを置くと背景を薄く替え、どの行を見ているかを分かるようにする。
- * 枠の線は引かず、子の並びは字下げだけで表す。
+ * 変数の一覧（ValueTree.tsx）とスタックの関数の一覧（StackFrames.tsx）の行。1行に1つだけ出し、はみ出す分は「…」にする。
+ * 行の上にマウスを置くと背景を薄く替え、どの行を見ているかを分かるようにする。枠の線は引かず、子の並びは字下げだけで表す。
  */
 
 :root {
-  /* 開くボタンの幅。開けない行の空きと、子の並びの字下げに使う。 */
+  /* 開くボタンの幅。開けない行の空きにも使う。 */
   --kd-var-indent: 22px;
-  /* 行の中の文字の高さ。開くボタンの高さと同じにし、折り返した要約の1行目と名前と型をそろえる。 */
+  /* 子の並びの字下げ。 */
+  --kd-var-nest: 14px;
+  /* 行の中の文字の高さ。開くボタンの高さと同じにする。 */
   --kd-var-line: 22px;
 }
 
+/* 変数の一覧。型を出すかどうかは、画面でなくこの一覧の幅で決める（横のパネルの幅は変えられるため）。 */
+.kd-vars {
+  container-type: inline-size;
+}
+
 .kd-var-row {
+  display: flex;
+  align-items: center;
   min-height: 24px;
-  padding-inline-end: 4px;
   border-radius: var(--mantine-radius-sm);
   transition: background-color var(--kd-motion-transition) ease;
 }
 
-.kd-var-row:hover {
+.kd-var-row:hover,
+.kd-frame-row:hover {
   background-color: var(--mantine-color-default-hover);
+}
+
+.kd-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 名前と値の2列。読み上げと文字の並びは名前、型、値の順なので、型は order で右に置く。幅が狭いときは型を出さない
+ * （行を押すと、下の説明に出る）。
+ */
+.kd-var-line {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  column-gap: var(--mantine-spacing-xs);
+  padding-inline-end: 4px;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  line-height: var(--kd-var-line);
+}
+
+.kd-var-type {
+  display: none;
+  order: 1;
+}
+
+.kd-var-value {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  gap: var(--mantine-spacing-xs);
+}
+
+@container (min-width: 440px) {
+  .kd-var-line {
+    grid-template-columns: minmax(0, 34fr) minmax(0, 40fr) minmax(0, 26fr);
+  }
+
+  .kd-var-type {
+    display: block;
+  }
+}
+
+/* スタックの関数の1行。左に短い名前、右にファイルの名前と行。 */
+.kd-frame-row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 28px;
+  padding-inline: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.kd-frame-row[aria-expanded="true"] {
+  background-color: var(--mantine-color-accent-light);
 }

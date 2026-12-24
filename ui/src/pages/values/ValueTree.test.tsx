@@ -1,8 +1,16 @@
 import { create } from "@bufbuild/protobuf";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FrameValuesSchema, ObservedPoint, ValueDoubt, ValueSchema, type Value } from "../../gen/common/v1/common_pb";
+import {
+  FrameValuesSchema,
+  ObservedPoint,
+  ValueDoubt,
+  ValueSchema,
+  type FrameValues,
+  type Value,
+} from "../../gen/common/v1/common_pb";
 import { UiProvider } from "../../ui/UiProvider";
+import { useStackViews } from "./useStackViews";
 import { FrameVariables, VariableLine, type LoadValue } from "./ValueTree";
 import { variableRow } from "./variables";
 
@@ -37,10 +45,15 @@ const frame = create(FrameValuesSchema, {
   ],
 });
 
+/** 見方を持って、フレームの変数を出す。 */
+function Shown({ values, load }: { values: FrameValues; load?: LoadValue }) {
+  return <FrameVariables values={values} path="0" controls={useStackViews().of("stack")} load={load} />;
+}
+
 function renderVariables(load?: LoadValue) {
   return render(
     <UiProvider>
-      <FrameVariables values={frame} load={load} />
+      <Shown values={frame} load={load} />
     </UiProvider>,
   );
 }
@@ -51,8 +64,6 @@ describe("FrameVariables", () => {
     const args = screen.getByRole("list", { name: "引数" });
     expect(within(args).getByLabelText("pod").textContent).toBe("pod *v1.Pod → {ObjectMeta, Replicas}");
     expect(within(args).getByLabelText("key").textContent).toBe('key string "default/web"');
-    expect(within(args).getByText("*v1.Pod").getAttribute("title")).toBe("*k8s.io/api/core/v1.Pod");
-    expect(within(args).getByText('"default/web"').getAttribute("title")).toBe('"default/web"');
     const locals = screen.getByRole("list", { name: "ローカル変数" });
     expect(
       within(locals)
@@ -86,58 +97,56 @@ describe("FrameVariables", () => {
     expect(within(pod).queryByRole("list", { name: "pod の中身" })).toBeNull();
   });
 
-  it("dims a value that could not be read and shows the reason when it is pressed", () => {
+  it("shows the full type and value below the row when it is pressed, and closes with Esc", () => {
+    renderVariables();
+    const pod = screen.getByLabelText("pod");
+    const line = within(pod).getByRole("button", { name: "pod *v1.Pod → {ObjectMeta, Replicas}" });
+    expect(line.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(line);
+    expect(line.getAttribute("aria-expanded")).toBe("true");
+    const note = within(pod).getByRole("note", { name: "pod の説明" });
+    expect(line.getAttribute("aria-controls")).toBe(note.id);
+    expect(note.textContent).toBe("名前 pod値 *k8s.io/api/core/v1.Pod {...}型 *k8s.io/api/core/v1.Pod");
+    fireEvent.keyDown(line, { key: "Escape" });
+    expect(within(pod).queryByRole("note")).toBeNull();
+  });
+
+  it("says why a value could not be read when the row is pressed", () => {
     renderVariables();
     const err = screen.getByLabelText("err");
     expect(err.textContent).toBe("err error 読めません");
-    const reason = within(err).getByRole("button", { name: "err を読めなかった理由" });
-    expect(reason.getAttribute("title")).toBe("読めませんでした: optimized away");
-    expect(within(err).queryByRole("note")).toBeNull();
-
-    fireEvent.click(reason);
-    expect(reason.getAttribute("aria-expanded")).toBe("true");
-    expect(within(err).getByRole("note", { name: "err を読めなかった理由" }).textContent).toBe(
-      "読めませんでした: optimized away",
-    );
-    fireEvent.keyDown(reason, { key: "Escape" });
-    expect(within(err).queryByRole("note")).toBeNull();
+    fireEvent.click(within(err).getByRole("button"));
+    expect(within(err).getByRole("note").textContent).toContain("読めない理由 optimized away");
   });
 
-  // #702: 決まった幅で出すと、横のパネルの右端で切れる。#974: 行の下に重ねて出すと、下の行が隠れる。
-  it("lays the reason out between the row and the next row, without covering the next row", () => {
+  // #974: 行の下に重ねて出すと、下の行が隠れる。
+  it("lays the explanation out between the row and the next row, without covering the next row", () => {
     renderVariables();
     const err = screen.getByLabelText("err");
-    fireEvent.click(within(err).getByRole("button", { name: "err を読めなかった理由" }));
+    fireEvent.click(within(err).getByRole("button"));
     const note = within(err).getByRole("note");
     expect([note.style.position, note.style.width]).toEqual(["", ""]);
-    // 行（横並びの Group）の中ではなく、行のすぐ下の、変数の項目の中に置く。
     expect(note.previousElementSibling).toBe(err.firstElementChild);
     expect(note.parentElement).toBe(err);
   });
 
-  it("keeps the reason open while the rows below are used", () => {
+  it("keeps the explanation open while the rows below are used", () => {
     renderVariables();
-    const reason = screen.getByRole("button", { name: "err を読めなかった理由" });
-    fireEvent.click(reason);
-    const below = screen.getByRole("button", { name: "item の中身を読んでいない理由" });
-    fireEvent.mouseDown(below);
-    fireEvent.click(below);
-    expect(screen.getAllByRole("note").map((n) => n.getAttribute("aria-label"))).toEqual([
-      "err を読めなかった理由",
-      "item の中身を読んでいない理由",
-    ]);
-    fireEvent.click(reason);
+    const line = (name: string) => within(screen.getByLabelText(name)).getByRole("button");
+    fireEvent.click(line("err"));
+    fireEvent.click(line("item"));
+    expect(screen.getAllByRole("note").map((n) => n.getAttribute("aria-label"))).toEqual(["err の説明", "item の説明"]);
+    fireEvent.click(line("err"));
     expect(screen.getAllByRole("note")).toHaveLength(1);
   });
 
-  it("wraps a long summary instead of cutting it, so the whole summary can be read in a narrow panel", () => {
+  // #991: 折り返すと、狭いパネルで値が数文字ごとに縦に伸びる。
+  it("keeps every part of a row on one line", () => {
     renderVariables();
-    const summary = within(screen.getByLabelText("key")).getByText('"default/web"');
-    expect([summary.style.whiteSpace, summary.style.textOverflow, summary.style.overflowWrap]).toEqual([
-      "",
-      "",
-      "anywhere",
-    ]);
+    const key = screen.getByLabelText("key");
+    for (const text of ["key", "string", '"default/web"']) {
+      expect(within(key).getByText(text).classList.contains("kd-cut")).toBe(true);
+    }
   });
 
   it("dims recorded content that was not read, and reads it on opening when it can be read later", async () => {
@@ -151,8 +160,8 @@ describe("FrameVariables", () => {
     renderVariables();
     const recorded = screen.getByLabelText("item");
     expect(within(recorded).queryByRole("button", { name: "item を開く" })).toBeNull();
-    fireEvent.click(within(recorded).getByRole("button", { name: "item の中身を読んでいない理由" }));
-    expect(within(recorded).getByRole("note").textContent).toBe(
+    fireEvent.click(within(recorded).getByRole("button"));
+    expect(within(recorded).getByRole("note").textContent).toContain(
       "記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます。",
     );
     cleanup();
@@ -180,7 +189,7 @@ describe("まだ値のない変数の案内", () => {
   const show = (point: ObservedPoint) =>
     render(
       <UiProvider>
-        <FrameVariables values={create(FrameValuesSchema, { args: [{ name: "key", text: '"web"' }], point })} />
+        <Shown values={create(FrameValuesSchema, { args: [{ name: "key", text: '"web"' }], point })} />
       </UiProvider>,
     );
 
@@ -203,7 +212,7 @@ describe("まだ値のない変数の案内", () => {
   it("確かめられない変数を出しているときは、出していないと言わない", () => {
     render(
       <UiProvider>
-        <FrameVariables
+        <Shown
           values={create(FrameValuesSchema, {
             args: [{ name: "total", text: "3", doubt: ValueDoubt.NO_SOURCE }],
             point: ObservedPoint.ENTRY,
@@ -220,9 +229,7 @@ describe("代入する前の値かもしれない値", () => {
   const showDoubt = (doubt: ValueDoubt) =>
     render(
       <UiProvider>
-        <FrameVariables
-          values={create(FrameValuesSchema, { locals: [{ name: "err", type: "error", text: "nil", doubt }] })}
-        />
+        <Shown values={create(FrameValuesSchema, { locals: [{ name: "err", type: "error", text: "nil", doubt }] })} />
       </UiProvider>,
     );
 
@@ -233,9 +240,7 @@ describe("代入する前の値かもしれない値", () => {
     ] as const) {
       showDoubt(doubt);
       expect(screen.getByText("nil")).toBeTruthy();
-      const button = screen.getByRole("button", { name: "err が代入する前の値かもしれない理由" });
-      expect(button.textContent).toBe("代入前の可能性");
-      fireEvent.click(button);
+      fireEvent.click(screen.getByRole("button", { name: "err error nil 代入前の可能性" }));
       expect(screen.getByRole("note").textContent).toMatch(reason);
       cleanup();
     }
@@ -250,24 +255,21 @@ describe("代入する前の値かもしれない値", () => {
 describe("VariableLine", () => {
   const value = create(ValueSchema, { name: "pod", type: "*v1.Pod", text: "nil" });
 
-  it("shows no space badge while the space is not known", () => {
+  it("opens the row with the button before it, and explains it with the row itself", () => {
+    const onToggle = vi.fn();
+    const onDescribe = vi.fn();
     render(
       <UiProvider>
-        <VariableLine row={variableRow(value, "pod", false)} />
+        <VariableLine
+          row={{ ...variableRow(value, "pod", false), expandable: true }}
+          onToggle={onToggle}
+          onDescribe={onDescribe}
+        />
       </UiProvider>,
     );
-    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil");
-  });
-
-  it("shows the space and the space it points to as small badges, with the address on hover", () => {
-    const place = { space: "stack", address: "0xc000123450", pointsTo: "heap" } as const;
-    render(
-      <UiProvider>
-        <VariableLine row={{ ...variableRow(value, "pod", false), place }} />
-      </UiProvider>,
-    );
-    expect(screen.getByText("pod").parentElement?.textContent).toBe("pod *v1.Pod nil スタック → ヒープ");
-    expect(screen.getByTitle("この値がある空間: スタック（番地 0xc000123450）")).toBeTruthy();
-    expect(screen.getByTitle("指す先の空間: ヒープ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "pod を開く" }));
+    expect([onToggle.mock.calls.length, onDescribe.mock.calls.length]).toEqual([1, 0]);
+    fireEvent.click(screen.getByRole("button", { name: "pod *v1.Pod nil" }));
+    expect([onToggle.mock.calls.length, onDescribe.mock.calls.length]).toEqual([1, 1]);
   });
 });

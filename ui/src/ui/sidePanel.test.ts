@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { panelCommands, parsePanel } from "./sidePanel";
+import { isWide, panelCommands, parsePanel, sidePanelSizes } from "./sidePanel";
 
 describe("parsePanel", () => {
   const panels = ["a", "b"] as const;
@@ -32,5 +32,11 @@ describe("panelCommands", () => {
     ]);
     commands[1]?.run();
     expect(select).toHaveBeenCalledWith("c");
+  });
+});
+
+describe("isWide", () => {
+  it("tells the widened size from the first size, allowing for a fraction left by dragging", () => {
+    expect([sidePanelSizes.normal, 58, 59.4, sidePanelSizes.wide].map(isWide)).toEqual([false, false, true, true]);
   });
 });

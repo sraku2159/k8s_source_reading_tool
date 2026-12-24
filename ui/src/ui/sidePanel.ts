@@ -1,9 +1,17 @@
 import type { Command } from "./commands";
 
 /*
- * 横のパネルのタブを選ぶ純粋な関数。読む画面とゴールのページで使う（docs/decisions/0023-goal-driven-reading.md）。
+ * 横のパネルの大きさと、タブを選ぶ純粋な関数。読む画面とゴールのページで使う（docs/decisions/0023-goal-driven-reading.md）。
  * 開いているタブは URL のクエリ（panel）に持つので、ブラウザで戻ったときと URL を渡したときも同じタブを開く。
  */
+
+/** 横のパネルの、はじめの大きさと、広げたときの大きさ（本文と合わせた全体に対する割合、%）。 */
+export const sidePanelSizes = { normal: 35, wide: 60 } as const;
+
+/** 横のパネルを広げた大きさか。仕切りを動かして広げたときの端数を見込む。 */
+export function isWide(percentage: number): boolean {
+  return percentage > sidePanelSizes.wide - 1;
+}
 
 /** 開いているタブを持つ URL のクエリの名前。 */
 export const panelParam = "panel";

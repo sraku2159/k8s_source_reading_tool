@@ -333,8 +333,8 @@ describe("StepPage", () => {
     // 記録したときに中身を読まなかった値は薄く出し、押すと理由を出す（記録した値は、あとから開けない）。
     expect(within(flow).getByLabelText("item").textContent).toBe("item *string → 0xc100");
     expect(within(flow).queryByRole("button", { name: "item を開く" })).toBeNull();
-    fireEvent.click(within(flow).getByRole("button", { name: "item の中身を読んでいない理由" }));
-    expect(within(flow).getByRole("note", { name: "item の中身を読んでいない理由" }).textContent).toBe(
+    fireEvent.click(within(flow).getByRole("button", { name: "item *string → 0xc100" }));
+    expect(within(flow).getByRole("note", { name: "item の説明" }).textContent).toContain(
       "記録したときには中身を読んでいません。スナップショットかブレークポイントで開けます。",
     );
   });

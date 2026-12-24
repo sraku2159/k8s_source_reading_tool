@@ -258,7 +258,7 @@ describe("BreakpointPage", () => {
     fireEvent.click(
       within(item).getByRole("button", { name: /scheduler\.\(\*Scheduler\)\.scheduleOne の引数とローカル変数/ }),
     );
-    fireEvent.click(await within(item).findByRole("button", { name: /pod/ }));
+    fireEvent.click(await within(item).findByRole("button", { name: "pod を開く" }));
     expect(await within(item).findByText('"web"')).toBeTruthy();
     expect(fake.loads[0]?.ref).toBe("r1");
     expect(fake.loads[0]?.component).toBe("kube-scheduler");

@@ -58,7 +58,7 @@ const doubtReasons: Readonly<Partial<Record<ValueDoubt, string>>> = {
  */
 export type VariableSpace = "register" | "stack" | "heap" | "data" | "bss" | "rodata" | "text" | "other";
 
-/** 空間のバッジの文字。 */
+/** 空間の名前。 */
 export const variableSpaceLabels: Record<VariableSpace, string> = {
   register: "レジスタ",
   stack: "スタック",
@@ -103,32 +103,14 @@ export function variablePlace(value: Value): VariablePlace {
   };
 }
 
-/** 空間のバッジ1つ。label はバッジの文字、title はマウスを置いたときに出す説明。 */
-export interface SpaceBadge {
-  kind: "space" | "pointsTo";
-  label: string;
-  title: string;
-}
-
 /**
- * 行に出す空間のバッジ。この値がある空間、指す先の空間の順に並べる。分からない空間のバッジは出さない。
- * 指す先のバッジは、要約の「→」と同じ向きの記号で始める。
+ * 値の置き場所の説明（例: 「スタック（番地 0xc000123450）、指す先はヒープ」）。分からない空間は書かず、どちらも
+ * 分からなければ空にする。
  */
-export function spaceBadges({ space, address, pointsTo }: VariablePlace): SpaceBadge[] {
-  const badges: SpaceBadge[] = [];
-  if (space) {
-    const label = variableSpaceLabels[space];
-    badges.push({
-      kind: "space",
-      label,
-      title: address ? `この値がある空間: ${label}（番地 ${address}）` : `この値がある空間: ${label}`,
-    });
-  }
-  if (pointsTo) {
-    const label = variableSpaceLabels[pointsTo];
-    badges.push({ kind: "pointsTo", label: `→ ${label}`, title: `指す先の空間: ${label}` });
-  }
-  return badges;
+export function describePlace({ space, address, pointsTo }: VariablePlace): string {
+  const at = space ? `${variableSpaceLabels[space]}${address ? `（番地 ${address}）` : ""}` : "";
+  const target = pointsTo ? `指す先は${variableSpaceLabels[pointsTo]}` : "";
+  return [at, target].filter((t) => t !== "").join("、");
 }
 
 /**
@@ -173,11 +155,11 @@ export interface VariableRow {
   name: string;
   /** 短い型の名前（shortTypeName）。 */
   type: string;
-  /** パッケージのパスを含む型の名前（title に出す）。 */
+  /** パッケージのパスを含む型の名前（行の説明に出す）。 */
   fullType: string;
   /** 中身の要約（summarizeValue）。 */
   summary: string;
-  /** 値の元の1行の文字（title に出す）。 */
+  /** 値の元の1行の文字（行の説明に出す）。 */
   fullText: string;
   state: VariableState;
   /** 読めなかった理由。state が read のときは空。 */
@@ -188,7 +170,7 @@ export interface VariableRow {
   expandable: boolean;
   /** まだ読んでいない中身があり、開くと読みに行くか。 */
   loadable: boolean;
-  /** 置かれている空間と番地、指す先の空間。分からなければ空で、バッジを出さない。 */
+  /** 置かれている空間と番地、指す先の空間。分からなければ空。 */
   place: VariablePlace;
 }
 
@@ -226,34 +208,30 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
   return { ...base, summary, state: "read", reason: "" };
 }
 
-/** 行で押すと出せる理由の種類。summary は値を読めなかったか読んでいない理由、doubt は代入する前の値かもしれない理由。 */
-export type ReasonKind = "summary" | "doubt";
+/** 代入する前の値かもしれない値の要約に添える文字。 */
+export const doubtMark = "代入前の可能性";
 
-/** 行で押すと出せる理由1つ。 */
-export interface RowReason {
-  kind: ReasonKind;
-  /** ボタンと、開いた理由の、読み上げの名前。 */
+/** 行の説明の1項目。 */
+export interface RowFact {
   label: string;
-  /** ボタンに出す文字。 */
-  button: string;
-  /** 理由の文。 */
-  text: string;
+  value: string;
 }
 
-/** 行で押すと出せる理由。値を読めて、代入が済んでいると分かる行では空。 */
-export function rowReasons({ name, state, summary, reason, doubt }: VariableRow): RowReason[] {
-  const reasons: RowReason[] = [];
-  if (state === "unreadable") {
-    const text = `読めませんでした: ${reason}`;
-    reasons.push({ kind: "summary", label: `${name} を読めなかった理由`, button: summary, text });
-  } else if (state === "notRead") {
-    reasons.push({ kind: "summary", label: `${name} の中身を読んでいない理由`, button: summary, text: reason });
-  }
-  if (doubt !== "") {
-    const label = `${name} が代入する前の値かもしれない理由`;
-    reasons.push({ kind: "doubt", label, button: "代入前の可能性", text: doubt });
-  }
-  return reasons;
+/**
+ * 行を押すと出す説明。行では切ることのある名前、値、型の全文と、置き場所、値を読めなかったか読んでいない理由、代入する前の
+ * 値かもしれない理由を並べる。空の項目は入れない。
+ */
+export function rowFacts(row: VariableRow): RowFact[] {
+  const facts: RowFact[] = [
+    { label: "名前", value: row.name },
+    { label: "値", value: row.state === "unreadable" ? "" : row.fullText || row.summary },
+    { label: "型", value: row.fullType },
+    { label: "置き場所", value: describePlace(row.place) },
+    { label: "読めない理由", value: row.state === "unreadable" ? row.reason : "" },
+    { label: "読んでいない理由", value: row.state === "notRead" ? row.reason : "" },
+    { label: doubtMark, value: row.doubt },
+  ];
+  return facts.filter((f) => f.value !== "");
 }
 
 /** フィールドを読んでいない構造体の要約（summarizeValue）。 */
