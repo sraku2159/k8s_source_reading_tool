@@ -1290,6 +1290,11 @@ message Capture {
   google.protobuf.Duration paused = 7;
   // disk_usage は、スナップショットのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
   int64 disk_usage = 8;
+  // binary_disk_usage は、開くために一緒に残したバイナリの大きさ（バイト）。同じビルドのスナップショットは、合わせて1つ分
+  // しか使わない（domain.Capture.BinaryDiskUsage）。残していないか、分からなければ 0。
+  int64 binary_disk_usage = 9;
+  // missing は、取ったときのバイナリが残っておらず、開けないこと（domain.Capture.Missing）。
+  bool missing = 10;
 }
 
 message ListCaptureGoroutinesRequest {

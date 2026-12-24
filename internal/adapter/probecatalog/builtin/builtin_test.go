@@ -495,6 +495,12 @@ var notFromExperiment = map[domain.ProbeID]string{
 	"apiserver-etcd-delete": "#680",
 }
 
+// addedToExperiment は、実験のあとで取り出す値を足した観測する箇所と、足した式。古いバージョンの assume を、kube-apiserver の watch の
+// イベントと bind に結ぶのに使う（#980）。
+var addedToExperiment = map[domain.ProbeID][]string{
+	"scheduler-assume": {"assumedPodInfo.PodInfo.Pod.ObjectMeta.Namespace", "assumedPodInfo.PodInfo.Pod.ObjectMeta.ResourceVersion"},
+}
+
 // asInExperiment は、movedFromExperiment の観測する箇所の関数を、実験で置いた関数に戻した probes を返す。
 func asInExperiment(probes []domain.Probe) []domain.Probe {
 	out := slices.Clone(probes)
@@ -509,7 +515,8 @@ func asInExperiment(probes []domain.Probe) []domain.Probe {
 // TestCoversChosenExperimentProbes は、選んだ案の tracepoint をすべて定義が同じ位置で含み、定義の式が実験で読んだ
 // 式のどれかであることを確かめる。行と戻りの式は、同じ関数の入口の tracepoint で読んだ式でもよい（etcd の Txn の
 // 戻りの行のキーは、実験では入口で読んだ）。実験の行は Kubernetes v1.36.0 と etcd v3.6.8 のもの。定義は、ここに
-// 挙げた実験の tracepoint のほかには何も持たない。実験のあとで関数を変えたものは movedFromExperiment で照らす。
+// 挙げた実験の tracepoint のほかには何も持たない。実験のあとで関数を変えたものは movedFromExperiment で、式を足したものは
+// addedToExperiment で照らす。
 func TestCoversChosenExperimentProbes(t *testing.T) {
 	for _, tc := range []struct {
 		file      string
@@ -546,9 +553,9 @@ func TestCoversChosenExperimentProbes(t *testing.T) {
 				if len(p.Extract) == 0 {
 					t.Errorf("probe %s extracts nothing", p.ID)
 				}
-				read := tp.Vars
+				read := slices.Concat(tp.Vars, addedToExperiment[p.ID])
 				if tp.point() != domain.ProbeEntry {
-					read = append(slices.Clone(read), entryVars[p.Function]...)
+					read = append(read, entryVars[p.Function]...)
 				}
 				for _, x := range p.Extract {
 					if !slices.Contains(read, x.Expr) {

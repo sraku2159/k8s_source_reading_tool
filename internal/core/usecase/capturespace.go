@@ -33,7 +33,7 @@ import (
 //
 // U は「多くてもこれ以下」、E は「たぶんこのくらい」。U は大きさの最大と回数の上限を、E は大きさの平均と回数の平均を
 // 掛ける。上限はコンポーネントのコンテナごとなので、空きもコンポーネントごとに「上限 − いま残しているスナップショットの
-// DiskUsage の合計」で出し、U が空きを超えるコンポーネントで警告する。そのまま始めるときは、U に足りるまで消す（E ではなく
+// 大きさの合計」（domain.CaptureDiskUsage。残したバイナリを、ビルドごとに1回数える）で出し、U が空きを超えるコンポーネントで警告する。そのまま始めるときは、U に足りるまで消す（E ではなく
 // U に合わせる。足りずに新しい記録のスナップショットが取れないほうが、ゴールに結んでいない古いものが消えるより困るため）。
 //
 // プロセスのメモリの大きさは使わない。スナップショットは圧縮して置くので、圧縮する前のメモリの大きさを使うと、実物より
@@ -46,6 +46,7 @@ import (
 //   - 過去の記録がない関数は E[K_f] が分からないので、E を出さない（U だけ）。
 //   - トレースは詳しく記録した関数の一覧を持たないので、E[K_f] は f のマークがある記録だけで数える。当たらなかった
 //     記録を数えない分、E は多めに出る。
+//   - 残したバイナリは、U と E に入れない。前に取っていないビルドで記録すると、その分（1つ 40〜160MB）だけ多く使う。
 //   - 過去の記録は、ゴールに結んだものと新しいもの CaptureHistoryLimit 本だけを読む。
 
 // CaptureSizeWindow は、M̂(c) と M̄(c) を出すのに使う、新しいスナップショットの数。古いものほど、今のプロセスの
@@ -100,7 +101,7 @@ func (f CaptureFunctionEstimate) HasExpected() bool {
 // CaptureComponentEstimate は、コンポーネント1つの空きと、そのまま始めたら消すスナップショット。
 type CaptureComponentEstimate struct {
 	Component domain.ComponentName
-	// Budget はこのコンポーネントの上限、Used はいま残しているスナップショットの DiskUsage の合計、Free は Budget − Used。
+	// Budget はこのコンポーネントの上限、Used はいま残しているスナップショットの大きさの合計（domain.CaptureDiskUsage）、Free は Budget − Used。
 	Budget int64
 	Used   int64
 	Free   int64
@@ -174,10 +175,7 @@ func EstimateCaptureSpace(in CaptureSpaceInput) CaptureSpaceEstimate {
 	slices.SortFunc(fns, func(a, b CaptureFunctionEstimate) int {
 		return compareKeys(a.Component, a.Function, b.Component, b.Function)
 	})
-	used := map[domain.ComponentName]int64{}
-	for _, c := range in.Stored {
-		used[c.Component] += c.DiskUsage
-	}
+	used := captureUsage(in.Stored)
 	var comps []CaptureComponentEstimate
 	for _, f := range fns {
 		if n := len(comps); n == 0 || comps[n-1].Component != f.Component {
@@ -300,17 +298,43 @@ func withEviction(c CaptureComponentEstimate, stored []domain.Capture, protected
 	if need <= 0 {
 		return c
 	}
-	var freed int64
+	space := newFreedSpace(stored, c.Component)
 	for _, s := range evictionCandidates(stored, protected, c.Component) {
-		if freed >= need {
+		if space.freed() >= need {
 			break
 		}
 		c.Evict = append(c.Evict, s)
-		freed += s.DiskUsage
+		space = space.without(s.ID)
 	}
-	c.Shortfall = max(need-freed, 0)
+	c.Shortfall = max(need-space.freed(), 0)
 	return c
 }
+
+// freedSpace は、コンポーネント1つのスナップショットを消していったときに戻る空き。残したバイナリの分は、同じビルドの
+// 最後のスナップショットを消したときに戻る。
+type freedSpace struct {
+	before    int64
+	remaining []domain.Capture
+}
+
+func newFreedSpace(stored []domain.Capture, component domain.ComponentName) freedSpace {
+	own := evictionCandidates(stored, nil, component)
+	return freedSpace{before: domain.CaptureDiskUsage(own), remaining: own}
+}
+
+// without は、スナップショット id を消したあとの値を返す。
+func (f freedSpace) without(id domain.CaptureID) freedSpace {
+	var rest []domain.Capture
+	for _, c := range f.remaining {
+		if c.ID != id {
+			rest = append(rest, c)
+		}
+	}
+	return freedSpace{before: f.before, remaining: rest}
+}
+
+// freed は、これまでに戻った空き（バイト）。
+func (f freedSpace) freed() int64 { return f.before - domain.CaptureDiskUsage(f.remaining) }
 
 func compareKeys(ac domain.ComponentName, af string, bc domain.ComponentName, bf string) int {
 	return cmp.Or(cmp.Compare(ac, bc), cmp.Compare(af, bf))
@@ -415,9 +439,9 @@ func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (Evic
 	res := EvictResult{Estimate: EstimateCaptureSpace(in)}
 	for _, c := range res.Estimate.Components {
 		need := c.Upper - c.Free
-		var freed int64
+		space := newFreedSpace(in.Stored, c.Component)
 		for _, cand := range evictionCandidates(in.Stored, in.Protected, c.Component) {
-			if freed >= need {
+			if space.freed() >= need {
 				break
 			}
 			err := s.deleteUnprotected(ctx, cand.ID)
@@ -425,14 +449,14 @@ func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (Evic
 			case errors.Is(err, errCaptureProtected):
 				continue
 			case errors.Is(err, domain.ErrNotFound):
-				freed += cand.DiskUsage
+				space = space.without(cand.ID)
 			case err != nil:
 				if res.Failed == nil {
 					res.Failed = map[domain.CaptureID]error{}
 				}
 				res.Failed[cand.ID] = err
 			default:
-				freed += cand.DiskUsage
+				space = space.without(cand.ID)
 				res.Deleted = append(res.Deleted, cand)
 			}
 		}

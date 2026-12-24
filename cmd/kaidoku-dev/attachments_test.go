@@ -10,6 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	dumperfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procdump/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -94,21 +95,21 @@ func TestNewCaptures(t *testing.T) {
 	})
 	full := agent.SnapshotConfig{Dumper: dumperfake.New(), Opener: openerStub{}}
 	t.Run("作り方を選ばなければ入れない", func(t *testing.T) {
-		c, err := newCaptures(nil, full, t.TempDir())
+		c, err := newCaptures(nil, full, t.TempDir(), nil)
 		if err != nil || c != nil {
 			t.Errorf("got %v, %v; want nil, nil", c, err)
 		}
 	})
 	t.Run("ダンプの取り方か開き方がなければ誤り", func(t *testing.T) {
 		for _, snaps := range []agent.SnapshotConfig{{Opener: openerStub{}}, {Dumper: dumperfake.New()}} {
-			if _, err := newCaptures(forker, snaps, t.TempDir()); !errors.Is(err, domain.ErrInvalidArgument) {
+			if _, err := newCaptures(forker, snaps, t.TempDir(), nil); !errors.Is(err, domain.ErrInvalidArgument) {
 				t.Errorf("snaps %+v: err = %v, want ErrInvalidArgument", snaps, err)
 			}
 		}
 	})
 	t.Run("そろっていれば置き場を作って組み立てる", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "captures")
-		c, err := newCaptures(forker, full, dir)
+		c, err := newCaptures(forker, full, dir, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,4 +120,12 @@ func TestNewCaptures(t *testing.T) {
 			t.Errorf("captures dir %s: %v", dir, err)
 		}
 	})
+}
+
+// 使われないダンプは、ふつうはバックエンドが閉じる。エージェントが先に閉じると、画面で見ている途中のものを開き直す
+// ことになるので、エージェントのほうを長くしておく。
+func TestAgentKeepsViewsLongerThanTheBackend(t *testing.T) {
+	if agent.DefaultViewIdle <= httpapi.DefaultSnapshotViewIdle {
+		t.Errorf("the agent closes unused dumps after %v, want longer than the backend (%v)", agent.DefaultViewIdle, httpapi.DefaultSnapshotViewIdle)
+	}
 }

@@ -23,6 +23,10 @@ type CaptureFixture struct {
 	Missing domain.Process
 	// Running は、p が止まっていない（止めたままになっていない）ことを返す。
 	Running func(t *testing.T, p domain.Process) bool
+	// RemoveBuild は、コンポーネントをビルドし直して、Target を起動したときのビルドが消えたことにする。
+	RemoveBuild func(t *testing.T)
+	// LoseBinary は、スナップショット id を取ったときのバイナリが、どこにも残っていないことにする。
+	LoseBinary func(t *testing.T, id domain.CaptureID)
 }
 
 // unknownFunction は、どのプロセスにもない関数。
@@ -166,6 +170,18 @@ func RunCapturer(t *testing.T, newFixture func(t *testing.T) CaptureFixture) {
 	})
 }
 
+// listedCapture は、一覧にあるスナップショット id を返す。なければテストを止める。
+func listedCapture(t *testing.T, f CaptureFixture, id domain.CaptureID) domain.Capture {
+	t.Helper()
+	list, err := f.Store.List(testContext(t))
+	must(t, err, "List")
+	i := slices.IndexFunc(list, func(x domain.Capture) bool { return x.ID == id })
+	if i < 0 {
+		t.Fatalf("List does not contain capture %s", id)
+	}
+	return list[i]
+}
+
 // RunCaptureStore は CaptureStore の契約テスト。
 func RunCaptureStore(t *testing.T, newFixture func(t *testing.T) CaptureFixture) {
 	takeOne := func(t *testing.T) (CaptureFixture, domain.Capture) {
@@ -210,6 +226,30 @@ func RunCaptureStore(t *testing.T, newFixture func(t *testing.T) CaptureFixture)
 		_, err = f.Store.Open(ctx, c.ID)
 		expectErrorIs(t, err, domain.ErrNotFound, "Open after Delete")
 		expectErrorIs(t, f.Store.Delete(ctx, c.ID), domain.ErrNotFound, "Delete twice")
+	})
+
+	t.Run("OpenAfterRebuild", func(t *testing.T) {
+		f, c := takeOne(t)
+		f.RemoveBuild(t)
+		if listed := listedCapture(t, f, c.ID); listed.Missing {
+			t.Error("the capture is listed as missing after the component was built again")
+		}
+		ctx := testContext(t)
+		v, err := f.Store.Open(ctx, c.ID)
+		must(t, err, "Open after the component was built again")
+		must(t, v.Close(ctx), "Close the view")
+	})
+
+	t.Run("MissingBinary", func(t *testing.T) {
+		f, c := takeOne(t)
+		f.LoseBinary(t, c.ID)
+		if listed := listedCapture(t, f, c.ID); !listed.Missing {
+			t.Error("a capture whose binary is gone must be listed as missing")
+		}
+		ctx := testContext(t)
+		_, err := f.Store.Open(ctx, c.ID)
+		expectErrorIs(t, err, domain.ErrNotFound, "Open without the binary")
+		must(t, f.Store.Delete(ctx, c.ID), "Delete without the binary")
 	})
 
 	t.Run("Unknown", func(t *testing.T) {

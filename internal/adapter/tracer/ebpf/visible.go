@@ -107,7 +107,7 @@ func (d *declarations) unassigned(v string, count int, at moment) (bool, domain.
 // sourceName は、デバッグ情報の変数の名前を、ソースでの名前に直す。ヒープに移した変数は頭に & が、Go 1.8 以前の同じ名前の
 // 2つ目からの変数は末尾に #番号 が付く。
 func sourceName(name string) string {
-	name, _, _ = strings.Cut(strings.TrimPrefix(name, "&"), "#")
+	name, _ = binfo.Unnumbered(strings.TrimPrefix(name, "&"))
 	return name
 }
 

@@ -225,8 +225,11 @@ func testSnapshotInTheBox(t *testing.T, tr transport) {
 	if err := f.api.CloseSnapshot(ctx, vid); err != nil {
 		t.Errorf("CloseSnapshot: %v", err)
 	}
-	if _, err := f.api.SnapshotGoroutines(ctx, vid); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("read a closed view: got %v, want ErrNotFound", err)
+	if _, err := f.api.SnapshotGoroutines(ctx, vid); !errors.Is(err, domain.ErrNotReady) {
+		t.Errorf("read a closed view: got %v, want ErrNotReady", err)
+	}
+	if err := f.api.CloseSnapshot(ctx, vid); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("close twice: got %v, want ErrNotFound", err)
 	}
 	if _, err := f.api.OpenSnapshot(ctx, "snap1", "etcd"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("open a component without a dump: got %v, want ErrNotFound", err)

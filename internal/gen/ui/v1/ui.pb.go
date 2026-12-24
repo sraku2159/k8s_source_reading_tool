@@ -6975,7 +6975,12 @@ type Capture struct {
 	// paused は、当たったスレッドが止まっていた長さ。ほかのスレッドは止まらない。
 	Paused *durationpb.Duration `protobuf:"bytes,7,opt,name=paused,proto3" json:"paused,omitempty"`
 	// disk_usage は、スナップショットのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
-	DiskUsage     int64 `protobuf:"varint,8,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
+	DiskUsage int64 `protobuf:"varint,8,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
+	// binary_disk_usage は、開くために一緒に残したバイナリの大きさ（バイト）。同じビルドのスナップショットは、合わせて1つ分
+	// しか使わない（domain.Capture.BinaryDiskUsage）。残していないか、分からなければ 0。
+	BinaryDiskUsage int64 `protobuf:"varint,9,opt,name=binary_disk_usage,json=binaryDiskUsage,proto3" json:"binary_disk_usage,omitempty"`
+	// missing は、取ったときのバイナリが残っておらず、開けないこと（domain.Capture.Missing）。
+	Missing       bool `protobuf:"varint,10,opt,name=missing,proto3" json:"missing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7064,6 +7069,20 @@ func (x *Capture) GetDiskUsage() int64 {
 		return x.DiskUsage
 	}
 	return 0
+}
+
+func (x *Capture) GetBinaryDiskUsage() int64 {
+	if x != nil {
+		return x.BinaryDiskUsage
+	}
+	return 0
+}
+
+func (x *Capture) GetMissing() bool {
+	if x != nil {
+		return x.Missing
+	}
+	return false
 }
 
 type ListCaptureGoroutinesRequest struct {
@@ -15443,7 +15462,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05short\x18\t \x01(\bR\x05short\x12,\n" +
 	"\x05evict\x18\n" +
 	" \x03(\v2\x16.kaidoku.ui.v1.CaptureR\x05evict\x12\x1c\n" +
-	"\tshortfall\x18\v \x01(\x03R\tshortfall\"\x81\x02\n" +
+	"\tshortfall\x18\v \x01(\x03R\tshortfall\"\xc7\x02\n" +
 	"\aCapture\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x10\n" +
@@ -15453,7 +15472,10 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x121\n" +
 	"\x06paused\x18\a \x01(\v2\x19.google.protobuf.DurationR\x06paused\x12\x1d\n" +
 	"\n" +
-	"disk_usage\x18\b \x01(\x03R\tdiskUsage\"=\n" +
+	"disk_usage\x18\b \x01(\x03R\tdiskUsage\x12*\n" +
+	"\x11binary_disk_usage\x18\t \x01(\x03R\x0fbinaryDiskUsage\x12\x18\n" +
+	"\amissing\x18\n" +
+	" \x01(\bR\amissing\"=\n" +
 	"\x1cListCaptureGoroutinesRequest\x12\x1d\n" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\"a\n" +

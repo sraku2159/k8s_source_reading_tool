@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -53,6 +54,8 @@ type countingStore struct {
 	coreport.CaptureStore
 	mu             sync.Mutex
 	opened, closed int
+	// closeDelay は、閉じるのにかかる時間（コンテナのエージェントに閉じさせる往復と、dlv が終わるのを待つ時間）。
+	closeDelay time.Duration
 }
 
 func (s *countingStore) Open(ctx context.Context, id domain.CaptureID) (coreport.SnapshotView, error) {
@@ -64,6 +67,16 @@ func (s *countingStore) Open(ctx context.Context, id domain.CaptureID) (coreport
 	s.opened++
 	s.mu.Unlock()
 	return countingCaptureView{SnapshotView: v, s: s}, nil
+}
+
+// List は、2つ目のバイナリがもう残っていないことにして返す。
+func (s *countingStore) List(ctx context.Context) ([]domain.Capture, error) {
+	list, err := s.CaptureStore.List(ctx)
+	if len(list) == 2 {
+		list[0].Binary, list[0].BinaryDiskUsage = "1:42", 149<<20
+		list[1].Missing = true
+	}
+	return list, err
 }
 
 func (s *countingStore) counts() (opened, closed int) {
@@ -78,6 +91,7 @@ type countingCaptureView struct {
 }
 
 func (v countingCaptureView) Close(ctx context.Context) error {
+	time.Sleep(v.s.closeDelay)
 	v.s.mu.Lock()
 	v.s.closed++
 	v.s.mu.Unlock()
@@ -104,6 +118,9 @@ func TestCaptureService(t *testing.T) {
 	if first.GetId() == "" || first.GetComponent() != "kube-controller-manager" || first.GetPid() != 30 || first.GetFunction() != syncDeployment ||
 		first.GetAt() == nil || first.GetPaused().AsDuration() <= 0 || first.GetDiskUsage() != 1<<20 {
 		t.Errorf("first capture = %v, want every field of the capture", first)
+	}
+	if first.GetBinaryDiskUsage() != 149<<20 || first.GetMissing() || !cs[1].GetMissing() {
+		t.Errorf("captures = %v, want the binary of the first and the second missing", cs)
 	}
 	id := first.GetId()
 
@@ -230,5 +247,29 @@ func TestCaptureServiceInvalid(t *testing.T) {
 	list, err := none.ListCaptures(ctx, connect.NewRequest(&uiv1.ListCapturesRequest{}))
 	if err != nil || len(list.Msg.GetCaptures()) != 0 {
 		t.Errorf("ListCaptures without captures = %v, %v, want empty", list, err)
+	}
+}
+
+// バックエンドを終えるとき、開いたスナップショットを閉じ終えるまで Wait が待つ。待たずにプロセスが終わると、コンテナに
+// dlv core と伸ばしたコアダンプが残る（#975）。
+func TestWaitClosesOpenCaptures(t *testing.T) {
+	store := &countingStore{CaptureStore: takenCaptures(t), closeDelay: 50 * time.Millisecond}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Context, c.Snapshots.Captures = ctx, store })
+	client := f.captureClient()
+	list, err := client.ListCaptures(t.Context(), connect.NewRequest(&uiv1.ListCapturesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list.Msg.GetCaptures() {
+		if _, err := client.ListCaptureGoroutines(t.Context(), connect.NewRequest(&uiv1.ListCaptureGoroutinesRequest{CaptureId: c.GetId()})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop()
+	f.server.Wait()
+	if opened, closed := store.counts(); opened != 2 || closed != 2 {
+		t.Errorf("after Wait: opened %d and closed %d captures, want 2 and 2", opened, closed)
 	}
 }

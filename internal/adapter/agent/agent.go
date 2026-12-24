@@ -115,8 +115,8 @@ type Config struct {
 	Snapshots SnapshotConfig
 	// Captures は、Box の中のプロセスのスナップショットを取る仕組み（0019 の案G）。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
 	Captures port.Captures
-	// OnError は、呼び出し側に返さない誤りを受け取る（デバッガが命令を元に戻したあと、観測する箇所を置き直すのに
-	// 失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作の誤りにはしない）。
+	// OnError は、呼び出し側に返さない誤りを受け取る（使われないダンプを閉じるのに失敗したとき、デバッガが命令を元に
+	// 戻したあと、観測する箇所を置き直すのに失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作の誤りにはしない）。
 	// nil なら捨てる。
 	OnError func(error)
 }
@@ -156,7 +156,7 @@ func New(cfg Config) (*Agent, error) {
 		seen[c] = true
 	}
 	cfg.Components = slices.Clone(cfg.Components)
-	snap, err := newSnapshots(cfg.Snapshots)
+	snap, err := newSnapshots(cfg.Snapshots, cfg.OnError)
 	if err != nil {
 		return nil, err
 	}

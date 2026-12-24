@@ -20,27 +20,46 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// スナップショット1つは、縮めたコアダンプ（<ID>.core.zst）と目録（<ID>.json）の2つのファイル。目録は最後に書くので、目録の
-// あるスナップショットはコアダンプも揃っている。
+// スナップショット1つは、縮めたコアダンプ（<ID>.core.zst）、開くときに使うバイナリ（<ID>.bin）、目録（<ID>.json）の3つの
+// ファイル。目録は最後に書くので、目録のあるスナップショットはコアダンプも揃っている。バイナリは、取ったときのビルドへの
+// ハードリンク（agent.KeepBinary）。コンポーネントをビルドし直すと前のビルドは消えるが、リンクがあるあいだは中身が残る。
+// バイナリを残すようにする前（#976）に取ったものには、<ID>.bin がないことがある。
 const (
 	coreSuffix = ".core.zst"
+	binSuffix  = ".bin"
 	metaSuffix = ".json"
+	// tmpSuffix は、名前を変える前の目録に付ける。
+	tmpSuffix = ".tmp"
 )
 
 // meta は目録のファイルの中身。
 type meta struct {
 	Capture domain.Capture `json:"capture"`
-	// Binary は、スナップショットを取ったプロセスのバイナリ（開くときに Delve に渡す）。
+	// Binary は、スナップショットを取ったプロセスのバイナリの、取ったときのパス。ビルドし直すと消える。
 	Binary string `json:"binary"`
 }
 
 // zstdLevel は縮める強さ。zstd の -3 にあたる（実験 0024 で、1つ 0.5〜0.6 秒で約 1/8 になった強さ）。
 const zstdLevel = zstd.SpeedDefault
 
-// store は、止まっているスナップショット child のコアダンプを取ってスナップショットを捨て、縮めて置き、目録を書く。返す Capture には
-// DiskUsage を入れる。失敗してもスナップショットは捨てる。
+// store は、止まっているスナップショット child のコアダンプを取ってスナップショットを捨て、縮めて置き、バイナリを残し、目録を
+// 書く。返す Capture には、ディスクで使う大きさとバイナリのことを入れる。失敗してもスナップショットは捨て、置いたファイルは消す。
 func (c *Captures) store(ctx context.Context, x domain.Capture, binary string, child int) (domain.Capture, error) {
-	tmp, err := os.MkdirTemp(c.cfg.Dir, ".dump-")
+	if err := agent.KeepBinary(binary, c.binaryPath(x.ID)); err != nil {
+		_ = c.cfg.Discard(child)
+		return x, fmt.Errorf("forkcapture: keep the binary: %w", err)
+	}
+	stored, err := c.storeDump(ctx, x, binary, child)
+	if err != nil {
+		_ = os.Remove(c.binaryPath(x.ID))
+		return x, err
+	}
+	return stored, nil
+}
+
+// storeDump は、store のうち、バイナリを残したあとの処理。
+func (c *Captures) storeDump(ctx context.Context, x domain.Capture, binary string, child int) (domain.Capture, error) {
+	tmp, err := os.MkdirTemp(c.cfg.Dir, dumpPrefix)
 	if err != nil {
 		_ = c.cfg.Discard(child)
 		return x, fmt.Errorf("forkcapture: %w", err)
@@ -63,15 +82,13 @@ func (c *Captures) store(ctx context.Context, x domain.Capture, binary string, c
 	if err != nil {
 		return x, fmt.Errorf("forkcapture: %w", err)
 	}
-	x.DiskUsage = agent.DiskUsage(info)
-	if x.DiskUsage == 0 {
-		x.DiskUsage = info.Size()
-	}
-	if err := writeMeta(filepath.Join(c.cfg.Dir, string(x.ID)+metaSuffix), meta{Capture: x, Binary: binary}); err != nil {
+	x.DiskUsage = usedBytes(info)
+	m := meta{Capture: x, Binary: binary}
+	if err := writeMeta(filepath.Join(c.cfg.Dir, string(x.ID)+metaSuffix), m); err != nil {
 		_ = os.Remove(core)
 		return x, err
 	}
-	return x, nil
+	return c.withBinary(m)
 }
 
 // compressFile は src を zstd で縮めて dst（0600）に書く。
@@ -137,7 +154,7 @@ func writeMeta(path string, m meta) error {
 	if err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
-	tmp := path + ".tmp"
+	tmp := path + tmpSuffix
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
@@ -184,24 +201,17 @@ func (c *Captures) lookup(id domain.CaptureID) (meta, string, error) {
 
 // List は port.CaptureStore を満たす。
 func (c *Captures) List(context.Context) ([]domain.Capture, error) {
-	entries, err := os.ReadDir(c.cfg.Dir)
+	metas, err := c.readMetas()
 	if err != nil {
-		return nil, fmt.Errorf("forkcapture: %w", err)
+		return nil, err
 	}
 	var out []domain.Capture
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, metaSuffix) {
-			continue
-		}
-		m, err := readMeta(filepath.Join(c.cfg.Dir, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // 一覧を読むあいだに消された。
-		}
+	for _, m := range metas {
+		x, err := c.withBinary(m)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, m.Capture)
+		out = append(out, x)
 	}
 	slices.SortStableFunc(out, func(a, b domain.Capture) int { return a.At.Compare(b.At) })
 	return out, nil
@@ -213,7 +223,11 @@ func (c *Captures) Open(ctx context.Context, id domain.CaptureID) (port.Snapshot
 	if err != nil {
 		return nil, err
 	}
-	tmp, err := os.MkdirTemp(c.cfg.Dir, ".open-")
+	binary, err := c.openableBinary(m)
+	if err != nil {
+		return nil, err
+	}
+	tmp, err := os.MkdirTemp(c.cfg.Dir, openPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("forkcapture: %w", err)
 	}
@@ -225,7 +239,7 @@ func (c *Captures) Open(ctx context.Context, id domain.CaptureID) (port.Snapshot
 		}
 		return nil, err
 	}
-	v, err := c.cfg.Opener.OpenDump(ctx, raw, m.Binary)
+	v, err := c.cfg.Opener.OpenDump(ctx, raw, binary)
 	if err != nil {
 		_ = os.RemoveAll(tmp)
 		return nil, err
@@ -251,7 +265,8 @@ func (v *openView) Close(ctx context.Context) error {
 	return v.err
 }
 
-// Delete は port.CaptureStore を満たす。目録を先に消す（消し終える前に見られても、一覧には出ない）。
+// Delete は port.CaptureStore を満たす。目録を先に消す（消し終える前に見られても、一覧には出ない）。同じビルドの最後の
+// スナップショットを消すと、残していたバイナリの分の空きも戻る。
 func (c *Captures) Delete(_ context.Context, id domain.CaptureID) error {
 	mp, cp, err := c.paths(id)
 	if err != nil {
@@ -262,8 +277,11 @@ func (c *Captures) Delete(_ context.Context, id domain.CaptureID) error {
 	} else if err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
-	if err := os.Remove(cp); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("forkcapture: %w", err)
+	var errs []error
+	for _, path := range []string{cp, c.binaryPath(id)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("forkcapture: %w", err))
+		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

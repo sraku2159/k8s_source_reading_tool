@@ -133,6 +133,12 @@ func OldGoCapturedLine(t testing.TB) int {
 	return lineOf(t, oldGoSource(), "// probe:captured")
 }
 
+// OldGoShadowedLine は testdata/oldgo/main.go の「probe:shadowed」の行（同じ名前の変数のうち、外側の reply を読む行）。
+func OldGoShadowedLine(t testing.TB) int {
+	t.Helper()
+	return lineOf(t, oldGoSource(), "// probe:shadowed")
+}
+
 // Toolchains は、テストを動かしている Go（空の文字列）と、KAIDOKU_BINFO_GO_VERSIONS に挙げた版。
 func Toolchains() []string {
 	out := []string{""}

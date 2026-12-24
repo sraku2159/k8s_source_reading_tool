@@ -13,7 +13,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// DefaultCaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの DiskUsage の合計のデフォルトの上限（2 GiB）。
+// DefaultCaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの大きさの合計（domain.CaptureDiskUsage、残した
+// バイナリを含む）のデフォルトの上限（2 GiB）。
 // スナップショット1つは圧縮して約 29MB（docs/experiments/0024-detail-cost.md の #420: zstd -3 で 232〜236MB が 28.8MB）なので、
 // デフォルトの回数（関数ごとに3回）で関数を20個ほど指定しても収まる。
 const DefaultCaptureBudget int64 = 2 << 30
@@ -60,10 +61,7 @@ func captureTargets(targets []Target, fns []domain.DetailedFunction) []captureTa
 // captureBudgets は、コンポーネントごとに、残しているスナップショットを引いた残りを、そのコンポーネントの取り付けの数で
 // 割った値を返す。純粋な関数。
 func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int64) map[domain.ComponentName]int64 {
-	used := map[domain.ComponentName]int64{}
-	for _, c := range stored {
-		used[c.Component] += c.DiskUsage
-	}
+	used := captureUsage(stored)
 	count := map[domain.ComponentName]int64{}
 	for _, t := range targets {
 		count[t.process.Component]++
@@ -71,6 +69,20 @@ func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int
 	out := map[domain.ComponentName]int64{}
 	for c, n := range count {
 		out[c] = (budget - used[c]) / n
+	}
+	return out
+}
+
+// captureUsage は、stored がディスクで使っている大きさを、コンポーネントごとに返す。残したバイナリは、ビルドごとに1回だけ
+// 数える（domain.CaptureDiskUsage）。純粋な関数。
+func captureUsage(stored []domain.Capture) map[domain.ComponentName]int64 {
+	byComponent := map[domain.ComponentName][]domain.Capture{}
+	for _, c := range stored {
+		byComponent[c.Component] = append(byComponent[c.Component], c)
+	}
+	out := make(map[domain.ComponentName]int64, len(byComponent))
+	for component, captures := range byComponent {
+		out[component] = domain.CaptureDiskUsage(captures)
 	}
 	return out
 }

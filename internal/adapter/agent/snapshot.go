@@ -50,6 +50,8 @@ type SnapshotConfig struct {
 	Opener DumpOpener
 	// MaxFreeze は、止めたプロセスを自動で動かすまでの長さ。0 なら DefaultMaxFreeze。
 	MaxFreeze time.Duration
+	// ViewIdle は、開いたダンプ（OpenSnapshot と OpenCapture）を、読む操作が来ないまま開いておく長さ。0 なら DefaultViewIdle。
+	ViewIdle time.Duration
 }
 
 // SnapshotViewID は、エージェントの中の開いたダンプ（port.SnapshotView）を指す。
@@ -87,14 +89,16 @@ type SnapshotAPI interface {
 	SnapshotViewAPI
 }
 
-// SnapshotViewAPI は、エージェントが開いたダンプ（OpenSnapshot か OpenCapture が返した ID）を読む操作。
+// SnapshotViewAPI は、エージェントが開いたダンプ（OpenSnapshot か OpenCapture が返した ID）を読む操作。読む操作が
+// SnapshotConfig.ViewIdle のあいだ来なければ、エージェントが閉じる（バックエンドが閉じずにいなくなっても残さない）。
 type SnapshotViewAPI interface {
-	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue は port.SnapshotView の同じ名前の操作。知らない ID には
-	// domain.ErrNotFound を返す。
+	// SnapshotGoroutines、SnapshotStack、SnapshotLoadValue は port.SnapshotView の同じ名前の操作。開いていない ID
+	// （閉じたもの、エージェントが閉じたもの、エージェントを起動し直す前のもの）には、port.SnapshotView の閉じたあとと
+	// 同じ domain.ErrNotReady を返す。呼ぶ側は開き直せる。
 	SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error)
 	SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error)
 	SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (domain.Value, error)
-	// CloseSnapshot は port.SnapshotView.Close をして、ID を忘れる。
+	// CloseSnapshot は port.SnapshotView.Close をして、ID を忘れる。開いていない ID には domain.ErrNotFound を返す。
 	CloseSnapshot(ctx context.Context, id SnapshotViewID) error
 }
 
@@ -110,20 +114,21 @@ type snapshots struct {
 	// timer は、止めたプロセスを自動で動かす。
 	timer *time.Timer
 	// views は、開いたダンプ（スナップショットと、詳しく記録する関数のスナップショット）。mu とは別の鍵で守る。
-	views *registry[SnapshotViewID, port.SnapshotView]
+	views *openViews
 	// thawed は、止めていたプロセスを動かしたあとに、その PID で呼ぶ（止めていたスナップショットを取る仕組みの再開）。
 	// nil なら呼ばない。
 	thawed func(ctx context.Context, pids []int) error
 }
 
-func newSnapshots(cfg SnapshotConfig) (*snapshots, error) {
+// newSnapshots は snapshots を返す。onError は、使われないダンプを閉じるときの誤りを受け取る（nil なら捨てる）。
+func newSnapshots(cfg SnapshotConfig, onError func(error)) (*snapshots, error) {
 	if cfg.Dumper != nil && !filepath.IsAbs(cfg.Dir) {
 		return nil, fmt.Errorf("agent: snapshot directory %q is not an absolute path: %w", cfg.Dir, domain.ErrInvalidArgument)
 	}
 	if cfg.MaxFreeze <= 0 {
 		cfg.MaxFreeze = DefaultMaxFreeze
 	}
-	return &snapshots{cfg: cfg, views: newRegistry[SnapshotViewID, port.SnapshotView]("snapshot view")}, nil
+	return &snapshots{cfg: cfg, views: newOpenViews(cfg.ViewIdle, onError)}, nil
 }
 
 // pathElement は、s が1つのパスの要素として使えるかを確かめる。
@@ -205,10 +210,7 @@ func (s *snapshots) close(ctx context.Context) error {
 	if s.cfg.Dumper != nil {
 		errs = append(errs, s.thaw(ctx))
 	}
-	for _, v := range s.views.drain() {
-		errs = append(errs, v.Close(ctx))
-	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.views.closeAll(ctx))...)
 }
 
 // FreezeForSnapshot は SnapshotAPI を満たす。gcore はプロセスに ptrace を付けるので、止める前に、同じプロセスの
@@ -337,7 +339,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
 	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
-	if err := keepBinary(os.Link, frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
+	if err := KeepBinary(frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
 		_ = os.Remove(core)
 		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
 	}
@@ -347,6 +349,9 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	}
 	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size(), DiskUsage: DiskUsage(info)}, nil
 }
+
+// KeepBinary は、ダンプを開くときに使うバイナリ src を、dst にハードリンクで残す（keepBinary）。
+func KeepBinary(src, dst string) error { return keepBinary(os.Link, src, dst) }
 
 // keepBinary は、ダンプを開くときに使うバイナリ src を dst に残す。まず link でハードリンクを張り、張れなければ
 // （ファイルシステムが違うなど）複製する。ハードリンクはファイルの中身を読まないので、止めているあいだの時間を
@@ -429,37 +434,33 @@ func (a *Agent) OpenSnapshot(ctx context.Context, id domain.SnapshotID, componen
 }
 
 // SnapshotGoroutines は SnapshotAPI を満たす。
-func (a *Agent) SnapshotGoroutines(ctx context.Context, id SnapshotViewID) ([]domain.Goroutine, error) {
-	v, err := a.snap.views.get(id)
-	if err != nil {
-		return nil, err
-	}
-	return v.Goroutines(ctx)
+func (a *Agent) SnapshotGoroutines(ctx context.Context, id SnapshotViewID) (gs []domain.Goroutine, err error) {
+	err = a.snap.views.use(id, func(v port.SnapshotView) (err error) {
+		gs, err = v.Goroutines(ctx)
+		return err
+	})
+	return gs, err
 }
 
 // SnapshotStack は SnapshotAPI を満たす。
-func (a *Agent) SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) ([]domain.Frame, []domain.FrameValues, error) {
-	v, err := a.snap.views.get(id)
-	if err != nil {
-		return nil, nil, err
-	}
-	return v.Stack(ctx, g, depth)
+func (a *Agent) SnapshotStack(ctx context.Context, id SnapshotViewID, g domain.GoroutineID, depth int) (frames []domain.Frame, values []domain.FrameValues, err error) {
+	err = a.snap.views.use(id, func(v port.SnapshotView) (err error) {
+		frames, values, err = v.Stack(ctx, g, depth)
+		return err
+	})
+	return frames, values, err
 }
 
 // SnapshotLoadValue は SnapshotAPI を満たす。
-func (a *Agent) SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (domain.Value, error) {
-	v, err := a.snap.views.get(id)
-	if err != nil {
-		return domain.Value{}, err
-	}
-	return v.LoadValue(ctx, ref)
+func (a *Agent) SnapshotLoadValue(ctx context.Context, id SnapshotViewID, ref domain.ValueRef) (value domain.Value, err error) {
+	err = a.snap.views.use(id, func(v port.SnapshotView) (err error) {
+		value, err = v.LoadValue(ctx, ref)
+		return err
+	})
+	return value, err
 }
 
 // CloseSnapshot は SnapshotAPI を満たす。
 func (a *Agent) CloseSnapshot(ctx context.Context, id SnapshotViewID) error {
-	v, err := a.snap.views.take(id)
-	if err != nil {
-		return err
-	}
-	return v.Close(ctx)
+	return a.snap.views.close(ctx, id)
 }

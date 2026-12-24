@@ -14,6 +14,7 @@ const keyLabels: Readonly<Record<string, string>> = {
   goroutine: "goroutine",
   "audit-id": "Audit-ID",
   uid: "UID",
+  "pod-name": "Pod の名前",
 };
 
 /** etcd のキーと revision の組のキーの種類。値は `<キー>@<revision>`（correlationrule/builtin の KeyEtcdKeyRevision）。 */

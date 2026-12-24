@@ -9,7 +9,7 @@ import { formatDuration } from "../../api/duration";
 import { RemoveButton } from "../../ui/RemoveButton";
 import { shortFunction } from "../../api/functionName";
 import { formatDateTime } from "../../api/timestamp";
-import { captureAnchor, captureListDescription, captureUrl } from "./captures";
+import { captureAnchor, captureListDescription, captureUrl, missingCaptureNote } from "./captures";
 import { useCaptures } from "./useCaptures";
 
 /**
@@ -94,14 +94,16 @@ function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => 
             </Text>
           </Group>
           <Group gap="xs">
-            <Anchor
-              component={Link}
-              to={captureUrl(capture.id)}
-              size="sm"
-              aria-label={`スナップショット ${capture.id} の goroutine を見る`}
-            >
-              goroutine を見る
-            </Anchor>
+            {capture.missing ? null : (
+              <Anchor
+                component={Link}
+                to={captureUrl(capture.id)}
+                size="sm"
+                aria-label={`スナップショット ${capture.id} の goroutine を見る`}
+              >
+                goroutine を見る
+              </Anchor>
+            )}
             <RemoveButton
               confirm={`スナップショット ${capture.id} を ${capture.component} のコンテナから消します（トレースは残ります）。`}
               onRemove={onRemove}
@@ -118,7 +120,17 @@ function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => 
           <LabeledValue label="goroutine">{capture.goroutine.toString()}</LabeledValue>
           <LabeledValue label="止めた時間">{formatDuration(capture.paused)}</LabeledValue>
           <LabeledValue label="ディスクの使用量">{formatBytes(capture.diskUsage)}</LabeledValue>
+          {capture.binaryDiskUsage > 0n ? (
+            <LabeledValue label="一緒に残したバイナリ">
+              {`${formatBytes(capture.binaryDiskUsage)}（同じビルドのスナップショットと共有）`}
+            </LabeledValue>
+          ) : null}
         </Group>
+        {capture.missing ? (
+          <Text size="sm" c="dimmed">
+            {missingCaptureNote}
+          </Text>
+        ) : null}
       </Stack>
     </Paper>
   );
