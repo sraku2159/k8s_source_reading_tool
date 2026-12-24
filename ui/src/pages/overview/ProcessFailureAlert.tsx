@@ -50,6 +50,7 @@ export function ProcessFailureAlert({
           settings={launchArgs?.settings}
           errors={errors}
           exited={failure.exitCode !== undefined}
+          reading={logs.error ? "failed" : logs.opened ? "read" : "loading"}
         />
         <FailureLog name={name} logs={logs} />
         <Anchor component={Link} to={componentPagePath(name, "logs")} size="sm">

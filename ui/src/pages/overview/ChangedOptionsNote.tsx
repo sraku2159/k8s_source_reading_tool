@@ -9,20 +9,33 @@ import type { OptionError } from "./refusedOptions";
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
+/** エラーの行を探すログを、読めているか。 */
+export type LogReading = "loading" | "failed" | "read";
+
+/** エラーの行が1つもないときの文。ログを読めていなければ、見つからなかったとは書かない。 */
+const noErrorTexts: Record<LogReading, string> = {
+  loading: "この起動オプションを挙げたエラーの行を、ログから探しています。",
+  failed: "ログを読めないので、変えたことが原因かどうかは分かりません。",
+  read: "この起動オプションを挙げたエラーの行は、ログに見つかっていません。変えたことが原因かどうかは分かりません。",
+};
+
 /**
  * 失敗したコンポーネント name に渡した、設定のページで変えた起動オプション settings と、ログのエラーの行との関係 errors。何も
- * 変えていなければ出さない。原因と言い切るのは、プロセスが自分で終わり（exited）、受け取れないと書いた行があるときだけにする。
+ * 変えていなければ出さない。原因と言い切るのは、プロセスが自分で終わり（exited）、受け取れないと書いた行があるときだけにする。reading は、そのログを
+ * 読めているか。
  */
 export function ChangedOptionsNote({
   name,
   settings,
   errors,
   exited,
+  reading,
 }: {
   name: string;
   settings: Settings | undefined;
   errors: readonly OptionError<LogLine>[];
   exited: boolean;
+  reading: LogReading;
 }) {
   const options = changedOptions(settings);
   if (options.length === 0) {
@@ -49,11 +62,7 @@ export function ChangedOptionsNote({
           </Code>
         </Stack>
       ))}
-      {errors.length === 0 ? (
-        <Text size="sm">
-          この起動オプションを挙げたエラーの行は、ログに見つかっていません。変えたことが原因かどうかは分かりません。
-        </Text>
-      ) : null}
+      {errors.length === 0 ? <Text size="sm">{noErrorTexts[reading]}</Text> : null}
       <Text size="sm">
         値は
         <Anchor component={Link} to={componentPagePath(name, ".")} inherit>

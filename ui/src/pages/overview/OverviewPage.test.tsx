@@ -406,6 +406,36 @@ describe("OverviewPage diagram", () => {
     );
   });
 
+  it("does not say that no line refuses the option before the log is read", async () => {
+    let send = () => {};
+    const sent = new Promise<void>((resolve) => (send = resolve));
+    open({
+      listComponents: () => ({ components: [{ name: "kube-proxy" }] }),
+      getStatus: () => ({
+        components: [
+          {
+            component: "kube-proxy",
+            state: "failed",
+            failure: { reason: "exited", exitCode: 1 },
+            launchArgs: { mode: "fitted", settings: { flags: { "proxy-mode": "nftables" } } },
+          },
+        ],
+      }),
+      watchLogs: async function* (_, ctx) {
+        await sent;
+        yield { lines: [{ text: "$ /bin/kube-proxy" }] };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^kube-proxy/ }));
+    const panel = await screen.findByRole("dialog", { name: "kube-proxy" });
+    const part = await within(panel).findByRole("region", { name: "設定のページで変えた起動オプション" });
+    expect(part.textContent).toContain("ログから探しています。");
+    expect(part.textContent).not.toContain("見つかっていません");
+    send();
+    await vi.waitFor(() => expect(part.textContent).toContain("ログに見つかっていません。"));
+  });
+
   it("marks the component whose flags the tool changed, and shows what it changed with the kind of the failure", async () => {
     open({
       getStatus: () => ({
