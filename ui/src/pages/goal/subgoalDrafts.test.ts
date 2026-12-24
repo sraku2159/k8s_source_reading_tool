@@ -294,6 +294,12 @@ describe("rangeContains", () => {
     expect(rangeContains(deployment, { from: "e1", to: "e3" }, "e2")).toBe(true);
     expect(rangeContains(deployment, { from: "e1", to: "e3" }, "a2")).toBe(false);
     expect(rangeContains(deployment, { from: "gone", to: "e3" }, "e2")).toBe(false);
+    expect(rangeContains(deployment, { from: "e1", to: "gone" }, "e2")).toBe(false);
+  });
+
+  it("keeps a range saved when the steps were in the order they came", () => {
+    expect(rangeContains(deployment, { from: "e3", to: "e1" }, "e2")).toBe(true);
+    expect(rangeContains(deployment, { from: "e3", to: "e1" }, "a2")).toBe(false);
   });
 });
 

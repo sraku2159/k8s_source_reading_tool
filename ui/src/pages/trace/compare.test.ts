@@ -57,7 +57,7 @@ describe("compareTraces", () => {
       ["etcd", "etcd-write", 1, 1, "same"],
       [kcm, "pod-create", 2, 2, "same"],
     ]);
-    // 同じ種類のステップは、記録した順に1つずつ組にする。
+    // 同じ種類のステップは、処理の流れの順に1つずつ組にする。
     expect(pairsOf(c, "pod-create")).toEqual([
       [3, 1, false],
       [4, 3, false],
@@ -212,7 +212,7 @@ describe("compareTraces", () => {
     const c = compareTraces(a, b);
     expect(c.same).toBe(true);
     expect(summary(c)).toEqual([[kcm, "pod-create", 1, 1, "same"]]);
-    // 比べたステップの番号は、トレースのページと同じ記録した順の番号。
+    // 比べたステップの番号は、トレースのページと同じ処理の流れの順の番号。
     expect(pairsOf(c, "pod-create")).toEqual([[1, 1, false]]);
     expect(c.excluded).toEqual({ a: 1, b: 0 });
   });

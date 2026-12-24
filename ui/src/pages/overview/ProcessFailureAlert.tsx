@@ -5,15 +5,18 @@ import { componentPagePath } from "../component/componentPageLinks";
 import { describeLogError, formatLogTime, type LogsState } from "../component/logLines";
 import { useLogs } from "../component/useLogs";
 import { causeLines } from "./causeLines";
+import { ChangedOptionsNote } from "./ChangedOptionsNote";
 import { describeFailure, describeKind, failureKind } from "./processFailure";
+import { optionErrors } from "./refusedOptions";
 
 /** 失敗と一緒に出す、最後のログの行の数と、原因と見られる行の数。 */
 const lastLines = 8;
 const maxCauses = 3;
 
 /**
- * コンポーネント name のプロセスの失敗。終了コード、失敗の種類、理由、原因と見られる行、最後のログの数行と、実行のログのページへのリンクを出す。
- * launchArgs は、最後の起動での起動オプションの渡し方（失敗の種類を分けるのに使う）。
+ * コンポーネント name のプロセスの失敗。終了コード、失敗の種類、理由、設定のページで変えた起動オプション、原因と見られる行、最後の
+ * ログの数行と、実行のログのページへのリンクを出す。launchArgs は、最後の起動での起動オプションの渡し方と変えた設定値（失敗の種類を
+ * 分けるのに使う）。ログを読み続けるので、使う側は name ごとに key を変える（useLogs）。
  */
 export function ProcessFailureAlert({
   name,
@@ -25,7 +28,10 @@ export function ProcessFailureAlert({
   launchArgs?: LaunchArgs;
 }) {
   const { heading, detail } = describeFailure(failure);
-  const kind = describeKind(name, failureKind(failure, launchArgs));
+  const logs = useLogs(name, "run");
+  const errors = optionErrors(launchArgs?.settings, logs.lines);
+  const refused = errors.some((e) => e.relation === "refused");
+  const kind = describeKind(name, failureKind(failure, launchArgs, refused));
   return (
     <Alert color="danger" title={heading}>
       <Stack gap="xs">
@@ -39,7 +45,14 @@ export function ProcessFailureAlert({
             理由: <Code style={{ overflowWrap: "anywhere" }}>{failure.reason}</Code>
           </Text>
         )}
-        <FailureLog key={name} name={name} />
+        <ChangedOptionsNote
+          name={name}
+          settings={launchArgs?.settings}
+          errors={errors}
+          exited={failure.exitCode !== undefined}
+          reading={logs.error ? "failed" : logs.opened ? "read" : "loading"}
+        />
+        <FailureLog name={name} logs={logs} />
         <Anchor component={Link} to={componentPagePath(name, "logs")} size="sm">
           実行のログを見る
         </Anchor>
@@ -49,11 +62,10 @@ export function ProcessFailureAlert({
 }
 
 /**
- * name の実行のログの、原因と見られる行と、最後の lastLines 行。出しているあいだに届いた行で更新する。エラーのあとに起動オプションの
+ * name の実行のログ logs の、原因と見られる行と、最後の lastLines 行。出しているあいだに届いた行で更新する。エラーのあとに起動オプションの
  * 一覧（数百行）を出して終わるコンポーネントでは、最後の行に原因が残らないので、分けて出す。
  */
-function FailureLog({ name }: { name: string }) {
-  const logs = useLogs(name, "run");
+function FailureLog({ name, logs }: { name: string; logs: LogsState }) {
   const shown = logs.lines.slice(-lastLines);
   const causes = causeLines(logs.lines, { tail: lastLines, max: maxCauses });
   return (

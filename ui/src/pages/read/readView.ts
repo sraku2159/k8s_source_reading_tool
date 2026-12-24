@@ -69,7 +69,7 @@ function visibleSteps(trace: Trace, stepId: string, showUnrelated: boolean) {
     .filter(({ step }) => showUnrelated || step.id === stepId || !unrelated.has(step.id));
 }
 
-/** 時間の順（記録した順）で、ステップの前と次のステップ。端のステップでは片方が undefined。 */
+/** 処理の流れの順で、ステップの前と次のステップ。端のステップでは片方が undefined。 */
 export interface NeighborSteps {
   previous?: StepRef;
   next?: StepRef;

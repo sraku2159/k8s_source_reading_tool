@@ -5,6 +5,7 @@ const fatal: readonly RegExp[] = [
   // cobra（Kubernetes のコンポーネント。例: Error: unknown flag: --name）と、Go の flag（etcd）。
   /^Error: /,
   /^(unknown (shorthand )?flag|flag provided but not defined)\b/,
+  /^invalid (argument|(boolean )?value) ".*" for /,
   // klog の Fatal と、klog の Error で書いてから終わるもの（component-base の cli.Run）。
   /^F\d{4} /,
   /^E\d{4} .*"command failed"/,
@@ -16,6 +17,18 @@ const fatal: readonly RegExp[] = [
 /** このツールがプロセスを起動するたびに、実行のログに書く行（internal/adapter/componentruntime/process の spawn）。 */
 const launched = /^\$ /;
 
+/** 実行のログ lines のうち、最後に起動したプロセスが書いた行。 */
+function lastRun<Line extends { text: string }>(lines: readonly Line[]): Line[] {
+  return lines.slice(lines.findLastIndex(({ text }) => launched.test(text)) + 1);
+}
+
+const isFatal = ({ text }: { text: string }) => fatal.some((form) => form.test(text));
+
+/** 実行のログ lines から、最後に起動したプロセスを終わらせたエラーと見られる行（causeLines と同じ書式の行）を、すべて選ぶ。 */
+export function endingLines<Line extends { text: string }>(lines: readonly Line[]): Line[] {
+  return lastRun(lines).filter(isFatal);
+}
+
 /**
  * 実行のログ lines から、最後に起動したプロセスの、原因と見られる行を、新しいものから max 行まで選び、ログの順に返す。
  * 最後の tail 行は、別に全部出すので除く。
@@ -24,9 +37,9 @@ export function causeLines<Line extends { text: string }>(
   lines: readonly Line[],
   { tail, max }: { tail: number; max: number },
 ): Line[] {
-  const start = lines.findLastIndex(({ text }) => launched.test(text)) + 1;
-  return lines
-    .slice(start, Math.max(start, lines.length - tail))
-    .filter(({ text }) => fatal.some((form) => form.test(text)))
+  const run = lastRun(lines);
+  return run
+    .slice(0, Math.max(0, run.length - tail))
+    .filter(isFatal)
     .slice(-max);
 }

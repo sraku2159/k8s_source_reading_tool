@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { navItems } from "./navMenu";
 import { routes } from "./routes";
 import { renderAt } from "./testing/routeContract";
@@ -9,6 +9,7 @@ import { toneById, toneKey } from "./ui/tones";
 describe("Layout", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     localStorage.removeItem(navCollapsedKey);
   });
 
@@ -20,6 +21,23 @@ describe("Layout", () => {
     }
     expect(within(nav).getByRole("link", { name: "トレース" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "全体図" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("moves the controls of the look into the menu on a narrow screen, where they do not fit in the header", async () => {
+    const matchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query.includes("max-width"),
+    }));
+    renderAt(routes, "/traces");
+    const header = await screen.findByRole("banner");
+    expect(within(header).getByRole("button", { name: "操作の一覧を開く" })).toBeTruthy();
+    expect(within(header).queryByRole("combobox", { name: "色調" })).toBeNull();
+    const look = within(screen.getByRole("navigation", { name: "ページ" })).getByRole("region", {
+      name: "画面の見た目",
+    });
+    expect(within(look).getByRole("combobox", { name: "色調" })).toBeTruthy();
+    expect(within(look).getByRole("radiogroup", { name: "画面の色" })).toBeTruthy();
   });
 
   it("groups the menu into the goal and the cluster", async () => {

@@ -17,7 +17,7 @@ export function goalOfTrace(goals: readonly Goal[], traceId: string): Goal | und
  * 最初のサブゴール。範囲が指すトレースやステップがないものは、範囲がないものとして扱う。
  */
 export function currentSubgoal(goal: Goal, trace: Trace, stepId: string): GoalSubgoal | undefined {
-  const start = (s: GoalSubgoal) => trace.steps.findIndex((t) => t.id === s.steps?.from);
+  const start = (s: GoalSubgoal) => trace.steps.findIndex((t) => t.id === s.steps?.from || t.id === s.steps?.to);
   const containing = goal.subgoals.filter(
     (s) => s.steps !== undefined && s.steps.trace === trace.id && rangeContains(trace, s.steps, stepId),
   );

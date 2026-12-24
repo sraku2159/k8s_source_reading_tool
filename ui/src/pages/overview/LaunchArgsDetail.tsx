@@ -1,6 +1,7 @@
 import { Code, List, Stack, Text } from "@mantine/core";
 import type { ArgAdjustment, LaunchArgs } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
+import { changedOptions } from "./changedOptions";
 import type { LaunchArgsStatus } from "./launchArgsStatus";
 import { countChanges, envSetAction, findLaunchChoice } from "./launchMode";
 import { undecidedGroups, type UndecidedGroup } from "./undecidedArgs";
@@ -24,9 +25,10 @@ const missingTexts: Record<Exclude<LaunchArgsStatus["kind"], "known">, string> =
     "最後の起動での渡し方は分かりません。渡し方はこのツールが動いているあいだだけ覚えているので、コンポーネントを起動したあとに、このツールを起動し直したと見られます。クラスタを起動し直すと、ここに出ます。",
 };
 
-/** 起動オプションの渡し方と、このツールが変えたものと渡した環境変数、調べられずに変えなかったもの。 */
+/** 起動オプションの渡し方と、このツールが変えたものと渡した環境変数、設定のページで変えたもの、調べられずに変えなかったもの。 */
 function Known({ args }: { args: LaunchArgs }) {
-  const { mode, adjustments, undecided } = args;
+  const { mode, adjustments, undecided, settings } = args;
+  const changed = changedOptions(settings);
   return (
     <Stack gap="xs">
       <Text size="sm">
@@ -41,6 +43,12 @@ function Known({ args }: { args: LaunchArgs }) {
           ))}
         </List>
       ) : null}
+      {changed.length > 0 ? (
+        <Text size="sm">
+          設定のページで変えた起動オプションを渡しました:{" "}
+          <Code style={{ overflowWrap: "anywhere" }}>{changed.join(" ")}</Code>
+        </Text>
+      ) : null}
       {undecidedGroups(undecided).map((g) => (
         <Undecided key={`${g.action} ${g.reason}`} group={g} />
       ))}
@@ -54,7 +62,7 @@ function summarize(adjustments: readonly ArgAdjustment[]): string {
   const changed =
     options > 0
       ? `このツールが、定義の起動オプションを ${options} 個変えました。`
-      : "定義の起動オプションから変えたものはありません。";
+      : "このツールが、定義の起動オプションから変えたものはありません。";
   return env > 0 ? `${changed}環境変数を ${env} 個渡しました。` : changed;
 }
 

@@ -23,6 +23,7 @@ import { operationLabel, traceLabel } from "./trace/traceList";
 import { formatClock, formatDateTime } from "../api/timestamp";
 import {
   buildTraceView,
+  hasLaterTimeFirst,
   describeAccessSource,
   describeAccessTarget,
   describeFlowHook,
@@ -45,7 +46,7 @@ import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 
 /**
- * 1つのトレース。コンポーネントをまたいだ処理のステップを記録した順に並べ、workqueue で1回の処理にまとまった
+ * 1つのトレース。コンポーネントをまたいだ処理のステップを処理の流れの順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
  * ステップを開いているときは、広い画面ではトレースとステップを左右に並べる。
@@ -187,26 +188,34 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       trace.restarts.length > 0 ||
       view.accesses.length > 0 ||
       trace.losses.length > 0 ? (
-        <RowList label="ステップ">
-          {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)).map(
-            (line, i) => {
-              switch (line.kind) {
-                case "step":
-                  return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
-                case "snapshot":
-                  return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
-                case "restart":
-                  return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
-                case "access":
-                  return (
-                    <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />
-                  );
-                case "loss":
-                  return <LossItem key={`loss-${line.loss.id}`} loss={line.loss} />;
-              }
-            },
-          )}
-        </RowList>
+        <>
+          {hasLaterTimeFirst(view.rows) ? (
+            <Text size="sm" c="dimmed">
+              時刻は処理を観測したときのものです。etcd
+              への書き込みのように終わったときに観測する処理は、そこから始まった処理より時刻が後でも、先に並べています。
+            </Text>
+          ) : null}
+          <RowList label="ステップ">
+            {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)).map(
+              (line, i) => {
+                switch (line.kind) {
+                  case "step":
+                    return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
+                  case "snapshot":
+                    return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
+                  case "restart":
+                    return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
+                  case "access":
+                    return (
+                      <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />
+                    );
+                  case "loss":
+                    return <LossItem key={`loss-${line.loss.id}`} loss={line.loss} />;
+                }
+              },
+            )}
+          </RowList>
+        </>
       ) : null}
       <CaptureMarkList trace={trace} view={view} />
       <MergeList view={view} />

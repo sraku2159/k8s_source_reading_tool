@@ -33,6 +33,7 @@ describe("failureKind", () => {
   const unread = { adjustments: [], undecided: [{ action: "kept", args: ["--v=2"], reason: "--help failed" }] };
   const notReady = { exitCode: undefined, reason: "start: not ready within 2m0s" };
   const exited = { exitCode: 1, reason: "exited" };
+  const configured = { adjustments: [], undecided: [], settings: { flags: { v: "9" }, featureGates: {} } };
   it.each([
     ["the tool gave up waiting", notReady, undefined, "undetermined"],
     ["the tool changed the flags and gave up waiting", notReady, change, "adjusted"],
@@ -41,10 +42,21 @@ describe("failureKind", () => {
     ["the tool changed the flags", exited, change, "adjusted"],
     ["the tool only passed an environment variable", exited, env, "component"],
     ["the tool changed nothing", exited, { adjustments: [], undecided: [] }, "component"],
+    ["the user changed the flags", exited, configured, "configured"],
+    ["both the tool and the user changed the flags", exited, { ...configured, ...change }, "adjusted"],
+    ["the user changed the flags and the tool gave up waiting", notReady, configured, "undetermined"],
     ["no start was seen", exited, undefined, "component"],
     ["nothing is left", { exitCode: undefined, reason: "" }, change, "unknown"],
   ])("when %s", (_, failure, launch, want) => {
     expect(failureKind(failure, launch as Parameters<typeof failureKind>[1])).toBe(want);
+  });
+
+  it("puts the refusal written in the log before the other kinds, when the process ended by itself", () => {
+    const kind = (failure: typeof exited | typeof notReady, launch: unknown) =>
+      failureKind(failure, launch as Parameters<typeof failureKind>[1], true);
+    expect(kind(exited, configured)).toBe("refused");
+    expect(kind(exited, { ...configured, ...change })).toBe("refused");
+    expect(kind(notReady, configured)).toBe("undetermined");
   });
 
   it("names the component that failed by itself", () => {

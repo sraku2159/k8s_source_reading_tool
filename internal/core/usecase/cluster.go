@@ -727,7 +727,7 @@ func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) e
 	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
 		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
-	c.state.setFit(def.Name, launchFit{mode: c.launchMode, fit: fit})
+	c.state.setFit(def.Name, launchFit{mode: c.launchMode, fit: fit, settings: c.state.componentSettings(def.Name)})
 	return nil
 }
 
@@ -755,10 +755,11 @@ func (c *Cluster) fit(ctx context.Context, def domain.ComponentDefinition) (doma
 	return fit, nil
 }
 
-// launchFit は、1つのコンポーネントの最後の起動での、引数の渡し方と、合わせた結果。
+// launchFit は、1つのコンポーネントの最後の起動での、引数の渡し方と、合わせた結果と、起動に使った設定値。
 type launchFit struct {
-	mode domain.LaunchMode
-	fit  domain.ArgFit
+	mode     domain.LaunchMode
+	fit      domain.ArgFit
+	settings domain.Settings
 }
 
 // currentFit は、name の最後の起動での引数の渡し方を、UI に配信する形で返す。まだ起動していなければ nil を返す。
@@ -767,7 +768,7 @@ func (c *Cluster) currentFit(name domain.ComponentName) *LaunchArgsEvent {
 	if !ok {
 		return nil
 	}
-	return newLaunchArgsEvent(f.mode, f.fit)
+	return newLaunchArgsEvent(f.mode, f.fit, f.settings)
 }
 
 // Launch は、動かす直前のコンポーネント（ClusterConfig.BeforeRun）。

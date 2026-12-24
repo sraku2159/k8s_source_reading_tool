@@ -105,6 +105,36 @@ func TestStartFitsTheArguments(t *testing.T) {
 	check("after RestartFailed")
 }
 
+// TestLaunchArgsTellTheChangedSettings は、起動に使った、変えてある設定値を状態で知らせ、デフォルトに戻して起動すると知らせなくなることを
+// 確かめる。
+func TestLaunchArgsTellTheChangedSettings(t *testing.T) {
+	h := newLaunchArgsHarness(t)
+	ctx := testContext(t)
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.state(apiserverName); got == nil || got.Settings != nil {
+		t.Errorf("launch arguments with the default settings = %+v, want no settings", got)
+	}
+	changed := domain.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": false}}
+	if _, err := h.cluster.Rebuild(ctx, apiserverName, changed); err != nil {
+		t.Fatal(err)
+	}
+	want := &usecase.SettingsEvent{Flags: changed.Flags, FeatureGates: changed.FeatureGates}
+	if got := h.state(apiserverName); got == nil || !reflect.DeepEqual(got.Settings, want) {
+		t.Errorf("launch arguments after Rebuild = %+v, want the settings %+v", got, want)
+	}
+	if got := h.state(kcm); got == nil || got.Settings != nil {
+		t.Errorf("launch arguments of %s = %+v, want no settings", kcm, got)
+	}
+	if _, err := h.cluster.Start(ctx, domain.StartSpec{ResetSettings: []domain.ComponentName{apiserverName}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.state(apiserverName); got == nil || got.Settings != nil {
+		t.Errorf("launch arguments after the reset = %+v, want no settings", got)
+	}
+}
+
 // TestStartAsDefined は、そのまま起動すると、バイナリに合わなくても定義の引数を渡すことを確かめる。コンポーネントごとに参照先を
 // 指定したときは、指定がなければこうなる。
 func TestStartAsDefined(t *testing.T) {

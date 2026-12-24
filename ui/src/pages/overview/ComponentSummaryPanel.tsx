@@ -89,7 +89,7 @@ function SummaryBody({
           </Alert>
         ) : null}
         {state?.failure ? (
-          <ProcessFailureAlert name={name} failure={state.failure} launchArgs={state.launchArgs} />
+          <ProcessFailureAlert key={name} name={name} failure={state.failure} launchArgs={state.launchArgs} />
         ) : null}
         <UnfinishedStopAlert state={state} />
         <VersionSkewAlert skew={skew} />

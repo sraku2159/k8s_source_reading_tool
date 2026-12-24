@@ -59,7 +59,7 @@ const keyOf = (c: Chunk) => `${c.entry ?? ""}\u0000${c.component}`;
 
 /**
  * トレースからサブゴールを下書きする（0023 の 1 の「下書きの作り方」）。
- * 1. 0016 の「関係する処理だけ」で絞ったステップ（捨てたイベントの知らせを除く）を、記録した順に見る。
+ * 1. 0016 の「関係する処理だけ」で絞ったステップ（捨てたイベントの知らせを除く）を、処理の流れの順に見る。
  * 2. ほかのコンポーネントのステップから関連付け（Link）が入ってくるステップで区切り、かたまりにする。
  * 3. 同じ受け渡しが loopWindow のうちにまた出て、2つのかたまりが同じ処理から分かれたもの（入ってきた関連付けの元が
  *    同じまとまりにある）なら、そのあいだのかたまりを1つにまとめる（groupLoops）。
@@ -88,7 +88,7 @@ export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraf
     }
   }
   const chunks: Chunk[] = [];
-  // ステップが、そのコンポーネントの中でどのかたまりから続いた処理か（chunks の添え字）。かたまりは記録した順に
+  // ステップが、そのコンポーネントの中でどのかたまりから続いた処理か（chunks の添え字）。かたまりは処理の流れの順に
   // 区切るので、同じコンポーネントの関連付けで続いたステップでも、あいだにほかのコンポーネントのステップが入ると
   // 別のかたまりに入る（ReplicaSet の同期のあとに記録した Pod の作成など）。そのときも、続いた元のかたまりを指す。
   const originOf = new Map<string, number>();
@@ -204,7 +204,7 @@ function toDraft(group: Group, describe: DescribeStep): SubgoalDraft {
 export function rangeContains(trace: Trace, range: { from: string; to: string }, stepId: string): boolean {
   const index = (id: string) => trace.steps.findIndex((s) => s.id === id);
   const [from, to, at] = [index(range.from), index(range.to), index(stepId)];
-  return from >= 0 && to >= from && at >= from && at <= to;
+  return from >= 0 && to >= 0 && at >= Math.min(from, to) && at <= Math.max(from, to);
 }
 
 /** 範囲を調整するときに選べるステップ1つ。order は、トレースのすべてのステップで振った番号（トレースのページと同じ）。 */

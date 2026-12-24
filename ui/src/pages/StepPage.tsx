@@ -8,6 +8,7 @@ import { readUrl } from "./read/readView";
 import { FrameSource } from "./source/FrameSource";
 import { SourceTraceContext } from "./source/sourceTrace";
 import { shortFunction } from "../api/functionName";
+import { describePlace } from "../api/sourceFile";
 import { callFlow, describeFolded, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { ExtractedValues } from "./trace/ExtractedValues";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
@@ -192,11 +193,9 @@ function FrameItem({
     <li style={frameRowStyle} aria-label={`関数 ${name}`}>
       <Text size="sm" style={{ overflowWrap: "anywhere" }}>
         <Code title={frame.function}>{name}</Code>
-        {frame.file ? (
-          <Text span size="xs" c="dimmed">
-            {` ${frame.file}:${frame.line}`}
-          </Text>
-        ) : null}
+        <Text span size="xs" c="dimmed">
+          {` ${describePlace(frame)}`}
+        </Text>
       </Text>
       <div>
         <FrameSource component={component} name={name} file={frame.file} line={frame.line}>

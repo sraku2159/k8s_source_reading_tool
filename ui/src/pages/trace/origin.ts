@@ -4,7 +4,7 @@ import type { Trace } from "../../gen/ui/v1/ui_pb";
 export interface OriginView {
   /** 名前空間/名前（名前空間に属さないものは名前だけ）。 */
   name: string;
-  /** 作ったステップの ID と、記録した順の番号。 */
+  /** 作ったステップの ID と、処理の流れの順の番号。 */
   stepId: string;
   order: number;
   /** オブジェクトを置いた etcd のキー。種類が分かる。 */

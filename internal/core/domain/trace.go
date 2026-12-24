@@ -405,7 +405,7 @@ type Repetition struct {
 	Probe     ProbeID
 	// Key は繰り返した処理の workqueue のキー（KeyWorkqueueKey の値）。
 	Key string
-	// Steps は記録した順のステップの ID。2つ以上ある。
+	// Steps は、Trace.Steps の順のステップの ID。2つ以上ある。
 	Steps []StepID
 }
 

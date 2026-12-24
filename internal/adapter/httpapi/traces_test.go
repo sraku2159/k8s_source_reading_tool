@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -224,6 +225,39 @@ func TestGetTraceReturnsStepsLinksMergesAndRepetitions(t *testing.T) {
 		CaptureDeletions: []*tracev1.CaptureDeletion{{Capture: "cap-1", At: timestamppb.New(at(20)), Reason: "space"}},
 	}
 	assertProtoEqual(t, res.Msg, &uiv1.GetTraceResponse{Trace: want})
+}
+
+// TestGetTraceOrdersTheStepsInFlowOrder は、別のコンポーネントのステップが遅れて届いても、処理の流れの順に返し、保存したものは
+// 変えないことを確かめる。
+func TestGetTraceOrdersTheStepsInFlowOrder(t *testing.T) {
+	f := newFixture(t)
+	at := func(ms int) time.Time { return traceStart.Add(time.Duration(ms) * time.Millisecond) }
+	steps := []domain.Step{
+		{ID: "s1", Component: "kube-apiserver", Function: "parseEvent", Time: at(3)},
+		{ID: "s2", Component: "kube-apiserver", Function: "OptimisticPut", Time: at(4)},
+		{ID: "s3", Component: "etcd", Function: "Txn", Time: at(1)},
+		{ID: "s4", Component: "etcd", Function: "put", Time: at(2)},
+	}
+	id := addTrace(t, f.traces, deploymentHeader("web", "aaa", traceStart), steps, nil, nil,
+		&domain.TraceResult{Links: []domain.Link{{From: "s2", To: "s4"}, {From: "s4", To: "s1"}}, FinishedAt: at(9)})
+	res, err := f.traceClient().GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range res.Msg.GetTrace().GetSteps() {
+		got = append(got, s.GetFunction())
+	}
+	if want := []string{"Txn", "OptimisticPut", "put", "parseEvent"}; !slices.Equal(got, want) {
+		t.Errorf("steps = %q, want %q", got, want)
+	}
+	stored, err := f.traces.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Steps[0].ID != "s1" {
+		t.Errorf("the first stored step = %s, want s1", stored.Steps[0].ID)
+	}
 }
 
 func TestGetTraceWhileRecording(t *testing.T) {

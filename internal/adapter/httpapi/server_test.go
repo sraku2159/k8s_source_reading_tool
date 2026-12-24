@@ -85,7 +85,8 @@ func (c *stubCluster) Status(context.Context) ([]usecase.ComponentStateEvent, er
 	return []usecase.ComponentStateEvent{{Component: "etcd", State: "running", Time: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Edit: "e1",
 		LaunchArgs: &usecase.LaunchArgsEvent{Mode: "fitted",
 			Adjustments: []usecase.ArgAdjustmentEvent{{Action: "added", Arg: "--a=1", Reason: "why"}},
-			Undecided:   []usecase.UndecidedArgsEvent{{Action: "kept", Args: []string{"--b"}, Reason: "no help", Cause: "timed-out"}}}}}, nil
+			Undecided:   []usecase.UndecidedArgsEvent{{Action: "kept", Args: []string{"--b"}, Reason: "no help", Cause: "timed-out"}},
+			Settings:    &usecase.SettingsEvent{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": false}}}}}, nil
 }
 func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 
@@ -444,7 +445,8 @@ func TestStatus(t *testing.T) {
 	}
 	want := &uiv1.LaunchArgs{Mode: "fitted",
 		Adjustments: []*uiv1.ArgAdjustment{{Action: "added", Arg: "--a=1", Reason: "why"}},
-		Undecided:   []*uiv1.UndecidedArgs{{Action: "kept", Args: []string{"--b"}, Reason: "no help", Cause: "timed-out"}}}
+		Undecided:   []*uiv1.UndecidedArgs{{Action: "kept", Args: []string{"--b"}, Reason: "no help", Cause: "timed-out"}},
+		Settings:    &commonv1.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": false}}}
 	if args := got[0].GetLaunchArgs(); !proto.Equal(args, want) {
 		t.Errorf("launch arguments = %v, want %v", args, want)
 	}
