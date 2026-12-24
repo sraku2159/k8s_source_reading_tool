@@ -93,7 +93,35 @@ func (b *Binary) TypeAt(addr uint64) (dwarf.Type, bool) {
 		return nil, false
 	}
 	t, err := b.typeOf(off)
+	if _, ok := t.(*dwarf.FuncType); ok {
+		// debug/dwarf は関数の型の名前を読まない。名前は、同じ名前の typedef から読む。
+		if named, ok := b.funcTypedef(off); ok {
+			return named, true
+		}
+	}
 	return t, err == nil
+}
+
+// funcTypedef は、関数の型の項目 off と同じ名前の typedef を返す（例: net/http.HandlerFunc、func(int) error）。リンカーは
+// 関数の型を、名前のある DW_TAG_subroutine_type と、それを指す同じ名前の typedef の組で書き、型の記述子の番地は前のほうにだけ
+// 付ける（#967）。
+func (b *Binary) funcTypedef(off dwarf.Offset) (dwarf.Type, bool) {
+	r := b.dw.Reader()
+	r.Seek(off)
+	e, err := r.Next()
+	if err != nil || e == nil {
+		return nil, false
+	}
+	name, _ := e.Val(dwarf.AttrName).(string)
+	at, ok := b.types[name]
+	if !ok {
+		return nil, false
+	}
+	t, err := b.typeOf(at)
+	if td, ok := t.(*dwarf.TypedefType); err != nil || !ok || Underlying(td) == nil {
+		return nil, false
+	}
+	return t, true
 }
 
 // ShortTypeName は、型の名前のパッケージのパスを最後の名前だけにする
