@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useApi, useEvents } from "../../api/ApiProvider";
+import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { errorText } from "../../api/failure";
 import { useReloadable, type Loadable } from "../../api/loadable";
 import { LaunchMode, type ComponentSource, type RestoreProblem } from "../../gen/ui/v1/ui_pb";
@@ -19,7 +19,7 @@ export type ClusterSources = Loadable<{
   notRestored: readonly RestoreProblem[];
 }>;
 
-/** 参照先を読む。起動の手順が終わるたびに読み直す。 */
+/** 参照先を読む。起動の手順が終わるたびと、イベントが欠けたとき（バックエンドが起動し直したときも含む）に読み直す。 */
 export function useClusterSources(): ClusterSources {
   const { cluster } = useApi();
   const fetch = useCallback(
@@ -39,5 +39,6 @@ export function useClusterSources(): ClusterSources {
       reload();
     }
   });
+  useDropped(reload);
   return value;
 }

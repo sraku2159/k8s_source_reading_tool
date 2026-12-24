@@ -1035,7 +1035,7 @@ message ResetDataResponse {}
 
 message WatchEventsRequest {
   // after は、受け取り済みの最後の UIEvent の id。空なら、覚えている最も古いイベントから送る。
-  // バックエンドを起動し直したあとの id（世代が違う）なら、最初から送る。
+  // バックエンドを起動し直したあとの id（世代が違う）なら、EventsDropped を送ってから、最初から送る。
   string after = 1;
 }
 message WatchEventsResponse {
@@ -1120,10 +1120,10 @@ message BreakpointContinued {
   google.protobuf.Timestamp time = 2;
 }
 
-// EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら
-// GetStatus などで状態を取り直す。
+// EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたか、バックエンドが起動し直して分からなく
+// なったこと。UI は、これを受けたら GetStatus などで状態を取り直す。
 message EventsDropped {
-  // after は受け取り済みの番号、oldest は覚えている最も古い番号。
+  // after は受け取り済みの番号（バックエンドが起動し直したあとは 0）、oldest は覚えている最も古い番号。
   uint64 after = 1;
   uint64 oldest = 2;
 }

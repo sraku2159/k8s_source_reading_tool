@@ -4998,7 +4998,7 @@ func (*ResetDataResponse) Descriptor() ([]byte, []int) {
 type WatchEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// after は、受け取り済みの最後の UIEvent の id。空なら、覚えている最も古いイベントから送る。
-	// バックエンドを起動し直したあとの id（世代が違う）なら、最初から送る。
+	// バックエンドを起動し直したあとの id（世代が違う）なら、EventsDropped を送ってから、最初から送る。
 	After         string `protobuf:"bytes,1,opt,name=after,proto3" json:"after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5605,11 +5605,11 @@ func (x *BreakpointContinued) GetTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら
-// GetStatus などで状態を取り直す。
+// EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたか、バックエンドが起動し直して分からなく
+// なったこと。UI は、これを受けたら GetStatus などで状態を取り直す。
 type EventsDropped struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// after は受け取り済みの番号、oldest は覚えている最も古い番号。
+	// after は受け取り済みの番号（バックエンドが起動し直したあとは 0）、oldest は覚えている最も古い番号。
 	After         uint64 `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
 	Oldest        uint64 `protobuf:"varint,2,opt,name=oldest,proto3" json:"oldest,omitempty"`
 	unknownFields protoimpl.UnknownFields

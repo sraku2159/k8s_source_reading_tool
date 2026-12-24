@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport, type HandlerContext } from "@connectrpc/connect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EventService,
   UIEventSchema,
@@ -94,12 +94,15 @@ describe("watchEvents", () => {
       },
     ]);
     const controller = new AbortController();
+    const onDropped = vi.fn();
     const ids = await take(
-      watchEvents(client, { signal: controller.signal, retryDelayMs: 0, heartbeatTimeoutMs: 20 }),
+      watchEvents(client, { signal: controller.signal, retryDelayMs: 0, heartbeatTimeoutMs: 20, onDropped }),
       1,
     );
     controller.abort();
     expect(ids).toEqual(["g-1"]);
+    // 続きを指定できないので、つなぎ直したら状態を取り直させる。
+    expect(onDropped).toHaveBeenCalledTimes(1);
     expect(afters).toEqual(["", ""]);
   });
 

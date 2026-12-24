@@ -2318,7 +2318,7 @@ export const ResetDataResponseSchema: GenMessage<ResetDataResponse> = /*@__PURE_
 export type WatchEventsRequest = Message<"kaidoku.ui.v1.WatchEventsRequest"> & {
   /**
    * after は、受け取り済みの最後の UIEvent の id。空なら、覚えている最も古いイベントから送る。
-   * バックエンドを起動し直したあとの id（世代が違う）なら、最初から送る。
+   * バックエンドを起動し直したあとの id（世代が違う）なら、EventsDropped を送ってから、最初から送る。
    *
    * @generated from field: string after = 1;
    */
@@ -2616,14 +2616,14 @@ export const BreakpointContinuedSchema: GenMessage<BreakpointContinued> = /*@__P
   messageDesc(file_ui_v1_ui, 79);
 
 /**
- * EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたこと。UI は、これを受けたら
- * GetStatus などで状態を取り直す。
+ * EventsDropped は、続きから送るべきイベントが、覚えている範囲から外れて欠けたか、バックエンドが起動し直して分からなく
+ * なったこと。UI は、これを受けたら GetStatus などで状態を取り直す。
  *
  * @generated from message kaidoku.ui.v1.EventsDropped
  */
 export type EventsDropped = Message<"kaidoku.ui.v1.EventsDropped"> & {
   /**
-   * after は受け取り済みの番号、oldest は覚えている最も古い番号。
+   * after は受け取り済みの番号（バックエンドが起動し直したあとは 0）、oldest は覚えている最も古い番号。
    *
    * @generated from field: uint64 after = 1;
    */

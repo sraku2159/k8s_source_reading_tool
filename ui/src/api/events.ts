@@ -1,5 +1,6 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import type { EventsDropped, UIEvent } from "../gen/ui/v1/ui_pb";
+import { EventsDroppedSchema, type EventsDropped, type UIEvent } from "../gen/ui/v1/ui_pb";
 import type { EventClient } from "./client";
 import { sleep } from "./sleep";
 
@@ -16,7 +17,10 @@ export interface WatchOptions {
   heartbeatTimeoutMs?: number;
   /** 切れてから求め直すまでの待ち。既定は defaultRetryDelayMs。 */
   retryDelayMs?: number;
-  /** 続きから送るべきイベントが欠けたときに呼ぶ。UI は状態を取り直す（GetStatus など）。 */
+  /**
+   * 続きから送るべきイベントが欠けたときに呼ぶ。何も受け取らないまま流れが切れて、つなぎ直したときも呼ぶ（続きを
+   * 指定できず、そのあいだにバックエンドが起動し直したかどうかも分からないため）。UI は状態を取り直す（GetStatus など）。
+   */
   onDropped?: (dropped: EventsDropped) => void;
 }
 
@@ -33,6 +37,8 @@ export async function* watchEvents(
   const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? defaultHeartbeatTimeoutMs;
   const retryDelayMs = options.retryDelayMs ?? defaultRetryDelayMs;
   let after = "";
+  // connected は、前に流れがつながったことがあるか。
+  let connected = false;
   while (!signal.aborted) {
     const attempt = new AbortController();
     const abortAttempt = () => attempt.abort();
@@ -45,7 +51,13 @@ export async function* watchEvents(
     };
     try {
       startWatchdog();
+      let lost = connected && after === "";
       for await (const res of client.watchEvents({ after }, { signal: attempt.signal })) {
+        connected = true;
+        if (lost) {
+          lost = false;
+          onDropped?.(create(EventsDroppedSchema));
+        }
         switch (res.message.case) {
           case "event":
             after = res.message.value.id;

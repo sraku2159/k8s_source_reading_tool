@@ -929,6 +929,17 @@ describe("OverviewPage cluster controls", () => {
     expect(alert.textContent).toContain("次のコンポーネントでは、クラスタを起動し直すまで");
   });
 
+  it("notices what was not restored while the page stays open", async () => {
+    let notRestored: { component: string; cause: string }[] = [];
+    const { feed } = open({ listSources: () => ({ notRestored }) });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    await screen.findByRole("button", { name: "クラスタを起動" });
+    expect(screen.queryByRole("alert", { name: "前の起動の内容を読み戻せませんでした" })).toBeNull();
+    notRestored = [{ component: "kube-proxy", cause: "other-process" }];
+    act(() => feed.drop(0n, 1n));
+    await screen.findByRole("alert", { name: "前の起動の内容を読み戻せませんでした" });
+  });
+
   it("can start even when it cannot tell what happens", async () => {
     const startCluster = vi.fn(() => ({}));
     open({
