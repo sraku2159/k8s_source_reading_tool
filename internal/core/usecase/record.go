@@ -902,6 +902,20 @@ func (rec *Recording) setStartError(err error) {
 	}
 }
 
+// resolve は、記録した観測 obs（ids と同じ並び）から、関連付けとまとまりと、送信したオブジェクト object に関係しないステップを
+// 決める。RecorderConfig.Objects がないときと、起動の記録（startup）では、関係しないステップを分けない。
+func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []domain.Observation, ids []domain.StepID) domain.TraceResult {
+	result := correlate(r.rules, obs, ids)
+	if r.objects == nil || startup {
+		return result
+	}
+	events, eventIDs := recordedEvents(obs, ids)
+	start := startObject(object, events, r.objects.Created)
+	result = narrow(start.object, accessMask(obs), ids, observedObjects(r.objects, obs), result)
+	result.Origin = start.origin(eventIDs)
+	return result
+}
+
 // Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
 // トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
 // 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。起動の記録
@@ -949,13 +963,8 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	if rec.writeErr != nil {
 		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
 	}
-	result := correlate(rec.r.rules, rec.observed, rec.ids)
+	result := rec.r.resolve(rec.object, rec.startup, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
-	if rec.r.objects != nil && !rec.startup {
-		start := startObject(rec.object, events, rec.r.objects.Created)
-		result = narrow(start.object, accessMask(rec.observed), rec.ids, observedObjects(rec.r.objects, rec.observed), result)
-		result.Origin = start.origin(eventIDs)
-	}
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
 	result.StartError = startError

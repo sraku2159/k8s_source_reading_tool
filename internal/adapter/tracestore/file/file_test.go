@@ -442,8 +442,15 @@ func TestOlderVersionsAreReadOnly(t *testing.T) {
 		t.Errorf("AppendCaptureDeletion to a version 3 trace = %v, want ErrTraceFinished", err)
 	}
 	got, err := s.Get(ctx, id)
-	if err != nil || len(got.Steps) != len(steps) || got.Result != nil {
-		t.Errorf("Get after refused writes = %d steps, finished %v, %v; want the trace unchanged", len(got.Steps), got.Result != nil, err)
+	if err != nil || len(got.Steps) != len(steps) {
+		t.Errorf("Get after refused writes = %d steps, %v; want the trace unchanged", len(got.Steps), err)
+	}
+	// 書き足せないので、記録の途中ではなく、途中で終わったトレースとして読む。
+	if want := (&domain.TraceResult{Interrupted: true}); !reflect.DeepEqual(got.Result, want) {
+		t.Errorf("result = %+v, want %+v", got.Result, want)
+	}
+	if list, err := s.List(ctx, domain.TraceFilter{}); err != nil || len(list) != 1 || !list[0].Finished || !list[0].Interrupted {
+		t.Errorf("List = %+v, %v, want one interrupted trace", list, err)
 	}
 }
 

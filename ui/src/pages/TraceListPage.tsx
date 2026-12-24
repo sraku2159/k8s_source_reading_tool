@@ -6,7 +6,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
 import { Loading } from "../ui/Loading";
-import { RecordingBadge } from "./trace/RecordingBadge";
+import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import { compareCount, comparePair, toggleSelection, traceCompareUrl } from "./trace/compareSelection";
 import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
@@ -168,7 +168,7 @@ function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
               {" ・ "}
               {trace.stepCount} ステップ
             </Text>
-            <RecordingBadge finished={trace.finished} />
+            <RecordingBadge state={recordingStateOf(trace.finished ? trace : undefined)} />
           </Group>
         </Stack>
       </Group>

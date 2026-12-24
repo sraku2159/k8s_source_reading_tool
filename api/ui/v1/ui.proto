@@ -462,6 +462,9 @@ message ProcessFailure {
   // exit_code は、プロセスが自分で終わったときの終了コード。シグナルで終わったときは -1。プロセスを作れなかったとき、
   // ツールが準備ができるのを待つのをやめて止めたとき、reason が空のときは載せない。
   optional int32 exit_code = 2;
+  // started_at は、失敗したプロセスの起動を始めた時刻。実行のログから、前のプロセスの行を除くのに使う。バックエンドが起動を始めた
+  // ときの変化を受け取っていなければ載せない。
+  google.protobuf.Timestamp started_at = 3;
 }
 
 message ListComponentsRequest {}
@@ -762,6 +765,8 @@ message TraceSummary {
   map<string, string> edits = 8;
   // startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
   repeated string startup = 9;
+  // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted の写し）。
+  bool interrupted = 10;
 }
 
 message GetTraceRequest {

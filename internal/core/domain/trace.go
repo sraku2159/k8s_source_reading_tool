@@ -152,7 +152,11 @@ type TraceResult struct {
 	// 定義が TraceHeader.Unplaced から変わったコンポーネントの、観測しなかった定義と理由のすべて。途中で観測を始めた（直した）定義と
 	// 途中で外した定義も、その時刻（UnplacedProbe.Until）と一緒に残す。変わったコンポーネントがなければ nil。2026-12-23 より前に
 	// 記録したトレースは、最後に置いたときの観測しない定義だけを持つ（途中で直した定義は入れず、なくなれば空で入れる）。
-	Unplaced   map[ComponentName][]UnplacedProbe
+	Unplaced map[ComponentName][]UnplacedProbe
+	// Interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと。そのあとの処理のステップと、Captures、
+	// CaptureSkips、Overhead、StartError、Unplaced は残っていない。
+	Interrupted bool
+	// FinishedAt は、記録を終えた時刻。Interrupted なら、最後に記録したものの時刻（分からなければゼロ値）。
 	FinishedAt time.Time
 }
 
@@ -241,6 +245,8 @@ type TraceSummary struct {
 	FinishedAt time.Time
 	StepCount  int
 	Finished   bool
+	// Interrupted は TraceResult.Interrupted の写し。Finished のときだけ true になる。
+	Interrupted bool
 	// Edits は TraceHeader.Edits の写し（docs/decisions/0029-source-edit-versions.md）。どの版で動いたトレースかを、
 	// ステップを読まずに一覧から引くのに使う。
 	Edits map[ComponentName]EditVersionID
@@ -310,6 +316,7 @@ func (t Trace) Summarize() TraceSummary {
 	if t.Result != nil {
 		s.Finished = true
 		s.FinishedAt = t.Result.FinishedAt
+		s.Interrupted = t.Result.Interrupted
 	}
 	return s
 }

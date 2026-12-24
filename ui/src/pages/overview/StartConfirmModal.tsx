@@ -12,6 +12,7 @@ import type { StartInput, VersionChange } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
+import { keptRecords, removedObjects } from "./resetData";
 import {
   describeBuild,
   describeDataSource,
@@ -81,13 +82,15 @@ function Confirm({
         onResetSettingsChange={setResetSettings}
       />
       {change === "none" ? null : (
-        <Text size="sm">
-          {change === "changed"
-            ? "最後に起動したバージョンから変わります。"
-            : "最後に起動したときのバージョンと同じかどうかは分かりません。"}
-          起動するバージョンと違うバージョンで記録したトレースのうち、ゴールに結んでいないものは、起動するバージョンで記録を始めてから、決まった日数（デフォルトは
-          7 日）がたつと消えます。残したいトレースは、ゴールに結んでください。
-        </Text>
+        <Part title="前に記録したトレース">
+          <Text size="sm">
+            {change === "changed"
+              ? "最後に起動したバージョンから変わります。"
+              : "最後に起動したときのバージョンと同じかどうかは分かりません。"}
+            起動するバージョンと違うバージョンで記録したトレースのうち、ゴールに結んでいないものは、起動するバージョンで記録を始めてから、決まった日数（デフォルトは
+            7 日）がたつと消えます。残したいトレースは、ゴールに結んでください。
+          </Text>
+        </Part>
       )}
       <UncheckedVersionNotice sources={releases} version={version} pins={pins} />
       <BuildSpaceNotice />
@@ -269,7 +272,7 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           <Radio
             value="reset"
             label="消して起動"
-            description="起動する直前に、作成した Deployment や Pod などのオブジェクトをすべて消し、空の状態から起動します。元には戻せません。トレースとスナップショットは残ります。"
+            description={`起動する直前に、${removedObjects}を消し、空の状態から起動します。元には戻せません。${keptRecords}は、この選択では消えません。`}
           />
         </Stack>
       </Radio.Group>

@@ -3,6 +3,7 @@ package usecase
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -78,6 +79,33 @@ func TestCurrentFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := currentFailure(tt.known, tt.state, tt.build); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNextLaunch(t *testing.T) {
+	at := func(s int) time.Time { return time.Date(2026, 12, 24, 0, 0, s, 0, time.UTC) }
+	change := func(state domain.ComponentState, s int) domain.StateChange {
+		return domain.StateChange{State: state, Time: at(s)}
+	}
+	for _, tc := range []struct {
+		name    string
+		changes []domain.StateChange
+		want    time.Time
+	}{
+		{"nobody heard the start", []domain.StateChange{change(domain.StateRunning, 1), change(domain.StateFailed, 2)}, time.Time{}},
+		{"started", []domain.StateChange{change(domain.StateInitializing, 1), change(domain.StateFailed, 2)}, at(1)},
+		{"a build changes while it starts", []domain.StateChange{change(domain.StateInitializing, 1), change(domain.StateInitializing, 2)}, at(1)},
+		{"started again", []domain.StateChange{change(domain.StateInitializing, 1), change(domain.StateFailed, 2), change(domain.StateInitializing, 3)}, at(3)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got launch
+			for _, c := range tc.changes {
+				got = nextLaunch(got, c)
+			}
+			if !got.At.Equal(tc.want) {
+				t.Errorf("got %v, want %v", got.At, tc.want)
 			}
 		})
 	}

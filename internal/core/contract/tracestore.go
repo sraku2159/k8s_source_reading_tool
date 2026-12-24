@@ -140,7 +140,7 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		header.Startup = []domain.ComponentName{"etcd", "kube-controller-manager"}
 		id, err := f.Store.Create(ctx, header)
 		must(t, err, "Create")
-		result := domain.TraceResult{StartError: "start kube-controller-manager: exited with code 1", FinishedAt: sampleTime(1)}
+		result := domain.TraceResult{StartError: "start kube-controller-manager: exited with code 1", Interrupted: true, FinishedAt: sampleTime(1)}
 		must(t, f.Store.Finish(ctx, id, result), "Finish")
 		want := domain.Trace{ID: id, Header: header, Result: &result}
 		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {

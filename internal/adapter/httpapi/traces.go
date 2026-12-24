@@ -114,15 +114,16 @@ func traceSummaryToProto(s domain.TraceSummary) (*uiv1.TraceSummary, error) {
 		return nil, err
 	}
 	return &uiv1.TraceSummary{
-		Id:         string(s.ID),
-		Object:     obj,
-		Commit:     s.Commit,
-		StartedAt:  commonproto.TimeToProto(s.StartedAt),
-		FinishedAt: commonproto.TimeToProto(s.FinishedAt),
-		StepCount:  int32(s.StepCount),
-		Finished:   s.Finished,
-		Edits:      traceproto.EditsToProto(s.Edits),
-		Startup:    traceproto.ComponentsToProto(s.Startup),
+		Id:          string(s.ID),
+		Object:      obj,
+		Commit:      s.Commit,
+		StartedAt:   commonproto.TimeToProto(s.StartedAt),
+		FinishedAt:  commonproto.TimeToProto(s.FinishedAt),
+		StepCount:   int32(s.StepCount),
+		Finished:    s.Finished,
+		Interrupted: s.Interrupted,
+		Edits:       traceproto.EditsToProto(s.Edits),
+		Startup:     traceproto.ComponentsToProto(s.Startup),
 	}, nil
 }
 

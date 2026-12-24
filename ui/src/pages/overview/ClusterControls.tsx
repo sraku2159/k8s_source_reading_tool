@@ -20,7 +20,7 @@ import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import { operationLabel, useRunningOperation } from "../../cluster/useRunningOperation";
-import { LaunchMode, type ClusterProgress } from "../../gen/ui/v1/ui_pb";
+import { LaunchMode, type ClusterProgress, type ComponentState } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import {
@@ -36,7 +36,9 @@ import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { ReleaseNotice } from "./ReleaseNotice";
 import { releasesOf } from "./releases";
+import { ResetDataConfirmModal } from "./ResetDataConfirmModal";
 import { StartConfirmModal } from "./StartConfirmModal";
+import { runningComponents } from "./unfinishedStops";
 import type { ClusterSources, LoadedClusterSources } from "./useClusterSources";
 import type { ComponentList } from "./useComponentList";
 import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
@@ -45,7 +47,8 @@ import { VersionInput } from "./VersionInput";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
- * look はボタンの見た目。confirm は、ボタンを押したら、呼ぶ前に確認のモーダル（StartConfirmModal）を出すこと。
+ * look はボタンの見た目。confirm は、ボタンを押したら、呼ぶ前に出す確認のモーダル（start は StartConfirmModal、reset-data は
+ * ResetDataConfirmModal）。
  * データを消す初期化は、取り消せない操作なので赤くする。
  */
 type Operation = {
@@ -53,11 +56,11 @@ type Operation = {
   name: string;
   call: (cluster: ClusterClient, input: StartInput) => Promise<unknown>;
   look: Pick<ButtonProps, "color" | "variant">;
-  confirm?: boolean;
+  confirm?: "start" | "reset-data";
 };
 
 /**
- * 「起動の前の確認」を開いたときの操作と入力と、最後の起動からのバージョンの変わり方。開いているあいだに、新しいリリースが見つかるか、
+ * 確認を開いたときの操作と入力と、最後の起動からのバージョンの変わり方。開いているあいだに、新しいリリースが見つかるか、
  * 最後の起動を読み直しても、確認に出した内容で起動するように、開いたときのものを残す。
  */
 interface Confirming {
@@ -72,7 +75,7 @@ const operations: readonly Operation[] = [
     name: "クラスタの起動",
     call: (c, input) => c.startCluster(startRequest(input)),
     look: {},
-    confirm: true,
+    confirm: "start",
   },
   { label: "クラスタを停止", name: "クラスタの停止", call: (c) => c.stopCluster({}), look: { variant: "default" } },
   {
@@ -80,6 +83,7 @@ const operations: readonly Operation[] = [
     name: "データの初期化",
     call: (c) => c.resetData({}),
     look: { color: "danger", variant: "light" },
+    confirm: "reset-data",
   },
 ];
 
@@ -105,13 +109,21 @@ export function describeProgress(p: ClusterProgress): string {
 
 /**
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
- * 入力と、起動の前の確認、手順の進み具合。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
- * 参照先と渡し方と、デフォルトのバージョン。
+ * 入力と、起動とデータの初期化の前の確認、手順の進み具合。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
+ * 参照先と渡し方と、デフォルトのバージョン、states はコンポーネントの今の状態。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
  * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。
  */
-export function ClusterControls({ list, clusterSources }: { list: ComponentList; clusterSources: ClusterSources }) {
+export function ClusterControls({
+  list,
+  clusterSources,
+  states,
+}: {
+  list: ComponentList;
+  clusterSources: ClusterSources;
+  states: readonly ComponentState[];
+}) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<{ text: string; busy: boolean }>();
@@ -260,7 +272,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
             <Button
               key={op.label}
               {...op.look}
-              disabled={pending || (loading && op.confirm === true)}
+              disabled={pending || (loading && op.confirm === "start")}
               onClick={() => (op.confirm ? confirm(op) : run(op, input))}
             >
               {op.label}
@@ -268,7 +280,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           ))}
         </Group>
         <StartConfirmModal
-          opened={confirming !== undefined}
+          opened={confirming?.op.confirm === "start"}
           input={{ ...(confirming?.input ?? input), launch }}
           releases={releaseSources}
           // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
@@ -280,6 +292,15 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           onStart={(resets) =>
             confirming ? run(confirming.op, { ...confirming.input, launch, ...resets }) : undefined
           }
+          onClose={() => setConfirming(undefined)}
+        />
+        <ResetDataConfirmModal
+          opened={confirming?.op.confirm === "reset-data"}
+          running={runningComponents(states)}
+          operation={pending ? "" : operation}
+          resetting={pending}
+          failure={failure?.text}
+          onReset={() => (confirming ? run(confirming.op, confirming.input) : undefined)}
           onClose={() => setConfirming(undefined)}
         />
         {operation === "" ? null : (
@@ -307,7 +328,7 @@ function Progress({ progress }: { progress: ClusterProgress }) {
       </Group>
       {progress.status === "failed" ? (
         <Alert color="danger" aria-label="手順の失敗">
-          {progress.step} に失敗しました: {progress.error}
+          {progress.target ? `${progress.step} ` : operationLabel(progress.step)}に失敗しました: {progress.error}
         </Alert>
       ) : null}
     </>

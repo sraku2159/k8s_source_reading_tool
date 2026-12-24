@@ -7,7 +7,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { DisclosureGlyph, Glyph } from "../ui/Glyph";
 import { actionIcons } from "../ui/icons";
 import { Loading } from "../ui/Loading";
-import { RecordingBadge } from "./trace/RecordingBadge";
+import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import {
   compareTraces,
   differingGroups,
@@ -87,6 +87,11 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
       {recording ? (
         <Text size="sm">記録中のトレースがあります。ステップが加わると、比べた結果も変わります。</Text>
       ) : null}
+      {a.result?.interrupted || b.result?.interrupted ? (
+        <Text size="sm">
+          記録が途中で終わったトレースがあります。残っていないステップがあるので、同じ処理でも数が違うことがあります。
+        </Text>
+      ) : null}
       <Text size="sm" c="dimmed">
         ID、時刻、ステップの順序は比べず、コンポーネントとステップの種類ごとの数を比べます。controller の sync
         の繰り返しと workqueue にキーを積む処理は、1回以上あるかだけを比べます。workqueue
@@ -161,7 +166,7 @@ function Headers({ a, b }: { a: Trace; b: Trace }) {
                   <time>{formatDateTime(trace.header?.startedAt)}</time>
                 </Table.Td>
                 <Table.Td>
-                  <RecordingBadge finished={trace.result !== undefined} />
+                  <RecordingBadge state={recordingStateOf(trace.result)} />
                 </Table.Td>
               </Table.Tr>
             );

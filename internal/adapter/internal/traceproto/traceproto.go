@@ -519,6 +519,7 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		Overhead:     overhead,
 		StartError:   r.StartError,
 		Unplaced:     unplacedToProto(r.Unplaced),
+		Interrupted:  r.Interrupted,
 		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
 	}
 }
@@ -550,6 +551,7 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		Overhead:     overhead,
 		StartError:   p.GetStartError(),
 		Unplaced:     unplacedFromProto(p.GetUnplaced()),
+		Interrupted:  p.GetInterrupted(),
 		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
 	}
 }

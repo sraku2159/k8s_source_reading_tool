@@ -56,7 +56,7 @@ function RecordingControlView({ status, start, stop, error, pending, goals }: Re
         {status.state === "recording" ? (
           <Group justify="space-between" gap="xs">
             <Group gap="xs">
-              <RecordingBadge finished={false} />
+              <RecordingBadge state="recording" />
               <Anchor component={Link} to={traceUrl(status.traceId)} viewTransition size="sm">
                 記録中のトレースを見る
               </Anchor>

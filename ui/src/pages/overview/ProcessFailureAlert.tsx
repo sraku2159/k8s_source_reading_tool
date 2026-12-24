@@ -2,7 +2,7 @@ import { Alert, Anchor, Code, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 import type { LaunchArgs, LogLine, ProcessFailure } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath } from "../component/componentPageLinks";
-import { describeLogError, formatLogTime, type LogsState } from "../component/logLines";
+import { describeLogError, formatLogTime, linesSince, type LogsState } from "../component/logLines";
 import { useLogs } from "../component/useLogs";
 import { causeLines } from "./causeLines";
 import { ChangedOptionsNote } from "./ChangedOptionsNote";
@@ -28,7 +28,9 @@ export function ProcessFailureAlert({
   launchArgs?: LaunchArgs;
 }) {
   const { heading, detail } = describeFailure(failure);
-  const logs = useLogs(name, "run");
+  // 実行のログは起動し直しても続くので、前のプロセスの行を除く。
+  const all = useLogs(name, "run");
+  const logs = { ...all, lines: linesSince(all.lines, failure.startedAt) };
   const errors = optionErrors(launchArgs?.settings, logs.lines);
   const refused = errors.some((e) => e.relation === "refused");
   const kind = describeKind(name, failureKind(failure, launchArgs, refused));
@@ -101,7 +103,7 @@ function LastLog({ name, logs, shown }: { name: string; logs: LogsState; shown: 
         </Code>
       ) : logs.error ? null : (
         <Text size="sm" c="dimmed">
-          {logs.opened ? "まだログがありません。" : "ログを取得中"}
+          {logs.opened ? "このプロセスが書いたログはありません。" : "ログを取得中"}
         </Text>
       )}
     </Stack>

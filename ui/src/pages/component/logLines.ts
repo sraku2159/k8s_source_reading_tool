@@ -75,6 +75,20 @@ export function logsReducer(state: LogsState, event: LogStreamEvent): LogsState 
   }
 }
 
+/** lines のうち、since より前に書かれた行を除く。since がなければすべて返し、時刻のない行は残す。 */
+export function linesSince(lines: readonly LogLine[], since: Timestamp | undefined): readonly LogLine[] {
+  if (since === undefined) {
+    return lines;
+  }
+  const from = timestampNanos(since);
+  return lines.filter(({ time }) => time === undefined || timestampNanos(time) >= from);
+}
+
+/** 1970年からのナノ秒。 */
+function timestampNanos({ seconds, nanos }: Timestamp): bigint {
+  return seconds * 1_000_000_000n + BigInt(nanos);
+}
+
 /** 絞り込んだログの1行。index は、絞り込む前の行の並びでの位置（表示の key に使う）。 */
 export interface ShownLogLine {
   line: LogLine;
