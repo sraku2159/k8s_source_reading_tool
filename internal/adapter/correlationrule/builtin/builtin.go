@@ -10,8 +10,12 @@ const Name = "builtin"
 
 // KeyEtcdKeyRevision は、etcd のキーと revision の組を表すキーの種類。値は `<キー>@<revision>`
 // （例: `/registry/deployments/default/web@124`）。中心のパッケージの種類の定数にはないので、ここで決める。
-// 組み込みのルールの定義（rules.yaml）はこの値を文字列で書く（load_test.go の TestEtcdKeyRevisionKind が照合する）。
+// 組み込みのルールの定義（rules.yaml）はこの値を文字列で書く（load_test.go の TestAdapterKeyKinds が照合する）。
 const KeyEtcdKeyRevision domain.CorrelationKeyKind = "etcd-key-revision"
+
+// KeyPodName は、Pod の名前空間と名前を表すキーの種類。UID のない古いバージョンの観測を結ぶのに使う。値は `<名前空間>/<名前>` で、
+// 同じコンポーネントの中だけで結ぶルールでは、頭にコンポーネントの名前が付く。
+const KeyPodName domain.CorrelationKeyKind = "pod-name"
 
 // 観測する箇所の ID。組み込みの観測する箇所の定義（#31）と同じ ID にする。組み込みのルールの定義（rules.yaml）は
 // これらの ID を文字列で書く。

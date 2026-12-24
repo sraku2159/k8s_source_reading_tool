@@ -14,6 +14,7 @@ describe("describeBasis", () => {
     ["goroutine", "7", [{ label: "goroutine", value: "7" }]],
     ["audit-id", "a1b2", [{ label: "Audit-ID", value: "a1b2" }]],
     ["uid", "u-1", [{ label: "UID", value: "u-1" }]],
+    ["pod-name", "default/web-1", [{ label: "Pod の名前", value: "default/web-1" }]],
     [
       "etcd-key-revision",
       "/registry/deployments/default/web@12",

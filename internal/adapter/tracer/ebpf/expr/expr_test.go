@@ -3,6 +3,7 @@ package expr_test
 import (
 	"debug/dwarf"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,6 +86,53 @@ func TestCompileRejects(t *testing.T) {
 	}
 	if _, err := expr.Compile(bin, vars, "", tooMany); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Compile(%d extractions) error = %v", len(tooMany), err)
+	}
+}
+
+// Go 1.8 以前のデバッグ情報では、同じ名前の変数の2つ目からに番号が付き、どれがその番地の変数かは分からない。初めの1つに式が合わなければ、
+// 式の合う変数が1つだけのときに、それを読む。
+func TestCompileChoosesAmongSameNames(t *testing.T) {
+	bin := open(t, testtarget.Build{})
+	f := handle(t, bin)
+	vars, err := bin.Vars(f, f.Entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := func(from, to string) binfo.Var {
+		i := slices.IndexFunc(vars, func(v binfo.Var) bool { return v.Name == from })
+		if i < 0 {
+			t.Fatalf("main.handle has no variable %s", from)
+		}
+		v := vars[i]
+		v.Name = to
+		return v
+	}
+	unassigned := named("r", "x#1")
+	unassigned.Unassigned = true
+	for _, tc := range []struct {
+		name string
+		vars []binfo.Var
+		ok   bool
+	}{
+		{"the first one fits", []binfo.Var{named("r", "x"), named("total", "x#1")}, true},
+		{"another one fits", []binfo.Var{named("total", "x"), named("r", "x#1")}, true},
+		// 初めの1つで翻訳できれば、ほかも合うかは見ない。
+		{"the first one and another one fit", []binfo.Var{named("r", "x"), named("r", "x#1")}, true},
+		{"the first one is gone", []binfo.Var{named("r", "x#1")}, true},
+		{"none fits", []binfo.Var{named("total", "x"), named("total", "x#1")}, false},
+		{"two others fit", []binfo.Var{named("total", "x"), named("r", "x#1"), named("r", "x#2")}, false},
+		{"the one that fits has no value yet", []binfo.Var{named("total", "x"), unassigned}, false},
+		{"another name fits", []binfo.Var{named("total", "x"), named("r", "y#1")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := expr.Compile(bin, tc.vars, "x.Replicas > 0", []string{"x.Name"})
+			if tc.ok && err != nil {
+				t.Errorf("Compile = %v, want nil", err)
+			}
+			if !tc.ok && !errors.Is(err, domain.ErrInvalidArgument) {
+				t.Errorf("Compile = %v, want ErrInvalidArgument", err)
+			}
+		})
 	}
 }
 
