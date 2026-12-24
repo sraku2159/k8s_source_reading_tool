@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -17,8 +18,8 @@ import (
 
 // Recording は記録の開始と停止。usecase.Tracing を、トレースの見出し（参照先と設定値）を埋める形で包んだもの。
 type Recording interface {
-	// Start は記録を始める。object は送信したオブジェクトで、名前が空なら関係する処理に絞らない。記録の途中なら
-	// domain.ErrAlreadyExists、追跡するプロセスがなければ domain.ErrNotReady を返す。
+	// Start は記録を始める。object は送信したオブジェクトで、名前が空なら、記録の中で最初に作られたオブジェクトを基準に、
+	// 関係する処理を分ける。記録の途中なら domain.ErrAlreadyExists、追跡するプロセスがなければ domain.ErrNotReady を返す。
 	Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error)
 	// Stop は記録を終えて、完了したトレースの ID を返す。記録していなければ domain.ErrNotFound を返す。
 	Stop(ctx context.Context) (domain.TraceID, error)
@@ -31,6 +32,8 @@ type Recording interface {
 	RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error
 	// Current は記録の途中のトレースの ID を返す。
 	Current() (domain.TraceID, bool)
+	// CurrentRecording は、記録の途中のトレースの ID と、何を記録しているかを返す。
+	CurrentRecording() (usecase.CurrentRecording, bool)
 	// LastEnded は、最後に終わった記録を返す。バックエンドを起動してから終わった記録がなければ false を返す。
 	LastEnded() (usecase.EndedRecording, bool)
 }
@@ -92,8 +95,15 @@ func (t traceService) GetRecording(context.Context, *connect.Request[uiv1.GetRec
 	if t.recording == nil {
 		return connect.NewResponse(&uiv1.GetRecordingResponse{}), nil
 	}
-	id, ok := t.recording.Current() // LastEnded より先に読む。今終わった記録を、どちらでも見落とさないため。
-	res := &uiv1.GetRecordingResponse{Recording: ok, TraceId: string(id)}
+	res := &uiv1.GetRecordingResponse{}
+	// LastEnded より先に読む。今終わった記録を、どちらでも見落とさないため。
+	if cur, ok := t.recording.CurrentRecording(); ok {
+		obj, err := traceproto.SubmittedObjectToProto(cur.Object)
+		if err != nil {
+			return nil, toConnectError(err)
+		}
+		res.Recording, res.TraceId, res.Object, res.Startup = true, string(cur.ID), obj, traceproto.ComponentsToProto(cur.Startup)
+	}
 	if last, ok := t.recording.LastEnded(); ok {
 		res.LastEnded = toRecordingEnd(last)
 	}

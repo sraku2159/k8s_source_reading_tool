@@ -785,7 +785,7 @@ type TraceServiceClient interface {
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
 	// StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
-	// 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+	// 記録の中で最初に作られたオブジェクトを基準に、関係する処理を分ける（docs/decisions/0016-trace-filtering.md）。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
 	// UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
 	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
 	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
@@ -932,7 +932,7 @@ type TraceServiceHandler interface {
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
 	// StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
-	// 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+	// 記録の中で最初に作られたオブジェクトを基準に、関係する処理を分ける（docs/decisions/0016-trace-filtering.md）。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
 	// UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
 	StartRecording(context.Context, *connect.Request[v1.StartRecordingRequest]) (*connect.Response[v1.StartRecordingResponse], error)
 	// StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい

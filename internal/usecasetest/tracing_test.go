@@ -89,6 +89,9 @@ func TestTracingStartsWithoutSubmission(t *testing.T) {
 	if cur, ok := s.tracing.Current(); !ok || cur != id {
 		t.Fatalf("Current = (%s, %v), want (%s, true)", cur, ok, id)
 	}
+	if cur, ok := s.tracing.CurrentRecording(); !ok || cur.ID != id || cur.Object != (domain.SubmittedObject{}) || len(cur.Startup) != 0 {
+		t.Errorf("CurrentRecording = (%+v, %v), want %s without an object and startup", cur, ok, id)
+	}
 	if _, err := s.tracing.Start(ctx, deploymentHeader); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("second Start = %v, want ErrAlreadyExists", err)
 	}
@@ -117,6 +120,9 @@ func TestTracingStartsWithoutSubmission(t *testing.T) {
 	// 終えたあとは次の記録を始められる。
 	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
 		t.Fatalf("Start after Stop: %v", err)
+	}
+	if cur, ok := s.tracing.CurrentRecording(); !ok || cur.Object != deploymentHeader.Object || len(cur.Startup) != 0 {
+		t.Errorf("CurrentRecording = (%+v, %v), want the submitted object %+v", cur, ok, deploymentHeader.Object)
 	}
 	if _, err := s.tracing.Stop(ctx); err != nil {
 		t.Fatal(err)
@@ -496,6 +502,9 @@ func TestRecordStart(t *testing.T) {
 		id, ok := s.tracing.Current()
 		if !ok {
 			t.Fatal("not recording after a component started")
+		}
+		if cur, _ := s.tracing.CurrentRecording(); !slices.Contains(cur.Startup, kcmProcess.Component) || cur.Object != (domain.SubmittedObject{}) {
+			t.Errorf("CurrentRecording = %+v, want the startup with %s and no object", cur, kcmProcess.Component)
 		}
 		waitSteps(t, s.store, id, 2)
 		if err := s.tracing.RecordStart(ctx, plan, func(context.Context) error {

@@ -226,6 +226,36 @@ export function variableRow(value: Value, name: string, canLoad: boolean): Varia
   return { ...base, summary, state: "read", reason: "" };
 }
 
+/** 行で押すと出せる理由の種類。summary は値を読めなかったか読んでいない理由、doubt は代入する前の値かもしれない理由。 */
+export type ReasonKind = "summary" | "doubt";
+
+/** 行で押すと出せる理由1つ。 */
+export interface RowReason {
+  kind: ReasonKind;
+  /** ボタンと、開いた理由の、読み上げの名前。 */
+  label: string;
+  /** ボタンに出す文字。 */
+  button: string;
+  /** 理由の文。 */
+  text: string;
+}
+
+/** 行で押すと出せる理由。値を読めて、代入が済んでいると分かる行では空。 */
+export function rowReasons({ name, state, summary, reason, doubt }: VariableRow): RowReason[] {
+  const reasons: RowReason[] = [];
+  if (state === "unreadable") {
+    const text = `読めませんでした: ${reason}`;
+    reasons.push({ kind: "summary", label: `${name} を読めなかった理由`, button: summary, text });
+  } else if (state === "notRead") {
+    reasons.push({ kind: "summary", label: `${name} の中身を読んでいない理由`, button: summary, text: reason });
+  }
+  if (doubt !== "") {
+    const label = `${name} が代入する前の値かもしれない理由`;
+    reasons.push({ kind: "doubt", label, button: "代入前の可能性", text: doubt });
+  }
+  return reasons;
+}
+
 /** フィールドを読んでいない構造体の要約（summarizeValue）。 */
 const unreadFieldsSummary = "{…}";
 
