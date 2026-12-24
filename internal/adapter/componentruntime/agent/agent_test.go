@@ -1,8 +1,11 @@
 package agent_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -172,5 +175,39 @@ func TestComponentInTwoBoxes(t *testing.T) {
 	)
 	if !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Fatalf("New with etcd in two boxes: %v, want ErrInvalidArgument", err)
+	}
+}
+
+// releasingAgent は、ReleaseAttachments が呼ばれた数を数えて err を返すエージェント。
+type releasingAgent struct {
+	boxagent.API
+	err   error
+	calls atomic.Int32
+}
+
+func (a *releasingAgent) ReleaseAttachments(context.Context) error {
+	a.calls.Add(1)
+	return a.err
+}
+
+// 外せないコンテナがあっても、ほかのコンテナでは外し、誤りを返す。
+func TestReleaseAttachmentsInEveryBox(t *testing.T) {
+	broken := errors.New("broken")
+	etcd := &releasingAgent{API: newAgent(t, fake.Component{Name: "etcd"}), err: broken}
+	apiserver := &releasingAgent{API: newAgent(t, fake.Component{Name: "kube-apiserver"})}
+	r, err := agent.New(
+		agent.Box{Agent: etcd, Components: []domain.ComponentName{"etcd"}},
+		agent.Box{Agent: apiserver, Components: []domain.ComponentName{"kube-apiserver"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReleaseAttachments(t.Context()); !errors.Is(err, broken) || !strings.Contains(err.Error(), "etcd") {
+		t.Errorf("ReleaseAttachments = %v, want the error of the box of etcd", err)
+	}
+	for name, a := range map[string]*releasingAgent{"etcd": etcd, "kube-apiserver": apiserver} {
+		if n := a.calls.Load(); n != 1 {
+			t.Errorf("the agent of %s was asked %d times, want 1", name, n)
+		}
 	}
 }

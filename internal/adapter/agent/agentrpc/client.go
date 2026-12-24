@@ -516,3 +516,9 @@ func (c *Client) DetachNet(ctx context.Context, id agent.NetID) error {
 	_, err := call(ctx, c.rpc.DetachNet, &agentv1.DetachNetRequest{NetId: string(id)})
 	return err
 }
+
+// ReleaseAttachments は agent.API を満たす。
+func (c *Client) ReleaseAttachments(ctx context.Context) error {
+	_, err := call(ctx, c.rpc.ReleaseAttachments, &agentv1.ReleaseAttachmentsRequest{})
+	return err
+}

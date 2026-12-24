@@ -145,6 +145,11 @@ service AgentService {
   rpc NetEvents(NetEventsRequest) returns (stream NetEventsResponse);
   // DetachNet は、接続の観測を外し、ID を忘れる。
   rpc DetachNet(DetachNetRequest) returns (DetachNetResponse);
+
+  // ReleaseAttachments は、エージェントが付けて、まだ外していないもの（追跡、デバッガ、スナップショットを取る仕組み、接続の観測）を
+  // すべて外し、開いているダンプを閉じる。止まっていたプロセスは動き出す。前に返した ID は、どれも not_found になる。
+  // 強制終了したバックエンドが残したものを片付けるために、バックエンドが始まったときに1回呼ぶ。
+  rpc ReleaseAttachments(ReleaseAttachmentsRequest) returns (ReleaseAttachmentsResponse);
 }
 
 // Heartbeat は、流れが生きていることを知らせる空のメッセージ。
@@ -843,3 +848,6 @@ message DetachNetRequest {
   string net_id = 1;
 }
 message DetachNetResponse {}
+
+message ReleaseAttachmentsRequest {}
+message ReleaseAttachmentsResponse {}

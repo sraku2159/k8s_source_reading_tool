@@ -161,7 +161,7 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	return c.sessions.add(captureEntry{session: s, pid: p.PID}), nil
+	return keep(ctx, c.sessions.add(captureEntry{session: s, pid: p.PID}), a.DetachCapture)
 }
 
 // SetCapturePlan は CaptureAPI を満たす。

@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/ptracer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -313,5 +315,89 @@ func TestDelveDebuggerMovesFunctionBreakpoint(t *testing.T) {
 	}
 	if got := tg.answer(t); got != "handled moved 6" {
 		t.Errorf("target answered %q after Continue", got)
+	}
+}
+
+// targetRuntime は、もう動いている対象を、エージェントが起動したプロセスとして見せる。Stop は、止める代わりに stop を呼ぶ。
+type targetRuntime struct {
+	port.ComponentRuntime
+	process domain.Process
+	stop    func()
+}
+
+func (r targetRuntime) Start(context.Context, domain.ComponentName) (domain.Process, error) {
+	return r.process, nil
+}
+
+func (r targetRuntime) State(context.Context, domain.ComponentName) (domain.ComponentState, error) {
+	return domain.StateRunning, nil
+}
+
+func (r targetRuntime) Stop(context.Context, domain.ComponentName) error {
+	r.stop()
+	return nil
+}
+
+// バックエンドが、ブレークポイントで止めたまま、外さずにいなくなったときの後始末。ReleaseAttachments で対象が動き出して、もう一度
+// 取り付けられる。止まったままの対象を止めるときは、先に Delve が外れる（付いたままだと、終わっても対象が残る）。
+func TestAgentReleasesAStoppedTarget(t *testing.T) {
+	tg := startTarget(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	stopped := false
+	a, err := agent.New(agent.Config{
+		Components: []domain.ComponentName{tg.process.Component},
+		Debugger:   newDebugger(t, t.TempDir()),
+		Runtime: targetRuntime{process: tg.process, stop: func() {
+			stopped = true
+			if tracer, ok := ptracer.Of(tg.process.PID); ok {
+				t.Errorf("%s is still attached when the target is stopped", tracer)
+			}
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Start(ctx, tg.process.Component); err != nil {
+		t.Fatal(err)
+	}
+	pause := func(name string) {
+		t.Helper()
+		id, err := a.AttachDebug(ctx, tg.process)
+		if err != nil {
+			t.Fatalf("AttachDebug for %s: %v", name, err)
+		}
+		if _, err := a.SetBreakpoint(ctx, id, domain.Location{Function: probeFunction}); err != nil {
+			t.Fatal(err)
+		}
+		stops, err := a.Stopped(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tg.write(t, name)
+		select {
+		case <-stops:
+		case <-time.After(contract.WaitTimeout):
+			t.Fatalf("%s did not stop at the breakpoint", name)
+		}
+	}
+
+	pause("web-1")
+	// 外す前は、次の取り付けがぶつかる。誤りに、だれが付いているかが出る。
+	if _, err := a.AttachDebug(ctx, tg.process); err == nil || !strings.Contains(err.Error(), "already attached") {
+		t.Errorf("a second AttachDebug = %v, want an error that names the attached process", err)
+	}
+	if err := a.ReleaseAttachments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := tg.answer(t); got != "handled web-1 6" {
+		t.Errorf("target answered %q after ReleaseAttachments", got)
+	}
+	pause("web-2")
+	if err := a.Stop(ctx, tg.process.Component); err != nil || !stopped {
+		t.Fatalf("Stop = %v (asked the runtime: %v)", err, stopped)
+	}
+	if got := tg.answer(t); got != "handled web-2 6" {
+		t.Errorf("target answered %q after the debugger was released to stop it", got)
 	}
 }

@@ -77,6 +77,23 @@ func (r *Runtime) agent(name domain.ComponentName) (boxagent.API, error) {
 	return a, nil
 }
 
+// ReleaseAttachments は、すべての Box のエージェントに、付けたまま残っているもの（ブレークポイントの Delve、記録の観測など）を外させる
+// （boxagent.API.ReleaseAttachments）。前のバックエンドが強制終了していると残っているので、バックエンドが始まったとき、取り付ける
+// 前に1回呼ぶ。外せない Box があっても、ほかの Box では外し、誤りをまとめて返す。
+func (r *Runtime) ReleaseAttachments(ctx context.Context) error {
+	errs := make([]error, len(r.boxes))
+	var wg sync.WaitGroup
+	for i, b := range r.boxes {
+		wg.Go(func() {
+			if err := b.Agent.ReleaseAttachments(ctx); err != nil {
+				errs[i] = fmt.Errorf("release the attachments in the box of %v: %w", b.Components, err)
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
 // Build は port.BuildRunner を満たす。
 func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	a, err := r.agent(name)

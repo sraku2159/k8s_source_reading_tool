@@ -20,6 +20,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -126,27 +127,23 @@ func TestBoxesRuntimeChecksTheBoxName(t *testing.T) {
 	}
 }
 
-// バックエンドの箱は、UI と API と、コンポーネントを置かないこの箱のエージェントの API を受け付け、コンポーネントは
-// それを置いた箱のエージェント越しに読む。
-func TestServeBackendBox(t *testing.T) {
-	names := []domain.ComponentName{"etcd", "kube-apiserver", "kube-controller-manager", "kube-scheduler"}
-	fakes := make([]runtimefake.Component, len(names))
-	for i, n := range names {
-		fakes[i] = runtimefake.Component{Name: n}
-	}
-	api, err := agent.New(agent.Config{Components: names, Runtime: runtimefake.New(fakes...)})
-	if err != nil {
-		t.Fatal(err)
-	}
+// controlPlane は、バックエンドのコンテナのテストで動かすコンポーネント。
+var controlPlane = []domain.ComponentName{"etcd", "kube-apiserver", "kube-controller-manager", "kube-scheduler"}
+
+// startBackendBox は、controlPlane をすべて api に任せたバックエンドのコンテナを始め、受け付けを始めたときに書く UI とエージェントの
+// アドレスの行と、バックエンドの鍵を返す。
+func startBackendBox(t *testing.T, api agent.API) (uiLine, agentLine string, backend domain.AgentCredentials) {
+	t.Helper()
 	boxAddr, backend := serveBox(t, api)
-	opts, err := parseBackendBoxOptions([]string{
+	args := []string{
 		"-listen", "127.0.0.1:0", "-ui", "127.0.0.1:0",
-		"-credentials", "/unused", "-workdir", t.TempDir(),
-		"-component-box", "etcd=" + agentrpctest.Box, "-component-box", "kube-apiserver=" + agentrpctest.Box,
-		"-component-box", "kube-controller-manager=" + agentrpctest.Box, "-component-box", "kube-scheduler=" + agentrpctest.Box,
-		"-build-box", agentrpctest.Box,
+		"-credentials", "/unused", "-workdir", t.TempDir(), "-build-box", agentrpctest.Box,
 		"-use", "sourcefetcher=" + Fake, "-use", "componentcatalog=" + Fake, "-use", "sourcecatalog=" + Fake,
-	}, io.Discard)
+	}
+	for _, n := range controlPlane {
+		args = append(args, "-component-box", string(n)+"="+agentrpctest.Box)
+	}
+	opts, err := parseBackendBoxOptions(args, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,15 +167,80 @@ func TestServeBackendBox(t *testing.T) {
 		}
 	})
 	r := bufio.NewReader(out)
-	uiLine, err := r.ReadString('\n')
-	if err != nil {
+	if uiLine, err = r.ReadString('\n'); err != nil {
 		t.Fatalf("read the UI address: %v", err)
 	}
-	agentLine, err := r.ReadString('\n')
-	if err != nil {
+	if agentLine, err = r.ReadString('\n'); err != nil {
 		t.Fatalf("read the agent address: %v", err)
 	}
 	go func() { _, _ = io.Copy(io.Discard, out) }()
+	return uiLine, agentLine, backend
+}
+
+// controlPlaneRuntime は、controlPlane を動かす偽の実装を作る。
+func controlPlaneRuntime() *runtimefake.Runtime {
+	fakes := make([]runtimefake.Component, len(controlPlane))
+	for i, n := range controlPlane {
+		fakes[i] = runtimefake.Component{Name: n}
+	}
+	return runtimefake.New(fakes...)
+}
+
+// バックエンドは、強制終了した前のバックエンドがブレークポイントで止めたまま残したコンポーネントを、始まるときに動き出させる。
+// コンポーネントは止めない。
+func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
+	// 偽のビルドと起動の実装は、最初のプロセスに PID 1001 を付ける。
+	debugger := debuggerfake.New(domain.Process{Component: "etcd", PID: 1001})
+	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime(), Debugger: debugger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	plan := domain.BuildPlan{
+		Source: domain.BuildSource{Dir: dir, GoVersion: "1.26.2"}, Target: "cmd/etcd",
+		Command: domain.Command{Args: []string{"true"}, Dir: dir}, Binary: dir + "/etcd",
+	}
+	if err := api.Build(t.Context(), "etcd", plan, domain.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := api.Start(t.Context(), "etcd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := api.AttachDebug(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const function = "main.handle"
+	if _, err := api.SetBreakpoint(t.Context(), id, domain.Location{Function: function}); err != nil {
+		t.Fatal(err)
+	}
+	resumed := debugger.Hit(p, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{{Function: function}}})
+	select {
+	case <-resumed:
+		t.Fatal("etcd did not stop at the breakpoint")
+	default:
+	}
+
+	startBackendBox(t, api)
+	select {
+	case <-resumed:
+	default:
+		t.Error("etcd is still stopped after the backend started")
+	}
+	if st, err := api.State(t.Context(), "etcd"); err != nil || st != domain.StateRunning {
+		t.Errorf("State(etcd) = %v, %v, want running", st, err)
+	}
+}
+
+// バックエンドの箱は、UI と API と、コンポーネントを置かないこの箱のエージェントの API を受け付け、コンポーネントは
+// それを置いた箱のエージェント越しに読む。
+func TestServeBackendBox(t *testing.T) {
+	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiLine, agentLine, backend := startBackendBox(t, api)
 
 	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
 	expectControlPlane(t, base, len(catalogfake.ControlPlane()))

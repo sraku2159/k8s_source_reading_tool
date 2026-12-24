@@ -109,6 +109,9 @@ export type ComponentState = Message<"kaidoku.ui.v1.ComponentState"> & {
   time?: Timestamp | undefined;
 
   /**
+   * reason は変化の理由。process が shutting-down なら、プロセスを止め終えられない理由で、止め終えるまで GetStatus も返す。
+   * ほかの状態では、GetStatus は空で返す。
+   *
    * @generated from field: string reason = 7;
    */
   reason: string;

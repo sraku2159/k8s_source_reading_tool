@@ -399,3 +399,7 @@ func (s *server) NetEvents(ctx context.Context, req *connect.Request[agentv1.Net
 func (s *server) DetachNet(ctx context.Context, req *connect.Request[agentv1.DetachNetRequest]) (*connect.Response[agentv1.DetachNetResponse], error) {
 	return reply(&agentv1.DetachNetResponse{}, s.api.DetachNet(ctx, agent.NetID(req.Msg.GetNetId())))
 }
+
+func (s *server) ReleaseAttachments(ctx context.Context, _ *connect.Request[agentv1.ReleaseAttachmentsRequest]) (*connect.Response[agentv1.ReleaseAttachmentsResponse], error) {
+	return reply(&agentv1.ReleaseAttachmentsResponse{}, s.api.ReleaseAttachments(ctx))
+}

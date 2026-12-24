@@ -36,7 +36,7 @@ func (a *Agent) AttachNet(ctx context.Context, component domain.ComponentName) (
 	if err != nil {
 		return "", err
 	}
-	return a.nets.add(s), nil
+	return keep(ctx, a.nets.add(s), a.DetachNet)
 }
 
 // NetEvents は NetAPI を満たす。

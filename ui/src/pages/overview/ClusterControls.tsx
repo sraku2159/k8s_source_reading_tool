@@ -1,4 +1,4 @@
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import {
   Alert,
   Anchor,
@@ -19,6 +19,7 @@ import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
+import { operationLabel, useRunningOperation } from "../../cluster/useRunningOperation";
 import { LaunchMode, type ClusterProgress } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
@@ -85,10 +86,13 @@ const operations: readonly Operation[] = [
 /** 手順の状態の表示名（ClusterProgress.status）。知らない値はそのまま出す。 */
 const progressLabels: Record<string, string> = { started: "実行中", succeeded: "完了", failed: "失敗" };
 
+/** 別の操作が進行中で断られた理由。その操作が終わったあとも残る文なので、断られたときのこととして書く。 */
+const busyReason = "別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください";
+
 /** 操作を始められなかったときの文。別の操作が進行中（aborted）なら、そのことを伝える。 */
 export function describeFailure(name: string, err: unknown): string {
   return failureMessage(`${name}の開始`, err, {
-    [Code.Aborted]: "別の操作が進行中です。終わってからもう一度試してください",
+    [Code.Aborted]: busyReason,
     [Code.AlreadyExists]: "別のトレースを記録しています。その記録を終えてからもう一度試してください",
   });
 }
@@ -110,8 +114,17 @@ export function describeProgress(p: ClusterProgress): string {
 export function ClusterControls({ list, clusterSources }: { list: ComponentList; clusterSources: ClusterSources }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<{ text: string; busy: boolean }>();
   const [progress, setProgress] = useState<ClusterProgress>();
+  const { operation, reload: reloadOperation } = useRunningOperation();
+  const [lastOperation, setLastOperation] = useState(operation);
+  if (operation !== lastOperation) {
+    setLastOperation(operation);
+    // 断られた原因の操作が終わったら、その文は要らない。
+    if (operation === "" && failure?.busy) {
+      setFailure(undefined);
+    }
+  }
   const releases = useReleases();
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
@@ -156,18 +169,27 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
     input,
     lastKnown ? { sources: lastStarted, version: started, pins: lastPins } : undefined,
   );
+  // 確認のある操作は、始められるまで確認を閉じない。断られたときに、選んだ内容を残したまま、理由をその場に出すため。
   const run = (op: Operation, input: StartInput) => {
-    setConfirming(undefined);
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
     op.call(cluster, input).then(
-      () => setPending(false),
+      () => {
+        setPending(false);
+        setConfirming(undefined);
+      },
       (err: unknown) => {
         setPending(false);
-        setFailure(describeFailure(op.name, err));
+        reloadOperation();
+        setFailure({ text: describeFailure(op.name, err), busy: ConnectError.from(err).code === Code.Aborted });
       },
     );
+  };
+
+  const confirm = (op: Operation) => {
+    setFailure(undefined);
+    setConfirming({ op, input, change });
   };
 
   return (
@@ -239,7 +261,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
               key={op.label}
               {...op.look}
               disabled={pending || (loading && op.confirm === true)}
-              onClick={() => (op.confirm ? setConfirming({ op, input, change }) : run(op, input))}
+              onClick={() => (op.confirm ? confirm(op) : run(op, input))}
             >
               {op.label}
             </Button>
@@ -249,6 +271,10 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           opened={confirming !== undefined}
           input={{ ...(confirming?.input ?? input), launch }}
           releases={releaseSources}
+          // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
+          operation={pending ? "" : operation}
+          starting={pending}
+          failure={failure?.text}
           change={confirming?.change ?? change}
           onLaunchChange={setChosenLaunch}
           onStart={(resets) =>
@@ -256,7 +282,12 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           }
           onClose={() => setConfirming(undefined)}
         />
-        {failure ? <Alert color="danger">{failure}</Alert> : null}
+        {operation === "" ? null : (
+          <Text size="sm" aria-label="進行中の操作">
+            {operationLabel(operation)}が進行中です。終わるまで、ほかの操作は始められません。
+          </Text>
+        )}
+        {failure && !confirming ? <Alert color="danger">{failure.text}</Alert> : null}
         {progress ? <Progress progress={progress} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>

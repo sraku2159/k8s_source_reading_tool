@@ -11,6 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
+	netfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
 	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -317,5 +318,197 @@ func TestAttachRefusesAProcessThatExited(t *testing.T) {
 	}
 	if _, err := a.AttachTrace(ctx, p2); err != nil {
 		t.Errorf("AttachTrace to the restarted process: %v", err)
+	}
+}
+
+// pause は、p に取り付けてブレークポイントで止め、その ID と、続きを実行すると閉じるチャネルを返す。
+func pause(t *testing.T, a agent.API, debugger *debuggerfake.Debugger, p domain.Process) (agent.DebugID, <-chan struct{}) {
+	t.Helper()
+	id, err := a.AttachDebug(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const function = "main.handle"
+	if _, err := a.SetBreakpoint(t.Context(), id, domain.Location{Function: function}); err != nil {
+		t.Fatal(err)
+	}
+	return id, debugger.Hit(p, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{{Function: function}}})
+}
+
+func isOpen(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return false
+	default:
+		return true
+	}
+}
+
+// 外さずにいなくなったバックエンドの取り付けを、次のバックエンドが ReleaseAttachments で外すと、止まっていたプロセスが動き出し、
+// 取り付け直せる。
+func TestReleaseAttachments(t *testing.T) {
+	debugger := debuggerfake.New(agenttest.Process)
+	runtime := runtimefake.New(runtimefake.Component{Name: agenttest.Component})
+	log := &callLog{}
+	a, p := agenttest.StartWithConfig(t, runtime, agent.Config{
+		Tracer: tracerfake.New(agenttest.Process), Debugger: debugger, Net: netfake.New(agenttest.Component),
+		Captures: &pausableCaptures{log: log},
+	})
+	ctx := t.Context()
+	tid, err := a.AttachTrace(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nid, err := a.AttachNet(ctx, agenttest.Component)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cid, err := a.AttachCapture(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	did, resumed := pause(t, a, debugger, p)
+	if !isOpen(resumed) {
+		t.Fatal("the process did not stop at the breakpoint")
+	}
+
+	if err := a.ReleaseAttachments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if isOpen(resumed) {
+		t.Error("the process is still stopped after ReleaseAttachments")
+	}
+	for name, err := range map[string]error{
+		"trace": a.DetachTrace(ctx, tid), "debug": a.DetachDebug(ctx, did), "net": a.DetachNet(ctx, nid), "capture": a.DetachCapture(ctx, cid),
+	} {
+		if !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("detach the old %s = %v, want ErrNotFound", name, err)
+		}
+	}
+	if st, err := a.State(ctx, agenttest.Component); err != nil || st != domain.StateRunning {
+		t.Errorf("State = %v, %v, want running (the process must not be stopped)", st, err)
+	}
+	if _, err := a.AttachNet(ctx, agenttest.Component); err != nil {
+		t.Errorf("AttachNet again: %v", err)
+	}
+	if _, resumed := pause(t, a, debugger, p); !isOpen(resumed) {
+		t.Error("a new breakpoint did not stop the process")
+	}
+	if err := a.ReleaseAttachments(ctx); err != nil {
+		t.Errorf("ReleaseAttachments again: %v", err)
+	}
+}
+
+// stopCheckingRuntime は、Stop と Restart の始めに check を呼ぶ。
+type stopCheckingRuntime struct {
+	*runtimefake.Runtime
+	check func()
+}
+
+func (r *stopCheckingRuntime) Stop(ctx context.Context, name domain.ComponentName) error {
+	r.check()
+	return r.Runtime.Stop(ctx, name)
+}
+
+func (r *stopCheckingRuntime) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	r.check()
+	return r.Runtime.Restart(ctx, name)
+}
+
+// ブレークポイントで止まったままのプロセスを止めるときは、先にデバッガを外す。付けたままだと、終わったプロセスが残る。
+func TestStopReleasesTheDebuggerFirst(t *testing.T) {
+	for name, stop := range map[string]func(context.Context, *agent.Agent) error{
+		"Stop": func(ctx context.Context, a *agent.Agent) error { return a.Stop(ctx, agenttest.Component) },
+		"Restart": func(ctx context.Context, a *agent.Agent) error {
+			_, err := a.Restart(ctx, agenttest.Component)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			debugger := debuggerfake.New(agenttest.Process)
+			var resumed <-chan struct{}
+			calls := 0
+			runtime := &stopCheckingRuntime{Runtime: runtimefake.New(runtimefake.Component{Name: agenttest.Component}), check: func() {
+				calls++
+				if isOpen(resumed) {
+					t.Error("the runtime was asked to stop the process while the debugger held it")
+				}
+			}}
+			a, p := agenttest.StartWith(t, runtime, tracerfake.New(agenttest.Process), debugger)
+			var id agent.DebugID
+			id, resumed = pause(t, a, debugger, p)
+			if err := stop(t.Context(), a); err != nil {
+				t.Fatal(err)
+			}
+			if calls != 1 {
+				t.Errorf("the runtime was asked to stop %d times, want 1", calls)
+			}
+			// バックエンドも、対象が変わったのを見てあとから外す。もうないことだけを返す。
+			if err := a.DetachDebug(t.Context(), id); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("DetachDebug after %s = %v, want ErrNotFound", name, err)
+			}
+		})
+	}
+}
+
+// lastTracer、lastDebugger、lastNet は、最後に付けた取り付けを覚える。
+type lastTracer struct {
+	*tracerfake.Tracer
+	last port.TraceSession
+}
+
+func (l *lastTracer) Attach(ctx context.Context, p domain.Process) (s port.TraceSession, err error) {
+	l.last, err = l.Tracer.Attach(ctx, p)
+	return l.last, err
+}
+
+type lastDebugger struct {
+	*debuggerfake.Debugger
+	last port.DebugSession
+}
+
+func (l *lastDebugger) Attach(ctx context.Context, p domain.Process) (s port.DebugSession, err error) {
+	l.last, err = l.Debugger.Attach(ctx, p)
+	return l.last, err
+}
+
+type lastNet struct {
+	*netfake.Observer
+	last port.NetSession
+}
+
+func (l *lastNet) Attach(ctx context.Context, c domain.ComponentName) (s port.NetSession, err error) {
+	l.last, err = l.Observer.Attach(ctx, c)
+	return l.last, err
+}
+
+// ended は、取り付けの流れ ch が閉じているか（外してあるか）を返す。
+func ended[T any](ch <-chan T) bool {
+	select {
+	case _, ok := <-ch:
+		return !ok
+	default:
+		return false
+	}
+}
+
+// 取り付けているあいだに呼び出し側がいなくなったら、だれも外せないので、付けたものを外す。
+func TestAttachForACallerThatLeft(t *testing.T) {
+	tracer := &lastTracer{Tracer: tracerfake.New(agenttest.Process)}
+	debugger := &lastDebugger{Debugger: debuggerfake.New(agenttest.Process)}
+	net := &lastNet{Observer: netfake.New(agenttest.Component)}
+	a, p := agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), agent.Config{
+		Tracer: tracer, Debugger: debugger, Net: net,
+	})
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	if id, err := a.AttachDebug(ctx, p); id != "" || !errors.Is(err, context.Canceled) || !ended(debugger.last.Stopped()) {
+		t.Errorf("AttachDebug = %q, %v (detached %v), want no ID, context.Canceled and a detached session", id, err, ended(debugger.last.Stopped()))
+	}
+	if id, err := a.AttachTrace(ctx, p); id != "" || !errors.Is(err, context.Canceled) || !ended(tracer.last.Events()) {
+		t.Errorf("AttachTrace = %q, %v (detached %v), want no ID, context.Canceled and a detached session", id, err, ended(tracer.last.Events()))
+	}
+	if id, err := a.AttachNet(ctx, agenttest.Component); id != "" || !errors.Is(err, context.Canceled) || !ended(net.last.Events()) {
+		t.Errorf("AttachNet = %q, %v (detached %v), want no ID, context.Canceled and a detached session", id, err, ended(net.last.Events()))
 	}
 }
