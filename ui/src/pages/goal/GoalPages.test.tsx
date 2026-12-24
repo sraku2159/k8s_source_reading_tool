@@ -213,21 +213,40 @@ describe("GoalPage", () => {
       { title: "消えたトレース", steps: { trace: "t9", from: "s1", to: "s2" } },
       { title: "全部持つ", steps: { trace: "t1", from: "s20", to: "s13", stepIds: ["s20", "s13"] } },
     ];
-    const getTrace = vi.fn(({ id }: { id: string }) => ({
-      trace: id === "t1" ? { id, steps: [{ id: "s14" }, { id: "s15" }, { id: "s13" }], result: {} } : undefined,
-    }));
+    let finishReading = () => {};
+    const reading = new Promise<void>((resolve) => {
+      finishReading = resolve;
+    });
+    const getTrace = vi.fn(async ({ id }: { id: string }) => {
+      await reading;
+      return {
+        trace: id === "t1" ? { id, steps: [{ id: "s14" }, { id: "s15" }, { id: "s13" }], result: {} } : undefined,
+      };
+    });
     renderAt(
       routes,
       "/goals/g1",
       createFakeTransport({ goals: createGoalCatalog([{ ...goal, subgoals }]).service, traces: { getTrace } }),
     );
     const fields = await screen.findByRole("group", { name: "サブゴール" });
+    // トレースを読むまでは、最初のステップが分からない範囲を開けない。
+    const waiting = await within(fields).findAllByRole("button", { name: /の範囲のトレースを読み込み中/ });
+    expect(waiting.map((b) => [b.textContent, (b as HTMLButtonElement).disabled])).toEqual([
+      ["読み込み中", true],
+      ["読み込み中", true],
+    ]);
+    expect(within(fields).getByRole("link", { name: "サブゴール 3 の範囲を読む画面で開く" }).getAttribute("href")).toBe(
+      "/traces/t1/read/s20",
+    );
+    expect(within(fields).queryByText(/範囲のトレースを読めないサブゴールがあります/)).toBeNull();
+    finishReading();
     const hrefs = () =>
       within(fields)
         .getAllByRole("link", { name: /の範囲を読む画面で開く/ })
         .map((a) => a.getAttribute("href"));
     await waitFor(() => expect(hrefs()).toEqual(["/traces/t1/read/s14", "/traces/t9/read/s1", "/traces/t1/read/s20"]));
     expect(getTrace).toHaveBeenCalledTimes(2);
+    expect(within(fields).getByText(/範囲のトレースを読めないサブゴールがあります/)).toBeTruthy();
   });
 
   it("says so when no trace is tied to the goal yet", async () => {
