@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import type { Loss, Step } from "../../gen/trace/v1/trace_pb";
 import { RepetitionSchema, type Repetition, type Trace } from "../../gen/ui/v1/ui_pb";
+import { toNanos } from "./traceView";
 
 /** items の後ろに、incoming のうち ID がまだないものを、届いた順に足した新しい配列を返す。 */
 function mergeById<T extends { id: string }>(items: readonly T[], incoming: readonly T[]): T[] {
@@ -15,9 +16,26 @@ function mergeById<T extends { id: string }>(items: readonly T[], incoming: read
   return merged;
 }
 
-/** steps の後ろに、incoming のうち ID がまだないステップを、届いた順に足した新しい配列を返す。 */
+/**
+ * steps に、incoming のうち ID がまだないステップを足し、時刻の順に並べた新しい配列を返す。イベントはコンポーネントごとに別の
+ * 流れで届くので、届いた順は処理が起きた順と違うことがある。
+ */
 export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): Step[] {
-  return mergeById(steps, incoming);
+  return inTimeOrder(mergeById(steps, incoming));
+}
+
+/**
+ * steps を時刻の順に並べる。記録の途中はまだ関連付けがないので、バックエンドの
+ * domain.Trace.InFlowOrder も時刻の順に並べる。同じ時刻のものは渡された順を保ち、時刻の
+ * ないステップは、渡された順で前にあるステップのすぐ後に置く。
+ */
+export function inTimeOrder(steps: readonly Step[]): Step[] {
+  let last = 0n;
+  const timed = steps.map((step) => {
+    last = step.time ? toNanos(step.time) : last;
+    return { step, at: last };
+  });
+  return timed.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((t) => t.step);
 }
 
 /** workqueue のキーの関連付けのキーの種類（domain.KeyWorkqueueKey）。 */
@@ -45,7 +63,7 @@ export function repetitionsOf(steps: readonly Step[]): Repetition[] {
 }
 
 /**
- * trace のステップの後ろに、incoming のうちまだないステップを足した新しいトレースを返す。足したときは、
+ * trace のステップに、incoming のうちまだないステップを時刻の順に足した新しいトレースを返す。足したときは、
  * 繰り返しの組も足したあとのステップで数え直す。足すものがなければ trace をそのまま返す。
  */
 export function appendSteps(trace: Trace, incoming: readonly Step[]): Trace {
@@ -88,7 +106,7 @@ export const initialTraceState: TraceState = { state: "loading", pending: [], pe
 
 /**
  * トレースのページの状態を進める。GetTrace の応答とイベントは、どちらが先に届いてもよい。応答のステップと
- * 捨てた数の知らせを正として、それまでにイベントで届いたもののうち応答にないものを後ろに足す（同じ ID は1つにする）。
+ * 捨てた数の知らせを正として、それまでにイベントで届いたもののうち応答にないものを足す（同じ ID は1つにする）。
  */
 export function traceReducer(state: TraceState, action: TraceAction): TraceState {
   switch (action.type) {

@@ -8,7 +8,7 @@ import { describeAccessSource, describeAccessTarget, describeStep } from "../tra
 import { neighborAccesses, neighborSteps } from "./readView";
 
 /**
- * 時間の順（記録した順）で、前と次のステップと、そのあいだに観測した Service へのアクセス。アクセスはソースの位置を
+ * 処理の流れの順で、前と次のステップと、そのあいだに観測した Service へのアクセス。アクセスはソースの位置を
  * 持たないので開けず、時刻と宛先だけを出す。linkTo は相手のステップを開く URL を返す。
  */
 export function NeighborList({

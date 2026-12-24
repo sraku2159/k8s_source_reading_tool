@@ -281,7 +281,7 @@ function NavMenu({
 /**
  * すべてのページの外枠。上にヘッダー（左にメニューの開閉、右端に操作の一覧のボタンと、色調と画面の色の切り替え）、左にナビ、本文の頭にゴールの
  * 一覧を置く。広い画面では、ナビをアイコンだけに畳んで本文を広く使える。畳んだかどうかはブラウザに残す。狭い画面では
- * ナビをヘッダーのボタンで開き、ラベルを付けて出す。
+ * ナビをヘッダーのボタンで開き、ラベルを付けて出す。色調と画面の色の切り替えも、ナビの中に出す。
  */
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
@@ -293,6 +293,13 @@ export function Layout() {
   const active = activeNavItem(location.pathname);
   const backTo = useReturnGoal(location.pathname, `${location.pathname}${location.search}${location.hash}`);
   const collapseLabel = collapsed ? "メニューを広げる" : "メニューを畳む";
+  // 狭い画面では、ヘッダーの1行に入りきらず、折り返して下のゴールの一覧に重なるので、メニューの中に出す。
+  const lookControls = (
+    <>
+      <ToneControl />
+      <ColorSchemeControl />
+    </>
+  );
   const CollapseIcon = collapsed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
   return (
     <PageCommandsProvider>
@@ -304,7 +311,7 @@ export function Layout() {
           vars={shellVars}
         >
           <AppShell.Header>
-            <Group h="100%" px="md" gap="sm">
+            <Group h="100%" px="md" gap="sm" wrap="nowrap">
               <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
               <ActionIcon
                 visibleFrom="sm"
@@ -321,10 +328,9 @@ export function Layout() {
               <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
                 kaidoku-dev
               </Anchor>
-              <Group ml="auto" gap="xs">
+              <Group ml="auto" gap="xs" wrap="nowrap">
                 <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
-                <ToneControl />
-                <ColorSchemeControl />
+                {narrow ? null : lookControls}
               </Group>
             </Group>
           </AppShell.Header>
@@ -337,6 +343,11 @@ export function Layout() {
             data-rail={railed || undefined}
           >
             <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
+            {narrow ? (
+              <Stack component="section" aria-label="画面の見た目" gap="xs" px={10} pt="md" align="flex-start">
+                {lookControls}
+              </Stack>
+            ) : null}
           </AppShell.Navbar>
           <AppShell.Main className="kd-shell-main">
             <Stack gap="sm">

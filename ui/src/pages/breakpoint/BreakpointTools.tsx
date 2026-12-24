@@ -28,6 +28,7 @@ import { useParsedForm } from "../../ui/useParsedForm";
 import { Loading } from "../../ui/Loading";
 import { goalsUrl } from "../goal/goals";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "../overview/ComponentSelect";
+import { framePlace } from "../../api/sourceFile";
 import { formatClock } from "../../api/timestamp";
 import { initialFrame, withFrame } from "../values/stackView";
 import { StackFrames } from "../values/StackFrames";
@@ -154,7 +155,7 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
   const select = (index: number) => {
     controls.update((view) => withFrame(view, index));
     const frame = frames[index];
-    if (!frame?.file) {
+    if (!frame || framePlace(frame) !== "file") {
       code?.leave(key);
       return;
     }

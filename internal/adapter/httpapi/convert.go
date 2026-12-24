@@ -41,7 +41,15 @@ func launchArgsToProto(e *usecase.LaunchArgsEvent) *uiv1.LaunchArgs {
 		Undecided: commonproto.Map(e.Undecided, func(u usecase.UndecidedArgsEvent) *uiv1.UndecidedArgs {
 			return &uiv1.UndecidedArgs{Action: u.Action, Args: u.Args, Reason: u.Reason, Cause: u.Cause}
 		}),
+		Settings: settingsEventToProto(e.Settings),
 	}
+}
+
+func settingsEventToProto(e *usecase.SettingsEvent) *commonv1.Settings {
+	if e == nil {
+		return nil
+	}
+	return commonproto.SettingsToProto(domain.Settings{Flags: e.Flags, FeatureGates: e.FeatureGates})
 }
 
 // startSpecFromProto は、起動の要求を起動の指定に直す。知らない渡し方は domain.ErrInvalidArgument にする。

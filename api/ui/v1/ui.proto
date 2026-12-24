@@ -425,6 +425,9 @@ message LaunchArgs {
   repeated ArgAdjustment adjustments = 2;
   // undecided は、バイナリを調べられず、変えるかを決められなかった引数と環境変数。
   repeated UndecidedArgs undecided = 3;
+  // settings は、起動に使った、変えてある設定値（起動オプションと feature gate）。デフォルトから変えていなければ載せない。
+  // ツールが変えたもの（adjustments）とは分けて、利用者が変えたものが失敗に関係するかを画面に出すのに使う。
+  kaidoku.common.v1.Settings settings = 4;
 }
 
 // ArgAdjustment は、ツールが変えた引数か環境変数1つ。
@@ -884,7 +887,8 @@ message OverheadSummary {
 message Trace {
   string id = 1;
   kaidoku.trace.v1.Header header = 2;
-  // steps は、記録した順のステップ。
+  // steps は、処理の流れの順のステップ（domain.Trace.InFlowOrder）。時刻の順で、関連付けの元は先より前に置く。ID は記録に届いた順に
+  // 振るので、番号の順とは限らない。
   repeated kaidoku.trace.v1.Step steps = 3;
   // snapshots は、記録の途中に取ったスナップショットのマーク。取った順に並べる。
   repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
@@ -919,7 +923,7 @@ message Trace {
 message Repetition {
   string component = 1;
   string probe = 2;
-  // steps は、記録した順のステップの ID。2つ以上ある。
+  // steps は、Trace.steps の順のステップの ID。2つ以上ある。
   repeated string steps = 3;
   // key は、繰り返した処理の workqueue のキー。
   string key = 4;

@@ -360,6 +360,52 @@ describe("OverviewPage diagram", () => {
     expect(within(panel).getByRole("region", { name: "最後のログ" }).textContent).not.toContain("unknown flag");
   });
 
+  it.each([
+    {
+      name: "ties the option changed by the user to the line that refuses it",
+      log: 'F1224 server.go:377] failed validate: KubeProxyConfiguration.Mode.ProxyMode: Invalid value: "nftables": must be iptables',
+      kind: "kube-proxy が設定のページで変えた起動オプションを受け取れずに終わりました。",
+      note: "--proxy-mode=nftables を受け取れないというエラーを書いて、プロセスが終わりました。",
+    },
+    {
+      name: "lists the option changed by the user without calling it the cause when no line refuses it",
+      log: "F1224 server.go:379] connection refused",
+      kind: "設定のページで変えた起動オプションを渡したあとの失敗です。",
+      note: "変えたことが原因かどうかは分かりません。",
+    },
+  ])("$name", async ({ log, kind, note }) => {
+    open({
+      listComponents: () => ({ components: [{ name: "kube-proxy" }] }),
+      getStatus: () => ({
+        components: [
+          {
+            component: "kube-proxy",
+            state: "failed",
+            failure: { reason: "exited: exit status 255", exitCode: 255 },
+            launchArgs: { mode: "fitted", settings: { flags: { "proxy-mode": "nftables" } } },
+          },
+        ],
+      }),
+      watchLogs: async function* (_, ctx) {
+        yield { lines: [{ text: "$ /bin/kube-proxy --proxy-mode=nftables" }, { text: log }] };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^kube-proxy/ }));
+    const panel = await screen.findByRole("dialog", { name: "kube-proxy" });
+    await vi.waitFor(() => expect(within(panel).getByLabelText("失敗の種類").textContent).toContain(kind));
+    expect(within(panel).getByLabelText("失敗の種類").textContent).not.toContain("変えていません");
+    const part = within(panel).getByRole("region", { name: "設定のページで変えた起動オプション" });
+    await vi.waitFor(() => expect(part.textContent).toContain(note));
+    expect(part.textContent).toContain("--proxy-mode=nftables");
+    expect(within(part).getByRole("link", { name: "設定のページ" }).getAttribute("href")).toBe(
+      "/components/kube-proxy",
+    );
+    expect(within(panel).getByRole("region", { name: "起動オプションと環境変数" }).textContent).toContain(
+      "設定のページで変えた起動オプションを渡しました: --proxy-mode=nftables",
+    );
+  });
+
   it("marks the component whose flags the tool changed, and shows what it changed with the kind of the failure", async () => {
     open({
       getStatus: () => ({
@@ -424,7 +470,7 @@ describe("OverviewPage diagram", () => {
     const panel = await screen.findByRole("dialog", { name: "etcd" });
     const part = await within(panel).findByRole("region", { name: "起動オプションと環境変数" });
     expect(part.textContent).toContain(
-      "「そのまま起動」で起動しました。定義の起動オプションから変えたものはありません。環境変数を 1 個渡しました。",
+      "「そのまま起動」で起動しました。このツールが、定義の起動オプションから変えたものはありません。環境変数を 1 個渡しました。",
     );
     expect(within(part).getByRole("listitem").textContent).toBe(
       "渡した環境変数: ETCD_UNSUPPORTED_ARCH=arm64 arm64 で要ります。",

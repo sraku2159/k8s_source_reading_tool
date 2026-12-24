@@ -5,6 +5,7 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { FrameSource } from "../source/FrameSource";
 import { functionParts, shortFunction } from "../../api/functionName";
+import { describePlace, framePlace, shortPlace } from "../../api/sourceFile";
 import { hasFrameContent } from "../trace/stepValues";
 import type { StackViewControls } from "./useStackViews";
 import { FrameVariables, type LoadValue } from "./ValueTree";
@@ -22,9 +23,9 @@ export function FramePosition({ frame }: { frame: Frame | undefined }) {
       <Code fw={600} title={frame?.function} style={{ overflowWrap: "anywhere" }}>
         {frameName(frame)}
       </Code>
-      {frame?.file ? (
+      {frame ? (
         <Text span size="xs" c="dimmed" ff="monospace" style={{ overflowWrap: "anywhere" }}>
-          {` ${frame.file}:${frame.line}`}
+          {` ${describePlace(frame)}`}
         </Text>
       ) : null}
     </>
@@ -150,11 +151,9 @@ function FrameRow({
           変数なし
         </Text>
       ) : null}
-      {frame.file ? (
-        <Text span inherit c="dimmed" className="kd-cut" style={{ maxWidth: "45%" }}>
-          {`${frame.file.slice(frame.file.lastIndexOf("/") + 1)}:${frame.line}`}
-        </Text>
-      ) : null}
+      <Text span inherit c="dimmed" className="kd-cut" style={{ maxWidth: "45%" }}>
+        {shortPlace(frame)}
+      </Text>
     </UnstyledButton>
   );
 }
@@ -167,7 +166,7 @@ function FrameCodeLine({ frame, code, onShow }: { frame: Frame; code: FrameCode;
       {code.place === "inline" ? (
         <FrameSource component={code.component} name={frameName(frame)} file={frame.file} line={frame.line} />
       ) : null}
-      {code.place === "main" && frame.file !== "" ? (
+      {code.place === "main" && framePlace(frame) === "file" ? (
         <Group gap="xs" mt={2}>
           {code.shown ? (
             <Text size="xs" c="dimmed">

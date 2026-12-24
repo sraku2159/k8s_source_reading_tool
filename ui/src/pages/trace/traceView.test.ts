@@ -13,10 +13,12 @@ import {
   describeStep,
   describeTraceError,
   formatKey,
+  hasLaterTimeFirst,
   describeRestartReason,
   interleaveMarks,
   interleaveSnapshots,
   mergeMarks,
+  positionAmong,
   type MarkLine,
   type StepRow,
 } from "./traceView";
@@ -332,5 +334,32 @@ describe("describeAccessTarget and describeAccessSource", () => {
     expect(describeFlowHook("prerouting")).toBe("Node に入ってきた接続（Node の上の Pod か、Node の外から）");
     expect(describeFlowHook("local-out")).toBe("Node の中のプロセスから出た接続");
     expect(describeFlowHook("")).toBe("");
+  });
+});
+
+describe("the order of the times", () => {
+  const time = (ms: number) => create(TimestampSchema, { seconds: 1n, nanos: ms * 1_000_000 });
+  const at = (ms: number | undefined) => (ms === undefined ? {} : { time: time(ms) });
+  // 戻りで観測した etcd への書き込み（6）を、そこから始まった処理より先に並べた形。
+  const flow = [6, 1, 2, undefined, 4];
+
+  it.each([
+    [0, 0],
+    [1, 2],
+    [3, 4],
+    [5, 5],
+    [6, 5],
+    [undefined, 5],
+  ])("puts a mark at %s after the last step before it", (ms, want) => {
+    expect(positionAmong(flow.map(at), ms === undefined ? undefined : time(ms))).toBe(want);
+  });
+
+  it("finds a row put before the rows of an earlier time", () => {
+    const rows = (times: (number | undefined)[]) =>
+      times.map((ms, i): StepRow => ({ step: create(StepSchema, { id: `s${i}`, ...at(ms) }), order: i + 1 }));
+    expect(hasLaterTimeFirst(rows(flow))).toBe(true);
+    expect(hasLaterTimeFirst(rows([3, undefined, 1]))).toBe(true);
+    expect(hasLaterTimeFirst(rows([1, undefined, 1, 4]))).toBe(false);
+    expect(hasLaterTimeFirst([])).toBe(false);
   });
 });

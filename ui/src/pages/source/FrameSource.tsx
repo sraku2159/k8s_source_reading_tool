@@ -1,11 +1,12 @@
 import { Button } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { DisclosureGlyph } from "../../ui/Glyph";
+import { framePlace } from "../../api/sourceFile";
 import { SourcePane } from "./SourcePane";
 
 /**
  * フレームの「ソース」の切り替えと、開いたときのソースコード。children（フレームの行のほかの部分）のあとに
- * ボタンを置き、開いたら下にソースコードを出す。ファイルのないフレームと、コンポーネントが分からないときは
+ * ボタンを置き、開いたら下にソースコードを出す。開けるファイルのないフレームと、コンポーネントが分からないときは
  * ボタンを出さない。
  */
 export function FrameSource({
@@ -22,7 +23,7 @@ export function FrameSource({
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const available = component !== undefined && component !== "" && file !== "";
+  const available = component !== undefined && component !== "" && framePlace({ file }) === "file";
   return (
     <>
       {available ? (

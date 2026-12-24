@@ -82,7 +82,7 @@ func (t traceService) GetTrace(ctx context.Context, req *connect.Request[uiv1.Ge
 	if !req.Msg.GetIncludeUnrelated() {
 		tr = withoutUnrelated(tr)
 	}
-	p, err := traceToProto(tr)
+	p, err := traceToProto(tr.InFlowOrder())
 	if err != nil {
 		return nil, toConnectError(err)
 	}

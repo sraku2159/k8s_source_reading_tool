@@ -17,7 +17,7 @@ export interface RepetitionMark {
   count: number;
 }
 
-/** トレースに並べる1つのステップ。order は記録した順の番号（1から）。 */
+/** トレースに並べる1つのステップ。order は処理の流れの順（Trace.steps の順）の番号（1から）。 */
 export interface StepRow {
   step: Step;
   order: number;
@@ -45,11 +45,11 @@ export interface RepetitionSummary {
 export interface TraceView {
   /** 記録の途中か（関連付けとまとまりは、完了したときに決まる）。 */
   recording: boolean;
-  /** ステップを記録した順に並べたもの。関連付けられなかった処理は除く。 */
+  /** ステップを処理の流れの順（Trace.steps の順）に並べたもの。関連付けられなかった処理は除く。 */
   rows: StepRow[];
   merges: MergeSummary[];
   repetitions: RepetitionSummary[];
-  /** 関連付けられなかった処理。記録した順。トレースの最後に出す。起動の記録では分けず、rows に入れる。 */
+  /** 関連付けられなかった処理。Trace.steps の順。トレースの最後に出す。起動の記録では分けず、rows に入れる。 */
   unmatched: StepRow[];
   /** 送信したデータに関係しないとみなしたステップの数（出すかどうかによらない）。 */
   unrelatedCount: number;
@@ -78,7 +78,7 @@ export interface TraceViewOptions {
 }
 
 /**
- * トレースを、ページに出す形に直す。ステップは記録した順に並べ、まとまりと繰り返しのマークをステップの ID で付け、
+ * トレースを、ページに出す形に直す。ステップは trace.steps の順に並べ、まとまりと繰り返しのマークをステップの ID で付け、
  * 関連付けられなかった処理を最後に分ける。トレースにない ID への参照は読み飛ばす。
  * 関係しない処理は、既定では除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
  * 繰り返しは残ったステップで数え直す。番号（order、まとまりの group）は、出すかどうかを切り替えても変わらないよう、
@@ -213,21 +213,32 @@ function markTime(line: MarkLine): Timestamp | undefined {
 }
 
 /**
- * 時刻 at のものを、ステップの並び steps のどのステップの前に置くかの位置。at より後の時刻を持つ最初のステップの
- * 位置で、時刻のないステップは at より前とみなす。後のステップがなければ、時刻がなければ steps.length（最後）。
+ * 時刻 at のものを、ステップの並び steps のどのステップの前に置くかの位置。at 以前の時刻を持つ最後のステップの次で、そこに続く
+ * 時刻のないステップは at より前とみなす。at 以前のステップがなければ最初、at に時刻がなければ steps.length（最後）。
+ * 時刻が後でも前に並べたステップ（hasLaterTimeFirst）があるので、at より後のステップを頭から探さない。
  */
 export function positionAmong(steps: readonly { time?: Timestamp }[], at: Timestamp | undefined): number {
   if (!at) {
     return steps.length;
   }
   const t = toNanos(at);
-  const i = steps.findIndex((s) => s.time !== undefined && toNanos(s.time) > t);
-  return i === -1 ? steps.length : i;
+  const before = steps.findLastIndex((s) => s.time !== undefined && toNanos(s.time) <= t);
+  const next = steps.findIndex((s, i) => i > before && s.time !== undefined);
+  return next === -1 ? steps.length : next;
 }
 
 /**
- * ステップの並びに、マークをその時刻の位置で差し込む。マークは、その時刻より後の時刻を持つ最初のステップの前に置く
- * （時刻のないステップは、そのマークより前とみなす）。後のステップがなければ最後に置く。時刻のないマークも最後に置く。
+ * 後ろに並ぶ行より時刻が後の行があるか。バックエンドは、関連付けの元のステップを、先のステップより時刻が後でも前に置く
+ * （domain.Trace.InFlowOrder）。
+ */
+export function hasLaterTimeFirst(rows: readonly StepRow[]): boolean {
+  const times = rows.flatMap(({ step }) => (step.time ? [toNanos(step.time)] : []));
+  return times.some((t, i) => i > 0 && t < times[i - 1]);
+}
+
+/**
+ * ステップの並びに、マークをその時刻の位置で差し込む。マークは、その時刻以前の時刻を持つ最後のステップの
+ * 次に置く（positionAmong）。時刻のないマークは最後に置く。
  * マークどうしは渡された順を保つ。
  */
 export function interleaveMarks<M extends MarkLine>(rows: readonly StepRow[], marks: readonly M[]): (StepLine | M)[] {

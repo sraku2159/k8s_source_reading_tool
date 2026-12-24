@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LaunchMode } from "../../gen/ui/v1/ui_pb";
-import { launchChoice, startedLaunchChoice } from "./launchMode";
+import { launchChoice, launchChoices, startedLaunchChoice } from "./launchMode";
 
 const mixed = { "kube-scheduler": "v1.35.0" };
 
@@ -20,5 +20,13 @@ describe("startedLaunchChoice", () => {
     expect(startedLaunchChoice(LaunchMode.FITTED, mixed)).toBe("fitted");
     expect(startedLaunchChoice(LaunchMode.FITTED, {})).toBeUndefined();
     expect(startedLaunchChoice(LaunchMode.UNSPECIFIED, mixed)).toBeUndefined();
+  });
+});
+
+describe("launchChoices", () => {
+  it("sends the reader to the other choice for the options changed by the user", () => {
+    const fitted = launchChoices.find((c) => c.value === "fitted");
+    expect(fitted?.note).toContain("渡すかデフォルトに戻すかは、「変えた起動オプション」で選びます。");
+    expect(fitted?.note).not.toContain("外しません");
   });
 });

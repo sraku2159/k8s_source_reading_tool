@@ -47,6 +47,7 @@ import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
 import { useGoals } from "./goal/useGoals";
 import { readPageGoal } from "./read/readGoal";
+import { framePlace } from "../api/sourceFile";
 import { usePageGoal } from "../ui/PageGoal";
 import { StackFrames } from "./values/StackFrames";
 import { useStackViews, type StackViews } from "./values/useStackViews";
@@ -594,7 +595,13 @@ function frameStart(view: StepView, index: number): { location: SourceLocation }
   if (!frame) {
     return { reason: "スタックがないので、ソースを出せません。" };
   }
-  if (frame.file === "" || step.component === "") {
+  if (framePlace(frame) === "generated") {
+    return {
+      reason:
+        "この関数はコンパイラが作ったものなので、ソースコードはありません。呼び出し元か呼び出し先の関数を選んでください。",
+    };
+  }
+  if (framePlace(frame) !== "file" || step.component === "") {
     return { reason: "このフレームのファイルが分からないので、ソースを出せません。" };
   }
   return { location: { file: frame.file, line: Number(frame.line) } };

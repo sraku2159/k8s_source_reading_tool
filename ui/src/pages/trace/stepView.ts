@@ -39,7 +39,7 @@ export function describeBasis(key: CorrelationKey): BasisPart[] {
 }
 
 /**
- * 関連付けの相手。トレースのステップなら order（記録した順の番号、1から）と step を、Service へのアクセスなら access を
+ * 関連付けの相手。トレースのステップなら order（処理の流れの順の番号、1から）と step を、Service へのアクセスなら access を
  * 持つ。どちらでもなければ（トレースにない相手）、id だけを持つ。
  */
 export interface StepRef {
@@ -65,13 +65,13 @@ export interface StepView {
   recording: boolean;
   /** 関連付けられなかった処理か。 */
   uncorrelated: boolean;
-  /** 前のステップとの関連付け、次のステップとの関連付けの順。それぞれ相手の記録した順に並べる。 */
+  /** 前のステップとの関連付け、次のステップとの関連付けの順。それぞれ相手の番号の順に並べる。 */
   links: StepLinkView[];
 }
 
 /**
  * トレースのうち、ステップ stepId に関わるものを、ステップのページに出す形にする。トレースにないステップなら
- * undefined。関連付けの相手が Service へのアクセス（ステップではないので記録した順の番号がない）なら、アクセスを
+ * undefined。関連付けの相手が Service へのアクセス（ステップではないので番号がない）なら、アクセスを
  * 持たせてステップの相手の後に並べる。相手がトレースにないときは、相手の ID だけを持たせる。
  */
 export function buildStepView(trace: Trace, stepId: string): StepView | undefined {

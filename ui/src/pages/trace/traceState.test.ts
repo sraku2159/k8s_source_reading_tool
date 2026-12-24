@@ -28,6 +28,12 @@ describe("mergeSteps", () => {
     expect(ids(got)).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("puts a step that came late at its time, and a step without a time after the one before it", () => {
+    const at = (id: string, ms: number) => create(StepSchema, { id, time: { seconds: 1n, nanos: ms * 1_000_000 } });
+    const got = mergeSteps([at("s1", 3), at("s2", 4)], [step("s3"), at("s4", 1), at("s5", 3)]);
+    expect(ids(got)).toEqual(["s4", "s1", "s5", "s2", "s3"]);
+  });
+
   it("does not change its arguments", () => {
     const steps = [step("a")];
     mergeSteps(steps, [step("b")]);

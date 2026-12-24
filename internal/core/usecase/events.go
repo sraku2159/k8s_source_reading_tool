@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -88,11 +89,19 @@ type ComponentStateEvent struct {
 	LaunchArgs *LaunchArgsEvent `json:"launchArgs,omitempty"`
 }
 
-// LaunchArgsEvent は、最後の起動での引数の渡し方（domain.LaunchMode）と、合わせた結果（domain.ArgFit）。
+// LaunchArgsEvent は、最後の起動での引数の渡し方（domain.LaunchMode）と、合わせた結果（domain.ArgFit）と、変えてある設定値。
 type LaunchArgsEvent struct {
 	Mode        string               `json:"mode"`
 	Adjustments []ArgAdjustmentEvent `json:"adjustments,omitempty"`
 	Undecided   []UndecidedArgsEvent `json:"undecided,omitempty"`
+	// Settings は、起動に使った、変えてある設定値。デフォルトから変えていなければ nil。
+	Settings *SettingsEvent `json:"settings,omitempty"`
+}
+
+// SettingsEvent は、変えてある設定値（domain.Settings）。
+type SettingsEvent struct {
+	Flags        map[string]string `json:"flags,omitempty"`
+	FeatureGates map[string]bool   `json:"featureGates,omitempty"`
 }
 
 // ArgAdjustmentEvent は、ツールが変えた引数か、渡した環境変数1つ（domain.ArgAdjustment）。
@@ -110,8 +119,8 @@ type UndecidedArgsEvent struct {
 	Cause  string   `json:"cause,omitempty"`
 }
 
-func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit) *LaunchArgsEvent {
-	e := &LaunchArgsEvent{Mode: string(mode)}
+func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit, settings domain.Settings) *LaunchArgsEvent {
+	e := &LaunchArgsEvent{Mode: string(mode), Settings: newSettingsEvent(settings)}
 	for _, a := range fit.Adjustments {
 		e.Adjustments = append(e.Adjustments, ArgAdjustmentEvent{Action: string(a.Action), Arg: a.Arg, Reason: a.Reason})
 	}
@@ -119,6 +128,14 @@ func newLaunchArgsEvent(mode domain.LaunchMode, fit domain.ArgFit) *LaunchArgsEv
 		e.Undecided = append(e.Undecided, UndecidedArgsEvent{Action: string(u.Action), Args: slices.Clone(u.Args), Reason: u.Reason, Cause: string(u.Cause)})
 	}
 	return e
+}
+
+// newSettingsEvent は、変えてある設定値を UI に配信する形にする。何も変えていなければ nil を返す。
+func newSettingsEvent(s domain.Settings) *SettingsEvent {
+	if len(s.Flags) == 0 && len(s.FeatureGates) == 0 {
+		return nil
+	}
+	return &SettingsEvent{Flags: maps.Clone(s.Flags), FeatureGates: maps.Clone(s.FeatureGates)}
 }
 
 func componentStateEvent(name domain.ComponentName, state domain.ComponentState, build domain.BuildStatus, edit domain.EditVersionID, at time.Time, reason string, failure *ProcessFailure, args *LaunchArgsEvent) ComponentStateEvent {

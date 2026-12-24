@@ -69,6 +69,22 @@ test("左のメニューからほかのページに移れる", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test("狭い画面では、ヘッダーがゴールの一覧に重ならず、色調と画面の色はメニューの中で変えられる", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAt(page, "/traces");
+  const header = page.getByRole("banner");
+  await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText("読むトレースを選ぶ");
+  // 中身が折り返すと、ヘッダーの高さからはみ出して下に重なる。
+  const bottoms = await header.evaluate((h) => ({
+    header: h.getBoundingClientRect().bottom,
+    content: Math.max(...[...h.querySelectorAll("*")].map((e) => e.getBoundingClientRect().bottom)),
+  }));
+  expect(bottoms.content).toBeLessThanOrEqual(bottoms.header);
+  await header.getByRole("button", { name: "ナビを開く" }).click();
+  await expect(page.getByRole("combobox", { name: "色調" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "画面の色" })).toBeVisible();
+});
+
 test("設定値を変えるとビルドし直しを始められる", async ({ page }) => {
   await openAt(page, "/components/kube-apiserver");
   await page.getByRole("switch", { name: "デフォルトから変えたものだけ" }).setChecked(false);
