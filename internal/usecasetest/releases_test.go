@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	componentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
@@ -27,6 +28,8 @@ type remoteTags struct {
 	saved [][]usecase.ReleaseTags
 	// before があれば、リポジトリの答えを返す前に呼ぶ。
 	before func(location string)
+	// silent は、答えないリポジトリ。ctx が終わるまで返さない。
+	silent string
 }
 
 func newRemoteTags() *remoteTags {
@@ -36,9 +39,15 @@ func newRemoteTags() *remoteTags {
 	}}
 }
 
-func (r *remoteTags) list(_ context.Context, location string) ([]domain.SourceTag, error) {
+func (r *remoteTags) list(ctx context.Context, location string) ([]domain.SourceTag, error) {
 	if r.before != nil {
 		r.before(location)
+	}
+	if location == r.silent {
+		<-ctx.Done()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -198,6 +207,24 @@ func TestReleaseListChecksOnceForWaitingCallers(t *testing.T) {
 	}
 }
 
+// 1つのリポジトリが答えなくても、ほかのリポジトリの一覧は確かめられる。
+func TestReleaseListWithASilentRepository(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRemoteTags()
+		r.silent = "k8s"
+		got, err := releaseList(t, r).List(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if k8s := got[0]; k8s.Problem == "" {
+			t.Errorf("k8s = %+v, want a problem", k8s)
+		}
+		if etcd := got[1]; etcd.Problem != "" || tagNames(etcd.Releases) != "v3.7.3" {
+			t.Errorf("etcd = %+v, want v3.7.3 without a problem", etcd)
+		}
+	})
+}
+
 // 画面を離れて途中でやめた確かめは、失敗として覚えない。
 func TestReleaseListForgetsACancelledCheck(t *testing.T) {
 	r := newRemoteTags()
@@ -216,19 +243,22 @@ func TestReleaseListForgetsACancelledCheck(t *testing.T) {
 
 // 途中でやめても、それまでに確かめられたものは残す。
 func TestReleaseListSavesWhatItCheckedBeforeACancel(t *testing.T) {
-	r := newRemoteTags()
-	ctx, cancel := context.WithCancel(t.Context())
-	r.before = func(location string) {
-		if location == "etcd" {
-			cancel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRemoteTags()
+		ctx, cancel := context.WithCancel(t.Context())
+		r.before = func(location string) {
+			if location == "etcd" {
+				synctest.Wait() // 同時に確かめている k8s が終わるのを待つ
+				cancel()
+			}
 		}
-	}
-	if _, err := releaseList(t, r).List(ctx, false); !errors.Is(err, context.Canceled) {
-		t.Errorf("List = %v, want context.Canceled", err)
-	}
-	if len(r.saved) != 1 || len(r.saved[0]) != 1 || r.saved[0][0].Location != "k8s" {
-		t.Errorf("saved %+v, want only k8s once", r.saved)
-	}
+		if _, err := releaseList(t, r).List(ctx, false); !errors.Is(err, context.Canceled) {
+			t.Errorf("List = %v, want context.Canceled", err)
+		}
+		if len(r.saved) != 1 || len(r.saved[0]) != 1 || r.saved[0][0].Location != "k8s" {
+			t.Errorf("saved %+v, want only k8s once", r.saved)
+		}
+	})
 }
 
 // 確かめの途中でも、確かめ直すもののない呼び出しは待たず、待っている呼び出しは取り消せる。
