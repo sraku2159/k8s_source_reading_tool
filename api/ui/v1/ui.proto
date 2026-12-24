@@ -404,6 +404,8 @@ message ComponentState {
   // build_error は、最後のビルドが失敗したときの原因の要約。
   string build_error = 5;
   google.protobuf.Timestamp time = 6;
+  // reason は変化の理由。process が shutting-down なら、プロセスを止め終えられない理由で、止め終えるまで GetStatus も返す。
+  // ほかの状態では、GetStatus は空で返す。
   string reason = 7;
   // edit は、最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空。RebuildComponentRequest.edit は
   // 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、

@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -63,6 +64,13 @@ type API interface {
 	CaptureAPI
 	// NetAPI は、Box の network namespace での接続の観測（docs/decisions/0030-service-access-events.md）。
 	NetAPI
+
+	// ReleaseAttachments は、エージェントが付けて、まだ外していないものをすべて外す（追跡、デバッガ、接続の観測、スナップショットを
+	// 取る仕組み）。止まっていたプロセスは動き出す。開いているダンプも閉じる。強制終了したバックエンドは外さずにいなくなるので、
+	// 次のバックエンドが、始まったときに1回呼ぶ（docs/decisions/0018-box-restart.md）。前に返した ID は、どれも知らない ID になる。
+	//
+	// 外すのは、このエージェントが付けたものだけ。利用者が自分で動かした Delve などには触らない。
+	ReleaseAttachments(ctx context.Context) error
 }
 
 // TraceAPI は、Box の中のプロセスの追跡の操作。取り付けられるプロセスと、知らない ID の扱いは API と同じ。
@@ -269,7 +277,23 @@ func (a *Agent) Release(ctx context.Context, name domain.ComponentName) error {
 
 // Restart は port.ProcessSupervisor を満たす。
 func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
-	return a.launch(ctx, name, port.ComponentRuntime.Restart)
+	return a.launch(ctx, name, func(r port.ComponentRuntime, ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+		a.releaseDebuggers(ctx, name)
+		return r.Restart(ctx, name)
+	})
+}
+
+// releaseDebuggers は、name の起動したプロセスに付けたデバッガを外す。止める前に呼ぶ。デバッガがブレークポイントで止めたままだと、
+// プロセスは SIGTERM を受け取れず、SIGKILL で終わっても、デバッガが受け取るまで残る（componentruntime/process の Stop が待ち
+// 続ける）。外せなくても止めるのは続ける（外せない Delve は強制終了される）ので、誤りは Config.OnError に渡す。
+func (a *Agent) releaseDebuggers(ctx context.Context, name domain.ComponentName) {
+	a.ptrace.Lock()
+	defer a.ptrace.Unlock()
+	for _, e := range a.debugs.takeAll(func(e debugEntry) bool { return e.component == name }) {
+		if err := e.session.Detach(ctx); err != nil && a.cfg.OnError != nil {
+			a.cfg.OnError(fmt.Errorf("agent: detach the debugger from %s before stopping it: %w", name, err))
+		}
+	}
 }
 
 // launch は、Box に置いたコンポーネント name を f（port.ComponentRuntime の Start、StartHeld、Restart のどれか）で動かし、覚える。
@@ -301,6 +325,7 @@ func (a *Agent) Stop(ctx context.Context, name domain.ComponentName) error {
 		return err
 	}
 	a.forget(name)
+	a.releaseDebuggers(ctx, name)
 	return a.cfg.Runtime.Stop(ctx, name)
 }
 
@@ -448,7 +473,7 @@ func (a *Agent) AttachTrace(ctx context.Context, p domain.Process) (TraceID, err
 	if err != nil {
 		return "", err
 	}
-	return a.traces.add(&traceEntry{session: s, pid: p.PID}), nil
+	return keep(ctx, a.traces.add(&traceEntry{session: s, pid: p.PID}), a.DetachTrace)
 }
 
 // SetProbes は API を満たす。置いた観測する箇所は、デバッガが命令を元に戻したあとに置き直すために覚えておく
@@ -490,6 +515,10 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	}
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
+	// 順番を待つあいだに止める操作（releaseDebuggers）が済んでいたら、終わるプロセスに付けない。
+	if _, ok := a.startedProcess(p); !ok {
+		return "", fmt.Errorf("agent: process %d of %s was stopped: %w", p.PID, p.Component, domain.ErrNotFound)
+	}
 	// ptrace は1つのプロセスに1つなので、同じプロセスのスナップショットを取る仕組みを止めてから付ける（PausableCaptures）。
 	if err := a.caps.pause(ctx, p.PID); err != nil {
 		return "", err
@@ -498,7 +527,22 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	if err != nil {
 		return "", errors.Join(err, a.resumeCapturesLocked(ctx, p.PID))
 	}
-	return a.debugs.add(debugEntry{session: s, pid: p.PID}), nil
+	return keep(ctx, a.debugs.add(debugEntry{session: s, component: p.Component, pid: p.PID}), a.detachDebugLocked)
+}
+
+// abandonTimeout は、呼び出し側がいなくなった取り付けを外すのを待つ上限。
+const abandonTimeout = 15 * time.Second
+
+// keep は、取り付けたものの ID を返す。取り付けているあいだに呼び出し側がいなくなっていたら（ctx が終わっていたら）、detach で
+// 外して ctx の誤りを返す。ID を受け取る相手がいないと、だれも外せないため。
+func keep[ID ~string](ctx context.Context, id ID, detach func(context.Context, ID) error) (ID, error) {
+	err := ctx.Err()
+	if err == nil {
+		return id, nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
+	defer cancel()
+	return "", errors.Join(fmt.Errorf("agent: the caller left while attaching: %w", err), detach(ctx, id))
 }
 
 func (a *Agent) debug(id DebugID) (port.DebugSession, error) {
@@ -569,6 +613,11 @@ func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent,
 func (a *Agent) DetachDebug(ctx context.Context, id DebugID) error {
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
+	return a.detachDebugLocked(ctx, id)
+}
+
+// detachDebugLocked は DetachDebug の中身。a.ptrace を持って呼ぶ。
+func (a *Agent) detachDebugLocked(ctx context.Context, id DebugID) error {
 	e, err := a.debugs.take(id)
 	if err != nil {
 		return err
@@ -599,10 +648,17 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 	}
 }
 
-// Close は、残っている追跡、デバッガ、スナップショットを取る仕組み、接続の観測の取り付けをすべて外し、開いているダンプを閉じ、スナップショットの
-// ために止めているプロセスを動かす。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは Runtime の役目）。
-func (a *Agent) Close(ctx context.Context) error {
+// Close は、取り付けをすべて外す（ReleaseAttachments）。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは
+// Runtime の役目）。
+func (a *Agent) Close(ctx context.Context) error { return a.ReleaseAttachments(ctx) }
+
+// ReleaseAttachments は API を満たす。スナップショットのために止めているプロセスも動かす。
+func (a *Agent) ReleaseAttachments(ctx context.Context) error {
+	// 止めていたプロセスを動かすと、スナップショットを取る仕組みを再開する（resumeCaptures が ptrace の鍵を取る）ので、鍵を取る前に行う。
 	snapErr := a.snap.close(ctx)
+	// 取り付けの途中のデバッガが終わるのを待ってから外す。
+	a.ptrace.Lock()
+	defer a.ptrace.Unlock()
 	capErr := a.caps.close(ctx)
 	var errs []error
 	for _, e := range a.traces.drain() {
@@ -663,8 +719,9 @@ func (e *traceEntry) reprobe(ctx context.Context) error {
 
 // debugEntry は、取り付けたデバッガ。
 type debugEntry struct {
-	session port.DebugSession
-	pid     int
+	session   port.DebugSession
+	component domain.ComponentName
+	pid       int
 }
 
 // newID は推測できない ID を返す。

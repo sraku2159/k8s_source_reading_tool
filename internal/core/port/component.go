@@ -99,6 +99,8 @@ type ProcessSupervisor interface {
 	// Start は、StartHeld のあとに Release を呼ぶのと同じ結果になる。
 	Release(ctx context.Context, name domain.ComponentName) error
 	// Stop はコンポーネントを止め、止まるまで待つ。StartHeld で待たせているものも止める。止まっていれば何もしない。
+	// 止め終えられなければ、実装が決めた時間のあとに、何を待っているかを書いた誤りを返し、いつまでも待たない。そのときの状態は
+	// domain.StateShuttingDown のままで、理由を domain.StateChange.Reason で流し、あとで止まったら domain.StateStopped にする。
 	Stop(ctx context.Context, name domain.ComponentName) error
 	// Restart は止めてから、最後に成功したビルドで起動し直す。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Restart(ctx context.Context, name domain.ComponentName) (domain.Process, error)

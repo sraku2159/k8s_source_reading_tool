@@ -63,7 +63,9 @@
 // ログに残して、待たせずに起動する。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
-// あいだに終わらなければ SIGKILL を送る。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
+// あいだに終わらなければ SIGKILL を送る。SIGKILL を送っても、ほかのプロセス（デバッガなど）が ptrace で取り付いたままだと、
+// プロセスは残る。Config.KillTimeout を過ぎても残っていれば、状態を domain.StateShuttingDown のままにし、取り付いている
+// プロセスを書いた誤りを返す。あとでなくなったら domain.StateStopped にする。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
 // 終了コード（domain.StateChange.Exit）を載せる。
 // バックエンドを終えるときは Close で、動いているすべてのコンポーネントを止める。返す domain.Process の PID は、
 // あとでデバッガを取り付けるのに使える。
@@ -108,6 +110,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process/hold"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/ptracer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -120,6 +123,8 @@ const (
 	DefaultReadyTimeout = 2 * time.Minute
 	// DefaultStopTimeout は、Config.StopTimeout の既定。
 	DefaultStopTimeout = 10 * time.Second
+	// DefaultKillTimeout は、Config.KillTimeout のデフォルト。大きなコンポーネントがメモリを返し終えるのに足りる長さにする。
+	DefaultKillTimeout = 10 * time.Second
 	// DefaultHoldLimit は、Config.HoldLimit のデフォルト。Delve を初めて入れる時間（delve.Config.StartTimeout の 2 分）と、
 	// 大きいバイナリのデバッグ情報を読む時間より長くする。
 	DefaultHoldLimit  = 5 * time.Minute
@@ -161,6 +166,9 @@ type Config struct {
 	// 0 なら既定の値を使う。
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
+	// KillTimeout は、SIGKILL のあと、プロセスがなくなるまで待つ上限。過ぎたら、Stop は待っている理由を書いた誤りを返す
+	// （パッケージの doc の「準備の確認と停止」）。0 なら DefaultKillTimeout。
+	KillTimeout time.Duration
 	// HoldLimit は、StartHeld で待たせたプロセスが、Release を呼ばれなくても動き出すまでの長さ。0 なら DefaultHoldLimit。
 	HoldLimit time.Duration
 	// Hosts は、ひな形の {{host:<コンポーネント>}} の値。ない名前は 127.0.0.1。
@@ -204,7 +212,7 @@ type component struct {
 	logs     map[domain.LogKind][]domain.LogLine
 }
 
-// proc は起動したプロセス。stopping は Runtime.mu で守る。
+// proc は起動したプロセス。stopping、unfinished、exited は Runtime.mu で守る。
 type proc struct {
 	// hold は、StartHeld で待たせたときの、動かす合図。待たせていなければ nil。
 	hold *hold.Hold
@@ -216,6 +224,10 @@ type proc struct {
 	loaded   domain.Settings
 	done     chan struct{}
 	stopping bool
+	// unfinished は、KillTimeout を過ぎても残っていたので、stop が待つのをやめたこと。
+	unfinished bool
+	// exited は、プロセスがなくなったこと。done が閉じる少し前に true になる。
+	exited bool
 }
 
 // Runtime は port.ComponentRuntime の実装。
@@ -245,6 +257,9 @@ func New(cfg Config) (*Runtime, error) {
 	}
 	if cfg.StopTimeout <= 0 {
 		cfg.StopTimeout = DefaultStopTimeout
+	}
+	if cfg.KillTimeout <= 0 {
+		cfg.KillTimeout = DefaultKillTimeout
 	}
 	if cfg.HoldLimit <= 0 {
 		cfg.HoldLimit = DefaultHoldLimit
@@ -449,7 +464,11 @@ func (r *Runtime) create(ctx context.Context, c *component, held bool) (domain.P
 	name := c.def.Name
 	r.mu.Lock()
 	if p := c.proc; p != nil {
+		unfinished := p.unfinished
 		r.mu.Unlock()
+		if unfinished {
+			return domain.Process{}, fmt.Errorf("process runtime: %q cannot start before it has stopped: %w", name, unfinishedError(p.pid))
+		}
 		return processOf(name, p), nil
 	}
 	binary, settings, changes := c.binary, cloneSettings(c.settings), c.argChanges
@@ -518,12 +537,14 @@ func (r *Runtime) release(ctx context.Context, c *component) error {
 	return r.settleStart(c, p, nil)
 }
 
-// abort は、起動の途中のプロセス p を止めて、理由 err をそのまま返す。
+// abort は、起動の途中のプロセス p を止めて、理由 err を返す。止め終えられなければ、そのことも足す。
 func (r *Runtime) abort(p *proc, err error) error {
 	r.mu.Lock()
 	p.stopping = true
 	r.mu.Unlock()
-	r.terminate(context.Background(), p)
+	if stopErr := r.terminate(context.Background(), p); stopErr != nil {
+		return errors.Join(err, stopErr)
+	}
 	return err
 }
 
@@ -728,7 +749,8 @@ func retryBusy(start func() error) error {
 	return err
 }
 
-// wait は、プロセスが終わるまで待ち、残ったプロセスグループを止める。Stop を経ずに終わったら failed にする。
+// wait は、プロセスが終わるまで待ち、残ったプロセスグループを止める。Stop を経ずに終わったら failed にし、stop が待つのを
+// やめたあとに終わったら stopped にする。
 func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 	err := p.cmd.Wait()
 	if p.hold != nil {
@@ -745,7 +767,13 @@ func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 	}
 	r.mu.Lock()
 	r.log(c, domain.LogRun, status)
-	if c.proc == p && !p.stopping {
+	p.exited = true
+	switch {
+	case c.proc != p:
+	case p.unfinished:
+		c.proc = nil
+		r.setState(c, domain.StateStopped, "")
+	case !p.stopping:
 		c.proc = nil
 		c.state = domain.StateFailed
 		exit := &domain.ProcessExit{Code: -1}
@@ -759,11 +787,11 @@ func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 }
 
 // terminate は、p のプロセスグループに SIGTERM を送り、StopTimeout のあいだに終わらないか ctx が終わったら
-// SIGKILL を送って、終わるまで待つ。
-func (r *Runtime) terminate(ctx context.Context, p *proc) {
+// SIGKILL を送って、終わるまで待つ。SIGKILL のあと KillTimeout を過ぎても終わらなければ、理由を書いた誤りを返す。
+func (r *Runtime) terminate(ctx context.Context, p *proc) error {
 	select {
 	case <-p.done:
-		return
+		return nil
 	default:
 	}
 	_ = syscall.Kill(-p.pid, syscall.SIGTERM)
@@ -771,12 +799,28 @@ func (r *Runtime) terminate(ctx context.Context, p *proc) {
 	defer timer.Stop()
 	select {
 	case <-p.done:
-		return
+		return nil
 	case <-timer.C:
 	case <-ctx.Done():
 	}
 	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
-	<-p.done
+	limit := time.NewTimer(r.cfg.KillTimeout)
+	defer limit.Stop()
+	select {
+	case <-p.done:
+		return nil
+	case <-limit.C:
+		return unfinishedError(p.pid)
+	}
+}
+
+// unfinishedError は、SIGKILL を送ったプロセス pid が残っている理由を返す。取り付いているプロセスが受け取るまで、終わった
+// プロセスは残り続ける（ptracer）。
+func unfinishedError(pid int) error {
+	if t, ok := ptracer.Of(pid); ok {
+		return fmt.Errorf("process %d was killed but does not go away until %s, which is attached to it with ptrace, exits", pid, t)
+	}
+	return fmt.Errorf("process %d was killed but has not gone away yet", pid)
 }
 
 // Stop は port.ProcessSupervisor を満たす。
@@ -787,29 +831,35 @@ func (r *Runtime) Stop(ctx context.Context, name domain.ComponentName) error {
 	}
 	c.procMu.Lock()
 	defer c.procMu.Unlock()
-	r.stop(ctx, c)
-	return nil
+	return r.stop(ctx, c)
 }
 
-// stop は c.procMu を持った状態で呼ぶ。
-func (r *Runtime) stop(ctx context.Context, c *component) {
+// stop は c.procMu を持った状態で呼ぶ。待つのをやめて誤りを返したときも、もう一度呼べば続きを待つ。
+func (r *Runtime) stop(ctx context.Context, c *component) error {
 	r.mu.Lock()
 	c.starting = nil
 	p := c.proc
 	if p == nil {
 		r.mu.Unlock()
-		return
+		return nil
 	}
-	p.stopping = true
+	p.stopping, p.unfinished = true, false
 	r.setState(c, domain.StateShuttingDown, "")
 	r.mu.Unlock()
-	r.terminate(ctx, p)
+	err := r.terminate(ctx, p)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// 待つのをやめた直後に終わっていれば、止まったことにする（wait はもう unfinished を見ない）。
+	if err != nil && !p.exited {
+		p.unfinished = true
+		r.setState(c, domain.StateShuttingDown, err.Error())
+		return fmt.Errorf("process runtime: stop %q: %w", c.def.Name, err)
+	}
 	if c.proc == p {
 		c.proc = nil
 	}
 	r.setState(c, domain.StateStopped, "")
+	return nil
 }
 
 // Restart は port.ProcessSupervisor を満たす。
@@ -826,23 +876,26 @@ func (r *Runtime) Restart(ctx context.Context, name domain.ComponentName) (domai
 	if !built {
 		return domain.Process{}, fmt.Errorf("process runtime: %q has no successful build: %w", name, domain.ErrNotReady)
 	}
-	r.stop(ctx, c)
+	if err := r.stop(ctx, c); err != nil {
+		return domain.Process{}, err
+	}
 	return r.start(ctx, c)
 }
 
-// Close は、動いているすべてのコンポーネントを止める。バックエンドを終えるときに呼ぶ。
+// Close は、動いているすべてのコンポーネントを止め、止め終えられなかったものの誤りを返す。バックエンドを終えるときに呼ぶ。
 // 子プロセスは自分のプロセスグループで動くので、呼ばずにバックエンドが終わると残る。
 func (r *Runtime) Close() error {
 	var wg sync.WaitGroup
-	for _, c := range r.components {
+	errs := make([]error, len(r.components))
+	for i, c := range slices.Collect(maps.Values(r.components)) {
 		wg.Go(func() {
 			c.procMu.Lock()
 			defer c.procMu.Unlock()
-			r.stop(context.Background(), c)
+			errs[i] = r.stop(context.Background(), c)
 		})
 	}
 	wg.Wait()
-	return nil
+	return errors.Join(errs...)
 }
 
 // State は port.ProcessSupervisor を満たす。

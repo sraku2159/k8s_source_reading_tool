@@ -645,7 +645,9 @@ type ComponentState struct {
 	// build_error は、最後のビルドが失敗したときの原因の要約。
 	BuildError string                 `protobuf:"bytes,5,opt,name=build_error,json=buildError,proto3" json:"build_error,omitempty"`
 	Time       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=time,proto3" json:"time,omitempty"`
-	Reason     string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	// reason は変化の理由。process が shutting-down なら、プロセスを止め終えられない理由で、止め終えるまで GetStatus も返す。
+	// ほかの状態では、GetStatus は空で返す。
+	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
 	// edit は、最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空。RebuildComponentRequest.edit は
 	// 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
 	// 版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある。

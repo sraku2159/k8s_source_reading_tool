@@ -11,6 +11,7 @@ import { launchArgsStatus } from "./launchArgsStatus";
 import { ProcessFailureAlert } from "./ProcessFailureAlert";
 import { stateColor } from "./stateColor";
 import { summarySearch, type ComponentSummary, type Neighbor } from "./summary";
+import { UnfinishedStopAlert } from "./UnfinishedStopAlert";
 import { VersionSkewAlert } from "./VersionSkewAlert";
 
 /** 処理の位置の役割ごとの書き方。全体図のノードと同じ言葉にする。 */
@@ -90,6 +91,7 @@ function SummaryBody({
         {state?.failure ? (
           <ProcessFailureAlert name={name} failure={state.failure} launchArgs={state.launchArgs} />
         ) : null}
+        <UnfinishedStopAlert state={state} />
         <VersionSkewAlert skew={skew} />
       </Stack>
       <Part title="起動オプションと環境変数">

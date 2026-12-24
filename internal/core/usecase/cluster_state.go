@@ -9,7 +9,7 @@ import (
 )
 
 // clusterState は、Cluster が覚えていて、操作の途中でも待たずに読めるもの（用意したソース、起動したプロセス、設定値など）。
-// 書き換えるのは、Cluster.lock を取った操作だけにする。failures だけは、RelayStates が書き換える。どのメソッドも中で
+// 書き換えるのは、Cluster.lock を取った操作だけにする。failures と unfinishedStops だけは、RelayStates が書き換える。どのメソッドも中で
 // ロックを取り、待たせるものを呼ばずに放すので、同時に呼んでよい。newClusterState で作る。
 type clusterState struct {
 	// mu は、changes のほかのすべてを守る。
@@ -35,6 +35,8 @@ type clusterState struct {
 	processes map[domain.ComponentName]domain.Process
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。
 	failures map[domain.ComponentName]ProcessFailure
+	// unfinishedStops は、コンポーネントごとの、プロセスを止め終えられない理由。止めている途中でなければ、ない。
+	unfinishedStops map[domain.ComponentName]string
 	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。
 	fits map[domain.ComponentName]launchFit
 	// notRestored は、バックエンドを起動し直したあとに読み戻せなかったもの（Cluster.NotRestored）。
@@ -53,14 +55,15 @@ type builtPlan struct {
 // newClusterState は、最後の起動の内容が last で、ほかは何も覚えていない clusterState を返す。
 func newClusterState(last LastStart) *clusterState {
 	return &clusterState{
-		lastStarted: last.clone(),
-		plans:       map[domain.ComponentName]builtPlan{},
-		settings:    map[domain.ComponentName]domain.Settings{},
-		started:     map[domain.ComponentName]domain.Process{},
-		launched:    map[domain.ComponentName]domain.PreparedSource{},
-		processes:   map[domain.ComponentName]domain.Process{},
-		failures:    map[domain.ComponentName]ProcessFailure{},
-		fits:        map[domain.ComponentName]launchFit{},
+		lastStarted:     last.clone(),
+		plans:           map[domain.ComponentName]builtPlan{},
+		settings:        map[domain.ComponentName]domain.Settings{},
+		started:         map[domain.ComponentName]domain.Process{},
+		launched:        map[domain.ComponentName]domain.PreparedSource{},
+		processes:       map[domain.ComponentName]domain.Process{},
+		failures:        map[domain.ComponentName]ProcessFailure{},
+		unfinishedStops: map[domain.ComponentName]string{},
+		fits:            map[domain.ComponentName]launchFit{},
 	}
 }
 
@@ -305,6 +308,26 @@ func (s *clusterState) recordFailure(change domain.StateChange) *ProcessFailure 
 		return nil
 	}
 	s.failures[change.Component] = *next
+	return next
+}
+
+// unfinishedStop は、name のプロセスを止め終えられない理由を返す。なければ空。
+func (s *clusterState) unfinishedStop(name domain.ComponentName) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unfinishedStops[name]
+}
+
+// recordUnfinishedStop は、変化 change を受けたあとの、プロセスを止め終えられない理由（nextUnfinishedStop）を覚え、それを返す。
+func (s *clusterState) recordUnfinishedStop(change domain.StateChange) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := nextUnfinishedStop(s.unfinishedStops[change.Component], change)
+	if next == "" {
+		delete(s.unfinishedStops, change.Component)
+	} else {
+		s.unfinishedStops[change.Component] = next
+	}
 	return next
 }
 

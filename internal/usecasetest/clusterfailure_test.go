@@ -313,6 +313,53 @@ func TestStatusOfAFailureNobodyHeard(t *testing.T) {
 	})
 }
 
+// stuckStop は、name のプロセスを止め終えられないことを、changes で知らせる port.ProcessSupervisor。
+type stuckStop struct {
+	port.ProcessSupervisor
+	name    domain.ComponentName
+	changes chan domain.StateChange
+}
+
+func (s stuckStop) State(ctx context.Context, name domain.ComponentName) (domain.ComponentState, error) {
+	if name == s.name {
+		return domain.StateShuttingDown, nil
+	}
+	return s.ProcessSupervisor.State(ctx, name)
+}
+
+func (s stuckStop) States(context.Context) (<-chan domain.StateChange, error) { return s.changes, nil }
+
+// TestStatusOfAnUnfinishedStop は、プロセスを止め終えられない理由を、ページを開き直しても読めるように Status が返すことを確かめる。
+func TestStatusOfAnUnfinishedStop(t *testing.T) {
+	h, ctx := newHarness(t), testContext(t)
+	const why = "process 7 is traced by process 8 (dlv)"
+	changes := make(chan domain.StateChange, 1)
+	h.config.Processes = stuckStop{ProcessSupervisor: h.config.Processes, name: kcm, changes: changes}
+	h.restartBackend()
+	done, err := h.cluster.RelayStates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes <- domain.StateChange{Component: kcm, State: domain.StateShuttingDown, Reason: why}
+	close(changes)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	status, err := h.cluster.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range status {
+		want := ""
+		if s.Component == string(kcm) {
+			want = why
+		}
+		if s.Reason != want {
+			t.Errorf("the reason of %s = %q, want %q", s.Component, s.Reason, want)
+		}
+	}
+}
+
 // TestClusterAnswersDuringOperations は、操作の途中でも待たずに答えるもの（Sources、Targets、Status など）を、操作と並んで
 // 呼び続けられることを確かめる。同時の読み書きは -race が見つける。
 func TestClusterAnswersDuringOperations(t *testing.T) {
