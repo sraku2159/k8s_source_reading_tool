@@ -123,7 +123,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   const pins = typedPins ?? lastPins;
   const launch = chosenLaunch ?? startedLaunchChoice(lastLaunchMode, lastPins);
 
-  const releaseSources = releases.value.state === "loaded" ? releases.value.list.sources : [];
+  const releaseSources = releases.list?.sources ?? [];
 
   const input: StartInput = { version, pins, launch, record };
   const run = (op: Operation, resetData = false) => {

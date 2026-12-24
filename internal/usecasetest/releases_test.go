@@ -24,6 +24,8 @@ type remoteTags struct {
 	asked []string
 	now   time.Time
 	saved [][]usecase.ReleaseTags
+	// before があれば、リポジトリの答えを返す前に呼ぶ。
+	before func(location string)
 }
 
 func newRemoteTags() *remoteTags {
@@ -34,6 +36,9 @@ func newRemoteTags() *remoteTags {
 }
 
 func (r *remoteTags) list(_ context.Context, location string) ([]domain.SourceTag, error) {
+	if r.before != nil {
+		r.before(location)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.asked = append(r.asked, location)
@@ -176,6 +181,55 @@ func TestReleaseListForgetsACancelledCheck(t *testing.T) {
 	if got, err := list.List(t.Context(), false); err != nil || got[0].Problem != "" || len(got[0].Releases) != 2 {
 		t.Errorf("List after it = %+v, %v, want the releases without a problem", got, err)
 	}
+}
+
+// 途中でやめても、それまでに確かめられたものは残す。
+func TestReleaseListSavesWhatItCheckedBeforeACancel(t *testing.T) {
+	r := newRemoteTags()
+	ctx, cancel := context.WithCancel(t.Context())
+	r.before = func(location string) {
+		if location == "etcd" {
+			cancel()
+		}
+	}
+	if _, err := releaseList(t, r).List(ctx, false); !errors.Is(err, context.Canceled) {
+		t.Errorf("List = %v, want context.Canceled", err)
+	}
+	if len(r.saved) != 1 || len(r.saved[0]) != 1 || r.saved[0][0].Location != "k8s" {
+		t.Errorf("saved %+v, want only k8s once", r.saved)
+	}
+}
+
+// 確かめの途中でも、確かめ直すもののない呼び出しは待たず、待っている呼び出しは取り消せる。
+func TestReleaseListDuringACheck(t *testing.T) {
+	r := newRemoteTags()
+	saved := []usecase.ReleaseTags{{Location: "k8s", CheckedAt: r.now}, {Location: "etcd", CheckedAt: r.now}}
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	r.before = func(location string) {
+		if location == "k8s" {
+			close(entered)
+			<-release
+		}
+	}
+	list := releaseList(t, r, saved...)
+	go func() {
+		defer close(done)
+		if _, err := list.List(t.Context(), true); err != nil {
+			t.Errorf("the check = %v", err)
+		}
+	}()
+	<-entered
+	// どちらかが待ち続けたら、テストの制限時間で落ちる。
+	if _, err := list.List(t.Context(), false); err != nil {
+		t.Errorf("List with nothing to check = %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := list.List(ctx, true); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("List that waits for the check = %v, want context.DeadlineExceeded", err)
+	}
+	close(release)
+	<-done
 }
 
 func TestNewReleaseListRequiresItsParts(t *testing.T) {

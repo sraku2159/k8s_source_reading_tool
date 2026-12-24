@@ -8,7 +8,7 @@ import type { Releases } from "./useReleases";
  * 全体のバージョンの入力、onChoose は、最新のバージョンを入力に入れるとき。
  */
 export function ReleaseNotice({
-  releases: { value, checking, check },
+  releases: { list: response, failure, checking, check },
   version,
   disabled,
   onChoose,
@@ -18,14 +18,21 @@ export function ReleaseNotice({
   disabled: boolean;
   onChoose: (version: string) => void;
 }) {
-  const sources = value.state === "loaded" ? value.list.sources : [];
+  const sources = response?.sources ?? [];
   const list = releasesOf(sources, kubernetesSource);
   const latest = list?.releases[0]?.tag;
   const problems =
-    value.state === "failed"
-      ? [{ text: "正式リリースの一覧を読めませんでした。バージョンを書けば、起動を試せます。", reason: value.message }]
-      : releaseProblems(sources);
-  const checkHours = value.state === "loaded" ? Number(value.list.checkInterval?.seconds ?? 0n) / 3600 : 0;
+    failure === undefined
+      ? releaseProblems(sources)
+      : [
+          {
+            text: response
+              ? "一覧を読み直せませんでした。前に読んだ一覧を出しています。"
+              : "一覧を読めませんでした。バージョンを書けば、起動を試せます。",
+            reason: failure,
+          },
+        ];
+  const checkHours = Number(response?.checkInterval?.seconds ?? 0n) / 3600;
   return (
     <Stack component="section" aria-label="正式リリース" gap="xs">
       <Group gap="xs">
@@ -39,11 +46,16 @@ export function ReleaseNotice({
           GitHub に確かめ直す
         </Button>
       </Group>
-      <Text size="sm" c="dimmed" maw={640}>
-        {value.state === "loading"
-          ? "正式リリースの一覧を GitHub に確かめています。待たずに、バージョンを書いて起動できます。"
-          : describeReleaseList(list, checkHours)}
-      </Text>
+      {response ? (
+        <Text size="sm" c="dimmed" maw={640}>
+          {describeReleaseList(list, checkHours)}
+        </Text>
+      ) : null}
+      {response === undefined && checking ? (
+        <Text size="sm" c="dimmed">
+          正式リリースの一覧を GitHub に確かめています。待たずに、バージョンを書いて起動できます。
+        </Text>
+      ) : null}
       {problems.length > 0 ? (
         <Alert color="neutral" title="正式リリースを確かめられませんでした">
           {problems.map(({ text, reason }) => (

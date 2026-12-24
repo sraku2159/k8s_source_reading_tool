@@ -114,8 +114,9 @@ type ReleaseListConfig struct {
 // ReleaseList は、ソースごとの正式リリースの一覧を返す。
 type ReleaseList struct {
 	cfg ReleaseListConfig
-	// checking は、リモートへの確かめを1つずつにする。待っていた側は、先の確かめの結果を使う。
-	checking sync.Mutex
+	// checking は、リモートへの確かめを1つずつにする（1つだけ入る）。待っていた側は、先の確かめの結果を使う。待つのを ctx で
+	// やめられるように、sync.Mutex にしない。
+	checking chan struct{}
 }
 
 // NewReleaseList は ReleaseList を返す。入力に欠けがあれば error を返す。
@@ -123,7 +124,7 @@ func NewReleaseList(cfg ReleaseListConfig) (*ReleaseList, error) {
 	if cfg.Catalog == nil || cfg.Sources == nil || cfg.Known == nil || cfg.Tags == nil || cfg.Now == nil {
 		return nil, errors.New("release list: Catalog, Sources, Known, Tags and Now are required")
 	}
-	return &ReleaseList{cfg: cfg}, nil
+	return &ReleaseList{cfg: cfg, checking: make(chan struct{}, 1)}, nil
 }
 
 // List は、コンポーネントのビルドに使うソースごとの、正式リリースの一覧を、ソースの定義の順に返す。refresh が true か、前に確かめて
@@ -167,30 +168,43 @@ func builtFrom(name domain.SourceName, defs []domain.ComponentDefinition) []doma
 	return out
 }
 
-// check は、locations のうち確かめ直すもの（releaseCheck.due）をリモートに確かめ、結果を覚えて残す。確かめの失敗は、覚えるだけで誤りに
-// しない。error を返すのは ctx が終わったときだけ。
+// check は、locations のうち確かめ直すもの（releaseCheck.due）をリモートに確かめ、結果を覚えて残す。確かめ直すものがなければ、
+// ほかの確かめの途中でも待たない。確かめの失敗は、覚えるだけで誤りにしない。error を返すのは ctx が終わったときだけで、それまでに
+// 確かめられたものは残す。
 func (l *ReleaseList) check(ctx context.Context, locations []string, refresh bool) error {
 	asked := l.cfg.Now()
-	l.checking.Lock()
-	defer l.checking.Unlock()
-	now := l.cfg.Now()
-	due := slices.DeleteFunc(slices.Clone(locations), func(location string) bool { return !l.cfg.Known.of(location).due(now, asked, refresh) })
-	if len(due) == 0 {
+	due := func() []string {
+		now := l.cfg.Now()
+		return slices.DeleteFunc(slices.Clone(locations), func(location string) bool { return !l.cfg.Known.of(location).due(now, asked, refresh) })
+	}
+	if len(due()) == 0 {
 		return ctx.Err()
 	}
+	select {
+	case l.checking <- struct{}{}:
+		defer func() { <-l.checking }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// 待っているあいだに、ほかの確かめが済んでいることがあるので、選び直す。
+	return l.ask(ctx, due())
+}
+
+// ask は、locations をリモートに確かめ、結果を覚える。1つでも結果が出たら、終わるときに残す。
+func (l *ReleaseList) ask(ctx context.Context, locations []string) error {
 	asking, cancel := context.WithTimeout(ctx, releaseCheckTimeout)
 	defer cancel()
-	for _, location := range due {
+	for i, location := range locations {
 		tags, err := l.cfg.Tags(asking, location)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		l.cfg.Known.set(location, l.cfg.Known.of(location).after(location, tags, err, l.cfg.Now()))
+		if i == 0 && l.cfg.Save != nil {
+			defer func() { l.cfg.Save(l.cfg.Known.checked()) }()
+		}
 	}
-	if l.cfg.Save != nil {
-		l.cfg.Save(l.cfg.Known.checked())
-	}
-	return nil
+	return ctx.Err()
 }
 
 // due は、now に確かめ直すかを返す。refresh は、asked の時刻に、いま確かめるよう求められたこと。そのあとで、待っているあいだに別の

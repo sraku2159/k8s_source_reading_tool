@@ -623,6 +623,23 @@ describe("OverviewPage cluster controls", () => {
       expect(listReleases.mock.calls.map(([req]) => req.refresh)).toEqual([false, true]);
     });
 
+    it("keeps the list when it cannot be read again", async () => {
+      open({}, {}, "/", ({ refresh }) => {
+        if (refresh) {
+          throw new ConnectError("backend is down", Code.Unavailable);
+        }
+        return releases();
+      });
+      const section = await screen.findByRole("region", { name: "正式リリース" });
+      await within(section).findByText("最新の正式リリースは v1.38.0 です。");
+      fireEvent.click(within(section).getByRole("button", { name: "GitHub に確かめ直す" }));
+      const alert = await within(section).findByRole("alert");
+      expect(alert.textContent).toContain("一覧を読み直せませんでした。前に読んだ一覧を出しています。");
+      expect(alert.textContent).toContain("backend is down");
+      expect(section.textContent).toContain("最新の正式リリースは v1.38.0 です。");
+      expect(section.textContent).toContain("2026-12-24 13:50:12 に確かめました");
+    });
+
     it("can start from a typed version when there is no list", async () => {
       const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
       open({ startCluster }, {}, "/", () => {
@@ -630,6 +647,7 @@ describe("OverviewPage cluster controls", () => {
       });
       const section = await screen.findByRole("region", { name: "正式リリース" });
       expect((await within(section).findByRole("alert")).textContent).toContain("not configured");
+      expect(section.textContent).not.toContain("確かめられていません。"); // 確かめたかどうかは分からない。
       fireEvent.change(screen.getByRole("combobox", { name: "Kubernetes のバージョン" }), {
         target: { value: "release-1.38" },
       });
