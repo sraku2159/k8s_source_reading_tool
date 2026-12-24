@@ -32,13 +32,17 @@ func checkReaders(defs []domain.SourceDefinition, known []string) error {
 	return nil
 }
 
-// ソースの定義: kubernetes と、その build/dependencies.yaml に従う etcd に、外の定義を重ねたもの。
+// ソースの定義: kubernetes と、その build/dependencies.yaml に従う etcd に、外の定義を重ねたもの。最新の正式リリースを使う定義の
+// デフォルトは、最後に確かめた一覧（Env.Releases）で決める。
 func init() {
 	sourceCatalogs.Register(sourcebuiltin.Name, func(env Env) (port.SourceCatalog, error) {
 		current, err := sourceDefinitions.Current(env.Definitions)
 		if err != nil {
 			return nil, err
 		}
-		return sourcebuiltin.NewFrom(current), nil
+		if env.Releases == nil {
+			return sourcebuiltin.NewFrom(current), nil
+		}
+		return sourcebuiltin.NewFrom(func() []domain.SourceDefinition { return env.Releases.WithLatest(current()) }), nil
 	})
 }

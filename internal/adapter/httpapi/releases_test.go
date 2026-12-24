@@ -37,6 +37,7 @@ func TestListReleases(t *testing.T) {
 	stub := stubReleases{refreshed: new(bool), list: []usecase.SourceReleases{
 		{
 			Source: "kubernetes", Components: []domain.ComponentName{"kube-apiserver"}, CheckedAt: at,
+			Default: "v1.38.0", Checked: domain.CheckedVersions{Oldest: domain.KubeVersion{Major: 1, Minor: 6}, Newest: domain.KubeVersion{Major: 1, Minor: 37}},
 			Releases: domain.Releases([]domain.SourceTag{{Name: "v1.38.0"}, {Name: "v1.36.0"}}),
 		},
 		{Source: "etcd", Problem: "no route"},
@@ -45,7 +46,8 @@ func TestListReleases(t *testing.T) {
 	want := &uiv1.ListReleasesResponse{CheckInterval: durationpb.New(24 * time.Hour), Sources: []*uiv1.SourceReleases{
 		{
 			Source: "kubernetes", Components: []string{"kube-apiserver"}, CheckedAt: timestamppb.New(at),
-			Releases: []*uiv1.Release{{Tag: "v1.38.0", Line: "1.38"}, {Tag: "v1.36.0", Line: "1.36"}},
+			DefaultRef: "v1.38.0", CheckedOldest: "1.6", CheckedNewest: "1.37",
+			Releases: []*uiv1.Release{{Tag: "v1.38.0", Line: "1.38", Unchecked: true}, {Tag: "v1.36.0", Line: "1.36"}},
 		},
 		{Source: "etcd", Problem: "no route"},
 	}}

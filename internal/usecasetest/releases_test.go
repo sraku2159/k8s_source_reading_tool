@@ -11,6 +11,7 @@ import (
 	"time"
 
 	componentfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
 	sourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -75,6 +76,36 @@ func releaseList(t *testing.T, r *remoteTags, saved ...usecase.ReleaseTags) *use
 		t.Fatal(err)
 	}
 	return list
+}
+
+// 一覧を確かめると、同じ答えの中のデフォルトも最新の正式リリースになる。
+func TestReleaseListTellsTheNewDefault(t *testing.T) {
+	r := newRemoteTags()
+	known := usecase.NewKnownReleases(nil)
+	defs := []domain.SourceDefinition{{
+		Name: "kubernetes", Default: domain.SourceSpec{Location: "k8s", Ref: "v1.36.0"}, LatestRelease: true,
+		Checked: domain.CheckedVersions{Oldest: domain.KubeVersion{Major: 1, Minor: 6}, Newest: domain.KubeVersion{Major: 1, Minor: 37}},
+	}}
+	catalog, err := componentfake.New(domain.ComponentDefinition{Name: "kube-apiserver", Source: "kubernetes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := sourcebuiltin.NewFrom(func() []domain.SourceDefinition { return known.WithLatest(defs) })
+	list, err := usecase.NewReleaseList(usecase.ReleaseListConfig{Catalog: catalog, Sources: sources, Known: known, Tags: r.list, Now: r.clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.err = errors.New("no route")
+	for _, want := range []string{"v1.36.0", "v1.38.0"} { // 確かめられなかったときは、定義に書いた参照先のまま。
+		got, err := list.List(t.Context(), true)
+		if err != nil || got[0].Default != want || got[0].Checked != defs[0].Checked {
+			t.Errorf("List = %+v, %v, want the default %s and the checked range of the definition", got, err, want)
+		}
+		r.err = nil
+	}
+	if defs[0].Default.Ref != "v1.36.0" {
+		t.Errorf("the definition was changed to %s", defs[0].Default.Ref)
+	}
 }
 
 func tagNames(releases []domain.Release) string {

@@ -1,12 +1,13 @@
 import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
+import type { SourceReleases } from "../../gen/ui/v1/release_pb";
 import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import { ChangedSettings } from "./ChangedSettings";
 import { withReset } from "./changedOptions";
-import type { StartInput } from "./kubernetesVersion";
+import type { StartInput, VersionChange } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
@@ -14,17 +15,19 @@ import {
   describeBuild,
   describeDataSource,
   describeVersions,
+  mayOpenOther,
   opensOlder,
   summarizeGo,
   summarizeStart,
 } from "./startPreview";
+import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
 import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
  * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
  * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
- * 起動を選んだとき。
+ * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -36,6 +39,8 @@ export function StartConfirmModal({ opened, ...body }: { opened: boolean } & Con
 
 interface ConfirmProps {
   input: StartInput;
+  releases: readonly SourceReleases[];
+  change: VersionChange;
   onLaunchChange: (choice: LaunchChoice) => void;
   onStart: (resets: StartResets) => void;
   onClose: () => void;
@@ -45,7 +50,7 @@ interface ConfirmProps {
 export type StartResets = Pick<StartInput, "resetData" | "resetSettings">;
 
 /** 確認の中身。閉じると消えるので、元に戻す選択は、開くたびに「残す」に戻る。 */
-function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
+function Confirm({ input, releases, change, onLaunchChange, onStart, onClose }: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
   const [resetSettings, setResetSettings] = useState<string[]>([]);
@@ -58,6 +63,16 @@ function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
         resetSettings={resetSettings}
         onResetSettingsChange={setResetSettings}
       />
+      {change === "none" ? null : (
+        <Text size="sm">
+          {change === "changed"
+            ? "最後に起動したバージョンから変わります。"
+            : "最後に起動したときのバージョンと同じかどうかは分かりません。"}
+          起動するバージョンと違うバージョンで記録したトレースのうち、ゴールに結んでいないものは、起動するバージョンで記録を始めてから、決まった日数（デフォルトは
+          7 日）がたつと消えます。残したいトレースは、ゴールに結んでください。
+        </Text>
+      )}
+      <UncheckedVersionNotice sources={releases} version={version} pins={pins} />
       <BuildSpaceNotice />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
@@ -237,7 +252,15 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           {details}
         </Alert>
       ) : (
-        details
+        <>
+          {details}
+          {mayOpenOther(data) ? (
+            <Alert color="neutral" title="前のバージョンに戻せなくなることがあります">
+              残したデータを新しいバージョンの {data.map((d) => d.component).join("、")}{" "}
+              で開くと、前のバージョンでは開けなくなることがあります。そのあとで前のバージョンに戻すには、データを消すことになります。
+            </Alert>
+          ) : null}
+        </>
       )}
     </Part>
   );

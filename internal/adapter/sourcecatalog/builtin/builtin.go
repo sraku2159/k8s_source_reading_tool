@@ -5,6 +5,7 @@ package builtin
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -57,6 +58,14 @@ func Load(b []byte) ([]domain.SourceDefinition, error) {
 		d := domain.SourceDefinition{
 			Name:    domain.SourceName(p.GetName()),
 			Default: domain.SourceSpec{Location: p.GetDefault().GetLocation(), Ref: p.GetDefault().GetRef()},
+
+			LatestRelease: p.GetDefault().GetLatestRelease(),
+		}
+		if p.Checked != nil {
+			var err error
+			if d.Checked, err = checkedFromProto(p.GetChecked()); err != nil {
+				return nil, fmt.Errorf("sources[%d] %q: checked: %w", i, p.GetName(), err)
+			}
 		}
 		if f := p.GetFollow(); f != nil {
 			d.Follow = &domain.DependencyRule{
@@ -68,6 +77,20 @@ func Load(b []byte) ([]domain.SourceDefinition, error) {
 			}
 		}
 		out = append(out, d)
+	}
+	return out, nil
+}
+
+// checkedFromProto は、確かめたバージョンの範囲を読む。形が違うか、古いほうが新しければ誤りを返す。
+func checkedFromProto(c *catalogv1.CheckedVersions) (domain.CheckedVersions, error) {
+	oldest, errOldest := domain.ParseKubeVersion(c.GetOldest())
+	newest, errNewest := domain.ParseKubeVersion(c.GetNewest())
+	if err := errors.Join(errOldest, errNewest); err != nil {
+		return domain.CheckedVersions{}, err
+	}
+	out := domain.CheckedVersions{Oldest: oldest, Newest: newest}
+	if !out.Covers(domain.ReleaseVersion{Major: oldest.Major, Minor: oldest.Minor}) {
+		return domain.CheckedVersions{}, fmt.Errorf("oldest %s is newer than newest %s: %w", c.GetOldest(), c.GetNewest(), domain.ErrInvalidArgument)
 	}
 	return out, nil
 }

@@ -19,6 +19,9 @@ export type ClusterSources = Loadable<{
   notRestored: readonly RestoreProblem[];
 }>;
 
+/** 参照先を読めたときの結果。 */
+export type LoadedClusterSources = Extract<ClusterSources, { state: "loaded" }>;
+
 /** 参照先を読む。起動の手順が終わるたびと、イベントが欠けたとき（バックエンドが起動し直したときも含む）に読み直す。 */
 export function useClusterSources(): ClusterSources {
   const { cluster } = useApi();
