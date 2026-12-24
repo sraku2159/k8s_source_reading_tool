@@ -11,6 +11,7 @@ go vet の対象から外しています。
 | `kubernetes-v1.25.0` | https://github.com/kubernetes/kubernetes | v1.25.0（関数の名前や引数が違うバージョン） |
 | `kubernetes-v1.35.0` | https://github.com/kubernetes/kubernetes | v1.35.0（定義の関数の一部がないバージョン） |
 | `kubernetes-v1.36.0` | https://github.com/kubernetes/kubernetes | v1.36.0 |
+| `kubernetes-v1.38.0` | https://github.com/kubernetes/kubernetes | v1.38.0（関数の名前や場所、型の項目が違うバージョン） |
 | `etcd-v3.3.10` | https://github.com/etcd-io/etcd | v3.3.10（go.mod がなく、パッケージのパスが github.com/coreos/etcd） |
 | `etcd-v3.4.13` | https://github.com/etcd-io/etcd | v3.4.13（直下が1つのモジュール。`go.mod.txt` は module の行だけ） |
 | `etcd-v3.5.4` | https://github.com/etcd-io/etcd | v3.5.4（mvcc の場所が違う） |

@@ -17,6 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/procsys"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -45,6 +46,8 @@ type agentOptions struct {
 	delveDir string
 	// podCIDR は、Pod のサンドボックスに IP を配る範囲（-use sandbox= で作り方を選んだときだけ使う）。
 	podCIDR string
+	// writableSysctls は、コンテナの中で書けるようにする sysctl の名前。
+	writableSysctls []string
 	// definitions は、外の定義の置き場（options.definitions）。
 	definitions string
 }
@@ -74,6 +77,13 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（デフォルトは 127.0.0.1）")
 	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
 	fs.StringVar(&opts.podCIDR, "pod-cidr", "", "Pod のサンドボックスに IP を配る範囲（模擬する Node の spec.podCIDR と同じ値）。-use sandbox= で作り方を選んだときだけ使う")
+	fs.Func("writable-sysctl", "書けるようにする sysctl の名前（例: net.ipv4.conf.all.route_localnet。複数回指定できる）。コンテナの /proc/sys は読むだけなので、コンポーネントが起動のときに書き込むものを指定する。値は変えない", func(s string) error {
+		if _, err := procsys.Path(s); err != nil {
+			return err
+		}
+		opts.writableSysctls = append(opts.writableSysctls, s)
+		return nil
+	})
 	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
@@ -286,6 +296,12 @@ func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	log := slog.New(slog.NewTextHandler(stderr, nil))
+	// 書けるようにできなくても、その sysctl に書き込まないバージョンは動くので、ログに出して続ける。
+	for _, name := range opts.writableSysctls {
+		if err := procsys.MakeWritable(name); err != nil {
+			log.Error("make sysctl writable; a component that writes it will fail to start", "sysctl", name, "err", err)
+		}
+	}
 	s, err := newAgentServer(ctx, opts, func(err error) { log.Error("agent", "err", err) })
 	if err != nil {
 		return err

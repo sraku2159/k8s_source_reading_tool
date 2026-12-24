@@ -46,8 +46,8 @@ message ProbeDefinition {
   // description は、このステップで何が起きるかの説明（2〜3文）。トレースからサブゴールを下書きするとき、このステップから
   // 始まるサブゴールの説明に使う。書かなくてもよい。
   string description = 10;
-  // requires は、この定義の書き方で置くために、参照先のソースにあるべき型。引数の名前が同じで型だけが違うバージョンを
-  // 見分けるために書く。空なら確かめない。
+  // requires は、この定義の書き方で置くために、参照先のソースにあるべき（absent なら、あってはいけない）型。引数の名前が
+  // 同じで型だけが違うバージョンや、関数は残っているがもう通らないバージョンを見分けるために書く。空なら確かめない。
   repeated TypeRequirement requires = 13;
   // variants は、同じ処理をする関数の名前、引数、型が違うバージョンでの書き方（#801）。参照先のソースで、定義そのもの、
   // variants の順に確かめ、最初に置けた書き方で観測する。どの書き方でも置けなければ、理由を付けて外す。
@@ -67,16 +67,19 @@ message ProbeVariant {
   optional string condition = 4;
   // extract は取り出す値。書くときは、取り出す値をすべて書く。
   repeated ProbeExtraction extract = 5;
-  // requires は、この書き方で置くために、参照先のソースにあるべき型。
+  // requires は、この書き方で置くために、参照先のソースにあるべき（absent なら、あってはいけない）型。
   repeated TypeRequirement requires = 6;
 }
 
-// TypeRequirement は、参照先のソースにあるべき構造体。
+// TypeRequirement は、参照先のソースにあるべき（absent なら、あってはいけない）構造体。
 message TypeRequirement {
   // type は、パッケージのパスと型の名前（例: "k8s.io/kubernetes/pkg/scheduler/framework.QueuedPodInfo"）。
   string type = 1;
   // field は、その構造体が直接持つ項目の名前。埋め込んだ項目は型の名前（例: "PodInfo"）。
   string field = 2;
+  // absent が true なら、その項目を持つ構造体が、参照先のソースにないこと。関数と型は残っているが、新しい型が代わりに
+  // 使われて、もう通らないバージョンを見分けるために書く。
+  bool absent = 3;
 }
 
 // LineAnchor は、関数の中の行を探す手がかり。行番号の代わりにコードの並びで持つので、関数の外の変更で行がずれた

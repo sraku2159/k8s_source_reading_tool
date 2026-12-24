@@ -309,8 +309,9 @@ func withLastStart(env Env, opts options, log *slog.Logger) options {
 	return opts
 }
 
-// keepNodes は、起動したあとも、kubelet と同じく10秒ごとに Node の Lease を更新し、外れた Ready を書き戻す処理を始め、
-// 終わると閉じるチャネルを返す。ctx が終わると終わる。pods があれば、続けて Node に割り当てられた Pod を動かす。
+// keepNodes は、起動したあとも、kubelet と同じく10秒ごとに、Node が動いていることを kube-apiserver に伝え、Unknown に
+// された condition を書き戻す処理を始め、終わると閉じるチャネルを返す。ctx が終わると終わる。pods があれば、続けて
+// Node に割り当てられた Pod を動かす。
 func keepNodes(ctx context.Context, parts clusterParts, pods port.PodSimulator, log *slog.Logger) <-chan struct{} {
 	keeping := make(chan struct{})
 	go func() {
@@ -533,12 +534,12 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	return err
 }
 
-// logNodeChange は、Node の模擬の維持の結果が変わったことをログに出す。Lease の更新が50秒ほど止まると Node が
-// Unknown になり、送信した Pod が割り当てられなくなる（docs/experiments/0001-node-simulation.md）。
+// logNodeChange は、Node の模擬の維持の結果が変わったことをログに出す。Node が動いていることを伝えられないと、
+// 40〜50秒ほどで Node が Unknown になり、送信した Pod が割り当てられなくなる（docs/experiments/0001-node-simulation.md）。
 func logNodeChange(log *slog.Logger) func(error) {
 	return func(err error) {
 		if err != nil {
-			log.Warn("keep simulated node: Pods may not be scheduled once the node lease expires, and Pods on the node may not run", "err", err)
+			log.Warn("keep simulated node: Pods may not be scheduled once the node becomes Unknown, and Pods on the node may not run", "err", err)
 			return
 		}
 		log.Info("keep simulated node: recovered")

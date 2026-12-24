@@ -279,7 +279,8 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		case domain.PermissionPodNetwork:
 			// Box の /proc/sys は書けないので、ip_forward（Pod から Service を通してほかの Pod に届けるため）と
 			// route_localnet（kube-proxy の iptables のモードが、起動のときに 1 であることを求める）はコンテナを作る
-			// ときに決める。
+			// ときに決める。route_localnet に必ず書き込むバージョンの kube-proxy のために、このファイルだけを書ける
+			// ようにするのは、エージェントが行う（kaidoku-dev agent の -writable-sysctl）。
 			args = append(args, "--cap-add", "NET_ADMIN", "--cap-add", "SYS_ADMIN",
 				"--sysctl", "net.ipv4.ip_forward=1", "--sysctl", "net.ipv4.conf.all.route_localnet=1")
 		}

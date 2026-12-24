@@ -89,14 +89,15 @@ func TestPlaceTriesVariantsInOrder(t *testing.T) {
 	}
 }
 
-// generated の定義は、requires の型があるときだけ返す。
+// generated の定義は、requires の型があり、absent の型がないときだけ返す。
 func TestPlaceChecksTheTypesOfGenerated(t *testing.T) {
 	const pkg = "k8s.io/kubernetes/a"
 	d := definition{probe: domain.Probe{ID: "p", Function: pkg + ".(*T).Add"}, point: domain.ProbeEntry, pkg: pkg, recv: "T", fn: "Add",
-		generated: true, requires: []requirement{{pkg: pkg, typ: "T", field: "Interface"}}}
+		generated: true, requires: []requirement{{pkg: pkg, typ: "T", field: "Interface"}, {pkg: pkg, typ: "Wrapper", field: "T", absent: true}}}
 	for src, want := range map[string]bool{
-		"package a\ntype T struct{ Interface }\n": true,
-		"package a\ntype T struct{ other int }\n": false,
+		"package a\ntype T struct{ Interface }\n":                            true,
+		"package a\ntype T struct{ other int }\n":                            false,
+		"package a\ntype T struct{ Interface }\ntype Wrapper struct{ *T }\n": false,
 	} {
 		r := newSourceReader(memoryFiles{files: map[string]string{"a/a.go": src}}, domain.ResolvedSource{})
 		if pl := place(context.Background(), r, d); (pl.err == nil) != want {

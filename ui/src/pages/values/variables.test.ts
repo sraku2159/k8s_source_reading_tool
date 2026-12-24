@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { FrameValuesSchema, Space, ValueSchema } from "../../gen/common/v1/common_pb";
+import { FrameValuesSchema, Space, ValueDoubt, ValueSchema } from "../../gen/common/v1/common_pb";
 import {
   childEntries,
   fieldsNotKeptReason,
@@ -13,6 +13,7 @@ import {
   summarizeValue,
   truncate,
   variablePlace,
+  rowReasons,
   variableRow,
 } from "./variables";
 
@@ -300,6 +301,32 @@ describe("variableRow", () => {
     const meta = value({ name: "ObjectMeta", type: "v1.ObjectMeta", text: "{...}", ref: "0xc200" });
     const row = variableRow(meta, "ObjectMeta", true);
     expect([row.state, row.summary, row.expandable, row.loadable]).toEqual(["read", "{…}", true, true]);
+  });
+});
+
+describe("rowReasons", () => {
+  const reasons = (init: Parameters<typeof value>[0]) => rowReasons(variableRow(value(init), "err", false));
+
+  it("has nothing to explain for a value that was read", () => {
+    expect(reasons({ text: "nil" })).toEqual([]);
+  });
+
+  it("explains a value that was not read, and a value that may be from before the assignment", () => {
+    expect(reasons({ unreadable: "optimized away" })).toEqual([
+      {
+        kind: "summary",
+        label: "err を読めなかった理由",
+        button: "読めません",
+        text: "読めませんでした: optimized away",
+      },
+    ]);
+    expect(reasons({ type: "string", text: "(string len 12, not read)" }).map((r) => [r.kind, r.label])).toEqual([
+      ["summary", "err の中身を読んでいない理由"],
+    ]);
+    expect(reasons({ text: "nil", doubt: ValueDoubt.SAME_NAME }).map((r) => [r.kind, r.button])).toEqual([
+      ["doubt", "代入前の可能性"],
+    ]);
+    expect(reasons({ unreadable: "x", doubt: ValueDoubt.NO_SOURCE }).map((r) => r.kind)).toEqual(["summary", "doubt"]);
   });
 });
 

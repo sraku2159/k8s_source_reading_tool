@@ -13,7 +13,7 @@
 //   - 関数の中の行: 行番号ではなく、関数の本体の中のコードの並び（probes.yaml の anchor）で持ち、ちょうど1つの行が
 //     見つかり、式が読む変数がその行で見えるときだけ、その行で返す。
 //
-// 同じ処理をする関数でも、名前、引数、型はバージョンで違うことがある。定義は、古いバージョンでの書き方（probes.yaml の
+// 同じ処理をする関数でも、名前、引数、型はバージョンで違うことがある。定義は、ほかのバージョンでの書き方（probes.yaml の
 // variants）も持ち、順に確かめて最初に置けた書き方で返す（#801）。どの書き方で置くかは、バージョンの番号ではなく、
 // 参照先のソースにあるもので決まる（docs/decisions/0035-version-differences.md）。
 //
@@ -100,14 +100,17 @@ type definition struct {
 	anchor lineAnchor
 	// generated は、関数がコンパイラの作るもので、ソースでは requires だけを確かめること。
 	generated bool
-	// requires は、この書き方で置くために、参照先のソースにあるべき型。
+	// requires は、この書き方で置くために、参照先のソースにあるべき（absent なら、あってはいけない）型。
 	requires []requirement
 	// variants は、別のバージョンでの書き方。ID、コンポーネント、観測する位置の種類は同じで、variants は持たない。
 	variants []definition
 }
 
-// requirement は、参照先のソースにあるべき構造体 typ と、それが直接持つ項目 field。
-type requirement struct{ pkg, typ, field string }
+// requirement は、参照先のソースにあるべき構造体 typ と、それが直接持つ項目 field。absent なら、ないこと。
+type requirement struct {
+	pkg, typ, field string
+	absent          bool
+}
 
 // exprs は、定義の条件と取り出す式。
 func (d definition) exprs() []string {
@@ -552,15 +555,15 @@ func (r *sourceReader) funcInPackage(ctx context.Context, pkg, recv, fn string) 
 	return fd, nil
 }
 
-// checkField は、参照先に q の構造体があり、q の項目を直接持つことを確かめる。なければ、この書き方の関数は参照先にない
-// ので、errFuncNotFound を包んで返す。
+// checkField は、参照先に q の構造体があり、q の項目を直接持つこと（absent なら、ないこと）を確かめる。違えば、この書き方の
+// 関数は参照先にないか、通らないので、errFuncNotFound を包んで返す。
 func (r *sourceReader) checkField(ctx context.Context, q requirement) error {
 	ok, err := r.eachFile(ctx, q.pkg, func(f parsedFile) bool { return f.hasField(q.typ, q.field) })
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return fmt.Errorf("no struct %s with a field %s in package %s: %w", q.typ, q.field, q.pkg, errFuncNotFound)
+	if ok == q.absent {
+		return fmt.Errorf("struct %s with a field %s in package %s: found %t: %w", q.typ, q.field, q.pkg, ok, errFuncNotFound)
 	}
 	return nil
 }

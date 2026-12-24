@@ -525,6 +525,21 @@ describe("ReadPage", () => {
     expect(await screen.findByText('"default/web"')).toBeTruthy();
   });
 
+  it("does not carry an opened reason over to the variables of another frame", async () => {
+    const unreadable = (name: string) => ({ args: [{ name, type: "string", unreadable: "optimized away" }] });
+    open("/traces/t1/read/s2", {
+      traces: {
+        getTrace: () => ({ trace }),
+        getStepValues: () => ({ values: { frames: [unreadable("key"), unreadable("fn")] } }),
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "key を読めなかった理由" }));
+    expect(screen.getByRole("note", { name: "key を読めなかった理由" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "外へ出る" }));
+    expect(await screen.findByRole("button", { name: "fn を読めなかった理由" })).toBeTruthy();
+    expect(screen.queryByRole("note", { name: /を読めなかった理由$/ })).toBeNull();
+  });
+
   it("opens the frame named in the URL and moves to the top frame of the next step", async () => {
     const { router } = open("/traces/t1/read/s2?frame=1&panel=steps");
     const center = await screen.findByRole("region", { name: "今のステップのソース" });
