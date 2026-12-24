@@ -54,6 +54,9 @@ func TestContract(t *testing.T) {
 				// エージェントが起動していないプロセス。
 				Missing: domain.Process{Component: agenttest.Component, PID: 999},
 				Running: func(*testing.T, domain.Process) bool { return true },
+				// 偽の実装は中身を値で持つので、ビルドが消えても変わらない。
+				RemoveBuild: func(*testing.T) {},
+				LoseBinary:  func(_ *testing.T, id domain.CaptureID) { inner.LoseBinary(id) },
 			}
 		}
 		t.Run(tr.name+"/Capturer", func(t *testing.T) { contract.RunCapturer(t, newFixture) })

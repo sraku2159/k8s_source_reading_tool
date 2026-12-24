@@ -120,6 +120,17 @@ func (c *Capturer) Exit(p domain.Process) {
 	delete(c.processes, p.PID)
 }
 
+// LoseBinary は、スナップショット id を取ったときのバイナリが残っていないことにする。一覧で domain.Capture.Missing になり、
+// 開けなくなる。知らない ID なら何もしない。
+func (c *Capturer) LoseBinary(id domain.CaptureID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s, ok := c.captures[id]; ok {
+		s.capture.Missing = true
+		c.captures[id] = s
+	}
+}
+
 // nowLocked は、前より後の時刻を返す（List の順を決めるため）。
 func (c *Capturer) nowLocked() time.Time {
 	t := time.Now().UTC()
@@ -149,6 +160,9 @@ func (c *Capturer) Open(_ context.Context, id domain.CaptureID) (port.SnapshotVi
 	s, ok := c.captures[id]
 	if !ok {
 		return nil, fmt.Errorf("fake capturer: capture %s: %w", id, domain.ErrNotFound)
+	}
+	if s.capture.Missing {
+		return nil, fmt.Errorf("fake capturer: the binary of capture %s is gone: %w", id, domain.ErrNotFound)
 	}
 	return &view{goroutines: s.goroutines}, nil
 }

@@ -26,6 +26,9 @@ func newFixture(t *testing.T) contract.CaptureFixture {
 		Trigger: func(*testing.T) { c.Hit(kcm.Process, syncDeployment, 21) },
 		Missing: domain.Process{Component: "kube-scheduler", PID: 999},
 		Running: func(*testing.T, domain.Process) bool { return true },
+		// 偽の実装は中身を値で持つので、ビルドが消えても変わらない。
+		RemoveBuild: func(*testing.T) {},
+		LoseBinary:  func(_ *testing.T, id domain.CaptureID) { c.LoseBinary(id) },
 	}
 }
 

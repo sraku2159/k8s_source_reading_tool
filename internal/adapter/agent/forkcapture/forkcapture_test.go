@@ -216,12 +216,23 @@ func newCapturesPending(t *testing.T, w *world, dir string, pending int) *forkca
 
 func newFixture(t *testing.T) contract.CaptureFixture {
 	w := newWorld()
-	c := newCaptures(t, w, t.TempDir())
+	dir, p := t.TempDir(), built(t)
+	c := newCaptures(t, w, dir)
+	remove := func(t *testing.T, path string) {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return contract.CaptureFixture{
-		Capturer: c, Store: c, Target: target, Function: syncDeployment,
-		Trigger: func(*testing.T) { w.hit(syncDeployment, 21) },
-		Missing: domain.Process{Component: target.Component, PID: 999},
-		Running: func(*testing.T, domain.Process) bool { return true },
+		Capturer: c, Store: c, Target: p, Function: syncDeployment,
+		Trigger:     func(*testing.T) { w.hit(syncDeployment, 21) },
+		Missing:     domain.Process{Component: target.Component, PID: 999},
+		Running:     func(*testing.T, domain.Process) bool { return true },
+		RemoveBuild: func(t *testing.T) { remove(t, p.BinaryPath) },
+		LoseBinary: func(t *testing.T, id domain.CaptureID) {
+			remove(t, p.BinaryPath)
+			remove(t, filepath.Join(dir, string(id)+".bin"))
+		},
 	}
 }
 

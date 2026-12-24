@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -206,6 +207,8 @@ type countingReader struct {
 	coreport.SnapshotReader
 	mu             sync.Mutex
 	opened, closed int
+	// closeDelay は、閉じるのにかかる時間。
+	closeDelay time.Duration
 }
 
 func (r *countingReader) Open(ctx context.Context, id domain.SnapshotID, c domain.ComponentName) (coreport.SnapshotView, error) {
@@ -231,6 +234,7 @@ type countingView struct {
 }
 
 func (v countingView) Close(ctx context.Context) error {
+	time.Sleep(v.r.closeDelay)
 	v.r.mu.Lock()
 	v.r.closed++
 	v.r.mu.Unlock()
@@ -370,5 +374,23 @@ func TestSnapshotDumpContentsInvalid(t *testing.T) {
 		if err := c.do(); connect.CodeOf(err) != c.want {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
+	}
+}
+
+// コンポーネントを止めて取ったスナップショットも、バックエンドを終えるとき、閉じ終えるまで Wait が待つ（#975）。
+func TestWaitClosesOpenSnapshots(t *testing.T) {
+	snapshots, id := snapshotWithDump(t)
+	reader := &countingReader{SnapshotReader: snapshots, closeDelay: 50 * time.Millisecond}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Context, c.Snapshots.Reader = ctx, reader })
+	req := connect.NewRequest(&uiv1.ListSnapshotGoroutinesRequest{SnapshotId: string(id), Component: "kube-apiserver"})
+	if _, err := f.snapshotClient().ListSnapshotGoroutines(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	f.server.Wait()
+	if opened, closed := reader.counts(); opened != 1 || closed != 1 {
+		t.Errorf("after Wait: opened %d and closed %d dumps, want 1 and 1", opened, closed)
 	}
 }
