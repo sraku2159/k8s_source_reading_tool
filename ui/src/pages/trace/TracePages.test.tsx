@@ -529,7 +529,7 @@ describe("TracePage restarts", () => {
     expect(stepTexts(steps)).toEqual([
       "1. kube-scheduler schedulePod",
       "スナップショット snap1",
-      "起動し直し kube-scheduler を起動し直しました（止めているあいだにリーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
+      "起動し直し kube-scheduler を起動し直しました（リースを更新できず、リーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
       "2. kube-scheduler schedulePod",
       "起動し直し kube-controller-manager を起動し直しました。ここから後の kube-controller-manager のステップは、新しいプロセスのものです",
     ]);
