@@ -874,6 +874,72 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls.map(([req]) => req.resetData)).toEqual([true, false]);
   });
 
+  it("keeps the changed options unless they are reset in that confirmation", async () => {
+    const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
+    open({
+      startCluster,
+      previewStart: () => ({
+        components: [
+          { component: "kube-apiserver", build: "reuse", reason: "same" },
+          {
+            component: "kube-proxy",
+            build: "reuse",
+            reason: "same",
+            settings: { flags: { "proxy-mode": "nftables" }, featureGates: { B: false, A: true } },
+          },
+        ],
+      }),
+    });
+    const confirm = async () => {
+      const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+      await vi.waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+      const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+      return { dialog, options: within(await dialog.findByRole("region", { name: "変えた起動オプション" })) };
+    };
+    const first = await confirm();
+    expect(first.options.getByText("--proxy-mode=nftables --feature-gates=A=true,B=false")).toBeTruthy();
+    expect(first.options.getAllByRole("radiogroup")).toHaveLength(1);
+    fireEvent.click(first.options.getByRole("radio", { name: "デフォルトに戻して起動" }));
+    expect(first.dialog.getByText("ビルドします。変えた起動オプションをデフォルトに戻します。")).toBeTruthy();
+    fireEvent.click(first.dialog.getByRole("button", { name: "この内容で起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const second = await confirm();
+    expect(second.options.getByRole<HTMLInputElement>("radio", { name: "変えた値のまま起動" }).checked).toBe(true);
+    fireEvent.click(second.dialog.getByRole("button", { name: "この内容で起動" }));
+    await vi.waitFor(() => expect(startCluster).toHaveBeenCalledTimes(2));
+    expect(startCluster.mock.calls.map(([req]) => req.resetSettings)).toEqual([["kube-proxy"], []]);
+  });
+
+  it("explains what was not restored after the backend restarted", async () => {
+    open({
+      listSources: () => ({
+        notRestored: [
+          { component: "etcd", cause: "other-process", detail: "runs as process 7" },
+          { component: "kube-proxy", cause: "other-process", detail: "runs as process 8" },
+          { component: "kube-scheduler", cause: "changing" },
+        ],
+      }),
+    });
+    const alert = await screen.findByRole("alert", { name: "前の起動の内容を読み戻せませんでした" });
+    expect(alert.textContent).toContain("etcd、kube-proxy: 動いているプロセスが、前の起動の記録にあるものと違います。");
+    expect(alert.textContent).toContain("kube-scheduler: 起動か停止の途中でした。");
+    expect(alert.textContent).toContain("runs as process 8");
+    expect(alert.textContent).toContain("次のコンポーネントでは、クラスタを起動し直すまで");
+  });
+
+  it("notices what was not restored while the page stays open", async () => {
+    let notRestored: { component: string; cause: string }[] = [];
+    const { feed } = open({ listSources: () => ({ notRestored }) });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    await screen.findByRole("button", { name: "クラスタを起動" });
+    expect(screen.queryByRole("alert", { name: "前の起動の内容を読み戻せませんでした" })).toBeNull();
+    notRestored = [{ component: "kube-proxy", cause: "other-process" }];
+    act(() => feed.drop(0n, 1n));
+    await screen.findByRole("alert", { name: "前の起動の内容を読み戻せませんでした" });
+  });
+
   it("can start even when it cannot tell what happens", async () => {
     const startCluster = vi.fn(() => ({}));
     open({

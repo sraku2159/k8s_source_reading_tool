@@ -33,7 +33,7 @@ import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { ReleaseNotice } from "./ReleaseNotice";
 import { releasesOf } from "./releases";
-import { StartConfirmModal } from "./StartConfirmModal";
+import { StartConfirmModal, type StartResets } from "./StartConfirmModal";
 import type { ClusterSources } from "./useClusterSources";
 import type { ComponentList } from "./useComponentList";
 import { useReleases } from "./useReleases";
@@ -126,12 +126,12 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
   const releaseSources = releases.list?.sources ?? [];
 
   const input: StartInput = { version, pins, launch, record };
-  const run = (op: Operation, resetData = false) => {
+  const run = (op: Operation, resets: StartResets = {}) => {
     setConfirming(undefined);
     setPending(true);
     setFailure(undefined);
     clearUnrecorded();
-    op.call(cluster, { ...input, resetData }).then(
+    op.call(cluster, { ...input, ...resets }).then(
       () => setPending(false),
       (err: unknown) => {
         setPending(false);
@@ -212,7 +212,7 @@ export function ClusterControls({ list, clusterSources }: { list: ComponentList;
           opened={confirming !== undefined}
           input={input}
           onLaunchChange={setChosenLaunch}
-          onStart={(resetData) => (confirming ? run(confirming, resetData) : undefined)}
+          onStart={(resets) => (confirming ? run(confirming, resets) : undefined)}
           onClose={() => setConfirming(undefined)}
         />
         {failure ? <Alert color="danger">{failure}</Alert> : null}

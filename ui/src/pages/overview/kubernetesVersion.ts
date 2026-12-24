@@ -9,7 +9,7 @@ export const kubernetesSource = "kubernetes";
 /**
  * 起動のし方の入力。version は全体の Kubernetes のバージョン、pins はコンポーネントごとのバージョン、launch は選んだ起動
  * オプションの渡し方（まだ選んでいなければ undefined）、record は最初から記録するか、resetData は保存したデータを消してから
- * 起動するか。
+ * 起動するか、resetSettings は変えた設定値をデフォルトに戻すコンポーネント。
  */
 export interface StartInput {
   version: string;
@@ -17,6 +17,7 @@ export interface StartInput {
   launch?: LaunchChoice;
   record?: boolean;
   resetData?: boolean;
+  resetSettings?: readonly string[];
 }
 
 /**
@@ -29,6 +30,7 @@ export function startRequest({
   launch,
   record = false,
   resetData = false,
+  resetSettings = [],
 }: StartInput): MessageInitShape<typeof StartClusterRequestSchema> {
   const ref = version.trim();
   const written = Object.entries(writtenPins(pins));
@@ -40,6 +42,7 @@ export function startRequest({
     ...(canChooseLaunch(pins) ? { launchMode: findLaunchChoice(launchChoice(pins, launch))?.mode } : {}),
     ...(record ? { record } : {}),
     ...(resetData ? { resetData } : {}),
+    ...(resetSettings.length > 0 ? { resetSettings: [...resetSettings] } : {}),
   };
 }
 

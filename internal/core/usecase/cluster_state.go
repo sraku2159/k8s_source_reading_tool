@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -19,32 +20,45 @@ type clusterState struct {
 	selected []ComponentSource
 	// lastStarted は、最後の起動の内容（Cluster.LastStarted）。
 	lastStarted LastStart
-	// plans は、コンポーネントごとに最後に成功したビルドの計画。同じ計画のビルドを省くのに使う。
-	plans map[domain.ComponentName]domain.BuildPlan
-	// settings は、コンポーネントごとに最後にビルドに使った設定値。ないものはデフォルトの設定にする。
+	// plans は、コンポーネントごとに最後に成功したビルドの計画と設定値。どちらも同じビルドを省くのに使う。
+	plans map[domain.ComponentName]builtPlan
+	// settings は、コンポーネントごとに、sources のビルドに使った設定値。ないものはデフォルトの設定にする。ほかのコンポーネントの
+	// ビルドに失敗した Start の設定値は入れない（動いているのは前のビルドなので）。
 	settings map[domain.ComponentName]domain.Settings
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。targets が返す。
 	started map[domain.ComponentName]domain.Process
 	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。started と違い、止めても残す（止められ
 	// なかったプロセスのソースも分かるように）。
 	launched map[domain.ComponentName]domain.PreparedSource
+	// processes は、コンポーネントごとに、いまの sources と settings のビルドを起動したプロセスのうち、最後のもの。止めても残し、
+	// ソースを変えると消す。起動し直したバイナリが sources のものかを確かめるのと、LastStart に残すのに使う。
+	processes map[domain.ComponentName]domain.Process
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。
 	failures map[domain.ComponentName]ProcessFailure
 	// fits は、コンポーネントごとの、最後の起動で引数を合わせた結果。
 	fits map[domain.ComponentName]launchFit
+	// notRestored は、バックエンドを起動し直したあとに読み戻せなかったもの（Cluster.NotRestored）。
+	notRestored []RestoreProblem
 
 	// changes は、targets が返すものが変わりうることを知らせる。受け手がすぐ targets を読み直せるよう、mu を放してから使う。
 	changes notifier
+}
+
+// builtPlan は、成功したビルドの計画と、それに使った設定値。
+type builtPlan struct {
+	plan     domain.BuildPlan
+	settings domain.Settings
 }
 
 // newClusterState は、最後の起動の内容が last で、ほかは何も覚えていない clusterState を返す。
 func newClusterState(last LastStart) *clusterState {
 	return &clusterState{
 		lastStarted: last.clone(),
-		plans:       map[domain.ComponentName]domain.BuildPlan{},
+		plans:       map[domain.ComponentName]builtPlan{},
 		settings:    map[domain.ComponentName]domain.Settings{},
 		started:     map[domain.ComponentName]domain.Process{},
 		launched:    map[domain.ComponentName]domain.PreparedSource{},
+		processes:   map[domain.ComponentName]domain.Process{},
 		failures:    map[domain.ComponentName]ProcessFailure{},
 		fits:        map[domain.ComponentName]launchFit{},
 	}
@@ -56,12 +70,18 @@ func (s *clusterState) allSources() []ComponentSource {
 	return cloneSources(s.sources)
 }
 
-// setAllSources は、ソースの一覧を list に置き換えて、知らせる（notify）。
-func (s *clusterState) setAllSources(list []ComponentSource) {
+// setAllSources は、ソースの一覧を list に、設定値を settings に置き換えて、知らせる（notify）。すべてのコンポーネントのソースが分かるので、読み戻せ
+// なかったものはなくなる。
+func (s *clusterState) setAllSources(list []ComponentSource, settings map[domain.ComponentName]domain.Settings) {
 	defer s.notify()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sources = cloneSources(list)
+	for name, v := range settings {
+		s.settings[name] = cloneSettings(v)
+	}
+	clear(s.processes)
+	s.notRestored = nil
 }
 
 func (s *clusterState) selectedSources() []ComponentSource {
@@ -89,11 +109,13 @@ func (s *clusterState) edit(name domain.ComponentName) domain.EditVersionID {
 	return ps.Build.Edit
 }
 
-// setSource は、最後に成功したビルドのソースと、最後に選んだソースの、name の行を ps にする。
+// setSource は、最後に成功したビルドのソースと、最後に選んだソースの、name の行を ps にし、設定値を settings にする。
 // targets が返すソースも変わるが、知らせは送らない。呼び出し側がこのあと再起動するときに、clearStarted が送るため。
-func (s *clusterState) setSource(name domain.ComponentName, ps domain.PreparedSource) {
+func (s *clusterState) setSource(name domain.ComponentName, ps domain.PreparedSource, settings domain.Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.settings[name] = cloneSettings(settings)
+	delete(s.processes, name)
 	for _, list := range [][]ComponentSource{s.sources, s.selected} {
 		for i := range list {
 			if list[i].Component == name {
@@ -109,21 +131,72 @@ func (s *clusterState) lastStart() LastStart {
 	return s.lastStarted.clone()
 }
 
-func (s *clusterState) setLastStart(last LastStart) {
+// rememberLastStart は、渡し方 launch と、いまのソース、設定値、プロセスを、最後の起動の内容にして返す。読み戻せなかった
+// コンポーネントは、前の内容を引き継ぐ（変えた設定値と、読み戻せなかった原因を、次にバックエンドを起動し直したときも失わないように）。
+func (s *clusterState) rememberLastStart(launch domain.LaunchMode) LastStart {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	last := LastStart{Sources: s.sources, Launch: launch, Components: map[domain.ComponentName]StartedComponent{}}
+	if len(s.notRestored) > 0 {
+		last = s.lastStarted.clone()
+		last.Launch = launch
+		for i, v := range last.Sources {
+			if ps, ok := sourceOf(s.sources, v.Component); ok {
+				last.Sources[i].Source = ps
+			}
+		}
+	}
+	for _, v := range s.sources {
+		last.Components[v.Component] = StartedComponent{Settings: s.settings[v.Component], Process: s.processes[v.Component]}
+	}
 	s.lastStarted = last.clone()
+	return last.clone()
 }
 
-// plan は、name の最後に成功したビルドの計画を返す。まだなければ false。
-func (s *clusterState) plan(name domain.ComponentName) (domain.BuildPlan, bool) {
+// restore は、読み戻した内容 last を、ソース、設定値、起動したプロセスにして、知らせる（notify）。running は、いま動いている
+// コンポーネント。
+func (s *clusterState) restore(last LastStart, running map[domain.ComponentName]bool) {
+	defer s.notify()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sources, s.selected = cloneSources(last.Sources), cloneSources(last.Sources)
+	for name, c := range last.Components {
+		s.settings[name] = cloneSettings(c.Settings)
+	}
+	for _, v := range last.Sources {
+		p := last.Components[v.Component].Process
+		if p == (domain.Process{}) {
+			continue
+		}
+		s.processes[v.Component] = p
+		if running[v.Component] {
+			s.started[v.Component] = p
+			s.launched[v.Component] = v.Source
+		}
+	}
+}
+
+func (s *clusterState) problems() []RestoreProblem {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.notRestored)
+}
+
+func (s *clusterState) setNotRestored(problems []RestoreProblem) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notRestored = slices.Clone(problems)
+}
+
+// plan は、name の最後に成功したビルドの計画と設定値を返す。まだなければ false。
+func (s *clusterState) plan(name domain.ComponentName) (builtPlan, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.plans[name]
 	return p, ok
 }
 
-func (s *clusterState) setPlan(name domain.ComponentName, p domain.BuildPlan) {
+func (s *clusterState) setPlan(name domain.ComponentName, p builtPlan) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.plans[name] = p
@@ -136,10 +209,12 @@ func (s *clusterState) componentSettings(name domain.ComponentName) domain.Setti
 	return cloneSettings(s.settings[name])
 }
 
-func (s *clusterState) setComponentSettings(name domain.ComponentName, settings domain.Settings) {
+// process は、name のいまのビルドを最後に起動したプロセスを返す。まだ起動していなければ false。
+func (s *clusterState) process(name domain.ComponentName) (domain.Process, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.settings[name] = cloneSettings(settings)
+	p, ok := s.processes[name]
+	return p, ok
 }
 
 // targets は、起動して止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す。
@@ -161,6 +236,7 @@ func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.started[name] = p
+	s.processes[name] = p
 	if ps, ok := sourceOf(s.sources, name); ok {
 		s.launched[name] = ps
 	}

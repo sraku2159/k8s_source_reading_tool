@@ -114,19 +114,27 @@ func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan stru
 // 始められたことと、始められなかった誤りを見分けるため）、after より後のイベントを順に送り、新しいイベントを待つ。
 // 何も送らないまま p.heartbeat が過ぎたら Heartbeat を送る。クライアントが切れたら（ctx が終わったら）終える。
 func (p *Publisher) WatchEvents(ctx context.Context, req *connect.Request[uiv1.WatchEventsRequest], stream *connect.ServerStream[uiv1.WatchEventsResponse]) error {
-	cursor, resumed, err := p.parseAfter(req.Msg.GetAfter())
+	after := req.Msg.GetAfter()
+	cursor, sameGeneration, err := p.parseAfter(after)
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if err := stream.Send(heartbeat()); err != nil {
 		return err
 	}
+	if after != "" && !sameGeneration {
+		// 前の世代の、受け取っていないイベントはもう送れない。新しい世代のイベントがまだなくても、すぐに知らせる。
+		_, _, oldest := p.after(cursor)
+		if err := stream.Send(dropped(cursor, oldest)); err != nil {
+			return err
+		}
+	}
 	tick := time.NewTicker(p.heartbeat)
 	defer tick.Stop()
 	for {
 		events, changed, oldest := p.after(cursor)
 		// 続きの番号が、覚えている範囲より古いときは、欠けたことを知らせてから続ける。
-		if (resumed || cursor > 0) && oldest > cursor+1 {
+		if (sameGeneration || cursor > 0) && oldest > cursor+1 {
 			if err := stream.Send(dropped(cursor, oldest)); err != nil {
 				return err
 			}
@@ -154,21 +162,21 @@ func (p *Publisher) WatchEvents(ctx context.Context, req *connect.Request[uiv1.W
 }
 
 // parseAfter は、続きの番号を返す。<世代>-<番号> が今の世代でなければ（再起動したあとなど）、
-// 番号は別の数え方なので、最初から送る。resumed は、続きの指定があったか。
-func (p *Publisher) parseAfter(s string) (id domain.UIEventID, resumed bool, err error) {
+// 番号は別の数え方なので、最初から送る。sameGeneration は、今の世代の続きの指定があったか。
+func (p *Publisher) parseAfter(s string) (id domain.UIEventID, sameGeneration bool, err error) {
 	if s == "" {
 		return 0, false, nil
 	}
 	gen, num, ok := strings.Cut(s, "-")
 	if !ok || gen == "" {
-		return 0, true, fmt.Errorf("invalid after %q: want <generation>-<number>", s)
+		return 0, false, fmt.Errorf("invalid after %q: want <generation>-<number>", s)
 	}
 	n, err := strconv.ParseUint(num, 10, 64)
 	if err != nil {
-		return 0, true, fmt.Errorf("invalid after %q: %w", s, err)
+		return 0, false, fmt.Errorf("invalid after %q: %w", s, err)
 	}
 	if gen != p.generation {
-		return 0, true, nil
+		return 0, false, nil
 	}
 	return domain.UIEventID(n), true, nil
 }

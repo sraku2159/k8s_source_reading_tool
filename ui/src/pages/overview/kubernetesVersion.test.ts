@@ -32,6 +32,11 @@ describe("startRequest", () => {
     expect(startRequest({ version: "", resetData: false })).toEqual({});
   });
 
+  it("asks to reset the settings only of the chosen components", () => {
+    expect(startRequest({ version: "", resetSettings: ["kube-proxy"] })).toEqual({ resetSettings: ["kube-proxy"] });
+    expect(startRequest({ version: "", resetSettings: [] })).toEqual({});
+  });
+
   it("asks to record the start only when chosen", () => {
     expect(startRequest({ version: "", record: true })).toEqual({ record: true });
     expect(startRequest({ version: "v1.37.0", record: true })).toEqual({

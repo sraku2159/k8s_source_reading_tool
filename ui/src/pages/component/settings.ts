@@ -137,7 +137,7 @@ export function enabledLabel(enabled: boolean): string {
  */
 export function settingsErrorMessage(err: unknown, component: string): string {
   if (ConnectError.from(err).code === Code.FailedPrecondition && domainErrorKind(err) === undefined) {
-    return "クラスタを起動してビルドすると、設定値を読めます。";
+    return "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。";
   }
   return failureMessage("設定値の取得", err, {
     [Code.NotFound]: `${component} は定義にないコンポーネントです`,
