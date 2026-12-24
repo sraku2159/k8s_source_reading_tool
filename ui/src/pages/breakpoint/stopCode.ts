@@ -14,12 +14,11 @@ export interface StopCode {
   line: number;
 }
 
-/**
- * 止まったところのコードを、横のパネルの外（読む画面の本文）に出す操作。shown は今出しているもの。leave は、止まり stop の
- * コードを出していれば、元のコードに戻す。
- */
+/** 止まったところのコードを、横のパネルの外（読む画面の本文）に出す操作。 */
 export interface StopCodeControls {
-  shown: StopCode | undefined;
+  /** 今本文に出している止まり。frame は、本文がそのフレームの位置のとき。定義をたどって離れていれば undefined。 */
+  shown: { stop: string; frame: number | undefined } | undefined;
   show: (code: StopCode) => void;
-  leave: (stop: string) => void;
+  /** 元のコードに戻す。 */
+  leave: () => void;
 }

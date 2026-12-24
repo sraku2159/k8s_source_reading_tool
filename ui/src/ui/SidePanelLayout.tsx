@@ -20,7 +20,11 @@ const sideSize = {
 /** 本文のいちばん狭い幅。 */
 const mainMinSize = "30%";
 
-const scrollStyle: CSSProperties = { overflow: "auto" };
+/**
+ * 本文のスクロールする部分。Panel 自身をスクロールさせると、上下に並べたとき、ライブラリが付ける touch-action のために指で
+ * 縦に動かせないので、Panel の中に置く。
+ */
+const mainStyle: CSSProperties = { height: "100%", overflow: "auto" };
 
 /** 横のパネル。広げるボタンの行を上に残し、中身だけがスクロールする。 */
 const sideStyle: CSSProperties = { display: "flex", flexDirection: "column", height: "100%" };
@@ -50,8 +54,8 @@ export function SidePanelLayout({ id, main, side }: { id: string; main: ReactNod
   };
   return (
     <PanelGroup orientation={orientation} style={{ height: layoutHeight }}>
-      <Panel id={`${id}-main`} minSize={mainMinSize} style={scrollStyle}>
-        {main}
+      <Panel id={`${id}-main`} minSize={mainMinSize}>
+        <div style={mainStyle}>{main}</div>
       </Panel>
       <Separator aria-label="横のパネルの幅を変える" style={separatorStyle[orientation]}>
         <Divider orientation={orientation === "horizontal" ? "vertical" : "horizontal"} />

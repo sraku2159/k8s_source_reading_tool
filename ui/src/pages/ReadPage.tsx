@@ -29,7 +29,14 @@ import { ProbeTools } from "./probes/ProbeTools";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
 import { StopSource } from "./read/StopSource";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
-import { popLocation, pushLocation, startStack, type LocationStack, type SourceLocation } from "./read/sourceReading";
+import {
+  canGoBack,
+  popLocation,
+  pushLocation,
+  startStack,
+  type LocationStack,
+  type SourceLocation,
+} from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "../api/functionName";
@@ -86,11 +93,14 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
 /** 横のパネルのタブ。「定義」タブのエディタがパネルの高さいっぱいに広がるよう、パネルの高さに合わせる。 */
 const tabsStyle: CSSProperties = { height: "100%", display: "flex", flexDirection: "column" };
 
+/** 真ん中のソース。止まったところのソースと入れ替えてもスクロールの位置が残るよう、それぞれの中でスクロールする。 */
+const sourceStyle: CSSProperties = { overflow: "auto" };
+
 /**
  * 止まったところのソースを出しているあいだの、今のステップのソース。書き換え中の中身とスクロールの位置を残すため、外さずに
  * 隠す。大きさを保ったまま隠すので（display: none にしない）、エディタが位置を失わない。
  */
-const coveredStyle: CSSProperties = { position: "absolute", inset: 0, visibility: "hidden", overflow: "hidden" };
+const coveredStyle: CSSProperties = { ...sourceStyle, position: "absolute", inset: 0, visibility: "hidden" };
 
 /** 「定義」タブの中身。タブの見出しの残りの高さを取る。 */
 const definitionTabStyle: CSSProperties = { flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column" };
@@ -108,11 +118,13 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const showUnrelated = params.get(unrelatedParam) === "show";
   const { step } = view;
   const frame = parseFrameIndex(params.get(frameParam), step.stack.length);
-  const [stop, setStop] = useState<StopCode>();
+  // 本文に出している止まったところのコードと、そこから定義をたどって開いた位置の並び。
+  const [stop, setStop] = useState<{ code: StopCode; stack: LocationStack }>();
   const selectFrame = (index: number) => {
     setStop(undefined);
-    // 開いているフレームを押し直しただけのときは、ブラウザの履歴を増やさない。
+    // 開いているフレームを押し直したら、定義をたどった先から最初の位置に戻す。ブラウザの履歴は増やさない。
     if (index === frame) {
+      center?.reset();
       return;
     }
     setParams((p) => {
@@ -179,7 +191,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             gap="xs"
             pr="xs"
             h="100%"
-            style={stop ? coveredStyle : undefined}
+            style={stop ? coveredStyle : sourceStyle}
           >
             <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
             <StepMoves neighbors={neighbors} onMove={goToStep} />
@@ -206,8 +218,10 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           </Stack>
           {stop ? (
             <StopSource
-              key={`${stop.stop}\n${stop.frame}`}
-              code={stop}
+              key={`${stop.code.stop}\n${stop.code.frame}`}
+              code={stop.code}
+              stack={stop.stack}
+              onStack={(change) => setStop((shown) => shown && { ...shown, stack: change(shown.stack) })}
               wrap={wrap}
               onWrap={setWrap}
               onLeave={leaveStop}
@@ -225,10 +239,11 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           onSelect={select}
           frame={frame}
           onFrame={selectFrame}
+          codeShown={stop === undefined && center !== undefined && !canGoBack(center.stack)}
           stopCode={{
-            shown: stop,
-            show: setStop,
-            leave: (key) => setStop((shown) => (shown?.stop === key ? undefined : shown)),
+            shown: stop && { stop: stop.code.stop, frame: canGoBack(stop.stack) ? undefined : stop.code.frame },
+            show: (code) => setStop({ code, stack: startStack({ file: code.file, line: code.line }) }),
+            leave: () => setStop(undefined),
           }}
           views={views}
           definitions={definitions}
@@ -247,6 +262,8 @@ interface SideTabsProps extends ReadContentProps {
   /** 真ん中に開いているスタックのフレームの番号。「変数」タブはこのフレームの変数を出す。 */
   frame: number;
   onFrame: (index: number) => void;
+  /** 真ん中に、選んだフレームのソースが出ているか（止まったところのソースや、定義をたどった先を出していれば false）。 */
+  codeShown: boolean;
   /** 止まったところのコードを真ん中に出す操作。 */
   stopCode: StopCodeControls;
   /** スタックの見方（開いた変数など）。タブを移っても残るよう、タブの外に持つ。 */
@@ -267,6 +284,7 @@ function SideTabs({
   onSelect,
   frame,
   onFrame,
+  codeShown,
   stopCode,
   views,
   definitions,
@@ -290,7 +308,7 @@ function SideTabs({
           view={view}
           frame={frame}
           onFrame={onFrame}
-          codeShown={stopCode.shown === undefined}
+          codeShown={codeShown}
           views={views}
         />
       </Tabs.Panel>
@@ -334,6 +352,8 @@ interface CenterStack {
   stack: LocationStack;
   push: (location: SourceLocation) => void;
   pop: () => void;
+  /** 最初の位置だけに戻す。 */
+  reset: () => void;
 }
 
 /**
@@ -350,6 +370,7 @@ function useCenterStack(stepId: string, start: SourceLocation | undefined): Cent
     stack,
     push: (location) => setOpened({ stepId, stack: pushLocation(stack, location) }),
     pop: () => setOpened({ stepId, stack: popLocation(stack) }),
+    reset: () => setOpened({ stepId, stack: startStack(start) }),
   };
 }
 
@@ -593,7 +614,6 @@ function StepStack({
   view: StepView;
   frame: number;
   onFrame: (index: number) => void;
-  /** 真ん中に、今のステップのソースが出ているか（止まったところのソースを出しているあいだは false）。 */
   codeShown: boolean;
   views: StackViews;
 }) {

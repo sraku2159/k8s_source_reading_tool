@@ -27,12 +27,12 @@ describe("stackView", () => {
 
   it("keeps the opened rows and the content read later when another frame is chosen", () => {
     const content = create(ValueSchema, { type: "string", text: '"web"' });
-    const view = withFrame(withLoaded(emptyStackView, "0/args/0", "r1", content), 3);
+    const view = withFrame(withLoaded(emptyStackView, "0/args/0", content), 3);
     expect(view.frame).toBe(3);
     expect([...view.opened]).toEqual(["0/args/0"]);
-    expect(loadedValue(view, create(ValueSchema, { ref: "r1" }))).toBe(content);
-    const other = create(ValueSchema, { ref: "r2" });
-    expect(loadedValue(view, other)).toBe(other);
+    const unread = create(ValueSchema, { ref: "r1" });
+    expect(loadedValue(view, "0/args/0", unread)).toBe(content);
+    expect(loadedValue(view, "0/args/1", unread)).toBe(unread);
   });
 
   it("starts from the first frame that has variables", () => {

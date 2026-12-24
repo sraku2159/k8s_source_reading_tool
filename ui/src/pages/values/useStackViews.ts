@@ -7,7 +7,7 @@ export interface StackViewControls {
   update: (change: (view: StackView) => StackView) => void;
 }
 
-/** スタックごとの見方。key は、値の参照が使える範囲（トレースのステップ、1回の止まり、スタックの1回の読み込み）ごとに変える。 */
+/** スタックごとの見方。key は、同じ値を指す範囲（トレースのステップ、1回の止まり、スタックの1回の読み込み）ごとに変える。 */
 export interface StackViews {
   of: (key: string) => StackViewControls;
 }

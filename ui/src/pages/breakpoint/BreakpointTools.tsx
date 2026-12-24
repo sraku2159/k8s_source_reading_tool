@@ -1,6 +1,6 @@
 import { Alert, Anchor, Badge, Box, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
 import { findState } from "../../cluster/componentState";
 import { useComponentStates } from "../../cluster/useComponentStates";
@@ -49,6 +49,17 @@ export function BreakpointTools({ code, views }: { code?: StopCodeControls; view
   const { list, stops, actionError, set, clear, resume } = useBreakpoints();
   const [adding, { open, close }] = useDisclosure(false);
   const breakpoints = list.state === "loaded" ? list.breakpoints : [];
+  // 本文に出している止まりが動き出したら（ほかの画面で続きを実行したときも）、本文を元のコードに戻す。
+  const resumed =
+    list.state === "loaded" &&
+    code?.shown !== undefined &&
+    !sortedStops(stops).some((s) => stopKey(s) === code.shown?.stop);
+  const leaveCode = useEffectEvent(() => code?.leave());
+  useEffect(() => {
+    if (resumed) {
+      leaveCode();
+    }
+  }, [resumed]);
   return (
     <Stack gap="md">
       <Group>
@@ -155,7 +166,7 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
     controls.update((view) => withFrame(view, index));
     const frame = frames[index];
     if (!frame?.file) {
-      code?.leave(key);
+      code?.leave();
       return;
     }
     code?.show({
@@ -191,12 +202,7 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
             disabled={resuming}
             onClick={() => {
               setResuming(true);
-              void onResume(stop.component).then((resumed) => {
-                setResuming(false);
-                if (resumed) {
-                  code?.leave(key);
-                }
-              });
+              void onResume(stop.component).then(() => setResuming(false));
             }}
           >
             続ける

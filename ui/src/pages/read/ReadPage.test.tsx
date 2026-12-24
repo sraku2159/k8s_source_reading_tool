@@ -60,7 +60,7 @@ function open(url: string, services: FakeServices = {}) {
       ...services,
     }),
   );
-  return { router, opened, getStepValues };
+  return { router, opened, getStepValues, feed };
 }
 
 describe("ReadPage", () => {
@@ -433,6 +433,14 @@ describe("ReadPage", () => {
       expect(within(center()).queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
       // 定義のタブは、そのまま残る。
       expect(within(definition()).getByText("pkg/controller/utils.go:60")).toBeTruthy();
+
+      // 真ん中が定義に移っているあいだは、「変数」タブで関数のコードを表示中とは言わず、関数から元の位置に戻せる。
+      fireEvent.click(within(definition()).getByRole("button", { name: "真ん中で開く" }));
+      await within(center()).findByText("pkg/controller/utils.go:60");
+      fireEvent.click(screen.getByRole("tab", { name: "変数" }));
+      fireEvent.click(await screen.findByRole("button", { name: "この関数のコードを表示する" }));
+      await within(center()).findByText("pkg/controller/deployment/deployment_controller.go:590");
+      expect(screen.getByText("この関数のコードを表示しています。")).toBeTruthy();
     });
 
     it("cannot move a definition of another component to the middle", async () => {
@@ -569,17 +577,26 @@ describe("ReadPage", () => {
       line: 9n,
     };
     const openStopped = async () => {
+      let stops = [{ component: "kube-scheduler", goroutine: 42n, time: { seconds: 1700000000n } }];
+      let reads = 0;
       const page = open("/traces/t1/read/s2?panel=breakpoints", {
         breakpoints: {
           listBreakpoints: () => ({
             breakpoints: [],
-            stops: [{ component: "kube-scheduler", goroutine: 42n, time: { seconds: 1700000000n } }],
+            stops,
           }),
+          // 値の参照は、スタックを読むたびに新しくなる（internal/adapter/delve の Stack）。
           getBreakpointStack: () => ({
             frames: [scheduleOne, run],
-            values: [{ args: [{ name: "pod", type: "string", text: '"web"' }] }, {}],
+            values: [{ args: [{ name: "pod", type: "*v1.Pod", text: "0xc100", ref: `r${++reads}` }] }, {}],
           }),
-          continueBreakpoint: () => ({}),
+          loadBreakpointValue: () => ({
+            value: { type: "*v1.Pod", children: [{ name: "Name", type: "string", text: '"web"' }] },
+          }),
+          continueBreakpoint: () => {
+            stops = [];
+            return {};
+          },
         },
       });
       const stack = await screen.findByRole("list", { name: "kube-scheduler のスタック" });
@@ -606,6 +623,24 @@ describe("ReadPage", () => {
       await vi.waitFor(() => expect(opened.at(-1)).toMatchObject({ file: "pkg/scheduler/scheduler.go", line: 9n }));
     });
 
+    it("keeps the content read later when the tab is left and the stack is read again", async () => {
+      const { stack } = await openStopped();
+      fireEvent.click(within(stack).getByRole("button", { name: "pod を開く" }));
+      await screen.findByRole("list", { name: "pod の中身" });
+      fireEvent.click(screen.getByRole("tab", { name: "変数" }));
+      await vi.waitFor(() => expect(screen.queryByRole("list", { name: "kube-scheduler のスタック" })).toBeNull());
+      fireEvent.click(screen.getByRole("tab", { name: "ブレークポイント" }));
+      expect(await screen.findByRole("list", { name: "pod の中身" })).toBeTruthy();
+    });
+
+    it("moves the focus to the row of the function when its code is shown", async () => {
+      const { stack } = await openStopped();
+      fireEvent.click(within(stack).getByRole("button", { name: "この関数のコードを表示する" }));
+      expect(document.activeElement).toBe(
+        within(stack).getByRole("button", { name: /scheduleOne の引数とローカル変数$/ }),
+      );
+    });
+
     it("goes back to the same editor of the step, keeping what was typed there", async () => {
       const { stack } = await openStopped();
       const before = within(stepSource()!).getByRole("list", { name: /のソース$/ });
@@ -630,6 +665,14 @@ describe("ReadPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "続ける" }));
       await vi.waitFor(() => expect(stopSource()).toBeNull());
       expect(stepSource()).toBeTruthy();
+    });
+
+    it("goes back to the step when the component is resumed on another page", async () => {
+      const { stack, feed } = await openStopped();
+      fireEvent.click(within(stack).getByRole("button", { name: "この関数のコードを表示する" }));
+      await screen.findByRole("region", { name: "止まったところのソース" });
+      act(() => feed.push("breakpoint-continued", { component: "kube-scheduler" }));
+      await vi.waitFor(() => expect(stopSource()).toBeNull());
     });
   });
 

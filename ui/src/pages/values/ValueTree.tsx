@@ -91,7 +91,7 @@ type Loading = { state: "idle" } | { state: "loading" } | { state: "failed"; mes
 function VariableItem({ value, name, path, controls, load }: RowsProps & { value: Value; name: string }) {
   const { view, update } = controls;
   const [loading, setLoading] = useState<Loading>({ state: "idle" });
-  const shown = loadedValue(view, value);
+  const shown = loadedValue(view, path, value);
   const row = variableRow(shown, name, load !== undefined);
   const open = view.opened.has(path) && shown.children.length > 0;
   const toggle = () => {
@@ -102,7 +102,7 @@ function VariableItem({ value, name, path, controls, load }: RowsProps & { value
     setLoading({ state: "loading" });
     load(shown.ref).then(
       (v) => {
-        update((view) => withLoaded(view, path, value.ref, v));
+        update((view) => withLoaded(view, path, v));
         setLoading({ state: "idle" });
       },
       (err: unknown) => setLoading({ state: "failed", message: errorText(err) }),
@@ -202,7 +202,7 @@ export function VariableLine({
             {row.doubt !== "" && !loading ? (
               <>
                 {" "}
-                <Text span inherit c="dimmed" fs="italic" className="kd-cut">
+                <Text span inherit c="dimmed" fs="italic" style={{ flexShrink: 0 }}>
                   {doubtMark}
                 </Text>
               </>

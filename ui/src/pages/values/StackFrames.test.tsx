@@ -60,7 +60,7 @@ describe("StackFrames", () => {
   it("shows one row per function and the variables of the chosen one only", () => {
     render(<Harness code={{ place: "main", shown: true }} onSelect={() => {}} />);
     expect(screen.getByRole("list", { name: "スタック" }).children).toHaveLength(3);
-    expect(row(/^sync\.Run の/).textContent).toBe("sync.Runrun.go:12");
+    expect(row(/^sync\.Run の/).textContent).toBe("Run sync run.go:12");
     expect(row(/^sync\.Run の/).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("pod")).toBeTruthy();
     expect(screen.queryByLabelText("n")).toBeNull();

@@ -61,6 +61,7 @@
 .kd-var-value {
   display: flex;
   min-width: 0;
+  overflow: hidden;
   gap: var(--mantine-spacing-xs);
 }
 

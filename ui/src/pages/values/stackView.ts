@@ -6,7 +6,8 @@ import { hasFrameContent } from "../trace/stepValues";
  * 幅を変えても、タブを移って戻っても残る。React に依存しない純粋な関数だけを置く。
  */
 
-/** 1つのスタックの見方。行はパス（rowPath）で、あとから読んだ中身は値の参照（Value.ref）で引く。 */
+/** 1つのスタックの見方。どれも行のパス（rowPath）で引く。値の参照（Value.ref）は
+ * スタックを読み直すと変わるので、あとから読んだ中身も参照でなくパスで覚える。 */
 export interface StackView {
   /** 選んだフレームの番号。まだ選んでいなければ undefined（initialFrame のフレームを出す）。 */
   frame?: number;
@@ -14,6 +15,7 @@ export interface StackView {
   opened: ReadonlySet<string>;
   /** 値の全文や型などの説明を出している行。 */
   described: ReadonlySet<string>;
+  /** あとから読んだ中身。 */
   loaded: ReadonlyMap<string, Value>;
 }
 
@@ -46,18 +48,18 @@ export function toggleDescribed(view: StackView, path: string): StackView {
   return { ...view, described: toggled(view.described, path) };
 }
 
-/** 参照 ref の中身 value を読めたので、覚えて、その行を開く。 */
-export function withLoaded(view: StackView, path: string, ref: string, value: Value): StackView {
+/** 行の中身 value を読めたので、覚えて、その行を開く。 */
+export function withLoaded(view: StackView, path: string, value: Value): StackView {
   return {
     ...view,
     opened: new Set([...view.opened, path]),
-    loaded: new Map([...view.loaded, [ref, value]]),
+    loaded: new Map([...view.loaded, [path, value]]),
   };
 }
 
-/** 値か、あとから読んだその中身。 */
-export function loadedValue(view: StackView, value: Value): Value {
-  return (value.ref === "" ? undefined : view.loaded.get(value.ref)) ?? value;
+/** 行の値。中身をあとから読んでいれば、読んだ値。 */
+export function loadedValue(view: StackView, path: string, value: Value): Value {
+  return view.loaded.get(path) ?? value;
 }
 
 /** まだ選んでいないときに出すフレーム。変数のあるいちばん上のフレームで、どれにもなければいちばん上のフレーム。 */

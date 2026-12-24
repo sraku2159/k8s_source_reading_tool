@@ -4,7 +4,7 @@ import type { Frame, FrameValues } from "../../gen/common/v1/common_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { FrameSource } from "../source/FrameSource";
-import { shortFunction } from "../../api/functionName";
+import { functionParts, shortFunction } from "../../api/functionName";
 import { hasFrameContent } from "../trace/stepValues";
 import type { StackViewControls } from "./useStackViews";
 import { FrameVariables, type LoadValue } from "./ValueTree";
@@ -73,6 +73,15 @@ export function StackFrames({
       list.current?.children[selected]?.firstElementChild?.scrollIntoView({ block: "nearest" });
     }
   }, [selected]);
+  const row = (index: number) => {
+    const button = list.current?.children[index]?.firstElementChild;
+    return button instanceof HTMLElement ? button : undefined;
+  };
+  // 「この関数のコードを表示する」のボタンは押すと消えるので、キーボードの位置を関数の行に移す。
+  const show = (index: number) => {
+    onSelect(index);
+    row(index)?.focus();
+  };
   return (
     <ol ref={list} aria-label={label} style={listStyle}>
       {frames.map((frame, i) => {
@@ -83,7 +92,7 @@ export function StackFrames({
             <FrameRow frame={frame} empty={empty} selected={i === selected} onSelect={() => onSelect(i)} />
             {i === selected ? (
               <Box px="xs" pb="xs">
-                <FrameCodeLine frame={frame} code={code} onShow={() => onSelect(i)} />
+                <FrameCodeLine frame={frame} code={code} onShow={() => show(i)} />
                 {empty ? (
                   <Text size="sm" c="dimmed">
                     この関数には、出せる引数とローカル変数がありません。
@@ -105,7 +114,10 @@ const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0 };
 
 const frameStyle: CSSProperties = { borderBottom: "1px solid var(--mantine-color-default-border)" };
 
-/** 関数の1行。短い名前と、ファイルの名前と行。はみ出す分は「…」にし、全部は選んだときに下と title に出す。 */
+/**
+ * 関数の1行。関数の名前、パッケージとレシーバー、ファイルの名前と行。はみ出す分は「…」にし、全部は選んだときに下と title に
+ * 出す。スタックには同じレシーバーの関数が並ぶので、狭くても見分けられるよう、関数の名前を先に出す。
+ */
 function FrameRow({
   frame,
   empty,
@@ -118,6 +130,7 @@ function FrameRow({
   onSelect: () => void;
 }) {
   const name = frameName(frame);
+  const parts = functionParts(name);
   return (
     <UnstyledButton
       className="kd-frame-row"
@@ -126,9 +139,12 @@ function FrameRow({
       title={frame.function}
       onClick={onSelect}
     >
-      <Text span inherit fw={600} className="kd-cut" style={{ flex: 1 }}>
-        {name}
-      </Text>
+      <Text span inherit fw={600} className="kd-cut">
+        {parts.name}
+      </Text>{" "}
+      <Text span inherit c="dimmed" className="kd-cut" style={{ flex: "1 1 0" }}>
+        {parts.owner}
+      </Text>{" "}
       {empty ? (
         <Text span inherit c="dimmed" style={{ flexShrink: 0 }}>
           変数なし

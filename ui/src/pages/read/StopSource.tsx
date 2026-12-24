@@ -1,5 +1,4 @@
 import { Button, Code, Group, Stack, Text } from "@mantine/core";
-import { useState } from "react";
 import { shortFunction } from "../../api/functionName";
 import { formatClock } from "../../api/timestamp";
 import { actionIcons } from "../../ui/icons";
@@ -7,7 +6,7 @@ import { Glyph } from "../../ui/Glyph";
 import type { StopCode } from "../breakpoint/stopCode";
 import { definitionAt } from "./definitionView";
 import { ReadSource } from "./ReadSource";
-import { popLocation, pushLocation, startStack } from "./sourceReading";
+import { canGoBack, popLocation, pushLocation, type LocationStack } from "./sourceReading";
 
 /**
  * ブレークポイントで止まったところのソース。読む画面の本文に、今のステップのソースの代わりに出す。何のコードかを上に出し、
@@ -17,25 +16,37 @@ import { popLocation, pushLocation, startStack } from "./sourceReading";
  */
 export function StopSource({
   code,
+  stack,
+  onStack,
   wrap,
   onWrap,
   onLeave,
 }: {
   code: StopCode;
+  /** 開いた位置の並び。最初は止まったところの関数の位置。 */
+  stack: LocationStack;
+  onStack: (change: (stack: LocationStack) => LocationStack) => void;
   wrap: boolean;
   onWrap: (wrap: boolean) => void;
   onLeave: () => void;
 }) {
-  const [stack, setStack] = useState(() => startStack({ file: code.file, line: code.line }));
   return (
-    <Stack component="section" aria-label="止まったところのソース" gap="xs" pr="xs" h="100%">
+    <Stack
+      component="section"
+      aria-label="止まったところのソース"
+      gap="xs"
+      pr="xs"
+      h="100%"
+      style={{ overflow: "auto" }}
+    >
       <Group justify="space-between" gap="xs">
         <Text size="sm" style={{ overflowWrap: "anywhere" }} aria-label="表示しているコード">
           <Text span inherit fw={500}>
             {code.component}
           </Text>{" "}
           が{code.time ? ` ${formatClock(code.time)} に` : ""}止まったときのスタックの{" "}
-          <Code>{shortFunction(code.function)}</Code> を表示しています
+          <Code>{shortFunction(code.function)}</Code>{" "}
+          {canGoBack(stack) ? "から、定義などをたどった先を表示しています" : "を表示しています"}
         </Text>
         <Button
           leftSection={<Glyph icon={actionIcons.back} />}
@@ -51,13 +62,13 @@ export function StopSource({
         place="stop"
         component={code.component}
         stack={stack}
-        onBack={() => setStack(popLocation)}
+        onBack={() => onStack(popLocation)}
         wrap={wrap}
         onWrap={onWrap}
         onOpen={(link) => {
           const location = definitionAt(code.component, link);
           if (location) {
-            setStack((s) => pushLocation(s, { file: location.path, line: location.line }));
+            onStack((s) => pushLocation(s, { file: location.path, line: location.line }));
           }
         }}
       />
