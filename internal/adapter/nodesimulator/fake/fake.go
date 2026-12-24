@@ -11,9 +11,9 @@ import (
 
 // Node は、模擬する Node の状態。
 type Node struct {
-	Ready        bool
-	Schedulable  bool
-	LeaseRenewed time.Time
+	Ready       bool
+	Schedulable bool
+	Heartbeat   time.Time
 }
 
 // Simulator は port.NodeSimulator の偽の実装。
@@ -38,7 +38,7 @@ func (s *Simulator) Sync(context.Context) error {
 	if s.err != nil {
 		return s.err
 	}
-	s.node = &Node{Ready: true, Schedulable: true, LeaseRenewed: s.now()}
+	s.node = &Node{Ready: true, Schedulable: true, Heartbeat: s.now()}
 	return nil
 }
 

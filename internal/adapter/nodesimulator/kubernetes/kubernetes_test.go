@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/util/retry"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/kubeclient/kubeclienttest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/kubernetes"
@@ -34,11 +37,41 @@ func TestContractNodeSimulator(t *testing.T) {
 	})
 }
 
+// Node の Lease を置けないクラスタ（v1.13 以前など）でも、同じ契約を満たす。
+func TestContractNodeSimulatorWithoutLeases(t *testing.T) {
+	for _, tt := range withoutLeases {
+		t.Run(tt.name, func(t *testing.T) {
+			contract.RunNodeSimulator(t, func(t *testing.T) contract.NodeSimulatorFixture {
+				srv := newNodeAPIServer(t)
+				srv.setLeases(tt.leases)
+				return nodeFixture(t, srv.kubeconfig(t), kubernetes.DefaultNodeName)
+			})
+		})
+	}
+}
+
+// withoutLeases は、Node の Lease を置けないクラスタの、2つの答え方。
+var withoutLeases = []struct {
+	name   string
+	leases leaseSupport
+}{
+	{"no lease API", noLeaseAPI},
+	{"no kube-node-lease namespace", noLeaseNamespace},
+}
+
+// tickingClock は、呼ぶたびに1秒進む時計。Ready の lastHeartbeatTime は秒までしか残らないので、続けて呼ぶ Sync の
+// 時刻を見分けられるようにする。
+func tickingClock() func() time.Time {
+	start := time.Now()
+	var n atomic.Int64
+	return func() time.Time { return start.Add(time.Duration(n.Add(1)) * time.Second) }
+}
+
 // nodeFixture は、kubeconfig のクラスタで name の Node を模擬する契約テストの入力を返す。Node の状態は、
 // 模擬の実装とは別の dynamic client で読み書きする。
 func nodeFixture(t *testing.T, kubeconfig, name string) contract.NodeSimulatorFixture {
 	t.Helper()
-	sim, err := kubernetes.NewNodeSimulator(kubernetes.NodeSimulatorConfig{Config: kubernetes.Config{Kubeconfig: kubeconfig}, NodeName: name})
+	sim, err := kubernetes.NewNodeSimulator(kubernetes.NodeSimulatorConfig{Config: kubernetes.Config{Kubeconfig: kubeconfig}, NodeName: name, Now: tickingClock()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,30 +98,22 @@ func nodeFixture(t *testing.T, kubeconfig, name string) contract.NodeSimulatorFi
 				return contract.NodeObservation{}, false
 			}
 			var obs contract.NodeObservation
-			obs.Ready = readyStatus(node) == "True"
+			conds := nodeConditions(node)
+			obs.Ready = conds["Ready"].status == "True"
 			alloc, _, _ := unstructured.NestedStringMap(node.Object, "status", "allocatable")
-			obs.Schedulable = alloc["pods"] != "" && alloc["cpu"] != "" && alloc["memory"] != ""
+			// v1.6 の kube-scheduler は、OutOfDisk が False でない Node に割り当てない。
+			disk, ok := conds["OutOfDisk"]
+			obs.Schedulable = alloc["pods"] != "" && alloc["cpu"] != "" && alloc["memory"] != "" && (!ok || disk.status == "False")
+			heartbeat := conds["Ready"].heartbeat
 			if lease, err := leases.Get(ctx, name, metav1.GetOptions{}); err == nil {
-				renew, _, _ := unstructured.NestedString(lease.Object, "spec", "renewTime")
-				obs.LeaseRenewed, _ = time.Parse(time.RFC3339Nano, renew)
+				heartbeat, _, _ = unstructured.NestedString(lease.Object, "spec", "renewTime")
 			}
+			obs.Heartbeat, _ = time.Parse(time.RFC3339Nano, heartbeat)
 			return obs, true
 		},
 		MarkNotReady: func(ctx context.Context) {
-			node, err := nodes.Get(ctx, name, metav1.GetOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			conds, _, _ := unstructured.NestedSlice(node.Object, "status", "conditions")
-			for _, c := range conds {
-				if m := c.(map[string]any); m["type"] == "Ready" {
-					m["status"], m["reason"] = "Unknown", "NodeStatusUnknown"
-				}
-			}
-			if err := unstructured.SetNestedSlice(node.Object, conds, "status", "conditions"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := nodes.UpdateStatus(ctx, node, metav1.UpdateOptions{}); err != nil {
+			// 本物のクラスタでは、作ったばかりの Node に kube-controller-manager も書き込むので、競合したらやり直す。
+			if err := retry.RetryOnConflict(retry.DefaultRetry, func() error { return markNotReady(ctx, nodes, name) }); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -96,15 +121,43 @@ func nodeFixture(t *testing.T, kubeconfig, name string) contract.NodeSimulatorFi
 	}
 }
 
-func readyStatus(node *unstructured.Unstructured) string {
+// markNotReady は、node lifecycle controller と同じく、Ready を Unknown にし、OutOfDisk を足して Unknown にする
+// （足す condition はバージョンで違う。OutOfDisk は v1.6 の kube-scheduler が見る）。
+func markNotReady(ctx context.Context, nodes dynamic.ResourceInterface, name string) error {
+	node, err := nodes.Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
 	conds, _, _ := unstructured.NestedSlice(node.Object, "status", "conditions")
 	for _, c := range conds {
-		if m, ok := c.(map[string]any); ok && m["type"] == "Ready" {
-			s, _ := m["status"].(string)
-			return s
+		if m := c.(map[string]any); m["type"] == "Ready" {
+			m["status"], m["reason"] = "Unknown", "NodeStatusUnknown"
 		}
 	}
-	return ""
+	conds = append(conds, map[string]any{"type": "OutOfDisk", "status": "Unknown", "reason": "NodeStatusNeverUpdated"})
+	if err := unstructured.SetNestedSlice(node.Object, conds, "status", "conditions"); err != nil {
+		return err
+	}
+	_, err = nodes.UpdateStatus(ctx, node, metav1.UpdateOptions{})
+	return err
+}
+
+type nodeCondition struct{ status, heartbeat string }
+
+func nodeConditions(node *unstructured.Unstructured) map[string]nodeCondition {
+	conds, _, _ := unstructured.NestedSlice(node.Object, "status", "conditions")
+	out := map[string]nodeCondition{}
+	for _, c := range conds {
+		m, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		kind, _ := m["type"].(string)
+		status, _ := m["status"].(string)
+		heartbeat, _ := m["lastHeartbeatTime"].(string)
+		out[kind] = nodeCondition{status: status, heartbeat: heartbeat}
+	}
+	return out
 }
 
 // 模擬の処理は、Node と Lease のほかには書き込まず、2回目からは Node の GET と Lease の PUT だけになる。
@@ -120,10 +173,10 @@ func TestNodeSimulatorRequests(t *testing.T) {
 	}
 	first := srv.takeRequests()
 	want := []string{
-		"GET /api/v1/nodes/kaidoku-node-0",
-		"POST /api/v1/nodes",
 		"GET /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
 		"POST /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases",
+		"GET /api/v1/nodes/kaidoku-node-0",
+		"POST /api/v1/nodes",
 	}
 	if strings.Join(first, "\n") != strings.Join(want, "\n") {
 		t.Errorf("first Sync requests:\n%s\nwant:\n%s", strings.Join(first, "\n"), strings.Join(want, "\n"))
@@ -132,8 +185,8 @@ func TestNodeSimulatorRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = []string{
-		"GET /api/v1/nodes/kaidoku-node-0",
 		"PUT /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
+		"GET /api/v1/nodes/kaidoku-node-0",
 	}
 	if got := srv.takeRequests(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("second Sync requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -157,13 +210,84 @@ func TestNodeSimulatorRetriesLeaseConflict(t *testing.T) {
 		t.Fatalf("Sync after a conflicting write: %v", err)
 	}
 	want := []string{
-		"GET /api/v1/nodes/kaidoku-node-0",
 		"PUT /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
 		"GET /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
 		"PUT /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
+		"GET /api/v1/nodes/kaidoku-node-0",
 	}
 	if got := srv.takeRequests(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// kube-controller-manager などが先に Node を書き換えて競合したら、読み直して書き直す。
+func TestNodeSimulatorRetriesNodeConflict(t *testing.T) {
+	srv := newNodeAPIServer(t)
+	srv.setLeases(noLeaseAPI)
+	sim := nodeSimulatorWith(t, srv, "", "")
+	if err := sim.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	srv.takeRequests()
+	srv.conflictOnce()
+	if err := sim.Sync(t.Context()); err != nil {
+		t.Fatalf("Sync after a conflicting write: %v", err)
+	}
+	puts := 0
+	for _, r := range srv.takeRequests() {
+		if r == "PUT /api/v1/nodes/kaidoku-node-0/status" {
+			puts++
+		}
+	}
+	if puts != 2 {
+		t.Errorf("%d writes to the node's status, want 2 (one conflict and one retry)", puts)
+	}
+}
+
+// どちらで生存を伝えるかは、クラスタの答えで毎回決める。起動の途中で kube-node-lease 名前空間ができたら Lease に移り、
+// 古いバージョンに替えて Lease の API がなくなったら Node の status に移る。
+func TestNodeSimulatorFollowsLeaseSupport(t *testing.T) {
+	srv := newNodeAPIServer(t)
+	sim, err := kubernetes.NewNodeSimulator(kubernetes.NodeSimulatorConfig{Config: kubernetes.Config{Kubeconfig: srv.kubeconfig(t)}, Now: tickingClock()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		statusPut = "PUT /api/v1/nodes/kaidoku-node-0/status"
+		leasePost = "POST /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases"
+		leasePut  = "PUT /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0"
+	)
+	steps := []struct {
+		name       string
+		leases     leaseSupport
+		wantLast   string // Lease への最後の書き込み
+		wantStatus bool   // Node の status にも書き込むか
+	}{
+		{"node created", noLeaseNamespace, leasePost, false},
+		{"no namespace yet", noLeaseNamespace, leasePost, true},
+		{"namespace created", leasesServed, leasePost, false},
+		{"lease held", leasesServed, leasePut, false},
+		{"older cluster", noLeaseAPI, leasePost, true},
+	}
+	for _, step := range steps {
+		srv.setLeases(step.leases)
+		srv.takeRequests()
+		if err := sim.Sync(t.Context()); err != nil {
+			t.Fatalf("%s: Sync: %v", step.name, err)
+		}
+		got := srv.takeRequests()
+		if slices.Contains(got, statusPut) != step.wantStatus {
+			t.Errorf("%s: requests:\n%s\nwant a write to the node's status: %v", step.name, strings.Join(got, "\n"), step.wantStatus)
+		}
+		last := ""
+		for _, r := range got {
+			if r == leasePost || r == leasePut {
+				last = r
+			}
+		}
+		if last != step.wantLast {
+			t.Errorf("%s: last write to the lease is %q, want %q", step.name, last, step.wantLast)
+		}
 	}
 }
 
@@ -195,8 +319,8 @@ func TestNodeSimulatorWritesAddressesAndPodCIDR(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"GET /api/v1/nodes/kaidoku-node-0",
 		"PUT /apis/coordination.k8s.io/v1/namespaces/kube-node-lease/leases/kaidoku-node-0",
+		"GET /api/v1/nodes/kaidoku-node-0",
 	}
 	if got := srv.takeRequests(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("second Sync requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -215,10 +339,10 @@ func TestNodeSimulatorFillsExistingNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkNodeFacts(t, srv, "192.168.107.5", "10.244.0.0/24")
-	got := strings.Join(srv.takeRequests(), "\n")
+	got := srv.takeRequests()
 	for _, req := range []string{"PUT /api/v1/nodes/kaidoku-node-0", "PUT /api/v1/nodes/kaidoku-node-0/status"} {
-		if !strings.Contains(got, req+"\n") {
-			t.Errorf("requests:\n%s\nwant %q among them", got, req)
+		if !slices.Contains(got, req) {
+			t.Errorf("requests:\n%s\nwant %q among them", strings.Join(got, "\n"), req)
 		}
 	}
 }
@@ -235,8 +359,8 @@ func TestNodeSimulatorKeepsPodCIDR(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkNodeFacts(t, srv, "192.168.107.6", "10.244.0.0/24")
-	if got := strings.Join(srv.takeRequests(), "\n"); strings.Contains(got, "PUT /api/v1/nodes/kaidoku-node-0\n") {
-		t.Errorf("requests:\n%s\nwant no update of the node's spec", got)
+	if got := srv.takeRequests(); slices.Contains(got, "PUT /api/v1/nodes/kaidoku-node-0") {
+		t.Errorf("requests:\n%s\nwant no update of the node's spec", strings.Join(got, "\n"))
 	}
 }
 
@@ -283,6 +407,35 @@ type nodeAPIServer struct {
 	objects  map[string]map[string]any
 	rv       int
 	requests []string
+	leases   leaseSupport
+	// conflict なら、次の nodes/status の PUT の前に、ほかが Node を書き換えたことにする。
+	conflict bool
+}
+
+func (s *nodeAPIServer) conflictOnce() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.conflict = true
+}
+
+// leaseSupport は、偽の kube-apiserver の、Node の Lease への答え方。
+type leaseSupport int
+
+const (
+	// leasesServed は、Lease を置ける（v1.14 から）。
+	leasesServed leaseSupport = iota
+	// noLeaseAPI は、Lease の API がない（v1.13 以前）。パスが見つからないという、Status でない 404 を返す。
+	noLeaseAPI
+	// noLeaseNamespace は、Lease の API はあるが、kube-node-lease 名前空間がない。読むと Lease が、作ると名前空間が
+	// ないという 404 を返す。
+	noLeaseNamespace
+)
+
+// setLeases は、Lease への答え方を変える。
+func (s *nodeAPIServer) setLeases(l leaseSupport) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.leases = l
 }
 
 func newNodeAPIServer(t *testing.T) *nodeAPIServer {
@@ -335,6 +488,12 @@ func (s *nodeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 		if n, ok := strings.CutSuffix(name, "/status"); ok {
 			name, status = n, true
 		}
+	case strings.HasPrefix(p, leasesPath) && s.leases == noLeaseAPI:
+		http.NotFound(w, r)
+		return
+	case strings.HasPrefix(p, leasesPath) && s.leases == noLeaseNamespace:
+		kubeclienttest.WriteStatus(w, http.StatusNotFound, "NotFound", "kube-node-lease")
+		return
 	case strings.HasPrefix(p, leasesPath):
 		kind, name = "leases", strings.TrimPrefix(strings.TrimPrefix(p, leasesPath), "/")
 	default:
@@ -375,6 +534,11 @@ func (s *nodeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if got := body["metadata"].(map[string]any)["resourceVersion"]; got != nil && got != current["metadata"].(map[string]any)["resourceVersion"] {
+			kubeclienttest.WriteStatus(w, http.StatusConflict, "Conflict", key+": the object has been modified")
+			return
+		}
+		if status && s.conflict {
+			s.conflict = false
 			kubeclienttest.WriteStatus(w, http.StatusConflict, "Conflict", key+": the object has been modified")
 			return
 		}

@@ -45,7 +45,7 @@ type NodeSimulatorConfig struct {
 	Config
 	// NodeName は模擬する Node の名前。空なら DefaultNodeName。
 	NodeName string
-	// Now は、Lease の更新の時刻と、Ready の condition の時刻を返す。nil なら time.Now。
+	// Now は、Lease の更新の時刻と、Node の condition の時刻を返す。nil なら time.Now。
 	Now func() time.Time
 	// InternalIP は、Node の status.addresses に書く InternalIP。空なら addresses を書かない。kube-proxy は
 	// これを Node の IP とみなす（ないと 127.0.0.1 にする）。
@@ -59,13 +59,17 @@ type NodeSimulatorConfig struct {
 // 自前で更新する案。試作は experiments/node-sim/selfsim）。
 //
 // Ready の condition と allocatable を持った Node を1回の POST で作り、kube-node-lease 名前空間に同じ名前の
-// Lease を作って spec.renewTime を進める。Node の Ready が True でなくなっていたら（Lease が止まったあいだに
-// node lifecycle controller が Unknown にしたときなど）、kubelet と同じく status で True に書き戻す。IP と Pod の
-// IP の範囲が設定にあれば、kubelet と同じく status.addresses と spec.podCIDR も書く
-// （docs/experiments/0005-breakpoint-lease.md の「案と別に要る対策」）。Pod には書き込まない。
+// Lease を作って spec.renewTime を進める。node lifecycle controller が Node の condition を Unknown にしていたら
+// （Lease が止まったあいだなど）、kubelet と同じく status で書き戻す。IP と Pod の IP の範囲が設定にあれば、
+// kubelet と同じく status.addresses と spec.podCIDR も書く（docs/experiments/0005-breakpoint-lease.md の
+// 「案と別に要る対策」）。Pod には書き込まない。
+//
+// クラスタが Lease で生存を確かめないとき（Lease の API か kube-node-lease 名前空間がないとき）は、Lease の代わりに、
+// Ready の lastHeartbeatTime を毎回進める。どちらの方法で伝えるかは、クラスタの答えで毎回決める
+// （docs/decisions/0035-version-differences.md の「Node の生存の伝え方」）。
 //
 // Lease は、kubelet と同じく手元に持ったものを PUT で更新し、競合したときと消えていたときだけ読み直す
-// （模擬の処理のリクエストを、Node の GET と Lease の PUT の2つに抑える）。
+// （模擬の処理のリクエストを、Lease の PUT と Node の GET の2つに抑える）。
 type NodeSimulator struct {
 	conn *kubeclient.Connection
 	node nodeFacts
@@ -108,14 +112,21 @@ func (s *NodeSimulator) Sync(ctx context.Context) error {
 		return err
 	}
 	now := s.now()
-	if err := s.syncNode(ctx, cl, now); err != nil {
+	leased, err := s.syncLease(ctx, cl, now)
+	if err != nil {
 		return err
 	}
-	return s.syncLease(ctx, cl, now)
+	err = s.syncNode(ctx, cl, now, !leased)
+	if apierrors.IsConflict(err) {
+		// 読んでから書くまでのあいだに、kube-controller-manager などが Node を書き換えた。読み直して1回だけやり直す。
+		err = s.syncNode(ctx, cl, now, !leased)
+	}
+	return err
 }
 
-// syncNode は、Node がなければ作り、Ready が True でなければ status で書き戻す。
-func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, now time.Time) error {
+// syncNode は、Node がなければ作り、割り当てられない状態になっていれば status で書き戻す。heartbeat なら、Ready の
+// lastHeartbeatTime も now にする。
+func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, now time.Time, heartbeat bool) error {
 	nodes := cl.Dynamic.Resource(nodesGVR)
 	got, err := nodes.Get(ctx, s.node.name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
@@ -148,9 +159,9 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, no
 			return fmt.Errorf("kubernetes: read node %s: %w", s.node.name, err)
 		}
 	}
-	ready, readyChanged := withReady(node, now)
-	restored, addrChanged := withAddresses(ready, s.node.addresses())
-	if !readyChanged && !addrChanged {
+	healthy, conditionsChanged := withHealthyConditions(node, now, heartbeat)
+	restored, addrChanged := withAddresses(healthy, s.node.addresses())
+	if !conditionsChanged && !addrChanged {
 		return nil
 	}
 	u, err := toUnstructuredObject(&restored)
@@ -164,8 +175,10 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, no
 }
 
 // syncLease は、手元の Lease の renewTime を now にして PUT する。手元になければ読み、消えていれば作る。
-// 競合したら読み直して1回だけやり直す。
-func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, now time.Time) error {
+// 競合したら読み直して1回だけやり直す。クラスタに Lease を置けなければ（作るときに 404 が返る。Lease の API が
+// ないか、kube-node-lease 名前空間がない）、誤りにせず false を返す。この名前空間は、Lease で生存を確かめる
+// バージョンの kube-apiserver が、起動してすぐ自分で作る。
+func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, now time.Time) (bool, error) {
 	leases := cl.Dynamic.Resource(leasesGVR).Namespace(corev1.NamespaceNodeLease)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,32 +189,35 @@ func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, n
 			case apierrors.IsNotFound(err):
 				u, err := toUnstructuredObject(simulatedLease(s.node.name, now))
 				if err != nil {
-					return err
+					return false, err
 				}
 				created, err := leases.Create(ctx, u, metav1.CreateOptions{})
+				if apierrors.IsNotFound(err) {
+					return false, nil
+				}
 				if err != nil {
-					return fmt.Errorf("kubernetes: create lease %s: %w", s.node.name, kubeclient.MapError(err))
+					return false, fmt.Errorf("kubernetes: create lease %s: %w", s.node.name, kubeclient.MapError(err))
 				}
 				s.lease = created
-				return nil
+				return true, nil
 			case err != nil:
-				return fmt.Errorf("kubernetes: get lease %s: %w", s.node.name, kubeclient.MapError(err))
+				return false, fmt.Errorf("kubernetes: get lease %s: %w", s.node.name, kubeclient.MapError(err))
 			}
 			s.lease = got
 		}
 		next, err := renewed(s.lease, now)
 		if err != nil {
-			return err
+			return false, err
 		}
 		updated, err := leases.Update(ctx, next, metav1.UpdateOptions{})
 		if err == nil {
 			s.lease = updated
-			return nil
+			return true, nil
 		}
 		// 競合（ほかが書いた）か、消えていた（データを初期化した）なら、読み直してやり直す。
 		s.lease = nil
 		if attempt > 0 || !(apierrors.IsConflict(err) || apierrors.IsNotFound(err)) {
-			return fmt.Errorf("kubernetes: renew lease %s: %w", s.node.name, kubeclient.MapError(err))
+			return false, fmt.Errorf("kubernetes: renew lease %s: %w", s.node.name, kubeclient.MapError(err))
 		}
 	}
 }
@@ -276,32 +292,56 @@ func withAddresses(node corev1.Node, addrs []corev1.NodeAddress) (corev1.Node, b
 }
 
 func readyCondition(now time.Time) corev1.NodeCondition {
+	return simulatedCondition(corev1.NodeReady, corev1.ConditionTrue, "KubeletReady", now)
+}
+
+func simulatedCondition(kind corev1.NodeConditionType, status corev1.ConditionStatus, reason string, now time.Time) corev1.NodeCondition {
 	t := metav1.NewTime(now)
 	return corev1.NodeCondition{
-		Type:               corev1.NodeReady,
-		Status:             corev1.ConditionTrue,
-		Reason:             "KubeletReady",
+		Type:               kind,
+		Status:             status,
+		Reason:             reason,
 		Message:            "simulated by kaidoku-dev",
 		LastHeartbeatTime:  t,
 		LastTransitionTime: t,
 	}
 }
 
-// withReady は、node の Ready の condition が True でなければ True にしたものと true を返す。True なら node を
-// そのまま返す。ほかの condition と status は変えない。
-func withReady(node corev1.Node, now time.Time) (corev1.Node, bool) {
+// withHealthyConditions は、node の condition を kubelet が送る正常な値にしたものと、変えたかを返す。
+//   - Ready が True でなければ True にする。
+//   - ほかの condition が Unknown なら False（問題なし）にする。node lifecycle controller は、生存を確かめられなくなった
+//     Node の、Ready のほかの condition（OutOfDisk、MemoryPressure など。バージョンで違う）も Unknown にする。v1.6 の
+//     kube-scheduler は、OutOfDisk が False でない Node に Pod を割り当てない
+//     （https://github.com/kubernetes/kubernetes/blob/v1.6.13/plugin/pkg/scheduler/factory/factory.go#L482）。
+//   - heartbeat なら、True のままの Ready の lastHeartbeatTime を now にする。
+//
+// 変えるものがなければ node をそのまま返す。
+func withHealthyConditions(node corev1.Node, now time.Time, heartbeat bool) (corev1.Node, bool) {
 	out := *node.DeepCopy()
-	for i, c := range out.Status.Conditions {
-		if c.Type != corev1.NodeReady {
-			continue
+	found, changed := false, false
+	for i := range out.Status.Conditions {
+		switch c := &out.Status.Conditions[i]; {
+		case c.Type == corev1.NodeReady && c.Status != corev1.ConditionTrue:
+			*c = readyCondition(now)
+			found, changed = true, true
+		case c.Type == corev1.NodeReady:
+			found = true
+			if heartbeat {
+				c.LastHeartbeatTime = metav1.NewTime(now)
+				changed = true
+			}
+		case c.Status == corev1.ConditionUnknown:
+			*c = simulatedCondition(c.Type, corev1.ConditionFalse, "NoProblem", now)
+			changed = true
 		}
-		if c.Status == corev1.ConditionTrue {
-			return node, false
-		}
-		out.Status.Conditions[i] = readyCondition(now)
-		return out, true
 	}
-	out.Status.Conditions = append(out.Status.Conditions, readyCondition(now))
+	if !found {
+		out.Status.Conditions = append(out.Status.Conditions, readyCondition(now))
+		changed = true
+	}
+	if !changed {
+		return node, false
+	}
 	return out, true
 }
 

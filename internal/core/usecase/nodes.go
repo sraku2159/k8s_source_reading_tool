@@ -24,13 +24,14 @@ type NodeKeepingConfig struct {
 	Ticks <-chan time.Time
 	// OnChange は、そろえた結果（Node と Pod の両方）が変わったときに呼ぶ（失敗し始めたら err、また成功したら nil）。
 	// nil なら呼ばない。
-	// Lease の更新が50秒ほど止まると Node が Unknown になり、Pod を割り当てられなくなるので、ログなどに出す。
+	// Node が動いていることを伝えられないと、40〜50秒ほどで Node が Unknown になり、Pod を割り当てられなくなるので、
+	// ログなどに出す。
 	OnChange func(err error)
 }
 
-// KeepNodes は、ctx が終わるまで、Ticks が知らせるたびに模擬する Node をそろえる（Lease を更新し、外れた Ready を
-// 書き戻す）。Pods があれば、続けて Node に割り当てられた Pod をそろえる。動いているコンポーネントがないあいだは
-// そろえない。Nodes か Targets が nil なら何もせずに戻る。
+// KeepNodes は、ctx が終わるまで、Ticks が知らせるたびに模擬する Node をそろえる（動いていることを伝え、
+// Unknown にされた condition を書き戻す）。Pods があれば、続けて Node に割り当てられた Pod をそろえる。動いている
+// コンポーネントがないあいだはそろえない。Nodes か Targets が nil なら何もせずに戻る。
 func KeepNodes(ctx context.Context, cfg NodeKeepingConfig) {
 	if cfg.Nodes == nil || cfg.Targets == nil {
 		return

@@ -9,10 +9,11 @@ import "context"
 // NodeSimulator は、模擬する Node を kube-apiserver の上でそろえる。
 type NodeSimulator interface {
 	// Sync は、模擬する Node を1回分そろえる。Node がなければ作り（Ready の condition と、Pod を割り当てられる
-	// allocatable を持たせる）、Ready の condition が True でなければ status で True に書き戻し
-	// （docs/experiments/0005-breakpoint-lease.md の「案と別に要る対策」）、Node の Lease を作るか更新する。
+	// allocatable を持たせる）、Ready などの condition が、Pod を割り当てられない値になっていれば status で書き戻し
+	// （docs/experiments/0005-breakpoint-lease.md の「案と別に要る対策」）、Node が動いていることを伝える（Lease の
+	// 更新か、Lease で確かめないバージョンでは Ready の lastHeartbeatTime）。
 	// 何度呼んでも同じ状態になる（データを初期化して Node が消えていれば作り直す）。
-	// 送信したデータの Pod や、Node の status の Ready 以外には書き込まない（トレースが binding で終わるように）。
+	// 送信したデータの Pod には書き込まない（トレースが binding で終わるように）。
 	// kube-apiserver につながらないなどでそろえられなければ誤りを返す。
 	Sync(ctx context.Context) error
 }
