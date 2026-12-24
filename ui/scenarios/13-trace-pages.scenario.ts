@@ -220,5 +220,11 @@ test("[158] 断られた送信のトレースで、失敗したと分かる", as
   const alert = page.getByRole("alert").filter({ hasText: "この送信に失敗しました" });
   await expect(alert).toContainText("selector");
   await expect(alert).toContainText("断られたので、オブジェクトは作られていません");
+  // 一覧でも、成功した送信のトレースと見分けられる。
+  const badge = page.getByLabel("記録の状態");
+  await expect(badge).toContainText("送信に失敗");
+  await page.goto("/traces");
+  const row = page.getByRole("listitem").filter({ has: page.locator(`a[href$="/${found?.id}"]`) });
+  await expect(row.getByLabel("記録の状態")).toContainText("送信に失敗");
   expect(errors).toEqual([]);
 });

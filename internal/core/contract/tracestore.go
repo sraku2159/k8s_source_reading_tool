@@ -171,6 +171,11 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 			if got.Result == nil || !reflect.DeepEqual(got.Result.SubmitFailure, want) {
 				t.Errorf("%s: Get = %+v, want the failure %+v", name, got.Result, want)
 			}
+			list, err := s.List(ctx, domain.TraceFilter{})
+			must(t, err, name+": List")
+			if len(list) != 1 || !list[0].SubmitFailed {
+				t.Errorf("%s: List = %+v, want one summary of a failed submission", name, list)
+			}
 		}
 	})
 

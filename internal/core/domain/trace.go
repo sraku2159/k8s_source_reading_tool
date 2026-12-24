@@ -258,6 +258,8 @@ type TraceSummary struct {
 	Finished   bool
 	// Interrupted は TraceResult.Interrupted の写し。Finished のときだけ true になる。
 	Interrupted bool
+	// SubmitFailed は、記録を始めた送信が失敗したか（TraceResult.SubmitFailure があるか）。Finished のときだけ true になる。
+	SubmitFailed bool
 	// Edits は TraceHeader.Edits の写し（docs/decisions/0029-source-edit-versions.md）。どの版で動いたトレースかを、
 	// ステップを読まずに一覧から引くのに使う。
 	Edits map[ComponentName]EditVersionID
@@ -328,6 +330,7 @@ func (t Trace) Summarize() TraceSummary {
 		s.Finished = true
 		s.FinishedAt = t.Result.FinishedAt
 		s.Interrupted = t.Result.Interrupted
+		s.SubmitFailed = t.Result.SubmitFailure != nil
 	}
 	return s
 }

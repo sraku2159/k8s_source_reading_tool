@@ -1,28 +1,38 @@
 import { Badge } from "@mantine/core";
 import type { ReactNode } from "react";
-import type { Result } from "../../gen/trace/v1/trace_pb";
+import type { Result, SubmitFailure } from "../../gen/trace/v1/trace_pb";
 import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
 
-/** トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。 */
-export type RecordingState = "recording" | "finished" | "interrupted";
+/**
+ * トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。submit-failed は、記録を終えたが、
+ * 記録を始めた送信が失敗したこと。
+ */
+export type RecordingState = "recording" | "finished" | "interrupted" | "submit-failed";
+
+/** 記録の状態を決めるのに使う項目。トレースの結果（Result）は失敗の理由を、一覧の要約（TraceSummary）は失敗したかだけを持つ。 */
+type Outcome = Pick<Result, "interrupted"> & { submitFailure?: Partial<SubmitFailure>; submitFailed?: boolean };
 
 /** 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。 */
-export function recordingStateOf(result: Pick<Result, "interrupted"> | undefined): RecordingState {
+export function recordingStateOf(result: Outcome | undefined): RecordingState {
   if (result === undefined) {
     return "recording";
   }
-  return result.interrupted ? "interrupted" : "finished";
+  if (result.interrupted) {
+    return "interrupted";
+  }
+  return result.submitFailure || result.submitFailed ? "submit-failed" : "finished";
 }
 
 const looks = {
   recording: { label: "記録中", color: "recording", icon: <span className="kd-recording-dot" aria-hidden="true" /> },
   finished: { label: "完了", color: "success", icon: <Glyph icon={badgeIcons.done} size="small" /> },
   interrupted: { label: "途中で終了", color: "warning", icon: <Glyph icon={badgeIcons.interrupted} size="small" /> },
+  "submit-failed": { label: "送信に失敗", color: "danger", icon: <Glyph icon={badgeIcons.lost} size="small" /> },
 } as const;
 
 /**
- * トレースの記録の状態のバッジ。完了と途中で終了は、アイコンを文字の前に置き、children（終わった時刻など）をバッジのあとに続ける。
+ * トレースの記録の状態のバッジ。記録中のほかは、アイコンを文字の前に置き、children（終わった時刻など）をバッジのあとに続ける。
  * 記録の状態は aria-label「記録の状態」で読めるようにする。記録中は、文字の前の点をゆっくり明滅させ、まだ記録が
  * 続いていることを見せる（点は飾りなので、読み上げと文字には含めない）。
  */

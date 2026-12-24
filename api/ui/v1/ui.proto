@@ -767,6 +767,8 @@ message TraceSummary {
   repeated string startup = 9;
   // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted の写し）。
   bool interrupted = 10;
+  // submit_failed は、記録を始めた送信が失敗したこと。理由は trace.v1.Result.submit_failure にある。
+  bool submit_failed = 11;
 }
 
 message GetTraceRequest {

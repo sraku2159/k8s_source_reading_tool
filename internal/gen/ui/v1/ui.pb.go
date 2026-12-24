@@ -3122,7 +3122,9 @@ type TraceSummary struct {
 	// startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
 	Startup []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
 	// interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted の写し）。
-	Interrupted   bool `protobuf:"varint,10,opt,name=interrupted,proto3" json:"interrupted,omitempty"`
+	Interrupted bool `protobuf:"varint,10,opt,name=interrupted,proto3" json:"interrupted,omitempty"`
+	// submit_failed は、記録を始めた送信が失敗したこと。理由は trace.v1.Result.submit_failure にある。
+	SubmitFailed  bool `protobuf:"varint,11,opt,name=submit_failed,json=submitFailed,proto3" json:"submit_failed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3223,6 +3225,13 @@ func (x *TraceSummary) GetStartup() []string {
 func (x *TraceSummary) GetInterrupted() bool {
 	if x != nil {
 		return x.Interrupted
+	}
+	return false
+}
+
+func (x *TraceSummary) GetSubmitFailed() bool {
+	if x != nil {
+		return x.SubmitFailed
 	}
 	return false
 }
@@ -15325,7 +15334,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x120\n" +
 	"\x05since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"I\n" +
 	"\x12ListTracesResponse\x123\n" +
-	"\x06traces\x18\x01 \x03(\v2\x1b.kaidoku.ui.v1.TraceSummaryR\x06traces\"\xd8\x03\n" +
+	"\x06traces\x18\x01 \x03(\v2\x1b.kaidoku.ui.v1.TraceSummaryR\x06traces\"\xfd\x03\n" +
 	"\fTraceSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
 	"\x06object\x18\x02 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x12\x16\n" +
@@ -15340,7 +15349,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x05edits\x18\b \x03(\v2&.kaidoku.ui.v1.TraceSummary.EditsEntryR\x05edits\x12\x18\n" +
 	"\astartup\x18\t \x03(\tR\astartup\x12 \n" +
 	"\vinterrupted\x18\n" +
-	" \x01(\bR\vinterrupted\x1a8\n" +
+	" \x01(\bR\vinterrupted\x12#\n" +
+	"\rsubmit_failed\x18\v \x01(\bR\fsubmitFailed\x1a8\n" +
 	"\n" +
 	"EditsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

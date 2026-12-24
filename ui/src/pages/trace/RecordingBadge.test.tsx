@@ -29,6 +29,14 @@ describe("RecordingBadge", () => {
     expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("tells a failed submission from a finished recording, in a trace and in a summary", () => {
+    expect(recordingStateOf({ interrupted: false, submitFailure: { reason: "already exists" } })).toBe("submit-failed");
+    expect(recordingStateOf({ interrupted: false, submitFailed: true })).toBe("submit-failed");
+    expect(recordingStateOf({ interrupted: false, submitFailed: false })).toBe("finished");
+    renderBadge("submit-failed");
+    expect(screen.getByLabelText("記録の状態").textContent).toBe("送信に失敗 12:00");
+  });
+
   it("tells an interrupted recording from a finished one", () => {
     expect([undefined, { interrupted: false }, { interrupted: true }].map(recordingStateOf)).toEqual([
       "recording",
