@@ -38,7 +38,7 @@ func newNameReferencesHarness(t *testing.T) *nameReferencesHarness {
 	repo := sourcefetcherfake.New(viewRemote, viewRemote)
 	repo.Commit(domain.Commit{Hash: viewCommitA, Subject: "a"}, map[string]string{
 		refTypesFile:    "package v1\n\ntype Pod struct{}\n",
-		refInformerFile: "package v1\n\ntype Interface interface {\n\tPods() PodInformer\n}\n",
+		refInformerFile: "package v1\n\ntype Interface interface {\n\tPods() PodInformer\n}\n\nfunc (v *version) Pods() PodInformer {\n\treturn &podInformer{factory: v.factory}\n}\n",
 		refGenericFile:  "package informers\n\nfunc (f *sharedInformerFactory) ForResource() { f.Core().V1().Pods() }\n",
 		refControllerApp: "package app\n\n" +
 			"func newPodGarbageCollectorController(ctx ControllerContext) {\n" +
