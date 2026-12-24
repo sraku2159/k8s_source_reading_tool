@@ -80,7 +80,7 @@ service TraceService {
   // invalid_argument、知らないトレースやステップは not_found を返す。
   rpc GetStepValues(GetStepValuesRequest) returns (GetStepValuesResponse);
   // StartRecording は、送信を待たずに記録を始める（kubectl など UI 以外から送るとき）。送信したオブジェクトが分からないので、
-  // 関係する処理には絞らない。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
+  // 記録の中で最初に作られたオブジェクトを基準に、関係する処理を分ける（docs/decisions/0016-trace-filtering.md）。記録の途中なら already_exists、動いているコンポーネントがなければ failed_precondition を返す。
   // UI から送信したとき（ObjectService.SubmitObject）は、記録の途中でなければ、送信したオブジェクトで自動で記録を始める。
   rpc StartRecording(StartRecordingRequest) returns (StartRecordingResponse);
   // StopRecording は記録を終えて、完了したトレースの ID を返す。記録していなければ not_found を返す。記録は、新しい
@@ -781,6 +781,11 @@ message GetRecordingResponse {
   // last_ended は、最後に終わった記録。バックエンドを起動してから終わった記録がなければ空（保存していないので、起動し直すと
   // 忘れる）。
   RecordingEnd last_ended = 3;
+  // object は、記録の途中のトレースの、送信したオブジェクト（TraceSummary.object と同じ）。送信を待たずに始めた記録と起動の
+  // 記録では、name が空。記録していなければ持たない。
+  kaidoku.trace.v1.SubmittedObject object = 4;
+  // startup は、起動の記録の途中なら、その操作で起動するコンポーネントの名前（TraceSummary.startup と同じ）。それ以外では空。
+  repeated string startup = 5;
 }
 
 // RecordingEnd は、終わった記録と、終わった理由。

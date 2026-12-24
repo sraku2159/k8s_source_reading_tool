@@ -103,26 +103,31 @@ describe("FrameVariables", () => {
     expect(within(err).queryByRole("note")).toBeNull();
   });
 
-  // #702: 吹き出しを決まった幅で出すと、横のパネルの右端で切れる。行の左端から右端までの幅で出す。
-  it("lays the reason out under the row, as wide as the row, so the side panel does not cut it", () => {
+  // #702: 決まった幅で出すと、横のパネルの右端で切れる。#974: 行の下に重ねて出すと、下の行が隠れる。
+  it("lays the reason out between the row and the next row, without covering the next row", () => {
     renderVariables();
     const err = screen.getByLabelText("err");
     fireEvent.click(within(err).getByRole("button", { name: "err を読めなかった理由" }));
     const note = within(err).getByRole("note");
-    expect([note.style.position, note.style.top, note.style.left, note.style.right, note.style.width]).toEqual([
-      "absolute",
-      "100%",
-      "0px",
-      "0px",
-      "",
+    expect([note.style.position, note.style.width]).toEqual(["", ""]);
+    // 行（横並びの Group）の中ではなく、行のすぐ下の、変数の項目の中に置く。
+    expect(note.previousElementSibling).toBe(err.firstElementChild);
+    expect(note.parentElement).toBe(err);
+  });
+
+  it("keeps the reason open while the rows below are used", () => {
+    renderVariables();
+    const reason = screen.getByRole("button", { name: "err を読めなかった理由" });
+    fireEvent.click(reason);
+    const below = screen.getByRole("button", { name: "item の中身を読んでいない理由" });
+    fireEvent.mouseDown(below);
+    fireEvent.click(below);
+    expect(screen.getAllByRole("note").map((n) => n.getAttribute("aria-label"))).toEqual([
+      "err を読めなかった理由",
+      "item の中身を読んでいない理由",
     ]);
-    // 位置の基準（position を持ついちばん近い祖先）は行そのもの。
-    let base = note.parentElement;
-    while (base && base.style.position === "") {
-      base = base.parentElement;
-    }
-    expect(base).toBe(err.firstElementChild);
-    expect(base?.style.position).toBe("relative");
+    fireEvent.click(reason);
+    expect(screen.getAllByRole("note")).toHaveLength(1);
   });
 
   it("wraps a long summary instead of cutting it, so the whole summary can be read in a narrow panel", () => {

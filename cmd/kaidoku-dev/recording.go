@@ -170,6 +170,10 @@ func startTargets(sources []usecase.ComponentSource, component domain.ComponentN
 
 func (r recordingControl) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
+func (r recordingControl) CurrentRecording() (usecase.CurrentRecording, bool) {
+	return r.tracing.CurrentRecording()
+}
+
 func (r recordingControl) LastEnded() (usecase.EndedRecording, bool) { return r.tracing.LastEnded() }
 
 // newOverheadMeter は、追跡の重さの測定（usecase.OverheadMeter、#396）を組み立てる。追跡ありの回は recording と同じ

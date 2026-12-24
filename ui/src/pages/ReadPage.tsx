@@ -522,7 +522,8 @@ function FrameValues({ traceId, view, frame: index }: { traceId: string; view: S
           この関数には、引数とローカル変数が記録されていません。
         </Text>
       ) : null}
-      {frameValues ? <FrameVariables values={frameValues} /> : null}
+      {/* フレームを替えたら、開いた値と理由を、別の変数の行に引き継がない。 */}
+      {frameValues ? <FrameVariables key={index} values={frameValues} /> : null}
     </Stack>
   );
 }

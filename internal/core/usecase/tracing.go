@@ -66,6 +66,15 @@ type EndedRecording struct {
 	Err error
 }
 
+// CurrentRecording は、記録の途中のトレースの ID と、何を記録しているか。
+type CurrentRecording struct {
+	ID domain.TraceID
+	// Object は送信したオブジェクト。送信を待たずに始めた記録と、起動の記録では空。
+	Object domain.SubmittedObject
+	// Startup は、起動の記録（RecordStart）で起動するコンポーネント。それ以外では空。
+	Startup []domain.ComponentName
+}
+
 // TargetSource は記録の対象を返す。*Cluster が満たす。
 type TargetSource interface {
 	Targets() []Target
@@ -146,6 +155,9 @@ type stopRule struct {
 // activeRecording は記録の途中のもの。終えるのは watch だけ。
 type activeRecording struct {
 	rec *Recording
+	// object と startup は、記録を始めたときの見出しの写し（domain.TraceHeader の Object と Startup）。始めたあとは変えない。
+	object  domain.SubmittedObject
+	startup []domain.ComponentName
 	// stop は、終える求めの理由。容量1で、最初の求めだけが入る。
 	stop chan StopReason
 	stopRule
@@ -231,7 +243,10 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	if err != nil {
 		return nil, err
 	}
-	a := &activeRecording{rec: rec, stop: make(chan StopReason, 1), stopRule: rule, finished: make(chan struct{})}
+	a := &activeRecording{
+		rec: rec, object: header.Object, startup: slices.Clone(header.Startup),
+		stop: make(chan StopReason, 1), stopRule: rule, finished: make(chan struct{}),
+	}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return a, nil
@@ -285,12 +300,18 @@ func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHead
 
 // Current は、記録の途中のトレースの ID を返す。記録していなければ false を返す。
 func (t *Tracing) Current() (domain.TraceID, bool) {
+	cur, ok := t.CurrentRecording()
+	return cur.ID, ok
+}
+
+// CurrentRecording は、記録の途中のトレースの ID と、何を記録しているかを返す。記録していなければ false を返す。
+func (t *Tracing) CurrentRecording() (CurrentRecording, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.cur == nil {
-		return "", false
+		return CurrentRecording{}, false
 	}
-	return t.cur.rec.ID(), true
+	return CurrentRecording{ID: t.cur.rec.ID(), Object: t.cur.object, Startup: slices.Clone(t.cur.startup)}, true
 }
 
 // LastEnded は、最後に終わった記録を返す。この Tracing でまだ終わった記録がなければ false を返す（保存しないので、バックエンドを

@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { failureMessage, type FailureReasons } from "../../api/failure";
+import type { SubmittedObject } from "../../gen/trace/v1/trace_pb";
 import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
 /**
@@ -45,21 +46,30 @@ export function stopFailureMessage(err: unknown): string | undefined {
 
 /**
  * 記録の状態。unknown は、まだ読んでいないか、読めなかったこと（読めなかったときだけ message がある）。last は、最後に
- * 終わった記録（バックエンドを起動してから終わった記録がなければない）。
+ * 終わった記録（バックエンドを起動してから終わった記録がなければない）。object は記録の途中のトレースの送信した
+ * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。
  */
 export type RecordingStatus =
   | { state: "unknown"; message?: string }
   | { state: "idle"; last?: RecordingEnd }
-  | { state: "recording"; traceId: string; last?: RecordingEnd };
+  | {
+      state: "recording";
+      traceId: string;
+      object?: SubmittedObject;
+      startup: readonly string[];
+      last?: RecordingEnd;
+    };
 
 /** GetRecording の応答を、記録の状態に直す。 */
 export function toRecordingStatus(res: {
   recording: boolean;
   traceId: string;
+  object?: SubmittedObject;
+  startup: readonly string[];
   lastEnded?: RecordingEnd;
 }): RecordingStatus {
   return res.recording
-    ? { state: "recording", traceId: res.traceId, last: res.lastEnded }
+    ? { state: "recording", traceId: res.traceId, object: res.object, startup: res.startup, last: res.lastEnded }
     : { state: "idle", last: res.lastEnded };
 }
 
