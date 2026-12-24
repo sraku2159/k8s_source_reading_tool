@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -49,6 +50,20 @@ func (r *Repository) Commit(c domain.Commit, files map[string]string, refs ...st
 	for _, ref := range refs {
 		r.refs[ref] = c.Hash
 	}
+}
+
+// Tags は、参照先（ブランチとタグを分けていない）の名前と指すコミットを、名前の順に返す。sourcefetcher/git の Tags に当たる。
+func (r *Repository) Tags(_ context.Context, location string) ([]domain.SourceTag, error) {
+	if location != r.location {
+		return nil, fmt.Errorf("fake repository: %q: %w", location, domain.ErrNotFound)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var tags []domain.SourceTag
+	for _, name := range slices.Sorted(maps.Keys(r.refs)) {
+		tags = append(tags, domain.SourceTag{Name: name, Commit: r.refs[name]})
+	}
+	return tags, nil
 }
 
 func (r *Repository) index(hash string) int {

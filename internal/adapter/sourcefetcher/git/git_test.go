@@ -1,11 +1,15 @@
 package git_test
 
 import (
+	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/gitrepotest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcefetcher/git"
@@ -364,5 +368,118 @@ func TestMissingRepositoryIsNotFoundButUnreachableIsNot(t *testing.T) {
 	_, err = f.Resolve(t.Context(), domain.SourceSpec{Location: "https://127.0.0.1:1/o/r.git", Ref: "main"})
 	if err == nil || errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unreachable repository: got %v, want an error other than ErrNotFound", err)
+	}
+}
+
+// Tags は、クローンを作らずに、注釈付きのタグも含めて、タグの指すコミットを返す。
+func TestTagsListsTheRemoteWithoutAClone(t *testing.T) {
+	r := newSmallRepo(t)
+	cache := t.TempDir()
+	f, err := git.New(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Tags(t.Context(), r.Dir)
+	if want := []domain.SourceTag{{Name: "v1.36.0", Commit: r.c2}, {Name: "v1.37.0", Commit: r.c3}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("Tags = %+v, %v, want %+v", got, err, want)
+	}
+	if entries, err := os.ReadDir(cache); err != nil || len(entries) != 0 {
+		t.Errorf("Tags left %v in the cache (%v), want nothing", entries, err)
+	}
+	if _, err := f.Tags(t.Context(), filepath.Join(t.TempDir(), "missing")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Tags of a missing repository = %v, want ErrNotFound", err)
+	}
+	if _, err := f.Tags(t.Context(), "--upload-pack=x"); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Errorf("Tags of an option = %v, want ErrInvalidArgument", err)
+	}
+}
+
+// つながっても答えないリモートでも、期限が来たら戻る。
+func TestTagsStopsWaitingForASilentRemote(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close() // 受け付けずに閉じるので、つないだ側はそれまで待つ。
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := newFetcher(t).Tags(ctx, "http://"+listener.Addr().String()+"/small")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Tags = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("Tags is still waiting 10 seconds after a deadline of 200ms")
+	}
+}
+
+// 参照先の指すものが手元と同じなら取り込まず、違えば取り込む。取り込んだかは、リモートに足した別のタグがクローンに入ったかで見る。
+func TestResolveFetchesOnlyWhenTheRefChanged(t *testing.T) {
+	for _, tt := range []struct {
+		name, ref string
+		change    func(r smallRepo) string // リモートを変え、解決した先のコミットを返す
+		fetched   bool
+	}{
+		{"the same release tag", "v1.36.0", func(r smallRepo) string { return r.c2 }, false},
+		{"the same annotated tag by its full name", "refs/tags/v1.37.0", func(r smallRepo) string { return r.c3 }, false},
+		{"the same branch", "feature", func(r smallRepo) string { return r.c1 }, false},
+		{"a commit in the clone", "", func(r smallRepo) string { return r.c1 }, false},
+		{"a moved release tag", "v1.36.0", func(r smallRepo) string { r.Git("tag", "-f", "v1.36.0", r.c1); return r.c1 }, true},
+		{"a branch that moved on", "main", func(r smallRepo) string {
+			return r.Commit("a later change", map[string]string{"cmd/main.go": v1Main})
+		}, true},
+		{"a branch with the name of the tag", "v1.36.0", func(r smallRepo) string { r.Git("branch", "v1.36.0", r.c1); return r.c2 }, true},
+		{"an expression", "v1.36.0~1", func(r smallRepo) string { return r.c1 }, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newSmallRepo(t)
+			f := newFetcher(t)
+			spec := domain.SourceSpec{Location: r.Dir, Ref: tt.ref}
+			if spec.Ref == "" {
+				spec.Ref = r.c1
+			}
+			if _, err := f.Resolve(t.Context(), spec); err != nil {
+				t.Fatal(err)
+			}
+			r.Git("tag", "marker")
+			want := tt.change(r)
+			if got, err := f.Resolve(t.Context(), spec); err != nil || got.Commit != want {
+				t.Errorf("Resolve = %q, %v, want %q", got.Commit, err, want)
+			}
+			_, err := f.Local(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: "marker"})
+			if fetched := err == nil; fetched != tt.fetched {
+				t.Errorf("fetched = %v, want %v", fetched, tt.fetched)
+			}
+		})
+	}
+}
+
+// リモートにつながらないとき、動かさない約束のもの（リリースのタグとコミット）は手元のもので解決し、ブランチは誤りにする。
+func TestResolveWithoutTheRemote(t *testing.T) {
+	r := newSmallRepo(t)
+	f := newFetcher(t)
+	const unreachable = "http://127.0.0.1:1/small"
+	disconnect := gitrepotest.Redirect(t, unreachable, r.Repo)
+	spec := func(ref string) domain.SourceSpec { return domain.SourceSpec{Location: unreachable, Ref: ref} }
+	for _, ref := range []string{"v1.36.0", "main", r.c1} {
+		if _, err := f.Resolve(t.Context(), spec(ref)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	disconnect()
+	for ref, want := range map[string]string{"v1.36.0": r.c2, "v1.37.0": r.c3, r.c1: r.c1} {
+		if got, err := f.Resolve(t.Context(), spec(ref)); err != nil || got.Commit != want {
+			t.Errorf("Resolve(%q) = %q, %v, want %q", ref, got.Commit, err, want)
+		}
+	}
+	for _, ref := range []string{"main", "v1.38.0"} {
+		if got, err := f.Resolve(t.Context(), spec(ref)); err == nil || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Resolve(%q) = %q, %v, want an error that is not ErrNotFound", ref, got.Commit, err)
+		}
 	}
 }

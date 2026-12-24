@@ -22,6 +22,7 @@ import {
   type WatchEventsRequest,
   type WatchEventsResponse,
 } from "../gen/ui/v1/ui_pb";
+import { ReleaseService } from "../gen/ui/v1/release_pb";
 
 /** 偽のサーバーの実装。書かなかった RPC は空の応答を返す。 */
 export interface FakeServices {
@@ -36,6 +37,7 @@ export interface FakeServices {
   sourceEdits?: Partial<ServiceImpl<typeof SourceEditService>>;
   probes?: Partial<ServiceImpl<typeof ProbeService>>;
   features?: Partial<ServiceImpl<typeof FeatureService>>;
+  releases?: Partial<ServiceImpl<typeof ReleaseService>>;
   disk?: Partial<ServiceImpl<typeof DiskService>>;
   goals?: Partial<ServiceImpl<typeof GoalService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
@@ -114,6 +116,10 @@ const emptyFeatures: ServiceImpl<typeof FeatureService> = {
   getDefinitions: () => ({}),
   reloadDefinitions: () => ({}),
   checkVersionSkew: () => ({}),
+};
+
+const emptyReleases: ServiceImpl<typeof ReleaseService> = {
+  listReleases: () => ({}),
 };
 
 const emptyDisk: ServiceImpl<typeof DiskService> = {
@@ -199,6 +205,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(SourceEditService, { ...emptySourceEdits, ...services.sourceEdits });
     service(ProbeService, { ...emptyProbes, ...services.probes });
     service(FeatureService, { ...emptyFeatures, ...services.features });
+    service(ReleaseService, { ...emptyReleases, ...services.releases });
     service(DiskService, { ...emptyDisk, ...services.disk });
     service(GoalService, { ...emptyGoals, ...services.goals });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });

@@ -36,9 +36,23 @@ func New(t *testing.T) *Repo {
 // 環境変数を変えるので、t.Parallel のテストでは使えない。
 func RequireExplicitBareRepository(t *testing.T) {
 	t.Helper()
+	setConfig(t, "safe.bareRepository", "explicit")
+}
+
+// Redirect は、このテストのあいだ、取得元 url を git に from のリポジトリとして読ませ、つながりを切る関数を返す。切ったあとは、
+// url に直接つなごうとする。環境変数を変えるので、t.Parallel のテストでは使えない。
+func Redirect(t *testing.T, url string, from *Repo) (disconnect func()) {
+	t.Helper()
+	setConfig(t, "url."+from.Dir+".insteadOf", url)
+	return func() { t.Setenv("GIT_CONFIG_COUNT", "0") }
+}
+
+// setConfig は、このテストのあいだ、全体設定を外した git にも効く設定を1つ置く。
+func setConfig(t *testing.T, key, value string) {
+	t.Helper()
 	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
-	t.Setenv("GIT_CONFIG_VALUE_0", "explicit")
+	t.Setenv("GIT_CONFIG_KEY_0", key)
+	t.Setenv("GIT_CONFIG_VALUE_0", value)
 }
 
 // Git は、リポジトリで git を実行して標準出力を返す。失敗したらテストを止める。

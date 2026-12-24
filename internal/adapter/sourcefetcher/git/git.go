@@ -52,8 +52,8 @@ func (f *Fetcher) lock(path string) func() {
 	return l.Unlock
 }
 
-// Resolve は port.SourceFetcher を満たす。Location の最新のブランチとタグをクローンに取り込んでから、
-// Ref をコミットに解決する。ブランチ、タグ、コミットのハッシュのどれでも同じコミットに解決できる。
+// Resolve は port.SourceFetcher を満たす。Ref の指すものがリモートと手元のクローンで違えば、Location の最新のブランチとタグを
+// 取り込んでから（upToDate）、Ref をコミットに解決する。ブランチ、タグ、コミットのハッシュのどれでも同じコミットに解決できる。
 func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error) {
 	if err := gitrepo.CheckArg("location", spec.Location); err != nil {
 		return domain.ResolvedSource{}, err
@@ -70,8 +70,10 @@ func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.R
 	}
 	dir := gitrepo.CachePath(f.cacheDir, spec.Location)
 	defer f.lock(dir)()
-	if err := syncClone(ctx, location, dir, spec.Ref); err != nil {
-		return domain.ResolvedSource{}, err
+	if !upToDate(ctx, spec, location, dir) {
+		if err := syncClone(ctx, location, dir, spec.Ref); err != nil {
+			return domain.ResolvedSource{}, err
+		}
 	}
 	commit, err := revParse(ctx, dir, spec.Ref)
 	if err != nil {

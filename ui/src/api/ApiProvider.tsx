@@ -12,6 +12,7 @@ import {
   createGoalClient,
   createObjectClient,
   createProbeClient,
+  createReleaseClient,
   createSnapshotClient,
   createSourceClient,
   createSourceEditClient,
@@ -25,6 +26,7 @@ import {
   type GoalClient,
   type ObjectClient,
   type ProbeClient,
+  type ReleaseClient,
   type SnapshotClient,
   type SourceClient,
   type SourceEditClient,
@@ -44,6 +46,7 @@ export interface Api {
   detailed: DetailedFunctionClient;
   probes: ProbeClient;
   features: FeatureClient;
+  releases: ReleaseClient;
   disk: DiskClient;
   sources: SourceClient;
   sourceEdits: SourceEditClient;
@@ -73,6 +76,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       detailed: createDetailedFunctionClient(transport),
       probes: createProbeClient(transport),
       features: createFeatureClient(transport),
+      releases: createReleaseClient(transport),
       disk: createDiskClient(transport),
       sources: createSourceClient(transport),
       sourceEdits: createSourceEditClient(transport),

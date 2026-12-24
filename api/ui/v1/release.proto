@@ -1,0 +1,50 @@
+// 正式リリースの一覧（docs/decisions/0039-release-list-and-default.md）。起動の画面で、バージョンを選ぶのに使う。
+// 話し方と誤りの返し方は ui.proto と同じ。
+syntax = "proto3";
+
+package kaidoku.ui.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// ReleaseService は、ソースのリポジトリの正式リリースの一覧。
+service ReleaseService {
+  // ListReleases は、コンポーネントのビルドに使うソースごとの正式リリースを返す（usecase.ReleaseList）。前に確かめてから
+  // check_interval がたっていれば、リポジトリに確かめてから返すので、つながらないと 15 秒ほどかかることがある。確かめるのに
+  // 失敗しても誤りにはせず、前に確かめた一覧と、失敗の理由（SourceReleases.problem）を返す。
+  rpc ListReleases(ListReleasesRequest) returns (ListReleasesResponse);
+}
+
+message ListReleasesRequest {
+  // refresh は、前に確かめてからの時間によらず、いま確かめること。
+  bool refresh = 1;
+}
+
+message ListReleasesResponse {
+  // sources は、ソースの定義の順。
+  repeated SourceReleases sources = 1;
+  // check_interval は、求められなくても確かめ直すまでの時間。
+  google.protobuf.Duration check_interval = 2;
+}
+
+// SourceReleases は、ソース1つの正式リリースの一覧（usecase.SourceReleases）。
+message SourceReleases {
+  // source は、ソースの名前（kubernetes、etcd）。
+  string source = 1;
+  // components は、このソースからビルドするコンポーネントの名前。
+  repeated string components = 2;
+  // releases は、バージョンの新しいものから順の正式リリース。先頭が最新。alpha、beta、rc は入れない。
+  repeated Release releases = 3;
+  // checked_at は、releases を確かめた時刻。一度も確かめられていなければ載せない。
+  google.protobuf.Timestamp checked_at = 4;
+  // problem は、最後の確かめが失敗した理由。成功していれば空。空でないとき、releases は前に確かめたもの。
+  string problem = 5;
+}
+
+// Release は、正式リリース1つ（domain.Release）。
+message Release {
+  // tag はタグの名前（例: v1.38.0）。参照先の指定（SourceSpec.ref）にそのまま使える。
+  string tag = 1;
+  // line は、パッチを除いたバージョン（例: 1.38）。一覧をまとめるのに使う。
+  string line = 2;
+}

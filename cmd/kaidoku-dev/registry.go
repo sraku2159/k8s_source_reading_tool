@@ -12,6 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
 // 実装の登録の定義（composition root）。
@@ -74,6 +75,8 @@ type Env struct {
 	// Definitions は、外の定義の置き場（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
 	// 同梱の定義に外の定義を重ねたいまの定義を得る（definitions.go）。nil なら同梱の定義だけを使う。
 	Definitions *definitions.Store
+	// Releases は、最後に確かめた正式リリースのタグ（releases.go）。正式リリースの一覧を組み立てるときは必須。
+	Releases *usecase.KnownReleases
 }
 
 // registry は、1つの拡張点の実装の登録。
