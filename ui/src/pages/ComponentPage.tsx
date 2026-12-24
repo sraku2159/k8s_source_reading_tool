@@ -1,8 +1,9 @@
-import { Alert, Anchor, Badge, Group, Stack, Title } from "@mantine/core";
-import { Link, NavLink, Outlet, useParams } from "react-router";
+import { Alert, Badge, Group, Stack, Title } from "@mantine/core";
+import { NavLink, Outlet, useParams } from "react-router";
 import { findState, stateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { componentPages } from "./component/componentPageLinks";
+import { BuildFailureAlert } from "./overview/BuildFailureAlert";
 import { stateColor } from "./overview/stateColor";
 
 /** コンポーネントの詳細。今の状態と、子のページ（設定値、feature gate、参照先など）への移動を出し、子のページを表示する。 */
@@ -21,14 +22,7 @@ export function ComponentPage() {
           {state ? stateLabel(state.state) : "状態を取得中"}
         </Badge>
       </Group>
-      {state?.buildError ? (
-        <Alert color="danger" aria-label="ビルドの失敗">
-          ビルドに失敗しました: {state.buildError}{" "}
-          <Anchor component={Link} to="logs?kind=build" inherit>
-            ビルドのログを見る
-          </Anchor>
-        </Alert>
-      ) : null}
+      {state?.buildError ? <BuildFailureAlert key={component} name={component} error={state.buildError} /> : null}
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <SubPageTabs />
       <Outlet />

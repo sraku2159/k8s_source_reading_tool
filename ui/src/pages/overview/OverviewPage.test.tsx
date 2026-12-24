@@ -353,6 +353,25 @@ describe("OverviewPage diagram", () => {
     );
   });
 
+  it("shows the last lines of the last build when the build failed", async () => {
+    const asked: string[] = [];
+    open({
+      getStatus: () => ({ components: [{ component: "etcd", state: "failed", buildError: "exit status 1" }] }),
+      watchLogs: async function* (req, ctx) {
+        asked.push(`${req.component}/${req.kind}`);
+        const texts = ["$ cd /src && go build .", "an earlier failure", "$ cd /src && go build ."];
+        yield { lines: [...texts, "# etcd/server", "server.go:12:3: undefined: foo"].map((text) => ({ text })) };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    const lines = await within(panel).findByRole("region", { name: "ビルドのログの最後の行" });
+    expect(lines.textContent).toContain("# etcd/server\nserver.go:12:3: undefined: foo");
+    expect(lines.textContent).not.toContain("an earlier failure");
+    expect(asked).toEqual(["etcd/build"]);
+  });
+
   it("shows the exit code, the reason and the last log lines of a failed process", async () => {
     const asked: string[] = [];
     const { feed } = open({
