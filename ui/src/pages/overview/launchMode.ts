@@ -9,7 +9,7 @@ export const launchChoices: readonly { value: LaunchChoice; label: string; note:
   {
     value: "fitted",
     label: "合わせて起動",
-    note: "このツールが、ビルドしたバイナリにない起動オプションを外し、そのバージョンに要るものを足してから起動します。変えたものは、図のコンポーネントを押すと読めます。",
+    note: "このツールが、ビルドしたバイナリにない起動オプションを外し、そのバージョンに要るものを足してから起動します。変えたものは、図のコンポーネントを押すと読めます。設定のページで変えた起動オプションは、どちらを選んでも外しません。",
     mode: LaunchMode.FITTED,
   },
   {

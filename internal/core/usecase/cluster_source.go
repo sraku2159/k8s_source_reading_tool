@@ -57,6 +57,24 @@ func (p preparedSources) with(def domain.ComponentDefinition, ps domain.Prepared
 	return p
 }
 
+// adding は、コンポーネント def のビルドに使うソースとして ps を足したものを返す。コンポーネントごとに指定したものかは、ps の Rule で
+// 決める。
+func (p preparedSources) adding(def domain.ComponentDefinition, ps domain.PreparedSource) preparedSources {
+	out := preparedSources{sources: maps.Clone(p.sources), components: maps.Clone(p.components)}
+	if ps.Rule == domain.SourceComponentPinned {
+		if out.components == nil {
+			out.components = map[domain.ComponentName]domain.PreparedSource{}
+		}
+		out.components[def.Name] = ps
+		return out
+	}
+	if out.sources == nil {
+		out.sources = map[domain.SourceName]domain.PreparedSource{}
+	}
+	out.sources[ps.Name] = ps
+	return out
+}
+
 // prepareSources は、ソースを依存元が先になる順に用意し（参照先の決定、解決、取り出し、Go のバージョン）、そのあとで、
 // コンポーネントごとに指定したソースを order の順に用意する。用意したものと、クラスタ全体の参照先で用意したソースを
 // 用意した順に並べたものを返す。同じソースの同じ指定は1回だけ解決して取り出す。

@@ -79,6 +79,8 @@ type options struct {
 	tools []diskinventory.Dir
 	// lastStarted は、前のバックエンドが残した、最後の起動の内容（usecase.ClusterConfig.LastStarted）。withLastStart が読む。
 	lastStarted usecase.LastStart
+	// lastStartedErr は、前のバックエンドが残した内容を読めなかった理由（usecase.ClusterConfig.LastStartedErr）。
+	lastStartedErr error
 	// saveLastStarted は、最後の起動の内容を残す（usecase.ClusterConfig.SaveLastStarted）。withLastStart が決める。
 	saveLastStarted func(usecase.LastStart) error
 }
@@ -245,6 +247,10 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		closers = append(closers, c)
 	}
 	env.Catalog = parts.catalog
+	// ほかの機能を組み立てる前に読み戻す。古いトレースを消す処理や Node の維持が、始めから動いているコンポーネントを見るように。
+	if err := restoreCluster(ctx, parts.cluster, log); err != nil {
+		return nil, err
+	}
 	shared, err := newSharedParts(env, opts, parts.edits)
 	if err != nil {
 		return nil, err
@@ -284,6 +290,17 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	}, nil
 }
 
+// restoreCluster は、前のバックエンドが起動したクラスタの内容を cluster に読み戻す（#993）。読み戻せなかったものはログに書く。
+func restoreCluster(ctx context.Context, cluster *usecase.Cluster, log *slog.Logger) error {
+	if err := cluster.Restore(ctx); err != nil {
+		return err
+	}
+	for _, p := range cluster.NotRestored() {
+		log.Warn("not restored after the restart; start the cluster again", "component", p.Component, "cause", p.Cause, "detail", p.Detail)
+	}
+	return nil
+}
+
 // newEnv は、opts から実装に渡す設定を作り、外の定義の報告をログに出し、作業用のディレクトリを用意する。
 func newEnv(opts options, log *slog.Logger) (Env, error) {
 	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
@@ -302,10 +319,10 @@ func withLastStart(env Env, opts options, log *slog.Logger) options {
 	file := lastStartFile(env)
 	last, err := file.Load()
 	if err != nil {
-		// 読めなくても、起動の入力に最後のバージョンと渡し方が出ないだけなので、続ける。
+		// 読めなくても、クラスタを起動し直せば使えるので続ける。読めなかったことは画面にも出す（usecase.Cluster.Restore）。
 		log.Warn("ignore the record of the last start", "error", err)
 	}
-	opts.lastStarted, opts.saveLastStarted = last, saveLastStart(file, log)
+	opts.lastStarted, opts.lastStartedErr, opts.saveLastStarted = last, err, saveLastStart(file, log)
 	return opts
 }
 
@@ -421,6 +438,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		WorkDir:           env.WorkDir,
 		BeforeRun:         attach.beforeRun,
 		LastStarted:       opts.lastStarted,
+		LastStartedErr:    opts.lastStartedErr,
 		SaveLastStarted:   opts.saveLastStarted,
 		ReadFile:          os.ReadFile,
 		WriteFile:         writeFile,

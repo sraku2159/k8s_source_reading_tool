@@ -20,7 +20,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// 同じ作業用のディレクトリでバックエンドを作り直すと、前のバックエンドの最後の起動が ListSources に出る。
+// 同じ作業用のディレクトリでバックエンドを作り直すと、前のバックエンドの最後の起動が ListSources に出て、同じソースでビルドし直せる。
 func TestLastStartReachesTheNextBackend(t *testing.T) {
 	const ref = "last-start"
 	fakeRepository().Commit(domain.Commit{Hash: "1a57", Subject: "for the last start"}, map[string]string{".go-version": "1.26.2\n"}, ref)
@@ -43,12 +43,16 @@ func TestLastStartReachesTheNextBackend(t *testing.T) {
 			t.Fatalf("the last start was not saved: %v", err)
 		}
 	}
-	resp, err := client().ListSources(t.Context(), connect.NewRequest(&uiv1.ListSourcesRequest{}))
+	next := client()
+	resp, err := next.ListSources(t.Context(), connect.NewRequest(&uiv1.ListSourcesRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Msg.GetSources()) != 0 || len(resp.Msg.GetLastStarted()) == 0 || resp.Msg.GetLastLaunchMode() != uiv1.LaunchMode_LAUNCH_MODE_FITTED {
-		t.Errorf("ListSources = %v, want only the last start of the other backend", resp.Msg)
+	if n := len(resp.Msg.GetLastStarted()); n == 0 || len(resp.Msg.GetSources()) != n || len(resp.Msg.GetNotRestored()) != 0 || resp.Msg.GetLastLaunchMode() != uiv1.LaunchMode_LAUNCH_MODE_FITTED {
+		t.Errorf("ListSources = %v, want the last start of the other backend", resp.Msg)
+	}
+	if _, err := next.RebuildComponent(t.Context(), connect.NewRequest(&uiv1.RebuildComponentRequest{Component: "kube-scheduler"})); err != nil {
+		t.Errorf("RebuildComponent: %v", err)
 	}
 }
 

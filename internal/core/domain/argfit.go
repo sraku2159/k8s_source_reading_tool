@@ -23,6 +23,9 @@ type StartSpec struct {
 	Launch LaunchMode
 	// ResetData は、起動する前に、保存したデータ（etcd のデータなど）を消すこと。ゼロ値は残す。
 	ResetData bool
+	// ResetSettings は、変えた設定値（起動オプションと feature gate）をデフォルトに戻すコンポーネント。ほかは、参照先を変えても
+	// 最後のビルドの設定値のまま起動する。
+	ResetSettings []ComponentName
 }
 
 // LaunchMode は、指定がないときのデフォルトを補った、起動の引数の渡し方を返す。

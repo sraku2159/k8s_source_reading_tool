@@ -32,7 +32,8 @@ func TestPreviewStart(t *testing.T) {
 			{Component: "etcd", Build: domain.BuildUndecided, Reason: domain.BuildReasonFollows},
 			{Component: "kube-apiserver", Planned: domain.PlannedReference{Spec: planned, Known: true}, Previous: &old,
 				Build: domain.BuildNeeded, Reason: domain.BuildReasonChanged, Running: true,
-				Go: &domain.GoChoice{Version: "1.8.7", Declared: "1.7.5", Reason: "no arm64 release"}},
+				Go:       &domain.GoChoice{Version: "1.8.7", Declared: "1.7.5", Reason: "no arm64 release"},
+				Settings: domain.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": true}}},
 		},
 		Data: []usecase.DataPreview{{Component: "etcd", Incomplete: true, Sources: []usecase.DataSourcePreview{{
 			Source: "kubernetes", Newest: domain.DataWriter{Ref: "v1.36.0", Commit: "abc"},
@@ -54,7 +55,8 @@ func TestPreviewStart(t *testing.T) {
 		Components: []*uiv1.ComponentPreview{
 			{Component: "etcd", Build: "undecided", Reason: "follows"},
 			{Component: "kube-apiserver", Planned: spec("v1.35.0"), Previous: spec("v1.36.0"), Build: "build", Reason: "changed", Running: true,
-				Go: &uiv1.GoChoice{Version: "1.8.7", Declared: "1.7.5", Reason: "no arm64 release"}},
+				Go:       &uiv1.GoChoice{Version: "1.8.7", Declared: "1.7.5", Reason: "no arm64 release"},
+				Settings: &commonv1.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": true}}},
 		},
 		Data: []*uiv1.DataPreview{{Component: "etcd", Incomplete: true, Sources: []*uiv1.DataSourcePreview{{
 			Source: "kubernetes", NewestRef: "v1.36.0", NewestCommit: "abc", Planned: spec("v1.35.0"), Order: "older",

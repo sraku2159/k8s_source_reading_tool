@@ -4,6 +4,8 @@ import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
+import { ChangedSettings } from "./ChangedSettings";
+import { withReset } from "./changedOptions";
 import type { StartInput } from "./kubernetesVersion";
 import type { LaunchChoice } from "./launchMode";
 import { LaunchModePicker } from "./LaunchModePicker";
@@ -20,9 +22,9 @@ import { useStartPreview } from "./useStartPreview";
 
 /**
  * 起動の前の確認（docs/decisions/0036-dynamic-capabilities.md の「画面の流れ」の2、#842）。何をビルドし、何を起動し直し、
- * 残っているデータがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データを残すか消すかを選ばせる。見込みを
- * 読めなくても、データを残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
- * 起動を選んだとき（resetData は、データを消してから起動すること）。
+ * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
+ * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
+ * 起動を選んだとき。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -35,17 +37,27 @@ export function StartConfirmModal({ opened, ...body }: { opened: boolean } & Con
 interface ConfirmProps {
   input: StartInput;
   onLaunchChange: (choice: LaunchChoice) => void;
-  onStart: (resetData: boolean) => void;
+  onStart: (resets: StartResets) => void;
   onClose: () => void;
 }
 
-/** 確認の中身。閉じると消えるので、データを消す選択は、開くたびに「残す」に戻る。 */
+/** 起動の前の確認で選ぶ、起動の前に元に戻すもの（StartInput の同じ名前の項目）。 */
+export type StartResets = Pick<StartInput, "resetData" | "resetSettings">;
+
+/** 確認の中身。閉じると消えるので、元に戻す選択は、開くたびに「残す」に戻る。 */
 function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
+  const [resetSettings, setResetSettings] = useState<string[]>([]);
   return (
     <>
-      <Preview input={input} resetData={resetData} onResetDataChange={setResetData} />
+      <Preview
+        input={input}
+        resetData={resetData}
+        onResetDataChange={setResetData}
+        resetSettings={resetSettings}
+        onResetSettingsChange={setResetSettings}
+      />
       <BuildSpaceNotice />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
@@ -54,7 +66,11 @@ function Confirm({ input, onLaunchChange, onStart, onClose }: ConfirmProps) {
         <Button variant="default" onClick={onClose}>
           起動しない
         </Button>
-        <Button data-autofocus color={resetData ? "danger" : undefined} onClick={() => onStart(resetData)}>
+        <Button
+          data-autofocus
+          color={resetData ? "danger" : undefined}
+          onClick={() => onStart({ resetData, resetSettings })}
+        >
           {resetData ? "データを消して起動" : "この内容で起動"}
         </Button>
       </Group>
@@ -68,7 +84,13 @@ interface ResetChoice {
   onResetDataChange: (reset: boolean) => void;
 }
 
-function Preview({ input, ...reset }: { input: StartInput } & ResetChoice) {
+interface PreviewProps extends ResetChoice {
+  input: StartInput;
+  resetSettings: readonly string[];
+  onResetSettingsChange: (reset: string[]) => void;
+}
+
+function Preview({ input, resetSettings, onResetSettingsChange, ...reset }: PreviewProps) {
   const value = useStartPreview(input);
   switch (value.state) {
     case "loading":
@@ -81,13 +103,21 @@ function Preview({ input, ...reset }: { input: StartInput } & ResetChoice) {
     case "failed":
       return (
         <Alert color="neutral">
-          何が起きるかを調べられませんでした: {value.message}。このまま起動することはできます。
+          何が起きるかを調べられませんでした: {value.message}
+          。データと変えた起動オプションを残したまま、起動することはできます。
         </Alert>
       );
     case "loaded":
       return (
         <>
-          <Builds components={value.preview.components} />
+          <Builds components={withReset(value.preview.components, resetSettings)} />
+          <Part title="変えた起動オプション">
+            <ChangedSettings
+              components={value.preview.components}
+              reset={resetSettings}
+              onChange={onResetSettingsChange}
+            />
+          </Part>
           <Data data={value.preview.data} {...reset} />
         </>
       );

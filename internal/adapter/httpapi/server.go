@@ -43,6 +43,7 @@ type Cluster interface {
 	Status(ctx context.Context) ([]usecase.ComponentStateEvent, error)
 	Sources() []usecase.ComponentSource
 	LastStarted() usecase.LastStart
+	NotRestored() []usecase.RestoreProblem
 	Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error)
 	RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error)
 }
@@ -268,6 +269,7 @@ func (s *Server) ListSources(ctx context.Context, _ *connect.Request[uiv1.ListSo
 		Sources:        componentSourcesToProto(s.cluster.Operations.Sources()),
 		LastStarted:    componentSourcesToProto(last.Sources),
 		LastLaunchMode: launchModeToProto(last.Launch),
+		NotRestored:    commonproto.Map(s.cluster.Operations.NotRestored(), restoreProblemToProto),
 	}
 	if s.cluster.SourceCatalog != nil {
 		defs, err := s.cluster.SourceCatalog.Sources(ctx)
@@ -335,7 +337,7 @@ func (s *Server) RebuildComponent(ctx context.Context, req *connect.Request[uiv1
 }
 
 // checkBuilt は、name が定義にあって、最後の起動でビルドされていることを確かめる。定義になければ not_found を、
-// まだビルドしていなければ failed_precondition を返す（裏で始めてから失敗を配信するより、すぐに知らせるため）。
+// まだビルドしていないか、前の起動から読み戻せなかったなら failed_precondition を返す（裏で始めてから失敗を配信するより、すぐに知らせるため）。
 func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) error {
 	if slices.ContainsFunc(s.cluster.Operations.Sources(), func(c usecase.ComponentSource) bool { return c.Component == name }) {
 		return nil
@@ -346,6 +348,9 @@ func (s *Server) checkBuilt(ctx context.Context, name domain.ComponentName) erro
 	}
 	if !slices.ContainsFunc(defs, func(d domain.ComponentDefinition) bool { return d.Name == name }) {
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("component %q: %w", name, domain.ErrNotFound))
+	}
+	if err := usecase.NotRestoredError(s.cluster.Operations.NotRestored(), name); err != nil {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("component %q: %w", name, err))
 	}
 	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("component %q has not been built yet: %w", name, domain.ErrNotReady))
 }

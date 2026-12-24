@@ -494,6 +494,19 @@ message ListSourcesResponse {
   // last_launch_mode は、最後の起動での引数の渡し方。last_started と同じく、バックエンドを作り直したあとも残る。まだ一度も
   // 起動していなければ UNSPECIFIED。
   LaunchMode last_launch_mode = 4;
+  // not_restored は、バックエンドを起動し直したあと、前の起動の内容を読み戻せなかったもの。sources に入らない。クラスタを起動
+  // し直すと空になる。
+  repeated RestoreProblem not_restored = 5;
+}
+
+// RestoreProblem は、読み戻せなかったコンポーネントと、その理由（usecase.RestoreProblem）。
+message RestoreProblem {
+  // component は、コンポーネントの名前。記録のファイルを読めず、何も読み戻していなければ空。
+  string component = 1;
+  // cause は、原因の種類（usecase.RestoreCause の値）。
+  string cause = 2;
+  // detail は、元の誤りの文。なければ空。
+  string detail = 3;
 }
 
 // ComponentSource は、コンポーネントと、そのビルドに使ったソース（usecase.ComponentSource）。
@@ -937,6 +950,9 @@ message StartClusterRequest {
   // reset_data は、すべてのビルドが成功したあと、起動する前に、保存したデータ（etcd のデータなど）をすべて消す。戻せない。
   // ビルドに失敗したら消さない。
   bool reset_data = 5;
+  // reset_settings は、変えた設定値（起動オプションと feature gate）をデフォルトに戻すコンポーネントの名前。ほかは、参照先を
+  // 変えても、最後のビルドの設定値のまま起動する。
+  repeated string reset_settings = 6;
 }
 message StartClusterResponse {}
 
@@ -965,6 +981,9 @@ message ComponentPreview {
   bool running = 6;
   // go は、ビルドに使う Go。起動してソースを取り出すまで決まらなければ載せない。
   GoChoice go = 7;
+  // settings は、変えてある設定値。StartClusterRequest.reset_settings で戻さなければ、このまま起動に使う。planned が受け取る
+  // 値かは確かめていない。
+  kaidoku.common.v1.Settings settings = 8;
 }
 
 // GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手（domain.GoChoice）。

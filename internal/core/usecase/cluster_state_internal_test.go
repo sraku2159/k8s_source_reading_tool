@@ -18,7 +18,7 @@ func TestClusterStateNotifies(t *testing.T) {
 		notified bool
 		targets  int
 	}{
-		{"setAllSources", func() { s.setAllSources([]ComponentSource{{Component: name}}) }, true, 0},
+		{"setAllSources", func() { s.setAllSources([]ComponentSource{{Component: name}}, nil) }, true, 0},
 		{"setStarted", func() { s.setStarted(name, domain.Process{Component: name, PID: 1}) }, false, 1},
 		{"notify", s.notify, true, 1},
 		{"clearStarted", func() { s.clearStarted(name) }, true, 0},
@@ -46,7 +46,7 @@ func TestClusterStateKeepsItsOwnSources(t *testing.T) {
 	const name = domain.ComponentName("etcd")
 	list := []ComponentSource{{Component: name, Source: domain.PreparedSource{Name: "etcd"}}}
 	s := newClusterState(LastStart{Sources: list})
-	s.setAllSources(list)
+	s.setAllSources(list, nil)
 	s.setSelectedSources(list)
 	list[0].Source.Name = "changed"
 	for what, read := range map[string]func() []ComponentSource{

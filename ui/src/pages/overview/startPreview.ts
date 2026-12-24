@@ -21,13 +21,14 @@ export function describeVersions({ planned, previous }: Pick<ComponentPreview, "
   return before === undefined || before === after ? after : `${before} → ${after}`;
 }
 
-/** ビルドするかと、その理由（domain.BuildOutlook と domain.BuildReason の値ごと）。 */
+/** ビルドするかと、その理由（domain.BuildOutlook と domain.BuildReason の値ごと。settings だけは画面で付ける。withReset）。 */
 const buildTexts: Record<string, string> = {
   "build first": "ビルドします。このツールを起動してから、まだビルドしていません。",
   "build changed": "ビルドします。前のビルドと違うバージョンです。",
   "build edited": "ビルドします。重ねていた書き換えを外し、元のソースに戻します。",
   "build failed": "ビルドします。最後のビルドが成功していません。",
   "build working-tree": "ビルドします。作業ツリーは、いつもビルドし直します。",
+  "build settings": "ビルドします。変えた起動オプションをデフォルトに戻します。",
   "reuse same": "前のビルドを使います。",
   "undecided moving": "起動してから決まります。指定の指すコミットを起動のときに調べ、前のビルドと違えばビルドします。",
   "undecided follows":
