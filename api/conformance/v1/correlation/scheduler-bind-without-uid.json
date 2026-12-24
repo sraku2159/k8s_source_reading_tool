@@ -1,0 +1,37 @@
+{
+  "name": "scheduler-bind-without-uid",
+  "note": "v1.6 の kube-scheduler（#980）。queue への追加と bind の関数を観測できず、binder が受け取る Binding に Pod の UID がない（uid が空）。watch のイベントは resourceVersion で assume に結び、assume と bind は Pod の名前空間と名前で、assume と status の更新は UID で結ぶ。a は、最後に同じ名前の Pod（a2）として作り直す。名前が同じで名前空間が違う Pod（other/a）は結ばない。a の1回目の bind は失敗し、2回目の assume は bind の前に終わる。2回目の bind は、直前の3回目の assume にだけ結ぶ。",
+  "checkTruth": true,
+  "events": [
+    {"id":"e0","truth":"a","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20Z","extracted":{"key":"/registry/pods/default/a","revision":"13"}}},
+    {"id":"e1","truth":"x","event":{"probe":"apiserver-etcd-watch-recv","component":"kube-apiserver","goroutine":"872","time":"2023-11-14T22:13:20.001Z","extracted":{"key":"/registry/pods/other/a","revision":"14"}}},
+    {"id":"e2","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.002Z","extracted":{"uid":"uid-a","name":"a","namespace":"default","resourceVersion":"13","node":"n1"}}},
+    {"id":"e3","truth":"x","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.003Z","extracted":{"uid":"uid-x","name":"a","namespace":"other","resourceVersion":"14","node":"n1"}}},
+    {"id":"e4","truth":"x","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"901","time":"2023-11-14T22:13:20.004Z","extracted":{"uid":"","name":"a","namespace":"other","node":"n1"}}},
+    {"id":"e5","truth":"a","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"900","time":"2023-11-14T22:13:20.005Z","extracted":{"uid":"","name":"a","namespace":"default","node":"n1"}}},
+    {"id":"e6","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.006Z","extracted":{"uid":"uid-a","name":"a","namespace":"default","resourceVersion":"13","node":"n3"}}},
+    {"id":"e7","truth":"a","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.007Z","extracted":{"uid":"uid-a","name":"a","namespace":"default","resourceVersion":"13","node":"n2"}}},
+    {"id":"e8","truth":"a","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"902","time":"2023-11-14T22:13:20.008Z","extracted":{"uid":"","name":"a","namespace":"default","node":"n2"}}},
+    {"id":"e9","truth":"x","event":{"probe":"apiserver-pod-status","component":"kube-apiserver","goroutine":"700","time":"2023-11-14T22:13:20.009Z","extracted":{"uid":"uid-x","name":"a","namespace":"other","podIP":"10.0.0.2"}}},
+    {"id":"e10","truth":"a","event":{"probe":"apiserver-pod-status","component":"kube-apiserver","goroutine":"701","time":"2023-11-14T22:13:20.010Z","extracted":{"uid":"uid-a","name":"a","namespace":"default","podIP":"10.0.0.1"}}},
+    {"id":"e11","truth":"a2","event":{"probe":"scheduler-assume","component":"kube-scheduler","goroutine":"50","time":"2023-11-14T22:13:20.011Z","extracted":{"uid":"uid-a2","name":"a","namespace":"default","resourceVersion":"20","node":"n1"}}},
+    {"id":"e12","truth":"a2","event":{"probe":"scheduler-binder-bind","component":"kube-scheduler","goroutine":"903","time":"2023-11-14T22:13:20.012Z","extracted":{"uid":"","name":"a","namespace":"default","node":"n1"}}},
+    {"id":"e13","truth":"a2","event":{"probe":"apiserver-pod-status","component":"kube-apiserver","goroutine":"702","time":"2023-11-14T22:13:20.013Z","extracted":{"uid":"uid-a2","name":"a","namespace":"default","podIP":"10.0.0.3"}}}
+  ],
+  "wantLinks": [
+    {"rule":"resource-version","from":"e0","to":"e2","basis":[{"kind":"resourceVersion","value":"13"}]},
+    {"rule":"resource-version","from":"e0","to":"e6","basis":[{"kind":"resourceVersion","value":"13"}]},
+    {"rule":"resource-version","from":"e0","to":"e7","basis":[{"kind":"resourceVersion","value":"13"}]},
+    {"rule":"resource-version","from":"e1","to":"e3","basis":[{"kind":"resourceVersion","value":"14"}]},
+    {"rule":"scheduler-pod-name","from":"e2","to":"e5","basis":[{"kind":"pod-name","value":"kube-scheduler/default/a"}]},
+    {"rule":"scheduler-pod-name","from":"e3","to":"e4","basis":[{"kind":"pod-name","value":"kube-scheduler/other/a"}]},
+    {"rule":"scheduler-pod-name","from":"e7","to":"e8","basis":[{"kind":"pod-name","value":"kube-scheduler/default/a"}]},
+    {"rule":"scheduler-pod-name","from":"e11","to":"e12","basis":[{"kind":"pod-name","value":"kube-scheduler/default/a"}]},
+    {"rule":"pod-bound-status","from":"e2","to":"e10","basis":[{"kind":"uid","value":"uid-a"}]},
+    {"rule":"pod-bound-status","from":"e6","to":"e10","basis":[{"kind":"uid","value":"uid-a"}]},
+    {"rule":"pod-bound-status","from":"e7","to":"e10","basis":[{"kind":"uid","value":"uid-a"}]},
+    {"rule":"pod-bound-status","from":"e3","to":"e9","basis":[{"kind":"uid","value":"uid-x"}]},
+    {"rule":"pod-bound-status","from":"e11","to":"e13","basis":[{"kind":"uid","value":"uid-a2"}]}
+  ],
+  "wantMerges": []
+}

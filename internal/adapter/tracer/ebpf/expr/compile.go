@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -52,18 +53,55 @@ type valuesOptions struct{ deep bool }
 // Deep は、指す先を深く写す（詳しく記録する関数の観測。deep.go）。
 func Deep() ValuesOption { return func(o *valuesOptions) { o.deep = true } }
 
+// compileExprs は、条件と取り出す式を、vars のうち見える変数で翻訳する。Go 1.8 以前のデバッグ情報には変数のスコープがなく、同じ
+// 名前の変数がすべて見え、どれがその番地の変数かは分からない（binfo.Unnumbered）。初めの1つで翻訳できないときは、ほかの同じ名前の
+// 変数を試し、翻訳できるものが1つだけなら、それを使う（式は、参照先のソースのその行で書いた型に合うはずなので）。2つ以上あれば、
+// 決められないので断る。
 func compileExprs(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*compiler, error) {
 	if len(extract) > domain.MaxExtractions {
 		return nil, invalid("%d extractions, more than %d", len(extract), domain.MaxExtractions)
 	}
-	c := &compiler{b: b, vars: map[string]binfo.Var{}, p: &Program{}, memo: map[Op]uint8{}}
+	scope := scopeOf(vars)
+	c, err := compileIn(b, scope, condition, extract)
+	if err == nil {
+		return c, nil
+	}
+	var found []*compiler
 	for _, v := range vars {
-		// 同じ名前の変数は、内側のスコープのものを使う。ただし、まだ代入していない変数より、値のある変数を使う。
-		if outer, ok := c.vars[v.Name]; ok && v.Unassigned && !outer.Unassigned {
+		name, numbered := binfo.Unnumbered(v.Name)
+		if !numbered || v.Unassigned {
 			continue
 		}
-		c.vars[v.Name] = v
+		other := maps.Clone(scope)
+		other[name] = v
+		if c, err := compileIn(b, other, condition, extract); err == nil {
+			found = append(found, c)
+		}
 	}
+	switch len(found) {
+	case 0:
+		return nil, err
+	case 1:
+		return found[0], nil
+	}
+	return nil, invalid("%d variables with the same name fit the expressions, and the debug info has no scopes to choose one", len(found))
+}
+
+// scopeOf は、式で書く名前から変数への表を作る。同じ名前の変数は、内側のスコープのものを使う。ただし、まだ代入していない変数
+// より、値のある変数を使う。
+func scopeOf(vars []binfo.Var) map[string]binfo.Var {
+	scope := make(map[string]binfo.Var, len(vars))
+	for _, v := range vars {
+		if outer, ok := scope[v.Name]; ok && v.Unassigned && !outer.Unassigned {
+			continue
+		}
+		scope[v.Name] = v
+	}
+	return scope
+}
+
+func compileIn(b *binfo.Binary, scope map[string]binfo.Var, condition string, extract []string) (*compiler, error) {
+	c := &compiler{b: b, vars: scope, p: &Program{}, memo: map[Op]uint8{}}
 	if condition != "" {
 		if err := domain.ValidateCondition(condition); err != nil {
 			return nil, err

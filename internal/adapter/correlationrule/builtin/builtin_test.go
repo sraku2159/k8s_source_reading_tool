@@ -403,13 +403,34 @@ func TestContract(t *testing.T) {
 				{From: ev(scheduler, builtin.ProbeSchedulerBind, 1, 1, "uid", "u"), To: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9")},
 				{From: ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 3, "uid", "u")},
 			},
-			// 1回の bind のあとの status の更新は、どれもその bind に結ぶ。
+			// 1回の bind のあとの status の更新は、どれもその bind に結ぶ。bind の関数を観測できるときは、assume から直接は結ばない。
 			SelectObservations: []domain.Observation{
+				ev(scheduler, builtin.ProbeSchedulerAssume, 1, 1, "uid", "u"),
+				ev(scheduler, builtin.ProbeSchedulerBind, 1, 1, "uid", "u"),
 				ev(scheduler, builtin.ProbeSchedulerBinderBind, 1, 1, "uid", "u"),
 				ev(apiserver, builtin.ProbeAPIServerPodStatus, 2, 2, "uid", "u", "podIP", "10.244.0.9"),
 				ev(apiserver, builtin.ProbeAPIServerPodStatus, 3, 3, "uid", "u", "podIP", "10.244.0.9"),
 			},
-			WantSelected: [][2]int{{0, 1}, {0, 2}},
+			WantSelected: [][2]int{{2, 3}, {2, 4}},
+		},
+		// UID のない bind（Kubernetes v1.6）。同じ名前でも、名前空間が違えば結ばない。
+		"scheduler-pod-name": {
+			Linked: []contract.ObservationPair{
+				{From: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 1, "uid", "u", "namespace", "default", "name", "p"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 2, 2, "namespace", "default", "name", "p")},
+			},
+			Unlinked: []contract.ObservationPair{
+				{From: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 1, "namespace", "default", "name", "p"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 2, 2, "namespace", "other", "name", "p")},
+				{From: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 1, "name", "p"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 2, 2, "namespace", "default", "name", "p")},
+				{From: ev(scheduler, builtin.ProbeSchedulerAssume, 1, 3, "namespace", "default", "name", "p"), To: ev(scheduler, builtin.ProbeSchedulerBinderBind, 2, 2, "namespace", "default", "name", "p")},
+			},
+			// bind に失敗してやり直した Pod の bind は、直前の assume だけに結ぶ。
+			SelectObservations: []domain.Observation{
+				ev(scheduler, builtin.ProbeSchedulerAssume, 1, 1, "namespace", "default", "name", "p"),
+				ev(scheduler, builtin.ProbeSchedulerBinderBind, 2, 2, "namespace", "default", "name", "p"),
+				ev(scheduler, builtin.ProbeSchedulerAssume, 1, 3, "namespace", "default", "name", "p"),
+				ev(scheduler, builtin.ProbeSchedulerBinderBind, 3, 4, "namespace", "default", "name", "p"),
+			},
+			WantSelected: [][2]int{{0, 1}, {2, 3}},
 		},
 		"resource-version": {
 			Linked: []contract.ObservationPair{
