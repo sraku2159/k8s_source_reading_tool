@@ -35,7 +35,8 @@ type CapturePlan struct {
 	Targets []CaptureTarget
 	// MaxBytes は、この取り付けで取ったスナップショットの DiskUsage の合計の上限（バイト）。合計がこれ以上になったら、
 	// それ以上はスナップショットを取らない（1つぶん超えることはある）。0 は上限なし。ディスクの合計の上限から、今残している
-	// スナップショットの分を引いた値を、呼び出し側が渡す（0019 の「決めたこと」の2）。
+	// スナップショットの分（CaptureDiskUsage）を引いた値を、呼び出し側が渡す（0019 の「決めたこと」の2）。一緒に残す
+	// バイナリは数えないので、新しいビルドで取ると、バイナリ1つ分だけ超えることがある。
 	MaxBytes int64
 }
 
@@ -72,8 +73,37 @@ type Capture struct {
 	At time.Time
 	// Paused は、当たったスレッドが止まっていた時間。ほかのスレッドは止まらない。
 	Paused time.Duration
-	// DiskUsage は、スナップショットのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
+	// DiskUsage は、スナップショットのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。開くのに使う
+	// バイナリは含まない（BinaryDiskUsage）。
 	DiskUsage int64
+	// Binary は、一緒に残したバイナリのファイルを、同じコンポーネントのスナップショットの中で見分ける名前。同じビルドの
+	// プロセスから取ったものは、1つのファイルを共有するので同じになる。共有しているか分からなければ空。
+	Binary string
+	// BinaryDiskUsage は、一緒に残したバイナリがディスクで使っている大きさ（バイト）。Binary が同じなら、合わせて1つ分しか
+	// 使わない（合計は CaptureDiskUsage で出す）。残していないか、分からなければ 0。
+	BinaryDiskUsage int64
+	// Missing は、取ったときのバイナリが残っておらず、開けないこと。
+	Missing bool
+}
+
+// CaptureDiskUsage は、captures がディスクで使っている大きさの合計を返す。スナップショットのファイルと、残したバイナリの和で、
+// 同じコンポーネントで Binary が同じものは、バイナリを1回だけ数える（純粋な関数）。
+func CaptureDiskUsage(captures []Capture) int64 {
+	type binary struct {
+		component ComponentName
+		name      string
+	}
+	counted := map[binary]bool{}
+	var sum int64
+	for _, c := range captures {
+		sum += c.DiskUsage
+		b := binary{component: c.Component, name: c.Binary}
+		if c.Binary == "" || !counted[b] {
+			sum += c.BinaryDiskUsage
+		}
+		counted[b] = true
+	}
+	return sum
 }
 
 // CaptureEventKind は、port.CaptureSession が知らせることの種類。

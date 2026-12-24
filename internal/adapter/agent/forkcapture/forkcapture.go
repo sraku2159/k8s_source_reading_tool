@@ -13,6 +13,7 @@ package forkcapture
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -60,8 +61,8 @@ type Config struct {
 	Pending int
 	// Now は時刻を返す。nil なら time.Now。
 	Now func() time.Time
-	// OnError は、呼び出し側に返さない誤り（前のエージェントが残した一時的なファイルを消せなかったこと）を受け取る。
-	// nil なら捨てる。
+	// OnError は、呼び出し側に返さない誤り（前のエージェントが残したファイルを消せなかったこと、前に取ったものの
+	// バイナリを残せなかったこと）を受け取る。nil なら捨てる。
 	OnError func(error)
 }
 
@@ -82,7 +83,8 @@ type Captures struct {
 
 var _ port.Captures = (*Captures)(nil)
 
-// New は Captures を返す。Dir を作り、前のエージェントが片付けずに終わって残した一時的なファイルを消す。
+// New は Captures を返す。Dir を作り、前のエージェントが片付けずに終わって残したファイルを消し、前に取った
+// スナップショットのうち、バイナリをまだ残していないものに残す（keepMissingBinaries）。
 func New(cfg Config) (*Captures, error) {
 	if cfg.Forker == nil || cfg.Dumper == nil || cfg.Opener == nil {
 		return nil, fmt.Errorf("forkcapture: Forker, Dumper and Opener are required: %w", domain.ErrInvalidArgument)
@@ -99,10 +101,11 @@ func New(cfg Config) (*Captures, error) {
 	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return nil, fmt.Errorf("forkcapture: %w", err)
 	}
-	if err := removeLeftovers(cfg.Dir); err != nil && cfg.OnError != nil {
+	c := &Captures{cfg: cfg, sessions: map[int]*session{}}
+	if err := errors.Join(removeLeftovers(cfg.Dir), c.keepMissingBinaries()); err != nil && cfg.OnError != nil {
 		cfg.OnError(err)
 	}
-	return &Captures{cfg: cfg, sessions: map[int]*session{}}, nil
+	return c, nil
 }
 
 // Capture は port.Capturer を満たす。

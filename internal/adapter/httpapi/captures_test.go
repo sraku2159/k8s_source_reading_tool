@@ -69,6 +69,16 @@ func (s *countingStore) Open(ctx context.Context, id domain.CaptureID) (coreport
 	return countingCaptureView{SnapshotView: v, s: s}, nil
 }
 
+// List は、2つ目のバイナリがもう残っていないことにして返す。
+func (s *countingStore) List(ctx context.Context) ([]domain.Capture, error) {
+	list, err := s.CaptureStore.List(ctx)
+	if len(list) == 2 {
+		list[0].Binary, list[0].BinaryDiskUsage = "1:42", 149<<20
+		list[1].Missing = true
+	}
+	return list, err
+}
+
 func (s *countingStore) counts() (opened, closed int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,6 +118,9 @@ func TestCaptureService(t *testing.T) {
 	if first.GetId() == "" || first.GetComponent() != "kube-controller-manager" || first.GetPid() != 30 || first.GetFunction() != syncDeployment ||
 		first.GetAt() == nil || first.GetPaused().AsDuration() <= 0 || first.GetDiskUsage() != 1<<20 {
 		t.Errorf("first capture = %v, want every field of the capture", first)
+	}
+	if first.GetBinaryDiskUsage() != 149<<20 || first.GetMissing() || !cs[1].GetMissing() {
+		t.Errorf("captures = %v, want the binary of the first and the second missing", cs)
 	}
 	id := first.GetId()
 

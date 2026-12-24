@@ -1909,9 +1909,13 @@ type Capture struct {
 	// paused は、当たったスレッドが止まっていた時間。ほかのスレッドは止まらない。
 	Paused *durationpb.Duration `protobuf:"bytes,7,opt,name=paused,proto3" json:"paused,omitempty"`
 	// disk_usage は、写しのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
-	DiskUsage     int64 `protobuf:"varint,8,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DiskUsage int64 `protobuf:"varint,8,opt,name=disk_usage,json=diskUsage,proto3" json:"disk_usage,omitempty"`
+	// binary、binary_disk_usage、missing は、開くのに使うバイナリ（domain.Capture の同じ名前の項目）。
+	Binary          string `protobuf:"bytes,9,opt,name=binary,proto3" json:"binary,omitempty"`
+	BinaryDiskUsage int64  `protobuf:"varint,10,opt,name=binary_disk_usage,json=binaryDiskUsage,proto3" json:"binary_disk_usage,omitempty"`
+	Missing         bool   `protobuf:"varint,11,opt,name=missing,proto3" json:"missing,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Capture) Reset() {
@@ -1998,6 +2002,27 @@ func (x *Capture) GetDiskUsage() int64 {
 		return x.DiskUsage
 	}
 	return 0
+}
+
+func (x *Capture) GetBinary() string {
+	if x != nil {
+		return x.Binary
+	}
+	return ""
+}
+
+func (x *Capture) GetBinaryDiskUsage() int64 {
+	if x != nil {
+		return x.BinaryDiskUsage
+	}
+	return 0
+}
+
+func (x *Capture) GetMissing() bool {
+	if x != nil {
+		return x.Missing
+	}
+	return false
 }
 
 // CaptureSkip は、入口に当たったのに写さなかったこと。
@@ -7429,7 +7454,7 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\x05limit\x18\x02 \x01(\x03R\x05limit\"e\n" +
 	"\vCapturePlan\x129\n" +
 	"\atargets\x18\x01 \x03(\v2\x1f.kaidoku.agent.v1.CaptureTargetR\atargets\x12\x1b\n" +
-	"\tmax_bytes\x18\x02 \x01(\x03R\bmaxBytes\"\x81\x02\n" +
+	"\tmax_bytes\x18\x02 \x01(\x03R\bmaxBytes\"\xdf\x02\n" +
 	"\aCapture\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x10\n" +
@@ -7439,7 +7464,11 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x121\n" +
 	"\x06paused\x18\a \x01(\v2\x19.google.protobuf.DurationR\x06paused\x12\x1d\n" +
 	"\n" +
-	"disk_usage\x18\b \x01(\x03R\tdiskUsage\"\x9a\x01\n" +
+	"disk_usage\x18\b \x01(\x03R\tdiskUsage\x12\x16\n" +
+	"\x06binary\x18\t \x01(\tR\x06binary\x12*\n" +
+	"\x11binary_disk_usage\x18\n" +
+	" \x01(\x03R\x0fbinaryDiskUsage\x12\x18\n" +
+	"\amissing\x18\v \x01(\bR\amissing\"\x9a\x01\n" +
 	"\vCaptureSkip\x12\x1a\n" +
 	"\bfunction\x18\x01 \x01(\tR\bfunction\x12\x1c\n" +
 	"\tgoroutine\x18\x02 \x01(\x03R\tgoroutine\x12;\n" +

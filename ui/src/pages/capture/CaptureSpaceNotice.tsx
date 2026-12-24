@@ -8,6 +8,7 @@ import {
   captureSpaceCaveats,
   captureSpaceFormula,
   captureSpaceTerms,
+  captureSpaceUsedNote,
   componentExpected,
   describeFunctionEstimate,
   shortComponents,
@@ -59,6 +60,9 @@ function Estimate({
         <EvictList key={c.component} component={c} />
       ))}
       <ComponentTable components={components} functions={functions} />
+      <Text size="sm" c="dimmed">
+        {captureSpaceUsedNote}
+      </Text>
       <Formula functions={functions} />
     </Stack>
   );

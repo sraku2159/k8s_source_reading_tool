@@ -209,3 +209,41 @@ func TestEstimateCaptureSpaceExpectedSkipsFunctionsWithoutHistory(t *testing.T) 
 		t.Errorf("functions = %+v, want only syncDeployment to have expected", got.Functions)
 	}
 }
+
+// 残したバイナリの分の空きは、同じビルドの最後のスナップショットを消したときに戻る。1つ消しただけで戻ると数えると、
+// 消す数が足りず、新しい記録で取れなくなる（#976）。
+func TestEstimateCaptureSpaceEvictionWithSharedBinaries(t *testing.T) {
+	built := func(id domain.CaptureID, minute int, binary string) domain.Capture {
+		c := storedCapture(id, kcm, minute, 10*mib)
+		c.Binary, c.BinaryDiskUsage = binary, 100*mib
+		return c
+	}
+	stored := []domain.Capture{built("old1", 1, "1:1"), built("old2", 2, "1:1"), built("new1", 3, "1:2"), built("new2", 4, "1:2")}
+	// 使っているのは 10×4 + 100×2 = 240 MiB。次の記録の上限 U は 10×3 = 30 MiB。
+	for _, tc := range []struct {
+		name      string
+		budget    int64
+		protected map[domain.CaptureID]bool
+		evict     []domain.CaptureID
+		shortfall int64
+	}{
+		{"足りている", 270 * mib, nil, nil, 0},
+		{"1つで足りる", 260 * mib, nil, []domain.CaptureID{"old1"}, 0},
+		{"同じビルドの最後の1つまで", 250 * mib, nil, []domain.CaptureID{"old1", "old2"}, 0},
+		{"ゴールに結んだものがバイナリを使う", 210 * mib, map[domain.CaptureID]bool{"old2": true}, []domain.CaptureID{"old1", "new1", "new2"}, 0},
+		{"全部消しても足りない", 20 * mib, nil, []domain.CaptureID{"old1", "old2", "new1", "new2"}, 10 * mib},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := EstimateCaptureSpace(CaptureSpaceInput{
+				Functions: []domain.DetailedFunction{syncDep}, Processes: map[domain.ComponentName]int{kcm: 1},
+				Stored: stored, Protected: tc.protected, Budget: tc.budget,
+			}).Components[0]
+			if got.Used != 240*mib || got.Upper != 30*mib {
+				t.Fatalf("used %d and upper %d, want 240 and 30 MiB", got.Used/mib, got.Upper/mib)
+			}
+			if ids := captureIDs(got.Evict); !slices.Equal(ids, tc.evict) || got.Shortfall != tc.shortfall {
+				t.Errorf("evict %v with shortfall %d MiB, want %v and %d MiB", ids, got.Shortfall/mib, tc.evict, tc.shortfall/mib)
+			}
+		})
+	}
+}

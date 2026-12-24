@@ -11,7 +11,7 @@ import type {
 import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
-import { captureListDescription, captureListUrl, captureUrl } from "./captures";
+import { captureListDescription, captureListUrl, captureUrl, missingCaptureNote } from "./captures";
 
 afterEach(cleanup);
 
@@ -104,6 +104,24 @@ describe("the list of snapshots taken at function entries", () => {
     ).toBe("/snapshots/captures/c1");
   });
 
+  it("shows the binary kept to open it, and why one without a binary cannot be opened", async () => {
+    open(
+      fakeCaptures([
+        { ...capture("c1", 9n), binaryDiskUsage: 149n * 1024n ** 2n },
+        { ...capture("c2", 11n), missing: true },
+      ]).service,
+      "/snapshots",
+    );
+    const kept = await screen.findByRole("listitem", { name: "関数の入口のスナップショット c1" });
+    expect(kept.textContent).toContain("一緒に残したバイナリ 149.0 MiB（同じビルドのスナップショットと共有）");
+    expect(kept.textContent).not.toContain("開けません");
+    const gone = screen.getByRole("listitem", { name: "関数の入口のスナップショット c2" });
+    expect(gone.textContent).toContain(missingCaptureNote);
+    expect(gone.textContent).not.toContain("一緒に残したバイナリ");
+    expect(within(gone).queryByRole("link", { name: "スナップショット c2 の goroutine を見る" })).toBeNull();
+    expect(within(gone).getByRole("button", { name: "消す" })).toBeTruthy();
+  });
+
   it("removes one after it is confirmed", async () => {
     const fake = fakeCaptures();
     open(fake.service, "/snapshots");
@@ -177,6 +195,20 @@ describe("CaptureDumpPage", () => {
     );
   });
 
+  it("says why a snapshot without a binary cannot be opened, without trying to open it", async () => {
+    open(
+      {
+        ...fakeCaptures([{ ...capture("c1", 9n), missing: true }]).service,
+        listCaptureGoroutines: () => {
+          throw new Error("must not be opened");
+        },
+      },
+      "/snapshots/captures/c1",
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(missingCaptureNote);
+    expect(screen.getByLabelText("スナップショットを取ったところ").textContent).toContain("goroutine 9 が");
+  });
+
   it("says when the snapshot is no longer in the list", async () => {
     open(fakeCaptures().service, "/snapshots/captures/gone");
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -189,6 +221,6 @@ describe("captureListDescription", () => {
   it("joins the sentences without a space between them", () => {
     expect(captureListDescription(false)).toContain("取る回数は関数ごとに決めます。スナップショットを置く場所は");
     expect(captureListDescription(false)).not.toMatch(/。 /);
-    expect(captureListDescription(true)).toMatch(/送る前に出します）。ここには、このゴールの/);
+    expect(captureListDescription(true)).toMatch(/バイナリも消えます。ここには、このゴールの/);
   });
 });

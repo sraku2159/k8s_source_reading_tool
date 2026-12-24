@@ -339,7 +339,7 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
 	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
-	if err := keepBinary(os.Link, frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
+	if err := KeepBinary(frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
 		_ = os.Remove(core)
 		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
 	}
@@ -349,6 +349,9 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	}
 	return domain.ComponentDump{Component: p.Component, PID: frozen.PID, Size: info.Size(), DiskUsage: DiskUsage(info)}, nil
 }
+
+// KeepBinary は、ダンプを開くときに使うバイナリ src を、dst にハードリンクで残す（keepBinary）。
+func KeepBinary(src, dst string) error { return keepBinary(os.Link, src, dst) }
 
 // keepBinary は、ダンプを開くときに使うバイナリ src を dst に残す。まず link でハードリンクを張り、張れなければ
 // （ファイルシステムが違うなど）複製する。ハードリンクはファイルの中身を読まないので、止めているあいだの時間を

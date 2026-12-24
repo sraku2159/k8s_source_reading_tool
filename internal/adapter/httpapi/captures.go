@@ -168,13 +168,15 @@ func captureID(id string) (domain.CaptureID, error) {
 
 func captureToProto(c domain.Capture) *uiv1.Capture {
 	return &uiv1.Capture{
-		Id:        string(c.ID),
-		Component: string(c.Component),
-		Pid:       int64(c.PID),
-		Function:  c.Function,
-		Goroutine: int64(c.Goroutine),
-		At:        commonproto.TimeToProto(c.At),
-		Paused:    durationpb.New(c.Paused),
-		DiskUsage: c.DiskUsage,
+		Id:              string(c.ID),
+		Component:       string(c.Component),
+		Pid:             int64(c.PID),
+		Function:        c.Function,
+		Goroutine:       int64(c.Goroutine),
+		At:              commonproto.TimeToProto(c.At),
+		Paused:          durationpb.New(c.Paused),
+		DiskUsage:       c.DiskUsage,
+		BinaryDiskUsage: c.BinaryDiskUsage,
+		Missing:         c.Missing,
 	}
 }
