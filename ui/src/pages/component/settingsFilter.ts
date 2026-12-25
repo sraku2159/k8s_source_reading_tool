@@ -20,19 +20,18 @@ export interface Filtered<T> {
 }
 
 /**
- * 設定値が、デフォルトから変えたものとして出す対象か。最後のビルドでデフォルト値と違う値を指定したもの、画面で
- * 変えているもの（入力の途中で行が消えないように、変えた値がデフォルト値と同じでも含める）、起動時に読んだ値が
- * 指定と違うもの（まだ反映されていないもの）を対象にする。
+ * 設定値が、デフォルトから変えたものとして出す対象か。最後のビルドで指定したもの（デフォルト値と同じ値でも、起動オプション
+ * として渡し続けるので含める）、画面で変えているもの（入力の途中で行が消えないように、変えた値がデフォルト値と同じでも
+ * 含める）、起動時に読んだ値が指定と違うもの（まだ反映されていないもの）を対象にする。
  */
 export function flagChanged(flag: FlagSetting, edits: Edits): boolean {
-  return (
-    Object.hasOwn(edits.flags, flag.name) ||
-    (flag.value !== undefined && flag.value !== flag.default) ||
-    flagPending(flag)
-  );
+  return Object.hasOwn(edits.flags, flag.name) || flag.value !== undefined || flagPending(flag);
 }
 
-/** feature gate が、デフォルトから変えたものとして出す対象か。対象の決め方は flagChanged と同じ。 */
+/**
+ * feature gate が、デフォルトから変えたものとして出す対象か。最後のビルドでデフォルト値と違う値を指定した
+ * もの、画面で変えているもの、起動時に読んだ値が指定と違うものを対象にする。
+ */
 export function gateChanged(gate: FeatureGateSetting, edits: Edits): boolean {
   return (
     Object.hasOwn(edits.featureGates, gate.name) ||

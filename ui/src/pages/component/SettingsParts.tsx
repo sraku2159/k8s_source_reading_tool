@@ -236,7 +236,7 @@ export function SettingsTable({
   const cell = { verticalAlign: "top", overflowWrap: "anywhere" } as const;
   return (
     <Paper withBorder radius="sm">
-      <Table.ScrollContainer minWidth={minWidth} type="native" style={{ maxHeight: "70vh", overflowY: "auto" }}>
+      <Table.ScrollContainer minWidth={minWidth} type="native" style={{ maxHeight: "65vh", overflowY: "auto" }}>
         <Table striped highlightOnHover stickyHeader layout="fixed" styles={{ th: cell, td: cell }}>
           <colgroup>
             {columns.map((width, i) => (
