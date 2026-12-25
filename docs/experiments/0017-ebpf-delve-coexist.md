@@ -88,3 +88,13 @@ eBPF は `main.handle` の入口、行（`-N -l` では2つめの文、最適化
 Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。置き直した番地で止まることは、x86_64 の開発環境で、置き直しを強めたテスト（`TestDelveDebuggerMovesFunctionBreakpoint`）で確かめた。行で置くブレークポイントは、これまでどおり案A のまま。
 
 05-detail:306（etcd の Txn）が Mac でも通ったのは、Txn が絶えず呼ばれ、送信で記録が始まって uprobe が付く前に止まったためと見ている（推測）。
+
+## 追記: 中断のあとにやり直す命令の列には、最後の命令に置く（2026-12-25）
+
+コードを読んで見つけたこと（Mac ではまだ確かめていない）: arm64 では、1命令に収まらない位置を読み書きする行は、数命令の列になり、途中で中断した goroutine は列の先頭からやり直す（0007 の 2026-12-25 の追記）。Delve は、行でも関数の名前でも、列の先頭の命令に置く。止まったあとに続きを実行するとき、Delve はその1命令だけを進め、そのあいだに届いたシグナルを、列の途中で渡す（Delve v1.27.2 `pkg/proc/native/threads_hardware_singlestep_linux.go` の `singleStep` と、`threads_linux.go` の `resume`）。goroutine が先頭に戻ると、同じ呼び出しでもう一度止まる。
+
+- ブレークポイントも、eBPF の観測と同じ `binfo.OnceAddr` で、列の最後の命令に置く。途中の命令は R27 にだけ書くので、見える値は変わらない。フレームの大きい関数では、それが eBPF の入口の uprobe と同じ番地になるので、その次の命令に置く（`internal/adapter/delve/probeentry.go` の `stopAddr`）。
+- 行で置くブレークポイントも、置く前にバイナリを読む。関数の名前で置くときと同じだけ時間がかかる。対象を止める前に読む。
+- 行で置いたブレークポイントが、フレームを作る所（関数を書いた行など）で入口の uprobe と重なるときも、次の命令に置き直す。観測する箇所と同じ行に置いたときは、これまでどおり案A で知らせる。
+- 確かめ方: `TestInterruptedGoroutineStopsOnce`（本物の Delve、arm64）と `TestStopAddr`（arm64 向けにビルドしたバイナリの番地）。
+- 退けた案: 続きを実行した直後に同じ所で止まったら、知らせずに動かす。ループや再帰で本当に2回通った処理と見分けられない。
