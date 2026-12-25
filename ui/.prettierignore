@@ -6,5 +6,5 @@ src/gen
 e2e/dist
 e2e/report
 e2e/results
-scenarios/report
-scenarios/results
+scenarios/report*
+scenarios/results*
