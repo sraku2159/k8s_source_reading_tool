@@ -196,11 +196,17 @@ export async function showAllSettings(region: Locator): Promise<void> {
  * スクロールさせるので、すべての行を出してもページは縦に伸びない（#523。Mac の確認では設定値のページが約 14,000px あった）。
  */
 export async function expectPageFitsScreen(page: Page, what: string): Promise<void> {
-  const { scroll, inner } = await page.evaluate(() => ({
+  const { scroll, inner, parts } = await page.evaluate(() => ({
     scroll: document.documentElement.scrollHeight,
     inner: window.innerHeight,
+    // 落ちたときに、どこが高いかを読めるようにする。
+    parts: [...document.querySelectorAll("main section section > *")].map(
+      (e) => `${Math.round(e.getBoundingClientRect().height)}px ${(e.textContent ?? "").trim().slice(0, 20)}`,
+    ),
   }));
-  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px）`).toBeLessThanOrEqual(inner * 1.6);
+  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px、中身は ${parts.join(" / ")}）`).toBeLessThanOrEqual(
+    inner * 1.6,
+  );
 }
 
 /** component の設定値のページを開き、すべての行を出した一覧が出るまで待つ。 */
@@ -338,3 +344,53 @@ export function execInBox(box: string, args: readonly string[]): string {
 /** dl の中で、term の dt に続く dd。 */
 export const definitionOf = (scope: Locator, term: string) =>
   scope.locator("dt", { hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::dd[1]");
+
+/** 設定値の一覧の表を、行ごとに名前、値、デフォルト値、説明にして読む。 */
+async function readFlagTable(page: Page) {
+  return page
+    .getByRole("region", { name: "設定値" })
+    .locator("tbody tr:has(input)")
+    .evaluateAll((rows) =>
+      rows.map((tr) => {
+        const cells = tr.querySelectorAll("td");
+        return {
+          name: (tr.querySelector("th code")?.textContent ?? "").replace(/^--/, ""),
+          value: tr.querySelector("input")?.value ?? "",
+          default: cells[1]?.textContent ?? "",
+          description: cells[3]?.textContent ?? "",
+        };
+      }),
+    );
+}
+
+/**
+ * どのコンポーネントの設定値のページにも、すべての設定値が、値（指定した値か空）、デフォルト値、説明とともに出ていて、説明が、
+ * 動いているバイナリの --help の説明文と一致するのを確かめる。
+ */
+export async function expectFlagsListed(page: Page, request: APIRequestContext): Promise<void> {
+  const sources = await listSources(request);
+  for (const component of components) {
+    const res = await getSettings(request, component);
+    expect(res.flags.length, `${component} の設定値の数`).toBeGreaterThan(0);
+    await openSettings(page, component);
+    await expectPageFitsScreen(page, `${component} の設定値`);
+    const rows = await readFlagTable(page);
+    expect(rows.map((r) => r.name)).toEqual(res.flags.map((f) => f.name));
+    const shownWrong = res.flags.filter((f, i) => {
+      const r = rows[i];
+      return (
+        r.value !== (f.value ?? "") ||
+        r.default !== (f.default ?? "") ||
+        squash(r.description) !== squash(f.description ?? "") ||
+        squash(r.description) === ""
+      );
+    });
+    expect(
+      shownWrong.map((f) => f.name),
+      `${component} の値、デフォルト値、説明が API と違うか空の行`,
+    ).toEqual([]);
+    const help = helpOutput(component, sources.get(component)?.build?.dir ?? "");
+    const notInHelp = res.flags.filter((f) => !describedInHelp(help, f.description ?? "")).map((f) => f.name);
+    expect(notInHelp, `${component} の --help にない説明`).toEqual([]);
+  }
+}

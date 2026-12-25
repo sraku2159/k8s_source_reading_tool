@@ -109,8 +109,10 @@ type lineWriter struct {
 	r    *Runtime
 	c    *component
 	kind domain.LogKind
-	mu   sync.Mutex
-	buf  []byte
+	// rewrite は、ログにする前に行の文を直す。nil なら直さない。
+	rewrite func(string) string
+	mu      sync.Mutex
+	buf     []byte
 }
 
 func (r *Runtime) newLineWriter(c *component, kind domain.LogKind) *lineWriter {
@@ -151,6 +153,9 @@ func (w *lineWriter) Flush() {
 // emit は w.mu を持った状態で呼ぶ。
 func (w *lineWriter) emit(b []byte) {
 	text := strings.TrimSuffix(string(b), "\r")
+	if w.rewrite != nil {
+		text = w.rewrite(text)
+	}
 	w.r.mu.Lock()
 	w.r.log(w.c, w.kind, text)
 	w.r.mu.Unlock()

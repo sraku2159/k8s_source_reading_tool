@@ -31,6 +31,7 @@ import {
   parseProbeForm,
   probeKey,
   probeLabels,
+  removedMessage,
   isUnplaced,
   unplacedNote,
   whenEffectiveNote,
@@ -92,7 +93,7 @@ export function ProbeTools({ component, initial = emptyProbeForm() }: { componen
       ) : null}
       <ProbeListView
         list={list}
-        onRemove={(p) => void run(remove(p.id), `${p.id} を外しました。`)}
+        onRemove={(p) => void run(remove(p.definition?.id ?? ""), removedMessage(p))}
         onRestore={(p) => void run(restore(p.id), `${p.id} を戻しました。`)}
         onEdit={edit}
       />
@@ -113,7 +114,7 @@ function ProbeListView({
   onEdit,
 }: {
   list: ProbeList;
-  onRemove: (p: ProbeDefinition) => void;
+  onRemove: (p: ListedProbe) => void;
   onRestore: (p: ProbeDefinition) => void;
   onEdit: (p: ProbeDefinition) => void;
 }) {
@@ -143,7 +144,7 @@ function ProbeItem({
   onEdit,
 }: {
   probe: ListedProbe;
-  onRemove: (p: ProbeDefinition) => void;
+  onRemove: (p: ListedProbe) => void;
   onRestore: (p: ProbeDefinition) => void;
   onEdit: (p: ProbeDefinition) => void;
 }) {
@@ -221,7 +222,7 @@ function ProbeItem({
               color="danger"
               variant="light"
               aria-label={`${d.id} を外す`}
-              onClick={() => onRemove(d)}
+              onClick={() => onRemove(probe)}
             >
               外す
             </Button>

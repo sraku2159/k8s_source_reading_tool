@@ -108,8 +108,13 @@ describe("goals", () => {
       breakpoint: { component: "kube-apiserver", location: { file: "main.go", line: 10n } },
       message: "動いていません",
     });
-    expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 動いていません");
-    expect(describeFailure(create(GoalBreakpointFailureSchema, { message: "理由" }))).toBe("理由");
+    expect(describeFailure({ ...f, reason: "line-not-in-binary" })).toMatch(
+      /^kube-apiserver の main.go:10: この行に当たるコードが、動いているバイナリにありません/,
+    );
+    expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 原因は「元の誤りを見る」で確かめてください");
+    expect(describeFailure(create(GoalBreakpointFailureSchema, { message: "attach failed" }))).toBe(
+      "原因は「元の誤りを見る」で確かめてください",
+    );
   });
 });
 

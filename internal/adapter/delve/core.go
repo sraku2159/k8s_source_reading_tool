@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"slices"
-	"strconv"
 	"sync"
 
 	"github.com/go-delve/delve/service/api"
@@ -47,7 +46,7 @@ func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.Sn
 	if err != nil {
 		return nil, fmt.Errorf("delve: open dump %s: %w", core, err)
 	}
-	return &coreView{srv: srv, tree: srv.sourceTree(), refs: map[domain.ValueRef]valueRef{}}, nil
+	return &coreView{srv: srv, tree: srv.sourceTree(), refs: newValueRefs()}, nil
 }
 
 // coreView は port.SnapshotView を満たす。ダンプは動かないので、参照は閉じるまで使える。
@@ -55,11 +54,10 @@ type coreView struct {
 	srv  *server
 	tree sourcepath.Tree
 
-	// mu はすべての操作を1つずつにする（1本の接続で dlv に送るため）。refs と nextRef と closed も守る。
-	mu      sync.Mutex
-	closed  bool
-	refs    map[domain.ValueRef]valueRef
-	nextRef int
+	// mu はすべての操作を1つずつにする（1本の接続で dlv に送るため）。refs と closed も守る。
+	mu     sync.Mutex
+	closed bool
+	refs   valueRefs
 }
 
 // Goroutines は port.SnapshotView を満たす。
@@ -112,7 +110,7 @@ func (v *coreView) Stack(_ context.Context, g domain.GoroutineID, depth int) ([]
 	if err := v.ready(); err != nil {
 		return nil, nil, err
 	}
-	return readStack(v.srv.client, v.tree, g, depth, v.refFunc(int64(g)))
+	return readStack(v.srv.client, v.tree, g, depth, v.refs.of(int64(g)))
 }
 
 // LoadValue は port.SnapshotView を満たす。
@@ -122,11 +120,11 @@ func (v *coreView) LoadValue(_ context.Context, ref domain.ValueRef) (domain.Val
 	if err := v.ready(); err != nil {
 		return domain.Value{}, err
 	}
-	r, ok := v.refs[ref]
+	r, ok := v.refs.get(ref)
 	if !ok {
 		return domain.Value{}, fmt.Errorf("delve: value %q: %w", ref, domain.ErrNotFound)
 	}
-	return loadValue(v.srv.client, ref, r, v.refFunc(r.goroutine))
+	return loadValue(v.srv.client, ref, r, v.refs.of(r.goroutine))
 }
 
 // Close は port.SnapshotView を満たす。dlv を終わらせ、ソケットのディレクトリを消す。2回目以降は何もしない。
@@ -137,7 +135,7 @@ func (v *coreView) Close(ctx context.Context) error {
 		return nil
 	}
 	v.closed = true
-	v.refs = nil
+	v.refs.clear()
 	return v.srv.close(ctx)
 }
 
@@ -146,14 +144,4 @@ func (v *coreView) ready() error {
 		return fmt.Errorf("delve: the dump is closed: %w", domain.ErrNotReady)
 	}
 	return nil
-}
-
-// refFunc は、goroutine g のスコープで続きを読む参照を作る関数を返す。mu を持って使う。
-func (v *coreView) refFunc(g int64) refFunc {
-	return func(val *api.Variable, expr string) domain.ValueRef {
-		v.nextRef++
-		ref := domain.ValueRef("v" + strconv.Itoa(v.nextRef))
-		v.refs[ref] = valueRef{name: val.Name, expr: expr, goroutine: g}
-		return ref
-	}
 }

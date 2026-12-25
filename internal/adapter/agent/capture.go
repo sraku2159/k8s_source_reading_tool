@@ -132,14 +132,6 @@ func resumeAll(ctx context.Context, sessions []PausableCaptureSession) error {
 	return errors.Join(errs...)
 }
 
-func (c *captures) close(ctx context.Context) error {
-	var errs []error
-	for _, e := range c.sessions.drain() {
-		errs = append(errs, e.session.Close(ctx))
-	}
-	return errors.Join(errs...)
-}
-
 // AttachCapture は CaptureAPI を満たす。
 func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSessionID, error) {
 	c := a.caps

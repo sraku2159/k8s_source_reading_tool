@@ -290,7 +290,7 @@ func (a *Agent) releaseDebuggers(ctx context.Context, name domain.ComponentName)
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
 	for _, e := range a.debugs.takeAll(func(e debugEntry) bool { return e.component == name }) {
-		if err := e.session.Detach(ctx); err != nil && a.cfg.OnError != nil {
+		if err := e.detach(ctx); err != nil && a.cfg.OnError != nil {
 			a.cfg.OnError(fmt.Errorf("agent: detach the debugger from %s before stopping it: %w", name, err))
 		}
 	}
@@ -622,7 +622,7 @@ func (a *Agent) detachDebugLocked(ctx context.Context, id DebugID) error {
 	if err != nil {
 		return err
 	}
-	err = e.session.Detach(ctx)
+	err = e.detach(ctx)
 	// 外すのに失敗しても、命令の一部はもう元に戻っているかもしれないので置き直す。
 	a.reprobe(ctx, e.pid)
 	return errors.Join(err, a.resumeCapturesLocked(ctx, e.pid))
@@ -652,25 +652,36 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 // Runtime の役目）。
 func (a *Agent) Close(ctx context.Context) error { return a.ReleaseAttachments(ctx) }
 
-// ReleaseAttachments は API を満たす。スナップショットのために止めているプロセスも動かす。
+// ReleaseAttachments は API を満たす。スナップショットのために止めているプロセスも動かす。鍵を待つあいだに ctx が終わったら、呼び出し側は
+// 待つのをやめて新しく付け始めているかもしれないので、呼ばれたときにあったものだけを外す。
 func (a *Agent) ReleaseAttachments(ctx context.Context) error {
+	traces, debugs, nets, sessions := a.traces.leftovers(), a.debugs.leftovers(), a.nets.leftovers(), a.caps.sessions.leftovers()
 	// 止めていたプロセスを動かすと、スナップショットを取る仕組みを再開する（resumeCaptures が ptrace の鍵を取る）ので、鍵を取る前に行う。
 	snapErr := a.snap.close(ctx)
 	// 取り付けの途中のデバッガが終わるのを待ってから外す。
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
-	capErr := a.caps.close(ctx)
+	// 外すのには時間がかかるので、先にすべて表から外す。外しているあいだに付けられたものを巻き込まないため。
+	left := struct {
+		traces   []*traceEntry
+		debugs   []debugEntry
+		nets     []port.NetSession
+		captures []captureEntry
+	}{traces(ctx), debugs(ctx), nets(ctx), sessions(ctx)}
 	var errs []error
-	for _, e := range a.traces.drain() {
+	for _, e := range left.captures {
+		errs = append(errs, e.session.Close(ctx))
+	}
+	for _, e := range left.traces {
 		errs = append(errs, e.session.Detach(ctx))
 	}
-	for _, e := range a.debugs.drain() {
-		errs = append(errs, e.session.Detach(ctx))
+	for _, e := range left.debugs {
+		errs = append(errs, e.detach(ctx))
 	}
-	for _, s := range a.nets.drain() {
+	for _, s := range left.nets {
 		errs = append(errs, s.Detach(ctx))
 	}
-	return errors.Join(append(errs, snapErr, capErr)...)
+	return errors.Join(append(errs, snapErr)...)
 }
 
 // traceEntry は、取り付けた追跡と、置いた観測する箇所。
@@ -722,6 +733,17 @@ type debugEntry struct {
 	session   port.DebugSession
 	component domain.ComponentName
 	pid       int
+}
+
+// debugDetachTimeout は、デバッガを外すのを待つ上限。ふつうは1秒もかからない。
+const debugDetachTimeout = 10 * time.Second
+
+// detach はデバッガを外す。答えないデバッガを待ち続けると、ptrace の鍵を放さず、コンポーネントの停止も終わらないので、上限で打ち切る
+// （Delve は、ctx が終わると強制終了される）。
+func (e debugEntry) detach(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, debugDetachTimeout)
+	defer cancel()
+	return e.session.Detach(ctx)
 }
 
 // newID は推測できない ID を返す。

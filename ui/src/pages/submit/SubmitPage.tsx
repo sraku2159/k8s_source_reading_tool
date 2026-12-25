@@ -1,6 +1,7 @@
 import {
   Alert,
   Anchor,
+  Box,
   Button,
   Grid,
   Group,
@@ -12,10 +13,11 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { SidePanelLayout } from "../../ui/SidePanelLayout";
 import { useApi } from "../../api/ApiProvider";
 import { ExplainPanel } from "../explain/ExplainPanel";
@@ -34,7 +36,15 @@ import { Loading } from "../../ui/Loading";
 import { ManifestForm } from "./ManifestForm";
 import { scaleSupport } from "./scale";
 import { ScaleForm } from "./ScaleForm";
-import { canLeaveYamlStep, clampStep, lastStep, recordingModes, submitSteps, type RecordingMode } from "./steps";
+import {
+  clampStep,
+  lastStep,
+  recordingModes,
+  submitSteps,
+  yamlStepBlock,
+  type RecordingMode,
+  type StepBlock,
+} from "./steps";
 import { CaptureSpaceNotice } from "../capture/CaptureSpaceNotice";
 import { shortComponents } from "../capture/captureSpace";
 import { type CaptureSpace, useCaptureSpace } from "../capture/useCaptureSpace";
@@ -87,7 +97,7 @@ export function SubmitPage() {
       reloadCaptureSpace();
     }
   }, [submission]);
-  const yamlDone = canLeaveYamlStep(selected !== undefined, manifest);
+  const block = useMemo(() => yamlStepBlock(selected !== undefined, manifest), [selected, manifest]);
   const moveTo = (s: number) => setStep(clampStep(s));
 
   const choose = (kind: ObjectKind) => {
@@ -120,7 +130,7 @@ export function SubmitPage() {
         データの送信
       </Title>
       <GoalNotice goalId={goalId} goal={goal} />
-      <Stepper active={step} onStepClick={moveTo} allowNextStepsSelect={yamlDone} size="sm" aria-label="送信の手順">
+      <Stepper active={step} onStepClick={moveTo} allowNextStepsSelect={!block} size="sm" aria-label="送信の手順">
         <Stepper.Step label={submitSteps[0]} aria-current={step === 0 ? "step" : undefined}>
           <YamlStep
             list={list}
@@ -153,7 +163,7 @@ export function SubmitPage() {
           )}
         </Stepper.Step>
       </Stepper>
-      <StepButtons step={step} canGoNext={yamlDone} onMove={moveTo} />
+      <StepButtons step={step} block={block} onMove={moveTo} />
     </Stack>
   );
   return (
@@ -354,17 +364,20 @@ function SendStep({
   );
 }
 
-/** 前と次の手順へ移るボタン。最初の手順に「戻る」はなく、最後の手順に「次へ」はない。 */
+/**
+ * 前と次の手順へ移るボタン。最初の手順に「戻る」はなく、最後の手順に「次へ」はない。block があれば「次へ」を押せなくし、
+ * その理由をボタンの上に出す。
+ */
 function StepButtons({
   step,
-  canGoNext,
+  block,
   onMove,
 }: {
   step: number;
-  canGoNext: boolean;
+  block: StepBlock | undefined;
   onMove: (step: number) => void;
 }) {
-  return (
+  const buttons = (
     <Group justify="space-between" gap="sm">
       {step > 0 ? (
         <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={() => onMove(step - 1)}>
@@ -374,11 +387,26 @@ function StepButtons({
         <span />
       )}
       {step < lastStep ? (
-        <Button rightSection={<Glyph icon={actionIcons.next} />} onClick={() => onMove(step + 1)} disabled={!canGoNext}>
+        <Button
+          rightSection={<Glyph icon={actionIcons.next} />}
+          onClick={() => onMove(step + 1)}
+          disabled={block !== undefined}
+        >
           次へ
         </Button>
       ) : null}
     </Group>
+  );
+  return (
+    <Stack gap="xs">
+      {block ? (
+        <Box role="note" aria-label="次へ進めない理由">
+          <Text size="sm">{block.reason}</Text>
+          <ErrorDetail text={block.detail} />
+        </Box>
+      ) : null}
+      {buttons}
+    </Stack>
   );
 }
 

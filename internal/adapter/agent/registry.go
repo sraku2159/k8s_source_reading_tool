@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -91,6 +94,26 @@ func (r *registry[ID, E]) drain() []E {
 		out = append(out, e)
 	}
 	return out
+}
+
+// leftovers は、いま表にあるものを覚え、あとで表から外して返す関数を返す。その関数は、渡した ctx が終わっていなければ、覚えたあとに
+// 置かれたものも外す。終わっていれば、覚えたものだけを外す（順は決めない）。
+func (r *registry[ID, E]) leftovers() func(ctx context.Context) []E {
+	r.mu.Lock()
+	ids := slices.Collect(maps.Keys(r.entries))
+	r.mu.Unlock()
+	return func(ctx context.Context) []E {
+		if ctx.Err() == nil {
+			return r.drain()
+		}
+		var out []E
+		for _, id := range ids {
+			if e, err := r.take(id); err == nil {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
 }
 
 func (r *registry[ID, E]) notFound(id ID) error {

@@ -1,5 +1,5 @@
 import { MarkerType, Position, type Edge, type Node, type NodeHandle } from "@xyflow/react";
-import { findState } from "../../cluster/componentState";
+import { findState, keepsRunning } from "../../cluster/componentState";
 import type { Component, ComponentState } from "../../gen/ui/v1/ui_pb";
 import type { ComponentPins } from "./componentPins";
 import type { PositionState } from "./currentPosition";
@@ -18,6 +18,8 @@ export type NodePosition = "current" | "previous";
 export type ComponentNodeData = {
   name: string;
   state?: string;
+  /** ビルドに失敗したが、前のビルドのプロセスが動いているか。 */
+  keepsRunning?: boolean;
   position?: NodePosition;
   pinned?: string;
   changes: LaunchChanges;
@@ -88,6 +90,7 @@ export function toNodes(
       data: {
         name: cell.name,
         state: state?.state,
+        keepsRunning: state ? keepsRunning(state) : undefined,
         pinned: pins[cell.name],
         changes: countChanges(state?.launchArgs?.adjustments ?? []),
         outside: outside[cell.name],

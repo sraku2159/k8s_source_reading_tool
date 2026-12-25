@@ -1,0 +1,112 @@
+import { Alert, Anchor, Button, Code, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { Link } from "react-router";
+import { useApi } from "../../api/ApiProvider";
+import { errorText } from "../../api/failure";
+import { keepsRunning } from "../../cluster/componentState";
+import type { ComponentState } from "../../gen/ui/v1/ui_pb";
+import { ErrorDetail } from "../../ui/ErrorDetail";
+import { Glyph } from "../../ui/Glyph";
+import { actionIcons } from "../../ui/icons";
+import { componentPagePath } from "../component/componentPageLinks";
+import { lastBuildSettings } from "../component/lastBuildSettings";
+import { describeLogError } from "../component/logLines";
+import { useLogs } from "../component/useLogs";
+import { useRebuild } from "../component/useRebuild";
+import { lastRun } from "./causeLines";
+import { CompileErrorList } from "./CompileErrorList";
+import { compileErrors } from "./compileErrors";
+
+/** コンパイルの誤りが見つからないときに出す、ビルドのログの最後の行の数。 */
+const lastLines = 8;
+
+/**
+ * コンポーネント name のビルドの失敗。どのファイルのどの行が誤りかと、前のビルドのプロセスが動いているか、どう戻すかを出す。
+ * ログを読み続けるので、使う側は name ごとに key を変える（useLogs）。
+ */
+export function BuildFailureAlert({ name, state }: { name: string; state: ComponentState }) {
+  return (
+    <Alert color="danger" aria-label="ビルドの失敗">
+      <Stack gap="xs">
+        <span>
+          ビルドに失敗しました。
+          {keepsRunning(state) ? "失敗したビルドは使わず、前のビルドのプロセスが動き続けています。" : null}
+        </span>
+        <BuildLogCause name={name} />
+        <ErrorDetail text={state.buildError} />
+        <Anchor component={Link} to={`${componentPagePath(name, "logs")}?kind=build`} size="sm">
+          ビルドのログを見る
+        </Anchor>
+        {keepsRunning(state) ? <BackToLastBuild name={name} /> : null}
+      </Stack>
+    </Alert>
+  );
+}
+
+/**
+ * 最後のビルドのログから、失敗の原因を出す。コンパイルの誤りがあればそれだけを、なければログの最後の数行を出す（#971）。
+ */
+export function BuildLogCause({ name }: { name: string }) {
+  const logs = useLogs(name, "build");
+  const errors = compileErrors(logs.lines);
+  const shown = lastRun(logs.lines).slice(-lastLines);
+  return (
+    <>
+      {logs.error ? <Text size="sm">{describeLogError(name, logs.error)}</Text> : null}
+      {errors.length > 0 ? (
+        <CompileErrorList errors={errors} />
+      ) : shown.length > 0 ? (
+        <Stack component="section" gap={4} aria-label="ビルドのログの最後の行">
+          <Text size="sm" fw={600}>
+            ビルドのログの最後の行（新しい {lastLines} 行まで）
+          </Text>
+          <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {shown.map((line) => line.text).join("\n")}
+          </Code>
+        </Stack>
+      ) : logs.error ? null : (
+        <Text size="sm" c="dimmed">
+          {logs.opened ? "このビルドが書いたログはありません。" : "ログを取得中"}
+        </Text>
+      )}
+    </>
+  );
+}
+
+/** 動いているビルドと同じソースと設定値でビルドし直し、失敗の表示を消す操作と、その説明。 */
+function BackToLastBuild({ name }: { name: string }) {
+  const { cluster } = useApi();
+  const { rebuild, sending, waiting, error, errorDetail } = useRebuild(name);
+  const [settingsError, setSettingsError] = useState<string>();
+  const back = () => {
+    setSettingsError(undefined);
+    lastBuildSettings(cluster, name).then(
+      (settings) => rebuild(settings),
+      (err: unknown) => setSettingsError(errorText(err)),
+    );
+  };
+  const failure = settingsError ?? error;
+  return (
+    <Stack gap={4} align="flex-start">
+      <Text size="sm">
+        書き換えを直して、もう一度ビルドできます。やめるときは「前のビルドに戻す」を押すと、いま動いているビルドと同じソースと設定値でビルドし直して、
+        {name} を再起動します。残した書き換えは消えません。
+      </Text>
+      <Button
+        leftSection={<Glyph icon={actionIcons.undo} size="small" />}
+        variant="default"
+        size="xs"
+        onClick={back}
+        disabled={sending || waiting}
+      >
+        前のビルドに戻す
+      </Button>
+      {failure ? (
+        <>
+          <Text size="sm">{failure}</Text>
+          <ErrorDetail text={settingsError ? "" : (errorDetail ?? "")} />
+        </>
+      ) : null}
+    </Stack>
+  );
+}

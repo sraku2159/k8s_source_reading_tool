@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -118,7 +119,7 @@ type ReleaseListConfig struct {
 	Sources port.SourceCatalog
 	// Known は、確かめた結果の置き場。
 	Known *KnownReleases
-	// Tags は、リポジトリ location のタグを、リモートに聞いて返す。
+	// Tags は、リポジトリ location のタグを、リモートに聞いて返す。ほかのリポジトリの分と同時に呼ぶ。
 	Tags func(ctx context.Context, location string) ([]domain.SourceTag, error)
 	Now  func() time.Time
 	// Save は、確かめるたびに、確かめたことのあるリポジトリすべてのタグを残す。残せなくても一覧は返せるので、失敗は呼ばれた側で
@@ -223,19 +224,26 @@ func (l *ReleaseList) check(ctx context.Context, locations []string, refresh boo
 	return l.ask(ctx, due())
 }
 
-// ask は、locations をリモートに確かめ、結果を覚える。1つでも結果が出たら、終わるときに残す。
+// ask は、locations を同時にリモートに確かめ、結果を覚える。順番に確かめると、答えない1つを待つうちに releaseCheckTimeout を
+// 使い切り、答えるはずのほかのリポジトリも確かめられない。1つでも結果が出たら、終わるときに残す。
 func (l *ReleaseList) ask(ctx context.Context, locations []string) error {
 	asking, cancel := context.WithTimeout(ctx, releaseCheckTimeout)
 	defer cancel()
-	for i, location := range locations {
-		tags, err := l.cfg.Tags(asking, location)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		l.cfg.Known.set(location, l.cfg.Known.of(location).after(location, tags, err, l.cfg.Now()))
-		if i == 0 && l.cfg.Save != nil {
-			defer func() { l.cfg.Save(l.cfg.Known.checked()) }()
-		}
+	var checking sync.WaitGroup
+	var checked atomic.Bool
+	for _, location := range locations {
+		checking.Go(func() {
+			tags, err := l.cfg.Tags(asking, location)
+			if err != nil && ctx.Err() != nil {
+				return // 画面を離れてやめた確かめは、失敗として覚えない。
+			}
+			l.cfg.Known.set(location, l.cfg.Known.of(location).after(location, tags, err, l.cfg.Now()))
+			checked.Store(true)
+		})
+	}
+	checking.Wait()
+	if checked.Load() && l.cfg.Save != nil {
+		l.cfg.Save(l.cfg.Known.checked())
 	}
 	return ctx.Err()
 }

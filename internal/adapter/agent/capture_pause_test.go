@@ -96,7 +96,22 @@ func (d *loggingDebugger) Attach(ctx context.Context, p domain.Process) (port.De
 	if d.attachErr != nil {
 		return nil, d.attachErr
 	}
-	return d.Debugger.Attach(ctx, p)
+	s, err := d.Debugger.Attach(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return loggingSession{DebugSession: s, log: d.log}, nil
+}
+
+// loggingSession は、デバッガに止めさせる、戻すを覚える agent.DumpHolder。
+type loggingSession struct {
+	port.DebugSession
+	log *callLog
+}
+
+func (s loggingSession) HoldForDump(context.Context) (func(context.Context, string) error, func(), error) {
+	s.log.add("hold")
+	return func(context.Context, string) error { return nil }, func() { s.log.add("release") }, nil
 }
 
 func startPausable(t *testing.T, caps *pausableCaptures, debugger *loggingDebugger) (*agent.Agent, domain.Process) {
@@ -269,18 +284,18 @@ func TestResumeWaitsForDebuggerAndSnapshot(t *testing.T) {
 	if err := a.ThawAfterSnapshot(ctx); err != nil {
 		t.Fatal(err)
 	}
-	expectPauseCalls(t, log, "thaw")
+	expectPauseCalls(t, log, "release")
 	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.DetachDebug(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	expectPauseCalls(t, log, "pause", "freeze")
+	expectPauseCalls(t, log, "pause", "hold")
 	if err := a.ThawAfterSnapshot(ctx); err != nil {
 		t.Fatal(err)
 	}
-	expectPauseCalls(t, log, "thaw", "resume")
+	expectPauseCalls(t, log, "release", "resume")
 }
 
 // 止められなければ、取り付けを再開する。

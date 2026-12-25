@@ -19,6 +19,7 @@ import { MissingValuesNote } from "./trace/MissingValuesNote";
 import { originOf, type OriginView } from "./trace/origin";
 import { StartupSummary } from "./trace/StartupSummary";
 import { isStartup } from "./trace/startup";
+import { SubmitFailureNote } from "./trace/SubmitFailureNote";
 import { UnplacedProbesNote } from "./trace/UnplacedProbesNote";
 import { operationLabel, traceLabel } from "./trace/traceList";
 import { formatClock, formatDateTime } from "../api/timestamp";
@@ -179,6 +180,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       </Group>
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
+      {trace.result?.submitFailure ? <SubmitFailureNote failure={trace.result.submitFailure} /> : null}
       {trace.result?.interrupted ? <InterruptedNote result={trace.result} /> : null}
       {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />

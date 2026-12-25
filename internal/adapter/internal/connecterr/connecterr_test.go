@@ -19,11 +19,15 @@ func TestClassify(t *testing.T) {
 		name string
 	}{
 		{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrFunctionNotInBinary), connect.CodeNotFound, "function-not-in-binary"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrFileNotInBinary), connect.CodeNotFound, "file-not-in-binary"},
+		{fmt.Errorf("set breakpoint: %w", domain.ErrLineNotInBinary), connect.CodeNotFound, "line-not-in-binary"},
 		{fmt.Errorf("trace %q: %w", "t1", domain.ErrTraceFinished), connect.CodeFailedPrecondition, "trace-finished"},
 		{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
 		{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 		{domain.ErrConflict, connect.CodeAborted, "conflict"},
 		{fmt.Errorf("etcd: %w", domain.ErrComponentNotRunning), connect.CodeFailedPrecondition, "component-not-running"},
+		{fmt.Errorf("etcd: %w", domain.ErrDebuggerAttached), connect.CodeFailedPrecondition, "debugger-attached"},
 		{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
 		// 追跡を取り付けられなかった理由は、ほかの誤りと一緒に包まれていても理由のほうを返す。
 		{errors.Join(domain.ErrNotFound, domain.ErrTracefsMissing), connect.CodeFailedPrecondition, "tracefs-missing"},

@@ -156,6 +156,40 @@ func TestGoalProbesFollowTheCurrentGoal(t *testing.T) {
 	}
 }
 
+// 今のゴールをやめると、観測する箇所は組み込みのものに戻り、記録の途中なら反映する。ゴールの変更はゴールに残り、どのゴールにも
+// 残していない変更にはならないので、次のゴールをそのまま開ける。今のゴールがなければ、変更を外さない。
+func TestGoalProbesLeave(t *testing.T) {
+	ctx := testContext(t)
+	s := newGoalProbesSetup(t)
+	a := s.createGoal(t, "a")
+	if _, err := s.gb.Open(ctx, a, usecase.GoalOpenOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
+	reloads := s.reload.n.Load()
+
+	mustDo(t, s.gb.Leave(ctx))
+	if !containsID(s.ids(t), "kcm-lease-renew") {
+		t.Error("after Leave, the probe goal a removed is still removed")
+	}
+	if s.reload.n.Load() == reloads {
+		t.Error("Leave did not apply the probes to the recording")
+	}
+	if p := s.goalProbes(t, a); len(p.Removed) != 1 {
+		t.Errorf("goal a probes after Leave = %+v, want the removed kcm-lease-renew (kept)", p)
+	}
+	if _, err := s.gb.Open(ctx, a, usecase.GoalOpenOptions{}); err != nil {
+		t.Fatalf("Open after Leave: %v", err)
+	}
+	mustDo(t, s.gb.Leave(ctx))
+
+	mustDo(t, s.editor.Remove(ctx, kcm, "kcm-lease-renew", domain.BuildSource{}))
+	mustDo(t, s.gb.Leave(ctx))
+	if containsID(s.ids(t), "kcm-lease-renew") {
+		t.Error("Leave without a goal dropped an unsaved change")
+	}
+}
+
 // ゴールに残せなければ、変更を戻して誤りを返す。今のゴールが消されていたら、今のゴールをなくして変更はメモリにだけ持つ。
 func TestGoalProbeEditorUndoesWhenTheGoalCannotKeepIt(t *testing.T) {
 	ctx := testContext(t)
@@ -237,7 +271,7 @@ func TestNewGoalProbeEditorNeedsTheSameEditor(t *testing.T) {
 }
 
 // 外した ID が組み込みにないとき、一覧に Missing で出す。組み込みにない足した定義を、ビルドしたソースを添えて外すと、外した
-// マークは残さない。組み込みの代わりの足した定義を外すと、組み込みが出てこないようマークを残す。
+// マークは残さない。組み込みの代わりの足した定義を外したときも残さず、組み込みの定義に戻る。
 func TestProbeOverridesListsMissingRemovals(t *testing.T) {
 	ctx := testContext(t)
 	src := deploymentHeader.Source
@@ -265,8 +299,8 @@ func TestProbeOverridesListsMissingRemovals(t *testing.T) {
 	if slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: addedProcessNext.ID}) {
 		t.Errorf("removing an added probe with no built-in left a mark: %+v", removed)
 	}
-	if !slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: replaced.ID}) {
-		t.Errorf("removing a replacement of a built-in left no mark: %+v", removed)
+	if slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: replaced.ID}) {
+		t.Errorf("removing a replacement of a built-in also removed the built-in: %+v", removed)
 	}
 }
 

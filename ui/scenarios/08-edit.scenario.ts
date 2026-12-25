@@ -21,7 +21,7 @@ import {
   type SettingsInput,
 } from "./support/component";
 import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail";
-import { components } from "./support/env";
+import { components, namePrefix } from "./support/env";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, uniqueSuffix } from "./support/page";
 
@@ -135,7 +135,7 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
 
   // 1. 読む画面の真ん中のソースで「ソースを書き換える」を入れ、syncDeployment の先頭に1行足す。
   // klog は deployment_controller.go がもう import している。key を出して、どの送信のときの行かを見分ける。
-  const firstTrace = await openSyncDeployment(page, request, `edit-a-${suffix}`);
+  const firstTrace = await openSyncDeployment(page, request, `${namePrefix}edit-a-${suffix}`);
   const center = readCenter(page);
   await center.getByRole("switch", { name: "ソースを書き換える" }).check();
   await editorLines(center).locator(".view-line").filter({ hasText: syncDeploymentSignature }).first().click();
@@ -172,7 +172,7 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
   expect(await traceEdits(request, firstTrace)).not.toHaveProperty(kcm);
 
   // 4. Deployment をもう1つ送る。足した行が動き、実行のログに出る。トレースの見出しに、その版が残る。
-  const name = `edit-b-${suffix}`;
+  const name = `${namePrefix}edit-b-${suffix}`;
   const secondTrace = await openSyncDeployment(page, request, name);
   expect(await traceEdits(request, secondTrace)).toMatchObject({ [kcm]: savedId });
   // 開き直した読む画面のソースも、版の中身（足した行がある）になっている。

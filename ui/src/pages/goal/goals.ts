@@ -10,7 +10,7 @@ import {
   type UnsavedProbes,
 } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
-import { describeLocation } from "../breakpoint/breakpoints";
+import { describeLocation, placeReasonText } from "../breakpoint/breakpoints";
 import { describePoint } from "../probes/probes";
 import { shortFunction } from "../../api/functionName";
 
@@ -167,16 +167,21 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
   );
 }
 
-/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。 */
+/** 読んでいるゴールをやめると何が起きるか。 */
+export const leaveEffect =
+  "やめると、置いてあるブレークポイントを外して（止まっているコンポーネントは動き出します）、観測する箇所を組み込みのものに戻します。どちらもこのゴールには残り、「このゴールで読む」でまた置き直せます。";
+
+/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。元の誤りは含めない。 */
 export function describeFailure(f: GoalBreakpointFailure): string {
+  const reason = placeReasonText(f.reason);
   if (!f.breakpoint) {
-    return f.message;
+    return reason;
   }
-  return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${f.message}`;
+  return `${f.breakpoint.component} の ${describeLocation(f.breakpoint.location)}: ${reason}`;
 }
 
 /**
- * ゴールを開くと外れる観測する箇所の変更 u の、1行ずつの説明。足した定義（関数と観測する位置も添える）、外した組み込みの
+ * ゴールを読み始めると外れる観測する箇所の変更 u の、1行ずつの説明。足した定義（関数と観測する位置も添える）、外した組み込みの
  * 定義の順。例: 「足した kube-controller-manager の my-sync（syncDeployment の入口）」。
  */
 export function describeUnsavedProbes(u: UnsavedProbes): string[] {

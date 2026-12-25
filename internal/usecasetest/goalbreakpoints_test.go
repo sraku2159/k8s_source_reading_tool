@@ -145,6 +145,52 @@ func TestGoalBreakpointsOpenReplaces(t *testing.T) {
 	}
 }
 
+// 今のゴールをやめると、置いたブレークポイントは外れるが、ゴールの場所には残り、開き直すとまた置かれる。やめたあとに置いた
+// ものは、ゴールに入らない。今のゴールがなければ、何も外さない。
+func TestGoalBreakpointsLeave(t *testing.T) {
+	s := newGoalBreakpointsSetup(t)
+	ctx := t.Context()
+	want := []domain.GoalBreakpoint{{Component: kcm, Location: gbSync}, {Component: scheduler, Location: gbSchedule}}
+	id := s.createGoal(t, "Deployment から Pod ができるまで", want...)
+	if _, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.gb.Leave(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.gb.Current(ctx); ok || err != nil {
+		t.Errorf("Current after Leave = %v, %v; want none", ok, err)
+	}
+	if got := s.gb.List(); len(got) != 0 {
+		t.Errorf("List after Leave = %+v, want none", got)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
+		t.Errorf("goal places after Leave = %+v, want %+v (kept)", got, want)
+	}
+
+	if _, err := s.gb.Set(ctx, etcd, gbEtcdPut); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.goalPlaces(t, id); !slices.Equal(got, want) {
+		t.Errorf("goal places after a Set without a goal = %+v, want %+v", got, want)
+	}
+	if err := s.gb.Leave(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := places(s.gb.List()); !slices.Equal(got, []domain.GoalBreakpoint{{Component: etcd, Location: gbEtcdPut}}) {
+		t.Errorf("Leave without a goal changed the breakpoints: %+v", got)
+	}
+
+	opened, err := s.gb.Open(ctx, id, usecase.GoalOpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := places(opened.Breakpoints); !slices.Equal(got, want) {
+		t.Errorf("breakpoints after opening again = %+v, want %+v", got, want)
+	}
+}
+
 // 今のゴールがあるあいだは、置く・外すがゴールの場所にも残る。同じ場所にほかのブレークポイントが残っていれば外さない。
 // ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。ブレークポイントを置く前に読んだ版でも
 // 書き換えられる（置く・外すは版を変えない）。

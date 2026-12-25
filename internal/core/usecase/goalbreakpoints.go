@@ -106,6 +106,27 @@ func (g *GoalBreakpoints) Open(ctx context.Context, id domain.GoalID, opts GoalO
 	return OpenedGoal{Goal: goal, Breakpoints: infos, Failed: failed, ProbesNotApplied: notApplied}, nil
 }
 
+// Leave は、今のゴールをやめる。置いたブレークポイントを外し、Probes を渡していれば観測する箇所を組み込みのものに戻す。どちらも
+// ゴールには残したままなので、Open でまた置き直せる。今のゴールがなければ、何も外さずに nil を返す。記録の途中のトレースに
+// 反映できなければ、やめたうえで ErrProbesNotApplied を包む誤りを返す。
+func (g *GoalBreakpoints) Leave(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == "" {
+		return nil
+	}
+	var notApplied error
+	if g.probes != nil {
+		if err := g.probes.overrides.Replace(domain.GoalProbes{}); err != nil {
+			return fmt.Errorf("leave goal %s: probes: %w", g.current, err)
+		}
+		notApplied = g.probes.apply(ctx, fmt.Sprintf("leave goal %s", g.current))
+	}
+	g.breakpoints.Replace(ctx, nil)
+	g.current = ""
+	return notApplied
+}
+
 // checkUnsavedProbes は、今のゴールがなく（消されていたときも含む）、どのゴールにも残していない観測する箇所の変更が
 // あれば、opts.DiscardUnsavedProbes でない限り *UnsavedProbesError を返す（mu を持って呼ぶ）。
 func (g *GoalBreakpoints) checkUnsavedProbes(ctx context.Context, opts GoalOpenOptions) error {

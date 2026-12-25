@@ -283,7 +283,7 @@ describe("mergeMarks and interleaveMarks", () => {
   });
 
   it("describes only the known reason", () => {
-    expect(describeRestartReason("leader-lost")).toBe("止めているあいだにリーダーを失って終わったため");
+    expect(describeRestartReason("leader-lost")).toBe("リースを更新できず、リーダーを失って終わったため");
     expect(describeRestartReason("")).toBe("");
     expect(describeRestartReason("something-new")).toBe("");
   });

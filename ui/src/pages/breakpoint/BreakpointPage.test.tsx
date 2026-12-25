@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { domainErrorHeader } from "../../api/failure";
 import type {
   Breakpoint,
@@ -98,11 +98,12 @@ async function openForm(): Promise<HTMLElement> {
 }
 
 describe("BreakpointPage", () => {
-  it("is not in the navigation, because the side panels of the goal and the read page are where it is used", async () => {
-    renderAt(routes, "/", createFakeTransport({ cluster }));
+  it("is in the navigation, so that it can be opened without a goal", async () => {
+    const { router } = renderAt(routes, "/", createFakeTransport({ cluster }));
     const nav = await screen.findByRole("navigation", { name: "ページ" });
-    expect(within(nav).queryByRole("link", { name: "ブレークポイント" })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: "スナップショット" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "スナップショット" }).getAttribute("href")).toBe("/snapshots");
+    fireEvent.click(within(nav).getByRole("link", { name: "ブレークポイント" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/breakpoints"));
   });
 
   it("places a breakpoint at a file and line, lists it and clears it", async () => {
@@ -197,6 +198,28 @@ describe("BreakpointPage", () => {
     expect((within(form).getByRole("textbox") as HTMLInputElement).value).toBe("main.main");
   });
 
+  it("says in Japanese why the place is not in the binary, and keeps the original message to open", async () => {
+    const original =
+      "set breakpoint in etcd: delve: set breakpoint at {File: Line:0 Function:main.nope}: could not find function main.nope";
+    open(
+      fakeBreakpoints({
+        setBreakpoint: () => {
+          throw new ConnectError(original, Code.NotFound, { [domainErrorHeader]: "function-not-in-binary" });
+        },
+      }).service,
+    );
+    const form = await openForm();
+    await within(form).findByRole("option", { name: "etcd" });
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.nope" } });
+    fireEvent.click(within(form).getByRole("button", { name: "置く" }));
+    const alert = await screen.findByRole("alert", { name: "操作の失敗" });
+    expect(alert.textContent).toContain(
+      "ブレークポイントを置くことに失敗しました。この関数が、動いているバイナリにありません。",
+    );
+    const detail = within(alert).getByText(original).closest("details");
+    expect(detail?.open).toBe(false);
+  });
+
   it("tells how to place a breakpoint in a component that is not running", async () => {
     open(
       fakeBreakpoints({
@@ -220,18 +243,18 @@ describe("BreakpointPage", () => {
     const form = await openForm();
     // 置く前: 動いていないコンポーネントを選んだときだけ、どうなるかを出す。
     const note = await within(form).findByRole("note", { name: "動いていないコンポーネントの案内" });
-    expect(note.textContent).toContain("etcd は動いていません。ゴールを開いていれば、「準備中」として");
+    expect(note.textContent).toContain("etcd は動いていません。読んでいるゴールがあれば、「準備中」として");
     expect(within(note).getByRole("link", { name: "ゴールの一覧" }).getAttribute("href")).toBe("/goals");
     fireEvent.change(within(form).getByRole("combobox"), { target: { value: "kube-scheduler" } });
     expect(within(form).queryByRole("note")).toBeNull();
     fireEvent.change(within(form).getByRole("combobox"), { target: { value: "etcd" } });
 
-    // 置けなかったとき: ゴールを開けば覚えておけることを出す。
+    // 置けなかったとき: 読んでいるゴールがあれば覚えておけることを出す。
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
     const alert = await screen.findByRole("alert", { name: "操作の失敗" });
     expect(alert.textContent).toBe(
-      "ブレークポイントを置くことに失敗しました。コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます",
+      "ブレークポイントを置くことに失敗しました。コンポーネントが動いていません。ゴールのページで「このゴールで読む」を押してから置くと、「準備中」として場所を覚えておき、起動したときに置きます",
     );
   });
 
@@ -305,11 +328,15 @@ describe("BreakpointPage", () => {
       location: handler,
       state: "failed",
       error: "could not find statement",
+      reason: "line-not-in-binary",
     });
     await waitFor(() => expect(within(item).getByLabelText("ブレークポイント b1 の状態").textContent).toBe("失敗"));
     expect(within(item).getByRole("note", { name: "ブレークポイント b1 の状態の説明" }).textContent).toContain(
-      "置けませんでした: could not find statement",
+      "置けませんでした。この行に当たるコードが、動いているバイナリにありません",
     );
+    // 元の英語の文は、開いたときだけ見せる。
+    const detail = within(item).getByText("could not find statement").closest("details");
+    expect(detail?.open).toBe(false);
 
     feed.push("breakpoint-changed", { id: "b9", component: "etcd", location: main, state: "set" });
     feed.push("breakpoint-changed", { id: "b1", component: "kube-scheduler", location: handler, state: "set" });

@@ -101,14 +101,15 @@ async function openResetConfirm() {
 }
 
 describe("a component that cannot finish stopping", () => {
-  const reason = "process 243 was killed but does not go away until process 276 (dlv) exits";
+  const reason =
+    "process 243 was killed but does not go away until process 276 (dlv), which is attached to it with ptrace, exits";
   const stopping = { component: "etcd", state: "shutting-down", process: "shutting-down" };
 
   it("shows why and what to do until it stops", async () => {
     const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) }, {}, "/?component=etcd");
     const alert = await screen.findByRole("alert", { name: "プロセスを止め終えられません" });
     expect(alert.textContent).toContain(reason);
-    expect(alert.textContent).toContain("それを終わらせてください");
+    expect(alert.textContent).toContain("dlv（PID 276）を終わらせると止まります。");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -128,9 +129,23 @@ describe("a component that cannot finish stopping", () => {
     expect(within(alert).getByRole("link", { name: "kube-scheduler" }).getAttribute("href")).toContain(
       "component=kube-scheduler",
     );
-    expect(alert.textContent).toContain(reason);
+    expect(alert.textContent).toContain("dlv（PID 276）が取り付いているので、プロセスが残っています。");
+    expect(within(alert).getByText("元の誤りを見る").closest("details")?.textContent).toContain(reason);
     expect(alert.textContent).toContain("ほかに、etcd が動いています。");
     expect(alert.textContent).toContain("そのあとで、クラスタを停止し直すか、起動し直せます。");
+  });
+
+  it("takes back the failure of the stop once the process has gone away", async () => {
+    const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() =>
+      feed.push("cluster-progress", { step: "stop", status: "failed", error: reason, errorKind: "unfinished-stop" }),
+    );
+    const failure = await screen.findByRole("alert", { name: "手順の失敗" });
+    expect(failure.textContent).toContain("クラスタの停止に失敗しました。止め終えられないコンポーネントがあります。");
+    act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText(/止め終えられなかった etcd は、そのあと止まりました。/)).toBeTruthy();
   });
 
   it("says nothing while a stop goes on as usual", async () => {
@@ -347,10 +362,65 @@ describe("OverviewPage diagram", () => {
     await vi.waitFor(() => expect(within(panel).getByLabelText("処理").textContent).toBe("処理が通過中"));
     expect(within(panel).getByLabelText("通っている関数").textContent).toBe("通っている関数: kv.Put");
     const failure = within(panel).getByLabelText("ビルドの失敗");
-    expect(failure.textContent).toContain("ビルドに失敗しました: exit 2");
+    expect(failure.textContent).toContain("ビルドに失敗しました。");
+    expect(failure.textContent).not.toContain("動き続けています");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 2");
     expect(within(failure).getByRole("link", { name: "ビルドのログを見る" }).getAttribute("href")).toBe(
       "/components/etcd/logs?kind=build",
     );
+  });
+
+  it("shows the last lines of the last build when the build failed", async () => {
+    const asked: string[] = [];
+    open({
+      getStatus: () => ({ components: [{ component: "etcd", state: "failed", buildError: "exit status 1" }] }),
+      watchLogs: async function* (req, ctx) {
+        asked.push(`${req.component}/${req.kind}`);
+        const texts = ["$ cd /src && go build .", "an earlier failure", "$ cd /src && go build ."];
+        yield { lines: [...texts, "go: cannot find module", "build failed: exit 1"].map((text) => ({ text })) };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    const lines = await within(panel).findByRole("region", { name: "ビルドのログの最後の行" });
+    expect(lines.textContent).toContain("go: cannot find module\nbuild failed: exit 1");
+    expect(lines.textContent).not.toContain("an earlier failure");
+    expect(asked).toEqual(["etcd/build"]);
+  });
+
+  it("names the line that does not compile, says the last build still runs, and goes back to it", async () => {
+    const rebuilt: { edit: string; flags: Record<string, string> }[] = [];
+    open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "failed", process: "running", buildError: "exit status 2", edit: "last-edit" },
+        ],
+      }),
+      getComponentSettings: () => ({ flags: [{ name: "v", value: "4", default: "0" }] }),
+      rebuildComponent: (req) => {
+        rebuilt.push({ edit: req.edit, flags: { ...req.settings?.flags } });
+        return {};
+      },
+      watchLogs: async function* (_, ctx) {
+        const texts = ["$ go build", "server/a.go:12:3: undefined: foo", "!!! Call tree:", "make: *** Error 1"];
+        yield { lines: texts.map((text) => ({ text })) };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    const link = await screen.findByRole("link", { name: /^etcd/ });
+    await vi.waitFor(() => expect(within(link).getByLabelText("etcd の状態").textContent).toBe("失敗・動作中"));
+    fireEvent.click(link);
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    expect(within(panel).getByLabelText("状態").textContent).toBe("失敗（前のビルドで動作中）");
+    const failure = within(panel).getByLabelText("ビルドの失敗");
+    expect(failure.textContent).toContain("前のビルドのプロセスが動き続けています。");
+    const errors = await within(failure).findByRole("list", { name: "コンパイルの誤り" });
+    expect(errors.textContent).toBe("server/a.go:12:3 undefined: foo");
+
+    // 最後に成功したビルドの設定値と書き換えでビルドし直す。
+    fireEvent.click(within(failure).getByRole("button", { name: "前のビルドに戻す" }));
+    await vi.waitFor(() => expect(rebuilt).toEqual([{ edit: "last-edit", flags: { v: "4" } }]));
   });
 
   it("shows the exit code, the reason and the last log lines of a failed process", async () => {
@@ -825,7 +895,7 @@ describe("OverviewPage cluster controls", () => {
       ).toContain("最後に起動したバージョンが分からない");
       fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
       const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
-      await within(dialog).findByRole("alert", { name: "前のバージョンに戻せなくなることがあります" });
+      await within(dialog).findByRole("alert", { name: "バージョンが変わると、データを開けないことがあります" });
       expect(dialog.textContent).toContain("最後に起動したときのバージョンと同じかどうかは分かりません。");
     });
 
@@ -1195,6 +1265,36 @@ describe("OverviewPage cluster controls", () => {
     expect(startCluster.mock.calls.map(([req]) => req.resetSettings)).toEqual([["kube-proxy"], []]);
   });
 
+  it.each([
+    [{ component: "", cause: "unreadable" }, "前の起動の内容を読み戻せなかったので"],
+    [{ component: "kube-proxy", cause: "old-record" }, "kube-proxy の前の起動の内容を読み戻せなかったので"],
+  ])("does not say that no option was changed when the changes are lost (%o)", async (problem, want) => {
+    open({
+      listSources: () => ({ notRestored: [problem] }),
+      previewStart: () => ({ components: [{ component: "kube-proxy", build: "build", reason: "first" }] }),
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    const options = await dialog.findByRole("region", { name: "変えた起動オプション" });
+    expect(options.textContent).toContain(want);
+    expect(options.textContent).not.toContain("変えた起動オプションはありません。");
+  });
+
+  it("says that no option was changed when only the process was not restored", async () => {
+    open({
+      listSources: () => ({ notRestored: [{ component: "kube-proxy", cause: "other-process" }] }),
+      previewStart: () => ({ components: [{ component: "kube-proxy", build: "build", reason: "first" }] }),
+    });
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "クラスタを起動" });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog", { name: "起動の前の確認" }));
+    const options = await dialog.findByRole("region", { name: "変えた起動オプション" });
+    expect(options.textContent).toContain("変えた起動オプションはありません。");
+  });
+
   it("explains what was not restored after the backend restarted", async () => {
     open({
       listSources: () => ({
@@ -1503,12 +1603,14 @@ describe("OverviewPage cluster controls", () => {
     const { feed } = open();
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
-    expect((await screen.findByLabelText("手順")).textContent).toBe("build（etcd）: 実行中");
+    expect((await screen.findByLabelText("手順")).textContent).toBe("ビルド（etcd）: 実行中");
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "failed", error: "exit 1" }));
-    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("build（etcd）: 失敗"));
-    expect(screen.getByLabelText("手順の失敗").textContent).toBe("build に失敗しました: exit 1");
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("ビルド（etcd）: 失敗"));
+    const failure = screen.getByLabelText("手順の失敗");
+    expect(failure.textContent).toContain("etcd のビルドに失敗しました。");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 1");
     act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
-    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("start: 完了"));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("クラスタの起動: 完了"));
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
@@ -1519,7 +1621,7 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.push("cluster-progress", { step: "record", target: "etcd", status: "failed", error: "no tracefs" }));
     const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
     expect(alert.textContent).toContain("etcd: no tracefs");
-    expect(screen.getByLabelText("手順").textContent).toBe("start（etcd）: 実行中");
+    expect(screen.getByLabelText("手順").textContent).toBe("起動（etcd）: 実行中");
     act(() => feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
     await vi.waitFor(() => expect(alert.textContent).toContain("すべてのコンポーネント: no probes"));
     fireEvent.click(screen.getByRole("button", { name: "クラスタを停止" }));

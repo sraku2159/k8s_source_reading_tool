@@ -42,9 +42,10 @@ type GoalCaptures interface {
 
 var _ GoalCaptures = (*usecase.GoalCaptures)(nil)
 
-// CurrentGoal は、今のゴールを開き、返す（usecase.GoalBreakpoints が満たす）。
+// CurrentGoal は、今のゴールを開き、やめ、返す（usecase.GoalBreakpoints が満たす）。
 type CurrentGoal interface {
 	Open(ctx context.Context, id domain.GoalID, opts usecase.GoalOpenOptions) (usecase.OpenedGoal, error)
+	Leave(ctx context.Context) error
 	Current(ctx context.Context) (domain.Goal, bool, error)
 }
 
@@ -56,7 +57,7 @@ type GoalConfig struct {
 	// 送信と記録の開始で goal_id を添えたときも、これでトレースをゴールに足す（nil なら failed_precondition）。
 	Store Goals
 	// Current は、今のゴールを開き、返す（usecase.GoalBreakpoints）。Config.Breakpoints にも同じものを渡すと、置く・外すが
-	// 今のゴールに残る。nil なら OpenGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
+	// 今のゴールに残る。nil なら OpenGoal と LeaveGoal は failed_precondition を返し、GetCurrentGoal はゴールを返さない。
 	Current CurrentGoal
 	// Captures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを返す。nil なら、goal_id を添えた
 	// ListCaptures は空を返す。
@@ -88,10 +89,23 @@ func (s goalService) OpenGoal(ctx context.Context, req *connect.Request[uiv1.Ope
 		Goal:        s.goalToProto(opened.Goal),
 		Breakpoints: commonproto.Map(opened.Breakpoints, breakpointToProto),
 		Failures: commonproto.Map(opened.Failed, func(f usecase.BreakpointPlaceError) *uiv1.GoalBreakpointFailure {
-			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error()}
+			return &uiv1.GoalBreakpointFailure{Breakpoint: goalBreakpointToProto(f.Place), Message: f.Err.Error(),
+				Reason: string(usecase.BreakpointFailureReasonOf(f.Err))}
 		}),
 		ProbeChange: probeChangeToProto(opened.ProbesNotApplied),
 	}), nil
+}
+
+// LeaveGoal は uiv1connect.GoalServiceHandler を満たす。
+func (s goalService) LeaveGoal(ctx context.Context, _ *connect.Request[uiv1.LeaveGoalRequest]) (*connect.Response[uiv1.LeaveGoalResponse], error) {
+	if s.cfg.Current == nil {
+		return nil, toConnectError(errNoCurrentGoal)
+	}
+	err := s.cfg.Current.Leave(ctx)
+	if err != nil && !errors.Is(err, usecase.ErrProbesNotApplied) {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.LeaveGoalResponse{ProbeChange: probeChangeToProto(err)}), nil
 }
 
 // unsavedProbesError は、ゴールを開くと外れる観測する箇所の変更があるので開かなかったことを、failed_precondition の

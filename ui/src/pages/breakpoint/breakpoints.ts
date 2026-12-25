@@ -1,12 +1,19 @@
 import { create } from "@bufbuild/protobuf";
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import {
   BreakpointLocationSchema,
   type Breakpoint,
   type BreakpointLocation,
   type BreakpointStopped,
 } from "../../gen/ui/v1/ui_pb";
-import { domainErrorKind, failureMessage, type FailureReasons } from "../../api/failure";
+import {
+  domainErrorKind,
+  failureMessage,
+  failureNotice,
+  seeOriginal,
+  type FailureNotice,
+  type FailureReasons,
+} from "../../api/failure";
 
 /** 位置の指定を読んだ結果。 */
 export type ParsedLocation = { ok: true; location: BreakpointLocation } | { ok: false; message: string };
@@ -72,8 +79,25 @@ export type BreakpointStateView = {
 };
 
 /**
+ * ブレークポイントを置けなかった理由の名前（Breakpoint.reason と、置いたときの誤りの種類の名前）ごとの、理由と直し方。
+ */
+const placeReasons: Readonly<Record<string, string>> = {
+  "function-not-in-binary":
+    "この関数が、動いているバイナリにありません。名前が違うか、このバージョンにないか、使われていないのでビルドで省かれた関数です。名前は、パッケージのパスから書きます（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）",
+  "file-not-in-binary":
+    "このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです",
+  "line-not-in-binary":
+    "この行に当たるコードが、動いているバイナリにありません。空行やコメント、宣言だけの行には置けないので、処理を書いた行に置いてください",
+};
+
+/** 置けなかった理由 reason の文（文の終わりの「。」は付けない）。知らない理由なら、元の誤りを見てもらう文を返す。 */
+export function placeReasonText(reason: string): string {
+  return Object.hasOwn(placeReasons, reason) ? placeReasons[reason] : seeOriginal;
+}
+
+/**
  * ブレークポイントの状態の表示を返す。state が空（状態を返さない古いバックエンド）なら undefined。
- * 準備中は、コンポーネントが起動したときに置くこと、失敗は置けなかった理由を説明に出す。
+ * 準備中は、コンポーネントが起動したときに置くこと、失敗は置けなかった理由を説明に出す。失敗の元の誤り（bp.error）は含めない。
  */
 export function breakpointStateView(bp: Breakpoint): BreakpointStateView | undefined {
   switch (bp.state) {
@@ -89,7 +113,7 @@ export function breakpointStateView(bp: Breakpoint): BreakpointStateView | undef
       return {
         label: "失敗",
         color: "danger",
-        detail: `置けませんでした${bp.error === "" ? "" : `: ${bp.error}`}。次に ${bp.component} が起動したときか、ゴールを開き直したときに、もう一度置きます`,
+        detail: `置けませんでした。${bp.error === "" ? "" : `${placeReasonText(bp.reason)}。`}次に ${bp.component} が起動したときか、「このゴールで読む」を押したときに、もう一度置きます`,
       };
     default:
       return undefined;
@@ -158,20 +182,29 @@ const codeDescriptions: FailureReasons = {
   [Code.NotFound]: "見つかりません。すでに外したか、コンポーネントが続きを実行したのかもしれません",
 };
 
-/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの文。 */
+/** ブレークポイントやスタックを読むこと action（例: スタックの取得）に失敗したときの文。 */
 export function describeBreakpointError(action: string, err: unknown): string {
-  if (domainErrorKind(err) === "component-not-running") {
-    return `${action}に失敗しました。${notRunningReason}`;
-  }
   return failureMessage(action, err, codeDescriptions);
 }
 
+/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの知らせ。元の誤りは、開いたときだけ見せる。 */
+export function describeBreakpointFailure(action: string, err: unknown): FailureNotice {
+  const kind = domainErrorKind(err);
+  if (kind === "component-not-running") {
+    return { text: `${action}に失敗しました。${notRunningReason}`, detail: "" };
+  }
+  if (kind !== undefined && Object.hasOwn(placeReasons, kind)) {
+    return { text: `${action}に失敗しました。${placeReasons[kind]}。`, detail: ConnectError.from(err).rawMessage };
+  }
+  return failureNotice(action, err, codeDescriptions);
+}
+
 /**
- * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのはゴールを開いているときだけ
- * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ゴールを開いていないとき。
+ * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのは、読んでいるゴールがあるときだけ
+ * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ないとき。
  */
 const notRunningReason =
-  "コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
+  "コンポーネントが動いていません。ゴールのページで「このゴールで読む」を押してから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
 
 /** プロセスが動いていないときの、プロセスの状態（ComponentState.process の値）。 */
 const notRunningProcesses: readonly string[] = ["stopped", "failed"];
@@ -184,5 +217,5 @@ export function notRunningNotice(component: string, process: string | undefined)
   if (process === undefined || !notRunningProcesses.includes(process)) {
     return undefined;
   }
-  return `${component} は動いていません。ゴールを開いていれば、「準備中」として場所を覚えておき、起動したときに置きます。ゴールを開いていなければ置けません。`;
+  return `${component} は動いていません。読んでいるゴールがあれば、「準備中」として場所を覚えておき、起動したときに置きます。なければ置けません。`;
 }

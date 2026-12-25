@@ -183,10 +183,8 @@ describe("ManifestForm", () => {
   it("adds and removes array items and fields", () => {
     render(<Harness initial={deployment} />);
     fireEvent.click(screen.getByRole("button", { name: "spec.template.spec.containers に要素を足す" }));
-    expect(yaml()).toContain("      - name: web\n        image: nginx:1.27\n      - {}\n");
-    fireEvent.change(screen.getByLabelText("spec.template.spec.containers[1] にフィールドを足す"), {
-      target: { value: "name" },
-    });
+    expect(yaml()).toContain('      - name: web\n        image: nginx:1.27\n      - name: ""\n');
+    // 必須の name は、足したときから入っている。
     fireEvent.change(field("spec.template.spec.containers[1].name"), { target: { value: "sidecar" } });
     expect(yaml()).toContain("      - name: sidecar\n");
 

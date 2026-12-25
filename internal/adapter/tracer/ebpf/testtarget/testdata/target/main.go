@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -154,6 +156,39 @@ func bigFrame(n int) int {
 	return int(buf[(n/2)%len(buf)])
 }
 
+// farArgument の引数 n は、-N -l のビルドでは、大きい buf の向こう側に置かれる。arm64 では、n を読む位置が1命令に収まらず、
+// 中断のあとに先頭からやり直す命令の列になる。
+//
+//go:noinline
+func farArgument(n int) int {
+	var buf [6000]int
+	next := n + 1 // probe:restart
+	return next + buf[n%len(buf)]
+}
+
+// farCalls は、interruptedCalls が farArgument を呼ぶ回数。
+const farCalls = 5000
+
+// interruptedCalls は、GC を続けて動かしながら、farArgument を farCalls 回呼ぶ。GC はスタックを調べるために、動いている goroutine を
+// シグナルで中断する。
+func interruptedCalls() int {
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			runtime.GC()
+		}
+	}()
+	sum := 0
+	for i := range farCalls {
+		sum += farArgument(i)
+	}
+	stop.Store(true)
+	<-done
+	return sum
+}
+
 func main() {
 	if len(os.Args) > 1 {
 		fmt.Println(labelFunc(&owner{Name: os.Args[1]}))
@@ -163,6 +198,10 @@ func main() {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		n := sc.Text()
+		if n == "interrupted" {
+			fmt.Println("interrupted", interruptedCalls())
+			continue
+		}
 		q.add(n)
 		r := &request{
 			Name: n, Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + n, ID: ownerID("id-" + n)}},

@@ -7,9 +7,20 @@ export type JsonObject = { [key: string]: JsonValue };
 /** オブジェクトの中の位置。オブジェクトのキーと配列の添字を、外から順に並べる。 */
 export type FieldPath = readonly (string | number)[];
 
-/** マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。 */
+/**
+ * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の message は yaml の誤りの文（英語）、line は誤りの
+ * ある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
+ */
 export type ManifestRead =
-  { state: "ok"; value: JsonObject } | { state: "invalid"; message: string } | { state: "not-object" };
+  | { state: "ok"; value: JsonObject }
+  | { state: "invalid"; message: string; line: number | undefined; sendable: boolean }
+  | { state: "not-object" };
+
+/**
+ * YAML としては誤りだが、バックエンドが読んで送れるもの。バックエンド（sigs.k8s.io/yaml）は、同じキーが2つあれば後のものを、
+ * 文書が2つ以上あれば最初のものを使う。
+ */
+const sendableErrors: readonly string[] = ["DUPLICATE_KEY", "MULTIPLE_DOCS"];
 
 /** フォームでの1つの変更。path の値を value にするか、path を消す。 */
 export type ManifestEdit = { kind: "set"; path: FieldPath; value: JsonValue } | { kind: "delete"; path: FieldPath };
@@ -34,15 +45,28 @@ function isJsonObject(v: unknown): v is JsonObject {
 }
 
 /**
- * マニフェストの YAML をオブジェクトとして読む。読めなければ（文法の誤り、複数の文書）invalid、一番上が
+ * マニフェストの YAML をオブジェクトとして読む。読めなければ（文法の誤り、複数の文書、指す先のない別名）invalid、一番上が
  * オブジェクトでなければ not-object を返す。空の YAML は空のオブジェクトとして読む。
  */
 export function readManifest(text: string): ManifestRead {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
-    return { state: "invalid", message: doc.errors[0].message.split("\n")[0] };
+    // 送れない誤りがあれば、それを先に知らせる。
+    const error = doc.errors.find((e) => !sendableErrors.includes(e.code)) ?? doc.errors[0];
+    return {
+      state: "invalid",
+      message: error.message.split("\n")[0],
+      line: error.linePos?.[0].line,
+      sendable: sendableErrors.includes(error.code),
+    };
   }
-  const value: unknown = doc.toJS();
+  let value: unknown;
+  try {
+    value = doc.toJS();
+  } catch (e) {
+    // 指す先のない別名（*名前）は、値にするときに初めて分かる。
+    return { state: "invalid", message: e instanceof Error ? e.message : String(e), line: undefined, sendable: false };
+  }
   if (value === null || value === undefined) {
     return { state: "ok", value: {} };
   }

@@ -22,8 +22,8 @@ function stamp(goal: Goal | undefined, id: string, seconds: bigint): Goal {
 
 /**
  * ゴールを覚える偽の GoalService（ページのテストとブラウザのテストで使う）。作ったゴールは一覧の先頭に足し、書き換えると
- * updated_at を1秒進めて版（revision）を変える。UpdateGoal の版が今の版と違えば、書き換えずに aborted を返す
- * （バックエンドの楽観ロックのまね）。版のない initial のゴールには版を入れる。opened と updated は、受けた OpenGoal の ID と
+ * updated_at を1秒進めてバージョン（revision）を変える。UpdateGoal のバージョンが今のバージョンと違えば、書き換えずに aborted を返す
+ * （バックエンドの楽観ロックのまね）。バージョンのない initial のゴールにはバージョンを入れる。opened と updated は、受けた OpenGoal の ID と
  * UpdateGoal の要求。saveElsewhere は、ほかのタブからの保存のまね。
  */
 export function createGoalCatalog(initial: readonly GoalInit[] = []) {
@@ -40,6 +40,7 @@ export function createGoalCatalog(initial: readonly GoalInit[] = []) {
     return g;
   };
   const tick = () => (clock += 1n);
+  let reading: string | undefined;
   const service: NonNullable<FakeServices["goals"]> = {
     listGoals: () => ({ goals }),
     createGoal: (req) => {
@@ -50,9 +51,16 @@ export function createGoalCatalog(initial: readonly GoalInit[] = []) {
     },
     getGoal: (req) => ({ goal: find(req.id) }),
     openGoal: (req) => {
+      const goal = find(req.id);
       opened.push(req.id);
-      return { goal: find(req.id) };
+      reading = req.id;
+      return { goal };
     },
+    leaveGoal: () => {
+      reading = undefined;
+      return {};
+    },
+    getCurrentGoal: () => ({ goal: goals.find((g) => g.id === reading) }),
     updateGoal: (req) => {
       updated.push(req);
       const current = find(req.goal?.id ?? "");

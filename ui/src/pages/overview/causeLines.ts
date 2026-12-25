@@ -14,11 +14,11 @@ const fatal: readonly RegExp[] = [
   /^\d{4}-\d{2}-\d{2} \S+ C \| /,
 ];
 
-/** このツールがプロセスを起動するたびに、実行のログに書く行（internal/adapter/componentruntime/process の spawn）。 */
+/** このツールが、プロセスを起動するたびに実行のログに、ビルドするたびにビルドのログに書く行（internal/adapter/componentruntime/process）。 */
 const launched = /^\$ /;
 
-/** 実行のログ lines のうち、最後に起動したプロセスが書いた行。 */
-function lastRun<Line extends { text: string }>(lines: readonly Line[]): Line[] {
+/** 実行かビルドのログ lines のうち、最後に起動したプロセスか、最後のビルドが書いた行。 */
+export function lastRun<Line extends { text: string }>(lines: readonly Line[]): Line[] {
   return lines.slice(lines.findLastIndex(({ text }) => launched.test(text)) + 1);
 }
 

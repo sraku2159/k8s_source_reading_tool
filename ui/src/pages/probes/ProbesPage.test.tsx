@@ -42,7 +42,7 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
       if (req.component !== kcm) {
         throw new ConnectError("not built", Code.FailedPrecondition);
       }
-      return { probes: [builtin, ...added, ...extra] };
+      return { probes: [...(added.some((p) => p.replaces) ? [] : [builtin]), ...added, ...extra] };
     },
     setProbe: (req) => {
       const d = req.definition;
@@ -55,7 +55,7 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
       set.push(d);
       added = [
         ...added.filter((p) => p.definition?.id !== d.id),
-        create(ListedProbeSchema, { definition: d, added: true }),
+        create(ListedProbeSchema, { definition: d, added: true, replaces: d.id === builtin.definition?.id }),
       ];
       return { change: { notApplied } };
     },
@@ -77,8 +77,8 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
   return { service, set, removed, restored };
 }
 
-function open(url: string, probes: FakeServices["probes"]) {
-  return renderAt(routes, url, createFakeTransport({ probes }));
+function open(url: string, probes: FakeServices["probes"], sources: FakeServices["sources"] = {}) {
+  return renderAt(routes, url, createFakeTransport({ probes, sources }));
 }
 
 function field(form: HTMLElement, name: string) {
@@ -110,14 +110,20 @@ describe("ProbesPage", () => {
 
   it("adds a line probe with a condition and extracted values written like probes.yaml", async () => {
     const fake = fakeProbes();
-    open(`/components/${kcm}/probes?file=pkg/controller/deployment/sync.go&line=42`, fake.service);
+    open(`/components/${kcm}/probes?file=pkg/controller/deployment/sync.go&line=42`, fake.service, {
+      getLineFunction: (req) => {
+        expect(req).toMatchObject({ component: kcm, path: "pkg/controller/deployment/sync.go", line: 42n });
+        return { function: syncDeployment };
+      },
+    });
     const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
     expect(within(form).getByRole("radio", { name: "関数の中の行" })).toHaveProperty("checked", true);
     expect(field(form, "ファイル")).toHaveProperty("value", "pkg/controller/deployment/sync.go");
     expect(field(form, "行")).toHaveProperty("value", "42");
 
     fireEvent.change(field(form, "ID"), { target: { value: "my-line" } });
-    fireEvent.change(field(form, "関数"), { target: { value: syncDeployment } });
+    // 行を含む関数の名前は、入っている。
+    expect(field(form, "関数")).toHaveProperty("value", syncDeployment);
     fireEvent.change(field(form, "条件"), { target: { value: 'key != ""' } });
     fireEvent.change(field(form, "ステップの種類"), { target: { value: "controller-sync" } });
     fireEvent.change(field(form, "説明"), { target: { value: " Deployment を sync する。 " } });
@@ -151,6 +157,18 @@ describe("ProbesPage", () => {
     expect(field(form, "ID")).toHaveProperty("value", "");
   });
 
+  it("leaves the function empty when the line is not in one", async () => {
+    open(`/components/${kcm}/probes?file=pkg/a.go&line=3`, fakeProbes().service, {
+      getLineFunction: () => {
+        throw new ConnectError("the line is not in a function", Code.NotFound);
+      },
+    });
+    const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
+    expect(field(form, "関数")).toHaveProperty("value", "");
+    expect(field(form, "行")).toHaveProperty("value", "3");
+    expect(screen.getByText(/この行を含む関数が分からないので、関数の名前を入れてください/)).toBeTruthy();
+  });
+
   it("copies a builtin probe into the form to replace it, and says when the change could not reach the recording", async () => {
     const fake = fakeProbes("agent unreachable");
     open(`/components/${kcm}/probes`, fake.service);
@@ -168,6 +186,29 @@ describe("ProbesPage", () => {
     expect(note.textContent).toContain("変更は、次の記録から効きます。");
     expect(within(note).getByText("元の誤りを見る").closest("details")?.textContent).toContain("agent unreachable");
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
+  });
+
+  it("says the builtin definition is back in the list after removing its replacement", async () => {
+    const fake = fakeProbes();
+    open(`/components/${kcm}/probes`, fake.service);
+    fireEvent.click(await screen.findByRole("button", { name: "kcm-deployment-sync をコピーして足す" }));
+    const form = screen.getByRole("form", { name: "観測する箇所を足す" });
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "kcm-deployment-sync" }).textContent).toContain(
+        "（足したもの、同じ ID の組み込みの代わり）",
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "kcm-deployment-sync を外す" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "足した kcm-deployment-sync を外しました。同じ ID の組み込みの定義が、一覧に戻りました。",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "kcm-deployment-sync" }).textContent).toContain("（組み込み）"),
+    );
   });
 
   it("points out a missing field before sending and shows the backend's rejection", async () => {

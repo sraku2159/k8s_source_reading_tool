@@ -87,6 +87,11 @@ function TraceRow({ id, summary }: { id: string; summary: TraceSummary | undefin
           途中で終了
         </Badge>
       ) : null}
+      {summary.submitFailed ? (
+        <Badge variant="light" size="sm" color="danger">
+          送信に失敗
+        </Badge>
+      ) : null}
     </Group>
   );
 }

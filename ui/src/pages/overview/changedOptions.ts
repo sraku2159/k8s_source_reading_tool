@@ -16,11 +16,11 @@ function byName([a]: [string, unknown], [b]: [string, unknown]): number {
 }
 
 /**
- * reset のコンポーネントの設定値をデフォルトに戻すときの見込み。設定値が変わるので、同じバージョンでもビルドし直す
- * （usecase.Cluster.Start）。
+ * reset のコンポーネントの設定値をデフォルトに戻すときの見込み。設定値が変わるので、前のビルドと同じコミットでも、起動のときに
+ * 決まるコミットが前のビルドと同じでも、ビルドし直す（usecase.Cluster.Start）。
  */
 export function withReset(components: readonly ComponentPreview[], reset: readonly string[]): ComponentPreview[] {
   return components.map((c) =>
-    c.build === "reuse" && reset.includes(c.component) ? { ...c, build: "build", reason: "settings" } : c,
+    c.build !== "build" && reset.includes(c.component) ? { ...c, build: "build", reason: "settings" } : c,
   );
 }

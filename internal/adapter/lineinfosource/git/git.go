@@ -49,7 +49,7 @@ type Details interface {
 type Config struct {
 	// CacheDir は、取得の実装（sourcefetcher/git）がクローンを置くディレクトリ（絶対パス）。
 	CacheDir string
-	// Details は、PR の本文から KEP を引く取得元。nil なら KEP を添えない。
+	// Details は、PR の本文から KEP を引く取得元。nil なら KEP を添えず、LineInfo.KEPsSkipped で知らせる。
 	Details Details
 }
 
@@ -118,7 +118,7 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 			prs[i].KEPs = d.KEPs
 		}
 	}
-	return domain.LineInfo{PullRequests: prs}, nil
+	return domain.LineInfo{PullRequests: prs, KEPsSkipped: s.details == nil && len(prs) > 0}, nil
 }
 
 // record と field は、git log の出力の区切り。コミットのメッセージには現れない制御文字を使う。引数に NUL は

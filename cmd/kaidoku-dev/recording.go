@@ -150,6 +150,10 @@ func (r recordingControl) StopTrace(ctx context.Context, id domain.TraceID) erro
 	return err
 }
 
+func (r recordingControl) SubmissionFailed(id domain.TraceID, f domain.SubmitFailure) {
+	r.tracing.SubmissionFailed(id, f)
+}
+
 func (r recordingControl) RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error {
 	return r.tracing.RecordStart(ctx, func() (domain.TraceHeader, []usecase.Target) {
 		targets := startTargets(r.cluster.Sources(), component)

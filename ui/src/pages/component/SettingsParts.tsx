@@ -4,6 +4,7 @@ import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import { AppModal } from "../../ui/AppModal";
 import { EmptyState } from "../../ui/EmptyState";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import type { ComponentSettings } from "./useComponentSettings";
@@ -81,6 +82,7 @@ export function RebuildControls({
         {rebuild.error ? (
           <Alert color="danger" aria-label="ビルドし直しの失敗">
             {rebuild.error}
+            <ErrorDetail text={rebuild.errorDetail ?? ""} />
           </Alert>
         ) : null}
         <UnrecordedAlert unrecorded={rebuild.unrecorded} />
@@ -234,7 +236,7 @@ export function SettingsTable({
   const cell = { verticalAlign: "top", overflowWrap: "anywhere" } as const;
   return (
     <Paper withBorder radius="sm">
-      <Table.ScrollContainer minWidth={minWidth} type="native" style={{ maxHeight: "70vh", overflowY: "auto" }}>
+      <Table.ScrollContainer minWidth={minWidth} type="native" style={{ maxHeight: "65vh", overflowY: "auto" }}>
         <Table striped highlightOnHover stickyHeader layout="fixed" styles={{ th: cell, td: cell }}>
           <colgroup>
             {columns.map((width, i) => (

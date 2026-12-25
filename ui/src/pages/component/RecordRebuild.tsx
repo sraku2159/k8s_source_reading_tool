@@ -10,7 +10,6 @@ export function RecordRebuild({ choice, disabled }: { choice: RecordChoice; disa
       checked={choice.record}
       disabled={disabled}
       onChange={(e) => choice.setRecord(e.currentTarget.checked)}
-      maw={640}
     />
   );
 }

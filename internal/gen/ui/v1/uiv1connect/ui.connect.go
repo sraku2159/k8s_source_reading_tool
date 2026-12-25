@@ -224,6 +224,9 @@ const (
 	// SourceServiceGetLineFeatureGatesProcedure is the fully-qualified name of the SourceService's
 	// GetLineFeatureGates RPC.
 	SourceServiceGetLineFeatureGatesProcedure = "/kaidoku.ui.v1.SourceService/GetLineFeatureGates"
+	// SourceServiceGetLineFunctionProcedure is the fully-qualified name of the SourceService's
+	// GetLineFunction RPC.
+	SourceServiceGetLineFunctionProcedure = "/kaidoku.ui.v1.SourceService/GetLineFunction"
 	// SourceServiceFindKindDefinitionProcedure is the fully-qualified name of the SourceService's
 	// FindKindDefinition RPC.
 	SourceServiceFindKindDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindKindDefinition"
@@ -281,6 +284,8 @@ const (
 	GoalServiceDeleteGoalProcedure = "/kaidoku.ui.v1.GoalService/DeleteGoal"
 	// GoalServiceOpenGoalProcedure is the fully-qualified name of the GoalService's OpenGoal RPC.
 	GoalServiceOpenGoalProcedure = "/kaidoku.ui.v1.GoalService/OpenGoal"
+	// GoalServiceLeaveGoalProcedure is the fully-qualified name of the GoalService's LeaveGoal RPC.
+	GoalServiceLeaveGoalProcedure = "/kaidoku.ui.v1.GoalService/LeaveGoal"
 	// GoalServiceGetCurrentGoalProcedure is the fully-qualified name of the GoalService's
 	// GetCurrentGoal RPC.
 	GoalServiceGetCurrentGoalProcedure = "/kaidoku.ui.v1.GoalService/GetCurrentGoal"
@@ -1911,7 +1916,8 @@ type ProbeServiceClient interface {
 	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
-	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し（組み込みの定義の代わりにしていたなら、足す前の状態に戻る）、
+	// 組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
 	// component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
 	// 確かめられず、マークだけを付ける。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
@@ -1994,7 +2000,8 @@ type ProbeServiceHandler interface {
 	// その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
 	// なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
 	SetProbe(context.Context, *connect.Request[v1.SetProbeRequest]) (*connect.Response[v1.SetProbeResponse], error)
-	// RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+	// RemoveProbe は、観測する箇所を外す。足した定義は消し（組み込みの定義の代わりにしていたなら、足す前の状態に戻る）、
+	// 組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
 	// component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
 	// 確かめられず、マークだけを付ける。
 	RemoveProbe(context.Context, *connect.Request[v1.RemoveProbeRequest]) (*connect.Response[v1.RemoveProbeResponse], error)
@@ -2101,6 +2108,9 @@ type SourceServiceClient interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+	// パッケージの import パスが分からないファイルには not_found を返す。
+	GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error)
 	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
 	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
 	// not_found を返す。
@@ -2185,6 +2195,12 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 			connect.WithClientOptions(opts...),
 		),
+		getLineFunction: connect.NewClient[v1.GetLineFunctionRequest, v1.GetLineFunctionResponse](
+			httpClient,
+			baseURL+SourceServiceGetLineFunctionProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetLineFunction")),
+			connect.WithClientOptions(opts...),
+		),
 		findKindDefinition: connect.NewClient[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse](
 			httpClient,
 			baseURL+SourceServiceFindKindDefinitionProcedure,
@@ -2228,6 +2244,7 @@ type sourceServiceClient struct {
 	getSourceTokens     *connect.Client[v1.GetSourceTokensRequest, v1.GetSourceTokensResponse]
 	getLineInfo         *connect.Client[v1.GetLineInfoRequest, v1.GetLineInfoResponse]
 	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
+	getLineFunction     *connect.Client[v1.GetLineFunctionRequest, v1.GetLineFunctionResponse]
 	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
 	findFlagDefinition  *connect.Client[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse]
 	findNameReferences  *connect.Client[v1.FindNameReferencesRequest, v1.FindNameReferencesResponse]
@@ -2273,6 +2290,11 @@ func (c *sourceServiceClient) GetLineInfo(ctx context.Context, req *connect.Requ
 // GetLineFeatureGates calls kaidoku.ui.v1.SourceService.GetLineFeatureGates.
 func (c *sourceServiceClient) GetLineFeatureGates(ctx context.Context, req *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return c.getLineFeatureGates.CallUnary(ctx, req)
+}
+
+// GetLineFunction calls kaidoku.ui.v1.SourceService.GetLineFunction.
+func (c *sourceServiceClient) GetLineFunction(ctx context.Context, req *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error) {
+	return c.getLineFunction.CallUnary(ctx, req)
 }
 
 // FindKindDefinition calls kaidoku.ui.v1.SourceService.FindKindDefinition.
@@ -2333,6 +2355,9 @@ type SourceServiceHandler interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+	// パッケージの import パスが分からないファイルには not_found を返す。
+	GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error)
 	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
 	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
 	// not_found を返す。
@@ -2413,6 +2438,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceGetLineFunctionHandler := connect.NewUnaryHandler(
+		SourceServiceGetLineFunctionProcedure,
+		svc.GetLineFunction,
+		connect.WithSchema(sourceServiceMethods.ByName("GetLineFunction")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sourceServiceFindKindDefinitionHandler := connect.NewUnaryHandler(
 		SourceServiceFindKindDefinitionProcedure,
 		svc.FindKindDefinition,
@@ -2461,6 +2492,8 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceGetLineInfoHandler.ServeHTTP(w, r)
 		case SourceServiceGetLineFeatureGatesProcedure:
 			sourceServiceGetLineFeatureGatesHandler.ServeHTTP(w, r)
+		case SourceServiceGetLineFunctionProcedure:
+			sourceServiceGetLineFunctionHandler.ServeHTTP(w, r)
 		case SourceServiceFindKindDefinitionProcedure:
 			sourceServiceFindKindDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindFlagDefinitionProcedure:
@@ -2510,6 +2543,10 @@ func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.R
 
 func (UnimplementedSourceServiceHandler) GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFeatureGates is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFunction is not implemented"))
 }
 
 func (UnimplementedSourceServiceHandler) FindKindDefinition(context.Context, *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error) {
@@ -3006,6 +3043,11 @@ type GoalServiceClient interface {
 	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+	// コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+	// 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。
 	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
@@ -3058,6 +3100,12 @@ func NewGoalServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
 			connect.WithClientOptions(opts...),
 		),
+		leaveGoal: connect.NewClient[v1.LeaveGoalRequest, v1.LeaveGoalResponse](
+			httpClient,
+			baseURL+GoalServiceLeaveGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("LeaveGoal")),
+			connect.WithClientOptions(opts...),
+		),
 		getCurrentGoal: connect.NewClient[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse](
 			httpClient,
 			baseURL+GoalServiceGetCurrentGoalProcedure,
@@ -3075,6 +3123,7 @@ type goalServiceClient struct {
 	updateGoal     *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
 	deleteGoal     *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
 	openGoal       *connect.Client[v1.OpenGoalRequest, v1.OpenGoalResponse]
+	leaveGoal      *connect.Client[v1.LeaveGoalRequest, v1.LeaveGoalResponse]
 	getCurrentGoal *connect.Client[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse]
 }
 
@@ -3106,6 +3155,11 @@ func (c *goalServiceClient) DeleteGoal(ctx context.Context, req *connect.Request
 // OpenGoal calls kaidoku.ui.v1.GoalService.OpenGoal.
 func (c *goalServiceClient) OpenGoal(ctx context.Context, req *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
 	return c.openGoal.CallUnary(ctx, req)
+}
+
+// LeaveGoal calls kaidoku.ui.v1.GoalService.LeaveGoal.
+func (c *goalServiceClient) LeaveGoal(ctx context.Context, req *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error) {
+	return c.leaveGoal.CallUnary(ctx, req)
 }
 
 // GetCurrentGoal calls kaidoku.ui.v1.GoalService.GetCurrentGoal.
@@ -3147,6 +3201,11 @@ type GoalServiceHandler interface {
 	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+	// コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+	// 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。
 	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
@@ -3195,6 +3254,12 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	goalServiceLeaveGoalHandler := connect.NewUnaryHandler(
+		GoalServiceLeaveGoalProcedure,
+		svc.LeaveGoal,
+		connect.WithSchema(goalServiceMethods.ByName("LeaveGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	goalServiceGetCurrentGoalHandler := connect.NewUnaryHandler(
 		GoalServiceGetCurrentGoalProcedure,
 		svc.GetCurrentGoal,
@@ -3215,6 +3280,8 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 			goalServiceDeleteGoalHandler.ServeHTTP(w, r)
 		case GoalServiceOpenGoalProcedure:
 			goalServiceOpenGoalHandler.ServeHTTP(w, r)
+		case GoalServiceLeaveGoalProcedure:
+			goalServiceLeaveGoalHandler.ServeHTTP(w, r)
 		case GoalServiceGetCurrentGoalProcedure:
 			goalServiceGetCurrentGoalHandler.ServeHTTP(w, r)
 		default:
@@ -3248,6 +3315,10 @@ func (UnimplementedGoalServiceHandler) DeleteGoal(context.Context, *connect.Requ
 
 func (UnimplementedGoalServiceHandler) OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.OpenGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.LeaveGoal is not implemented"))
 }
 
 func (UnimplementedGoalServiceHandler) GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error) {

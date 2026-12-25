@@ -60,7 +60,7 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 		stop:        make(chan struct{}),
 		done:        make(chan struct{}),
 		breakpoints: map[int]domain.Location{},
-		refs:        map[domain.ValueRef]valueRef{},
+		refs:        newValueRefs(),
 	}
 	go s.run()
 	return s, nil
@@ -71,13 +71,6 @@ type debugOp struct {
 	fn   func() error
 	err  error
 	done chan struct{}
-}
-
-// valueRef は、LoadValue で開く値。止まっているあいだだけ有効で、Continue で捨てる。
-type valueRef struct {
-	name      string
-	expr      string
-	goroutine int64
 }
 
 // debugSession は port.DebugSession を満たす。
@@ -114,9 +107,8 @@ type debugSession struct {
 	bpMu        sync.Mutex
 	breakpoints map[int]domain.Location
 
-	// refs と nextRef は mu を持って触る。
-	refs    map[domain.ValueRef]valueRef
-	nextRef int
+	// refs は、LoadValue で開く値。止まっているあいだだけ使え、Continue で捨てる。mu を持って触る。
+	refs valueRefs
 }
 
 // SetBreakpoint は port.DebugSession を満たす。Location は Function を優先し、なければ File と Line を使う。
@@ -146,7 +138,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 		}
 		bp, err := s.create(req, shift)
 		if err != nil {
-			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, err)
+			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, placeError(err))
 		}
 		s.bpMu.Lock()
 		s.breakpoints[bp.ID] = loc
@@ -159,6 +151,35 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	}
 	return domain.Breakpoint{ID: domain.BreakpointID(strconv.Itoa(id)), Location: loc}, nil
 }
+
+// placeErrors は、場所がバイナリにないときの Delve の誤りの文と、それが表す domain の誤り。Delve は RPC の誤りを文でだけ返すので、
+// 文で見分ける（pkg/proc の ErrFunctionNotFound と ErrCouldNotFindLine）。先頭が大文字の Delve もあるので、小文字にして比べる。
+var placeErrors = []struct {
+	text string
+	err  error
+}{
+	{"could not find function", domain.ErrFunctionNotInBinary},
+	{"could not find file", domain.ErrFileNotInBinary},
+	{"could not find statement", domain.ErrLineNotInBinary},
+}
+
+// placeError は、ブレークポイントを置けなかった Delve の誤り err に、場所がバイナリにないという理由が読めれば、その domain の
+// 誤りを添える。err の文は変えない。
+func placeError(err error) error {
+	text := strings.ToLower(err.Error())
+	for _, p := range placeErrors {
+		if strings.Contains(text, p.text) {
+			return &unplacedError{reason: p.err, err: err}
+		}
+	}
+	return err
+}
+
+// unplacedError は、文は元の誤り err のままで、errors.Is では reason とも一致する誤り。
+type unplacedError struct{ reason, err error }
+
+func (e *unplacedError) Error() string   { return strings.TrimSpace(e.err.Error()) }
+func (e *unplacedError) Unwrap() []error { return []error{e.reason, e.err} }
 
 // create は req のブレークポイントを置き、置いた番地を shift が変えたら、外して変えた番地に置き直す。run の goroutine で
 // 呼ぶ（対象が止まっているあいだ）。
@@ -200,14 +221,24 @@ func (s *debugSession) ClearBreakpoint(ctx context.Context, id domain.Breakpoint
 }
 
 // call は fn を run の goroutine で呼ばせて、その結果を返す。動いているあいだは Halt で止めさせる。mu を持って呼ぶ。
-func (s *debugSession) call(ctx context.Context, fn func() error) error {
+func (s *debugSession) call(ctx context.Context, fn func() error) error { return s.await(ctx, nil, fn) }
+
+// await は call と同じに fn を呼ばせ、fn が終わるか、fn が started を閉じるまで待つ。started を閉じた fn は、戻るまで run の
+// goroutine を使い続ける（対象は止まったまま）。started が nil なら、fn が終わるまで待つ。mu を持って呼ぶ。
+func (s *debugSession) await(ctx context.Context, started <-chan struct{}, fn func() error) error {
 	if s.detached {
 		return fmt.Errorf("delve: session is detached: %w", domain.ErrNotReady)
 	}
 	o := &debugOp{fn: fn, done: make(chan struct{})}
 	s.ops <- o // mu で1つずつにしていて、残った op は下で取り下げるので、空いている
-	err := s.srv.haltUntil(ctx, s.paused.Load, o.done, s.done)
+	ready := started
+	if ready == nil {
+		ready = o.done
+	}
+	err := s.srv.haltUntil(ctx, s.paused.Load, ready, s.done)
 	select {
+	case <-started:
+		return nil
 	case <-o.done:
 		return o.err
 	default:
@@ -257,7 +288,7 @@ func (s *debugSession) Stack(_ context.Context, g domain.GoroutineID, depth int)
 	if err := s.ready(); err != nil {
 		return nil, nil, err
 	}
-	return readStack(s.srv.client, s.tree, g, depth, s.refFunc(int64(g)))
+	return readStack(s.srv.client, s.tree, g, depth, s.refs.of(int64(g)))
 }
 
 // readStack は、goroutine g のスタックと値を読む（DebugSession.Stack と、ダンプの SnapshotView.Stack で共通）。
@@ -287,29 +318,19 @@ func readStack(c *rpc2.RPCClient, tree sourcepath.Tree, g domain.GoroutineID, de
 	return convertFrames(tree, frames), values, nil
 }
 
-// refFunc は、goroutine g のスコープで続きを読む参照を作る関数を返す。mu を持って使う。
-func (s *debugSession) refFunc(g int64) refFunc {
-	return func(v *api.Variable, expr string) domain.ValueRef {
-		s.nextRef++
-		ref := domain.ValueRef("v" + strconv.Itoa(s.nextRef))
-		s.refs[ref] = valueRef{name: v.Name, expr: expr, goroutine: g}
-		return ref
-	}
-}
-
 // LoadValue は port.DebugSession を満たす。参照は、それを返した Stack と同じ止まり方のあいだだけ使える。
 // 続きを実行したあとの参照には domain.ErrNotFound を返す。
 func (s *debugSession) LoadValue(_ context.Context, ref domain.ValueRef) (domain.Value, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.refs[ref]
+	r, ok := s.refs.get(ref)
 	if !ok {
 		return domain.Value{}, fmt.Errorf("delve: value %q: %w", ref, domain.ErrNotFound)
 	}
 	if err := s.ready(); err != nil {
 		return domain.Value{}, err
 	}
-	return loadValue(s.srv.client, ref, r, s.refFunc(r.goroutine))
+	return loadValue(s.srv.client, ref, r, s.refs.of(r.goroutine))
 }
 
 // loadValue は、参照 id が指す値 r の中身を読む（DebugSession.LoadValue と、ダンプの SnapshotView.LoadValue で共通）。
@@ -332,7 +353,7 @@ func (s *debugSession) Continue(context.Context) error {
 	}
 	// run が次に止まって paused を true にするより前に、false にしておく。
 	s.paused.Store(false)
-	clear(s.refs)
+	s.refs.clear()
 	select {
 	case s.resume <- struct{}{}:
 		return nil
@@ -343,17 +364,20 @@ func (s *debugSession) Continue(context.Context) error {
 
 // Detach は port.DebugSession を満たす。ブレークポイントをすべて外して取り外し、対象を動かし続ける
 // （止まっていれば、そこから続きを実行する）。ソケットのディレクトリも消す。2回目以降は何もせずに nil を返す。
+// ほかの操作が dlv の答えを待っていて ctx が終わったら、接続を閉じて、その操作をやめさせる。
 func (s *debugSession) Detach(ctx context.Context) error {
+	ctx, cancel := detachContext(ctx)
+	defer cancel()
+	giveUp := context.AfterFunc(ctx, func() { _ = s.srv.conn.Close() })
+	defer giveUp()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.detached {
 		return nil
 	}
 	s.detached = true
-	clear(s.refs)
+	s.refs.clear()
 	close(s.stop)
-	ctx, cancel := detachContext(ctx)
-	defer cancel()
 	// 止まっていれば run は Continue を待っているので、Halt を送らずに終わる。
 	haltErr := s.srv.haltUntil(ctx, s.paused.Load, s.done, nil)
 	err := s.srv.close(ctx)

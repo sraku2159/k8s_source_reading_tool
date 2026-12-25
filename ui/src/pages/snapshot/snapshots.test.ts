@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
+import { domainErrorHeader } from "../../api/failure";
 import { SnapshotSchema } from "../../gen/ui/v1/ui_pb";
 import { describeSnapshotError, snapshotsUrl, totalSize } from "./snapshots";
 
@@ -29,6 +30,15 @@ describe("describeSnapshotError", () => {
     expect(describeSnapshotError("スナップショットの取得", err)).toBe(
       "スナップショットの取得に失敗しました。コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます（failed_precondition）: snapshots are not configured",
     );
+  });
+
+  it("tells to remove the breakpoints when the debugger cannot dump", () => {
+    const err = new ConnectError("dump etcd: a debugger is attached", Code.FailedPrecondition, {
+      [domainErrorHeader]: "debugger-attached",
+    });
+    const text = describeSnapshotError("スナップショットの取得", err);
+    expect(text).toContain("ブレークポイントをすべて外してから、取り直してください");
+    expect(text).not.toContain("コンテナを使って起動していない");
   });
 
   it("shows only the code and the message for other errors", () => {

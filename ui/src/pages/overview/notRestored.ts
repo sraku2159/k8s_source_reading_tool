@@ -32,3 +32,18 @@ export function groupNotRestored(problems: readonly RestoreProblem[]): NotRestor
     };
   });
 }
+
+/** 変えていた設定値も分からなくなる原因。ほかの原因では、設定値は読み戻せている（usecase.Cluster.Restore）。 */
+const settingsLostCauses: readonly string[] = ["unreadable", "old-record"];
+
+/**
+ * 前の起動で変えていた設定値が分からなくなったこと。なければ undefined。names は、そのコンポーネント。すべてのコンポーネントの
+ * 設定値が分からなければ空。
+ */
+export function lostSettings(problems: readonly RestoreProblem[]): { names: string[] } | undefined {
+  const lost = problems.filter((p) => settingsLostCauses.includes(p.cause));
+  if (lost.length === 0) {
+    return undefined;
+  }
+  return { names: lost.some((p) => p.component === "") ? [] : lost.map((p) => p.component) };
+}

@@ -283,19 +283,26 @@ func TestProbeOverridesList(t *testing.T) {
 		t.Errorf("last listed at another commit = %s inactive=%v, want kcm-sync-line inactive", l.Probe.ID, l.Inactive)
 	}
 
-	// 戻すと組み込みの定義が出てくる。足した定義を外すと、組み込みの同じ ID も外れたままになる（Restore で戻る）。
+	// 戻すと組み込みの定義が出てくる。組み込みの代わりに足した定義を外すと、足した定義だけが消えて、組み込みの定義に戻る。
 	mustDo(t, o.Restore(ctx, kcm, "kcm-lease-renew"))
 	mustDo(t, o.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync, domain.ResolvedSource{}))
-	if got := probeIDs(t, o, src); containsID(got, builtin.ProbeKCMDeploymentSync) || !containsID(got, "kcm-lease-renew") {
-		t.Errorf("ProbesFor after Restore and Remove = %v", got)
-	}
-	mustDo(t, o.Restore(ctx, kcm, builtin.ProbeKCMDeploymentSync))
 	probes, err = o.ProbesFor(ctx, kcm, src)
 	mustDo(t, err)
-	for _, p := range probes {
-		if p.ID == builtin.ProbeKCMDeploymentSync && p.Condition != "" {
-			t.Errorf("restored probe = %+v, want the builtin one", p)
-		}
+	if i := slices.IndexFunc(probes, func(p domain.Probe) bool { return p.ID == builtin.ProbeKCMDeploymentSync }); i < 0 || probes[i].Condition != "" {
+		t.Errorf("ProbesFor after removing the replacement = %+v, want the builtin definition back", probes)
+	}
+	// もう一度外すと、組み込みの定義を外す。
+	mustDo(t, o.Remove(ctx, kcm, builtin.ProbeKCMDeploymentSync, src))
+	if got := probeIDs(t, o, src); containsID(got, builtin.ProbeKCMDeploymentSync) || !containsID(got, "kcm-lease-renew") {
+		t.Errorf("ProbesFor after removing the builtin definition = %v", got)
+	}
+
+	// 外した組み込みの代わりに足した定義を外すと、足す前と同じく、組み込みは外れたまま。
+	replacement := domain.Probe{ID: builtin.ProbeKCMDeploymentSync, Component: kcm, Function: fnSyncDeployment, Detail: domain.DetailStep, StepKind: "s"}
+	mustDo(t, o.Set(ctx, replacement, src))
+	mustDo(t, o.Remove(ctx, kcm, replacement.ID, src))
+	if got := probeIDs(t, o, src); containsID(got, builtin.ProbeKCMDeploymentSync) {
+		t.Errorf("ProbesFor after removing the replacement of a removed definition = %v, want it still removed", got)
 	}
 
 	// ほかのコンポーネントには効かない。

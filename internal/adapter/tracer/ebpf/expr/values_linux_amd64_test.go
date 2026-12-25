@@ -227,6 +227,9 @@ func TestFunctionsInInterface(t *testing.T) {
 						t.Errorf("%q = %q (found %v), want the same address as plain, %s", path, v.Text, ok, addr)
 					}
 				}
+				if v, _ := find(args, []string{"inIface"}); v.ConcreteType != "main.hook" {
+					t.Errorf("the concrete type of inIface = %q, want main.hook", v.ConcreteType)
+				}
 			})
 			if !hit {
 				t.Error("never stopped at main.boxed")

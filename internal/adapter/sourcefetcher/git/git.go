@@ -130,6 +130,9 @@ func syncClone(ctx context.Context, location, dir, ref string) error {
 		if gitrepo.IsMissingRepository(err) {
 			return fmt.Errorf("git source fetcher: repository %s does not exist: %w: %w", gitrepo.MaskURLs(location), domain.ErrNotFound, err)
 		}
+		if gitrepo.IsGitError(err) {
+			return fmt.Errorf("git source fetcher: fetch %s: %w: %w", gitrepo.MaskURLs(location), domain.ErrSourceUnreachable, err)
+		}
 		return fmt.Errorf("git source fetcher: fetch %s: %w", gitrepo.MaskURLs(location), err)
 	}
 	if _, err := revParse(ctx, dir, ref); err != nil && gitrepo.IsCommitHash(ref) {

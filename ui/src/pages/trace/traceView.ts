@@ -301,9 +301,12 @@ export function mergeMarks(
   });
 }
 
-/** 起動し直した理由の表示。知らない理由と空は、理由を出さない。 */
+/**
+ * 起動し直した理由の表示。知らない理由と空は、理由を出さない。リースの更新が届かずにリーダーを失うのは、ほかのコンポーネント
+ * （kube-apiserver や etcd）を止めたときにも起きるので、どれを止めたかは書かない（#966）。
+ */
 export function describeRestartReason(reason: string): string {
-  return reason === "leader-lost" ? "止めているあいだにリーダーを失って終わったため" : "";
+  return reason === "leader-lost" ? "リースを更新できず、リーダーを失って終わったため" : "";
 }
 
 /** 接続の組の片方の端の表示（IP:port。IPv6 は角括弧で囲む）。 */

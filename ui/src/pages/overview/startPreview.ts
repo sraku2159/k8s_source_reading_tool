@@ -120,18 +120,27 @@ export function describeDataSource(s: DataSourcePreview): { text: string; warn: 
 }
 
 /**
- * 残っているデータを、書いたものと違うバージョンで開くかもしれないか。開いたあとは、前のバージョンで開けなくなることがある（etcd 3.7 で
- * 開いたデータは、3.6 では起動できない）。どのバージョンが書いたかの記録が1つもなければ、違うかもしれないものとする。
+ * 残っているデータを、書いたものと違うバージョンで開くときに、起きうること。older は、古いバージョンで開くので読めないかもしれない。
+ * newer は、新しいバージョンで開くので、そのあと前のバージョンに戻せなくなるかもしれない（etcd 3.7 で開いたデータは、3.6 では起動
+ * できない）。either は、どちらになるかが分からない（起動してから決まる、比べられない、どのバージョンが書いたかの記録がない）。同じ
+ * バージョンで開くなら undefined。
  */
-export function mayOpenOther(data: readonly DataPreview[]): boolean {
-  return data.some((d) =>
-    d.sources.length === 0
-      ? d.incomplete
-      : d.sources.some((s) => s.planned === undefined || refText(s.planned) !== writtenBy(s)),
-  );
+export function dataRisk(data: readonly DataPreview[]): "older" | "newer" | "either" | undefined {
+  const sources = data.flatMap((d) => d.sources);
+  if (sources.some((s) => s.order === "older")) {
+    return "older";
+  }
+  const changed = sources.filter((s) => s.planned === undefined || refText(s.planned) !== writtenBy(s));
+  if (changed.some((s) => s.order !== "not-older") || data.some((d) => d.sources.length === 0 && d.incomplete)) {
+    return "either";
+  }
+  return changed.length > 0 ? "newer" : undefined;
 }
 
-/** 残っているデータのうち、古いバージョンで開くものがあるか。 */
-export function opensOlder(data: readonly DataPreview[]): boolean {
-  return data.some((d) => d.sources.some((s) => s.order === "older"));
+/** 手元になく、起動のときに取り出すソースの知らせ。同じバージョンは1つにまとめる。どれも手元にあるか、分からなければ undefined。 */
+export function describeNotLocal(components: readonly ComponentPreview[]): string | undefined {
+  const refs = [...new Set(components.flatMap((c) => (c.notLocal && c.planned ? [refText(c.planned)] : [])))];
+  return refs.length === 0
+    ? undefined
+    : `${refs.join("、")} のソースは手元にありません。起動すると、リポジトリ（GitHub など）から取り出します。つながらないと、ここで起動に失敗します。いま動いているクラスタは、そのまま残ります。`;
 }

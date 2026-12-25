@@ -217,7 +217,8 @@ service ProbeService {
   // その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
   // なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
   rpc SetProbe(SetProbeRequest) returns (SetProbeResponse);
-  // RemoveProbe は、観測する箇所を外す。足した定義は消し、組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
+  // RemoveProbe は、観測する箇所を外す。足した定義は消し（組み込みの定義の代わりにしていたなら、足す前の状態に戻る）、
+  // 組み込みの定義は外したマークを付ける（RestoreProbe で戻せる）。
   // component の一覧（ListProbes）にない ID は not_found を返す。まだビルドしていないコンポーネントは一覧がないので
   // 確かめられず、マークだけを付ける。
   rpc RemoveProbe(RemoveProbeRequest) returns (RemoveProbeResponse);
@@ -259,6 +260,9 @@ service SourceService {
   // GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
   // KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
   rpc GetLineFeatureGates(GetLineFeatureGatesRequest) returns (GetLineFeatureGatesResponse);
+  // GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+  // パッケージの import パスが分からないファイルには not_found を返す。
+  rpc GetLineFunction(GetLineFunctionRequest) returns (GetLineFunctionResponse);
   // FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
   // （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
   // not_found を返す。
@@ -370,6 +374,11 @@ service GoalService {
   // failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
   // ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
   rpc OpenGoal(OpenGoalRequest) returns (OpenGoalResponse);
+  // LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+  // コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+  // 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+  rpc LeaveGoal(LeaveGoalRequest) returns (LeaveGoalResponse);
   // GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
   // ときは goal を返さない。
   rpc GetCurrentGoal(GetCurrentGoalRequest) returns (GetCurrentGoalResponse);
@@ -767,6 +776,8 @@ message TraceSummary {
   repeated string startup = 9;
   // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted の写し）。
   bool interrupted = 10;
+  // submit_failed は、記録を始めた送信が失敗したこと。理由は trace.v1.Result.submit_failure にある。
+  bool submit_failed = 11;
 }
 
 message GetTraceRequest {
@@ -982,7 +993,8 @@ message ComponentPreview {
   string component = 1;
   // planned は、起動に使う参照先の指定。起動してほかのソースの依存の情報を読むまで決まらなければ載せない。
   kaidoku.common.v1.SourceSpec planned = 2;
-  // previous は、最後に成功したビルドの参照先の指定。まだなければ載せない。
+  // previous は、最後に成功したビルドの参照先の指定。バックエンドを起動し直したあとで、まだビルドしていなければ、最後に起動したもの。
+  // どちらもなければ載せない。
   kaidoku.common.v1.SourceSpec previous = 3;
   // build は、build、reuse、undecided のどれか（domain.BuildOutlook）。
   string build = 4;
@@ -995,6 +1007,9 @@ message ComponentPreview {
   // settings は、変えてある設定値。StartClusterRequest.reset_settings で戻さなければ、このまま起動に使う。planned が受け取る
   // 値かは確かめていない。
   kaidoku.common.v1.Settings settings = 8;
+  // not_local は、planned のソースが手元になく、起動のときにリポジトリ（GitHub など）から取り出すこと。つながらなければ起動できない。
+  // ブランチなど、起動のときにいつもリポジトリに確かめるものでは false。
+  bool not_local = 9;
 }
 
 // GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手（domain.GoChoice）。
@@ -1083,6 +1098,9 @@ message ClusterProgress {
   string status = 3;
   // error は、失敗したときの理由。
   string error = 4;
+  // error_kind は、画面で直し方を書ける失敗の種類（usecase.FailureKind）。unfinished-stop（プロセスを止め終えられない）、
+  // source-unreachable（手元にないソースのリポジトリにつながらない）、not-found（参照先などがない）のどれか。どれでもなければ空。
+  string error_kind = 5;
 }
 
 // TraceStep は、記録の途中のトレースに加わったステップ（usecase.TraceStepEvent）。trace-step のイベントの data の形。
@@ -1375,8 +1393,12 @@ message Breakpoint {
   // まだ置いていない。起動したときに置く）、set（設定済み）、failed（失敗: 置こうとして置けなかった。次に置こうとする
   // とき、つまり component の起動か OpenGoal まで、この状態のまま）のどれか。変わると breakpoint-changed のイベントで届く。
   string state = 5;
-  // error は、state が failed のときの、置けなかった理由（表示用）。
+  // error は、state が failed のときの、置けなかった理由の元の文（英語）。
   string error = 6;
+  // reason は、置けなかった理由のうち、決まったものの名前。function-not-in-binary（動いているバイナリにその関数がない）、
+  // file-not-in-binary（そのファイルが入っていない）、line-not-in-binary（その行に当たるコードがない）のどれか。
+  // ほかの理由と、state が failed でないときは空。
+  string reason = 7;
 }
 
 message SetBreakpointRequest {
@@ -2019,6 +2041,12 @@ message OpenGoalResponse {
   ProbeChange probe_change = 5;
 }
 
+message LeaveGoalRequest {}
+message LeaveGoalResponse {
+  // probe_change は、観測する箇所を組み込みのものに戻した結果。
+  ProbeChange probe_change = 1;
+}
+
 // UnsavedProbes は、ゴールを開くと外れる観測する箇所の変更（今のゴールがないときに足した・外した分）。OpenGoal の
 // failed_precondition の誤りの詳細に付く。
 message UnsavedProbes {
@@ -2036,8 +2064,10 @@ message ProbeRef {
 // GoalBreakpointFailure は、ゴールを開いたときに置けなかったブレークポイントの場所と、その理由。
 message GoalBreakpointFailure {
   GoalBreakpoint breakpoint = 1;
-  // message は、置けなかった理由（表示用）。
+  // message は、置けなかった理由の元の文（英語）。
   string message = 2;
+  // reason は Breakpoint.reason と同じ。
+  string reason = 3;
 }
 
 message GetCurrentGoalRequest {}
@@ -2060,6 +2090,9 @@ message GetLineInfoResponse {
   repeated PullRequest pull_requests = 1;
   // docs は、公式ドキュメントへのリンク（domain.LineInfo.Docs）。返す取得元はまだない。
   repeated DocLink docs = 2;
+  // keps_skipped は、PR に書かれた KEP を調べていないこと（domain.LineInfo.KEPsSkipped）。GitHub のトークンがないと、
+  // PR の本文を読めない。
+  bool keps_skipped = 3;
 }
 
 // PullRequest は、行を変更した PR（domain.PullRequest）。
@@ -2089,6 +2122,17 @@ message GetLineFeatureGatesRequest {
 message GetLineFeatureGatesResponse {
   // gates は、行で判定している feature gate。行に出てくる順。
   repeated FeatureGate gates = 1;
+}
+
+message GetLineFunctionRequest {
+  string component = 1;
+  // path は、リポジトリからの相対パス（OpenSourceResponse.path）。
+  string path = 2;
+  int64 line = 3;
+}
+message GetLineFunctionResponse {
+  // function は、行を含む関数の名前。ProbeDefinition.function にそのまま書ける形。
+  string function = 1;
 }
 
 // FeatureGate は、参照先での feature gate（domain.FeatureGate）。設定値で指定した値は持たない

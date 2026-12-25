@@ -32,12 +32,19 @@ var kinds = []Kind{
 	// 追跡を取り付けられなかった理由（docs/decisions/0020-submit-when-recording-fails.md）。
 	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
+	// ErrNotFound の1つなので、ErrNotFound より先に調べる。
+	{domain.ErrFunctionNotInBinary, connect.CodeNotFound, "function-not-in-binary"},
+	{domain.ErrFileNotInBinary, connect.CodeNotFound, "file-not-in-binary"},
+	{domain.ErrLineNotInBinary, connect.CodeNotFound, "line-not-in-binary"},
 	{domain.ErrNotFound, connect.CodeNotFound, "not-found"},
 	{domain.ErrInvalidArgument, connect.CodeInvalidArgument, "invalid-argument"},
 	{domain.ErrInvalidPath, connect.CodeInvalidArgument, "invalid-path"},
 	{domain.ErrAlreadyExists, connect.CodeAlreadyExists, "already-exists"},
 	// ErrNotReady の1つなので、ErrNotReady より先に調べる。
 	{domain.ErrComponentNotRunning, connect.CodeFailedPrecondition, "component-not-running"},
+	{domain.ErrDebuggerAttached, connect.CodeFailedPrecondition, "debugger-attached"},
+	{domain.ErrUnfinishedStop, connect.CodeFailedPrecondition, "unfinished-stop"},
+	{domain.ErrSourceUnreachable, connect.CodeFailedPrecondition, "source-unreachable"},
 	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
 	{domain.ErrTraceFinished, connect.CodeFailedPrecondition, "trace-finished"},
 	{domain.ErrConflict, connect.CodeAborted, "conflict"},

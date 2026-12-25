@@ -1,7 +1,7 @@
 import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import type { SourceReleases } from "../../gen/ui/v1/release_pb";
-import type { ComponentPreview, DataPreview } from "../../gen/ui/v1/ui_pb";
+import type { ComponentPreview, DataPreview, RestoreProblem } from "../../gen/ui/v1/ui_pb";
 import { operationLabel } from "../../cluster/useRunningOperation";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
@@ -14,11 +14,11 @@ import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { keptRecords, removedObjects } from "./resetData";
 import {
+  dataRisk,
   describeBuild,
   describeDataSource,
+  describeNotLocal,
   describeVersions,
-  mayOpenOther,
-  opensOlder,
   summarizeGo,
   summarizeStart,
 } from "./startPreview";
@@ -30,7 +30,7 @@ import { useStartPreview } from "./useStartPreview";
  * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
  * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
  * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。operation は進行中のクラスタの操作の名前（なければ空）で、
- * 終わるまで起動できないようにする。starting は起動を始めるよう頼んでいる途中か、failure は始められなかった理由。
+ * 終わるまで起動できないようにする。notRestored は、このツールを起動し直したあとに読み戻せなかったもの。starting は起動を始めるよう頼んでいる途中か、failure は始められなかった理由。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -45,6 +45,7 @@ interface ConfirmProps {
   releases: readonly SourceReleases[];
   change: VersionChange;
   operation: string;
+  notRestored: readonly RestoreProblem[];
   starting: boolean;
   failure: string | undefined;
   onLaunchChange: (choice: LaunchChoice) => void;
@@ -61,6 +62,7 @@ function Confirm({
   releases,
   change,
   operation,
+  notRestored,
   starting,
   failure,
   onLaunchChange,
@@ -76,6 +78,7 @@ function Confirm({
       <Preview
         key={operation}
         input={input}
+        notRestored={notRestored}
         resetData={resetData}
         onResetDataChange={setResetData}
         resetSettings={resetSettings}
@@ -130,11 +133,12 @@ interface ResetChoice {
 
 interface PreviewProps extends ResetChoice {
   input: StartInput;
+  notRestored: readonly RestoreProblem[];
   resetSettings: readonly string[];
   onResetSettingsChange: (reset: string[]) => void;
 }
 
-function Preview({ input, resetSettings, onResetSettingsChange, ...reset }: PreviewProps) {
+function Preview({ input, notRestored, resetSettings, onResetSettingsChange, ...reset }: PreviewProps) {
   const value = useStartPreview(input);
   switch (value.state) {
     case "loading":
@@ -158,6 +162,7 @@ function Preview({ input, resetSettings, onResetSettingsChange, ...reset }: Prev
           <Part title="変えた起動オプション">
             <ChangedSettings
               components={value.preview.components}
+              notRestored={notRestored}
               reset={resetSettings}
               onChange={onResetSettingsChange}
             />
@@ -182,12 +187,18 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 function Builds({ components }: { components: readonly ComponentPreview[] }) {
   const summary = summarizeStart(components);
+  const notLocal = describeNotLocal(components);
   return (
     <Part title="ビルドと起動">
       <Text size="sm">
         {summary.build}
         {summary.process}
       </Text>
+      {notLocal === undefined ? null : (
+        <Alert color="neutral" aria-label="手元にないソース">
+          {notLocal}
+        </Alert>
+      )}
       <Table>
         {/* 見出しは折り返さない。文の列が長いと、「バージョン」が途中で折れて読みにくくなる。 */}
         <Table.Thead style={{ whiteSpace: "nowrap" }}>
@@ -232,6 +243,8 @@ function GoVersions({ components }: { components: readonly ComponentPreview[] })
   );
 }
 
+const resetToGoBack = "そのあとで前のバージョンに戻すには、データを消すことになります。";
+
 function Data({ data, resetData, onResetDataChange }: { data: readonly DataPreview[] } & ResetChoice) {
   if (data.length === 0) {
     return (
@@ -240,6 +253,8 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
       </Part>
     );
   }
+  const names = data.map((d) => d.component).join("、");
+  const risk = dataRisk(data);
   const details = (
     <Stack gap="xs">
       {data.flatMap((d) => [
@@ -262,7 +277,7 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
   return (
     <Part title="残っているデータ">
       <Radio.Group
-        label={`${data.map((d) => d.component).join("、")} のデータ`}
+        label={`${names} のデータ`}
         name="reset-data"
         value={resetData ? "reset" : "keep"}
         onChange={(v) => onResetDataChange(v === "reset")}
@@ -276,17 +291,22 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           />
         </Stack>
       </Radio.Group>
-      {resetData ? null : opensOlder(data) ? (
+      {resetData ? null : risk === "older" ? (
         <Alert color="warning" title="データを書いたバージョンより古いバージョンで開きます">
           {details}
         </Alert>
       ) : (
         <>
           {details}
-          {mayOpenOther(data) ? (
+          {risk === "newer" ? (
             <Alert color="neutral" title="前のバージョンに戻せなくなることがあります">
-              残したデータを新しいバージョンの {data.map((d) => d.component).join("、")}{" "}
-              で開くと、前のバージョンでは開けなくなることがあります。そのあとで前のバージョンに戻すには、データを消すことになります。
+              残したデータを新しいバージョンの {names} で開くと、前のバージョンでは開けなくなることがあります。
+              {resetToGoBack}
+            </Alert>
+          ) : risk === "either" ? (
+            <Alert color="neutral" title="バージョンが変わると、データを開けないことがあります">
+              データを書いたバージョンより古い {names} で開くと、読めずに起動や処理に失敗することがあります。新しい{" "}
+              {names} で開くと、前のバージョンでは開けなくなることがあります。{resetToGoBack}
             </Alert>
           ) : null}
         </>

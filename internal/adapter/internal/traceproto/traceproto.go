@@ -511,16 +511,17 @@ func ResultToProto(r domain.TraceResult) *tracev1.Result {
 		Merges: commonproto.Map(r.Merges, func(m domain.MergeGroup) *tracev1.MergeGroup {
 			return &tracev1.MergeGroup{Steps: StepIDsToProto(m.Steps), Key: KeyToProtoOrNil(m.Key)}
 		}),
-		Uncorrelated: StepIDsToProto(r.Uncorrelated),
-		Unrelated:    StepIDsToProto(r.Unrelated),
-		Origin:       originToProto(r.Origin),
-		Captures:     commonproto.Map(r.Captures, CaptureMarkToProto),
-		CaptureSkips: commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
-		Overhead:     overhead,
-		StartError:   r.StartError,
-		Unplaced:     unplacedToProto(r.Unplaced),
-		Interrupted:  r.Interrupted,
-		FinishedAt:   commonproto.TimeToProto(r.FinishedAt),
+		Uncorrelated:  StepIDsToProto(r.Uncorrelated),
+		Unrelated:     StepIDsToProto(r.Unrelated),
+		Origin:        originToProto(r.Origin),
+		Captures:      commonproto.Map(r.Captures, CaptureMarkToProto),
+		CaptureSkips:  commonproto.Map(r.CaptureSkips, CaptureSkipMarkToProto),
+		Overhead:      overhead,
+		StartError:    r.StartError,
+		SubmitFailure: submitFailureToProto(r.SubmitFailure),
+		Unplaced:      unplacedToProto(r.Unplaced),
+		Interrupted:   r.Interrupted,
+		FinishedAt:    commonproto.TimeToProto(r.FinishedAt),
 	}
 }
 
@@ -543,17 +544,32 @@ func ResultFromProto(p *tracev1.Result) domain.TraceResult {
 		Merges: commonproto.Map(p.GetMerges(), func(m *tracev1.MergeGroup) domain.MergeGroup {
 			return domain.MergeGroup{Steps: StepIDsFromProto(m.GetSteps()), Key: KeyFromProto(m.GetKey())}
 		}),
-		Uncorrelated: StepIDsFromProto(p.GetUncorrelated()),
-		Unrelated:    StepIDsFromProto(p.GetUnrelated()),
-		Origin:       originFromProto(p.GetOrigin()),
-		Captures:     commonproto.Map(p.GetCaptures(), CaptureMarkFromProto),
-		CaptureSkips: commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
-		Overhead:     overhead,
-		StartError:   p.GetStartError(),
-		Unplaced:     unplacedFromProto(p.GetUnplaced()),
-		Interrupted:  p.GetInterrupted(),
-		FinishedAt:   commonproto.TimeFromProto(p.GetFinishedAt()),
+		Uncorrelated:  StepIDsFromProto(p.GetUncorrelated()),
+		Unrelated:     StepIDsFromProto(p.GetUnrelated()),
+		Origin:        originFromProto(p.GetOrigin()),
+		Captures:      commonproto.Map(p.GetCaptures(), CaptureMarkFromProto),
+		CaptureSkips:  commonproto.Map(p.GetCaptureSkips(), CaptureSkipMarkFromProto),
+		Overhead:      overhead,
+		StartError:    p.GetStartError(),
+		SubmitFailure: submitFailureFromProto(p.GetSubmitFailure()),
+		Unplaced:      unplacedFromProto(p.GetUnplaced()),
+		Interrupted:   p.GetInterrupted(),
+		FinishedAt:    commonproto.TimeFromProto(p.GetFinishedAt()),
 	}
+}
+
+func submitFailureToProto(f *domain.SubmitFailure) *tracev1.SubmitFailure {
+	if f == nil {
+		return nil
+	}
+	return &tracev1.SubmitFailure{Reason: f.Reason, OutcomeUnknown: f.OutcomeUnknown}
+}
+
+func submitFailureFromProto(f *tracev1.SubmitFailure) *domain.SubmitFailure {
+	if f == nil {
+		return nil
+	}
+	return &domain.SubmitFailure{Reason: f.GetReason(), OutcomeUnknown: f.GetOutcomeUnknown()}
 }
 
 // DurationFromProto は、nil を 0 にする。

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import type { FailureNotice } from "./failure";
 
 /** 読み込む値の状態。読めたら値の項目を state と並べて持つ（例: { state: "loaded", probes: [...] }）。 */
 export type Loadable<T extends object> =
@@ -66,10 +67,13 @@ export type ActionResult<R> = { ok: true; value: R } | { ok: false };
 
 /**
  * 一覧を変える操作の走らせ方。act は、前の失敗の文を消してから run を行い、成否にかかわらず after（ふつうは一覧の
- * 読み直し）を呼ぶ。失敗したら describe(action, err) の文を error に出す。
+ * 読み直し）を呼ぶ。失敗したら describe(action, err) の文（元の誤りを分けて見せるなら FailureNotice）を error に出す。
  */
-export function useAction(describe: (action: string, err: unknown) => string, after: () => void) {
-  const [error, setError] = useState<string>();
+export function useAction<F extends string | FailureNotice>(
+  describe: (action: string, err: unknown) => F,
+  after: () => void,
+) {
+  const [error, setError] = useState<F>();
   const act = <R>(action: string, run: () => Promise<R>): Promise<ActionResult<R>> => {
     setError(undefined);
     return run().then(
@@ -78,7 +82,8 @@ export function useAction(describe: (action: string, err: unknown) => string, af
         return { ok: true, value };
       },
       (err: unknown): ActionResult<R> => {
-        setError(describe(action, err));
+        const failure = describe(action, err);
+        setError(() => failure);
         after();
         return { ok: false };
       },

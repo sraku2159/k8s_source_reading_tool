@@ -31,3 +31,20 @@ export function unfinishedStops(states: readonly (StopState & Pick<ComponentStat
     running: runningComponents(states.filter((s) => !isUnfinishedStop(s))),
   };
 }
+
+/**
+ * 止め終えられない理由の文（internal/adapter/componentruntime/process の unfinishedError）から、取り付いているプロセスを読む。
+ * 文の形が変わっていたら undefined にし、元の誤りをそのまま見せる。
+ */
+export function attachedProcess(reason: string): string | undefined {
+  const m = /until process (\d+)(?: \((.+?)\))?, which is attached/.exec(reason);
+  return m ? (m[2] ? `${m[2]}（PID ${m[1]}）` : `PID ${m[1]} のプロセス`) : undefined;
+}
+
+/** 止め終えられない理由を1文にする。 */
+export function describeUnfinishedStop(reason: string): string {
+  const attached = attachedProcess(reason);
+  return attached
+    ? `${attached}が取り付いているので、プロセスが残っています。${attached}を終わらせると止まります。`
+    : "強制終了しましたが、プロセスがまだ残っています。";
+}

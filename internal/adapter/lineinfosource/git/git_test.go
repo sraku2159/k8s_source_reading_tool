@@ -239,6 +239,21 @@ func TestForLineAddsDetails(t *testing.T) {
 	if !reflect.DeepEqual(info.PullRequests, want) {
 		t.Errorf("PullRequests =\n%+v\nwant\n%+v", info.PullRequests, want)
 	}
+	if info.KEPsSkipped {
+		t.Error("KEPsSkipped is true though the details were read")
+	}
+}
+
+// Details がなければ KEP を調べていないので、KEP のない PR と見分けられるように KEPsSkipped で知らせる。
+func TestForLineTellsTheKEPsWereNotLookedUp(t *testing.T) {
+	r, _ := standardRepo(t)
+	info, err := newSource(t, nil).ForLine(context.Background(), workTree(r), file, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.PullRequests) == 0 || !info.KEPsSkipped {
+		t.Errorf("PullRequests = %+v, KEPsSkipped = %v, want pull requests and true", info.PullRequests, info.KEPsSkipped)
+	}
 }
 
 // Details の失敗は黙って捨てず、エラーにする。

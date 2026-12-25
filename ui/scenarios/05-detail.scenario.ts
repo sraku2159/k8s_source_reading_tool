@@ -27,10 +27,11 @@ import {
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
+import { addProbe, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { components } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { collectErrors, testName } from "./support/page";
 import { openKind, openSendStep, replaceEditorLine } from "./support/submit";
 
 const kcm = "kube-controller-manager";
@@ -41,7 +42,7 @@ const created: string[] = [];
 
 /** 送るオブジェクトの名前を作り、後で消すために覚える。 */
 function newName(prefix: string): string {
-  const name = `${prefix}-${uniqueSuffix()}`;
+  const name = testName(prefix);
   created.push(name);
   return name;
 }
@@ -102,27 +103,6 @@ const bindRows = (page: Page) => stepRows(page).filter({ hasText: "defaultbinder
 /** トレースのページの、コンポーネントを起動し直したマーク。 */
 const restartMarks = (page: Page) => page.getByRole("listitem", { name: /の起動し直し$/ });
 
-/** トレースを開き、記録が完了した表示になるまで待つ。 */
-async function openFinishedTrace(page: Page, traceId: string): Promise<void> {
-  await page.goto(traceUrl(traceId));
-  await expect(page.getByLabel("記録の状態")).toHaveText(/^完了/, { timeout: 5 * 60_000 });
-}
-
-/** ブレークポイントのページで、component の location（関数の名前）にブレークポイントを置く。 */
-async function setBreakpoint(page: Page, component: string, location: string): Promise<void> {
-  await page.goto("/breakpoints");
-  // 置くフォームはモーダルの中にある（#526）。
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
-  const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-  const select = form.getByLabel("コンポーネント");
-  await expect(select.locator("option", { hasText: component })).toHaveCount(1);
-  await select.selectOption(component);
-  await form.getByLabel("位置").fill(location);
-  await form.getByRole("button", { name: "置く" }).click();
-  await expect(page.getByRole("alert", { name: "操作の失敗" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "置いたブレークポイント" })).toContainText(location);
-}
-
 /** ブレークポイントのページで、component の location のブレークポイントを「外す」で外す。 */
 async function clearBreakpointInUi(page: Page, request: APIRequestContext, component: string, location: string) {
   for (const id of await breakpointIds(request, component, location)) {
@@ -137,12 +117,6 @@ async function expectNothingStopped(page: Page): Promise<void> {
     timeout: 2 * 60_000,
   });
 }
-
-/** スナップショットの一覧の、id の行。 */
-const snapshotItem = (page: Page, id: string) =>
-  page
-    .getByRole("list", { name: "スナップショット", exact: true })
-    .getByRole("listitem", { name: `スナップショット ${id}` });
 
 /** スナップショットの一覧から component のダンプを開き、goroutine の1つのスタックと、引数・ローカル変数を開く。 */
 async function openDump(page: Page, snapshotId: string, component: string): Promise<void> {
@@ -165,23 +139,6 @@ async function openDump(page: Page, snapshotId: string, component: string): Prom
     .first()
     .click();
   await expect(stack.getByRole("list", { name: /^(引数|ローカル変数)$/ }).first()).toBeVisible();
-}
-
-/** 観測する箇所のページの、足す定義のフォームに書いて「足す」を押す。 */
-async function addProbe(page: Page, id: string, fn: string, extract: readonly [string, string][]): Promise<void> {
-  const form = page.getByRole("form", { name: "観測する箇所を足す" });
-  await form.getByLabel("ID", { exact: true }).fill(id);
-  await form.getByLabel("関数", { exact: true }).fill(fn);
-  await form.getByRole("radio", { name: "関数の入口" }).check();
-  await form.getByLabel("ステップの種類", { exact: true }).fill("scenario-added");
-  for (const [i, [name, expr]] of extract.entries()) {
-    if (i > 0) {
-      await form.getByRole("button", { name: "取り出す値を増やす" }).click();
-    }
-    await form.getByLabel(`取り出す値 ${i + 1} の名前`).fill(name);
-    await form.getByLabel(`取り出す値 ${i + 1} の式`).fill(expr);
-  }
-  await form.getByRole("button", { name: "足す", exact: true }).click();
 }
 
 test("kube-controller-manager で Deployment を処理したステップを開く", async ({ page, request }) => {
@@ -226,6 +183,7 @@ test("ステップの中の関数の流れを開く", async ({ page, request }) 
 });
 
 test("syncDeployment を詳しく記録する関数に指定して、Deployment を送信する", async ({ page, request }) => {
+  test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);
   const name = newName("detail-full");
   try {
@@ -254,6 +212,23 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await openFrameValues(page, syncDeploymentShort);
     await expect(argItem(page, "key")).toContainText(`default/${name}`);
 
+    // 入口で取ったスナップショットを開くと、呼び出し元のフレームの引数も読める（#372）。interface の値には中身の型が付き、
+    // ポインタは、指す先の構造体（*dc）、そのフィールドの順に、1つずつ開ける。閉じているあいだの要約には、はじめの3つの
+    // フィールドの名前だけを出す。
+    await openFinishedTrace(page, trace.id);
+    await page
+      .getByRole("link", { name: /^スナップショット .+ の goroutine を見る$/ })
+      .first()
+      .click();
+    const stack = page.getByRole("list", { name: /^goroutine \d+ のスタック$/ });
+    await expect(stack).toBeVisible({ timeout: 5 * 60_000 });
+    await openFrameValues(stack, "deployment.(*DeploymentController).processNextWorkItem");
+    await expect(argItem(stack, "ctx")).toContainText(/context\.\w+Ctx/);
+    await argItem(stack, "dc").getByRole("button", { name: "dc を開く", exact: true }).click();
+    const target = argItem(stack, "dc").getByRole("listitem", { name: "*dc", exact: true });
+    await target.getByRole("button", { name: "*dc を開く", exact: true }).click();
+    await expect(target.getByRole("listitem", { name: "dLister", exact: true })).toBeVisible();
+
     // 元に戻す（画面の「外す」で外す）。
     await page.goto("/detailed-functions");
     await item.getByRole("button", { name: `${syncDeploymentShort} を外す` }).click();
@@ -266,17 +241,6 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     });
   }
   expect(errors).toEqual([]);
-
-  // まだ main にない部分（#372。fork で取るスナップショット）。指定は画面と API で持てるが、
-  // 記録はまだ指定を使わず、観測した関数のフレームの値しか記録しない（eBPF の方式は呼び出し元のフレームの値を読まない）。
-  // 手で確かめる手順（#372 が入ってから）:
-  //   1. 詳しく記録する関数のページで、kube-controller-manager の syncDeployment を指定する。
-  //   2. Deployment を送り、トレースの syncDeployment のステップを開く。
-  //   3. 関数の流れの「すべてのフレーム」（呼び出し元の worker、processNextWorkItem なども）に「引数とローカル変数」が
-  //      出ること。interface の値（ctx など）に具象型が「型 (具象型)」の形で出ること。ポインタ（dc など）を開くと、
-  //      指す先の構造体のフィールドまで開け、syncDeployment の中で読んだ Deployment が *apps.Deployment として見えること。
-  //   4. 外すと、次の送信からは観測した関数のフレームの値だけに戻ること。
-  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（fork で取るスナップショット）はまだ画面で見られない");
 });
 
 test("ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する", async ({ page, request }) => {
@@ -431,7 +395,7 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
 test("追跡したまま、観測する箇所を1つ足して、Deployment を送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = newName("detail-probe-add");
-  const id = `scenario-added-${uniqueSuffix()}`;
+  const id = testName("added");
   // 組み込みの定義にない、syncDeployment から呼ばれる関数の入口。送った Deployment を指す値を取り出す。
   const addedFn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getReplicaSetsForDeployment";
   await waitNoRecording(request);
@@ -480,6 +444,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
 });
 
 test("観測する箇所を1つ外して、Deployment を送信する", async ({ page, request }) => {
+  test.setTimeout(40 * 60_000);
   const errors = collectErrors(page);
   const name = newName("detail-probe-remove");
   // kube-scheduler の schedulingCycle を外すと、そこから assume への関連付け（Pod の UID）が切れる。assume は

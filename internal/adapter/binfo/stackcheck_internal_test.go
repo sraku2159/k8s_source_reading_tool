@@ -270,7 +270,8 @@ func TestEntryAfterStackCheckEveryFunction(t *testing.T) {
 	}
 }
 
-// checkShift は、関数 f の入口をずらすかどうかが、本体の runtime.morestack の呼び出しの有無と合うことを確かめる。
+// checkShift は、関数 f で確かめのあとへ進むかどうかが、本体の runtime.morestack の呼び出しの有無と合うことを確かめる。
+// 確かめのあとの、やり直しの列（onceAddr）の分は別に足す。
 func checkShift(t *testing.T, b *Binary, f *Func) {
 	t.Helper()
 	code, err := b.code(f)
@@ -285,11 +286,11 @@ func checkShift(t *testing.T, b *Binary, f *Func) {
 		// x86asm が読めない命令（AVX など）は、1バイトずつ飛ばす。
 		pc = max(in.next, pc+1)
 	}
-	got, err := b.EntryAfterStackCheck(f)
-	if err != nil {
-		t.Fatal(err)
+	end := stackCheckEnd(fn, b.isMorestack)
+	if moved := end != f.Entry; moved != calls {
+		t.Errorf("stackCheckEnd(%s) = %#x (entry %#x), but the body calls runtime.morestack: %v", f.Name, end, f.Entry, calls)
 	}
-	if moved := got != f.Entry; moved != calls {
-		t.Errorf("EntryAfterStackCheck(%s) = %#x (entry %#x), but the body calls runtime.morestack: %v", f.Name, got, f.Entry, calls)
+	if got, err := b.EntryAfterStackCheck(f); err != nil || got != onceAddr(fn, end) {
+		t.Errorf("EntryAfterStackCheck(%s) = %#x, %v, want %#x", f.Name, got, err, onceAddr(fn, end))
 	}
 }

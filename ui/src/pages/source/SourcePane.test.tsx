@@ -279,6 +279,15 @@ describe("SourcePane", () => {
     ]);
   });
 
+  it("says that the KEPs were not looked up without a token", async () => {
+    const pullRequests = [{ number: 123n, title: "Add pod level resources" }];
+    const note = "PR に書かれた KEP は調べていません。PR の本文を GitHub から読むには、GitHub のトークンが要ります。";
+    show(fakeSources({ getLineInfo: () => ({ pullRequests, kepsSkipped: true }) }).service);
+    const region = await screen.findByRole("region", { name: "5 行目について" });
+    expect(await within(region).findByRole("list", { name: "この行を変更した PR" })).toBeTruthy();
+    expect(within(region).getByText(note)).toBeTruthy();
+  });
+
   it("shows the feature gates even when the pull requests cannot be read", async () => {
     show(
       fakeSources({

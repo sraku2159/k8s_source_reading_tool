@@ -1,17 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-  type ButtonProps,
-} from "@mantine/core";
+import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title, type ButtonProps } from "@mantine/core";
 import { failureMessage } from "../../api/failure";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -33,6 +21,7 @@ import {
   type VersionChange,
 } from "./kubernetesVersion";
 import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
+import { ProgressStatus } from "./ProgressStatus";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { ReleaseNotice } from "./ReleaseNotice";
 import { releasesOf } from "./releases";
@@ -87,9 +76,6 @@ const operations: readonly Operation[] = [
   },
 ];
 
-/** 手順の状態の表示名（ClusterProgress.status）。知らない値はそのまま出す。 */
-const progressLabels: Record<string, string> = { started: "実行中", succeeded: "完了", failed: "失敗" };
-
 /** 別の操作が進行中で断られた理由。その操作が終わったあとも残る文なので、断られたときのこととして書く。 */
 const busyReason = "別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください";
 
@@ -99,12 +85,6 @@ export function describeFailure(name: string, err: unknown): string {
     [Code.Aborted]: busyReason,
     [Code.AlreadyExists]: "別のトレースを記録しています。その記録を終えてからもう一度試してください",
   });
-}
-
-/** 手順の進み具合を1行で表す（例: build（etcd）: 実行中）。 */
-export function describeProgress(p: ClusterProgress): string {
-  const target = p.target ? `（${p.target}）` : "";
-  return `${p.step}${target}: ${progressLabels[p.status] ?? p.status}`;
 }
 
 /**
@@ -285,6 +265,7 @@ export function ClusterControls({
           releases={releaseSources}
           // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
           operation={pending ? "" : operation}
+          notRestored={clusterSources.state === "loaded" ? clusterSources.notRestored : []}
           starting={pending}
           failure={failure?.text}
           change={confirming?.change ?? change}
@@ -309,28 +290,9 @@ export function ClusterControls({
           </Text>
         )}
         {failure && !confirming ? <Alert color="danger">{failure.text}</Alert> : null}
-        {progress ? <Progress progress={progress} /> : null}
+        {progress ? <ProgressStatus progress={progress} states={states} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>
     </Paper>
-  );
-}
-
-/** 届いた最新の手順。実行中は読み込み中の表示を添え、失敗したらその理由を出す。 */
-function Progress({ progress }: { progress: ClusterProgress }) {
-  return (
-    <>
-      <Group gap="xs">
-        {progress.status === "started" ? <Loader size="xs" /> : null}
-        <Text size="sm" aria-label="手順">
-          {describeProgress(progress)}
-        </Text>
-      </Group>
-      {progress.status === "failed" ? (
-        <Alert color="danger" aria-label="手順の失敗">
-          {progress.target ? `${progress.step} ` : operationLabel(progress.step)}に失敗しました: {progress.error}
-        </Alert>
-      ) : null}
-    </>
   );
 }

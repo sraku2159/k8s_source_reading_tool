@@ -97,7 +97,7 @@ function CompareContent({ a, b, comparison }: { a: Trace; b: Trace; comparison: 
         の繰り返しと workqueue にキーを積む処理は、1回以上あるかだけを比べます。workqueue
         で同じキーをまとめる処理と積み直す処理は、実行されるかどうかがタイミングで変わるので比べません。
         {excluded.a + excluded.b > 0
-          ? `関係しない処理と関連付けられなかった処理（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
+          ? `関係しない処理、関連付けられなかった処理、ほかの書き込みと重なって etcd が断った書き込み（A ${excluded.a} 件、B ${excluded.b} 件）は比べません。`
           : null}
         {isStartup(a) || isStartup(b) ? "起動の記録では、すべてのステップを比べます。" : null}
       </Text>

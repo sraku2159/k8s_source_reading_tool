@@ -93,6 +93,8 @@ func (r *stubRecording) Stop(context.Context) (domain.TraceID, error) {
 	return id, nil
 }
 
+func (*stubRecording) SubmissionFailed(domain.TraceID, domain.SubmitFailure) {}
+
 // StopTrace は、id の記録の途中なら終える。ctx が終わっていれば、終えずにその誤りを返す。
 func (r *stubRecording) StopTrace(ctx context.Context, id domain.TraceID) error {
 	if err := ctx.Err(); err != nil {

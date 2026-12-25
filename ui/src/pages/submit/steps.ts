@@ -1,3 +1,5 @@
+import { readManifest } from "./manifest";
+
 /**
  * データの送信の手順（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）。
  * 「YAML を書く」「記録のしかたを選ぶ」「送る」の順に、一度に1つだけ出す。
@@ -34,9 +36,41 @@ export const recordingModes: readonly RecordingModeChoice[] = [
   },
 ];
 
-/** YAML を書き終えて、次の手順へ進めるか。種類を選び、マニフェストが空でなければ進める。 */
-export function canLeaveYamlStep(kindChosen: boolean, manifest: string): boolean {
-  return kindChosen && manifest.trim() !== "";
+/** YAML を書く手順から先へ進めない理由。detail は元の誤りの文（英語）で、なければ空。 */
+export interface StepBlock {
+  reason: string;
+  detail: string;
+}
+
+/**
+ * YAML を書く手順から先へ進めない理由を返す。進めるなら undefined。読めない YAML は、kube-apiserver に届く前にこのツールの中で
+ * 失敗し、送っても Kubernetes の動きは見られないので、送る前に止めて直す所を知らせる。書き方の正しい YAML は、中身が
+ * 間違っていても止めない（kube-apiserver が断るところを見られる）。
+ */
+export function yamlStepBlock(kindChosen: boolean, manifest: string): StepBlock | undefined {
+  if (!kindChosen) {
+    return { reason: "種類を選ぶと、次へ進めます。", detail: "" };
+  }
+  if (manifest.trim() === "") {
+    return { reason: "YAML が空なので、次へ進めません。", detail: "" };
+  }
+  const read = readManifest(manifest);
+  switch (read.state) {
+    case "ok":
+      return undefined;
+    case "not-object":
+      return {
+        reason: "YAML の一番上がオブジェクトでないので、送れません。「kind: Pod」のように、キーと値で書いてください。",
+        detail: "",
+      };
+    case "invalid":
+      return read.sendable
+        ? undefined
+        : {
+            reason: `YAML の書き方に誤りがあるので、送れません。${read.line === undefined ? "" : `${read.line}行目の近くを`}直すと、次へ進めます。`,
+            detail: read.message,
+          };
+  }
 }
 
 /** 手順を step に移したときの位置。0 から最後の手順までに収める。 */

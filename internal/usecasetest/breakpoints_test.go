@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -100,7 +102,7 @@ func (s *countingSession) SetBreakpoint(ctx context.Context, loc domain.Location
 	rejected := slices.Contains(s.d.rejected, loc)
 	s.d.mu.Unlock()
 	if rejected {
-		return domain.Breakpoint{}, errors.New("could not find statement")
+		return domain.Breakpoint{}, fmt.Errorf("could not find statement: %w", domain.ErrLineNotInBinary)
 	}
 	bp, err := s.DebugSession.SetBreakpoint(ctx, loc)
 	if err == nil {
@@ -641,7 +643,8 @@ func TestBreakpointsFailedOnRestart(t *testing.T) {
 	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointPending) {
 		t.Fatalf("changed on restart = %+v, want pending first", ev)
 	}
-	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointFailed) || ev.Error != "could not find statement" {
+	if ev := s.waitChanged(t); ev.ID != string(info.ID) || ev.State != string(usecase.BreakpointFailed) || !strings.HasPrefix(ev.Error, "could not find statement") ||
+		ev.Reason != string(usecase.LineNotInBinary) {
 		t.Fatalf("changed on the failed placement = %+v, want failed with the reason", ev)
 	}
 

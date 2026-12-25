@@ -79,7 +79,7 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
     case "failed":
       return <Alert color="danger">{part.message}</Alert>;
     case "loaded": {
-      const { pullRequests, docs } = part.value;
+      const { pullRequests, docs, kepsSkipped } = part.value;
       return (
         <>
           {pullRequests.length === 0 ? (
@@ -111,6 +111,11 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
               })}
             </DetailList>
           )}
+          {kepsSkipped ? (
+            <Text size="sm" c="dimmed">
+              PR に書かれた KEP は調べていません。PR の本文を GitHub から読むには、GitHub のトークンが要ります。
+            </Text>
+          ) : null}
           {docs.length > 0 ? (
             <DetailList label="公式ドキュメント">
               {docs.map((d) => (

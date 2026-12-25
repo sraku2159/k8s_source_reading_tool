@@ -137,6 +137,7 @@ const emptySources: ServiceImpl<typeof SourceService> = {
   getSourceTokens: () => ({}),
   getLineInfo: () => ({}),
   getLineFeatureGates: () => ({}),
+  getLineFunction: () => ({}),
   findKindDefinition: () => ({}),
   findFlagDefinition: () => ({}),
   findNameReferences: () => ({}),
@@ -160,6 +161,7 @@ const emptyGoals: ServiceImpl<typeof GoalService> = {
   updateGoal: () => ({}),
   deleteGoal: () => ({}),
   openGoal: () => ({}),
+  leaveGoal: () => ({}),
   getCurrentGoal: () => ({}),
 };
 

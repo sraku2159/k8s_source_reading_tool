@@ -50,7 +50,8 @@ describe("GoalListPage", () => {
     fireEvent.click(button);
     await waitFor(() => expect(router.state.location.pathname).toBe("/goals/new-1"));
     expect(await screen.findByRole("heading", { name: "だれが増やすか" })).toBeTruthy();
-    expect(fake.opened).toEqual(["new-1"]);
+    // 立てただけでは、ブレークポイントと観測する箇所を替えない。
+    expect(fake.opened).toEqual([]);
   });
 
   it("shows why the list could not be read", async () => {
@@ -78,11 +79,10 @@ describe("GoalPage", () => {
     updatedAt: { seconds: 1n },
   };
 
-  it("opens the goal as the current goal and saves the edited fields", async () => {
+  it("shows the goal without switching to it, and saves the edited fields", async () => {
     const fake = createGoalCatalog([goal]);
     open(fake.service, "/goals/g1");
     expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
-    expect(fake.opened).toEqual(["g1"]);
     const save = screen.getByRole("button", { name: "保存する" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "controller が増やす" } });
@@ -90,10 +90,10 @@ describe("GoalPage", () => {
     expect(await screen.findByText("保存しました")).toBeTruthy();
     expect(fake.updated).toHaveLength(1);
     expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", note: "controller が増やす", traces: ["t1"] });
-    // 開いたときに読んだ版を添える。
+    // 開いたときに読んだバージョンを添える。
     expect(fake.updated[0]?.revision).toBe("r-g1");
     expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
-    expect(fake.opened).toEqual(["g1"]);
+    expect(fake.opened).toEqual([]);
   });
 
   it("adds, renames, finishes and removes subgoals and saves them with the goal", async () => {
@@ -393,26 +393,128 @@ describe("GoalPage", () => {
     expect((screen.getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("lists the breakpoints that could not be placed", async () => {
-    open(
-      {
-        openGoal: () => ({
-          goal,
-          failures: [
-            {
-              breakpoint: { component: "kube-apiserver", location: { function: "main.run" } },
-              message: "置けません",
-            },
-          ],
-        }),
+  const readButton = () => screen.findByRole("button", { name: "このゴールで読む" });
+  const press = async (button: HTMLElement) => {
+    await act(async () => {
+      fireEvent.click(button);
+    });
+  };
+  /** goal だけがあり、openGoal が成り立つと、それが読んでいるゴールになる GoalService。 */
+  const oneGoal = (openGoal: NonNullable<NonNullable<FakeServices["goals"]>["openGoal"]>): FakeServices["goals"] => {
+    let reading = false;
+    return {
+      getGoal: () => ({ goal }),
+      getCurrentGoal: () => (reading ? { goal } : {}),
+      openGoal: async (req, ctx) => {
+        const res = await openGoal(req, ctx);
+        reading = true;
+        return res;
       },
-      "/goals/g1",
+    };
+  };
+  const bar = () => screen.queryByRole("group", { name: "読んでいるゴール" });
+
+  it("switches only when the read button is pressed, and names the goal that is being read", async () => {
+    const other = { id: "g2", title: "ほかのゴール", object: "", note: "", traces: [] };
+    const fake = createGoalCatalog([goal, other]);
+    const { router } = open(fake.service, "/goals/g1");
+    expect((await screen.findByText(/いま読んでいるゴールはありません/)).textContent).toContain("0 件に替えます");
+    expect(bar()).toBeNull();
+    await press(await readButton());
+    expect(await screen.findByText("このゴールを読んでいます")).toBeTruthy();
+    expect(fake.opened).toEqual(["g1"]);
+    expect(
+      within(bar() as HTMLElement)
+        .getByRole("link", { name: goal.title })
+        .getAttribute("href"),
+    ).toBe("/goals/g1");
+
+    // ほかのゴールを開いても替わらず、読んでいるゴールの名前が出る。
+    await act(() => router.navigate("/goals/g2"));
+    expect(await screen.findByText(/いま読んでいるゴール「Pod を増やすのはだれか」のものです/)).toBeTruthy();
+    expect(screen.getByRole("note", { name: "ブレークポイントを保存する所" }).textContent).toContain(
+      "「Pod を増やすのはだれか」に保存します",
     );
-    const alert = await screen.findByRole("alert", { name: "置けなかったブレークポイント" });
-    expect(alert.textContent).toContain("kube-apiserver の main.run: 置けません");
+    expect(fake.opened).toEqual(["g1"]);
+    await press(await readButton());
+    expect(await screen.findByText("このゴールを読んでいます")).toBeTruthy();
+    expect(screen.queryByRole("note", { name: "ブレークポイントを保存する所" })).toBeNull();
+    expect(fake.opened).toEqual(["g1", "g2"]);
   });
 
-  it("reads the goal without opening it when breakpoints cannot be used", async () => {
+  it("leaves the goal from the panel and from the bar at the top of every page", async () => {
+    const fake = createGoalCatalog([goal]);
+    const { router } = open(fake.service, "/goals/g1");
+    await press(await readButton());
+    await press(await screen.findByRole("button", { name: "このゴールをやめる" }));
+    expect(await readButton()).toBeTruthy();
+    expect(bar()).toBeNull();
+
+    await press(await readButton());
+    await act(() => router.navigate("/disk"));
+    await waitFor(() => expect(bar()).toBeTruthy());
+    await press(within(bar() as HTMLElement).getByRole("button", { name: "やめる" }));
+    await waitFor(() => expect(bar()).toBeNull());
+  });
+
+  it("tells why the goal could not be left, on any page", async () => {
+    const { service } = createGoalCatalog([goal]);
+    open(
+      {
+        ...service,
+        getCurrentGoal: () => ({ goal }),
+        leaveGoal: () => {
+          throw new ConnectError("agent is unreachable", Code.Unavailable);
+        },
+      },
+      "/goals",
+    );
+    await waitFor(() => expect(bar()).toBeTruthy());
+    await press(within(bar() as HTMLElement).getByRole("button", { name: "やめる" }));
+    const alert = await screen.findByRole("alert", { name: "ゴールをやめられませんでした" });
+    expect(alert.textContent).toContain("読んでいるゴールをやめることに失敗しました");
+    expect(bar()).toBeTruthy();
+  });
+
+  it("reads the breakpoints again after switching and after leaving", async () => {
+    const { service } = createGoalCatalog([goal]);
+    let reads = 0;
+    open(service, "/goals/g1", {
+      breakpoints: {
+        listBreakpoints: () => {
+          reads += 1;
+          return { breakpoints: [] };
+        },
+      },
+    });
+    await press(await readButton());
+    await screen.findByText("このゴールを読んでいます");
+    await waitFor(() => expect(reads).toBe(2));
+    await press(screen.getByRole("button", { name: "このゴールをやめる" }));
+    await waitFor(() => expect(reads).toBe(3));
+  });
+
+  it("lists the breakpoints that could not be placed", async () => {
+    open(
+      oneGoal(() => ({
+        goal,
+        failures: [
+          {
+            breakpoint: { component: "kube-apiserver", location: { function: "main.run" } },
+            message: "could not find function main.run",
+            reason: "function-not-in-binary",
+          },
+        ],
+      })),
+      "/goals/g1",
+    );
+    await press(await readButton());
+    const alert = await screen.findByRole("alert", { name: "置けなかったブレークポイント" });
+    expect(alert.textContent).toContain("kube-apiserver の main.run: この関数が、動いているバイナリにありません");
+    expect(within(alert).getByText("could not find function main.run").closest("details")?.open).toBe(false);
+  });
+
+  it("keeps showing the goal when breakpoints cannot be used", async () => {
     open(
       {
         openGoal: () => {
@@ -423,51 +525,50 @@ describe("GoalPage", () => {
       "/goals/g1",
     );
     expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
-    expect(screen.getByRole("alert", { name: "今のゴールにできませんでした" })).toBeTruthy();
+    await press(await readButton());
+    expect(await screen.findByRole("alert", { name: "このゴールで読めませんでした" })).toBeTruthy();
   });
 
-  it("lists the probe changes that opening would drop, and opens after dropping them", async () => {
+  it("lists the probe changes that reading would drop, and switches after dropping them", async () => {
     const requests: boolean[] = [];
     open(
-      {
-        openGoal: (req) => {
-          requests.push(req.discardUnsavedProbes);
-          if (!req.discardUnsavedProbes) {
-            throw new ConnectError("unsaved", Code.FailedPrecondition, undefined, [
-              {
-                desc: UnsavedProbesSchema,
-                value: create(UnsavedProbesSchema, {
-                  added: [{ id: "my-sync", component: "kube-controller-manager", function: "pkg.(*C).syncDeployment" }],
-                  removed: [{ component: "kube-scheduler", id: "schedule-one" }],
-                }),
-              },
-            ]);
-          }
-          return { goal };
-        },
-        getGoal: () => ({ goal }),
-      },
+      oneGoal((req) => {
+        requests.push(req.discardUnsavedProbes);
+        if (!req.discardUnsavedProbes) {
+          throw new ConnectError("unsaved", Code.FailedPrecondition, undefined, [
+            {
+              desc: UnsavedProbesSchema,
+              value: create(UnsavedProbesSchema, {
+                added: [{ id: "my-sync", component: "kube-controller-manager", function: "pkg.(*C).syncDeployment" }],
+                removed: [{ component: "kube-scheduler", id: "schedule-one" }],
+              }),
+            },
+          ]);
+        }
+        return { goal };
+      }),
       "/goals/g1",
     );
-    const notice = await screen.findByRole("alert", { name: "このゴールを開くと外れる観測する箇所" });
+    await press(await readButton());
+    const notice = await screen.findByRole("alert", { name: "このゴールで読むと外れる観測する箇所" });
     expect(notice.textContent).toContain("足した kube-controller-manager の my-sync");
     expect(notice.textContent).toContain("外した kube-scheduler の schedule-one");
     expect(notice.textContent).toContain("2件の変更が外れます");
     await act(async () => {
-      fireEvent.click(within(notice).getByRole("button", { name: "変更を外してこのゴールを開く" }));
+      fireEvent.click(within(notice).getByRole("button", { name: "変更を外してこのゴールで読む" }));
     });
     await waitFor(() =>
-      expect(screen.queryByRole("alert", { name: "このゴールを開くと外れる観測する箇所" })).toBeNull(),
+      expect(screen.queryByRole("alert", { name: "このゴールで読むと外れる観測する箇所" })).toBeNull(),
     );
     expect(requests).toEqual([false, true]);
-    expect(screen.queryByRole("alert", { name: "今のゴールにできませんでした" })).toBeNull();
   });
 
   it("tells when the goal's probes could not be applied to the recording", async () => {
     open(
-      { openGoal: () => ({ goal, probeChange: { notApplied: "agent is unreachable", otherFailure: true } }) },
+      oneGoal(() => ({ goal, probeChange: { notApplied: "agent is unreachable", otherFailure: true } })),
       "/goals/g1",
     );
+    await press(await readButton());
     const alert = await screen.findByRole("alert", { name: "記録中のトレースに反映できなかった観測する箇所" });
     expect(alert.textContent).toContain("agent is unreachable");
   });
@@ -475,7 +576,7 @@ describe("GoalPage", () => {
   it("shows the save failure", async () => {
     open(
       {
-        openGoal: () => ({ goal }),
+        getGoal: () => ({ goal }),
         updateGoal: () => {
           throw new ConnectError("gone", Code.NotFound);
         },

@@ -5,7 +5,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { call, submit, waitForTrace } from "./support/api";
 import { deployment } from "./support/manifests";
-import { collectErrors, uniqueSuffix } from "./support/page";
+import { collectErrors, testName } from "./support/page";
 import {
   codeUrl,
   currentLine,
@@ -26,6 +26,12 @@ import {
 } from "./support/source";
 
 const component = "kube-controller-manager";
+
+/** その行を変更した PR に書かれた KEP を、調べていないか（GitHub のトークンがないとき）。 */
+async function lineKepsSkipped(request: APIRequestContext, path: string, line: number): Promise<boolean> {
+  const res = await call<{ kepsSkipped?: boolean }>(request, "SourceService", "GetLineInfo", { component, path, line });
+  return res.kepsSkipped ?? false;
+}
 
 /**
  * Deployment の controller のファイル（v1.36.0）。行は
@@ -169,7 +175,7 @@ test.describe("ソースコードの閲覧と周辺情報", () => {
     expect(errors).toEqual([]);
   });
 
-  test("ソースコードの行を選ぶ", async ({ page }) => {
+  test("ソースコードの行を選ぶ", async ({ page, request }) => {
     const errors = collectErrors(page);
     await page.goto(codeUrl(component, syncFile, syncOpenLine));
     const pane = sourcePane(page);
@@ -183,12 +189,20 @@ test.describe("ソースコードの閲覧と周辺情報", () => {
     await expect(prs).toBeVisible({ timeout: lineInfoTimeoutMs });
     const pr = prs.getByRole("link", { name: /^#\d+/ }).first();
     await expect(pr).toHaveAttribute("href", /^https:\/\/github\.com\/kubernetes\/kubernetes\/pull\/\d+$/);
-    // PR の本文に書かれた KEP へのリンク。この行は KEP 3973 の機能の行なので、履歴の PR のどれかが KEP を書いているはず
-    // （PR の本文は GitHub から読むので、トークンがないと KEP は出ない）。
-    const kep = prs.getByRole("link", { name: /^KEP-\d+/ }).first();
-    await expect(kep).toBeVisible();
-    await expect(kep).toHaveAttribute("href", /kubernetes\/enhancements|kep\.k8s\.io/);
     await expect(details.getByRole("alert")).toHaveCount(0);
+    // PR の本文に書かれた KEP。この行は KEP 3973 の機能の行なので、履歴の PR のどれかが KEP を書いているはず。本文は GitHub の
+    // トークンがないと読めないので、ないときは、調べていないことと、その理由が出る。
+    const skipped = details.getByText(
+      "PR に書かれた KEP は調べていません。PR の本文を GitHub から読むには、GitHub のトークンが要ります。",
+    );
+    const kep = prs.getByRole("link", { name: /^KEP-\d+/ }).first();
+    if (await lineKepsSkipped(request, syncFile, terminatingReplicasLine)) {
+      await expect(skipped).toBeVisible();
+      await expect(kep).toHaveCount(0);
+    } else {
+      await expect(skipped).toHaveCount(0);
+      await expect(kep).toHaveAttribute("href", /kubernetes\/enhancements|kep\.k8s\.io/);
+    }
 
     expect(errors).toEqual([]);
   });
@@ -213,7 +227,7 @@ test.describe("データの追跡とソースコードリーディング", () =>
   test("スタックトレースのフレームを選ぶ", async ({ page, context, request, baseURL }) => {
     const errors = collectErrors(page);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
-    const name = `source-frame-${uniqueSuffix()}`;
+    const name = testName("source-frame");
     await submit(request, "create", deployment(name));
     try {
       const trace = await waitForTrace(request, name);

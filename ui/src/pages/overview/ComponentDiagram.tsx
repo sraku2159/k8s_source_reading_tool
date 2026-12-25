@@ -46,6 +46,8 @@ function nodeClassName(position: NodePosition | undefined): string {
  */
 function ComponentBox({ data }: NodeProps<ComponentNode>) {
   const label = data.state === undefined ? "状態を取得中" : stateLabel(data.state);
+  // ノードの幅に収まるように、短く書く。全文は title と、押して出るパネルにある。
+  const running = data.keepsRunning ? "・動作中" : "";
   const color = stateColor(data.state);
   // ノードを選ばせも動かさせもしないので、React Flow はノードの外側に pointer-events: none を付け、押すと下の pane が
   // 受け取る。リンクを押せるよう、ノードの中だけ pointer-events を戻す。nopan で、ノードの上を押したときに図が動かない
@@ -84,8 +86,16 @@ function ComponentBox({ data }: NodeProps<ComponentNode>) {
           {data.name}
         </Text>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Badge component="span" size="sm" variant="light" color={color} aria-label={`${data.name} の状態`}>
+          <Badge
+            component="span"
+            size="sm"
+            variant="light"
+            color={color}
+            aria-label={`${data.name} の状態`}
+            title={data.keepsRunning ? "最後のビルドに失敗しました。前のビルドのプロセスが動いています。" : undefined}
+          >
             {label}
+            {running}
           </Badge>
           <VersionBadge name={data.name} pinned={data.pinned} outside={data.outside} />
           <LaunchBadge name={data.name} changes={data.changes} />
@@ -207,6 +217,8 @@ export function ComponentDiagram({
           edgesFocusable={false}
           elementsSelectable={false}
           fitView
+          // スマートフォンの幅でも、図の端が切れずに全部入るまで縮める（デフォルトの 0.5 では収まらない）。拡げるのは、つまむか Ctrl と車輪。
+          minZoom={0.2}
           className={colorScheme}
           style={flowColors}
         />

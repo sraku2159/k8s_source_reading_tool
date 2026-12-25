@@ -44,9 +44,9 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		},
 		{
 			name: "cluster-progress",
-			v:    usecase.ProgressEvent{Step: usecase.StepBuild, Target: "kube-apiserver", Status: usecase.StatusFailed, Error: "boom"},
+			v:    usecase.ProgressEvent{Step: usecase.StepBuild, Target: "kube-apiserver", Status: usecase.StatusFailed, Error: "boom", ErrorKind: usecase.FailureNotFound},
 			into: &uiv1.ClusterProgress{},
-			want: &uiv1.ClusterProgress{Step: "build", Target: "kube-apiserver", Status: "failed", Error: "boom"},
+			want: &uiv1.ClusterProgress{Step: "build", Target: "kube-apiserver", Status: "failed", Error: "boom", ErrorKind: "not-found"},
 		},
 		{
 			name: "trace-step",
@@ -102,10 +102,11 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		{
 			name: "breakpoint-changed to failed by function",
 			v: usecase.NewBreakpointChangedEvent(usecase.BreakpointInfo{ID: "bp-3", Component: "kube-scheduler",
-				Location: domain.Location{Function: "main.run"}, State: usecase.BreakpointFailed, Error: "could not find function"}),
+				Location: domain.Location{Function: "main.run"}, State: usecase.BreakpointFailed, Error: "could not find function",
+				Reason: usecase.FunctionNotInBinary}),
 			into: &uiv1.Breakpoint{},
 			want: &uiv1.Breakpoint{Id: "bp-3", Component: "kube-scheduler", Location: &uiv1.BreakpointLocation{Function: "main.run"},
-				State: "failed", Error: "could not find function"},
+				State: "failed", Error: "could not find function", Reason: "function-not-in-binary"},
 		},
 		{
 			name: "breakpoint-continued",

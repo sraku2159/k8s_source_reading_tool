@@ -26,6 +26,7 @@ import {
 } from "./sourceReading";
 import { lineChanges, lineChangesSummary } from "./lineChanges";
 import { currentContent, discardUnsaved, hasUnsaved, savedAs, startEdit, withDraft } from "./sourceEdit";
+import { RebuildFailure } from "./RebuildFailure";
 import { SourceView } from "./SourceView";
 import { useSaveAndRebuild } from "./useSaveAndRebuild";
 
@@ -241,6 +242,8 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         sending={save.rebuild.sending}
         notice={save.rebuild.notice}
         error={save.rebuild.error}
+        errorDetail={save.rebuild.errorDetail}
+        component={component}
       />
       <UnrecordedAlert unrecorded={save.recording.unrecorded} />
       <Box style={editorStyle}>
@@ -294,13 +297,19 @@ interface EditProgressProps {
   sending: boolean;
   notice?: string;
   error?: string;
+  /** error の元の誤り（英語）。 */
+  errorDetail?: string;
+  /** ビルドし直したコンポーネント。 */
+  component: string;
 }
 
 /** 版を残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは知らせを出す。 */
-function EditProgress({ saveError, sending, notice, error }: EditProgressProps) {
-  const failure = saveError ?? error;
-  if (failure) {
-    return <Alert color="danger">{failure}</Alert>;
+function EditProgress({ saveError, sending, notice, error, errorDetail, component }: EditProgressProps) {
+  if (saveError) {
+    return <Alert color="danger">{saveError}</Alert>;
+  }
+  if (error) {
+    return <RebuildFailure component={component} error={error} detail={errorDetail} />;
   }
   if (sending) {
     return <Text size="sm">ビルドし直しを頼んでいます。</Text>;

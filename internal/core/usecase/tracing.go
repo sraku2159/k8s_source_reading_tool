@@ -374,7 +374,7 @@ func (t *Tracing) recordFailed(ctx context.Context, component domain.ComponentNa
 	}
 	// 配信できなくても起動は続ける。誤りは Starting の呼び出し側もログに残す。
 	_ = publish(ctx, t.recorder.events, domain.UIEventClusterProgress,
-		ProgressEvent{Step: StepRecord, Target: string(component), Status: StatusFailed, Error: err.Error()})
+		FailedProgress(StepRecord, string(component), err))
 }
 
 // recordingFor は、l のプロセスを取り付ける記録を返す。取り付ける記録がなければ nil を返す。recordingStart は、起動の操作の
@@ -461,6 +461,17 @@ func (t *Tracing) StopTrace(ctx context.Context, id domain.TraceID) (domain.Trac
 		return domain.Trace{}, fmt.Errorf("stop recording: trace %s is not being recorded: %w", id, domain.ErrNotFound)
 	}
 	return a.end(ctx, StopByStarter)
+}
+
+// SubmissionFailed は、トレース id の記録を始めた送信が失敗したことを、記録を終えるときにトレースに残す
+// （domain.TraceResult.SubmitFailure）。id を記録していなければ何もしない。
+func (t *Tracing) SubmissionFailed(id domain.TraceID, f domain.SubmitFailure) {
+	t.mu.Lock()
+	a := t.cur
+	t.mu.Unlock()
+	if a != nil && a.rec.ID() == id {
+		a.rec.setSubmitFailure(f)
+	}
 }
 
 // requestStop は、記録を reason で終えるよう watch に求める。すでに求めがあれば何もしない。

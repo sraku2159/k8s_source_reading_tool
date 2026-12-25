@@ -373,6 +373,26 @@ describe("TracePage", () => {
   });
 });
 
+describe("TracePage of a failed submission", () => {
+  const refused = (outcomeUnknown: boolean): MessageInitShape<typeof TraceSchema> => ({
+    id: "t1",
+    header: { object: { gvk: { kind: "Deployment" }, name: "web", operation: Operation.CREATE } },
+    steps: [{ id: "s1", component: "kube-apiserver", function: "create" }],
+    result: { submitFailure: { reason: "selector does not match", outcomeUnknown }, finishedAt: { seconds: 160n } },
+  });
+
+  it.each([
+    [false, "断られたので、オブジェクトは作られていません"],
+    [true, "オブジェクトが作られたか（変わったか）は分かりません"],
+  ])("shows the reason, and whether the object was created (outcome unknown: %s)", async (unknown, text) => {
+    open("/traces/t1", { getTrace: () => ({ trace: refused(unknown) }) });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("この送信に失敗しました");
+    expect(alert.textContent).toContain("selector does not match");
+    expect(alert.textContent).toContain(text);
+  });
+});
+
 describe("TracePage of a start", () => {
   const failedStart: MessageInitShape<typeof TraceSchema> = {
     id: "t1",
@@ -509,7 +529,7 @@ describe("TracePage restarts", () => {
     expect(stepTexts(steps)).toEqual([
       "1. kube-scheduler schedulePod",
       "スナップショット snap1",
-      "起動し直し kube-scheduler を起動し直しました（止めているあいだにリーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
+      "起動し直し kube-scheduler を起動し直しました（リースを更新できず、リーダーを失って終わったため）。ここから後の kube-scheduler のステップは、新しいプロセスのものです",
       "2. kube-scheduler schedulePod",
       "起動し直し kube-controller-manager を起動し直しました。ここから後の kube-controller-manager のステップは、新しいプロセスのものです",
     ]);

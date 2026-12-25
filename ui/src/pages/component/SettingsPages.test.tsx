@@ -229,10 +229,16 @@ describe("ComponentSettingsPage", () => {
   it("shows what the long pause button puts in, and rebuilds with those values", async () => {
     const lease = { name: "leader-elect-lease-duration", type: "duration", default: "15s", section: "Leader-election" };
     const renew = { name: "leader-elect-renew-deadline", type: "duration", default: "10s", section: "Leader-election" };
+    // デフォルト値と同じ値は入れない（変えていない起動オプションを渡し続けることになる）。
+    const retry = { name: "leader-elect-retry-period", type: "duration", default: "2s", section: "Leader-election" };
     const server = fakeServer(
       settings({
-        flags: [...settings().flags, lease, renew],
-        longPauseFlags: { "leader-elect-lease-duration": "3600s", "leader-elect-renew-deadline": "3000s" },
+        flags: [...settings().flags, lease, renew, retry],
+        longPauseFlags: {
+          "leader-elect-lease-duration": "3600s",
+          "leader-elect-renew-deadline": "3000s",
+          "leader-elect-retry-period": "2s",
+        },
       }),
     );
     renderAt(routes, "/components/kube-apiserver", server.transport);
@@ -260,6 +266,24 @@ describe("ComponentSettingsPage", () => {
     });
   });
 
+  it("puts back the default of a long pause value that was set to another value", async () => {
+    const retry = { name: "leader-elect-retry-period", type: "duration", default: "2s", value: "5s" };
+    const server = fakeServer(
+      settings({ flags: [...settings().flags, retry], longPauseFlags: { "leader-elect-retry-period": "2s" } }),
+    );
+    renderAt(routes, "/components/kube-apiserver", server.transport);
+    fireEvent.click(await screen.findByRole("button", { name: "リースの期間を延ばす値を入れる" }));
+    const input = screen.getByRole("textbox", { name: "--leader-elect-retry-period の値" }) as HTMLInputElement;
+    expect(input.value).toBe("");
+  });
+
+  it("says that an option set to its default value is still passed", async () => {
+    const same = { name: "leader-elect-retry-period", type: "duration", default: "2s", value: "2s" };
+    renderAt(routes, "/components/kube-apiserver", fakeServer(settings({ flags: [same] })).transport);
+    const row = await screen.findByRole("row", { name: /--leader-elect-retry-period/ });
+    expect(row.textContent).toContain("デフォルト値と同じ値を、起動オプションとして渡しています。");
+  });
+
   it("shows no long pause button when the component has no such values", async () => {
     renderAt(routes, "/components/kube-apiserver", fakeServer(settings()).transport);
     await screen.findByRole("textbox", { name: "--v の値" });
@@ -277,9 +301,9 @@ describe("ComponentSettingsPage", () => {
     await screen.findByRole("status");
     await vi.waitFor(() => expect(server.feed.opened).toBe(1));
     act(() => server.feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 1" }));
-    expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "ビルドし直しに失敗しました: exit status 1",
-    );
+    const failure = await screen.findByLabelText("ビルドし直しの失敗");
+    expect(failure.textContent).toContain("ビルドし直しに失敗しました。");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit status 1");
     await vi.waitFor(() => expect(server.reads).toBe(2));
     expect((screen.getByRole("textbox", { name: "--address の値" }) as HTMLInputElement).value).toBe("bad");
   });

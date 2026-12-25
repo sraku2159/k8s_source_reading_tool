@@ -25,7 +25,7 @@ const gates = [
     name: "CBORServingAndStorage",
     default: false,
     enabled: true,
-    kep: { title: "CBOR Serializer" },
+    kep: { number: 4222n, title: "CBOR Serializer" },
   }),
   create(FeatureGateSettingSchema, { name: "LegacyThing", default: true, enabled: true }),
   create(FeatureGateSettingSchema, { name: "Watched", default: false, loaded: true }),
@@ -37,8 +37,8 @@ describe("flagChanged", () => {
   it.each([
     { name: "v", edits: noEdits, want: true },
     { name: "address", edits: noEdits, want: false },
-    // デフォルト値と同じ値を指定したものは、デフォルトから変えていない。
-    { name: "port", edits: noEdits, want: false },
+    // デフォルト値と同じ値でも、指定していれば起動オプションとして渡し続けるので出す。
+    { name: "port", edits: noEdits, want: true },
     // 起動時に読んだ値が指定と違う（まだ反映されていない）。
     { name: "profiling", edits: noEdits, want: true },
     // 画面で変えているものは、デフォルト値と同じにしても出す（入力の途中で行が消えないように）。
@@ -64,7 +64,7 @@ describe("gateChanged", () => {
 
 describe("filterFlags", () => {
   const cases: { title: string; filter: SettingsFilter; edits?: Edits; want: string[] }[] = [
-    { title: "shows only the changed ones at first", filter: initialFilter, want: ["v", "profiling"] },
+    { title: "shows only the changed ones at first", filter: initialFilter, want: ["v", "port", "profiling"] },
     {
       title: "shows every flag when not limited to the changed ones",
       filter: { query: "", changedOnly: false },
@@ -76,12 +76,12 @@ describe("filterFlags", () => {
       want: ["address"],
     },
     { title: "matches the description", filter: { query: "serve", changedOnly: false }, want: ["port"] },
-    { title: "applies both conditions", filter: { query: "o", changedOnly: true }, want: ["v", "profiling"] },
+    { title: "applies both conditions", filter: { query: "o", changedOnly: true }, want: ["v", "port", "profiling"] },
     {
       title: "keeps the edited ones",
       filter: initialFilter,
       edits: { flags: { address: "" }, featureGates: {} },
-      want: ["v", "address", "profiling"],
+      want: ["v", "address", "port", "profiling"],
     },
   ];
   it.each(cases)("$title", ({ filter, edits = noEdits, want }) => {

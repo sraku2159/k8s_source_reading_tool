@@ -127,6 +127,10 @@ func TestPreviewReadsTheGoFromLocalSources(t *testing.T) {
 			if c.Component == etcd { // 従うバージョンが、まだ決まらない。
 				w = nil
 			}
+			// 手元にないと書くのは、指すコミットの動かない参照先を探して、なかったときだけ。
+			if notLocal := ref == "v1.7.0" && c.Component != etcd; c.NotLocal != notLocal {
+				t.Errorf("%s of %s: NotLocal = %v, want %v", c.Component, ref, c.NotLocal, notLocal)
+			}
 			if (c.Go == nil) != (w == nil) || w != nil && *c.Go != *w {
 				t.Errorf("%s of %s: Go = %+v, want %+v", c.Component, ref, c.Go, w)
 			}
@@ -234,6 +238,34 @@ func TestPreviewRejectsUnknownNames(t *testing.T) {
 	} {
 		if _, err := previewer.Preview(testContext(t), p); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("unknown %s: err = %v, want ErrNotFound", name, err)
+		}
+	}
+}
+
+// バックエンドを起動し直した直後は、使えるビルドがなくても、最後に起動したバージョンが分かる。確認に「どのバージョンから変わるか」を
+// 出せるように、それを前のバージョンとして返す。
+func TestPreviewShowsTheVersionOfTheLastBackend(t *testing.T) {
+	h := newHarness(t, upstreamDefault())
+	h.config.SaveLastStarted = func(last usecase.LastStart) error {
+		h.config.LastStarted = last
+		return nil
+	}
+	h.restartBackend()
+	if _, err := h.start(testContext(t), tag("v1.37.0")); err != nil {
+		t.Fatal(err)
+	}
+	h.restartBackend()
+	got, err := newPreviewer(t, h).Preview(testContext(t), kubernetesAt("v1.36.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range got.Components {
+		want := "v1.37.0"
+		if c.Component == etcd {
+			want = "v3.6.9"
+		}
+		if c.Previous == nil || c.Previous.Ref != want || c.Reason != domain.BuildReasonFirst && c.Component != etcd {
+			t.Errorf("%s: previous = %+v, reason = %q; want %s and the first build", c.Component, c.Previous, c.Reason, want)
 		}
 	}
 }

@@ -171,6 +171,7 @@ func breakpointToProto(b usecase.BreakpointInfo) *uiv1.Breakpoint {
 		Overlaps:  overlaps,
 		State:     string(b.State),
 		Error:     b.Error,
+		Reason:    string(b.Reason),
 	}
 }
 

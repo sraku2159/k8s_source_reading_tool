@@ -289,6 +289,8 @@ type Recording struct {
 	overhead *domain.Overhead
 	// startError は、完了するときにトレースに入れる、起動の操作の失敗（setStartError）。
 	startError string
+	// submitFailure は、完了するときにトレースに入れる、送信の失敗（setSubmitFailure）。
+	submitFailure *domain.SubmitFailure
 	// captures は、Start で取り付けたスナップショットの取り付けと、届いたマーク。
 	captures *captureRun
 
@@ -902,6 +904,16 @@ func (rec *Recording) setStartError(err error) {
 	}
 }
 
+// setSubmitFailure は、完了するときにトレースに入れる、送信の失敗を決める（Tracing.SubmissionFailed）。Stop を始めたあとは
+// 何もしない。
+func (rec *Recording) setSubmitFailure(f domain.SubmitFailure) {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !rec.closed {
+		rec.submitFailure = &f
+	}
+}
+
 // resolve は、記録した観測 obs（ids と同じ並び）から、関連付けとまとまりと、送信したオブジェクト object に関係しないステップを
 // 決める。RecorderConfig.Objects がないときと、起動の記録（startup）では、関係しないステップを分けない。
 func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []domain.Observation, ids []domain.StepID) domain.TraceResult {
@@ -938,7 +950,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	rec.closeInIfDrainedLocked()
 	sessions := slices.Clone(rec.sessions)
 	nets := slices.Clone(rec.nets)
-	overhead, startError := rec.overhead, rec.startError
+	overhead, startError, submitFailure := rec.overhead, rec.startError, rec.submitFailure
 	unplaced := changedUnplaced(rec.declared, rec.unplaced)
 	rec.mu.Unlock()
 	var detachErr error
@@ -968,6 +980,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
 	result.StartError = startError
+	result.SubmitFailure = submitFailure
 	result.Unplaced = unplaced
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
