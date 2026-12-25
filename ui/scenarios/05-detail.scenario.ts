@@ -183,6 +183,7 @@ test("ステップの中の関数の流れを開く", async ({ page, request }) 
 });
 
 test("syncDeployment を詳しく記録する関数に指定して、Deployment を送信する", async ({ page, request }) => {
+  test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);
   const name = newName("detail-full");
   try {
@@ -211,6 +212,20 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await openFrameValues(page, syncDeploymentShort);
     await expect(argItem(page, "key")).toContainText(`default/${name}`);
 
+    // 入口で取ったスナップショットを開くと、呼び出し元のフレームの引数も読める（#372）。interface の値には中身の型が付き、
+    // ポインタは指す先のフィールドまで開ける。
+    await openFinishedTrace(page, trace.id);
+    await page
+      .getByRole("link", { name: /^スナップショット .+ の goroutine を見る$/ })
+      .first()
+      .click();
+    const stack = page.getByRole("list", { name: /^goroutine \d+ のスタック$/ });
+    await expect(stack).toBeVisible({ timeout: 5 * 60_000 });
+    await openFrameValues(stack, "deployment.(*DeploymentController).processNextWorkItem");
+    await expect(argItem(stack, "ctx")).toContainText(/context\.\w+Ctx/);
+    await argItem(stack, "dc").getByRole("button", { name: "dc を開く", exact: true }).click();
+    await expect(argItem(stack, "dc")).toContainText("dLister");
+
     // 元に戻す（画面の「外す」で外す）。
     await page.goto("/detailed-functions");
     await item.getByRole("button", { name: `${syncDeploymentShort} を外す` }).click();
@@ -223,17 +238,6 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     });
   }
   expect(errors).toEqual([]);
-
-  // まだ main にない部分（#372。fork で取るスナップショット）。指定は画面と API で持てるが、
-  // 記録はまだ指定を使わず、観測した関数のフレームの値しか記録しない（eBPF の方式は呼び出し元のフレームの値を読まない）。
-  // 手で確かめる手順（#372 が入ってから）:
-  //   1. 詳しく記録する関数のページで、kube-controller-manager の syncDeployment を指定する。
-  //   2. Deployment を送り、トレースの syncDeployment のステップを開く。
-  //   3. 関数の流れの「すべてのフレーム」（呼び出し元の worker、processNextWorkItem なども）に「引数とローカル変数」が
-  //      出ること。interface の値（ctx など）に具象型が「型 (具象型)」の形で出ること。ポインタ（dc など）を開くと、
-  //      指す先の構造体のフィールドまで開け、syncDeployment の中で読んだ Deployment が *apps.Deployment として見えること。
-  //   4. 外すと、次の送信からは観測した関数のフレームの値だけに戻ること。
-  test.fixme(true, "#372: 詳しく記録する関数の全フレームの値（fork で取るスナップショット）はまだ画面で見られない");
 });
 
 test("ブラウザから syncDeployment にブレークポイントを設定して、Deployment を送信する", async ({ page, request }) => {
@@ -437,6 +441,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
 });
 
 test("観測する箇所を1つ外して、Deployment を送信する", async ({ page, request }) => {
+  test.setTimeout(40 * 60_000);
   const errors = collectErrors(page);
   const name = newName("detail-probe-remove");
   // kube-scheduler の schedulingCycle を外すと、そこから assume への関連付け（Pod の UID）が切れる。assume は

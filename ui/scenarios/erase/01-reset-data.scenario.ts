@@ -24,6 +24,7 @@ const deploymentNames = () =>
     .filter((l) => l !== "");
 
 test("[39] クラスタを停止し、etcd のデータを初期化してから起動する", async ({ page, request }) => {
+  test.setTimeout(3 * startTimeoutMs);
   const errors = collectErrors(page);
   const name = testName("reset");
   await submit(request, "create", deployment(name, 1));

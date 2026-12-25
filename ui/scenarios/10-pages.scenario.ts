@@ -1,10 +1,20 @@
 // メニュー、操作の一覧、全体図のパネル、コンポーネントのページ、使える機能、ディスクのページを、本物の kaidoku-dev で確かめる。
-// 設定値を画面で変えるシナリオがあるが、ビルドし直しは押さない。名前の [番号] は、画面と操作の一覧の番号。
+// 設定値を画面で変えるシナリオでは、ビルドし直しは押さない（長いログのシナリオだけが、ログを詳しくしてビルドし直し、最後に戻す）。名前の [番号] は、画面と操作の一覧の番号。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { chooseTone, backgroundColor } from "../e2e/tests/readScreen";
 import { call } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
-import { flagRow, gateRow, getSettings, openSettings, settingsRegion, squash } from "./support/component";
+import {
+  currentSettings,
+  flagRow,
+  gateRow,
+  getSettings,
+  openSettings,
+  rebuildTimeoutMs,
+  restoreSettings,
+  settingsRegion,
+  squash,
+} from "./support/component";
 import { deleteDeployments, waitNoRecording } from "./support/detail";
 import { components } from "./support/env";
 import { GoalBox, submitForGoal } from "./support/goals";
@@ -274,7 +284,7 @@ const gatesOf = async (request: APIRequestContext) =>
     })
   ).featureGates ?? [];
 
-test("[71][73] feature gate を名前と KEP の題名で絞り込み、固定された gate は変えられない", async ({
+test("[71][73] feature gate を名前と KEP の番号で絞り込み、固定された gate は変えられない", async ({
   page,
   request,
 }) => {
@@ -283,11 +293,13 @@ test("[71][73] feature gate を名前と KEP の題名で絞り込み、固定�
   const region = await openSettings(page, apiserver, "feature-gates");
   const input = region.getByRole("textbox", { name: "絞り込み" });
 
-  const titled = gates.find((g) => (g.kep?.title ?? "").length > 12);
-  expect(titled, "KEP の題名のある feature gate がない").toBeDefined();
-  await input.fill(titled?.kep?.title ?? "");
-  await expect(gateRow(page, titled?.name ?? "")).toBeVisible();
-  expect((await shownCount(region)).shown).toBeLessThan(gates.length);
+  // KEP の題名は Kubernetes のソースにないので、番号で絞り込む。
+  const numbered = gates.find((g) => g.kep?.number !== undefined);
+  expect(numbered, "KEP の番号のある feature gate がない").toBeDefined();
+  const kep = `KEP-${numbered?.kep?.number ?? ""}`;
+  await input.fill(kep);
+  await expect(gateRow(page, numbered?.name ?? "")).toContainText(kep);
+  expect((await shownCount(region)).shown).toBe(gates.filter((g) => `KEP-${g.kep?.number ?? ""}`.includes(kep)).length);
 
   const locked = gates.find((g) => g.lockToDefault);
   expect(locked, "デフォルト値に固定された feature gate がない").toBeDefined();
@@ -383,23 +395,21 @@ test("[81] ログを文字で絞り込む", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("[83] 長いログでは、新しい5000行だけを出し、省いた行の数を書く", async ({ page }) => {
+test("[83] 長いログでは、新しい5000行だけを出し、省いた行の数を書く", async ({ page, request }) => {
+  test.setTimeout(3 * rebuildTimeoutMs);
   const errors = collectErrors(page);
-  let longest = "";
-  for (const component of components) {
-    await page.goto(`/components/${component}/logs`);
-    await expect(page.getByLabel("ログの行")).toBeVisible();
-    const total = await settledLogCount(page);
-    expect(total).toBeLessThanOrEqual(5000);
-    if (total === 5000 && (await page.getByLabel("省いた行").isVisible())) {
-      longest = component;
-      break;
-    }
+  const settings = currentSettings(await getSettings(request, kcm));
+  // 起動してからすぐのクラスタではログが短いので、kube-controller-manager のログを詳しくして（--v=10）、5000行を超えさせる。
+  try {
+    await restoreSettings(request, kcm, { ...settings, flags: { ...settings.flags, v: "10" } });
+    await page.goto(`/components/${kcm}/logs`);
+    const omitted = page.getByLabel("省いた行");
+    await expect(omitted).toBeVisible({ timeout: 10 * 60_000 });
+    await expect(omitted).toHaveText(/^古い [1-9]\d* 行は省いています。新しい 5000 行だけを表示しています。$/);
+    await expect(page.getByLabel("ログの行").getByRole("listitem")).toHaveCount(5000);
+  } finally {
+    await restoreSettings(request, kcm, settings);
   }
-  test.skip(longest === "", "5000行を超えるログのコンポーネントがない。起動してから長くたったクラスタで流す");
-  await expect(page.getByLabel("省いた行")).toHaveText(
-    /^古い [1-9]\d* 行は省いています。新しい 5000 行だけを表示しています。$/,
-  );
   expect(errors).toEqual([]);
 });
 

@@ -93,9 +93,12 @@ test("[24][26][27] 正式リリースを GitHub に確かめ直し、最新を�
   const line = latest.split(".").slice(0, 2).join(".");
   const wanted = tags.find((t) => !t.startsWith(`${line}.`)) ?? "";
   await input.fill(wanted.split(".").slice(0, 2).join("."));
-  await expect(page.getByRole("option").first()).toBeVisible();
-  await expect(page.getByRole("option").filter({ hasText: latest })).toHaveCount(0);
-  await page.getByRole("option", { name: wanted, exact: true }).click();
+  // ページには、ほかの入力の option（見えないもの）もあるので、この入力の一覧の中だけを見る。
+  await expect(input).toHaveAttribute("aria-controls", /./);
+  const options = page.locator(`[id="${(await input.getAttribute("aria-controls")) ?? ""}"]`).getByRole("option");
+  await expect(options.first()).toBeVisible();
+  await expect(options.filter({ hasText: latest })).toHaveCount(0);
+  await options.filter({ has: page.getByText(wanted, { exact: true }) }).click();
   await expect(input).toHaveValue(wanted);
   await expect(dialogOf(page)).toBeHidden();
   expect((await clusterStatus(request)).operation).toBe("");
@@ -201,12 +204,16 @@ test("[31][32][34][51] コンポーネントごとに変えると、範囲から
 
   // 公式の範囲では、kube-controller-manager は kube-apiserver の1つ前まで。2つ前にすると外れる。
   const skew = region.getByRole("alert").filter({ hasText: "公式の範囲から外れるバージョンの組み合わせ" });
-  await expect(skew).toContainText(`${kcm} ${older}`);
+  // 公式の範囲はマイナーバージョンで決まるので、パッチのバージョンは書かない。
+  const olderLine = older.replace(/^v(\d+\.\d+)\..*$/, "$1");
+  await expect(skew).toContainText(`${kcm} ${olderLine}`);
   await expect(skew).toContainText("マイナーバージョンが 2 離れています。公式の範囲は、1 バージョン前までです。");
 
   // 確認にも同じ知らせが出て、起動オプションの渡し方を選べる。
   const dialog = await openConfirm(page);
-  await expect(dialog.getByRole("alert").filter({ hasText: "公式の範囲から外れる" })).toContainText(older);
+  await expect(dialog.getByRole("alert").filter({ hasText: "公式の範囲から外れる" })).toContainText(
+    `${kcm} ${olderLine}`,
+  );
   await expect(part(dialog, "ビルドと起動").getByRole("row").filter({ hasText: kcm })).toContainText(older);
   await expect(part(dialog, "ビルドと起動").getByRole("row").filter({ hasText: "kube-scheduler" })).toContainText(last);
   const mode = dialog.getByRole("radiogroup", { name: "起動オプションの渡し方" });

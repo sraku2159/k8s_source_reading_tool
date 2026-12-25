@@ -392,16 +392,6 @@ test("kubectl apply で Deployment を送信する", async ({ page, request }) =
   expect(errors).toEqual([]);
 });
 
-test.fixme("偽の追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす", () => {
-  // 本物の kaidoku-dev は eBPF の追跡方式で動き、偽の追跡方式に差し替えて起動する口が画面と API にないので、
-  // ここでは確かめられない。偽の追跡方式（internal/adapter/tracer/fake）でのまとまりは Go のテスト
-  // （internal/core/contract と usecase のテスト）と、画面の表示は ui/src/pages/trace/TracePages.test.tsx が確かめる。
-  // 手で確かめる手順:
-  //   1. go test ./internal/core/... ./internal/adapter/tracer/... ./internal/adapter/correlationrule/... を動かす。
-  //   2. cd ui && npx vitest run src/pages/trace で、「1回の処理にまとまったステップ」と「［まとまり N: 2 件を workqueue が1回で処理］」の
-  //      表示のテストが通ることを見る。
-});
-
 test("replicas だけを変えた Deployment を2回送信し、2つのトレースを比較する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
@@ -434,11 +424,4 @@ test("replicas だけを変えた Deployment を2回送信し、2つのトレー
   const differing = page.getByRole("region", { name: "違うステップ" });
   await expect(differing.getByRole("table", { name: "kube-controller-manager pod-create" })).toBeVisible();
   expect(errors).toEqual([]);
-});
-
-test.fixme("追跡の方式を偽の実装に差し替えて、テストを動かす", () => {
-  // 偽の実装のテストで済む行（要件の手順そのものがテストを動かすこと）なので、本物の kaidoku-dev を相手にするシナリオでは扱わない。
-  // 手で確かめる手順:
-  //   1. go test ./... で、偽の追跡方式（internal/adapter/tracer/fake）を使うトレースの表示と関連付けのテストが通ることを見る。
-  //   2. cd ui && npx vitest run src/pages/trace と npm run test:e2e で、トレースの表示のテストが通ることを見る。
 });

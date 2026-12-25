@@ -2,12 +2,13 @@
 // 見た目を判断する。文字と部品が横にはみ出していないことと、ブラウザの誤りが出ていないことは、ここで確かめる。
 // 写真は scenarios/results/ と report に残る。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, traces } from "./support/api";
+import { traces } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
-import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail";
+import { deleteDeployments, firstStepOf, snapshotWhileSubmitting, submitAndWait, tryCall } from "./support/detail";
+import { components } from "./support/env";
 import { GoalBox, openGoalPage } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
-import { collectErrors, testName } from "./support/page";
+import { collectErrors, openOverview, testName } from "./support/page";
 
 const created: string[] = [];
 let sample: { traceId: string; stepId: string } | undefined;
@@ -166,16 +167,43 @@ test.describe("ゴール", () => {
   });
 });
 
-test("見た目: スナップショットの中身", async ({ page, request }) => {
-  const { snapshots = [] } = await call<{
-    snapshots?: { id: string; dumps?: { component: string; missing?: boolean }[] }[];
-  }>(request, "SnapshotService", "ListSnapshots");
-  const dump = snapshots
-    .flatMap((s) => (s.dumps ?? []).map((d) => ({ ...d, id: s.id })))
-    .find((d) => d.missing !== true);
-  test.skip(dump === undefined, "開けるスナップショットがない。05-detail が取ったあとか、前からあるときに流す");
+test("狭い画面（390px）でも、全体図のすべてのコンポーネントが、最初から図の中に入っている", async ({ page }) => {
   const errors = collectErrors(page);
-  await openWithSystemColor(page, `/snapshots/${dump?.id}/${dump?.component}`);
-  await shoot(page, "snapshot-dump", () => settled(page));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openOverview(page);
+  const diagram = page.getByLabel("コンポーネントの図");
+  for (const name of components) {
+    const node = diagram.getByRole("link").filter({ has: page.getByText(name, { exact: true }) });
+    // 動かさずに、枠の中に全部入る（図は最初に全体が入る大きさにする）。
+    await expect
+      .poll(async () => {
+        const [outer, inner] = await Promise.all([diagram.boundingBox(), node.boundingBox()]);
+        return (
+          outer !== null &&
+          inner !== null &&
+          inner.x >= outer.x - 1 &&
+          inner.y >= outer.y - 1 &&
+          inner.x + inner.width <= outer.x + outer.width + 1 &&
+          inner.y + inner.height <= outer.y + outer.height + 1
+        );
+      }, `${name} が図の中にある`)
+      .toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("見た目: スナップショットの中身", async ({ page, request }) => {
+  test.setTimeout(20 * 60_000);
+  const errors = collectErrors(page);
+  const name = testName("look-snapshot");
+  created.push(name);
+  const { snapshotId } = await snapshotWhileSubmitting(request, name);
+  try {
+    await openWithSystemColor(page, `/snapshots/${snapshotId}/kube-controller-manager`);
+    await expect(page.getByLabel("goroutine の数")).toContainText("goroutine は", { timeout: 5 * 60_000 });
+    await shoot(page, "snapshot-dump", () => settled(page));
+  } finally {
+    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
+  }
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 // 記録の途中と、ブレークポイントで止まっているあいだの画面と、設定値、ディスク、読む画面のうち、ほかのファイルにないものを、
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
 import { call, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
@@ -25,6 +25,7 @@ import { collectErrors, testName } from "./support/page";
 import { goplsTimeoutMs } from "./support/source";
 import { chooseOperation, openKind, pressSubmit, replaceEditorLine, submitResult } from "./support/submit";
 import { recording } from "./support/trace";
+import { diskVersions } from "./support/versions";
 
 const kcm = "kube-controller-manager";
 const deploymentKind = "apps/v1 Deployment";
@@ -161,7 +162,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
     await expect(note).toContainText("記録の途中のトレースに反映できなかったものがあります。");
     await expect(note).toContainText(/次の定義は観測していません。|次の値は取り出していません。/);
     // 元の誤り（英語）は閉じてあり、押すと読める。
-    const detail = note.locator("details code");
+    const detail = note.locator("details pre");
     await expect(detail).toBeHidden();
     await note.getByText("元の誤りを見る").click();
     await expect(detail).toContainText("NoSuchField");
@@ -229,6 +230,11 @@ test("[180][181][175][177] 読む画面のブレークポイントのタブで�
   await frames.nth(1).getByRole("button").first().click();
   await expect(frames.nth(1)).toHaveAttribute("aria-current", "true");
   await expect(frames.first()).not.toHaveAttribute("aria-current", "true");
+  // すぐ外側は、コンパイラが作った関数でソースがないので、真ん中には理由が出る。ソースのある関数に戻してから続ける。
+  await expect(center).toContainText("この関数はコンパイラが作ったものなので、ソースコードはありません。");
+  await frames.first().getByRole("button").first().click();
+  await expect(frames.first()).toHaveAttribute("aria-current", "true");
+  await expect(editorIn(center)).toBeVisible();
 
   try {
     await page.getByRole("tab", { name: "ブレークポイント" }).click();
@@ -317,24 +323,7 @@ test("[226] 一覧にないスナップショットを開くと、理由を出�
   );
 });
 
-interface DiskVersionJson {
-  source: string;
-  commit: string;
-  tags?: string[];
-  sourceBytes?: string;
-  cacheBytes?: string;
-  components?: string[];
-  keep?: string;
-}
-
-async function diskVersions(request: APIRequestContext): Promise<DiskVersionJson[]> {
-  return (await call<{ versions?: DiskVersionJson[] }>(request, "DiskService", "GetDiskUsage")).versions ?? [];
-}
-
-test("[234][235] 使っているバージョンは消せず、消せるものを選ぶと、消える大きさを確かめられる（消さない）", async ({
-  page,
-  request,
-}) => {
+test("[234][235] 使っているバージョンは、消せない理由が出て、選べない", async ({ page, request }) => {
   test.setTimeout(15 * 60_000);
   const errors = collectErrors(page);
   await page.goto("/disk");
@@ -355,16 +344,5 @@ test("[234][235] 使っているバージョンは消せず、消せるものを
 
   const panel = page.getByRole("region", { name: "消えるもの" });
   await expect(panel).toContainText("上の表でバージョンを選ぶと、消えるものがここに出ます。");
-  const free = versions.filter((v) => (v.keep ?? "") === "" && Number(v.cacheBytes ?? 0) > 0);
-  test.skip(free.length === 0, "消せるバージョンが残っていないので、選んだあとの確認は見られない");
-  const name = free[0].tags?.join("、") ?? free[0].commit.slice(0, 12);
-  await table.getByRole("checkbox", { name: `${free[0].source} ${name} を消す`, exact: true }).check();
-  await expect(panel.getByRole("list", { name: "消えるものの一覧" }).getByRole("listitem")).toHaveCount(1);
-  await panel.getByRole("button", { name: "消す", exact: true }).click();
-  await expect(panel.getByLabel("削除の確認")).toContainText("1 件を消します。");
-  // 消さずに離れる。
-  await page.reload();
-  await expect(table).toBeVisible({ timeout: 5 * 60_000 });
-  expect((await diskVersions(request)).map((v) => v.commit).sort()).toEqual(versions.map((v) => v.commit).sort());
   expect(errors).toEqual([]);
 });

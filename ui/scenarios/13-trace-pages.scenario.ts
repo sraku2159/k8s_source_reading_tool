@@ -145,17 +145,21 @@ test("[147][148] 画面の外から送った記録を途中で読み直し、基
 
   created.push(name);
   kubectl(["create", "-f", "-"], deployment(name, 1));
-  // 記録しているあいだに読み直すと、届いたステップが出る。
+  // 記録しているあいだに読み直すと、届いたステップが出る。「…で作られた」は、どの処理を基準にするかを記録が終わってから決める
+  // ので、記録の途中には出ない。
   await expect(async () => {
     await reload.click();
-    await expect(page.getByText(new RegExp(`で作られた .*${name}`))).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible({
+      timeout: 2_000,
+    });
   }).toPass({ timeout: 60_000 });
 
-  // 終わると、読み直すボタンは消える。
+  // 終わると、読み直すボタンは消え、基準にした処理が出る。
   await waitIdle(request);
   await page.reload();
   await expect(page.getByLabel("記録の状態")).toContainText("完了");
   await expect(reload).toHaveCount(0);
+  await expect(page.getByText(new RegExp(`で作られた .*${name}`))).toBeVisible();
   const origin = page.getByRole("link", { name: /^ステップ \d+$/ }).first();
   const number = /\d+/.exec(await origin.innerText())?.[0];
   await origin.click();

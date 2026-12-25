@@ -2079,6 +2079,9 @@ message GetLineInfoResponse {
   repeated PullRequest pull_requests = 1;
   // docs は、公式ドキュメントへのリンク（domain.LineInfo.Docs）。返す取得元はまだない。
   repeated DocLink docs = 2;
+  // keps_skipped は、PR に書かれた KEP を調べていないこと（domain.LineInfo.KEPsSkipped）。GitHub のトークンがないと、
+  // PR の本文を読めない。
+  bool keps_skipped = 3;
 }
 
 // PullRequest は、行を変更した PR（domain.PullRequest）。

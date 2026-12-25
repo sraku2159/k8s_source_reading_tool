@@ -25,7 +25,7 @@ const gates = [
     name: "CBORServingAndStorage",
     default: false,
     enabled: true,
-    kep: { title: "CBOR Serializer" },
+    kep: { number: 4222n, title: "CBOR Serializer" },
   }),
   create(FeatureGateSettingSchema, { name: "LegacyThing", default: true, enabled: true }),
   create(FeatureGateSettingSchema, { name: "Watched", default: false, loaded: true }),

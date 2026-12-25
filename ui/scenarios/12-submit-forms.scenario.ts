@@ -92,7 +92,8 @@ test("[111] YAML を読めないあいだはフォームに知らせを出し、
     .filter({ hasText: "YAML を読めないので、フォームと同期できません" });
   await expect(notice).toHaveCount(0);
 
-  await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: {");
+  // 「{」だけだと、エディタが「}」を自動で足して読める YAML（replicas: {}）になる。1行に「:」が2つあると、読めない。
+  await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 3: 4");
   await expect(notice).toBeVisible();
   await expect(notice).toContainText("YAML を直すと同期します");
   await expect(formField(page, "metadata.name")).toHaveCount(0);
@@ -104,7 +105,6 @@ test("[111] YAML を読めないあいだはフォームに知らせを出し、
   await reason.getByText("元の誤りを見る").click();
   await expect(reason.locator("pre")).toContainText("at line");
 
-  // かっこを自動で閉じるので、行の終わりは「{」のことも「{}」のこともある。
   await replaceEditorLine(page, /^\s*replicas:/, "replicas: 4");
   await expect(notice).toHaveCount(0);
   await expect(formField(page, "spec.replicas")).toHaveValue("4");
@@ -154,7 +154,10 @@ test("[127][128][129] 横のパネルの、概要、定義、フィールド、�
   await expect(panel).toContainText("Deployment enables declarative updates for Pods and ReplicaSets.");
 
   await tabs.getByRole("tab", { name: "フィールド" }).click();
-  await expect(panel).toContainText("replicas");
+  // 子のフィールドは、親を開くまで出さない（全部を並べると長いため）。
+  await expect(panel).not.toContainText("spec.replicas");
+  await panel.getByRole("button", { name: "spec の子のフィールド", exact: true }).click();
+  await expect(panel).toContainText("spec.replicas");
 
   await tabs.getByRole("tab", { name: "関連" }).click();
   // 種類の informer を取り出している箇所。Deployment は deployment controller で使う。

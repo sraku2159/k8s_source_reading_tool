@@ -38,6 +38,7 @@ func (s sourceService) GetLineInfo(ctx context.Context, req *connect.Request[uiv
 	return connect.NewResponse(&uiv1.GetLineInfoResponse{
 		PullRequests: commonproto.Map(info.PullRequests, pullRequestToProto),
 		Docs:         commonproto.Map(info.Docs, docLinkToProto),
+		KepsSkipped:  info.KEPsSkipped,
 	}), nil
 }
 

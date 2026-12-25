@@ -13023,7 +13023,10 @@ type GetLineInfoResponse struct {
 	// pull_requests は、その行を変更した PR（domain.LineInfo.PullRequests）。取得元が返した順。
 	PullRequests []*PullRequest `protobuf:"bytes,1,rep,name=pull_requests,json=pullRequests,proto3" json:"pull_requests,omitempty"`
 	// docs は、公式ドキュメントへのリンク（domain.LineInfo.Docs）。返す取得元はまだない。
-	Docs          []*DocLink `protobuf:"bytes,2,rep,name=docs,proto3" json:"docs,omitempty"`
+	Docs []*DocLink `protobuf:"bytes,2,rep,name=docs,proto3" json:"docs,omitempty"`
+	// keps_skipped は、PR に書かれた KEP を調べていないこと（domain.LineInfo.KEPsSkipped）。GitHub のトークンがないと、
+	// PR の本文を読めない。
+	KepsSkipped   bool `protobuf:"varint,3,opt,name=keps_skipped,json=kepsSkipped,proto3" json:"keps_skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13070,6 +13073,13 @@ func (x *GetLineInfoResponse) GetDocs() []*DocLink {
 		return x.Docs
 	}
 	return nil
+}
+
+func (x *GetLineInfoResponse) GetKepsSkipped() bool {
+	if x != nil {
+		return x.KepsSkipped
+	}
+	return false
 }
 
 // PullRequest は、行を変更した PR（domain.PullRequest）。
@@ -16159,10 +16169,11 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
 	"\x04line\x18\x03 \x01(\x03R\x04line\x12\x19\n" +
-	"\btrace_id\x18\x04 \x01(\tR\atraceId\"\x82\x01\n" +
+	"\btrace_id\x18\x04 \x01(\tR\atraceId\"\xa5\x01\n" +
 	"\x13GetLineInfoResponse\x12?\n" +
 	"\rpull_requests\x18\x01 \x03(\v2\x1a.kaidoku.ui.v1.PullRequestR\fpullRequests\x12*\n" +
-	"\x04docs\x18\x02 \x03(\v2\x16.kaidoku.ui.v1.DocLinkR\x04docs\"\xae\x01\n" +
+	"\x04docs\x18\x02 \x03(\v2\x16.kaidoku.ui.v1.DocLinkR\x04docs\x12!\n" +
+	"\fkeps_skipped\x18\x03 \x01(\bR\vkepsSkipped\"\xae\x01\n" +
 	"\vPullRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x03R\x06number\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x10\n" +

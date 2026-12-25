@@ -28,6 +28,9 @@ type DocLink struct {
 type LineInfo struct {
 	PullRequests []PullRequest
 	Docs         []DocLink
+	// KEPsSkipped は、PR に書かれた KEP を調べていないこと（取得元が PR の本文を読めないとき）。false で KEPs が空の
+	// PR には、KEP が書かれていない。
+	KEPsSkipped bool
 }
 
 // FeatureStage は feature gate の段階。

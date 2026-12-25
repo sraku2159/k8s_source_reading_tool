@@ -1,5 +1,6 @@
 import type { FeatureGateSetting, FlagSetting } from "../../gen/ui/v1/ui_pb";
 import { flagPending, gatePending, type Edits } from "./settings";
+import { kepName } from "../source/lineDetailLabels";
 import { matchesQuery } from "./textQuery";
 
 /** 設定値と feature gate の表の絞り込み。 */
@@ -67,7 +68,10 @@ export function filterFlags(
   );
 }
 
-/** feature gate を絞り込む。feature gate には説明がないので、名前と KEP の題名を query と比べる。 */
+/**
+ * feature gate を絞り込む。feature gate には説明がないので、名前と、KEP の番号（KEP-3973 の形）と題名を query と比べる。
+ * 題名は Kubernetes のソースになく、いまの取得元は返さない。
+ */
 export function filterGates(
   gates: readonly FeatureGateSetting[],
   edits: Edits,
@@ -77,7 +81,7 @@ export function filterGates(
     gates,
     filter,
     (g) => gateChanged(g, edits),
-    (g) => [g.name, g.kep?.title ?? ""],
+    (g) => [g.name, g.kep ? kepName(g.kep) : ""],
   );
 }
 

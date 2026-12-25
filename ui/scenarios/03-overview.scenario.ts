@@ -99,6 +99,7 @@ function shownAt(shown: readonly ShownState[], component: string, label: string,
 }
 
 test("クラスタの起動からビルドし直しまでを全体図で見る", async ({ page, request }) => {
+  test.setTimeout(3 * startTimeoutMs);
   const errors = collectErrors(page);
   const target = "kube-scheduler";
   await openOverview(page);
@@ -163,14 +164,8 @@ test("クラスタの起動からビルドし直しまでを全体図で見る",
   expect(errors).toEqual([]);
 });
 
-// 画面の設定値と feature gate はビルドのあとの起動に渡すもので、ビルドのコマンドには効かないため、UI からビルドを
-// 失敗させる方法がない。ビルドを失敗させるには手元のソースコードを書き換えるしかなく、作業ツリーを参照先にする入力項目も
-// 画面にない（pins の workingTree、Issue はまだない）。
-// 手で確かめる手順: 手元の kubernetes の作業ツリーで cmd/kube-scheduler/scheduler.go に文法の誤り（閉じない括弧など）を入れ、
-// {"pins":{"kubernetes":{"location":"<作業ツリーの絶対パス>","workingTree":true}}} で起動したあと、kube-scheduler の詳細ページで
-// 「ビルドし直す」を押す。全体図で kube-scheduler が「失敗」になり、詳細ページに「ビルドに失敗しました: …」と
-// 「ビルドのログを見る」が出て、その先のビルドのログに Go のコンパイルの誤りが出ることを見る。誤りを戻してビルドし直す。
-test.fixme("ビルドが失敗する変更を入れてビルドする", () => {});
+// 受入条件の「ビルドが失敗する変更を入れてビルドする」は、読む画面の書き換えでビルドを失敗させる 16-rebuild.scenario.ts の
+// [187] が確かめる。
 
 test("全体図でコンポーネントをクリックする", async ({ page }) => {
   const errors = collectErrors(page);

@@ -48,7 +48,7 @@ function GatesView({ loaded }: { loaded: LoadedSettings }) {
       <SettingsList
         loaded={loaded}
         filtering={filtering}
-        placeholder="名前か KEP の題名の一部で絞り込む"
+        placeholder="名前か KEP の番号（KEP-3973 など）で絞り込む"
         select={(filter) => filterGates(res.featureGates, settings.edits, filter)}
       >
         {(gates) => <GatesTable gates={gates} running={res.running} settings={settings} onOpen={detail.open} />}
