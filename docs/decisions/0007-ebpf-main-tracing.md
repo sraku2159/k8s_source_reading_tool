@@ -103,7 +103,7 @@
 
 ## 2026-12-25 追記: やり直しの列では、最後の命令に付ける
 
-arm64 では、1回しか通らない行の観測が、25 マイクロ秒おいて2回記録されることがあった（v1.36.0 の etcd の `(*EtcdServer).Txn`）。原因は、Go の非同期の中断と見ている。
+arm64 では、1回しか通らない行の観測が、25 マイクロ秒おいて2回記録されることがあった（v1.36.0 の etcd の `(*EtcdServer).Txn`）。原因は、Go の非同期の中断。Mac（arm64）で、GC を続けて動かしながら 5000 回呼ぶテスト（`TestInterruptedGoroutineIsObservedOnce`）を3回流すと、直す前は行の観測が 9〜15 回、入口の観測が 1 回、2件以上になり、直したあとは 0 回だった。
 
 - arm64 の Go のアセンブラは、1命令に収まらない位置や定数を、R27 に途中の値を作ってから使う数命令の列にする。列の途中で中断した goroutine は、列の先頭の命令からやり直す（go1.24.13 の `cmd/internal/obj/arm64/asm7.go` の `isRestartable` と、`runtime/preempt.go` の `isAsyncSafePoint`）。
 - 列の先頭に uprobe を付けると、やり直したときに2回発火する。カーネルは、uprobe を処理しているあいだに届いたシグナルを、その1命令を進めた直後に渡す（Linux v6.18 の `kernel/events/uprobes.c` の `uprobe_deny_signal`）。そこは列の途中なので、起きやすい。
