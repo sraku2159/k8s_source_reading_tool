@@ -39,6 +39,13 @@ test.afterAll(() => {
   cleanupKubeconfig();
 });
 
+/** ProbeService.ListProbes の1つの観測する箇所のうち、ここで使う所。 */
+interface ListedProbe {
+  definition?: { id?: string };
+  added?: boolean;
+  removed?: boolean;
+}
+
 interface CaptureJson {
   id: string;
   function?: string;
@@ -274,6 +281,55 @@ test("[101][102] 取り出す値を増やしてから消し、説明を付けて
     await expect(page.getByRole("status")).toHaveText(`${id} を外しました。`);
   } finally {
     await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("[93][98] 組み込みの定義をコピーして足し、外すと、組み込みの定義に戻る", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const id = "kcm-deployment-sync-got";
+  const kind = "check9-replaced";
+  const listed = async () => {
+    const { probes = [] } = await call<{ probes?: ListedProbe[] }>(request, "ProbeService", "ListProbes", {
+      component: kcm,
+    });
+    return probes.filter((p) => p.definition?.id === id);
+  };
+  await waitNoRecording(request);
+  const [before] = await listed();
+  expect(before, `${id} が組み込みの定義の一覧にない`).toMatchObject({ definition: { id } });
+  expect(before?.added ?? false, `${id} の代わりが、前から足してある`).toBe(false);
+  try {
+    await page.goto(`/components/${kcm}/probes`);
+    const item = page.getByRole("listitem", { name: id, exact: true });
+    await item.getByRole("button", { name: `${id} をコピーして足す` }).click();
+    const form = page.getByRole("form", { name: "観測する箇所を足す" });
+    await form.getByLabel("ステップの種類", { exact: true }).fill(kind);
+    await form.getByRole("button", { name: "足す", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText(`${id} を足しました。`);
+    await expect(item).toContainText("同じ ID の組み込みの代わり");
+
+    // 足した定義だけが外れて、組み込みの定義は外れない（Mac の9回目の確認で、組み込みまで外れたままになった）。
+    await item.getByRole("button", { name: `${id} を外す` }).click();
+    await expect(page.getByRole("status")).toHaveText(
+      `足した ${id} を外しました。同じ ID の組み込みの定義が、一覧に戻りました。`,
+    );
+    await expect(item).toContainText("（組み込み）");
+    await expect(item.getByRole("button", { name: `${id} を外す` })).toBeVisible();
+    expect(await listed()).toEqual([before]);
+
+    // 次の送信では、組み込みの定義で記録する。
+    const trace = await submitAndWait(request, newName("builtin-back"));
+    const step = (await getTrace(request, trace.id, true)).steps?.find((s) => s.probe === id);
+    expect(step, `${id} のステップがない`).toBeDefined();
+    expect(step?.kind).not.toBe(kind);
+  } finally {
+    const [now] = await listed();
+    if (now?.added) {
+      await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    } else if (now?.removed) {
+      await tryCall(request, "ProbeService", "RestoreProbe", { component: kcm, id });
+    }
   }
   expect(errors).toEqual([]);
 });

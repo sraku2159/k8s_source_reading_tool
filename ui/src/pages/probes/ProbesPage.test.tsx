@@ -42,7 +42,7 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
       if (req.component !== kcm) {
         throw new ConnectError("not built", Code.FailedPrecondition);
       }
-      return { probes: [builtin, ...added, ...extra] };
+      return { probes: [...(added.some((p) => p.replaces) ? [] : [builtin]), ...added, ...extra] };
     },
     setProbe: (req) => {
       const d = req.definition;
@@ -55,7 +55,7 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
       set.push(d);
       added = [
         ...added.filter((p) => p.definition?.id !== d.id),
-        create(ListedProbeSchema, { definition: d, added: true }),
+        create(ListedProbeSchema, { definition: d, added: true, replaces: d.id === builtin.definition?.id }),
       ];
       return { change: { notApplied } };
     },
@@ -168,6 +168,29 @@ describe("ProbesPage", () => {
     expect(note.textContent).toContain("変更は、次の記録から効きます。");
     expect(within(note).getByText("元の誤りを見る").closest("details")?.textContent).toContain("agent unreachable");
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
+  });
+
+  it("says the builtin definition is back in the list after removing its replacement", async () => {
+    const fake = fakeProbes();
+    open(`/components/${kcm}/probes`, fake.service);
+    fireEvent.click(await screen.findByRole("button", { name: "kcm-deployment-sync をコピーして足す" }));
+    const form = screen.getByRole("form", { name: "観測する箇所を足す" });
+    fireEvent.click(within(form).getByRole("button", { name: "足す" }));
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "kcm-deployment-sync" }).textContent).toContain(
+        "（足したもの、同じ ID の組み込みの代わり）",
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "kcm-deployment-sync を外す" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "足した kcm-deployment-sync を外しました。同じ ID の組み込みの定義が、一覧に戻りました。",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("listitem", { name: "kcm-deployment-sync" }).textContent).toContain("（組み込み）"),
+    );
   });
 
   it("points out a missing field before sending and shows the backend's rejection", async () => {

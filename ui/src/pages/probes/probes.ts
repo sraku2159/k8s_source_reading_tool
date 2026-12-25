@@ -257,6 +257,14 @@ export function probeLabels(p: ListedProbe): string[] {
   return labels;
 }
 
+/** p を外したあとに出す文。組み込みの代わりに足した定義なら、同じ ID の組み込みの定義が一覧に戻ることも書く。 */
+export function removedMessage(p: ListedProbe): string {
+  const id = p.definition?.id ?? "";
+  return p.replaces
+    ? `足した ${id} を外しました。同じ ID の組み込みの定義が、一覧に戻りました。`
+    : `${id} を外しました。`;
+}
+
 /**
  * 一覧の定義をフォームに入れて直せるか。書き換えた版にない行の定義（not_in_edit）は行が 0 なので、フォームに入れても
  * 送れない。直すには、版のソースで行を選んで足し直す。

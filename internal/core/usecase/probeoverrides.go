@@ -148,10 +148,10 @@ func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.Resol
 }
 
 // Remove は、コンポーネントの ID の観測する箇所を外す（どちらも次に定義を引くときから効く）。足した定義なら消す。足した定義が
-// 組み込みの同じ ID の代わりだったときと、組み込みの定義を外すときは、外したマークを付ける（足した定義を消したあとに組み込みの
-// 同じ ID が出てこないように）。src は、コンポーネントを最後にビルドした参照先で、足した定義が組み込みの代わりかを src の
-// 組み込みの定義で見分ける。src.Commit が空（まだビルドしていない）なら、どの定義を置けるか分からないので、組み込みにある ID
-// （port.ProbeCatalog.IDs）はどれも組み込みの定義とみなす。組み込みにも（src に置けなかったものを含む）、足した定義にも、外した
+// 組み込みの同じ ID の代わりだったときは、足す前の状態（組み込みの定義か、外したマーク）に戻る。組み込みの定義を外すときは、
+// 外したマークを付ける。src は、コンポーネントを最後にビルドした参照先で、ID が組み込みにあるかを確かめる。src.Commit が空
+// （まだビルドしていない）なら、どの定義を置けるか分からないので、組み込みにある ID（port.ProbeCatalog.IDs）はどれも組み込みの
+// 定義とみなす。組み込みにも（src に置けなかったものを含む）、足した定義にも、外した
 // マークにもない ID なら、何も変えずに domain.ErrNotFound を包んで返す。コンポーネントか ID が空なら domain.ErrInvalidArgument
 // を包んで返す。
 func (o *ProbeOverrides) Remove(ctx context.Context, component domain.ComponentName, id domain.ProbeID, src domain.ResolvedSource) error {
@@ -159,38 +159,38 @@ func (o *ProbeOverrides) Remove(ctx context.Context, component domain.ComponentN
 	if err != nil {
 		return err
 	}
-	builtin, unplaced, err := o.isBuiltin(ctx, ref, src)
+	builtin, err := o.isBuiltin(ctx, ref, src)
 	if err != nil {
 		return err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !builtin && !unplaced && !o.ov.has(ref) {
+	if !builtin && !o.ov.has(ref) {
 		return fmt.Errorf("remove probe %s %s: no such probe: %w", component, id, domain.ErrNotFound)
 	}
-	o.ov = o.ov.withRemoved(ref, builtin)
+	o.ov = o.ov.withRemoved(ref)
 	return nil
 }
 
-// isBuiltin は、ref が src の組み込みの定義か（placed）と、src に置けなかった組み込みの定義か（unplaced）を返す。まだビルドして
-// いない src では、組み込みにある ID をどれも placed にする。
-func (o *ProbeOverrides) isBuiltin(ctx context.Context, ref probeRef, src domain.ResolvedSource) (placed, unplaced bool, err error) {
+// isBuiltin は、ref が src の組み込みの定義（src に置けなかったものを含む）かを返す。まだビルドしていない src では、組み込みに
+// ある ID かを返す。
+func (o *ProbeOverrides) isBuiltin(ctx context.Context, ref probeRef, src domain.ResolvedSource) (bool, error) {
 	if src.Commit == "" {
 		ids, err := o.base.IDs(ctx, ref.component)
-		return slices.Contains(ids, ref.probe), false, err
+		return slices.Contains(ids, ref.probe), err
 	}
 	base, err := o.base.ProbesFor(ctx, ref.component, src)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
 	if slices.ContainsFunc(base, func(p domain.Probe) bool { return p.ID == ref.probe }) {
-		return true, false, nil
+		return true, nil
 	}
-	us, err := o.base.UnplacedFor(ctx, ref.component, src)
+	unplaced, err := o.base.UnplacedFor(ctx, ref.component, src)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
-	return false, slices.ContainsFunc(us, func(u domain.UnplacedProbe) bool { return u.Probe.ID == ref.probe }), nil
+	return slices.ContainsFunc(unplaced, func(u domain.UnplacedProbe) bool { return u.Probe.ID == ref.probe }), nil
 }
 
 // Restore は、Remove で外した組み込みの定義を戻す。外していなければ domain.ErrNotFound を、コンポーネントか ID が
@@ -277,12 +277,11 @@ func (ov overlay) withAdded(a addedProbe) overlay {
 	return overlay{added: added, removed: ov.removed}
 }
 
-// withRemoved は、ref の足した定義を消し、外したマークを付ける。ref が足した定義で、組み込みに同じ ID がない（builtin が
-// false）ときは、マークを付けない（隠す組み込みがなく、付けると一覧に組み込みにない外した ID として残るため）。
-func (ov overlay) withRemoved(ref probeRef, builtin bool) overlay {
-	wasAdded := slices.ContainsFunc(ov.added, func(x addedProbe) bool { return x.ref() == ref })
+// withRemoved は、ref の足した定義があればそれだけを消し、なければ外したマークを付ける。足した定義を消すときにマークを付けない
+// のは、代わりにしていた組み込みの定義まで記録から外れないようにするため。
+func (ov overlay) withRemoved(ref probeRef) overlay {
 	added := slices.DeleteFunc(slices.Clone(ov.added), func(x addedProbe) bool { return x.ref() == ref })
-	if wasAdded && !builtin {
+	if len(added) < len(ov.added) {
 		return overlay{added: added, removed: ov.removed}
 	}
 	removed := maps.Clone(ov.removed)

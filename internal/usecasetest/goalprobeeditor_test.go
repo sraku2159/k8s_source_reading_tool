@@ -237,7 +237,7 @@ func TestNewGoalProbeEditorNeedsTheSameEditor(t *testing.T) {
 }
 
 // 外した ID が組み込みにないとき、一覧に Missing で出す。組み込みにない足した定義を、ビルドしたソースを添えて外すと、外した
-// マークは残さない。組み込みの代わりの足した定義を外すと、組み込みが出てこないようマークを残す。
+// マークは残さない。組み込みの代わりの足した定義を外したときも残さず、組み込みの定義に戻る。
 func TestProbeOverridesListsMissingRemovals(t *testing.T) {
 	ctx := testContext(t)
 	src := deploymentHeader.Source
@@ -265,8 +265,8 @@ func TestProbeOverridesListsMissingRemovals(t *testing.T) {
 	if slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: addedProcessNext.ID}) {
 		t.Errorf("removing an added probe with no built-in left a mark: %+v", removed)
 	}
-	if !slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: replaced.ID}) {
-		t.Errorf("removing a replacement of a built-in left no mark: %+v", removed)
+	if slices.Contains(removed, domain.ProbeRef{Component: kcm, ID: replaced.ID}) {
+		t.Errorf("removing a replacement of a built-in also removed the built-in: %+v", removed)
 	}
 }
 
