@@ -82,8 +82,15 @@ export function parseInput(kind: Exclude<InputKind, "enum" | "boolean">, text: s
   }
 }
 
-/** 新しく足すフィールドや要素の最初の値。既定値、選択肢の最初、型の空の値の順に選ぶ。 */
+/**
+ * 新しく足すフィールドや要素の最初の値。デフォルト値、選択肢の最初、型の空の値の順に選ぶ。オブジェクトには必須のフィールドも
+ * 入れる（コンテナの name など。入れないと、足しただけでは送れず、何が足りないかも分からない）。Kubernetes の OpenAPI は、必須の
+ * フィールドがあるオブジェクトのデフォルト値も {} にしているので、デフォルト値にも必須のフィールドを足す。
+ */
 export function initialValue(schema: JsonSchema | undefined): JsonValue {
+  if (typeName(schema) === "object" || isObject(schema?.default)) {
+    return withRequired(schema, isObject(schema?.default) ? schema.default : {});
+  }
   if (schema?.default !== undefined) {
     return schema.default;
   }
@@ -91,8 +98,6 @@ export function initialValue(schema: JsonSchema | undefined): JsonValue {
     return schema.enum[0];
   }
   switch (typeName(schema)) {
-    case "object":
-      return {};
     case "array":
       return [];
     case "integer":
@@ -103,6 +108,16 @@ export function initialValue(schema: JsonSchema | undefined): JsonValue {
     default:
       return "";
   }
+}
+
+/** value に、schema の必須のフィールドのうち、ないものを最初の値で足す。 */
+function withRequired(schema: JsonSchema | undefined, value: { [key: string]: JsonValue }): JsonValue {
+  const missing = (schema?.required ?? []).filter((k) => !Object.hasOwn(value, k));
+  return { ...value, ...Object.fromEntries(missing.map((k) => [k, initialValue(childSchema(schema, k))])) };
+}
+
+function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** スキーマにあって値にまだないフィールドの名前。必須のものを先に、あとはスキーマの順に並べる。 */

@@ -94,6 +94,20 @@ describe("initialValue", () => {
       expect(initialValue(c.schema)).toEqual(c.want);
     });
   }
+
+  it("fills the required fields of an object, also when the object has an empty default", () => {
+    // containers の要素は、本物の OpenAPI で default が {}、必須が name。
+    const container = {
+      type: "object",
+      default: {},
+      required: ["name"],
+      properties: { name: { type: "string", default: "" }, image: { type: "string" } },
+    };
+    expect(initialValue(container)).toEqual({ name: "" });
+    const nested = { type: "object", required: ["template"], properties: { template: container } };
+    expect(initialValue(nested)).toEqual({ template: { name: "" } });
+    expect(initialValue({ ...container, default: { name: "x", image: "y" } })).toEqual({ name: "x", image: "y" });
+  });
 });
 
 describe("missingFields", () => {
