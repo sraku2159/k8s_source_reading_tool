@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readCenter } from "../e2e/tests/readScreen";
 import { call } from "./support/api";
 import { breakpointIds, deleteDeployments, releaseBreakpoints, snapshotIds, tryCall } from "./support/detail";
+import { componentSelect, locationInput } from "./support/detailPage";
 import {
   currentGoalId,
   getGoal,
@@ -22,7 +23,7 @@ import {
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
-import { chooseOperation, editorLines, formField, pressSubmit } from "./support/submit";
+import { chooseOperation, editorLines, formField, kindSelect, pressSubmit } from "./support/submit";
 import { getTrace, recording, waitFinished, waitForTraceOf, waitIdle } from "./support/trace";
 
 const kcm = "kube-controller-manager";
@@ -182,7 +183,7 @@ test("[196][126][203] ゴールの YAML を送り、記録したトレースが�
   // ゴールの YAML がエディタとフォームに入り、種類も選ばれている。テンプレートでは上書きされない。
   await expect(formField(page, "metadata.name")).toHaveValue(name);
   await expect(editorLines(page)).toContainText(new RegExp(`name:\\s${name}`));
-  await expect(page.getByLabel("種類").locator("option:checked")).toHaveText("apps/v1 Deployment");
+  await expect(kindSelect(page).locator("option:checked")).toHaveText("apps/v1 Deployment");
   await chooseOperation(page, "作成");
   await pressSubmit(page, "作成");
   const trace = await waitForTraceOf(request, name, "OPERATION_CREATE");
@@ -312,8 +313,8 @@ test("[207] 下書きで置き換える前に確かめ、下書きを捨てる",
 async function placeBreakpoint(page: Page, component: string, fn: string): Promise<void> {
   await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-  await form.getByLabel("コンポーネント").selectOption(component);
-  await form.getByLabel("位置").fill(fn);
+  await componentSelect(form).selectOption(component);
+  await locationInput(form).fill(fn);
   await form.getByRole("button", { name: "置く" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -458,8 +459,8 @@ test("[199] 置けなかったブレークポイントの理由を出し、外�
   // 画面から置こうとしたときも、日本語の理由を出す。
   await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("コンポーネント").selectOption(kcm);
-  await dialog.getByLabel("位置").fill(missing);
+  await componentSelect(dialog).selectOption(kcm);
+  await locationInput(dialog).fill(missing);
   await dialog.getByRole("button", { name: "置く", exact: true }).click();
   const failure = dialog.getByRole("alert", { name: "操作の失敗" });
   await expect(failure).toContainText("この関数が、動いているバイナリにありません");
@@ -597,7 +598,7 @@ test("[3][4] クラスタのページから開いていたゴールに戻り、�
   const errors = collectErrors(page);
   const id = await goals.create(request, { title: testName("return") });
   await openGoalPage(page, id, "?panel=snapshots");
-  const menu = page.getByRole("navigation", { name: "ページ" });
+  const menu = page.getByRole("navigation", { name: "ページ", exact: true });
   await menu.getByRole("link", { name: "ディスク" }).click();
   await expect(page).toHaveURL(/\/disk$/);
   await menu.getByRole("link", { name: /に戻る$/ }).click();

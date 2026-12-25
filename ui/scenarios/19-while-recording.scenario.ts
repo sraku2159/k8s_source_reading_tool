@@ -18,7 +18,7 @@ import {
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
-import { addProbe, openFinishedTrace, setBreakpoint } from "./support/detailPage";
+import { addProbe, componentSelect, locationInput, openFinishedTrace, setBreakpoint } from "./support/detailPage";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
@@ -240,8 +240,8 @@ test("[180][181][175][177] 読む画面のブレークポイントのタブで�
     await page.getByRole("tab", { name: "ブレークポイント" }).click();
     await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
     const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-    await form.getByLabel("コンポーネント").selectOption(kcm);
-    await form.getByLabel("位置").fill(syncDeploymentFn);
+    await componentSelect(form).selectOption(kcm);
+    await locationInput(form).fill(syncDeploymentFn);
     await form.getByRole("button", { name: "置く" }).click();
     await expect(page.getByRole("list", { name: "置いたブレークポイント" })).toContainText(syncDeploymentFn);
 

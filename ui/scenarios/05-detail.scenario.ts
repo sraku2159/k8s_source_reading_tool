@@ -27,7 +27,7 @@ import {
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
-import { addProbe, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
+import { addProbe, componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { components } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -107,7 +107,7 @@ const restartMarks = (page: Page) => page.getByRole("listitem", { name: /の起�
 async function clearBreakpointInUi(page: Page, request: APIRequestContext, component: string, location: string) {
   for (const id of await breakpointIds(request, component, location)) {
     await page.getByRole("button", { name: `ブレークポイント ${id} を外す` }).click();
-    await expect(page.getByRole("listitem", { name: `ブレークポイント ${id}` })).toHaveCount(0);
+    await expect(page.getByRole("listitem", { name: `ブレークポイント ${id}`, exact: true })).toHaveCount(0);
   }
 }
 
@@ -192,7 +192,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     // 指定するフォームはモーダルの中にある（#526）。
     await page.getByRole("button", { name: "関数を指定する" }).click();
     const form = page.getByRole("dialog").getByRole("form", { name: "詳しく記録する関数を指定する" });
-    const select = form.getByLabel("コンポーネント");
+    const select = componentSelect(form);
     await expect(select.locator("option", { hasText: kcm })).toHaveCount(1);
     await select.selectOption(kcm);
     await form.getByLabel("関数", { exact: true }).fill(syncDeploymentFn);

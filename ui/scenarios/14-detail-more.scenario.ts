@@ -14,7 +14,7 @@ import {
   tryCall,
   waitNoRecording,
 } from "./support/detail";
-import { openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
+import { componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
 import { getTrace } from "./support/trace";
@@ -98,7 +98,7 @@ test("[165][217][157][225][227] ステップから関数を指定し、回数を
       .click();
     await expect(page).toHaveURL(/\/detailed-functions\?/);
     const form = page.getByRole("dialog").getByRole("form", { name: "詳しく記録する関数を指定する" });
-    await expect(form.getByLabel("コンポーネント")).toHaveValue(kcm);
+    await expect(componentSelect(form)).toHaveValue(kcm);
     await expect(form.getByLabel("関数", { exact: true })).toHaveValue(/syncDeployment$/);
     await form.getByLabel("関数", { exact: true }).fill(helperFn);
     await form.getByRole("button", { name: "指定する" }).click();

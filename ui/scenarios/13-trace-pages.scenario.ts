@@ -149,7 +149,7 @@ test("[147][148] 画面の外から送った記録を途中で読み直し、基
   // ので、記録の途中には出ない。
   await expect(async () => {
     await reload.click();
-    await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible({
+    await expect(page.getByRole("list", { name: "ステップ", exact: true }).getByRole("listitem").first()).toBeVisible({
       timeout: 2_000,
     });
   }).toPass({ timeout: 60_000 });

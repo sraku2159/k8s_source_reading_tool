@@ -173,7 +173,7 @@ test("読む画面でメニューを畳み、長い行の折り返しと画面�
   const errors = collectErrors(page);
   const { traceId, stepId } = await syncStep(request);
   await openRead(page, traceId, stepId);
-  const nav = page.getByRole("navigation", { name: "ページ" });
+  const nav = page.getByRole("navigation", { name: "ページ", exact: true });
 
   // メニューを畳むと、開き直しても畳んだまま。
   await page.getByRole("button", { name: "メニューを畳む" }).click();

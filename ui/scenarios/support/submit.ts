@@ -79,10 +79,13 @@ export async function openYamlStep(page: Page): Promise<void> {
   await expect(yamlEditor(page).locator(".monaco-editor")).toBeVisible();
 }
 
+/** 送信のページの、種類を選ぶ入力。名前は全体で比べる（「…の種類」という名前のものに当たらないように）。 */
+export const kindSelect = (page: Page) => page.getByRole("combobox", { name: "種類", exact: true });
+
 /** 送信のページを開き、種類 kindLabel（例: apps/v1 Deployment）を選んで、テンプレートがエディタとフォームに入るまで待つ。 */
 export async function openKind(page: Page, kindLabel: string): Promise<void> {
   await page.goto("/submit");
-  await page.getByLabel("種類").selectOption({ label: kindLabel });
+  await kindSelect(page).selectOption({ label: kindLabel });
   await expect(yamlEditor(page).locator(".monaco-editor")).toBeVisible();
   await expect(editorLines(page)).toContainText("metadata");
   await expect(formField(page, "metadata.name")).toBeVisible();
