@@ -224,6 +224,9 @@ const (
 	// SourceServiceGetLineFeatureGatesProcedure is the fully-qualified name of the SourceService's
 	// GetLineFeatureGates RPC.
 	SourceServiceGetLineFeatureGatesProcedure = "/kaidoku.ui.v1.SourceService/GetLineFeatureGates"
+	// SourceServiceGetLineFunctionProcedure is the fully-qualified name of the SourceService's
+	// GetLineFunction RPC.
+	SourceServiceGetLineFunctionProcedure = "/kaidoku.ui.v1.SourceService/GetLineFunction"
 	// SourceServiceFindKindDefinitionProcedure is the fully-qualified name of the SourceService's
 	// FindKindDefinition RPC.
 	SourceServiceFindKindDefinitionProcedure = "/kaidoku.ui.v1.SourceService/FindKindDefinition"
@@ -2103,6 +2106,9 @@ type SourceServiceClient interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+	// パッケージの import パスが分からないファイルには not_found を返す。
+	GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error)
 	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
 	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
 	// not_found を返す。
@@ -2187,6 +2193,12 @@ func NewSourceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 			connect.WithClientOptions(opts...),
 		),
+		getLineFunction: connect.NewClient[v1.GetLineFunctionRequest, v1.GetLineFunctionResponse](
+			httpClient,
+			baseURL+SourceServiceGetLineFunctionProcedure,
+			connect.WithSchema(sourceServiceMethods.ByName("GetLineFunction")),
+			connect.WithClientOptions(opts...),
+		),
 		findKindDefinition: connect.NewClient[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse](
 			httpClient,
 			baseURL+SourceServiceFindKindDefinitionProcedure,
@@ -2230,6 +2242,7 @@ type sourceServiceClient struct {
 	getSourceTokens     *connect.Client[v1.GetSourceTokensRequest, v1.GetSourceTokensResponse]
 	getLineInfo         *connect.Client[v1.GetLineInfoRequest, v1.GetLineInfoResponse]
 	getLineFeatureGates *connect.Client[v1.GetLineFeatureGatesRequest, v1.GetLineFeatureGatesResponse]
+	getLineFunction     *connect.Client[v1.GetLineFunctionRequest, v1.GetLineFunctionResponse]
 	findKindDefinition  *connect.Client[v1.FindKindDefinitionRequest, v1.FindKindDefinitionResponse]
 	findFlagDefinition  *connect.Client[v1.FindFlagDefinitionRequest, v1.FindFlagDefinitionResponse]
 	findNameReferences  *connect.Client[v1.FindNameReferencesRequest, v1.FindNameReferencesResponse]
@@ -2275,6 +2288,11 @@ func (c *sourceServiceClient) GetLineInfo(ctx context.Context, req *connect.Requ
 // GetLineFeatureGates calls kaidoku.ui.v1.SourceService.GetLineFeatureGates.
 func (c *sourceServiceClient) GetLineFeatureGates(ctx context.Context, req *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return c.getLineFeatureGates.CallUnary(ctx, req)
+}
+
+// GetLineFunction calls kaidoku.ui.v1.SourceService.GetLineFunction.
+func (c *sourceServiceClient) GetLineFunction(ctx context.Context, req *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error) {
+	return c.getLineFunction.CallUnary(ctx, req)
 }
 
 // FindKindDefinition calls kaidoku.ui.v1.SourceService.FindKindDefinition.
@@ -2335,6 +2353,9 @@ type SourceServiceHandler interface {
 	// GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
 	// KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
 	GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error)
+	// GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+	// パッケージの import パスが分からないファイルには not_found を返す。
+	GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error)
 	// FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
 	// （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
 	// not_found を返す。
@@ -2415,6 +2436,12 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(sourceServiceMethods.ByName("GetLineFeatureGates")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sourceServiceGetLineFunctionHandler := connect.NewUnaryHandler(
+		SourceServiceGetLineFunctionProcedure,
+		svc.GetLineFunction,
+		connect.WithSchema(sourceServiceMethods.ByName("GetLineFunction")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sourceServiceFindKindDefinitionHandler := connect.NewUnaryHandler(
 		SourceServiceFindKindDefinitionProcedure,
 		svc.FindKindDefinition,
@@ -2463,6 +2490,8 @@ func NewSourceServiceHandler(svc SourceServiceHandler, opts ...connect.HandlerOp
 			sourceServiceGetLineInfoHandler.ServeHTTP(w, r)
 		case SourceServiceGetLineFeatureGatesProcedure:
 			sourceServiceGetLineFeatureGatesHandler.ServeHTTP(w, r)
+		case SourceServiceGetLineFunctionProcedure:
+			sourceServiceGetLineFunctionHandler.ServeHTTP(w, r)
 		case SourceServiceFindKindDefinitionProcedure:
 			sourceServiceFindKindDefinitionHandler.ServeHTTP(w, r)
 		case SourceServiceFindFlagDefinitionProcedure:
@@ -2512,6 +2541,10 @@ func (UnimplementedSourceServiceHandler) GetLineInfo(context.Context, *connect.R
 
 func (UnimplementedSourceServiceHandler) GetLineFeatureGates(context.Context, *connect.Request[v1.GetLineFeatureGatesRequest]) (*connect.Response[v1.GetLineFeatureGatesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFeatureGates is not implemented"))
+}
+
+func (UnimplementedSourceServiceHandler) GetLineFunction(context.Context, *connect.Request[v1.GetLineFunctionRequest]) (*connect.Response[v1.GetLineFunctionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.SourceService.GetLineFunction is not implemented"))
 }
 
 func (UnimplementedSourceServiceHandler) FindKindDefinition(context.Context, *connect.Request[v1.FindKindDefinitionRequest]) (*connect.Response[v1.FindKindDefinitionResponse], error) {

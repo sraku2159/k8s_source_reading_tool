@@ -30,6 +30,8 @@ type stubLineDetails struct {
 	infoErr error
 	gates   []domain.FeatureGate
 	gateErr error
+	fn      string
+	fnErr   error
 }
 
 func (s *stubLineDetails) Info(_ context.Context, component domain.ComponentName, path string, line int) (domain.LineInfo, error) {
@@ -40,6 +42,30 @@ func (s *stubLineDetails) Info(_ context.Context, component domain.ComponentName
 func (s *stubLineDetails) FeatureGates(_ context.Context, component domain.ComponentName, path string, line int) ([]domain.FeatureGate, error) {
 	s.asked = append(s.asked, lineAsk{component, path, line})
 	return s.gates, s.gateErr
+}
+
+func (s *stubLineDetails) Function(_ context.Context, component domain.ComponentName, path string, line int) (string, error) {
+	s.asked = append(s.asked, lineAsk{component, path, line})
+	return s.fn, s.fnErr
+}
+
+// 行を含む関数の名前が返り、関数の外の行は not_found になる。
+func TestGetLineFunction(t *testing.T) {
+	const fn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
+	stub := &stubLineDetails{fn: fn}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Lines = stub }).sourceClient()
+	req := &uiv1.GetLineFunctionRequest{Component: "kube-controller-manager", Path: "pkg/controller/deployment/deployment_controller.go", Line: 600}
+	got, err := client.GetLineFunction(t.Context(), connect.NewRequest(req))
+	if err != nil || got.Msg.GetFunction() != fn {
+		t.Errorf("GetLineFunction = %v, %v, want %q", got, err, fn)
+	}
+	if want := (lineAsk{"kube-controller-manager", req.GetPath(), 600}); len(stub.asked) != 1 || stub.asked[0] != want {
+		t.Errorf("asked %v, want [%v]", stub.asked, want)
+	}
+	stub.fnErr = fmt.Errorf("not in a function: %w", domain.ErrNotFound)
+	if _, err := client.GetLineFunction(t.Context(), connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("outside a function: code = %v, want not_found", connect.CodeOf(err))
+	}
 }
 
 // 行を変更した PR（KEP とマージの時刻つき）と、行で判定している feature gate が、選んだ行ごとに返る。

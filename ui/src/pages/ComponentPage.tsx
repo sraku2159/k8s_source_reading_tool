@@ -1,8 +1,8 @@
-import { Alert, Badge, Group, Stack, Title } from "@mantine/core";
-import { NavLink, Outlet, useParams } from "react-router";
+import { Alert, Badge, Group, NativeSelect, Stack, Title } from "@mantine/core";
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { findState, componentStateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
-import { componentPages } from "./component/componentPageLinks";
+import { componentPagePath, componentPages } from "./component/componentPageLinks";
 import { BuildFailureAlert } from "./overview/BuildFailureAlert";
 import { stateColor } from "./overview/stateColor";
 
@@ -21,12 +21,33 @@ export function ComponentPage() {
         <Badge variant="light" color={stateColor(state?.state)} aria-label="状態">
           {state ? componentStateLabel(state) : "状態を取得中"}
         </Badge>
+        <ComponentSwitch component={component} names={states.map((s) => s.component)} />
       </Group>
       {state?.buildError ? <BuildFailureAlert key={component} name={component} state={state} /> : null}
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <SubPageTabs />
       <Outlet />
     </Stack>
+  );
+}
+
+/**
+ * ほかのコンポーネントの、いま開いている子のページ（ソースコード、設定値など）に移る入力。開いているファイルや行は、コンポーネントに
+ * よって参照先が違うので引き継がない。
+ */
+function ComponentSwitch({ component, names }: { component: string; names: readonly string[] }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const base = componentPagePath(component, ".");
+  const page = pathname.startsWith(`${base}/`) ? pathname.slice(base.length + 1) : ".";
+  return (
+    <NativeSelect
+      aria-label="コンポーネントを切り替える"
+      size="xs"
+      value={component}
+      onChange={(e) => void navigate(componentPagePath(e.currentTarget.value, page))}
+      data={names.includes(component) ? names : [component, ...names]}
+    />
   );
 }
 

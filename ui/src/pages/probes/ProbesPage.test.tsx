@@ -77,8 +77,8 @@ function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
   return { service, set, removed, restored };
 }
 
-function open(url: string, probes: FakeServices["probes"]) {
-  return renderAt(routes, url, createFakeTransport({ probes }));
+function open(url: string, probes: FakeServices["probes"], sources: FakeServices["sources"] = {}) {
+  return renderAt(routes, url, createFakeTransport({ probes, sources }));
 }
 
 function field(form: HTMLElement, name: string) {
@@ -110,14 +110,20 @@ describe("ProbesPage", () => {
 
   it("adds a line probe with a condition and extracted values written like probes.yaml", async () => {
     const fake = fakeProbes();
-    open(`/components/${kcm}/probes?file=pkg/controller/deployment/sync.go&line=42`, fake.service);
+    open(`/components/${kcm}/probes?file=pkg/controller/deployment/sync.go&line=42`, fake.service, {
+      getLineFunction: (req) => {
+        expect(req).toMatchObject({ component: kcm, path: "pkg/controller/deployment/sync.go", line: 42n });
+        return { function: syncDeployment };
+      },
+    });
     const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
     expect(within(form).getByRole("radio", { name: "関数の中の行" })).toHaveProperty("checked", true);
     expect(field(form, "ファイル")).toHaveProperty("value", "pkg/controller/deployment/sync.go");
     expect(field(form, "行")).toHaveProperty("value", "42");
 
     fireEvent.change(field(form, "ID"), { target: { value: "my-line" } });
-    fireEvent.change(field(form, "関数"), { target: { value: syncDeployment } });
+    // 行を含む関数の名前は、入っている。
+    expect(field(form, "関数")).toHaveProperty("value", syncDeployment);
     fireEvent.change(field(form, "条件"), { target: { value: 'key != ""' } });
     fireEvent.change(field(form, "ステップの種類"), { target: { value: "controller-sync" } });
     fireEvent.change(field(form, "説明"), { target: { value: " Deployment を sync する。 " } });
@@ -149,6 +155,18 @@ describe("ProbesPage", () => {
     expect(item.textContent).toContain("（足したもの）");
     expect(item.textContent).toContain("pkg/controller/deployment/sync.go の 42 行目");
     expect(field(form, "ID")).toHaveProperty("value", "");
+  });
+
+  it("leaves the function empty when the line is not in one", async () => {
+    open(`/components/${kcm}/probes?file=pkg/a.go&line=3`, fakeProbes().service, {
+      getLineFunction: () => {
+        throw new ConnectError("the line is not in a function", Code.NotFound);
+      },
+    });
+    const form = await screen.findByRole("form", { name: "観測する箇所を足す" });
+    expect(field(form, "関数")).toHaveProperty("value", "");
+    expect(field(form, "行")).toHaveProperty("value", "3");
+    expect(screen.getByText(/この行を含む関数が分からないので、関数の名前を入れてください/)).toBeTruthy();
   });
 
   it("copies a builtin probe into the form to replace it, and says when the change could not reach the recording", async () => {

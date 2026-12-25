@@ -2,7 +2,7 @@
 // 名前の頭の [番号] は、画面と操作の一覧の番号。行の番号は v1.36.0 のもの。
 import { expect, test } from "@playwright/test";
 import { editorLines, readCenter } from "../e2e/tests/readScreen";
-import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail";
+import { deleteDeployments, firstStepOf, submitAndWait, syncDeploymentFn } from "./support/detail";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
 import { codeUrl, lineDetails, locationOf, sourceLine, sourcePane } from "./support/source";
@@ -41,8 +41,10 @@ test("[85][86] パスで開き、ほかのコンポーネントのソースコ�
   await button.click();
   await expect(sourcePane(page).getByRole("alert").or(page.getByRole("alert")).first()).toBeVisible();
 
-  // 別のリポジトリからビルドした etcd に移ると、etcd のソースが出る。
-  await page.goto("/components/etcd/code");
+  // 見出しの横で、別のリポジトリからビルドした etcd に切り替えると、同じ「ソースコード」のページのまま、etcd のソースが出る。
+  await page.getByRole("combobox", { name: "コンポーネントを切り替える" }).selectOption("etcd");
+  await expect(page).toHaveURL(/\/components\/etcd\/code$/);
+  await expect(page.getByRole("heading", { level: 1, name: "etcd" })).toBeVisible();
   await expect(page.getByRole("list", { name: /の中身$/ }).getByRole("link", { name: "server/" })).toBeVisible();
   await page.getByRole("textbox", { name: "パスで開く" }).fill("server/etcdserver/v3_server.go");
   await page.getByRole("button", { name: "開く", exact: true }).click();
@@ -61,6 +63,8 @@ test("[92] ソースコードの行から、その行を観測する定義を書
   const form = page.getByRole("form", { name: "観測する箇所を足す" });
   await expect(form.getByLabel("ファイル", { exact: true })).toHaveValue(controllerFile);
   await expect(form.getByLabel("行", { exact: true })).toHaveValue(String(line));
+  // 行を含む関数の名前も、そのまま足せる形で入っている。
+  await expect(form.getByLabel("関数", { exact: true })).toHaveValue(syncDeploymentFn);
   expect(errors).toEqual([]);
 });
 

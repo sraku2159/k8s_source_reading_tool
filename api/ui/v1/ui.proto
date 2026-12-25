@@ -260,6 +260,9 @@ service SourceService {
   // GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
   // KEP を返す。判定していなければ空を返す。行がファイルの外なら invalid_argument を返す。
   rpc GetLineFeatureGates(GetLineFeatureGatesRequest) returns (GetLineFeatureGatesResponse);
+  // GetLineFunction は、最後にビルドしたソースの、行を含む関数の名前を返す。その行を観測する箇所に足すときに使う。関数の外の行と、
+  // パッケージの import パスが分からないファイルには not_found を返す。
+  rpc GetLineFunction(GetLineFunctionRequest) returns (GetLineFunctionResponse);
   // FindKindDefinition は、種類（kind）を定義した Go の型の位置を、kube-apiserver を最後にビルドした参照先で返す
   // （説明パネルの定義）。Go の型がない種類（CRD）は links を空にする。kube-apiserver をまだビルドしていなければ
   // not_found を返す。
@@ -985,7 +988,8 @@ message ComponentPreview {
   string component = 1;
   // planned は、起動に使う参照先の指定。起動してほかのソースの依存の情報を読むまで決まらなければ載せない。
   kaidoku.common.v1.SourceSpec planned = 2;
-  // previous は、最後に成功したビルドの参照先の指定。まだなければ載せない。
+  // previous は、最後に成功したビルドの参照先の指定。バックエンドを起動し直したあとで、まだビルドしていなければ、最後に起動したもの。
+  // どちらもなければ載せない。
   kaidoku.common.v1.SourceSpec previous = 3;
   // build は、build、reuse、undecided のどれか（domain.BuildOutlook）。
   string build = 4;
@@ -2104,6 +2108,17 @@ message GetLineFeatureGatesRequest {
 message GetLineFeatureGatesResponse {
   // gates は、行で判定している feature gate。行に出てくる順。
   repeated FeatureGate gates = 1;
+}
+
+message GetLineFunctionRequest {
+  string component = 1;
+  // path は、リポジトリからの相対パス（OpenSourceResponse.path）。
+  string path = 2;
+  int64 line = 3;
+}
+message GetLineFunctionResponse {
+  // function は、行を含む関数の名前。ProbeDefinition.function にそのまま書ける形。
+  string function = 1;
 }
 
 // FeatureGate は、参照先での feature gate（domain.FeatureGate）。設定値で指定した値は持たない

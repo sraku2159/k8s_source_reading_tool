@@ -18,6 +18,7 @@ import (
 type LineDetails interface {
 	Info(ctx context.Context, component domain.ComponentName, path string, line int) (domain.LineInfo, error)
 	FeatureGates(ctx context.Context, component domain.ComponentName, path string, line int) ([]domain.FeatureGate, error)
+	Function(ctx context.Context, component domain.ComponentName, path string, line int) (string, error)
 }
 
 var _ LineDetails = (*usecase.LineDetails)(nil)
@@ -51,6 +52,19 @@ func (s sourceService) GetLineFeatureGates(ctx context.Context, req *connect.Req
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetLineFeatureGatesResponse{Gates: commonproto.Map(gates, featureGateToProto)}), nil
+}
+
+// GetLineFunction は uiv1connect.SourceServiceHandler を満たす。
+func (s sourceService) GetLineFunction(ctx context.Context, req *connect.Request[uiv1.GetLineFunctionRequest]) (*connect.Response[uiv1.GetLineFunctionResponse], error) {
+	lines, component, err := s.lineRequest(ctx, "", req.Msg.GetComponent(), req.Msg.GetPath())
+	if err != nil {
+		return nil, err
+	}
+	fn, err := lines.Function(ctx, component, req.Msg.GetPath(), int(req.Msg.GetLine()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.GetLineFunctionResponse{Function: fn}), nil
 }
 
 // lineRequest は、行の周辺情報の要求の component と path を確かめ、答えるもの（reader）と component を返す。周辺情報がなければ

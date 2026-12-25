@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ListSourcesResponseSchema, type ListSourcesResponse } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -37,6 +37,19 @@ describe("ComponentPage", () => {
     const failure = await screen.findByLabelText("ビルドの失敗");
     expect(failure.textContent).toContain("exit status 1");
     await within(failure).findByText(/undefined: foo/);
+  });
+
+  it("switches to the same page of another component", async () => {
+    const transport = createFakeTransport({
+      cluster: { getStatus: () => ({ components: [{ component: "etcd" }, { component: "kube-scheduler" }] }) },
+    });
+    const { router } = renderAt(routes, "/components/etcd/code?dir=server&file=server/a.go", transport);
+    const select = await screen.findByRole("combobox", { name: "コンポーネントを切り替える" });
+    await within(select).findByRole("option", { name: "kube-scheduler" });
+    fireEvent.change(select, { target: { value: "kube-scheduler" } });
+    await screen.findByRole("heading", { level: 1, name: "kube-scheduler" });
+    expect(router.state.location.pathname).toBe("/components/kube-scheduler/code");
+    expect(router.state.location.search).toBe("");
   });
 
   it("reloads the states when events were dropped", async () => {
