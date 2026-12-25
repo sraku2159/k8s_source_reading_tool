@@ -52,12 +52,14 @@ func (b *Binary) Rets(f *Func) ([]uint64, error) {
 // 足りなければ runtime.morestack を呼んでから入口に飛び戻る。入口そのものに uprobe を付けると、スタックを
 // 伸ばした呼び出しで2回発火するので、確かめの条件分岐の次の命令に付ける。そこはまだフレームを作る前で、引数は
 // 入口と同じレジスタにあり、戻り番地も入口と同じ場所にある。確かめのない関数（NOSPLIT など）は入口を返す。
+// その命令から、中断のあとにやり直す列が始まるとき（arm64 の、フレームの大きい関数）は、列の最後の命令の番地を返す（OnceAddr）。
 func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	code, err := b.code(f)
 	if err != nil {
 		return 0, err
 	}
-	return stackCheckEnd(function{arch: b.Arch, entry: f.Entry, code: code}, b.isMorestack), nil
+	fn := function{arch: b.Arch, entry: f.Entry, code: code}
+	return onceAddr(fn, stackCheckEnd(fn, b.isMorestack)), nil
 }
 
 // isMorestack は、番地 pc が、スタックを伸ばす runtime の関数（morestack、morestack_noctxt、morestackc）の中なら true を

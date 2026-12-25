@@ -134,6 +134,10 @@ func (s *session) lineTargets(p domain.Probe, fs []*binfo.Func) ([]target, error
 		if errors.Is(err, binfo.ErrNotFound) {
 			continue
 		}
+		if err == nil {
+			// 中断した goroutine がやり直しても2回発火しない番地に付ける。
+			addr, err = s.bin.OnceAddr(f, addr)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("ebpf: probe %q: %w", p.ID, err)
 		}
@@ -196,8 +200,12 @@ func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo
 		if err != nil {
 			return nil, fmt.Errorf("ebpf: probe %q: variables of %s inlined at %#x: %w", p.ID, p.Function, in.PC, err)
 		}
+		addr, err := s.bin.OnceAddr(in.Caller, in.PC)
+		if err != nil {
+			return nil, fmt.Errorf("ebpf: probe %q: %s inlined at %#x: %w", p.ID, p.Function, in.PC, err)
+		}
 		// 呼び出しの命令はないので、戻り番地は読まない（スタックの2段目は呼び出し側の段を足す）。
-		out = append(out, target{addr: in.PC, vars: entryVars(vars), inlined: in})
+		out = append(out, target{addr: addr, vars: entryVars(vars), inlined: in})
 	}
 	return out, nil
 }
