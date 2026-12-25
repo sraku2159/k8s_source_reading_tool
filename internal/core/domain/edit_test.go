@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -115,6 +116,16 @@ func TestGoOverlayJSON(t *testing.T) {
 	}
 	if !maps.Equal(got.Replace, want) {
 		t.Errorf("Replace = %v, want %v", got.Replace, want)
+	}
+	files, err := domain.ParseGoOverlayJSON("/work/source/kubernetes/0123", b)
+	if wantFiles := []domain.OverlayFile{
+		{Path: "cmd/kube-scheduler/app/server.go", File: "/work/edits/abc/2.go"},
+		{Path: "pkg/scheduler/schedule_one.go", File: "/work/edits/abc/1.go"},
+	}; err != nil || !slices.Equal(files, wantFiles) {
+		t.Errorf("ParseGoOverlayJSON = %v, %v, want %v", files, err, wantFiles)
+	}
+	if _, err := domain.ParseGoOverlayJSON("/work/source/etcd/0123", b); !errors.Is(err, domain.ErrInvalidPath) {
+		t.Errorf("ParseGoOverlayJSON for another directory = %v, want ErrInvalidPath", err)
 	}
 	again, _ := domain.GoOverlayJSON("/work/source/kubernetes/0123", []domain.OverlayFile{
 		{Path: "cmd/kube-scheduler/app/server.go", File: "/work/edits/abc/2.go"},

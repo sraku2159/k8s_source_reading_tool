@@ -94,7 +94,7 @@ async function editSyncDeployment(page: Page, request: APIRequestContext, line: 
   await edit.getByRole("button", { name: /を残してビルドし直す$/ }).click();
 }
 
-test("[187][56][17][78] ビルドが通らない書き換えをすると、理由が画面に出て、前のビルドで動き続ける", async ({
+test("[187][56][17][78] ビルドが通らない書き換えをすると、誤りのファイルと行が画面に出て、前のビルドに戻せる", async ({
   page,
   request,
 }) => {
@@ -102,20 +102,30 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、理�
   const errors = collectErrors(page);
   const note = testName("broken");
   await editSyncDeployment(page, request, "check9NoSuchFunction()", note);
-  await expect(readCenter(page).getByRole("alert").first()).toBeVisible({ timeout: rebuildTimeoutMs });
+  // 書き換えた画面に、もとのファイルの名前と行で、コンパイルの誤りが出る。
+  const wrong = /pkg\/controller\/deployment\/deployment_controller\.go:\d+:\d+\s*undefined: check9NoSuchFunction/;
+  await expect(readCenter(page).getByRole("alert", { name: "ビルドし直しの失敗" })).toContainText(
+    "ビルドし直しに失敗しました",
+    { timeout: rebuildTimeoutMs },
+  );
+  await expect(readCenter(page).getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
 
-  // コンポーネントのページと、全体図のパネルに、ログを開かなくてもコンパイルの誤りが出る。
+  // コンポーネントのページと、全体図のパネルにも、ログを開かなくても出る。状態は「失敗」のまま、動いていることも書く。
   await page.goto(`/components/${kcm}`);
   const failure = page.getByRole("alert", { name: "ビルドの失敗" });
-  await expect(failure).toContainText("ビルドに失敗しました");
-  await expect(failure).toContainText("undefined: check9NoSuchFunction");
+  await expect(failure).toContainText("前のビルドのプロセスが動き続けています");
+  await expect(failure.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(page.getByLabel("状態", { exact: true })).toHaveText("失敗（前のビルドで動作中）");
   await openOverview(page);
   await page.goto(`/?component=${kcm}`);
   const panel = page.getByRole("dialog", { name: kcm });
-  await expect(panel.getByRole("alert", { name: "ビルドの失敗" })).toContainText("undefined: check9NoSuchFunction");
+  const inPanel = panel.getByRole("alert", { name: "ビルドの失敗" });
+  await expect(inPanel.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
   await panel.getByRole("link", { name: "ビルドのログを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/components/${kcm}/logs\\?kind=build$`));
-  await expect(page.getByRole("list", { name: "ログの行" })).toContainText("undefined: check9NoSuchFunction");
+  const log = page.getByRole("list", { name: "ログの行" });
+  await expect(log).toContainText("undefined: check9NoSuchFunction");
+  await expect(log).not.toContainText("/files/0.go:");
 
   // 前のビルドのプロセスが動き続けるので、送って記録できる。
   await submitAndWait(request, newName("after-broken"));
@@ -128,6 +138,14 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、理�
   await expect(untraced.getByText(note)).toBeVisible();
   await untraced.getByRole("button", { name: "閉じる" }).click();
   await expect(untraced.getByText(note)).toHaveCount(0);
+
+  // 「前のビルドに戻す」で、書き換えのないビルドに戻り、失敗の表示が消える。
+  await page.goto(`/components/${kcm}`);
+  await failure.getByRole("button", { name: "前のビルドに戻す" }).click();
+  await expect(failure).toHaveCount(0, { timeout: rebuildTimeoutMs });
+  await expect(page.getByLabel("状態", { exact: true })).toHaveText("起動中", { timeout: rebuildTimeoutMs });
+  expect(await buildEdit(request)).toBe("");
+  expect(sameSettings(currentSettings(await getSettings(request, kcm)), before)).toBe(true);
   expect(errors).toEqual([]);
 });
 

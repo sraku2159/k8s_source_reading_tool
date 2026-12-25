@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { SourceEditAuthor } from "../../gen/ui/v1/ui_pb";
-import { mergeSettings, noEdits, settingsErrorMessage } from "../component/settings";
+import { lastBuildSettings } from "../component/lastBuildSettings";
 import { useRebuild, type RebuildStatus, type RecordChoice } from "../component/useRebuild";
 import { saveEditErrorMessage } from "./sourceEdit";
 
@@ -45,10 +45,7 @@ export function useSaveAndRebuild(component: string, path: string): SaveAndRebui
     setSaving(true);
     setSaveError(undefined);
     try {
-      const settings = await cluster.getComponentSettings({ component }).then(
-        (res) => mergeSettings(res, noEdits),
-        (err: unknown) => Promise.reject(new Error(settingsErrorMessage(err, component))),
-      );
+      const settings = await lastBuildSettings(cluster, component);
       const { id } = await sourceEdits
         .saveSourceEdit({ component, base, path, content, author: SourceEditAuthor.HUMAN, note })
         .catch((err: unknown) => Promise.reject(new Error(saveEditErrorMessage(err))));

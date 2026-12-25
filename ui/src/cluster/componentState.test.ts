@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 import { ComponentStateSchema, type ComponentState } from "../gen/ui/v1/ui_pb";
-import { applyState, findState, stateLabel } from "./componentState";
+import { applyState, componentStateLabel, findState, stateLabel } from "./componentState";
 
 const at = (component: string, state: string, second?: number): ComponentState =>
   create(ComponentStateSchema, {
@@ -20,6 +20,12 @@ describe("stateLabel", () => {
       "シャットダウン中",
       "失敗",
     ]);
+  });
+
+  it("says that the last build still runs after a failed build", () => {
+    expect(componentStateLabel({ state: "failed", process: "running" })).toBe("失敗（前のビルドで動作中）");
+    expect(componentStateLabel({ state: "failed", process: "failed" })).toBe("失敗");
+    expect(componentStateLabel({ state: "running", process: "running" })).toBe("起動中");
   });
 
   it("shows unknown states as they are", () => {

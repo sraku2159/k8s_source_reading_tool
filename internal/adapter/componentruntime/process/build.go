@@ -170,8 +170,14 @@ func (r *Runtime) succeedBuild(c *component, running bool, binary string, settin
 func (r *Runtime) runBuild(ctx context.Context, c *component, plan domain.BuildPlan) (string, error) {
 	args := plan.Command.Args
 	stdout, stderr := r.newLineWriter(c, domain.LogBuild), r.newLineWriter(c, domain.LogBuild)
+	rename, err := editedNames(plan.Source)
+	stdout.rewrite, stderr.rewrite = rename, rename
 	r.mu.Lock()
 	r.log(c, domain.LogBuild, "$ cd "+plan.Command.Dir+" && "+strings.Join(args, " "))
+	if err != nil {
+		// 名前を直せなくてもビルドはできるので、理由をログに残して続ける。
+		r.log(c, domain.LogBuild, err.Error())
+	}
 	r.mu.Unlock()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = plan.Command.Dir
@@ -180,7 +186,7 @@ func (r *Runtime) runBuild(ctx context.Context, c *component, plan domain.BuildP
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = waitDelay
-	err := cmd.Run()
+	err = cmd.Run()
 	stdout.Flush()
 	stderr.Flush()
 	if err != nil {

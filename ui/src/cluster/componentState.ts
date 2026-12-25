@@ -15,6 +15,19 @@ export function stateLabel(state: string): string {
   return state === "" ? "不明" : (stateLabels[state] ?? state);
 }
 
+/**
+ * コンポーネントの状態の表示名。ビルドに失敗しても前のビルドのプロセスが動いているあいだは、止まったと読まれないように、動いて
+ * いることも書く（最後のビルドが失敗すると、全体図の状態は「失敗」になる。domain.DisplayState）。
+ */
+export function componentStateLabel({ state, process }: Pick<ComponentState, "state" | "process">): string {
+  return keepsRunning({ state, process }) ? `${stateLabel(state)}（前のビルドで動作中）` : stateLabel(state);
+}
+
+/** ビルドに失敗したが、前のビルドのプロセスが動き続けているか。 */
+export function keepsRunning({ state, process }: Pick<ComponentState, "state" | "process">): boolean {
+  return state === "failed" && process === "running";
+}
+
 /** list の中の component の状態を返す。なければ undefined。 */
 export function findState(list: readonly ComponentState[], component: string): ComponentState | undefined {
   return list.find((s) => s.component === component);

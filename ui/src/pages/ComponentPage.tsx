@@ -1,6 +1,6 @@
 import { Alert, Badge, Group, Stack, Title } from "@mantine/core";
 import { NavLink, Outlet, useParams } from "react-router";
-import { findState, stateLabel } from "../cluster/componentState";
+import { findState, componentStateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { componentPages } from "./component/componentPageLinks";
 import { BuildFailureAlert } from "./overview/BuildFailureAlert";
@@ -19,10 +19,10 @@ export function ComponentPage() {
           {component}
         </Title>
         <Badge variant="light" color={stateColor(state?.state)} aria-label="状態">
-          {state ? stateLabel(state.state) : "状態を取得中"}
+          {state ? componentStateLabel(state) : "状態を取得中"}
         </Badge>
       </Group>
-      {state?.buildError ? <BuildFailureAlert key={component} name={component} error={state.buildError} /> : null}
+      {state?.buildError ? <BuildFailureAlert key={component} name={component} state={state} /> : null}
       {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
       <SubPageTabs />
       <Outlet />

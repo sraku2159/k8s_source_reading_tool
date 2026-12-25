@@ -277,9 +277,9 @@ describe("ComponentSettingsPage", () => {
     await screen.findByRole("status");
     await vi.waitFor(() => expect(server.feed.opened).toBe(1));
     act(() => server.feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 1" }));
-    expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "ビルドし直しに失敗しました: exit status 1",
-    );
+    const failure = await screen.findByLabelText("ビルドし直しの失敗");
+    expect(failure.textContent).toContain("ビルドし直しに失敗しました。");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit status 1");
     await vi.waitFor(() => expect(server.reads).toBe(2));
     expect((screen.getByRole("textbox", { name: "--address の値" }) as HTMLInputElement).value).toBe("bad");
   });

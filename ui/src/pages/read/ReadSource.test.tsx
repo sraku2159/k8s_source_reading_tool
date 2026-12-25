@@ -288,6 +288,10 @@ describe("ReadSource", () => {
           rebuilds.push(req);
           return {};
         },
+        watchLogs: async function* (_, ctx) {
+          yield { lines: [{ text: "$ make all" }, { text: `${path}:42:5: undefined: x` }, { text: "!!! Call tree:" }] };
+          await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+        },
       },
       sourceEdits: {
         saveSourceEdit: (req) => {
@@ -338,6 +342,11 @@ describe("ReadSource", () => {
     await vi.waitFor(() => expect(rebuilds).toHaveLength(2));
     expect(saved[1]).toMatchObject({ base: "e2", content: again, note: "" });
     expect(rebuilds[1].edit).toBe("e3");
+
+    // ビルドが失敗したら、書き換えている画面に、誤りのある行を出す。
+    act(() => feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 2" }));
+    const errors = await screen.findByRole("list", { name: "コンパイルの誤り" });
+    expect(errors.textContent).toBe(`${path}:42:5 undefined: x`);
   });
 
   it("keeps the edit and shows why when the version cannot be saved", async () => {

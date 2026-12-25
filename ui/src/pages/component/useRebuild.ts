@@ -15,6 +15,8 @@ export interface RebuildStatus {
   notice?: string;
   /** 最後の失敗（画面に出す文）。 */
   error?: string;
+  /** 最後の失敗の、バックエンドの元の誤り（英語）。 */
+  errorDetail?: string;
 }
 
 /** ビルドし直したコンポーネントの起動を、最初から記録するかの選択と、記録できなかった知らせ。 */
@@ -85,7 +87,7 @@ export function useRebuild(component: string): Rebuild {
       }
       return end.ok
         ? { sending: false, waiting: false, notice: "ビルドし直して、起動しました。" }
-        : { sending: false, waiting: false, error: `ビルドし直しに失敗しました: ${end.error}` };
+        : { sending: false, waiting: false, error: "ビルドし直しに失敗しました。", errorDetail: end.error };
     });
   });
   return {

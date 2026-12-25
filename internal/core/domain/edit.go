@@ -156,3 +156,22 @@ func GoOverlayJSON(dir string, files []OverlayFile) ([]byte, error) {
 		Replace map[string]string
 	}{replace})
 }
+
+// ParseGoOverlayJSON は、GoOverlayJSON が dir に対して作った JSON を読み、重ねるファイルを Path の順に返す。元のファイルが dir の
+// 中になければ ErrInvalidPath を返す。
+func ParseGoOverlayJSON(dir string, b []byte) ([]OverlayFile, error) {
+	var overlay struct{ Replace map[string]string }
+	if err := json.Unmarshal(b, &overlay); err != nil {
+		return nil, fmt.Errorf("read the overlay: %w", err)
+	}
+	files := make([]OverlayFile, 0, len(overlay.Replace))
+	for original, file := range overlay.Replace {
+		rel, ok := strings.CutPrefix(original, path.Clean(dir)+"/")
+		if !ok {
+			return nil, fmt.Errorf("%w: overlaid file %q is not in %q", ErrInvalidPath, original, dir)
+		}
+		files = append(files, OverlayFile{Path: rel, File: file})
+	}
+	slices.SortFunc(files, func(a, b OverlayFile) int { return strings.Compare(a.Path, b.Path) })
+	return files, nil
+}

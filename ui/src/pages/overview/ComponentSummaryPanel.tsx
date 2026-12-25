@@ -3,7 +3,7 @@ import IconChevronRight from "@tabler/icons-react/icons/IconChevronRight";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Loadable } from "../../api/loadable";
-import { stateLabel } from "../../cluster/componentState";
+import { componentStateLabel } from "../../cluster/componentState";
 import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath, componentPages } from "../component/componentPageLinks";
 import { BuildFailureAlert } from "./BuildFailureAlert";
@@ -68,7 +68,7 @@ function SummaryBody({
       <Stack gap="xs">
         <Group gap="xs">
           <Badge variant="light" color={stateColor(state?.state)} aria-label="状態">
-            {state ? stateLabel(state.state) : "状態を取得中"}
+            {state ? componentStateLabel(state) : "状態を取得中"}
           </Badge>
           {summary.position === undefined ? null : (
             <Text component="span" size="sm" fw={600} c="flow" aria-label="処理">
@@ -81,7 +81,7 @@ function SummaryBody({
             通っている関数: <Code style={{ overflowWrap: "anywhere" }}>{summary.function}</Code>
           </Text>
         )}
-        {state?.buildError ? <BuildFailureAlert key={`build-${name}`} name={name} error={state.buildError} /> : null}
+        {state?.buildError ? <BuildFailureAlert key={`build-${name}`} name={name} state={state} /> : null}
         {state?.failure ? (
           <ProcessFailureAlert key={name} name={name} failure={state.failure} launchArgs={state.launchArgs} />
         ) : null}

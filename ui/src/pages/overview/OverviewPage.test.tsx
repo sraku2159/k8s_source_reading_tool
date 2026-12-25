@@ -347,7 +347,9 @@ describe("OverviewPage diagram", () => {
     await vi.waitFor(() => expect(within(panel).getByLabelText("処理").textContent).toBe("処理が通過中"));
     expect(within(panel).getByLabelText("通っている関数").textContent).toBe("通っている関数: kv.Put");
     const failure = within(panel).getByLabelText("ビルドの失敗");
-    expect(failure.textContent).toContain("ビルドに失敗しました: exit 2");
+    expect(failure.textContent).toContain("ビルドに失敗しました。");
+    expect(failure.textContent).not.toContain("動き続けています");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 2");
     expect(within(failure).getByRole("link", { name: "ビルドのログを見る" }).getAttribute("href")).toBe(
       "/components/etcd/logs?kind=build",
     );
@@ -360,16 +362,50 @@ describe("OverviewPage diagram", () => {
       watchLogs: async function* (req, ctx) {
         asked.push(`${req.component}/${req.kind}`);
         const texts = ["$ cd /src && go build .", "an earlier failure", "$ cd /src && go build ."];
-        yield { lines: [...texts, "# etcd/server", "server.go:12:3: undefined: foo"].map((text) => ({ text })) };
+        yield { lines: [...texts, "go: cannot find module", "build failed: exit 1"].map((text) => ({ text })) };
         await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
       },
     });
     fireEvent.click(await screen.findByRole("link", { name: /^etcd/ }));
     const panel = await screen.findByRole("dialog", { name: "etcd" });
     const lines = await within(panel).findByRole("region", { name: "ビルドのログの最後の行" });
-    expect(lines.textContent).toContain("# etcd/server\nserver.go:12:3: undefined: foo");
+    expect(lines.textContent).toContain("go: cannot find module\nbuild failed: exit 1");
     expect(lines.textContent).not.toContain("an earlier failure");
     expect(asked).toEqual(["etcd/build"]);
+  });
+
+  it("names the line that does not compile, says the last build still runs, and goes back to it", async () => {
+    const rebuilt: { edit: string; flags: Record<string, string> }[] = [];
+    open({
+      getStatus: () => ({
+        components: [
+          { component: "etcd", state: "failed", process: "running", buildError: "exit status 2", edit: "last-edit" },
+        ],
+      }),
+      getComponentSettings: () => ({ flags: [{ name: "v", value: "4", default: "0" }] }),
+      rebuildComponent: (req) => {
+        rebuilt.push({ edit: req.edit, flags: { ...req.settings?.flags } });
+        return {};
+      },
+      watchLogs: async function* (_, ctx) {
+        const texts = ["$ go build", "server/a.go:12:3: undefined: foo", "!!! Call tree:", "make: *** Error 1"];
+        yield { lines: texts.map((text) => ({ text })) };
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+      },
+    });
+    const link = await screen.findByRole("link", { name: /^etcd/ });
+    await vi.waitFor(() => expect(within(link).getByLabelText("etcd の状態").textContent).toBe("失敗・動作中"));
+    fireEvent.click(link);
+    const panel = await screen.findByRole("dialog", { name: "etcd" });
+    expect(within(panel).getByLabelText("状態").textContent).toBe("失敗（前のビルドで動作中）");
+    const failure = within(panel).getByLabelText("ビルドの失敗");
+    expect(failure.textContent).toContain("前のビルドのプロセスが動き続けています。");
+    const errors = await within(failure).findByRole("list", { name: "コンパイルの誤り" });
+    expect(errors.textContent).toBe("server/a.go:12:3 undefined: foo");
+
+    // 最後に成功したビルドの設定値と書き換えでビルドし直す。
+    fireEvent.click(within(failure).getByRole("button", { name: "前のビルドに戻す" }));
+    await vi.waitFor(() => expect(rebuilt).toEqual([{ edit: "last-edit", flags: { v: "4" } }]));
   });
 
   it("shows the exit code, the reason and the last log lines of a failed process", async () => {
