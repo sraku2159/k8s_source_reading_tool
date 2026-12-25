@@ -47,13 +47,15 @@ async function runCommand(page: Page, query: string, label: string): Promise<voi
   await expect(dialog).toBeHidden();
 }
 
-test("[1][5] 左のメニューから7つのページに移り、ヘッダーの名前で全体図に戻る", async ({ page }) => {
+test("[1][5] 左のメニューから9つのページに移り、ヘッダーの名前で全体図に戻る", async ({ page }) => {
   const errors = collectErrors(page);
   await openOverview(page);
   const pages: [string, RegExp, string][] = [
     ["ゴールの一覧", /\/goals$/, "ゴールを選ぶ"],
     ["データの送信", /\/submit$/, "データを送る"],
     ["トレース", /\/traces$/, "読むトレースを選ぶ"],
+    ["ブレークポイント", /\/breakpoints$/, "ブレークポイントを置く"],
+    ["スナップショット", /\/snapshots$/, "スナップショットを選ぶ"],
     ["詳しく記録する関数", /\/detailed-functions$/, "詳しく記録する関数を選ぶ"],
     ["使える機能", /\/features$/, "使える機能を確かめる"],
     ["ディスク", /\/disk$/, "ディスクの使用量を見る"],
@@ -89,6 +91,15 @@ test("[6][7] 操作の一覧をキーとボタンで開き、絞り込んでペ�
   await search.press("Enter");
   await expect(page).toHaveURL(/\/disk$/);
   await expect(dialog).toBeHidden();
+
+  // ブレークポイントとスナップショットのページも、ゴールを開かずに移れる。
+  for (const [label, url] of [
+    ["ブレークポイント", /\/breakpoints$/],
+    ["スナップショット", /\/snapshots$/],
+  ] as const) {
+    await runCommand(page, label, `${label}を開く`);
+    await expect(page).toHaveURL(url);
+  }
 
   // ボタンで開き、当てはまらない語を打つ。Escape で閉じる。
   await page.getByRole("banner").getByRole("button", { name: "操作の一覧を開く" }).click();

@@ -46,7 +46,6 @@ test("全体図からコンポーネントのページに入り、タブを順�
   expect(errors).toEqual([]);
 });
 
-// ブレークポイントとスナップショットは、ゴールのページと読む画面の横のパネルから使うので、メニューにはない（#699）。
 test("左のメニューからほかのページに移れる", async ({ page }) => {
   const errors = collectErrors(page);
   await openAt(page, "/");
@@ -55,6 +54,8 @@ test("左のメニューからほかのページに移れる", async ({ page }) 
     ["ゴールの一覧", /ゴールを選ぶ/],
     ["データの送信", /データを送る/],
     ["トレース", /読むトレースを選ぶ/],
+    ["ブレークポイント", /ブレークポイントを置く/],
+    ["スナップショット", /スナップショットを選ぶ/],
     ["詳しく記録する関数", /詳しく記録する関数を選ぶ/],
     ["全体図", /クラスタの様子を見る/],
   ];
@@ -62,9 +63,6 @@ test("左のメニューからほかのページに移れる", async ({ page }) 
     await menu.getByRole("link", { name: link, exact: true }).click();
     await expect(page.getByRole("navigation", { name: "ゴール" })).toContainText(goal);
     await expect(menu.getByRole("link", { name: link, exact: true })).toHaveAttribute("aria-current", "page");
-  }
-  for (const removed of ["ブレークポイント", "スナップショット"]) {
-    await expect(menu.getByRole("link", { name: removed, exact: true })).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

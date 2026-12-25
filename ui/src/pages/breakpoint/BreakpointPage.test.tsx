@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { domainErrorHeader } from "../../api/failure";
 import type {
   Breakpoint,
@@ -98,11 +98,12 @@ async function openForm(): Promise<HTMLElement> {
 }
 
 describe("BreakpointPage", () => {
-  it("is not in the navigation, because the side panels of the goal and the read page are where it is used", async () => {
-    renderAt(routes, "/", createFakeTransport({ cluster }));
+  it("is in the navigation, so that it can be opened without a goal", async () => {
+    const { router } = renderAt(routes, "/", createFakeTransport({ cluster }));
     const nav = await screen.findByRole("navigation", { name: "ページ" });
-    expect(within(nav).queryByRole("link", { name: "ブレークポイント" })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: "スナップショット" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "スナップショット" }).getAttribute("href")).toBe("/snapshots");
+    fireEvent.click(within(nav).getByRole("link", { name: "ブレークポイント" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/breakpoints"));
   });
 
   it("places a breakpoint at a file and line, lists it and clears it", async () => {

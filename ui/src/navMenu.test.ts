@@ -23,12 +23,13 @@ describe("activeNavItem", () => {
     expect(activeNavItem("/tracesx")).toBe("/");
   });
 
-  it("selects no item on the goal pages that have no item (breakpoints and snapshots)", () => {
-    expect(navItems.map((i) => i.to)).not.toContain("/breakpoints");
-    expect(navItems.map((i) => i.to)).not.toContain("/snapshots");
-    expect(activeNavItem("/breakpoints")).toBeUndefined();
-    expect(activeNavItem("/snapshots")).toBeUndefined();
-    expect(activeNavItem("/snapshots/captures/c1")).toBeUndefined();
+  it("has the breakpoints and the snapshots in the goal group", () => {
+    const goal = navGroups.find((g) => g.area === "goal")?.items.map((i) => i.label);
+    expect(goal).toContain("ブレークポイント");
+    expect(goal).toContain("スナップショット");
+    expect(activeNavItem("/breakpoints")).toBe("/breakpoints");
+    expect(activeNavItem("/snapshots")).toBe("/snapshots");
+    expect(activeNavItem("/snapshots/captures/c1")).toBe("/snapshots");
     expect(activeNavItem("/snapshotsx")).toBe("/");
   });
 
