@@ -15,6 +15,7 @@ import {
   statesOf,
   type StateSample,
 } from "./support/component";
+import { signalComponent } from "./support/detail";
 import { components, startTimeoutMs } from "./support/env";
 import { collectErrors, componentState, openOverview } from "./support/page";
 
@@ -110,8 +111,16 @@ test("クラスタの起動からビルドし直しまでを全体図で見る",
   const sampler = sampleStates(request, sampleIntervalMs);
   let samples: StateSample[] = [];
   try {
-    // 停止してから起動する（起動はソースが変わっていないので、前のビルドを使う）。
-    await clickClusterButton(page, "クラスタを停止");
+    // 停止してから起動する（起動はソースが変わっていないので、前のビルドを使う）。コンポーネントはふつう数ミリ秒で終わるので、
+    // 「シャットダウン中」が画面に描かれる前に「停止」になることがある。1つを SIGSTOP で止めておき、終わる要求を受け取れない
+    // ようにして、表示を見てから動かす（10秒を過ぎると、kaidoku-dev が SIGKILL で終わらせる）。
+    expect(signalComponent(target, "STOP"), `${target} のプロセス`).not.toEqual([]);
+    try {
+      await clickClusterButton(page, "クラスタを停止");
+      await expect(componentState(page, target)).toHaveText("シャットダウン中");
+    } finally {
+      signalComponent(target, "CONT");
+    }
     for (const name of components) {
       await expect(componentState(page, name)).toHaveText("停止", { timeout: startTimeoutMs });
     }

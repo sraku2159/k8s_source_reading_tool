@@ -78,14 +78,28 @@ async function shoot(page: Page, what: string, ready: () => Promise<void>): Prom
   }
 }
 
-/** 読み込み中の表示がなく、ページのゴールの文が出るまで待つ。 */
+/** 読み込み中の表示がなく、ページのゴールの文が出て、横から出るパネルなどの終わりのある動きが済むまで待つ。 */
 async function settled(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "ゴール" }).locator("[aria-current=page]")).not.toBeEmpty();
   await expect(page.locator(".mantine-Loader-root")).toHaveCount(0, { timeout: 2 * 60_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity).length,
+      ),
+    )
+    .toBe(0);
 }
 
-/** 画面の色を OS に合わせる形で開く（emulateMedia で色を替えられるようにする）。 */
+/**
+ * 画面の色を OS に合わせる形で開く（emulateMedia で色を替えられるようにする）。動きを減らす設定は、開く前に入れる。あとから入れると、
+ * 開いたときに横から出るパネルが、まだ画面の外にあるうちに写り、はみ出しに数えることがある。
+ */
 async function openWithSystemColor(page: Page, url: string): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => window.localStorage.setItem("mantine-color-scheme-value", "auto"));
   await page.goto(url);
 }
@@ -115,6 +129,9 @@ for (const [what, url] of fixedPages) {
   test(`見た目: ${what}`, async ({ page }) => {
     const errors = collectErrors(page);
     await openWithSystemColor(page, url);
+    if (what === "overview-panel") {
+      await expect(page.getByRole("dialog", { name: component })).toBeVisible();
+    }
     await shoot(page, what, () => settled(page));
     expect(errors).toEqual([]);
   });
