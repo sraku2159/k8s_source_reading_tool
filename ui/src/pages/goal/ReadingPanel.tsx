@@ -1,5 +1,7 @@
 import { Alert, Button, Group, List, Stack, Text } from "@mantine/core";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { useApi } from "../../api/ApiProvider";
+import { useFetched } from "../../api/loadable";
 import type { Goal } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
@@ -13,7 +15,9 @@ import { describeFailure, describeUnsavedProbes, leaveEffect } from "./goals";
  * を出す。ページを開いただけでは替えないので、押すと何が替わるかをボタンの前に書く。
  */
 export function ReadingPanel({ goal }: { goal: Goal }) {
-  const { current, busy, read, leave } = useCurrentGoal();
+  const { current, changes, busy, read, leave } = useCurrentGoal();
+  // goal を読んだあとに、読んでいるゴールを替えたか。替えていれば、読んでいたあいだに保存したブレークポイントが goal に入っていない。
+  const [opened] = useState(changes);
   const [result, setResult] = useState<ReadResult>();
   if (current.state === "loading") {
     return null;
@@ -60,9 +64,9 @@ export function ReadingPanel({ goal }: { goal: Goal }) {
             {current.goal
               ? `ブレークポイントと観測する箇所は、いま読んでいるゴール「${current.goal.title}」のものです。`
               : "いま読んでいるゴールはありません。"}
-            「このゴールで読む」を押すと、置いてあるブレークポイントを外して、このゴールに保存した{" "}
-            {goal.breakpoints.length}{" "}
-            件に替えます。観測する箇所も、このゴールのものに替えます。止まっているコンポーネントは、動き出すことがあります。
+            「このゴールで読む」を押すと、置いてあるブレークポイントを外して、このゴールに保存した
+            {changes === opened ? savedCount(goal) : <SavedCountNow key={changes} id={goal.id} />}
+            に替えます。観測する箇所も、このゴールのものに替えます。止まっているコンポーネントは、動き出すことがあります。
           </Text>
           <Group>
             <Button leftSection={<Glyph icon={actionIcons.read} />} loading={busy} onClick={() => start(false)}>
@@ -86,6 +90,22 @@ export function ReadingPanel({ goal }: { goal: Goal }) {
       {result?.state === "failed" ? <Alert color="danger">{result.message}</Alert> : null}
     </Stack>
   );
+}
+
+const savedCount = (goal: Goal) => ` ${goal.breakpoints.length} 件`;
+
+/**
+ * id のゴールに保存したブレークポイントの今の件数を、GetGoal で読んで出す。読めるまでと、読めなかったときは、件数を書かない。
+ * ページのゴールごと読み直さないのは、書きかけの文を消さないため。
+ */
+function SavedCountNow({ id }: { id: string }) {
+  const { goals } = useApi();
+  const fetch = useCallback(
+    (signal: AbortSignal) => goals.getGoal({ id }, { signal }).then((res) => ({ goal: res.goal })),
+    [goals, id],
+  );
+  const now = useFetched(id, fetch, String);
+  return now.state === "loaded" && now.goal ? savedCount(now.goal) : "もの";
 }
 
 /** 替えたときの、置けなかったブレークポイントと、記録の途中に反映できなかった観測する箇所の知らせ。 */
