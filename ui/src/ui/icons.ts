@@ -87,6 +87,8 @@ export const actionIcons = {
   filter: IconFilter,
   copy: IconCopy,
   openFile: IconFileCode,
+  /** ゴールを読み始める。 */
+  read: IconTarget,
   openInCenter: IconLayoutColumns,
   /** 処理の流れの順で前と次のステップへ（読む画面。ショートカットの K と J の上下にそろえる）。 */
   previousStep: IconArrowUp,

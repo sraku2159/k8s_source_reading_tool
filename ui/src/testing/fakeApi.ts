@@ -161,6 +161,7 @@ const emptyGoals: ServiceImpl<typeof GoalService> = {
   updateGoal: () => ({}),
   deleteGoal: () => ({}),
   openGoal: () => ({}),
+  leaveGoal: () => ({}),
   getCurrentGoal: () => ({}),
 };
 

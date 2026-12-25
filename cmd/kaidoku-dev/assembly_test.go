@@ -50,6 +50,7 @@ var optionalCalls = map[string]string{
 	"DiskService/GetDiskUsage":                    `{}`,
 	"GoalService/ListGoals":                       `{}`,
 	"GoalService/OpenGoal":                        `{"id":"g1"}`,
+	"GoalService/LeaveGoal":                       `{}`,
 }
 
 // 選んだ実装と渡した実装で、使える機能が決まる。渡していない機能は「組み立てていない」で断り、ほかの機能は使える。
@@ -62,7 +63,7 @@ func TestAppOffersWhatItWasGiven(t *testing.T) {
 		return use
 	}
 	recording := []string{"TraceService/StartRecording", "TraceService/MeasureOverhead", "ProbeService/RemoveProbe"}
-	breakpoints := []string{"BreakpointService/SetBreakpoint", "GoalService/OpenGoal"}
+	breakpoints := []string{"BreakpointService/SetBreakpoint", "GoalService/LeaveGoal", "GoalService/OpenGoal"}
 	snapshots := []string{"SnapshotService/TakeSnapshot", "SnapshotService/ListSnapshotGoroutines"}
 	captures := []string{"CaptureService/DeleteCapture"}
 	for _, tc := range []struct {

@@ -21,6 +21,8 @@ import type { TablerIcon } from "@tabler/icons-react";
 import { Fragment, useState, type CSSProperties } from "react";
 import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import { goalTrail } from "./goals";
+import { CurrentGoalProvider } from "./pages/goal/CurrentGoal";
+import { CurrentGoalBar, LeaveNoticeAlert } from "./pages/goal/CurrentGoalBar";
 import { goalUrl } from "./pages/goal/goals";
 import { activeNavItem, navAreaOf, navGroups, navItems, nextReturnGoal, type ReturnGoal } from "./navMenu";
 import { ColorSchemeControl, colorSchemeChoices, isColorScheme } from "./ui/ColorSchemeControl";
@@ -41,8 +43,8 @@ const goalBarStyle: CSSProperties = {
   zIndex: 2,
   height: goalBarHeight,
   display: "flex",
-  flexDirection: "column",
-  justifyContent: "center",
+  alignItems: "center",
+  gap: "var(--mantine-spacing-sm)",
   backgroundColor: "var(--mantine-color-body)",
 };
 
@@ -50,7 +52,8 @@ const goalBarStyle: CSSProperties = {
  * ゴールの一覧。Lean の証明の画面のように、読み手が今していること（今のゴール）を大きく出し、その外側のゴールを
  * 上に小さく並べる。外側のゴールを押すと、そのゴールのページに戻る。ルートの定義の goal から作る。
  * ページが保存したゴールを渡したとき（usePageGoal）は、上の行の先頭に「ゴール: 〜 / サブゴール: 〜」を出し、押すと
- * そのゴールのページに戻る（docs/decisions/0023-goal-driven-reading.md の 1）。
+ * そのゴールのページに戻る（docs/decisions/0023-goal-driven-reading.md の 1）。右には、ブレークポイントと観測する箇所を
+ * 決めている「読んでいるゴール」と、それをやめるボタンを出す（CurrentGoalBar）。
  */
 export function GoalBar() {
   const goals = goalTrail(useMatches());
@@ -59,27 +62,30 @@ export function GoalBar() {
   const outer = goals.slice(0, -1);
   return (
     <nav aria-label="ゴール" style={goalBarStyle}>
-      <Text component="div" size="xs" lh={1.3} c="dimmed" truncate="end" mih="1.3em">
-        {saved && (
-          <Anchor component={Link} to={goalUrl(saved.goalId)} viewTransition inherit aria-label="開いているゴール">
-            ゴール: {saved.title}
-            {saved.subgoal !== undefined && ` / サブゴール: ${saved.subgoal}`}
-          </Anchor>
-        )}
-        {outer.map((g, i) => (
-          <Fragment key={g.id}>
-            {(i > 0 || saved) && " › "}
-            <Anchor component={Link} to={g.to} viewTransition inherit>
-              {g.label}
+      <div style={{ flex: "1 1 0", minWidth: 0 }}>
+        <Text component="div" size="xs" lh={1.3} c="dimmed" truncate="end" mih="1.3em">
+          {saved && (
+            <Anchor component={Link} to={goalUrl(saved.goalId)} viewTransition inherit aria-label="開いているゴール">
+              ゴール: {saved.title}
+              {saved.subgoal !== undefined && ` / サブゴール: ${saved.subgoal}`}
             </Anchor>
-          </Fragment>
-        ))}
-      </Text>
-      {current && (
-        <Text component="div" fw={700} size="lg" lh={1.3} truncate="end" aria-current="page">
-          {current.label}
+          )}
+          {outer.map((g, i) => (
+            <Fragment key={g.id}>
+              {(i > 0 || saved) && " › "}
+              <Anchor component={Link} to={g.to} viewTransition inherit>
+                {g.label}
+              </Anchor>
+            </Fragment>
+          ))}
         </Text>
-      )}
+        {current && (
+          <Text component="div" fw={700} size="lg" lh={1.3} truncate="end" aria-current="page">
+            {current.label}
+          </Text>
+        )}
+      </div>
+      <CurrentGoalBar />
     </nav>
   );
 }
@@ -304,58 +310,61 @@ export function Layout() {
   return (
     <PageCommandsProvider>
       <PageGoalProvider>
-        <AppShell
-          header={{ height: headerHeight }}
-          navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
-          padding="md"
-          vars={shellVars}
-        >
-          <AppShell.Header>
-            <Group h="100%" px="md" gap="sm" wrap="nowrap">
-              <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
-              <ActionIcon
-                visibleFrom="sm"
-                color="neutral"
-                size="md"
-                onClick={toggleCollapsed}
-                aria-label={collapseLabel}
-                aria-expanded={!collapsed}
-                aria-controls="kd-nav"
-                title={collapseLabel}
-              >
-                <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
-              </ActionIcon>
-              <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
-                kaidoku-dev
-              </Anchor>
-              <Group ml="auto" gap="xs" wrap="nowrap">
-                <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
-                {narrow ? null : lookControls}
-              </Group>
-            </Group>
-          </AppShell.Header>
-          <AppShell.Navbar
-            id="kd-nav"
-            className="kd-shell-navbar"
-            p={8}
-            component="nav"
-            aria-label="ページ"
-            data-rail={railed || undefined}
+        <CurrentGoalProvider pathname={location.pathname}>
+          <AppShell
+            header={{ height: headerHeight }}
+            navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
+            padding="md"
+            vars={shellVars}
           >
-            <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
-            {narrow ? (
-              <Stack component="section" aria-label="画面の見た目" gap="xs" px={10} pt="md" align="flex-start">
-                {lookControls}
+            <AppShell.Header>
+              <Group h="100%" px="md" gap="sm" wrap="nowrap">
+                <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
+                <ActionIcon
+                  visibleFrom="sm"
+                  color="neutral"
+                  size="md"
+                  onClick={toggleCollapsed}
+                  aria-label={collapseLabel}
+                  aria-expanded={!collapsed}
+                  aria-controls="kd-nav"
+                  title={collapseLabel}
+                >
+                  <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
+                </ActionIcon>
+                <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
+                  kaidoku-dev
+                </Anchor>
+                <Group ml="auto" gap="xs" wrap="nowrap">
+                  <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
+                  {narrow ? null : lookControls}
+                </Group>
+              </Group>
+            </AppShell.Header>
+            <AppShell.Navbar
+              id="kd-nav"
+              className="kd-shell-navbar"
+              p={8}
+              component="nav"
+              aria-label="ページ"
+              data-rail={railed || undefined}
+            >
+              <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
+              {narrow ? (
+                <Stack component="section" aria-label="画面の見た目" gap="xs" px={10} pt="md" align="flex-start">
+                  {lookControls}
+                </Stack>
+              ) : null}
+            </AppShell.Navbar>
+            <AppShell.Main className="kd-shell-main">
+              <Stack gap="sm">
+                <GoalBar />
+                <LeaveNoticeAlert />
+                <Outlet />
               </Stack>
-            ) : null}
-          </AppShell.Navbar>
-          <AppShell.Main className="kd-shell-main">
-            <Stack gap="sm">
-              <GoalBar />
-              <Outlet />
-            </Stack>
-          </AppShell.Main>
-        </AppShell>
+            </AppShell.Main>
+          </AppShell>
+        </CurrentGoalProvider>
       </PageGoalProvider>
     </PageCommandsProvider>
   );

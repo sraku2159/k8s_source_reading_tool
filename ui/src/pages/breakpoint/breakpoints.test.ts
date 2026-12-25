@@ -83,7 +83,7 @@ describe("breakpointStateView", () => {
     });
     expect(breakpointStateView(bp("set"))).toEqual({ label: "設定済み", color: "success" });
     expect(breakpointStateView(bp("failed", "file-not-in-binary"))?.detail).toBe(
-      "置けませんでした。このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです。次に etcd が起動したときか、ゴールを開き直したときに、もう一度置きます",
+      "置けませんでした。このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです。次に etcd が起動したときか、「このゴールで読む」を押したときに、もう一度置きます",
     );
     // 知らない理由は、元の誤りを見てもらう。
     expect(breakpointStateView(bp("failed", "new-reason"))?.detail).toMatch(

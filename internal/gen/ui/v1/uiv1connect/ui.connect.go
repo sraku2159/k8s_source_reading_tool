@@ -284,6 +284,8 @@ const (
 	GoalServiceDeleteGoalProcedure = "/kaidoku.ui.v1.GoalService/DeleteGoal"
 	// GoalServiceOpenGoalProcedure is the fully-qualified name of the GoalService's OpenGoal RPC.
 	GoalServiceOpenGoalProcedure = "/kaidoku.ui.v1.GoalService/OpenGoal"
+	// GoalServiceLeaveGoalProcedure is the fully-qualified name of the GoalService's LeaveGoal RPC.
+	GoalServiceLeaveGoalProcedure = "/kaidoku.ui.v1.GoalService/LeaveGoal"
 	// GoalServiceGetCurrentGoalProcedure is the fully-qualified name of the GoalService's
 	// GetCurrentGoal RPC.
 	GoalServiceGetCurrentGoalProcedure = "/kaidoku.ui.v1.GoalService/GetCurrentGoal"
@@ -3041,6 +3043,11 @@ type GoalServiceClient interface {
 	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+	// コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+	// 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。
 	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
@@ -3093,6 +3100,12 @@ func NewGoalServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
 			connect.WithClientOptions(opts...),
 		),
+		leaveGoal: connect.NewClient[v1.LeaveGoalRequest, v1.LeaveGoalResponse](
+			httpClient,
+			baseURL+GoalServiceLeaveGoalProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("LeaveGoal")),
+			connect.WithClientOptions(opts...),
+		),
 		getCurrentGoal: connect.NewClient[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse](
 			httpClient,
 			baseURL+GoalServiceGetCurrentGoalProcedure,
@@ -3110,6 +3123,7 @@ type goalServiceClient struct {
 	updateGoal     *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
 	deleteGoal     *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
 	openGoal       *connect.Client[v1.OpenGoalRequest, v1.OpenGoalResponse]
+	leaveGoal      *connect.Client[v1.LeaveGoalRequest, v1.LeaveGoalResponse]
 	getCurrentGoal *connect.Client[v1.GetCurrentGoalRequest, v1.GetCurrentGoalResponse]
 }
 
@@ -3141,6 +3155,11 @@ func (c *goalServiceClient) DeleteGoal(ctx context.Context, req *connect.Request
 // OpenGoal calls kaidoku.ui.v1.GoalService.OpenGoal.
 func (c *goalServiceClient) OpenGoal(ctx context.Context, req *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
 	return c.openGoal.CallUnary(ctx, req)
+}
+
+// LeaveGoal calls kaidoku.ui.v1.GoalService.LeaveGoal.
+func (c *goalServiceClient) LeaveGoal(ctx context.Context, req *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error) {
+	return c.leaveGoal.CallUnary(ctx, req)
 }
 
 // GetCurrentGoal calls kaidoku.ui.v1.GoalService.GetCurrentGoal.
@@ -3182,6 +3201,11 @@ type GoalServiceHandler interface {
 	// failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
 	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
 	OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error)
+	// LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+	// コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+	// 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+	// ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+	LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error)
 	// GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
 	// ときは goal を返さない。
 	GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error)
@@ -3230,6 +3254,12 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(goalServiceMethods.ByName("OpenGoal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	goalServiceLeaveGoalHandler := connect.NewUnaryHandler(
+		GoalServiceLeaveGoalProcedure,
+		svc.LeaveGoal,
+		connect.WithSchema(goalServiceMethods.ByName("LeaveGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	goalServiceGetCurrentGoalHandler := connect.NewUnaryHandler(
 		GoalServiceGetCurrentGoalProcedure,
 		svc.GetCurrentGoal,
@@ -3250,6 +3280,8 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 			goalServiceDeleteGoalHandler.ServeHTTP(w, r)
 		case GoalServiceOpenGoalProcedure:
 			goalServiceOpenGoalHandler.ServeHTTP(w, r)
+		case GoalServiceLeaveGoalProcedure:
+			goalServiceLeaveGoalHandler.ServeHTTP(w, r)
 		case GoalServiceGetCurrentGoalProcedure:
 			goalServiceGetCurrentGoalHandler.ServeHTTP(w, r)
 		default:
@@ -3283,6 +3315,10 @@ func (UnimplementedGoalServiceHandler) DeleteGoal(context.Context, *connect.Requ
 
 func (UnimplementedGoalServiceHandler) OpenGoal(context.Context, *connect.Request[v1.OpenGoalRequest]) (*connect.Response[v1.OpenGoalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.OpenGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) LeaveGoal(context.Context, *connect.Request[v1.LeaveGoalRequest]) (*connect.Response[v1.LeaveGoalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.LeaveGoal is not implemented"))
 }
 
 func (UnimplementedGoalServiceHandler) GetCurrentGoal(context.Context, *connect.Request[v1.GetCurrentGoalRequest]) (*connect.Response[v1.GetCurrentGoalResponse], error) {

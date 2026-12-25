@@ -113,7 +113,7 @@ export function breakpointStateView(bp: Breakpoint): BreakpointStateView | undef
       return {
         label: "失敗",
         color: "danger",
-        detail: `置けませんでした。${bp.error === "" ? "" : `${placeReasonText(bp.reason)}。`}次に ${bp.component} が起動したときか、ゴールを開き直したときに、もう一度置きます`,
+        detail: `置けませんでした。${bp.error === "" ? "" : `${placeReasonText(bp.reason)}。`}次に ${bp.component} が起動したときか、「このゴールで読む」を押したときに、もう一度置きます`,
       };
     default:
       return undefined;
@@ -200,11 +200,11 @@ export function describeBreakpointFailure(action: string, err: unknown): Failure
 }
 
 /**
- * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのはゴールを開いているときだけ
- * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ゴールを開いていないとき。
+ * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのは、読んでいるゴールがあるときだけ
+ * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ないとき。
  */
 const notRunningReason =
-  "コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
+  "コンポーネントが動いていません。ゴールのページで「このゴールで読む」を押してから置くと、「準備中」として場所を覚えておき、起動したときに置きます";
 
 /** プロセスが動いていないときの、プロセスの状態（ComponentState.process の値）。 */
 const notRunningProcesses: readonly string[] = ["stopped", "failed"];
@@ -217,5 +217,5 @@ export function notRunningNotice(component: string, process: string | undefined)
   if (process === undefined || !notRunningProcesses.includes(process)) {
     return undefined;
   }
-  return `${component} は動いていません。ゴールを開いていれば、「準備中」として場所を覚えておき、起動したときに置きます。ゴールを開いていなければ置けません。`;
+  return `${component} は動いていません。読んでいるゴールがあれば、「準備中」として場所を覚えておき、起動したときに置きます。なければ置けません。`;
 }

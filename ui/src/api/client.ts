@@ -124,7 +124,7 @@ export function createSourceEditClient(transport: Transport): SourceEditClient {
   return createClient(SourceEditService, transport);
 }
 
-/** ゴール（api/ui/v1 の GoalService）。作る、一覧、読む、書き換える、消す、開く（今のゴールにする）、今のゴール。 */
+/** ゴール（api/ui/v1 の GoalService）。作る、一覧、読む、書き換える、消す、開く（今のゴールにする）、やめる、今のゴール。 */
 export type GoalClient = Client<typeof GoalService>;
 
 export function createGoalClient(transport: Transport): GoalClient {

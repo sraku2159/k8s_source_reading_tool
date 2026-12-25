@@ -1,6 +1,6 @@
 // ゴールの一覧とゴールのページ（docs/decisions/0023-goal-driven-reading.md、0031-goal-store.md）を、本物の kaidoku-dev で確かめる。
 // 名前の頭の [番号] は、画面と操作の一覧の番号。どのテストも、自分で作ったゴールだけを使い、終わったら消す。
-// ゴールを開くとブレークポイントと観測する箇所が替わるので、始める前に開いていたゴールを最後に開き直す（support/goals.ts）。
+// 「このゴールで読む」を押すとブレークポイントと観測する箇所が替わるので、始める前に読んでいたゴールに最後に戻す（support/goals.ts）。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readCenter } from "../e2e/tests/readScreen";
 import { call } from "./support/api";
@@ -12,6 +12,9 @@ import {
   GoalBox,
   goalIdFromUrl,
   openGoalPage,
+  readButton,
+  readGoal,
+  readingBar,
   saveGoal,
   submitForGoal,
   unsavedProbeChanges,
@@ -65,12 +68,13 @@ const goalInList = (page: Page, title: string) =>
 test("[190][191] ゴールを立て、文と YAML とメモを直して保存する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const title = testName("goal");
+  const reading = await currentGoalId(request);
   await page.goto("/goals");
   await page.getByLabel("確かめたいこと").fill(title);
   await page.getByRole("button", { name: "ゴールを立てる" }).click();
   const id = goals.own(await goalIdFromUrl(page));
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  expect(await currentGoalId(request), "開いたゴールが今のゴールになる").toBe(id);
+  expect(await currentGoalId(request), "立てて開いただけでは、読んでいるゴールは替わらない").toBe(reading);
 
   const edited = `${title} 直したもの`;
   const yaml = deployment(testName("yaml"), 2);
@@ -316,26 +320,29 @@ async function placeBreakpoint(page: Page, component: string, fn: string): Promi
 
 const placed = (page: Page) => page.getByRole("list", { name: "置いたブレークポイント" });
 
-test("[197][200] ゴールを切り替えると、ブレークポイントがそのゴールのものに替わる", async ({ page, request }) => {
+test("[197][200] 「このゴールで読む」を押すと、ブレークポイントがそのゴールのものに替わる", async ({
+  page,
+  request,
+}) => {
   const errors = collectErrors(page);
   const a = await goals.create(request, { title: testName("bp-a") });
   const b = await goals.create(request, { title: testName("bp-b") });
-  await openGoalPage(page, a);
+  await readGoal(page, a);
   await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
   await placeBreakpoint(page, kcm, quietFn);
   await expect(placed(page)).toContainText(quietFn);
   await expect(placed(page)).toContainText("設定済み");
   expect((await getGoal(request, a)).breakpoints).toHaveLength(1);
 
-  // もう1つのゴールを開くと、プロセスからも一覧からも外れる。前のゴールには残る。
-  await openGoalPage(page, b);
+  // もう1つのゴールで読むと、プロセスからも一覧からも外れる。前のゴールには残る。
+  await readGoal(page, b);
   await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
   expect(await breakpointIds(request, kcm, quietFn)).toEqual([]);
   expect((await getGoal(request, a)).breakpoints).toHaveLength(1);
   expect((await getGoal(request, b)).breakpoints ?? []).toEqual([]);
 
-  // 戻ると、置き直される。
-  await openGoalPage(page, a);
+  // 前のゴールで読むと、置き直される。
+  await readGoal(page, a);
   await expect(placed(page)).toContainText(quietFn);
   await expect(placed(page)).toContainText("設定済み");
   expect(await breakpointIds(request, kcm, quietFn)).toHaveLength(1);
@@ -349,13 +356,90 @@ test("[197][200] ゴールを切り替えると、ブレークポイントがそ
   expect(errors).toEqual([]);
 });
 
+test("[197][200] ゴールのページを開いただけでは、ブレークポイントも止まっているコンポーネントも変えない", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const titleA = testName("view-a");
+  const a = await goals.create(request, { title: titleA });
+  const b = await goals.create(request, {
+    title: testName("view-b"),
+    breakpoints: [{ component: "kube-scheduler", location: { function: "main.main" } }],
+  });
+  await readGoal(page, a);
+  await placeBreakpoint(page, kcm, quietFn);
+  await expect(placed(page)).toContainText("設定済み");
+  const before = await breakpointIds(request, kcm, quietFn);
+  expect(before).toHaveLength(1);
+
+  await openGoalPage(page, b);
+  await expect(readButton(page)).toBeVisible();
+  await expect(page.getByText(`いま読んでいるゴール「${titleA}」のものです`)).toBeVisible();
+  await expect(page.getByRole("note", { name: "ブレークポイントを保存する所" })).toContainText(titleA);
+  await expect(placed(page), "読んでいるゴールのブレークポイントが、そのまま出る").toContainText(quietFn);
+  expect(await breakpointIds(request, kcm, quietFn), "外して置き直していない").toEqual(before);
+  expect(await currentGoalId(request)).toBe(a);
+
+  // 開き直しても、ほかのページから戻っても変わらない。どのページにも、読んでいるゴールの名前が出る。
+  await page.reload();
+  await expect(readButton(page)).toBeVisible();
+  await page.goto("/traces");
+  await expect(readingBar(page).getByRole("link", { name: titleA })).toBeVisible();
+  expect(await breakpointIds(request, kcm, quietFn)).toEqual(before);
+  await readingBar(page).getByRole("link", { name: titleA }).click();
+  await expect(page).toHaveURL(new RegExp(`/goals/${a}$`));
+  await expect(page.getByText("このゴールを読んでいます", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("[197][200] 「やめる」を押すと、ブレークポイントと観測する箇所が元に戻り、ゴールには残る", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const id = await goals.create(request, { title: testName("leave") });
+  const removed = "scheduler-scheduling-cycle";
+  await readGoal(page, id);
+  await placeBreakpoint(page, kcm, quietFn);
+  await expect(placed(page)).toContainText("設定済み");
+  await call(request, "ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed });
+  expect(await unsavedProbeChanges(request)).toEqual([`kube-scheduler ${removed}`]);
+
+  // ゴールのページのボタンでやめる。
+  await page.getByRole("button", { name: "このゴールをやめる", exact: true }).click();
+  await expect(readButton(page)).toBeVisible();
+  await expect(readingBar(page)).toHaveCount(0);
+  await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
+  expect(await currentGoalId(request)).toBeUndefined();
+  expect(await breakpointIds(request, kcm, quietFn)).toEqual([]);
+  expect(await unsavedProbeChanges(request), "観測する箇所は組み込みのものに戻る").toEqual([]);
+  expect((await getGoal(request, id)).breakpoints, "ゴールには残る").toHaveLength(1);
+
+  // また読むと、どちらも元どおりになる。
+  await readButton(page).click();
+  await expect(placed(page)).toContainText("設定済み");
+  expect(await breakpointIds(request, kcm, quietFn)).toHaveLength(1);
+  expect(await unsavedProbeChanges(request)).toEqual([`kube-scheduler ${removed}`]);
+
+  // ほかのページの上のボタンでもやめられる。ページの一覧からも外れる。
+  await page.goto("/breakpoints");
+  await expect(placed(page)).toContainText(quietFn);
+  await readingBar(page).getByRole("button", { name: "やめる", exact: true }).click();
+  await expect(readingBar(page)).toHaveCount(0);
+  await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
+  expect(await breakpointIds(request, kcm, quietFn)).toEqual([]);
+  expect((await getGoal(request, id)).breakpoints).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
 test("[199] 置けなかったブレークポイントの理由を出し、外せる", async ({ page, request }) => {
   const missing = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).noSuchFunction";
   const id = await goals.create(request, {
     title: testName("bp-failed"),
     breakpoints: [{ component: kcm, location: { function: missing } }],
   });
-  await openGoalPage(page, id);
+  await readGoal(page, id);
   expect((await getGoal(request, id)).breakpoints, "置けなくても、場所はゴールに残る").toHaveLength(1);
   const notice = page.getByLabel("置けなかったブレークポイント");
   await expect(notice).toContainText(`${kcm} の ${missing}: この関数が、動いているバイナリにありません`);
@@ -393,13 +477,10 @@ test("[199] 知らないゴールを開くと、理由を出す", async ({ page 
   await expect(page.getByRole("alert")).toContainText("ゴールが見つかりません");
 });
 
-test("[198] ゴールを開くと外れる観測する箇所を知らせ、変更を外して開く", async ({ page, request }) => {
+test("[198] 「このゴールで読む」を押すと外れる観測する箇所を知らせ、変更を外して読む", async ({ page, request }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // 今のゴールをなくす。作ったゴールを開いて消すと、今のゴールがない状態になる。
-  const gone = await goals.create(request, { title: testName("gone") });
-  await call(request, "GoalService", "OpenGoal", { id: gone });
-  await call(request, "GoalService", "DeleteGoal", { id: gone });
+  await call(request, "GoalService", "LeaveGoal");
   expect(await currentGoalId(request)).toBeUndefined();
 
   const probe = testName("probe");
@@ -412,16 +493,18 @@ test("[198] ゴールを開くと外れる観測する箇所を知らせ、変�
     await call(request, "ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed });
 
     await openGoalPage(page, id);
-    const notice = page.getByLabel("このゴールを開くと外れる観測する箇所");
+    const notice = page.getByLabel("このゴールで読むと外れる観測する箇所");
+    await expect(notice, "開いただけでは知らせない").toHaveCount(0);
+    await readButton(page).click();
     await expect(notice).toContainText("次の2件の変更が外れます");
     await expect(notice.getByRole("listitem")).toHaveText([
       `足した ${kcm} の ${probe}（deployment.(*DeploymentController).rollback の入口）`,
       `外した kube-scheduler の ${removed}`,
     ]);
-    expect(await currentGoalId(request), "選ぶまでは開かない").toBeUndefined();
+    expect(await currentGoalId(request), "選ぶまでは替えない").toBeUndefined();
     expect(await unsavedProbeChanges(request)).toHaveLength(2);
 
-    await notice.getByRole("button", { name: "変更を外してこのゴールを開く" }).click();
+    await notice.getByRole("button", { name: "変更を外してこのゴールで読む" }).click();
     await expect(notice).toHaveCount(0);
     await expect.poll(() => currentGoalId(request)).toBe(id);
     expect(await unsavedProbeChanges(request)).toEqual([]);
@@ -441,7 +524,7 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
   const taken: string[] = [];
   try {
     // デバッガを付けたままでも取れる。
-    await openGoalPage(page, a);
+    await readGoal(page, a);
     await placeBreakpoint(page, kcm, quietFn);
     await expect(placed(page)).toContainText("設定済み");
     await page.getByRole("tab", { name: "スナップショット" }).click();

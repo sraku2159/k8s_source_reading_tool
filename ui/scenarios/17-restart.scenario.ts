@@ -8,7 +8,7 @@ import { clickClusterButton, flagLoadedCell, flagRow, openSettings, waitAllState
 import { stoppedComponents, tryCall, waitNoRecording } from "./support/detail";
 import { snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
-import { currentGoalId, GoalBox, openGoalPage } from "./support/goals";
+import { currentGoalId, GoalBox, readGoal } from "./support/goals";
 import { kubectl } from "./support/kubectl";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
 import { recording } from "./support/trace";
@@ -167,9 +167,9 @@ test("[250][224] 記録の途中でバックエンドを再起動しても、ク
   await waitRunning(request, 2 * 60_000);
   expect((await clusterStatus(request)).components.map((c) => c.component).sort()).toEqual(edits);
   expect((await traces(request)).map((t) => t.id)).toEqual(expect.arrayContaining(known));
-  // 「今のゴール」は保存しない（ui.proto の GoalService の説明）。再起動のあとは、ゴールを開くと、また今のゴールになる。
-  expect(await currentGoalId(request)).toBe("");
-  await openGoalPage(page, id);
+  // 読んでいるゴールは保存しない（ui.proto の GoalService の説明）。再起動のあとは、「このゴールで読む」を押すと、また替わる。
+  expect(await currentGoalId(request)).toBeUndefined();
+  await readGoal(page, id);
   await expect.poll(() => currentGoalId(request)).toBe(id);
 
   // 記録は続いておらず、そのトレースは「記録中」のままにならない。

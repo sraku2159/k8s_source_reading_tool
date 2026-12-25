@@ -1,8 +1,9 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useAction, useReloadable, type Loadable } from "../../api/loadable";
 import type { ListedProbe, ProbeChange, ProbeDefinitionSchema } from "../../gen/ui/v1/ui_pb";
+import { useCurrentGoal } from "../goal/CurrentGoal";
 import { changeNote, type ChangeNote } from "./changeNote";
 import { describeProbeError } from "./probes";
 
@@ -25,6 +26,13 @@ export function useProbes(component: string) {
     [probes, component],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
+  // 読んでいるゴールを替えると、観測する箇所もそのゴールのものに替わる。
+  const { changes } = useCurrentGoal();
+  useEffect(() => {
+    if (changes > 0) {
+      reload();
+    }
+  }, [changes, reload]);
   const { error: actionError, act } = useAction(describeProbeError, reload);
   /** 操作を行い、変更を記録の途中に反映できなかったときは、その説明を note にして返す。 */
   const change = (action: string, call: () => Promise<{ change?: ProbeChange }>): Promise<ProbeActionResult> =>

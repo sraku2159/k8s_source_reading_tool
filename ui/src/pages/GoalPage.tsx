@@ -1,22 +1,8 @@
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Fieldset,
-  Group,
-  List,
-  Stack,
-  Tabs,
-  Text,
-  TextInput,
-  Textarea,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Checkbox, Fieldset, Group, Stack, Tabs, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
-import { ErrorDetail } from "../ui/ErrorDetail";
 import { Glyph } from "../ui/Glyph";
 import { usePageCommands } from "../ui/PageCommands";
 import { actionIcons } from "../ui/icons";
@@ -28,8 +14,6 @@ import { Loading } from "../ui/Loading";
 import {
   addSubgoal,
   canSave,
-  describeFailure,
-  describeUnsavedProbes,
   editsOf,
   goalPanelLabels,
   goalSubmitUrl,
@@ -46,14 +30,15 @@ import { GoalEditVersions } from "./goal/GoalEditVersions";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
 import { useFirstSteps } from "./goal/useFirstSteps";
-import { useOpenGoal, type OpenedGoal, type SaveState } from "./goal/useOpenGoal";
-import { ChangeNoteAlert } from "./probes/ChangeNoteAlert";
+import { ReadingPanel } from "./goal/ReadingPanel";
+import { useCurrentGoal } from "./goal/CurrentGoal";
+import { useGoal, type SaveState } from "./goal/useGoal";
 import { readUrl } from "./read/readView";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 
 /**
- * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開くとそのゴールを今のゴールにし、置いた
- * ブレークポイントをゴールの場所に置き直す（docs/decisions/0031-goal-store.md の案B）。ゴールの文、送る YAML、
+ * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開いただけでは、ブレークポイントと観測する箇所を
+ * 替えない。「このゴールで読む」を押すと、このゴールのものに替わる（ReadingPanel）。ゴールの文、送る YAML、
  * メモ、サブゴールを書き換えて保存できる。「このゴールの YAML を送る」から送ると、記録したトレースがこのゴールに入り、
  * ゴールのトレースの一覧に出る（0031 の「トレースをゴールに結ぶ」）。
  * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
@@ -61,14 +46,14 @@ import { SnapshotTools } from "./snapshot/SnapshotTools";
 export function GoalPage() {
   const { goalId = "" } = useParams();
   // ゴールを移ったら、前のゴールの保存の結果を持ち越さないよう、部品ごと作り直す。
-  return <OpenGoalView key={goalId} id={goalId} />;
+  return <GoalView key={goalId} id={goalId} />;
 }
 
-function OpenGoalView({ id }: { id: string }) {
-  const { goal, save, run, reload, discardAndOpen } = useOpenGoal(id);
+function GoalView({ id }: { id: string }) {
+  const { goal, save, run, reload } = useGoal(id);
   switch (goal.state) {
     case "loading":
-      return <Loading>ゴールを開いています</Loading>;
+      return <Loading>ゴールを取得中</Loading>;
     case "failed":
       return <Alert color="danger">{goal.message}</Alert>;
     case "loaded":
@@ -90,7 +75,7 @@ function OpenGoalView({ id }: { id: string }) {
                   このゴールの YAML を送る
                 </Button>
               </Group>
-              <OpenNotice opened={goal} onDiscardAndOpen={discardAndOpen} />
+              <ReadingPanel goal={goal.goal} />
               {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
               <GoalForm
                 key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
@@ -111,7 +96,7 @@ function OpenGoalView({ id }: { id: string }) {
 
 /**
  * 横のパネルのタブ（ブレークポイント、スナップショット）。開いているタブは URL のクエリ（panel）に持つ。
- * ブレークポイントは今のゴールのものになる（OpenGoal が置き直す）。スナップショットは、このゴールで取ったものだけを出し、
+ * ブレークポイントは、読んでいるゴールのものなので、このゴールを読んでいないときは、ここで置いても残らないと書く。スナップショットは、このゴールで取ったものだけを出し、
  * 取るとこのゴールに入る（docs/decisions/0031-goal-store.md の「スナップショットをゴールに結ぶ」）。
  */
 function GoalSideTabs({ goalId }: { goalId: string }) {
@@ -119,6 +104,8 @@ function GoalSideTabs({ goalId }: { goalId: string }) {
   usePageCommands(
     panelCommands({ prefix: "goal", panels: goalPanels, labels: goalPanelLabels, current: panel, select }),
   );
+  const { current } = useCurrentGoal();
+  const elsewhere = current.state === "loaded" && current.goal?.id !== goalId;
   return (
     <Tabs value={panel} onChange={select} keepMounted={false} pl="xs">
       <Tabs.List aria-label="横のパネル">
@@ -129,84 +116,18 @@ function GoalSideTabs({ goalId }: { goalId: string }) {
         ))}
       </Tabs.List>
       <Tabs.Panel value="breakpoints" pt="xs">
+        {elsewhere ? (
+          <Text size="sm" mb="xs" role="note" aria-label="ブレークポイントを保存する所">
+            このゴールを読んでいないので、ここで置くブレークポイントは
+            {current.goal ? `「${current.goal.title}」に保存します。` : "どのゴールにも保存しません。"}
+          </Text>
+        ) : null}
         <BreakpointTools />
       </Tabs.Panel>
       <Tabs.Panel value="snapshots" pt="xs">
         <SnapshotTools goalId={goalId} />
       </Tabs.Panel>
     </Tabs>
-  );
-}
-
-/**
- * 今のゴールにできなかったこと、置けなかったブレークポイント、記録の途中に反映できなかった観測する箇所の知らせ。
- * 開くと外れる観測する箇所の変更があって開かなかったときは、外れるものを並べ、外して開くボタンを出す
- * （docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」。本人の決め: 消える前に出す）。
- */
-function OpenNotice({ opened, onDiscardAndOpen }: { opened: OpenedGoal; onDiscardAndOpen: () => void }) {
-  if (opened.unsaved) {
-    return <UnsavedProbesNotice lines={describeUnsavedProbes(opened.unsaved)} onDiscardAndOpen={onDiscardAndOpen} />;
-  }
-  if (!opened.opened) {
-    return (
-      <Alert color="warning" aria-label="今のゴールにできませんでした">
-        この起動のしかたではブレークポイントを使えないので、今のゴールにせずに開いています。
-      </Alert>
-    );
-  }
-  return (
-    <>
-      {opened.failures.length > 0 ? (
-        <Alert color="warning" aria-label="置けなかったブレークポイント">
-          <Text size="sm">次のブレークポイントは今置けませんでした。場所はゴールに残しています。</Text>
-          <List size="sm">
-            {opened.failures.map((f, i) => (
-              <List.Item key={i}>
-                {describeFailure(f)}
-                <ErrorDetail text={f.message} />
-              </List.Item>
-            ))}
-          </List>
-        </Alert>
-      ) : null}
-      {opened.probeNote ? (
-        <ChangeNoteAlert
-          note={opened.probeNote}
-          label="記録中のトレースに反映できなかった観測する箇所"
-          lead="観測する箇所をこのゴールのものに替えましたが、記録の途中のトレースに反映できなかったものがあります。"
-        />
-      ) : null}
-    </>
-  );
-}
-
-/** 開くと外れる観測する箇所の変更 lines と、外して開くボタン。 */
-function UnsavedProbesNotice({ lines, onDiscardAndOpen }: { lines: string[]; onDiscardAndOpen: () => void }) {
-  return (
-    <Alert color="warning" aria-label="このゴールを開くと外れる観測する箇所">
-      <Stack gap="xs">
-        <Text size="sm">
-          ゴールを開いていないときの観測する箇所の変更は、どのゴールにも保存していません。このゴールを開くと、次の
-          {lines.length}
-          件の変更が外れます。
-        </Text>
-        <List size="sm">
-          {lines.map((l) => (
-            <List.Item key={l} style={{ overflowWrap: "anywhere" }}>
-              {l}
-            </List.Item>
-          ))}
-        </List>
-        <Text size="sm">
-          今はこのゴールを開かずに表示しています。ブレークポイントと観測する箇所は前のままで、このゴールのものに替わっていません。
-        </Text>
-        <Group>
-          <Button variant="default" leftSection={<Glyph icon={actionIcons.detach} />} onClick={onDiscardAndOpen}>
-            変更を外してこのゴールを開く
-          </Button>
-        </Group>
-      </Stack>
-    </Alert>
   );
 }
 

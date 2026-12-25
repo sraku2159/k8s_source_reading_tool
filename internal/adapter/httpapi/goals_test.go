@@ -270,6 +270,19 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	if n := len(got.Msg.GetGoal().GetBreakpoints()); n != 2 {
 		t.Errorf("goal breakpoints after UpdateGoal = %d, want 2 (kept)", n)
 	}
+	// やめると今のゴールがなくなり、ブレークポイントは外れるが、ゴールには残る。
+	if _, err := client.LeaveGoal(ctx, connect.NewRequest(&uiv1.LeaveGoalRequest{})); err != nil {
+		t.Fatalf("LeaveGoal = %v", err)
+	}
+	if got, err := client.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal() != nil {
+		t.Errorf("GetCurrentGoal after LeaveGoal = %v, %v; want no goal", got.Msg.GetGoal(), err)
+	}
+	if got, err := bps.ListBreakpoints(ctx, connect.NewRequest(&uiv1.ListBreakpointsRequest{})); err != nil || len(got.Msg.GetBreakpoints()) != 0 {
+		t.Errorf("breakpoints after LeaveGoal = %v, %v; want none", got.Msg.GetBreakpoints(), err)
+	}
+	if got, err := client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id})); err != nil || len(got.Msg.GetGoal().GetBreakpoints()) == 0 {
+		t.Errorf("goal breakpoints after LeaveGoal = %v, %v; want them kept", got.Msg.GetGoal().GetBreakpoints(), err)
+	}
 	if _, err := client.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: "goal-404"})); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("OpenGoal(unknown) = %v, want not_found", err)
 	}
@@ -298,6 +311,9 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	noBreakpoints := newGoalClient(t, time.Now())
 	if _, err := noBreakpoints.OpenGoal(ctx, connect.NewRequest(&uiv1.OpenGoalRequest{Id: id})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("OpenGoal without breakpoints = %v, want failed_precondition", err)
+	}
+	if _, err := noBreakpoints.LeaveGoal(ctx, connect.NewRequest(&uiv1.LeaveGoalRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("LeaveGoal without breakpoints = %v, want failed_precondition", err)
 	}
 	if got, err := noBreakpoints.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal() != nil {
 		t.Errorf("GetCurrentGoal without breakpoints = %v, %v; want no goal", got.Msg.GetGoal(), err)

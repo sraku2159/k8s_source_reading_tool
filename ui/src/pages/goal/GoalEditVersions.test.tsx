@@ -22,7 +22,7 @@ const openGoal = (traceIds: string[], services: FakeServices) =>
     "/goals/g1",
     createFakeTransport({
       ...services,
-      goals: { openGoal: () => ({ goal: { id: "g1", title: "Pod を増やすのはだれか", traces: traceIds } }) },
+      goals: { getGoal: () => ({ goal: { id: "g1", title: "Pod を増やすのはだれか", traces: traceIds } }) },
     }),
   );
 

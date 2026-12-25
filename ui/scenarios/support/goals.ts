@@ -1,11 +1,10 @@
 // ゴールのページ（ui/src/pages/GoalPage.tsx）のシナリオの部品。前からあるゴールは変えず、試すゴールを新しく作り、終わったら消す。
-// ゴールを画面で開くと、ブレークポイントと観測する箇所がそのゴールのものに替わるので、始める前に開いていたゴールを覚えておき、
-// 終わったら開き直す。
+// 「このゴールで読む」を押すと、ブレークポイントと観測する箇所がそのゴールのものに替わるので、始める前に読んでいたゴールを
+// 覚えておき、終わったら戻す。
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { call, type TraceSummary } from "./api";
 import { deployment } from "./manifests";
 import { tryCall, waitNoRecording } from "./detail";
-import { testName } from "./page";
 import { waitForTraceOf } from "./trace";
 
 /** サブゴールが持つステップの範囲（GoalStepRange の JSON）。 */
@@ -47,7 +46,7 @@ export async function getGoal(request: APIRequestContext, id: string): Promise<G
   return res.goal as GoalJson;
 }
 
-/** 今のゴールの ID。開いていなければ undefined。 */
+/** 読んでいるゴール（バックエンドの今のゴール）の ID。なければ undefined。 */
 export async function currentGoalId(request: APIRequestContext): Promise<string | undefined> {
   return (await call<{ goal?: GoalJson }>(request, "GoalService", "GetCurrentGoal")).goal?.id;
 }
@@ -62,6 +61,19 @@ export async function goalIdFromUrl(page: Page): Promise<string> {
 export async function openGoalPage(page: Page, id: string, query = ""): Promise<void> {
   await page.goto(`/goals/${encodeURIComponent(id)}${query}`);
   await expect(goalForm(page)).toBeVisible();
+}
+
+/** ゴールのページの「このゴールで読む」。読んでいるゴールのページには出ない。 */
+export const readButton = (page: Page) => page.getByRole("button", { name: "このゴールで読む", exact: true });
+
+/** 画面の上に、どのページでも出る、読んでいるゴールの名前と「やめる」。 */
+export const readingBar = (page: Page) => page.getByRole("group", { name: "読んでいるゴール", exact: true });
+
+/** ゴールのページを開いて「このゴールで読む」を押し、ブレークポイントと観測する箇所がこのゴールのものに替わるまで待つ。 */
+export async function readGoal(page: Page, id: string, query = ""): Promise<void> {
+  await openGoalPage(page, id, query);
+  await readButton(page).click();
+  await expect(page.getByText("このゴールを読んでいます", { exact: true })).toBeVisible();
 }
 
 /** ゴールの文、YAML、メモ、サブゴールの欄。 */
@@ -81,7 +93,7 @@ export class GoalBox {
   private before: string | undefined;
 
   /**
-   * 今のゴールを覚える。どのゴールにも残していないブレークポイントや観測する箇所の変更があれば、試すと外れてしまうので失敗に
+   * 読んでいるゴールを覚える。どのゴールにも残していないブレークポイントや観測する箇所の変更があれば、試すと外れてしまうので失敗に
    * する。
    */
   async start(request: APIRequestContext): Promise<void> {
@@ -90,7 +102,7 @@ export class GoalBox {
       const placed = await call<{ breakpoints?: { id: string }[] }>(request, "BreakpointService", "ListBreakpoints");
       expect(
         [...(await unsavedProbeChanges(request)), ...(placed.breakpoints ?? []).map((b) => `ブレークポイント ${b.id}`)],
-        "どのゴールにも残していない変更があります。シナリオで外してしまうので、先に元に戻すか、ゴールを開いて残してください",
+        "どのゴールにも残していない変更があります。シナリオで外してしまうので、先に元に戻すか、「このゴールで読む」を押したゴールで置き直してください",
       ).toEqual([]);
     }
   }
@@ -107,7 +119,7 @@ export class GoalBox {
     return this.own(id);
   }
 
-  /** 作ったゴールを消し（結んだトレースは残る）、始める前のゴールを開き直す。 */
+  /** 作ったゴールを消し（結んだトレースは残る）、始める前に読んでいたゴールに戻す。 */
   async finish(request: APIRequestContext): Promise<void> {
     const current = await currentGoalId(request);
     if (this.before !== undefined) {
@@ -115,9 +127,7 @@ export class GoalBox {
         await call(request, "GoalService", "OpenGoal", { id: this.before, discardUnsavedProbes: true });
       }
     } else if (current !== undefined && this.created.has(current)) {
-      // 前に開いていたゴールがないので、ブレークポイントも観測する箇所の変更もない空のゴールを開いてから消す。
-      const empty = await this.create(request, { title: testName("empty") });
-      await call(request, "GoalService", "OpenGoal", { id: empty, discardUnsavedProbes: true });
+      await call(request, "GoalService", "LeaveGoal");
     }
     for (const id of this.created) {
       await tryCall(request, "GoalService", "DeleteGoal", { id });

@@ -374,6 +374,11 @@ service GoalService {
   // failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
   // ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
   rpc OpenGoal(OpenGoalRequest) returns (OpenGoalResponse);
+  // LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
+  // コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
+  // 変えないので、OpenGoal でまた置き直せる。今のゴールがなければ何もしない。
+  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す。
+  rpc LeaveGoal(LeaveGoalRequest) returns (LeaveGoalResponse);
   // GetCurrentGoal は今のゴールを返す。今のゴールがない（開いていない、消した、ブレークポイントを使えない起動のしかた）
   // ときは goal を返さない。
   rpc GetCurrentGoal(GetCurrentGoalRequest) returns (GetCurrentGoalResponse);
@@ -2034,6 +2039,12 @@ message OpenGoalResponse {
   reserved "probes_not_applied";
   // probe_change は、観測する箇所をこのゴールのものに替えた結果。
   ProbeChange probe_change = 5;
+}
+
+message LeaveGoalRequest {}
+message LeaveGoalResponse {
+  // probe_change は、観測する箇所を組み込みのものに戻した結果。
+  ProbeChange probe_change = 1;
 }
 
 // UnsavedProbes は、ゴールを開くと外れる観測する箇所の変更（今のゴールがないときに足した・外した分）。OpenGoal の

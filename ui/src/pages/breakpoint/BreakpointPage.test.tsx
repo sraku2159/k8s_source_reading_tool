@@ -243,18 +243,18 @@ describe("BreakpointPage", () => {
     const form = await openForm();
     // 置く前: 動いていないコンポーネントを選んだときだけ、どうなるかを出す。
     const note = await within(form).findByRole("note", { name: "動いていないコンポーネントの案内" });
-    expect(note.textContent).toContain("etcd は動いていません。ゴールを開いていれば、「準備中」として");
+    expect(note.textContent).toContain("etcd は動いていません。読んでいるゴールがあれば、「準備中」として");
     expect(within(note).getByRole("link", { name: "ゴールの一覧" }).getAttribute("href")).toBe("/goals");
     fireEvent.change(within(form).getByRole("combobox"), { target: { value: "kube-scheduler" } });
     expect(within(form).queryByRole("note")).toBeNull();
     fireEvent.change(within(form).getByRole("combobox"), { target: { value: "etcd" } });
 
-    // 置けなかったとき: ゴールを開けば覚えておけることを出す。
+    // 置けなかったとき: 読んでいるゴールがあれば覚えておけることを出す。
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.main" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
     const alert = await screen.findByRole("alert", { name: "操作の失敗" });
     expect(alert.textContent).toBe(
-      "ブレークポイントを置くことに失敗しました。コンポーネントが動いていません。ゴールを開いてから置くと、「準備中」として場所を覚えておき、起動したときに置きます",
+      "ブレークポイントを置くことに失敗しました。コンポーネントが動いていません。ゴールのページで「このゴールで読む」を押してから置くと、「準備中」として場所を覚えておき、起動したときに置きます",
     );
   });
 
