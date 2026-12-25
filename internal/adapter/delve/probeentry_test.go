@@ -15,7 +15,7 @@ import (
 )
 
 // Delve が関数の名前で置く番地（prologue_end）と行で置く番地を直したあと、eBPF の入口の uprobe の番地とも、中断のあとにやり直す
-// 命令の列の先頭とも重ならないことを、amd64 と arm64、最適化したビルドと -N -l のビルドで確かめる。
+// 命令の列の先頭とも重ならず、スタックの確かめより前にもならないことを、amd64 と arm64、最適化したビルドと -N -l のビルドで確かめる。
 func TestStopAddr(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
@@ -40,6 +40,8 @@ func TestStopAddr(t *testing.T) {
 					{"関数の名前（Issue #531）", small, prologueEnd(t, path, small), true},
 					{"関数の名前、大きいフレーム", far, prologueEnd(t, path, far), true},
 					{"関数を書いた行、大きいフレーム", far, prologueEnd(t, path, far), false},
+					{"関数の名前、関数の先頭", far, only(t, bin, far).Entry, true},
+					{"関数を書いた行、関数の先頭", far, only(t, bin, far).Entry, false},
 				}
 				if !optimized { // 最適化すると、この行の命令はなくなる
 					file, line := markedSource(t, bin, "testdata/prologue/main.go", "// far:line")
@@ -61,7 +63,10 @@ func TestStopAddr(t *testing.T) {
 					if entry, err := bin.EntryAfterStackCheck(f); err != nil || entry == got {
 						t.Errorf("%s: %#x is on the entry probe (%#x, %v)", tc.name, got, entry, err)
 					}
-					if want := arch == "arm64"; (got != tc.addr) != want {
+					if after := afterStackCheck(t, bin, f); got < after {
+						t.Errorf("%s: %#x is before the end of the stack check (%#x)", tc.name, got, after)
+					}
+					if want := arch == "arm64" || tc.addr == f.Entry; (got != tc.addr) != want {
 						t.Errorf("%s: moved from %#x to %#x, want moved = %v", tc.name, tc.addr, got, want)
 					}
 				}
@@ -95,6 +100,16 @@ func TestBinaryMover(t *testing.T) {
 	if in[0] != pe+bias {
 		t.Errorf("move changed its input: %#x", in)
 	}
+}
+
+// afterStackCheck は、関数 f のスタックの確かめのあとの、eBPF の入口の uprobe の番地を返す。確かめがなければテストを落とす。
+func afterStackCheck(t *testing.T, bin *binfo.Binary, f *binfo.Func) uint64 {
+	t.Helper()
+	after, err := bin.EntryAfterStackCheck(f)
+	if err != nil || after == f.Entry {
+		t.Fatalf("EntryAfterStackCheck(%s) = %#x, %v; want an address after the entry %#x", f.Name, after, err, f.Entry)
+	}
+	return after
 }
 
 // only は、バイナリに1つだけある関数 fn の本体を返す。

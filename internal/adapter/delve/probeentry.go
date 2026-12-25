@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Delve が選んだ番地に、そのままブレークポイントを置けないことが2つある。
+// Delve が選んだ番地に、そのままブレークポイントを置けないことが3つある。
 //
 //   - eBPF の入口の uprobe と同じ番地。割り込みをカーネルの uprobe が先に受け取り、Delve は止まらない（実験 0017）。Delve は関数の名前で
 //     置くとき DWARF の prologue_end の番地に置く（Delve v1.27.2 pkg/proc/bininfo.go:389 FirstPCAfterPrologue）。eBPF の入口の
@@ -19,7 +19,12 @@ import (
 //     forksnap はデバッガを付けているあいだ止めるので（agent.AttachDebug）、番地が同じでもぶつからない。arm64 の次の命令は、まだ
 //     スタックポインタを動かす前で、引数は入口と同じレジスタにある。
 //   - 中断のあとにやり直す命令の列の先頭（arm64）。止まったあとに続きを実行した直後に中断が入ると、先頭に戻って、同じ呼び出しで
-//     もう一度止まりうる（コードを読んで見つけたもので、Mac では再現していない。実験 0017 の 2026-12-25 の追記）。eBPF の観測と同じく、列の最後の命令に置き直す（binfo.OnceAddr）。
+//     もう一度止まりうる（コードを読んで見つけたもので、Mac では再現していない。実験 0017 の 2026-12-25 の追記）。eBPF の観測と
+//     同じく、列の最後の命令に置き直す（binfo.OnceAddr）。
+//   - スタックの確かめより前。スタックを伸ばしたときと、確かめで goroutine が中断されたときは、関数の先頭からやり直すので、同じ
+//     呼び出しで何度も止まる。Go 1.14 までの arm64 のバイナリには prologue_end がなく、Delve は命令の並びから確かめの終わりを探すが、
+//     フレームが 4KiB を超える関数では見つけられず、関数の先頭に置く（Delve v1.5.0 pkg/proc/arm64_disasm.go の prologuesARM64）。
+//     eBPF の入口の uprobe と同じ番地まで進めてから、上の2つを直す。
 //
 // 行で置いた観測と同じ行に、行でブレークポイントを置いたときは、どちらも同じ番地になり、止まらない。これは置き直さず、画面で知らせる
 // （実験 0017 の案A、usecase.Breakpoints）。
@@ -32,11 +37,11 @@ func stopAddr(bin *binfo.Binary, addr uint64, named bool) (uint64, error) {
 	if !ok {
 		return addr, nil
 	}
-	once, err := bin.OnceAddr(f, addr)
+	entry, err := bin.EntryAfterStackCheck(f)
 	if err != nil {
 		return 0, err
 	}
-	entry, err := bin.EntryAfterStackCheck(f)
+	once, err := bin.OnceAddr(f, max(addr, entry))
 	if err != nil || once != entry || (!named && entry == f.Entry) {
 		return once, err
 	}
