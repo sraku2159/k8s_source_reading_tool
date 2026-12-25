@@ -6,6 +6,7 @@ package delve_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,6 +18,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
+// cannotDump は、試している Delve にコアダンプを取る操作（DumpStart、v1.6.1 から）がないか。
+var cannotDump = testDelveVersion == "v1.5.0"
+
+// コアダンプを取れない Delve では、スナップショットは「デバッガが付いている」という誤り（domain.ErrDebuggerAttached）で断る。
+// 断っても、対象とブレークポイントは、取れたときと同じように使える。
 func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
@@ -54,8 +60,9 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	}
 
 	// 動いているあいだに取っても、止まった知らせは出ず、取ったあとは動き続ける。
-	running := takeAndOpen(ctx, t, a, "running", tg.process)
-	if _, ok := stackWith(ctx, t, running, probeFunction); ok {
+	if cannotDump {
+		refuseDump(ctx, t, a, "running", tg.process)
+	} else if _, ok := stackWith(ctx, t, takeAndOpen(ctx, t, a, "running", tg.process), probeFunction); ok {
 		t.Errorf("a goroutine of the running process is in %s", probeFunction)
 	}
 	select {
@@ -72,13 +79,16 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the breakpoint did not stop the process after the snapshot")
 	}
-	held := takeAndOpen(ctx, t, a, "held", tg.process)
-	values, ok := stackWith(ctx, t, held, probeFunction)
-	if !ok {
-		t.Fatalf("no goroutine of the stopped process is in %s", probeFunction)
-	}
-	if r := findValue(values.Args, "r"); r == nil || r.Unreadable != "" {
-		t.Errorf("args of %s in the snapshot = %+v, want a readable r", probeFunction, values.Args)
+	if cannotDump {
+		refuseDump(ctx, t, a, "held", tg.process)
+	} else {
+		values, ok := stackWith(ctx, t, takeAndOpen(ctx, t, a, "held", tg.process), probeFunction)
+		if !ok {
+			t.Fatalf("no goroutine of the stopped process is in %s", probeFunction)
+		}
+		if r := findValue(values.Args, "r"); r == nil || r.Unreadable != "" {
+			t.Errorf("args of %s in the snapshot = %+v, want a readable r", probeFunction, values.Args)
+		}
 	}
 
 	// 止まったままなので、スタックを読めて、続きを実行できる。
@@ -91,10 +101,9 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	tg.answer(t)
 }
 
-// takeAndOpen は、バックエンドと同じ順にスナップショットを取り、開く。
-func takeAndOpen(ctx context.Context, t *testing.T, a *agent.Agent, id domain.SnapshotID, p domain.Process) port.SnapshotView {
+// take は、バックエンドと同じ順にスナップショットを取り、DumpForSnapshot の結果を返す。
+func take(ctx context.Context, t *testing.T, a *agent.Agent, id domain.SnapshotID, p domain.Process) (domain.ComponentDump, error) {
 	t.Helper()
-	start := time.Now()
 	if err := a.FreezeForSnapshot(ctx, []domain.Process{p}); err != nil {
 		t.Fatalf("FreezeForSnapshot: %v", err)
 	}
@@ -102,6 +111,22 @@ func takeAndOpen(ctx context.Context, t *testing.T, a *agent.Agent, id domain.Sn
 	if thawErr := a.ThawAfterSnapshot(ctx); thawErr != nil {
 		t.Errorf("ThawAfterSnapshot: %v", thawErr)
 	}
+	return dump, err
+}
+
+// refuseDump は、スナップショットが domain.ErrDebuggerAttached で断られることを確かめる。
+func refuseDump(ctx context.Context, t *testing.T, a *agent.Agent, id domain.SnapshotID, p domain.Process) {
+	t.Helper()
+	if _, err := take(ctx, t, a, id, p); !errors.Is(err, domain.ErrDebuggerAttached) {
+		t.Fatalf("DumpForSnapshot with Delve %s = %v, want ErrDebuggerAttached", testDelveVersion, err)
+	}
+}
+
+// takeAndOpen は、バックエンドと同じ順にスナップショットを取り、開く。
+func takeAndOpen(ctx context.Context, t *testing.T, a *agent.Agent, id domain.SnapshotID, p domain.Process) port.SnapshotView {
+	t.Helper()
+	start := time.Now()
+	dump, err := take(ctx, t, a, id, p)
 	if err != nil {
 		t.Fatalf("DumpForSnapshot: %v", err)
 	}
