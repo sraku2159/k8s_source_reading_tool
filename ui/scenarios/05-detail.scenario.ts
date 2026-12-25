@@ -213,7 +213,8 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await expect(argItem(page, "key")).toContainText(`default/${name}`);
 
     // 入口で取ったスナップショットを開くと、呼び出し元のフレームの引数も読める（#372）。interface の値には中身の型が付き、
-    // ポインタは指す先のフィールドまで開ける。
+    // ポインタは、指す先の構造体（*dc）、そのフィールドの順に、1つずつ開ける。閉じているあいだの要約には、はじめの3つの
+    // フィールドの名前だけを出す。
     await openFinishedTrace(page, trace.id);
     await page
       .getByRole("link", { name: /^スナップショット .+ の goroutine を見る$/ })
@@ -224,7 +225,9 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await openFrameValues(stack, "deployment.(*DeploymentController).processNextWorkItem");
     await expect(argItem(stack, "ctx")).toContainText(/context\.\w+Ctx/);
     await argItem(stack, "dc").getByRole("button", { name: "dc を開く", exact: true }).click();
-    await expect(argItem(stack, "dc")).toContainText("dLister");
+    const target = argItem(stack, "dc").getByRole("listitem", { name: "*dc", exact: true });
+    await target.getByRole("button", { name: "*dc を開く", exact: true }).click();
+    await expect(target.getByRole("listitem", { name: "dLister", exact: true })).toBeVisible();
 
     // 元に戻す（画面の「外す」で外す）。
     await page.goto("/detailed-functions");

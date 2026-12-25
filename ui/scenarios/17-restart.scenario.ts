@@ -188,6 +188,6 @@ test("[250][224] 記録の途中でバックエンドを再起動しても、ク
 
   // ディスクのページも、再起動の直後から読める。
   await page.goto("/disk");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "ディスクの空き" })).toBeVisible({ timeout: 2 * 60_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

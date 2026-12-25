@@ -14,6 +14,7 @@ import {
   pressSubmit,
   replaceEditorLine,
 } from "./support/submit";
+import { goplsTimeoutMs } from "./support/source";
 import { recording, submitWithoutRecording, waitFinished, waitIdle } from "./support/trace";
 import { deployment } from "./support/manifests";
 
@@ -154,21 +155,25 @@ test("[127][128][129] 横のパネルの、概要、定義、フィールド、�
   await expect(panel).toContainText("Deployment enables declarative updates for Pods and ReplicaSets.");
 
   await tabs.getByRole("tab", { name: "フィールド" }).click();
-  // 子のフィールドは、親を開くまで出さない（全部を並べると長いため）。
-  await expect(panel).not.toContainText("spec.replicas");
-  await panel.getByRole("button", { name: "spec の子のフィールド", exact: true }).click();
-  await expect(panel).toContainText("spec.replicas");
+  // 子のフィールドは、親を開くまで出さない（全部を並べると長いため）。行には名前だけを出し、パスは読み上げの名前にする。
+  const spec = panel.getByRole("listitem", { name: "spec", exact: true });
+  const replicas = spec.getByRole("listitem", { name: "spec.replicas", exact: true });
+  await expect(spec).toBeVisible();
+  await expect(replicas).toHaveCount(0);
+  await spec.getByRole("button", { name: "spec の子のフィールド", exact: true }).click();
+  await expect(replicas).toContainText("replicas");
+  await expect(replicas).toContainText("integer");
 
   await tabs.getByRole("tab", { name: "関連" }).click();
   // 種類の informer を取り出している箇所。Deployment は deployment controller で使う。
-  await expect(panel.getByRole("region", { name: /controller/ }).first()).toBeVisible({ timeout: 60_000 });
-  await expect(panel.getByRole("link").first()).toHaveAttribute("href", /\/components\/kube-apiserver\/source/);
+  await expect(panel.getByRole("region", { name: /controller/ }).first()).toBeVisible({ timeout: goplsTimeoutMs });
+  await expect(panel.getByRole("link").first()).toHaveAttribute("href", /\/components\/kube-apiserver\/code\?/);
 
   await tabs.getByRole("tab", { name: "定義" }).click();
   const definition = panel.getByRole("link", { name: /k8s\.io\/api\/apps\/v1\/types\.go:\d+/ });
   await expect(definition).toBeVisible({ timeout: 60_000 });
   await definition.click();
-  await expect(page).toHaveURL(/\/components\/kube-apiserver\/source/);
+  await expect(page).toHaveURL(/\/components\/kube-apiserver\/code\?/);
   expect(errors).toEqual([]);
 });
 

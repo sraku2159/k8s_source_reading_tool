@@ -296,13 +296,16 @@ test("[170][171] ボタンと H と L でスタックを外と中にたどると
   const opened = stack.getByLabel("開いているフレーム");
   const list = page.getByRole("list", { name: "記録したスタック" });
   const current = list.locator("li[aria-current=true]");
-  /** N 番目（1から）のフレームを開いていること。真ん中の見出しと、変数のタブの選んでいる行が、同じ関数になる。 */
-  const expectFrame = async (n: number) => {
+  /**
+   * N 番目（1から）のフレームを開いていること。真ん中の見出しと、変数のタブの選んでいる行が、同じ関数になる。コードを表示して
+   * いることは、ソースのある関数にだけ出る。
+   */
+  const expectFrame = async (n: number, { source }: { source: boolean } = { source: true }) => {
     await expect(opened).toContainText(new RegExp(`^フレーム ${n} / \\d+`));
     const name = (await opened.locator("code").textContent()) ?? "";
     await expect(current).toHaveCount(1);
     await expect(current.locator("code").first()).toHaveText(name);
-    await expect(current).toContainText("この関数のコードを表示しています。");
+    await expect(current.getByText("この関数のコードを表示しています。")).toHaveCount(source ? 1 : 0);
   };
   await expectFrame(1);
   await expect(stack.getByRole("button", { name: "中へ入る" })).toBeDisabled();
@@ -310,14 +313,14 @@ test("[170][171] ボタンと H と L でスタックを外と中にたどると
   await expect(page).toHaveURL(/frame=1/);
   // syncDeployment は syncHandler に値として渡してあるので、すぐ外側は、コンパイラが作った関数（syncDeployment-fm）になる。
   // これにはソースがないので、ソースの代わりに理由を出すのが正しい。
-  await expectFrame(2);
+  await expectFrame(2, { source: false });
   await expect(readCenter(page)).toContainText("この関数はコンパイラが作ったものなので、ソースコードはありません。");
   // その外側は、syncHandler を呼び出している行。
   await page.keyboard.press("h");
   await expectFrame(3);
   await expect(editorLines(readCenter(page))).toContainText("dc.syncHandler(ctx, key)");
   await page.keyboard.press("l");
-  await expectFrame(2);
+  await expectFrame(2, { source: false });
   await stack.getByRole("button", { name: "中へ入る" }).click();
   await expectFrame(1);
   await expect(editorLines(readCenter(page))).toContainText(syncDeploymentSignature);
