@@ -38,20 +38,18 @@ var (
 		`link|ringbuf|rpc2|api|proc)\.[A-Z]\w+`)
 )
 
-// Select は、差分 files と PR の本文 body に合う視点を返す。モデルが読めるものを1つも変えていなければ空。
+// Select は、差分 files に合う視点を返す。モデルが読めるものを1つも変えていなければ空。
 //
 //   - Go は、足した行の語を数え、下限に届いた視点のうち、下限に比べて多いほうを1つ選ぶ。
 //   - 画面は、コードが、文とコメントのほかに変わっていれば選ぶ。
-//   - Claims は、受入条件を挙げた PR、実験を変えた PR と、ほかの視点が1つもない PR で選ぶ。Go と画面の両方を選んだ PR では、
-//     トークンを抑えるため、実験を変えたときだけ選ぶ。
-func Select(files []diff.File, body string) []Lens {
+//   - Claims は、ほかの視点が1つもない PR でだけ選ぶ（トークンを抑えるため）。
+func Select(files []diff.File) []Lens {
 	failure, contract := 0, 0
-	readable, experiment, ui := false, false, false
+	readable, ui := false, false
 	for _, f := range files {
 		failure += Failure.Score(f)
 		contract += Contract.Score(f)
 		readable = readable || claims.Readable(f.Name)
-		experiment = experiment || claims.Experiment(f.Name)
 		ui = ui || UI.Score(f) > 0
 	}
 	var out []Lens
@@ -64,7 +62,7 @@ func Select(files []diff.File, body string) []Lens {
 	if ui {
 		out = append(out, UI)
 	}
-	if readable && (len(out) == 0 || experiment || len(out) == 1 && claims.Acceptance(body) != "") {
+	if readable && len(out) == 0 {
 		out = append(out, Claims)
 	}
 	return out

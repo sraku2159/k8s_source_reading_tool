@@ -40,12 +40,20 @@ func publish(call api, repo, pr, commit, packed string) error {
 		r = record.Review{Commit: commit, NotRun: []string{}, Runs: []record.Run{{Lens: "準備", Error: "レビューを始める前に止まりました。ジョブのログを見てください", Findings: []record.Finding{}}}}
 	}
 	r = record.Settle(r)
-	if _, err := call("POST", "repos/"+repo+"/issues/"+pr+"/comments", map[string]string{"body": record.Comment(r)}); err != nil {
+	last, lastErr := lastTuning(call, repo)
+	open := 0
+	if last.State == "open" {
+		open = last.Number
+	}
+	if _, err := call("POST", "repos/"+repo+"/issues/"+pr+"/comments", map[string]string{"body": record.Comment(r, open)}); err != nil {
 		return err
 	}
-	if err := tune(call, repo); err != nil {
+	if lastErr == nil {
+		lastErr = tune(call, repo, last)
+	}
+	if lastErr != nil {
 		// 見直しの判定は次のレビューでもう一度行うので、レビューは失敗にしない。
-		fmt.Printf("::warning::見直しの条件を確かめられませんでした: %s\n", strings.ReplaceAll(err.Error(), "\n", " "))
+		fmt.Printf("::warning::見直しの条件を確かめられませんでした: %s\n", strings.ReplaceAll(lastErr.Error(), "\n", " "))
 	}
 	for _, run := range r.Runs {
 		if run.Error != "" {
@@ -73,11 +81,10 @@ type issue struct {
 	Merged  string `json:"merged_at"`
 }
 
-// tune は、前の見直しからの記録を数え、始める条件に当てはまれば、見直しの Issue を1つ作る。開いた見直しがあれば何もしない。
-func tune(call api, repo string) error {
-	last, err := lastTuning(call, repo)
-	if err != nil || last.State == "open" {
-		return err
+// tune は、前の見直し last からの記録を数え、始める条件に当てはまれば、見直しの Issue を1つ作る。last が開いていれば何もしない。
+func tune(call api, repo string, last issue) error {
+	if last.State == "open" {
+		return nil
 	}
 	comments, err := pages[comment](call, "repos/"+repo+"/issues/comments?sort=created&direction=desc"+since(last.Created), 10, nil)
 	if err != nil {
@@ -115,6 +122,7 @@ func since(t string) string {
 	return "&since=" + t
 }
 
+// lastTuning は、いちばん新しい見直しの Issue を返す。なければゼロ値。
 func lastTuning(call api, repo string) (issue, error) {
 	is, err := pages[issue](call, "repos/"+repo+"/issues?state=all&sort=created&direction=desc&creator="+strings.NewReplacer("[", "%5B", "]", "%5D").Replace(bot), 1, nil)
 	if err != nil {

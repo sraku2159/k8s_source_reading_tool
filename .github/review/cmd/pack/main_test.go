@@ -40,15 +40,21 @@ var module = map[string]string{
 	"internal/core/usecase/u.go": "package usecase\n\nimport \"example.com/m/internal/core/port\"\n\nfunc Use(s port.Store) error { return s.Save(\"x\") }\n",
 }
 
-func TestLoad(t *testing.T) {
+// tree は、files を一時的なディレクトリに書き、その場所を返す。
+func tree(t *testing.T, files map[string]string) string {
+	t.Helper()
 	dir := t.TempDir()
-	for name, body := range module {
+	for name, body := range files {
 		p := filepath.Join(dir, name)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o755), os.WriteFile(p, []byte(body), 0o644)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ix, err := load(dir, map[string][]int{"internal/file/file.go": {8}})
+	return dir
+}
+
+func TestLoad(t *testing.T) {
+	ix, err := load(tree(t, module), map[string][]int{"internal/file/file.go": {8}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,8 +82,13 @@ func TestLoad(t *testing.T) {
 }
 
 func TestChangedLines(t *testing.T) {
-	diff := strings.Join([]string{"--- a/x.go", "+++ b/x.go", "@@ -3,3 +5,3 @@ func", " a", "-b", "+c", "+d", " e", "-f"}, "\n")
-	if got := changedLines(diff)["x.go"]; !slices.Equal(got, []int{6, 6, 7, 9}) {
+	// 次のファイルの見出しと、-- で始まる行を消した行を、取り違えない。
+	diff := strings.Join([]string{
+		"diff --git a/x.go b/x.go", "--- a/x.go", "+++ b/x.go", "@@ -3,3 +5,3 @@ func", " a", "-b", "+c", "+d", " e", "--- f",
+		"diff --git a/y.go b/y.go", "index 1..2 100644", "--- a/y.go", "+++ b/y.go", "@@ -1 +1 @@", "-a", "+b", "@@ -5 +4,0 @@", "-消しただけ",
+	}, "\n")
+	got := changedLines(diff)
+	if !slices.Equal(got["x.go"], []int{6, 6, 7, 9}) || !slices.Equal(got["y.go"], []int{1, 1, 5}) || len(got) != 2 {
 		t.Errorf("changedLines = %v", got)
 	}
 }

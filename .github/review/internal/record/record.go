@@ -109,8 +109,8 @@ const (
 	maxNotes   = 5 // 機械の検査が見つけた違反を出す数
 )
 
-// Comment は、PR に書くコメントの全文を返す。
-func Comment(r Review) string {
+// Comment は、PR に書くコメントの全文を返す。tuning は、開いている見直しの Issue の番号で、なければ 0。
+func Comment(r Review, tuning int) string {
 	var b strings.Builder
 	rec := encode(r)
 	fmt.Fprintf(&b, "## コードレビュー\n\n%s\n\nレビューした commit: `%s`\n", headline(r), r.Commit)
@@ -158,6 +158,9 @@ func Comment(r Review) string {
 			names[i] = "「" + name(id) + "」"
 		}
 		fmt.Fprintf(&b, "\n%sは、この差分では動かしていません。\n", strings.Join(names, ""))
+	}
+	if tuning != 0 {
+		fmt.Fprintf(&b, "\n見直しの Issue #%d が開いています。レビューの見逃し、トークン、誤った指摘のどれかが、見直す条件に達しています。\n", tuning)
 	}
 	b.WriteString("\n画面の見た目（色、位置、折り返し）は、どの視点でも見ていません。\n")
 	b.WriteString("\n" + rec + "\n")
