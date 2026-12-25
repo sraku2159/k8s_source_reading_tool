@@ -120,6 +120,7 @@ kaidoku-dev は、K8s解読室の執筆者が Kubernetes と、それを構成�
   - コンポーネントとステップの種類ごとの数が一致する。
   - ただし、controller の sync の繰り返しと、workqueue にキーを積む処理は、1回以上あることだけを比べる。workqueue は、まだ取り出されていない同じキーの追加を1つにまとめるので、これらの回数は変更が届くタイミングで変わる（[queue.go#L233-L239](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L233-L239)）。回数を1回として扱うのは比べるときだけで、トレースには繰り返したステップをすべて並べる（[データの追跡とソースコードリーディング](#データの追跡とソースコードリーディング)）。
   - workqueue で同じキーをまとめる処理と、処理中に足されたキーを積み直す処理は比べない。どちらも、同じキーの2回目の追加が取り出しの前か処理中に届いたときだけ通るので、通るかどうかもタイミングで決まる（[queue.go#L233-L239](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L233-L239)、[queue.go#L295-L297](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/client-go/util/workqueue/queue.go?plain=1#L295-L297)）。
+  - etcd が断った書き込みは比べない。kube-apiserver は、読んだあとにほかの書き込みが先に入ると etcd に断られ、読み直してもう一度書く。断られるかどうかはタイミングで決まる（[store.go の GuaranteedUpdate](https://github.com/kubernetes/kubernetes/blob/v1.36.0/staging/src/k8s.io/apiserver/pkg/storage/etcd3/store.go?plain=1#L597-L615)）。書き直した分は、成功した書き込みとして数に入る。
   - 送信した内容で数が決まるステップが、その数だけそろっている。例えば replicas: 3 の Deployment では、Pod の POST と binding の POST が3回ずつある。
 - リアルタイム: 処理が起きてから1秒以内に画面に反映されることです。
 - ドキュメントと一致: 参照先からビルドしたバイナリの `--help` の説明文と一致することです。

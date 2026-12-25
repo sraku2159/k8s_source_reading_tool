@@ -17,6 +17,8 @@ export interface StepJson {
   function?: string;
   goroutine?: string;
   keys?: KeyJson[];
+  /** 観測する箇所で取り出した値。 */
+  extracted?: Record<string, string>;
 }
 
 /** ステップどうしの関連付け（kaidoku.trace.v1.Link の JSON）。 */
@@ -164,13 +166,26 @@ export const notComparedKinds: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）と関連付けられなかった処理を除く（画面の比較
+ * etcd が断った書き込みのステップの ID。読んだあとにほかの書き込みが先に入ると、etcd は断り、kube-apiserver は読み直して書き直す。
+ * 断られるかどうかはタイミングで決まる（画面の比較 ui/src/pages/trace/compare.ts の rejectedWrites と同じ）。
+ */
+function rejectedWrites(trace: TraceJson): Set<string> {
+  const steps = trace.steps ?? [];
+  const rejected = new Set(steps.filter((s) => s.extracted?.succeeded === "false").map((s) => s.id));
+  const receives = new Set(steps.filter((s) => s.kind === "etcd-receive").map((s) => s.id));
+  const links = trace.result?.links ?? [];
+  return new Set([...rejected, ...links.filter((l) => rejected.has(l.to) && receives.has(l.from)).map((l) => l.from)]);
+}
+
+/**
+ * 比べるステップ。関係しない処理（GetTrace がデフォルトで除く）、関連付けられなかった処理、etcd が断った書き込みを除く（画面の比較
  * ui/src/pages/trace/compare.ts と同じ）。取りこぼしたイベントの数（Trace.losses）はステップではないので入らない。
  */
 function comparableSteps(trace: TraceJson): StepJson[] {
   const unrelated = new Set(trace.result?.unrelated ?? []);
   const uncorrelated = new Set(trace.result?.uncorrelated ?? []);
-  return (trace.steps ?? []).filter((s) => !unrelated.has(s.id) && !uncorrelated.has(s.id));
+  const rejected = rejectedWrites(trace);
+  return (trace.steps ?? []).filter((s) => !unrelated.has(s.id) && !uncorrelated.has(s.id) && !rejected.has(s.id));
 }
 
 /**

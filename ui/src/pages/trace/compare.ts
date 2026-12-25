@@ -33,6 +33,19 @@ export const notComparedKinds: ReadonlySet<string> = new Set([
   "workqueue-requeue",
 ]);
 
+/**
+ * etcd が断った書き込みのステップの ID。kube-apiserver は、キーの ModRevision を比べて書く。読んだあとにほかの書き込みが先に
+ * 入ると etcd は書かずに断り（succeeded が false）、kube-apiserver は読み直してもう一度書く（apiserver v1.36.0 etcd3/store.go の
+ * GuaranteedUpdate）。断られるかどうかはタイミングで決まり、書き直した分は成功した書き込みとして数に入るので、比べない。
+ * 断った結果は Txn の戻りにあるので、関連付けでつながる受信（etcd-receive）も同じ書き込みとして除く。
+ */
+function rejectedWrites(trace: Trace): ReadonlySet<string> {
+  const rejected = new Set(trace.steps.filter((s) => s.extracted.succeeded === "false").map((s) => s.id));
+  const receives = new Set(trace.steps.filter((s) => s.kind === "etcd-receive").map((s) => s.id));
+  const links = trace.result?.links ?? [];
+  return new Set([...rejected, ...links.filter((l) => rejected.has(l.to) && receives.has(l.from)).map((l) => l.from)]);
+}
+
 /** ステップの種類の比べ方。count は数まで比べ、at-least-once は1回以上あるかだけを比べ、not-compared は比べない。 */
 export type CompareRule = "count" | "at-least-once" | "not-compared";
 
@@ -74,17 +87,18 @@ export interface TraceComparison {
   same: boolean;
   /** 組を、A に最初に現れた順に並べ、B にしかない組をそのあとに B に最初に現れた順に並べる。 */
   groups: CompareGroup[];
-  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理）の数。 */
+  /** 比べなかったステップ（送信したデータに関係しない処理、関連付けられなかった処理、etcd が断った書き込み）の数。 */
   excluded: { a: number; b: number };
 }
 
 /**
- * 比べるステップ（関連付けられたステップ）。処理の流れの順。送信したデータに関係しない処理は、トレースの表示の既定と同じく
- * 比べない。起動の記録（isStartup）は、関係する処理に絞らず、関連付けられなかった処理も分けないので、すべてのステップを
+ * 比べるステップ（関連付けられたステップ）。処理の流れの順。送信したデータに関係しない処理は、トレースの表示のデフォルトと同じく
+ * 比べない。etcd が断った書き込みも比べない（rejectedWrites）。起動の記録（isStartup）は、関係する処理に絞らず、関連付けられなかった処理も分けないので、すべてのステップを
  * 比べる。取りこぼしたイベントの数（Trace.losses）はステップではないので比べない。
  */
 function comparableRows(trace: Trace): StepRow[] {
-  return buildTraceView(trace).rows;
+  const rejected = rejectedWrites(trace);
+  return buildTraceView(trace).rows.filter((row) => !rejected.has(row.step.id));
 }
 
 const groupKey = (row: StepRow) => JSON.stringify([row.step.component, row.step.kind]);

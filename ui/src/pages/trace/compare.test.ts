@@ -236,6 +236,40 @@ describe("compareTraces", () => {
     expect(c.excluded).toEqual({ a: 1, b: 0 });
   });
 
+  it("does not compare a write that etcd rejected because another write came first, and counts its steps", () => {
+    const write = (id: string, succeeded: string) => ({
+      steps: [
+        { id: `${id}-recv`, component: "etcd", kind: "etcd-receive" },
+        { id: `${id}-done`, component: "etcd", kind: "etcd-receive-done", extracted: { succeeded } },
+      ],
+      links: [{ from: `${id}-recv`, to: `${id}-done` }],
+    });
+    const once = write("w1", "true");
+    // 2回目の書き込みが競合で断られ、kube-apiserver が読み直して書き直した。
+    const rejected = write("w2", "false");
+    const a = create(TraceSchema, { id: "a", steps: once.steps, result: { links: once.links } });
+    const b = create(TraceSchema, {
+      id: "b",
+      steps: [...rejected.steps, ...once.steps],
+      result: { links: [...rejected.links, ...once.links] },
+    });
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(summary(c)).toEqual([
+      ["etcd", "etcd-receive", 1, 1, "same"],
+      ["etcd", "etcd-receive-done", 1, 1, "same"],
+    ]);
+    expect(c.excluded).toEqual({ a: 0, b: 2 });
+    // 断られていない書き込みが1つ多ければ、違いにする。
+    const more = write("w3", "true");
+    const d = create(TraceSchema, {
+      id: "d",
+      steps: [...once.steps, ...more.steps],
+      result: { links: [...once.links, ...more.links] },
+    });
+    expect(compareTraces(a, d).same).toBe(false);
+  });
+
   it("treats two traces without steps as the same shape", () => {
     const c = compareTraces(traceOf("a", []), traceOf("b", []));
     expect(c).toEqual({ same: true, groups: [], excluded: { a: 0, b: 0 } });
