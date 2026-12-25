@@ -1,4 +1,5 @@
 import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
+import type { CSSProperties } from "react";
 import type { FlagSetting } from "../../gen/ui/v1/ui_pb";
 
 /** 長く止めるときの値の1行。名前、デフォルト値、動かしたい値、入力に入れる文字列（空ならデフォルト値に戻す）。 */
@@ -48,33 +49,35 @@ export function LongPausePanel({ rows, onApply }: { rows: readonly LongPauseRow[
   }
   return (
     <Alert variant="light" title="ブレークポイントで長く止めるとき">
-      <Stack gap="xs">
-        <Text size="sm">
-          リースの更新の途中で、更新の期限（Kubernetes
-          のデフォルトで10秒）より長く止めると、リーダーを失って終わります。次の値でビルドし直すと、長く止められます。
-        </Text>
-        <List size="sm" spacing={0}>
+      <Stack gap={6}>
+        <Group gap="xs" justify="space-between">
+          <Text size="sm" style={{ flex: "1 1 20em" }}>
+            リースの更新の途中で10秒より長く止めると、リーダーを失って終わります。次の値なら、長く止められます。
+          </Text>
+          <Button size="xs" variant="light" onClick={onApply} style={{ flex: "none" }}>
+            リースの期間を延ばす値を入れる
+          </Button>
+        </Group>
+        <List size="sm" listStyleType="none" style={rowsStyle}>
           {rows.map((r) => (
             <List.Item key={r.name}>
               <Code>--{r.name}</Code>: デフォルト値 <Code>{r.defaultValue || "（空）"}</Code> → <Code>{r.value}</Code>
             </List.Item>
           ))}
         </List>
-        <Group gap="md" align="flex-start">
-          <Button size="xs" variant="light" onClick={onApply}>
-            リースの期間を延ばす値を入れる
-          </Button>
-          <details style={{ flex: "1 1 16em" }}>
-            <Text component="summary" size="sm" style={{ cursor: "pointer" }}>
-              くわしく（いつリーダーを失うか、値を入れると何が変わるか）
-            </Text>
-            <Stack gap="xs" mt="xs">
-              <Text size="sm">{whyText}</Text>
-              <Text size="sm">{whatText}</Text>
-            </Stack>
-          </details>
-        </Group>
+        <details>
+          <Text component="summary" size="sm" style={{ cursor: "pointer" }}>
+            くわしく（いつリーダーを失うか、値を入れると何が変わるか）
+          </Text>
+          <Stack gap="xs" mt="xs">
+            <Text size="sm">{whyText}</Text>
+            <Text size="sm">{whatText}</Text>
+          </Stack>
+        </details>
       </Stack>
     </Alert>
   );
 }
+
+/** 値の並び。設定値の一覧を下に押し出さないように、幅があれば1行に並べる。 */
+const rowsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: "var(--mantine-spacing-lg)" };

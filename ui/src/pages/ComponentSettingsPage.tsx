@@ -30,7 +30,11 @@ import { SettingsList, SettingsPage, type LoadedSettings } from "./component/Set
 export function ComponentSettingsPage() {
   const { component = "" } = useParams();
   return (
-    <SettingsPage component={component} title="設定値">
+    <SettingsPage
+      component={component}
+      title="設定値"
+      hint="値を空にすると、デフォルト値に戻ります。名前を押すと、説明の全文を読めます。"
+    >
       {(loaded) => <FlagsView loaded={loaded} />}
     </SettingsPage>
   );
@@ -45,9 +49,6 @@ function FlagsView({ loaded }: { loaded: LoadedSettings }) {
   return (
     <>
       <NotRunningNote running={res.running} />
-      <Text size="sm" c="dimmed">
-        値を空にすると、デフォルト値に戻ります。名前を押すと、説明の全文を読めます。
-      </Text>
       <LongPausePanel rows={longPause} onApply={() => longPause.forEach((r) => settings.editFlag(r.name, r.input))} />
       <SettingsList
         loaded={loaded}

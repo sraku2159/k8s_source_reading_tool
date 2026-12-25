@@ -196,11 +196,17 @@ export async function showAllSettings(region: Locator): Promise<void> {
  * スクロールさせるので、すべての行を出してもページは縦に伸びない（#523。Mac の確認では設定値のページが約 14,000px あった）。
  */
 export async function expectPageFitsScreen(page: Page, what: string): Promise<void> {
-  const { scroll, inner } = await page.evaluate(() => ({
+  const { scroll, inner, parts } = await page.evaluate(() => ({
     scroll: document.documentElement.scrollHeight,
     inner: window.innerHeight,
+    // 落ちたときに、どこが高いかを読めるようにする。
+    parts: [...document.querySelectorAll("main section section > *")].map(
+      (e) => `${Math.round(e.getBoundingClientRect().height)}px ${(e.textContent ?? "").trim().slice(0, 20)}`,
+    ),
   }));
-  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px）`).toBeLessThanOrEqual(inner * 1.6);
+  expect(scroll, `${what} のページの高さ（画面の高さ ${inner}px、中身は ${parts.join(" / ")}）`).toBeLessThanOrEqual(
+    inner * 1.6,
+  );
 }
 
 /** component の設定値のページを開き、すべての行を出した一覧が出るまで待つ。 */

@@ -23,7 +23,7 @@ import { SettingsList, SettingsPage, type LoadedSettings } from "./SettingsList"
 export function FeatureGatesPage() {
   const { component = "" } = useParams();
   return (
-    <SettingsPage component={component} title="feature gate">
+    <SettingsPage component={component} title="feature gate" hint="名前を押すと、詳しい内容を読めます。">
       {(loaded) => <GatesView loaded={loaded} />}
     </SettingsPage>
   );
@@ -42,9 +42,6 @@ function GatesView({ loaded }: { loaded: LoadedSettings }) {
   return (
     <>
       <NotRunningNote running={res.running} />
-      <Text size="sm" c="dimmed">
-        名前を押すと、詳しい内容を読めます。
-      </Text>
       <SettingsList
         loaded={loaded}
         filtering={filtering}

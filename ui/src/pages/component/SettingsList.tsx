@@ -1,4 +1,4 @@
-import { Stack, Title } from "@mantine/core";
+import { Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
 import { countEdits, mergeSettings } from "./settings";
@@ -15,23 +15,30 @@ export interface LoadedSettings {
   rebuild: Rebuild;
 }
 
-/** component の設定値を読み、見出し title の下に出すページの枠。読めたら children を出す。 */
+/** component の設定値を読み、見出し title の下に出すページの枠。hint は、見出しの右に出す使い方。読めたら children を出す。 */
 export function SettingsPage({
   component,
   title,
+  hint,
   children,
 }: {
   component: string;
   title: string;
+  hint: string;
   children: (loaded: LoadedSettings) => ReactNode;
 }) {
   const settings = useComponentSettings(component);
   const rebuild = useRebuild(component);
   return (
     <Stack component="section" aria-label={title} gap="sm">
-      <Title order={2} size="h3">
-        {title}
-      </Title>
+      <Group gap="md" align="baseline">
+        <Title order={2} size="h3">
+          {title}
+        </Title>
+        <Text size="sm" c="dimmed">
+          {hint}
+        </Text>
+      </Group>
       <SettingsLoad settings={settings}>{(res) => children({ res, settings, rebuild })}</SettingsLoad>
     </Stack>
   );
