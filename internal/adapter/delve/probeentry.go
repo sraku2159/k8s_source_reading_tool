@@ -10,82 +10,96 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// eBPF の入口の uprobe と同じ番地にブレークポイントを置くと、割り込みをカーネルの uprobe が先に受け取り、Delve は
-// 止まらない（実験 0017）。Delve は関数の名前で置くとき DWARF の prologue_end の番地に置く（Delve v1.27.2
-// pkg/proc/bininfo.go:389 FirstPCAfterPrologue）。eBPF の入口の uprobe は、スタックの確かめの次の命令に置く
-// （binfo.EntryAfterStackCheck）。amd64 では prologue_end がフレームを作る命令のぶん後ろにずれるが、arm64 では
-// 同じ番地になる（Issue #531）。重なる番地は、forksnap が int3 を置く番地と同じく、その次の命令に置き直す。forksnap は
-// デバッガを付けているあいだ止めるので（agent.AttachDebug）、番地が同じでもぶつからない。arm64 の次の命令は、まだ
-// スタックポインタを動かす前で、引数は入口と同じレジスタにある。
+// Delve が選んだ番地に、そのままブレークポイントを置けないことが2つある。
+//
+//   - eBPF の入口の uprobe と同じ番地。割り込みをカーネルの uprobe が先に受け取り、Delve は止まらない（実験 0017）。Delve は関数の名前で
+//     置くとき DWARF の prologue_end の番地に置く（Delve v1.27.2 pkg/proc/bininfo.go:389 FirstPCAfterPrologue）。eBPF の入口の
+//     uprobe は、スタックの確かめの次の命令に置く（binfo.EntryAfterStackCheck）。amd64 では prologue_end がフレームを作る命令の
+//     ぶん後ろにずれるが、arm64 では同じ番地になる（Issue #531）。forksnap が int3 を置く番地と同じく、その次の命令に置き直す。
+//     forksnap はデバッガを付けているあいだ止めるので（agent.AttachDebug）、番地が同じでもぶつからない。arm64 の次の命令は、まだ
+//     スタックポインタを動かす前で、引数は入口と同じレジスタにある。
+//   - 中断のあとにやり直す命令の列の先頭（arm64）。止まったあとに続きを実行した直後に中断が入ると、先頭に戻って、同じ呼び出しで
+//     もう一度止まる。eBPF の観測と同じく、列の最後の命令に置き直す（binfo.OnceAddr）。
+//
+// 行で置いた観測と同じ行に、行でブレークポイントを置いたときは、どちらも同じ番地になり、止まらない。これは置き直さず、画面で知らせる
+// （実験 0017 の案A、usecase.Breakpoints）。
 
-// entryShifts は、バイナリ path の関数 fn の本体ごとに、eBPF の入口の uprobe を置く番地から、その次の命令の番地への
-// 表を返す。番地はリンクしたときのもの。
-func entryShifts(path, fn string) (map[uint64]uint64, error) {
-	bin, err := binfo.Open(path)
-	if err != nil {
-		return nil, err
+// stopAddr は、Delve が選んだ番地 addr（リンクしたときのもの）の代わりにブレークポイントを置く番地を返す。置き直さなくてよければ、
+// addr を返す。関数の中にない番地も、そのまま返す。named は、関数の名前で置くか。行で置くときは、スタックの確かめのない関数の入口を
+// 避けない（そこは文の最初の命令なので、次の命令に置くと、文を途中まで実行したあとに止まる）。
+func stopAddr(bin *binfo.Binary, addr uint64, named bool) (uint64, error) {
+	f, ok := bin.FuncAt(addr)
+	if !ok {
+		return addr, nil
 	}
-	defer bin.Close()
-	fs, err := bin.Funcs(fn)
+	once, err := bin.OnceAddr(f, addr)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	out := make(map[uint64]uint64, len(fs))
-	for _, f := range fs {
-		entry, err := bin.EntryAfterStackCheck(f)
+	entry, err := bin.EntryAfterStackCheck(f)
+	if err != nil || once != entry || (!named && entry == f.Entry) {
+		return once, err
+	}
+	next, err := bin.InsnAfter(f, entry)
+	if errors.Is(err, binfo.ErrNotFound) { // 1命令だけの関数
+		return once, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return bin.OnceAddr(f, next)
+}
+
+// addrMover は、ブレークポイントの番地（実行中の番地）を直す。
+type addrMover interface {
+	// move は、addrs を直した新しいスライスを返す。直すものがなければ、addrs と同じ中身を返す。named は、関数の名前で置くか。
+	move(addrs []uint64, named bool) ([]uint64, error)
+	// close は、使い終わったあとに呼ぶ。
+	close()
+}
+
+// moverSource は、プロセス p に置くブレークポイントの番地の直し方を返す。
+type moverSource func(p domain.Process) (addrMover, error)
+
+// keepAddrs は、番地を変えない addrMover。
+type keepAddrs struct{}
+
+func (keepAddrs) move(addrs []uint64, _ bool) ([]uint64, error) { return addrs, nil }
+func (keepAddrs) close()                                        {}
+
+// binaryMover は、プロセスのバイナリ bin を読んで直す addrMover（stopAddr）。bias は、リンクしたときの番地に足すと実行中の番地になる値。
+type binaryMover struct {
+	bin  *binfo.Binary
+	bias uint64
+}
+
+func (m binaryMover) move(addrs []uint64, named bool) ([]uint64, error) {
+	out := slices.Clone(addrs)
+	for i, a := range out {
+		to, err := stopAddr(m.bin, a-m.bias, named)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("delve: where to stop near %#x: %w", a, err)
 		}
-		next, err := bin.InsnAfter(f, entry)
-		if err != nil {
-			return nil, err
-		}
-		out[entry] = next
+		out[i] = to + m.bias
 	}
 	return out, nil
 }
 
-// shiftAddrs は、実行中の番地 addrs のうち、表 shifts（リンクしたときの番地）の元にあるものを先の番地に置き換えた
-// 新しいスライスを返す。bias はリンクしたときの番地に足すと実行中の番地になる値。置き換えがなければ false を返す。
-// addrs は書き換えない。
-func shiftAddrs(addrs []uint64, shifts map[uint64]uint64, bias uint64) ([]uint64, bool) {
-	out := slices.Clone(addrs)
-	changed := false
-	for i, a := range out {
-		if next, ok := shifts[a-bias]; ok {
-			out[i] = next + bias
-			changed = true
-		}
-	}
-	return out, changed
-}
+func (m binaryMover) close() { _ = m.bin.Close() }
 
-// shiftFunc は、ブレークポイントの番地（実行中の番地）を直した新しいスライスと、直したかを返す。
-type shiftFunc func(addrs []uint64) ([]uint64, bool)
-
-// shiftSource は、プロセス p で関数 fn に置くブレークポイントの番地の直し方を返す。
-type shiftSource func(p domain.Process, fn string) (shiftFunc, error)
-
-// keepAddrs は番地を変えない shiftFunc。
-func keepAddrs(addrs []uint64) ([]uint64, bool) { return addrs, false }
-
-// probeShifts は shiftSource を満たす。プロセス p で関数 fn に置くブレークポイントの番地を、eBPF の入口の uprobe と
-// 重ならない番地に直す関数を返す。p.BinaryPath がないとき（バイナリを読めないので eBPF の追跡も付けられない）と、関数の本体がないとき
-// （すべて埋め込まれた。eBPF も本体の入口には付けない）は、番地を変えない関数を返す。
-func probeShifts(p domain.Process, fn string) (shiftFunc, error) {
+// moverOf は moverSource を満たす。p.BinaryPath がないとき（バイナリを読めないので eBPF の追跡も付けられない）は、番地を変えない
+// ものを返す。
+func moverOf(p domain.Process) (addrMover, error) {
 	if p.BinaryPath == "" {
-		return keepAddrs, nil
-	}
-	shifts, err := entryShifts(p.BinaryPath, fn)
-	if errors.Is(err, binfo.ErrNotFound) {
-		return keepAddrs, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("delve: entry probes of %s in %s: %w", fn, p.BinaryPath, err)
+		return keepAddrs{}, nil
 	}
 	bias, err := loadbias.Of(p.PID, p.BinaryPath)
 	if err != nil {
 		return nil, fmt.Errorf("delve: %w", err)
 	}
-	return func(addrs []uint64) ([]uint64, bool) { return shiftAddrs(addrs, shifts, bias) }, nil
+	bin, err := binfo.Open(p.BinaryPath)
+	if err != nil {
+		return nil, fmt.Errorf("delve: %w", err)
+	}
+	return binaryMover{bin: bin, bias: bias}, nil
 }

@@ -265,24 +265,21 @@ func TestDelveDebuggerMovesFunctionBreakpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	var moved []uint64
-	next := func(domain.Process, string) (func([]uint64) ([]uint64, bool), error) {
-		return func(addrs []uint64) ([]uint64, bool) {
-			out := make([]uint64, len(addrs))
-			for i, a := range addrs {
-				n, err := bin.InsnAfter(fs[0], a)
-				if err != nil {
-					t.Errorf("InsnAfter(%#x): %v", a, err)
-					return addrs, false
-				}
-				out[i] = n
+	next := func(addrs []uint64) ([]uint64, error) {
+		out := make([]uint64, len(addrs))
+		for i, a := range addrs {
+			n, err := bin.InsnAfter(fs[0], a)
+			if err != nil {
+				return nil, err
 			}
-			moved = out
-			return out, true
-		}, nil
+			out[i] = n
+		}
+		moved = out
+		return out, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	s, err := newDebugger(t, t.TempDir()).WithProbeShifts(next).Attach(ctx, tg.process)
+	s, err := newDebugger(t, t.TempDir()).WithMove(next).Attach(ctx, tg.process)
 	if err != nil {
 		t.Fatal(err)
 	}

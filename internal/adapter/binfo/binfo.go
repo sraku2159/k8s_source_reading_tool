@@ -309,6 +309,18 @@ func (b *Binary) Funcs(name string) ([]*Func, error) {
 	return out, nil
 }
 
+// FuncAt は、番地 pc を含む関数の本体を返す。どの本体にも入っていなければ false を返す。
+func (b *Binary) FuncAt(pc uint64) (*Func, bool) {
+	for _, fs := range b.funcs {
+		for _, f := range fs {
+			if f.Entry <= pc && pc < f.End {
+				return f, true
+			}
+		}
+	}
+	return nil, false
+}
+
 // InlinedSites は、関数が呼び出し側に埋め込まれた箇所を番地の順に返す。-N -l のビルドでは、ふつう空になる。
 // 型引数のある関数と vendor の下の関数は、Funcs と同じく、型引数と頭を除いた名前で引く。
 func (b *Binary) InlinedSites(name string) []InlinedSite {
