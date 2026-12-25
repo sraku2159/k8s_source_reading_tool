@@ -14,12 +14,11 @@ import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { keptRecords, removedObjects } from "./resetData";
 import {
+  dataRisk,
   describeBuild,
   describeDataSource,
   describeNotLocal,
   describeVersions,
-  mayOpenOther,
-  opensOlder,
   summarizeGo,
   summarizeStart,
 } from "./startPreview";
@@ -244,6 +243,8 @@ function GoVersions({ components }: { components: readonly ComponentPreview[] })
   );
 }
 
+const resetToGoBack = "そのあとで前のバージョンに戻すには、データを消すことになります。";
+
 function Data({ data, resetData, onResetDataChange }: { data: readonly DataPreview[] } & ResetChoice) {
   if (data.length === 0) {
     return (
@@ -252,6 +253,8 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
       </Part>
     );
   }
+  const names = data.map((d) => d.component).join("、");
+  const risk = dataRisk(data);
   const details = (
     <Stack gap="xs">
       {data.flatMap((d) => [
@@ -274,7 +277,7 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
   return (
     <Part title="残っているデータ">
       <Radio.Group
-        label={`${data.map((d) => d.component).join("、")} のデータ`}
+        label={`${names} のデータ`}
         name="reset-data"
         value={resetData ? "reset" : "keep"}
         onChange={(v) => onResetDataChange(v === "reset")}
@@ -288,17 +291,22 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           />
         </Stack>
       </Radio.Group>
-      {resetData ? null : opensOlder(data) ? (
+      {resetData ? null : risk === "older" ? (
         <Alert color="warning" title="データを書いたバージョンより古いバージョンで開きます">
           {details}
         </Alert>
       ) : (
         <>
           {details}
-          {mayOpenOther(data) ? (
+          {risk === "newer" ? (
             <Alert color="neutral" title="前のバージョンに戻せなくなることがあります">
-              残したデータを新しいバージョンの {data.map((d) => d.component).join("、")}{" "}
-              で開くと、前のバージョンでは開けなくなることがあります。そのあとで前のバージョンに戻すには、データを消すことになります。
+              残したデータを新しいバージョンの {names} で開くと、前のバージョンでは開けなくなることがあります。
+              {resetToGoBack}
+            </Alert>
+          ) : risk === "either" ? (
+            <Alert color="neutral" title="バージョンが変わると、データを開けないことがあります">
+              データを書いたバージョンより古い {names} で開くと、読めずに起動や処理に失敗することがあります。新しい{" "}
+              {names} で開くと、前のバージョンでは開けなくなることがあります。{resetToGoBack}
             </Alert>
           ) : null}
         </>

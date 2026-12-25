@@ -1,7 +1,8 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { ComponentPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
+import { ComponentPreviewSchema, DataPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
 import {
+  dataRisk,
   describeBuild,
   describeDataSource,
   describeNotLocal,
@@ -111,5 +112,24 @@ describe("describeDataSource", () => {
     expect(written({ order: "unknown", newestRef: "", newestCommit: "0123456789abcdef" }).text).toBe(
       "kubernetes コミット 0123456789ab が書いたデータを、起動してから決まるバージョンの kubernetes で開きます。",
     );
+  });
+});
+
+describe("dataRisk", () => {
+  const written = { source: "etcd", newestRef: "v3.6.5", newestCommit: "abc" };
+  it.each([
+    [{ ...written, planned: { ref: "v3.5.0" }, order: "older" }, "older"],
+    [{ ...written, planned: { ref: "v3.7.0" }, order: "not-older" }, "newer"],
+    [{ ...written, planned: { ref: "v3.6.5" }, order: "not-older" }, undefined],
+    // バージョンを下げるときも、etcd のバージョンは起動してから決まることがある。上げると決めつけない。
+    [{ ...written, order: "unknown" }, "either"],
+    [{ ...written, planned: { ref: "main" }, order: "unknown" }, "either"],
+  ])("of %j is %s", (source, want) => {
+    expect(dataRisk([create(DataPreviewSchema, { component: "etcd", sources: [source] })])).toBe(want);
+  });
+
+  it("is not known when nothing says which version wrote the data", () => {
+    expect(dataRisk([create(DataPreviewSchema, { component: "etcd", incomplete: true })])).toBe("either");
+    expect(dataRisk([])).toBeUndefined();
   });
 });

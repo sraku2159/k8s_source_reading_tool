@@ -241,3 +241,31 @@ func TestPreviewRejectsUnknownNames(t *testing.T) {
 		}
 	}
 }
+
+// バックエンドを起動し直した直後は、使えるビルドがなくても、最後に起動したバージョンが分かる。確認に「どのバージョンから変わるか」を
+// 出せるように、それを前のバージョンとして返す。
+func TestPreviewShowsTheVersionOfTheLastBackend(t *testing.T) {
+	h := newHarness(t, upstreamDefault())
+	h.config.SaveLastStarted = func(last usecase.LastStart) error {
+		h.config.LastStarted = last
+		return nil
+	}
+	h.restartBackend()
+	if _, err := h.start(testContext(t), tag("v1.37.0")); err != nil {
+		t.Fatal(err)
+	}
+	h.restartBackend()
+	got, err := newPreviewer(t, h).Preview(testContext(t), kubernetesAt("v1.36.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range got.Components {
+		want := "v1.37.0"
+		if c.Component == etcd {
+			want = "v3.6.9"
+		}
+		if c.Previous == nil || c.Previous.Ref != want || c.Reason != domain.BuildReasonFirst && c.Component != etcd {
+			t.Errorf("%s: previous = %+v, reason = %q; want %s and the first build", c.Component, c.Previous, c.Reason, want)
+		}
+	}
+}

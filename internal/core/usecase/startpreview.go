@@ -24,6 +24,7 @@ type StartPreviewConfig struct {
 	Cluster interface {
 		LastBuilt(name domain.ComponentName) (domain.BuildSource, bool)
 		Sources() []ComponentSource
+		LastStarted() LastStart
 		ComponentSettings(name domain.ComponentName) domain.Settings
 		Status(ctx context.Context) ([]ComponentStateEvent, error)
 	}
@@ -52,7 +53,8 @@ type ComponentPreview struct {
 	Component domain.ComponentName
 	// Planned は、起動に使う参照先の指定。
 	Planned domain.PlannedReference
-	// Previous は、最後に成功したビルドの参照先の指定。まだなければ nil。
+	// Previous は、最後に成功したビルドの参照先の指定。バックエンドを起動し直したあとで、まだビルドしていなければ、前のバックエンドが
+	// 最後に起動したもの。どちらもなければ nil。
 	Previous *domain.SourceSpec
 	Build    domain.BuildOutlook
 	Reason   domain.BuildReason
@@ -225,6 +227,8 @@ func (p *StartPreviewer) component(name domain.ComponentName, planned domain.Pla
 	if src, ok := p.cfg.Cluster.LastBuilt(name); ok {
 		build.Source = &src
 		out.Previous = &src.Resolved.Spec
+	} else if src, ok := lastSource(name, p.cfg.Cluster.LastStarted().Sources); ok {
+		out.Previous = &src.Build.Resolved.Spec
 	}
 	out.Build, out.Reason = domain.OutlookBuild(planned, build)
 	return out

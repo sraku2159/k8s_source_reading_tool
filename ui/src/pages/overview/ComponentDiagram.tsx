@@ -217,6 +217,8 @@ export function ComponentDiagram({
           edgesFocusable={false}
           elementsSelectable={false}
           fitView
+          // スマートフォンの幅でも、図の端が切れずに全部入るまで縮める（デフォルトの 0.5 では収まらない）。拡げるのは、つまむか Ctrl と車輪。
+          minZoom={0.2}
           className={colorScheme}
           style={flowColors}
         />

@@ -1,16 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  Group,
-  Paper,
-  Stack,
-  Text,
-  Title,
-  type ButtonProps,
-} from "@mantine/core";
+import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title, type ButtonProps } from "@mantine/core";
 import { failureMessage } from "../../api/failure";
 import { useState } from "react";
 import { Link } from "react-router";

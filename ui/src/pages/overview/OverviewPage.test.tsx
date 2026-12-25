@@ -895,7 +895,7 @@ describe("OverviewPage cluster controls", () => {
       ).toContain("最後に起動したバージョンが分からない");
       fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
       const dialog = await screen.findByRole("dialog", { name: "起動の前の確認" });
-      await within(dialog).findByRole("alert", { name: "前のバージョンに戻せなくなることがあります" });
+      await within(dialog).findByRole("alert", { name: "バージョンが変わると、データを開けないことがあります" });
       expect(dialog.textContent).toContain("最後に起動したときのバージョンと同じかどうかは分かりません。");
     });
 
