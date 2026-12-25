@@ -119,17 +119,24 @@ type snapshots struct {
 	cfg SnapshotConfig
 
 	mu sync.Mutex
-	// frozen は止めているプロセス（コンポーネントから）。空なら止めていない。
-	frozen map[domain.ComponentName]domain.Process
-	// holds は、止めているもののうち、付けているデバッガに止めさせたもの（PID から）。ほかは Dumper で止める。
-	holds map[int]debugHold
-	// timer は、止めたプロセスを自動で動かす。
-	timer *time.Timer
+	// now は、いま止めている1組。nil なら止めていない。中身は mu を持って読み書きする。
+	now *freeze
 	// views は、開いたダンプ（スナップショットと、詳しく記録する関数のスナップショット）。mu とは別の鍵で守る。
 	views *openViews
 	// thawed は、止めていたプロセスを動かしたあとに、その PID で呼ぶ（止めていたスナップショットを取る仕組みの再開）。
 	// nil なら呼ばない。
 	thawed func(ctx context.Context, pids []int) error
+}
+
+// freeze は、FreezeForSnapshot の1回で止めた1組。途中で MaxFreeze が過ぎて次の1組が始まっていても見分けられるように、1回ごとに
+// 別のものを作り、同じものかをポインタで比べる。
+type freeze struct {
+	// processes は止めているプロセス（コンポーネントから）。
+	processes map[domain.ComponentName]domain.Process
+	// holds は、processes のうち、付けているデバッガに止めさせたもの（PID から）。ほかは Dumper で止める。
+	holds map[int]debugHold
+	// timer は、止めたプロセスを自動で動かす。
+	timer *time.Timer
 }
 
 // debugHold は、デバッガに止めさせたプロセスの、ダンプの取り方と戻し方（DumpHolder.HoldForDump）。
@@ -183,31 +190,47 @@ func pids(ps map[domain.ComponentName]domain.Process) []int {
 // thaw は、止めているプロセスを動かし、止めていない状態に戻す。
 func (s *snapshots) thaw(ctx context.Context) error {
 	s.mu.Lock()
-	frozen, holds := s.frozen, s.holds
+	f := s.now
 	s.reset()
 	s.mu.Unlock()
-	if len(frozen) == 0 {
+	return s.resume(ctx, f)
+}
+
+// thawOnly は、いま止めているのが f のときだけ thaw する。もう動かしていれば、次の1組を止めていても、何もしない。
+func (s *snapshots) thawOnly(ctx context.Context, f *freeze) error {
+	s.mu.Lock()
+	if s.now != f {
+		s.mu.Unlock()
 		return nil
 	}
-	for _, h := range holds {
+	s.reset()
+	s.mu.Unlock()
+	return s.resume(ctx, f)
+}
+
+// resume は、f のプロセスを動かす。f が nil なら何もしない。
+func (s *snapshots) resume(ctx context.Context, f *freeze) error {
+	if f == nil {
+		return nil
+	}
+	for _, h := range f.holds {
 		h.release()
 	}
 	var err error
-	if own := withoutHolds(pids(frozen), holds); len(own) > 0 {
+	if own := withoutHolds(pids(f.processes), f.holds); len(own) > 0 {
 		err = s.cfg.Dumper.Thaw(ctx, own)
 	}
 	if s.thawed != nil {
-		err = errors.Join(err, s.thawed(ctx, pids(frozen)))
+		err = errors.Join(err, s.thawed(ctx, pids(f.processes)))
 	}
 	return err
 }
 
 // reset は、止めていない状態に戻す（プロセスは動かさない）。mu を持って呼ぶ。
 func (s *snapshots) reset() {
-	s.frozen, s.holds = nil, nil
-	if s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
+	if s.now != nil {
+		s.now.timer.Stop()
+		s.now = nil
 	}
 }
 
@@ -216,18 +239,23 @@ func withoutHolds(pids []int, holds map[int]debugHold) []int {
 	return slices.DeleteFunc(slices.Clone(pids), func(pid int) bool { _, held := holds[pid]; return held })
 }
 
-// cancelFreeze は、プロセスを止める前に止めるのをやめ、止めていない状態に戻す（Dumper.Thaw は呼ばない）。
-func (s *snapshots) cancelFreeze() {
+// cancelFreeze は、f のプロセスを止める前に止めるのをやめ、止めていない状態に戻す（Dumper.Thaw は呼ばない）。
+func (s *snapshots) cancelFreeze(f *freeze) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reset()
+	if s.now == f {
+		s.reset()
+	}
 }
 
 // isFrozen は、プロセス pid をスナップショットのために止めているかを返す。
 func (s *snapshots) isFrozen(pid int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, p := range s.frozen {
+	if s.now == nil {
+		return false
+	}
+	for _, p := range s.now.processes {
 		if p.PID == pid {
 			return true
 		}
@@ -265,27 +293,40 @@ func (a *Agent) FreezeForSnapshot(ctx context.Context, processes []domain.Proces
 		}
 		targets[p.Component] = started
 	}
-	if err := a.holdForSnapshot(ctx, targets); err != nil {
+	f, err := a.holdForSnapshot(ctx, targets)
+	if err != nil {
 		return err
 	}
 	// デバッガが止めるのは時間がかかりうるので、先に止める（すべてを同じ瞬間に近づける）。
-	holds, err := a.holdDebugged(ctx, targets)
-	if err == nil {
-		if own := withoutHolds(pids(targets), holds); len(own) > 0 {
-			err = s.cfg.Dumper.Freeze(ctx, own)
-		}
+	if err = a.holdDebugged(ctx, f); err == nil {
+		err = s.freezeOthers(ctx, f)
 	}
 	if err != nil {
-		return errors.Join(fmt.Errorf("agent: freeze: %w", err), s.thaw(context.WithoutCancel(ctx)))
+		return errors.Join(fmt.Errorf("agent: freeze: %w", err), s.thawOnly(context.WithoutCancel(ctx), f))
 	}
 	return nil
 }
 
-// holdDebugged は、targets のうちデバッガを付けているものを、そのデバッガに止めさせる。止めたものは snapshots.holds にも入れ、
-// thaw で戻す。
-func (a *Agent) holdDebugged(ctx context.Context, targets map[domain.ComponentName]domain.Process) (map[int]debugHold, error) {
-	holds := map[int]debugHold{}
-	for _, p := range targets {
+// errThawed は、止めている途中で MaxFreeze が過ぎ、動かしてしまったこと。
+var errThawed = fmt.Errorf("the processes were thawed while they were being stopped: %w", domain.ErrNotReady)
+
+// freezeOthers は、f のうちデバッガに止めさせていないものを Dumper で止める。動かしたあとに止めて、止まったまま残さないよう、
+// f をまだ止めているかを見てから止め終えるまで、mu を持つ。
+func (s *snapshots) freezeOthers(ctx context.Context, f *freeze) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.now != f {
+		return errThawed
+	}
+	if own := withoutHolds(pids(f.processes), f.holds); len(own) > 0 {
+		return s.cfg.Dumper.Freeze(ctx, own)
+	}
+	return nil
+}
+
+// holdDebugged は、f のうちデバッガを付けているものを、そのデバッガに止めさせる。止めたものは f.holds に入れ、thaw で戻す。
+func (a *Agent) holdDebugged(ctx context.Context, f *freeze) error {
+	for _, p := range f.processes {
 		sessions := a.debugs.filter(func(e debugEntry) bool { return e.pid == p.PID })
 		if len(sessions) == 0 {
 			continue
@@ -293,61 +334,58 @@ func (a *Agent) holdDebugged(ctx context.Context, targets map[domain.ComponentNa
 		// ptrace は1つのプロセスに1つなので、付いているデバッガも1つ。
 		h, ok := sessions[0].session.(DumpHolder)
 		if !ok {
-			return nil, fmt.Errorf("the debugger of %s cannot take a dump: %w", p.Component, domain.ErrDebuggerAttached)
+			return fmt.Errorf("the debugger of %s cannot take a dump: %w", p.Component, domain.ErrDebuggerAttached)
 		}
 		dump, release, err := h.HoldForDump(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("stop %s with its debugger: %w", p.Component, err)
+			return fmt.Errorf("stop %s with its debugger: %w", p.Component, err)
 		}
-		hold := debugHold{dump: dump, release: release}
-		if !a.snap.keepHold(p.PID, hold) {
+		if !a.snap.keepHold(f, p.PID, debugHold{dump: dump, release: release}) {
 			release()
-			return nil, fmt.Errorf("%s was thawed while it was being stopped: %w", p.Component, domain.ErrNotReady)
+			return errThawed
 		}
-		holds[p.PID] = hold
 	}
-	return holds, nil
+	return nil
 }
 
-// keepHold は、デバッガに止めさせた pid の戻し方を覚える。もう止めるのをやめていたら（MaxFreeze が過ぎた）、覚えずに false を返す。
-func (s *snapshots) keepHold(pid int, h debugHold) bool {
+// keepHold は、f のうちデバッガに止めさせた pid の戻し方を覚える。もう f を止めていなければ（MaxFreeze が過ぎた。次の1組を止めて
+// いることもある）、覚えずに false を返す。
+func (s *snapshots) keepHold(f *freeze, pid int, h debugHold) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.frozen) == 0 {
+	if s.now != f {
 		return false
 	}
-	if s.holds == nil {
-		s.holds = map[int]debugHold{}
-	}
-	s.holds[pid] = h
+	f.holds[pid] = h
 	return true
 }
 
 // holdForSnapshot は、targets を止めている状態にし、同じプロセスのスナップショットを取る仕組みを止める。止めて
 // いれば domain.ErrAlreadyExists を返す。デバッガの付け外しと、スナップショットを取る仕組みの取り付けとは1つずつ行う。
-func (a *Agent) holdForSnapshot(ctx context.Context, targets map[domain.ComponentName]domain.Process) error {
+func (a *Agent) holdForSnapshot(ctx context.Context, targets map[domain.ComponentName]domain.Process) (*freeze, error) {
 	s := a.snap
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
 	s.mu.Lock()
-	if len(s.frozen) > 0 {
+	if s.now != nil {
 		s.mu.Unlock()
-		return fmt.Errorf("agent: processes are already frozen for a snapshot: %w", domain.ErrAlreadyExists)
+		return nil, fmt.Errorf("agent: processes are already frozen for a snapshot: %w", domain.ErrAlreadyExists)
 	}
-	s.frozen = targets
+	f := &freeze{processes: targets, holds: map[int]debugHold{}}
 	// 指示が来なくても、MaxFreeze が過ぎたら動かす。
-	s.timer = time.AfterFunc(s.cfg.MaxFreeze, func() { _ = s.thaw(context.Background()) })
+	f.timer = time.AfterFunc(s.cfg.MaxFreeze, func() { _ = s.thawOnly(context.Background(), f) })
+	s.now = f
 	s.mu.Unlock()
 	for i, pid := range pids(targets) {
 		if err := a.caps.pause(ctx, pid); err != nil {
-			s.cancelFreeze()
+			s.cancelFreeze(f)
 			for _, done := range pids(targets)[:i] {
 				err = errors.Join(err, a.resumeCapturesLocked(ctx, done))
 			}
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return f, nil
 }
 
 // resumeCaptures は、pids のうち、デバッガを付けておらず止めてもいないプロセスの、スナップショットを取る仕組みを
@@ -402,10 +440,14 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 		return domain.ComponentDump{}, err
 	}
 	s.mu.Lock()
-	frozen, ok := s.frozen[p.Component]
+	var frozen domain.Process
+	ok := false
 	dump := func(ctx context.Context, core string) error { return s.cfg.Dumper.Dump(ctx, p.PID, core) }
-	if h, held := s.holds[p.PID]; held {
-		dump = h.dump
+	if s.now != nil {
+		frozen, ok = s.now.processes[p.Component]
+		if h, held := s.now.holds[p.PID]; held {
+			dump = h.dump
+		}
 	}
 	s.mu.Unlock()
 	if !ok || frozen.PID != p.PID {
