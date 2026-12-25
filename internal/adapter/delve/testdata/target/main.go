@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"runtime"
+	"sync/atomic"
 )
 
 type request struct {
@@ -31,9 +33,46 @@ func handle(r *request) (total int) {
 	return total
 }
 
+// far の引数 n は、-N -l のビルドでは、大きい buf の向こう側に置かれる。arm64 では、n を読む位置が1命令に収まらず、中断のあとに
+// 先頭からやり直す命令の列になる（binfo.OnceAddr）。
+//
+//go:noinline
+func far(n int) int {
+	var buf [6000]int
+	next := n + 1 // far:line
+	return next + buf[n%len(buf)]
+}
+
+// farCalls は、interrupted が far を呼ぶ回数。
+const farCalls = 300
+
+// interrupted は、GC を続けて動かしながら、far を farCalls 回呼ぶ。GC はスタックを調べるために、動いている goroutine をシグナルで
+// 中断する（Go 1.14 から）。古い Go でもビルドするので、atomic.Bool と整数の range は使わない。
+func interrupted() int {
+	var stop int32
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for atomic.LoadInt32(&stop) == 0 {
+			runtime.GC()
+		}
+	}()
+	sum := 0
+	for i := 0; i < farCalls; i++ {
+		sum += far(i)
+	}
+	atomic.StoreInt32(&stop, 1)
+	<-done
+	return sum
+}
+
 func main() {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
+		if sc.Text() == "interrupted" {
+			fmt.Println("interrupted", interrupted())
+			continue
+		}
 		r := &request{Name: sc.Text(), Replicas: 3, Meta: &meta{Owner: &owner{Name: "owner-" + sc.Text()}}}
 		fmt.Println("handled", r.Name, handle(r))
 	}

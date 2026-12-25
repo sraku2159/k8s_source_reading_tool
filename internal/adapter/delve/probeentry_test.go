@@ -3,11 +3,14 @@ package delve
 import (
 	"debug/dwarf"
 	"debug/elf"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
 func TestShiftAddrs(t *testing.T) {
@@ -143,4 +146,38 @@ func prologueEnd(t *testing.T, path, fn string) uint64 {
 	}
 	t.Fatalf("no prologue_end in %s", fn)
 	return 0
+}
+
+// フレームの大きい関数でも、関数の名前で置く番地は、中断のあとにやり直す列の先頭にならない（arm64。先頭に置くと、1回の呼び出しで
+// 2回止まることがある。binfo.OnceAddr）。eBPF の入口の uprobe とも重ならない。
+func TestFunctionBreakpointIsNotRestarted(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not installed")
+	}
+	const fn = "main.far"
+	for _, optimized := range []bool{true, false} {
+		t.Run(fmt.Sprintf("optimized=%v", optimized), func(t *testing.T) {
+			path := buildPrologue(t, "arm64", optimized)
+			shifts, err := entryShifts(path, fn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _ := shiftAddrs([]uint64{prologueEnd(t, path, fn)}, shifts, 0)
+			bin, err := binfo.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer bin.Close()
+			fs, err := bin.Funcs(fn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if once, err := bin.OnceAddr(fs[0], got[0]); err != nil || once != got[0] {
+				t.Errorf("the breakpoint %#x starts a sequence that is restarted (its last instruction is %#x, %v)", got[0], once, err)
+			}
+			if entry, err := bin.EntryAfterStackCheck(fs[0]); err != nil || entry == got[0] {
+				t.Errorf("the breakpoint %#x is on the entry probe (%#x, %v)", got[0], entry, err)
+			}
+		})
+	}
 }
