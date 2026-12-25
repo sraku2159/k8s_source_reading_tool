@@ -48,7 +48,7 @@ async function confirmStart(page: Page): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-test("etcd の参照先の決め方を「指定」にし、別のタグを書いて起動する", async ({ page, request }) => {
+test("[76] etcd の参照先の決め方を「指定」にし、別のタグを書いて起動する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const expected = (await listSources(request)).get("etcd")?.dependency?.expected?.ref ?? "";
   const [, line = "", patch = ""] = /^(v\d+\.\d+)\.(\d+)$/.exec(expected) ?? [];

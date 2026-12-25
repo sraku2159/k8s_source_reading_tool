@@ -323,7 +323,7 @@ test("[226] 一覧にないスナップショットを開くと、理由を出�
   );
 });
 
-test("[234][235] 使っているバージョンは、消せない理由が出て、選べない", async ({ page, request }) => {
+test("[234] 使っているバージョンは、消せない理由が出て、選べない", async ({ page, request }) => {
   test.setTimeout(15 * 60_000);
   const errors = collectErrors(page);
   await page.goto("/disk");

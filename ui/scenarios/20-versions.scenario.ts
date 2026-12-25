@@ -97,7 +97,7 @@ async function sourceFacts(page: Page, component: string) {
   };
 }
 
-test("設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに変えて起動し、使わなくなったソースを画面で消す", async ({
+test("[235] 設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに変えて起動し、使わなくなったソースを画面で消す", async ({
   page,
   request,
 }) => {
@@ -146,7 +146,7 @@ test("設定で参照先を別のリポジトリ、ブランチ、タグ、コ�
   await startOnly(page, request, kcm, "");
   expect((await listSources(request)).get(kcm)?.build?.resolved?.commit).toBe(before.get(kcm)?.build?.resolved?.commit);
 
-  // [235][236] 使わなくなった別のリポジトリのソースを、ディスクのページで選んで消す。
+  // [235] 使わなくなった別のリポジトリのソースを、ディスクのページで選んで消す。
   await page.goto("/disk");
   const table = page.getByRole("table", { name: "バージョンごとの使用量" });
   await expect(table).toBeVisible({ timeout: 5 * 60_000 });
