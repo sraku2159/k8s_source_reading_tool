@@ -366,8 +366,8 @@ func TestMissingRepositoryIsNotFoundButUnreachableIsNot(t *testing.T) {
 		t.Errorf("missing local repository: got %v, want ErrNotFound", err)
 	}
 	_, err = f.Resolve(t.Context(), domain.SourceSpec{Location: "https://127.0.0.1:1/o/r.git", Ref: "main"})
-	if err == nil || errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("unreachable repository: got %v, want an error other than ErrNotFound", err)
+	if !errors.Is(err, domain.ErrSourceUnreachable) || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unreachable repository: got %v, want ErrSourceUnreachable and not ErrNotFound", err)
 	}
 }
 

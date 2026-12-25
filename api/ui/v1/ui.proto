@@ -998,6 +998,9 @@ message ComponentPreview {
   // settings は、変えてある設定値。StartClusterRequest.reset_settings で戻さなければ、このまま起動に使う。planned が受け取る
   // 値かは確かめていない。
   kaidoku.common.v1.Settings settings = 8;
+  // not_local は、planned のソースが手元になく、起動のときにリポジトリ（GitHub など）から取り出すこと。つながらなければ起動できない。
+  // ブランチなど、起動のときにいつもリポジトリに確かめるものでは false。
+  bool not_local = 9;
 }
 
 // GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手（domain.GoChoice）。
@@ -1086,6 +1089,9 @@ message ClusterProgress {
   string status = 3;
   // error は、失敗したときの理由。
   string error = 4;
+  // error_kind は、画面で直し方を書ける失敗の種類（usecase.FailureKind）。unfinished-stop（プロセスを止め終えられない）、
+  // source-unreachable（手元にないソースのリポジトリにつながらない）、not-found（参照先などがない）のどれか。どれでもなければ空。
+  string error_kind = 5;
 }
 
 // TraceStep は、記録の途中のトレースに加わったステップ（usecase.TraceStepEvent）。trace-step のイベントの data の形。

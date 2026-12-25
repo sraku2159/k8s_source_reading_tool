@@ -4594,7 +4594,10 @@ type ComponentPreview struct {
 	Go *GoChoice `protobuf:"bytes,7,opt,name=go,proto3" json:"go,omitempty"`
 	// settings は、変えてある設定値。StartClusterRequest.reset_settings で戻さなければ、このまま起動に使う。planned が受け取る
 	// 値かは確かめていない。
-	Settings      *v1.Settings `protobuf:"bytes,8,opt,name=settings,proto3" json:"settings,omitempty"`
+	Settings *v1.Settings `protobuf:"bytes,8,opt,name=settings,proto3" json:"settings,omitempty"`
+	// not_local は、planned のソースが手元になく、起動のときにリポジトリ（GitHub など）から取り出すこと。つながらなければ起動できない。
+	// ブランチなど、起動のときにいつもリポジトリに確かめるものでは false。
+	NotLocal      bool `protobuf:"varint,9,opt,name=not_local,json=notLocal,proto3" json:"not_local,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4683,6 +4686,13 @@ func (x *ComponentPreview) GetSettings() *v1.Settings {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *ComponentPreview) GetNotLocal() bool {
+	if x != nil {
+		return x.NotLocal
+	}
+	return false
 }
 
 // GoChoice は、参照先のビルドに使う Go のバージョンと、その決め手（domain.GoChoice）。
@@ -5267,7 +5277,10 @@ type ClusterProgress struct {
 	// status は started、succeeded、failed のどれか。
 	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
 	// error は、失敗したときの理由。
-	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	// error_kind は、画面で直し方を書ける失敗の種類（usecase.FailureKind）。unfinished-stop（プロセスを止め終えられない）、
+	// source-unreachable（手元にないソースのリポジトリにつながらない）、not-found（参照先などがない）のどれか。どれでもなければ空。
+	ErrorKind     string `protobuf:"bytes,5,opt,name=error_kind,json=errorKind,proto3" json:"error_kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5326,6 +5339,13 @@ func (x *ClusterProgress) GetStatus() string {
 func (x *ClusterProgress) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *ClusterProgress) GetErrorKind() string {
+	if x != nil {
+		return x.ErrorKind
 	}
 	return ""
 }
@@ -15473,7 +15493,7 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"components\x18\x01 \x03(\v2\x1f.kaidoku.ui.v1.ComponentPreviewR\n" +
 	"components\x12.\n" +
-	"\x04data\x18\x02 \x03(\v2\x1a.kaidoku.ui.v1.DataPreviewR\x04data\"\xce\x02\n" +
+	"\x04data\x18\x02 \x03(\v2\x1a.kaidoku.ui.v1.DataPreviewR\x04data\"\xeb\x02\n" +
 	"\x10ComponentPreview\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x127\n" +
 	"\aplanned\x18\x02 \x01(\v2\x1d.kaidoku.common.v1.SourceSpecR\aplanned\x129\n" +
@@ -15482,7 +15502,8 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x18\n" +
 	"\arunning\x18\x06 \x01(\bR\arunning\x12'\n" +
 	"\x02go\x18\a \x01(\v2\x17.kaidoku.ui.v1.GoChoiceR\x02go\x127\n" +
-	"\bsettings\x18\b \x01(\v2\x1b.kaidoku.common.v1.SettingsR\bsettings\"X\n" +
+	"\bsettings\x18\b \x01(\v2\x1b.kaidoku.common.v1.SettingsR\bsettings\x12\x1b\n" +
+	"\tnot_local\x18\t \x01(\bR\bnotLocal\"X\n" +
 	"\bGoChoice\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1a\n" +
 	"\bdeclared\x18\x02 \x01(\tR\bdeclared\x12\x16\n" +
@@ -15515,12 +15536,14 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12.\n" +
 	"\x04time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +
-	"\x04data\x18\x04 \x01(\tR\x04data\"k\n" +
+	"\x04data\x18\x04 \x01(\tR\x04data\"\x8a\x01\n" +
 	"\x0fClusterProgress\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"R\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_kind\x18\x05 \x01(\tR\terrorKind\"R\n" +
 	"\tTraceStep\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12*\n" +
 	"\x04step\x18\x02 \x01(\v2\x16.kaidoku.trace.v1.StepR\x04step\"R\n" +

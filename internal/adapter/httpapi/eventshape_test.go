@@ -44,9 +44,9 @@ func TestEventDataMatchesProtoMessages(t *testing.T) {
 		},
 		{
 			name: "cluster-progress",
-			v:    usecase.ProgressEvent{Step: usecase.StepBuild, Target: "kube-apiserver", Status: usecase.StatusFailed, Error: "boom"},
+			v:    usecase.ProgressEvent{Step: usecase.StepBuild, Target: "kube-apiserver", Status: usecase.StatusFailed, Error: "boom", ErrorKind: usecase.FailureNotFound},
 			into: &uiv1.ClusterProgress{},
-			want: &uiv1.ClusterProgress{Step: "build", Target: "kube-apiserver", Status: "failed", Error: "boom"},
+			want: &uiv1.ClusterProgress{Step: "build", Target: "kube-apiserver", Status: "failed", Error: "boom", ErrorKind: "not-found"},
 		},
 		{
 			name: "trace-step",

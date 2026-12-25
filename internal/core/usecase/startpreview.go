@@ -33,8 +33,9 @@ type StartPreviewConfig struct {
 	// LocalDependency は、依存元の参照先 from の依存の情報から、規則 rule の依存のバージョンを、手元にあるソースだけで読む。
 	// ネットワークは読まず、手元になければ誤りを返す。nil なら、前の起動で読んだものだけを使う。
 	LocalDependency func(ctx context.Context, rule domain.DependencyRule, from domain.SourceSpec) (domain.DependencyVersion, error)
-	// LocalGo は、参照先 spec のビルドに使う Go を、手元にあるソースだけで決める。ネットワークは読まず、手元になければ誤りを
-	// 返す。nil なら、Go はどれも決まらないとする。
+	// LocalGo は、参照先 spec のビルドに使う Go を、手元にあるソースだけで決める。ネットワークは読まず、ソースが
+	// 手元になければ domain.ErrNotFound を、手元にあっても決められなければほかの誤りを返す。nil なら、Go はどれも決まらず、ソースが
+	// 手元にあるかも分からないとする。
 	LocalGo func(ctx context.Context, spec domain.SourceSpec) (domain.GoChoice, error)
 }
 
@@ -57,6 +58,8 @@ type ComponentPreview struct {
 	Reason   domain.BuildReason
 	// Go は、Planned のビルドに使う Go。Planned が決まらないか、そのソースが手元になければ nil。
 	Go *domain.GoChoice
+	// NotLocal は、Planned のソースが手元になく、起動のときにリポジトリ（GitHub など）から取り出すこと。つながらなければ起動できない。
+	NotLocal bool
 	// Running は、いまプロセスがあり、止めてから起動し直すこと。
 	Running bool
 	// Settings は、変えてある設定値。StartSpec.ResetSettings で戻さなければ、参照先を変えても、このまま起動に使う。Planned が
@@ -118,7 +121,7 @@ func (p *StartPreviewer) Preview(ctx context.Context, pins domain.SourcePins) (S
 	var out StartPreview
 	for _, def := range defs {
 		component := p.component(def.Name, planned[def.Name], states)
-		component.Go = goOf(planned[def.Name])
+		component.Go, component.NotLocal = goOf(planned[def.Name])
 		out.Components = append(out.Components, component)
 		history, err := p.cfg.Data.DataHistory(ctx, def.Name)
 		if err != nil {
@@ -227,24 +230,29 @@ func (p *StartPreviewer) component(name domain.ComponentName, planned domain.Pla
 	return out
 }
 
-// localGo は、参照先の指定から、ビルドに使う Go を手元のソースで決める関数を返す。決まらなければ nil を返す。指すコミットが
-// 動くもの（ブランチと作業ツリー）は、手元にあっても決めない。複数のコンポーネントが同じ指定を使うので、同じ指定は1回だけ読む。
-func (p *StartPreviewer) localGo(ctx context.Context) func(domain.PlannedReference) *domain.GoChoice {
-	read := map[domain.SourceSpec]*domain.GoChoice{}
-	return func(planned domain.PlannedReference) *domain.GoChoice {
+// localGo は、参照先の指定から、ビルドに使う Go を手元のソースで決める関数を返す。決まらなければ nil を返す。notLocal は、
+// ソースが手元にないこと。指すコミットが動くもの（ブランチと作業ツリー）は、手元にあっても決めない。複数のコンポーネントが同じ指定を
+// 使うので、同じ指定は1回だけ読む。
+func (p *StartPreviewer) localGo(ctx context.Context) func(domain.PlannedReference) (choice *domain.GoChoice, notLocal bool) {
+	type answer struct {
+		choice   *domain.GoChoice
+		notLocal bool
+	}
+	read := map[domain.SourceSpec]answer{}
+	return func(planned domain.PlannedReference) (*domain.GoChoice, bool) {
 		if p.cfg.LocalGo == nil || !planned.Known || !planned.Spec.Fixed() {
-			return nil
+			return nil, false
 		}
-		if choice, ok := read[planned.Spec]; ok {
-			return choice
+		out, ok := read[planned.Spec]
+		if !ok {
+			if choice, err := p.cfg.LocalGo(ctx, planned.Spec); err == nil {
+				out.choice = &choice
+			} else {
+				out.notLocal = errors.Is(err, domain.ErrNotFound)
+			}
+			read[planned.Spec] = out
 		}
-		// 誤りは、手元にない（まだ取り出していないなど）こと。followed と同じく、決まらないとする。
-		var out *domain.GoChoice
-		if choice, err := p.cfg.LocalGo(ctx, planned.Spec); err == nil {
-			out = &choice
-		}
-		read[planned.Spec] = out
-		return out
+		return out.choice, out.notLocal
 	}
 }
 

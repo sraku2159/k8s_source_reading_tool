@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -62,6 +63,40 @@ type ProgressEvent struct {
 	Status Status `json:"status"`
 	// Error は失敗したときの理由。
 	Error string `json:"error,omitempty"`
+	// ErrorKind は、画面で直し方を書ける失敗の種類。どれでもなければ空。
+	ErrorKind FailureKind `json:"errorKind,omitempty"`
+}
+
+// FailureKind は、クラスタの操作の失敗のうち、画面で理由と直し方を書けるものの種類。値は、画面の API の誤りが運ぶ名前
+// （internal/adapter/internal/connecterr）と同じにする。
+type FailureKind string
+
+const (
+	FailureUnfinishedStop    FailureKind = "unfinished-stop"
+	FailureSourceUnreachable FailureKind = "source-unreachable"
+	FailureNotFound          FailureKind = "not-found"
+)
+
+// failureKinds は、上から順に調べる。いくつも包まれているときは、直さないと先に進めないものを先にする。
+var failureKinds = []struct {
+	err  error
+	kind FailureKind
+}{
+	{domain.ErrUnfinishedStop, FailureUnfinishedStop},
+	{domain.ErrSourceUnreachable, FailureSourceUnreachable},
+	{domain.ErrNotFound, FailureNotFound},
+}
+
+// FailedProgress は、手順 s（対象は target）が err で失敗したことの進み具合を返す。
+func FailedProgress(s Step, target string, err error) ProgressEvent {
+	e := ProgressEvent{Step: s, Target: target, Status: StatusFailed, Error: err.Error()}
+	for _, k := range failureKinds {
+		if errors.Is(err, k.err) {
+			e.ErrorKind = k.kind
+			break
+		}
+	}
+	return e
 }
 
 // ComponentStateEvent は、domain.UIEventComponentState のイベントの Data で、Cluster.Status が返す1行。
@@ -164,7 +199,7 @@ func runStep(report func(ProgressEvent) error, s Step, target string, fn func() 
 	}
 	if err := fn(); err != nil {
 		err = fmt.Errorf("%s %s: %w", s, target, err)
-		if rerr := report(ProgressEvent{Step: s, Target: target, Status: StatusFailed, Error: err.Error()}); rerr != nil {
+		if rerr := report(FailedProgress(s, target, err)); rerr != nil {
 			return fmt.Errorf("%w (and %w)", err, rerr)
 		}
 		return err

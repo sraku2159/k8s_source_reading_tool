@@ -44,6 +44,7 @@ func componentPreviewToProto(c usecase.ComponentPreview) *uiv1.ComponentPreview 
 		Build:     string(c.Build),
 		Reason:    string(c.Reason),
 		Running:   c.Running,
+		NotLocal:  c.NotLocal,
 	}
 	if len(c.Settings.Flags) > 0 || len(c.Settings.FeatureGates) > 0 {
 		out.Settings = commonproto.SettingsToProto(c.Settings)

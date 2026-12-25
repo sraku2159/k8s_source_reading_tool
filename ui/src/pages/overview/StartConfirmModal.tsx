@@ -16,6 +16,7 @@ import { keptRecords, removedObjects } from "./resetData";
 import {
   describeBuild,
   describeDataSource,
+  describeNotLocal,
   describeVersions,
   mayOpenOther,
   opensOlder,
@@ -187,12 +188,18 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 function Builds({ components }: { components: readonly ComponentPreview[] }) {
   const summary = summarizeStart(components);
+  const notLocal = describeNotLocal(components);
   return (
     <Part title="ビルドと起動">
       <Text size="sm">
         {summary.build}
         {summary.process}
       </Text>
+      {notLocal === undefined ? null : (
+        <Alert color="neutral" aria-label="手元にないソース">
+          {notLocal}
+        </Alert>
+      )}
       <Table>
         {/* 見出しは折り返さない。文の列が長いと、「バージョン」が途中で折れて読みにくくなる。 */}
         <Table.Thead style={{ whiteSpace: "nowrap" }}>

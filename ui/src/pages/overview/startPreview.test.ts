@@ -1,7 +1,14 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
-import { describeBuild, describeDataSource, describeVersions, summarizeGo, summarizeStart } from "./startPreview";
+import {
+  describeBuild,
+  describeDataSource,
+  describeNotLocal,
+  describeVersions,
+  summarizeGo,
+  summarizeStart,
+} from "./startPreview";
 
 const component = (init: MessageInitShape<typeof ComponentPreviewSchema>) => create(ComponentPreviewSchema, init);
 const written = (init: MessageInitShape<typeof DataSourcePreviewSchema>) =>
@@ -76,6 +83,20 @@ describe("summarizeGo", () => {
       ],
       undecided: ["etcd"],
     });
+  });
+});
+
+describe("describeNotLocal", () => {
+  it("names each version that has to be fetched once", () => {
+    const planned = { ref: "v1.38.1" };
+    const got = describeNotLocal([
+      component({ component: "etcd", planned: { ref: "v3.7.0" } }),
+      component({ component: "kube-apiserver", planned, notLocal: true }),
+      component({ component: "kube-scheduler", planned, notLocal: true }),
+    ]);
+    expect(got).toMatch(/^v1\.38\.1 のソースは手元にありません。/);
+    expect(got).toContain("つながらないと、ここで起動に失敗します。");
+    expect(describeNotLocal([component({ component: "etcd", planned })])).toBeUndefined();
   });
 });
 

@@ -127,6 +127,10 @@ func TestPreviewReadsTheGoFromLocalSources(t *testing.T) {
 			if c.Component == etcd { // 従うバージョンが、まだ決まらない。
 				w = nil
 			}
+			// 手元にないと書くのは、指すコミットの動かない参照先を探して、なかったときだけ。
+			if notLocal := ref == "v1.7.0" && c.Component != etcd; c.NotLocal != notLocal {
+				t.Errorf("%s of %s: NotLocal = %v, want %v", c.Component, ref, c.NotLocal, notLocal)
+			}
 			if (c.Go == nil) != (w == nil) || w != nil && *c.Go != *w {
 				t.Errorf("%s of %s: Go = %+v, want %+v", c.Component, ref, c.Go, w)
 			}

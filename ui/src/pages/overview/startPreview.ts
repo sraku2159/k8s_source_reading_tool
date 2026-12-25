@@ -135,3 +135,11 @@ export function mayOpenOther(data: readonly DataPreview[]): boolean {
 export function opensOlder(data: readonly DataPreview[]): boolean {
   return data.some((d) => d.sources.some((s) => s.order === "older"));
 }
+
+/** 手元になく、起動のときに取り出すソースの知らせ。同じバージョンは1つにまとめる。どれも手元にあるか、分からなければ undefined。 */
+export function describeNotLocal(components: readonly ComponentPreview[]): string | undefined {
+  const refs = [...new Set(components.flatMap((c) => (c.notLocal && c.planned ? [refText(c.planned)] : [])))];
+  return refs.length === 0
+    ? undefined
+    : `${refs.join("、")} のソースは手元にありません。起動すると、リポジトリ（GitHub など）から取り出します。つながらないと、ここで起動に失敗します。いま動いているクラスタは、そのまま残ります。`;
+}

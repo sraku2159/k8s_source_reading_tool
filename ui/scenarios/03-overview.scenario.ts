@@ -122,8 +122,8 @@ test("クラスタの起動からビルドし直しまでを全体図で見る",
     const settings = currentSettings(await getSettings(request, target));
     await callWhenIdle(request, "RebuildComponent", { component: target, settings });
     const progress = page.getByLabel("手順", { exact: true });
-    await expect(progress).toHaveText(`build（${target}）: 実行中`);
-    await expect(progress).toHaveText(`start（${target}）: 完了`, { timeout: rebuildTimeoutMs });
+    await expect(progress).toHaveText(`ビルド（${target}）: 実行中`);
+    await expect(progress).toHaveText(`起動（${target}）: 完了`, { timeout: rebuildTimeoutMs });
   } finally {
     samples = await sampler.stop();
   }

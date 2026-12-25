@@ -374,7 +374,7 @@ func (t *Tracing) recordFailed(ctx context.Context, component domain.ComponentNa
 	}
 	// 配信できなくても起動は続ける。誤りは Starting の呼び出し側もログに残す。
 	_ = publish(ctx, t.recorder.events, domain.UIEventClusterProgress,
-		ProgressEvent{Step: StepRecord, Target: string(component), Status: StatusFailed, Error: err.Error()})
+		FailedProgress(StepRecord, string(component), err))
 }
 
 // recordingFor は、l のプロセスを取り付ける記録を返す。取り付ける記録がなければ nil を返す。recordingStart は、起動の操作の

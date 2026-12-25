@@ -423,7 +423,7 @@ func (s *Server) operation() string {
 
 // reportFailure は、操作の失敗を、操作の名前の手順の失敗として UI に配信する。
 func (s *Server) reportFailure(op string, cause error) {
-	data, err := json.Marshal(usecase.ProgressEvent{Step: usecase.Step(op), Status: usecase.StatusFailed, Error: cause.Error()})
+	data, err := json.Marshal(usecase.FailedProgress(usecase.Step(op), "", cause))
 	if err != nil {
 		return
 	}

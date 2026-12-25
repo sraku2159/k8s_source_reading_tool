@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
@@ -99,6 +100,11 @@ func newLocalGo(env Env, read localReader) (func(context.Context, domain.SourceS
 		if err != nil {
 			return domain.GoChoice{}, err
 		}
-		return rules().Read(readFile)
+		choice, err := rules().Read(readFile)
+		if errors.Is(err, domain.ErrNotFound) {
+			// ソースは手元にあり、Go のバージョンを書いたファイルがない。ソースがないこと（ErrNotFound）と分ける。
+			return domain.GoChoice{}, fmt.Errorf("the source does not say its Go version (%v): %w", err, domain.ErrNotReady)
+		}
+		return choice, err
 	}, nil
 }

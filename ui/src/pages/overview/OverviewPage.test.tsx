@@ -101,14 +101,15 @@ async function openResetConfirm() {
 }
 
 describe("a component that cannot finish stopping", () => {
-  const reason = "process 243 was killed but does not go away until process 276 (dlv) exits";
+  const reason =
+    "process 243 was killed but does not go away until process 276 (dlv), which is attached to it with ptrace, exits";
   const stopping = { component: "etcd", state: "shutting-down", process: "shutting-down" };
 
   it("shows why and what to do until it stops", async () => {
     const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) }, {}, "/?component=etcd");
     const alert = await screen.findByRole("alert", { name: "プロセスを止め終えられません" });
     expect(alert.textContent).toContain(reason);
-    expect(alert.textContent).toContain("それを終わらせてください");
+    expect(alert.textContent).toContain("dlv（PID 276）を終わらせると止まります。");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -128,9 +129,23 @@ describe("a component that cannot finish stopping", () => {
     expect(within(alert).getByRole("link", { name: "kube-scheduler" }).getAttribute("href")).toContain(
       "component=kube-scheduler",
     );
-    expect(alert.textContent).toContain(reason);
+    expect(alert.textContent).toContain("dlv（PID 276）が取り付いているので、プロセスが残っています。");
+    expect(within(alert).getByText("元の誤りを見る").closest("details")?.textContent).toContain(reason);
     expect(alert.textContent).toContain("ほかに、etcd が動いています。");
     expect(alert.textContent).toContain("そのあとで、クラスタを停止し直すか、起動し直せます。");
+  });
+
+  it("takes back the failure of the stop once the process has gone away", async () => {
+    const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) });
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() =>
+      feed.push("cluster-progress", { step: "stop", status: "failed", error: reason, errorKind: "unfinished-stop" }),
+    );
+    const failure = await screen.findByRole("alert", { name: "手順の失敗" });
+    expect(failure.textContent).toContain("クラスタの停止に失敗しました。止め終えられないコンポーネントがあります。");
+    act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText(/止め終えられなかった etcd は、そのあと止まりました。/)).toBeTruthy();
   });
 
   it("says nothing while a stop goes on as usual", async () => {
@@ -1588,12 +1603,14 @@ describe("OverviewPage cluster controls", () => {
     const { feed } = open();
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
-    expect((await screen.findByLabelText("手順")).textContent).toBe("build（etcd）: 実行中");
+    expect((await screen.findByLabelText("手順")).textContent).toBe("ビルド（etcd）: 実行中");
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "failed", error: "exit 1" }));
-    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("build（etcd）: 失敗"));
-    expect(screen.getByLabelText("手順の失敗").textContent).toBe("build に失敗しました: exit 1");
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("ビルド（etcd）: 失敗"));
+    const failure = screen.getByLabelText("手順の失敗");
+    expect(failure.textContent).toContain("etcd のビルドに失敗しました。");
+    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 1");
     act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
-    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("start: 完了"));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("クラスタの起動: 完了"));
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
@@ -1604,7 +1621,7 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.push("cluster-progress", { step: "record", target: "etcd", status: "failed", error: "no tracefs" }));
     const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
     expect(alert.textContent).toContain("etcd: no tracefs");
-    expect(screen.getByLabelText("手順").textContent).toBe("start（etcd）: 実行中");
+    expect(screen.getByLabelText("手順").textContent).toBe("起動（etcd）: 実行中");
     act(() => feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
     await vi.waitFor(() => expect(alert.textContent).toContain("すべてのコンポーネント: no probes"));
     fireEvent.click(screen.getByRole("button", { name: "クラスタを停止" }));

@@ -826,12 +826,12 @@ func (r *Runtime) terminate(ctx context.Context, p *proc) error {
 }
 
 // unfinishedError は、SIGKILL を送ったプロセス pid が残っている理由を返す。取り付いているプロセスが受け取るまで、終わった
-// プロセスは残り続ける（ptracer）。
+// プロセスは残り続ける（ptracer）。取り付いているプロセスの名前と PID は、画面が文から読む（ui/src/pages/overview/unfinishedStops.ts）。
 func unfinishedError(pid int) error {
 	if t, ok := ptracer.Of(pid); ok {
-		return fmt.Errorf("process %d was killed but does not go away until %s, which is attached to it with ptrace, exits", pid, t)
+		return fmt.Errorf("process %d was killed but does not go away until %s, which is attached to it with ptrace, exits: %w", pid, t, domain.ErrUnfinishedStop)
 	}
-	return fmt.Errorf("process %d was killed but has not gone away yet", pid)
+	return fmt.Errorf("process %d was killed: %w", pid, domain.ErrUnfinishedStop)
 }
 
 // Stop は port.ProcessSupervisor を満たす。

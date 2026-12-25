@@ -31,6 +31,12 @@ var (
 	ErrFunctionNotInBinary = fmt.Errorf("the function is not in the binary: %w", ErrNotFound)
 	ErrFileNotInBinary     = fmt.Errorf("the file is not in the binary: %w", ErrNotFound)
 	ErrLineNotInBinary     = fmt.Errorf("the line has no code in the binary: %w", ErrNotFound)
+	// ErrSourceUnreachable は、参照先のリポジトリ（GitHub など）につながらないか、断られたため、手元にないソースを取り出せないことを表す。
+	// リポジトリや参照先がないと分かったときは ErrNotFound にする。
+	ErrSourceUnreachable = errors.New("the source repository is unreachable")
+	// ErrUnfinishedStop は、強制終了したプロセスがまだ残っていて、コンポーネントを止め終えられないことを表す（ほかのデバッガが
+	// 取り付いているときなど）。
+	ErrUnfinishedStop = errors.New("the process has not gone away yet")
 	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
 	ErrConflict = errors.New("conflict")
 )
