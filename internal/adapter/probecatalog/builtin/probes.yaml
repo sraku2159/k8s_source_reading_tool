@@ -104,7 +104,7 @@ probes:
     component: kube-controller-manager
     function: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods
     stepKind: pod-create
-    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。作る Pod の ownerReferences には、持ち主（ReplicaSet など）が入る。"
+    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。作る Pod の ownerReferences には、所有者（ReplicaSet など）が入る。"
     extract:
       - {name: namespace, expr: namespace}
       - {name: generateName, expr: pod.ObjectMeta.GenerateName}
@@ -623,7 +623,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     anchor: {at: 'if rs.DeletionTimestamp != nil {'}
     stepKind: informer-add
-    description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。持ち主の Deployment のキーを workqueue に積む。"
+    description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。所有者の Deployment のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: rs.ObjectMeta.UID}
       - {name: namespace, expr: rs.ObjectMeta.Namespace}
@@ -766,7 +766,7 @@ probes:
     file: pkg/controller/replicaset/replica_set.go
     anchor: {at: 'if pod.DeletionTimestamp != nil {'}
     stepKind: informer-add
-    description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。持ち主の ReplicaSet のキーを workqueue に積む。"
+    description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。所有者の ReplicaSet のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: pod.ObjectMeta.UID}
       - {name: namespace, expr: pod.ObjectMeta.Namespace}

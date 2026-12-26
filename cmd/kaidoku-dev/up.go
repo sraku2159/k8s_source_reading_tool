@@ -70,7 +70,7 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 		definitionsFlag(fs, &opts.definitions)
 	}
 	if command == downCommand {
-		fs.BoolVar(&opts.data, "data", false, "置き場（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
+		fs.BoolVar(&opts.data, "data", false, "ボリューム（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
 	}
 	fs.StringVar(&opts.state, "state", "", "Kubernetes とエージェントの通信の認証局と鍵を残すディレクトリ（デフォルトはユーザーの設定のディレクトリの下の kaidoku-dev）")
 	if err := fs.Parse(args); err != nil {

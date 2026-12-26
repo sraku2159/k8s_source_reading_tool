@@ -30,7 +30,7 @@ interface ReleasesJson {
 async function kubernetesReleases(request: APIRequestContext): Promise<string[]> {
   const { sources = [] } = await call<ReleasesJson>(request, "ReleaseService", "ListReleases");
   const list = sources.find((s) => s.source === "kubernetes");
-  expect(list?.problem ?? "", "GitHub に確かめたときの誤り").toBe("");
+  expect(list?.problem ?? "", "GitHub に確かめたときのエラー").toBe("");
   return (list?.releases ?? []).map((r) => r.tag);
 }
 

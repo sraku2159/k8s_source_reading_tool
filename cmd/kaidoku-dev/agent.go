@@ -57,9 +57,9 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	fs := flag.NewFlagSet("kaidoku-dev agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", ":7070", "エージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
-	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。ファイルの名前は agentrpc の CAFile など）")
+	fs.StringVar(&opts.credentials, "credentials", "", "コンテナの証明書と鍵を置いたディレクトリ（必須。ファイルの名前は agentrpc の CAFile など）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
-	fs.Func("component", "この箱に置いたコンポーネント（必須、複数回指定できる）", func(s string) error {
+	fs.Func("component", "このコンテナに置いたコンポーネント（必須、複数回指定できる）", func(s string) error {
 		opts.components = append(opts.components, domain.ComponentName(s))
 		return nil
 	})
@@ -75,7 +75,7 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	})
 	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。デフォルトは 127.0.0.1）")
 	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（デフォルトは 127.0.0.1）")
-	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go のバージョンに合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
+	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve を入れるディレクトリ（絶対パス）。ビルドが成功したらソースの Go のバージョンに合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
 	fs.StringVar(&opts.podCIDR, "pod-cidr", "", "Pod のサンドボックスに IP を配る範囲（模擬する Node の spec.podCIDR と同じ値）。-use sandbox= で作り方を選んだときだけ使う")
 	fs.Func("writable-sysctl", "書けるようにする sysctl の名前（例: net.ipv4.conf.all.route_localnet。複数回指定できる）。コンテナの /proc/sys は読むだけなので、コンポーネントが起動のときに書き込むものを指定する。値は変えない", func(s string) error {
 		if _, err := procsys.Path(s); err != nil {

@@ -85,7 +85,7 @@ test("[110] フォームで、要素を足し、フィールドを消し、キ�
   expect(errors).toEqual([]);
 });
 
-test("[111] YAML を読めないあいだはフォームに知らせを出し、直すと同期する", async ({ page }) => {
+test("[111] YAML を読めないあいだはフォームに理由を出し、直すと同期する", async ({ page }) => {
   const errors = collectErrors(page);
   await openKind(page, deploymentKind);
   const notice = manifestForm(page)

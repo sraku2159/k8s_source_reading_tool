@@ -187,7 +187,7 @@ export type Value = Message<"kaidoku.common.v1.Value"> & {
   space: Space;
 
   /**
-   * address は、値の番地。レジスタにあるときと分からないときは 0。
+   * address は、値のアドレス。レジスタにあるときと分からないときは 0。
    *
    * @generated from field: uint64 address = 9;
    */
@@ -195,7 +195,7 @@ export type Value = Message<"kaidoku.common.v1.Value"> & {
 
   /**
    * points_to は、ポインタ、文字列、スライス、map、チャネル、関数、interface の値が指す先の空間。
-   * 指す先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
+   * ポインタの先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
    *
    * @generated from field: kaidoku.common.v1.Space points_to = 10;
    */
@@ -293,7 +293,7 @@ export enum Space {
   UNSPECIFIED = 0,
 
   /**
-   * SPACE_REGISTER は、値がレジスタにある（番地はない）。
+   * SPACE_REGISTER は、値がレジスタにある（アドレスはない）。
    *
    * @generated from enum value: SPACE_REGISTER = 1;
    */
@@ -340,7 +340,7 @@ export enum Space {
   TEXT = 7,
 
   /**
-   * SPACE_OTHER は、どれにも当たらない番地（mmap、C のメモリなど）。
+   * SPACE_OTHER は、どれにも当たらないアドレス（mmap、C のメモリなど）。
    *
    * @generated from enum value: SPACE_OTHER = 8;
    */

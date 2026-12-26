@@ -76,5 +76,5 @@ description = "UI の単体テスト（vitest）"
 run = "npm --prefix ui test"
 
 [tasks.deps]
-description = "依存の向きと、拡張点ごとの契約テストと偽の実装がそろっているかの検査"
+description = "依存の向きと、拡張点ごとの契約テストとフェイク実装がそろっているかの検査"
 run = "go test -count=1 -v ./internal/archtest/..."

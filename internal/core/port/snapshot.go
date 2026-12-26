@@ -30,13 +30,13 @@ type Snapshotter interface {
 	Take(ctx context.Context, processes []domain.Process) (domain.Snapshot, error)
 }
 
-// SnapshotStore は、取ったスナップショットの目録を返し、消す。
+// SnapshotStore は、取ったスナップショットの一覧を返し、消す。
 type SnapshotStore interface {
 	// List は、スナップショットを TakenAt の新しいものから順に返す。
 	List(ctx context.Context) ([]domain.Snapshot, error)
 	// Get は1つのスナップショットを返す。知らない ID には domain.ErrNotFound を返す。
 	Get(ctx context.Context, id domain.SnapshotID) (domain.Snapshot, error)
-	// Delete は、ダンプのファイルを消し、目録から除く。知らない ID には domain.ErrNotFound を返す。
+	// Delete は、ダンプのファイルを消し、一覧から除く。知らない ID には domain.ErrNotFound を返す。
 	// 開いている SnapshotView があっても消す（開いているものは、そのあとの読み取りでエラーを返してよい）。
 	Delete(ctx context.Context, id domain.SnapshotID) error
 }

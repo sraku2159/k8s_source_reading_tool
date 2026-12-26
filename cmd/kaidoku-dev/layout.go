@@ -20,7 +20,7 @@ func runLayout(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("kaidoku-dev "+layoutCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "使い方: kaidoku-dev %s\n\nup が作るフェーズ1の構成の定義（箱、置き場、ネットワーク、ポート）を JSON で書き出す。何も作らない。\n", layoutCommand)
+		fmt.Fprintf(fs.Output(), "使い方: kaidoku-dev %s\n\nup が作るフェーズ1の構成の定義（コンテナ、ボリューム、ネットワーク、ポート）を JSON で書き出す。何も作らない。\n", layoutCommand)
 	}
 	if err := fs.Parse(args); err != nil {
 		return err

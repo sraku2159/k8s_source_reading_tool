@@ -8,7 +8,7 @@ import (
 
 // 拡張点: 詳しく記録する関数の入口で、当たったスレッドだけを止めてプロセスのスナップショットを取り、あとで開く
 // （docs/decisions/0019-detailed-functions.md の案G）。スナップショットはコンポーネントのコンテナのデータディレクトリに置き、
-// コンテナのエージェントが dlv core で開く（0011 のスナップショットと同じ置き方）。バックエンドでは、エージェントの
+// コンテナのエージェントが dlv core で開く（置き方は 0011 のスナップショットと同じ）。バックエンドでは、エージェントの
 // API を呼ぶ実装を使う。スナップショットにはプロセスのメモリの中身（鍵やトークン）が入るので、トレースや送り出すデータには混ぜない。
 //
 // port.Snapshots（すべてのコンポーネントを同じ瞬間に止める）とは別に置く。スナップショットは1つのプロセスの、入口に当たった
@@ -43,7 +43,7 @@ type CaptureSession interface {
 	Close(ctx context.Context) error
 }
 
-// CaptureStore は、取ったスナップショットの目録を返し、開き、消す。
+// CaptureStore は、取ったスナップショットの一覧を返し、開き、消す。
 type CaptureStore interface {
 	// List は、残しているスナップショットを At の古いものから順に返す。
 	List(ctx context.Context) ([]domain.Capture, error)
@@ -51,7 +51,7 @@ type CaptureStore interface {
 	// domain.Capture.Goroutine の入口のフレームが入る。知らない ID、ファイルが消えているとき、取ったときのバイナリが残って
 	// いないとき（List の domain.Capture.Missing）は domain.ErrNotFound を返す。取ったあとでコンポーネントをビルドし直しても開ける。
 	Open(ctx context.Context, id domain.CaptureID) (SnapshotView, error)
-	// Delete はスナップショットのファイルを消し、目録から除く。知らない ID には domain.ErrNotFound を返す。開いている
+	// Delete はスナップショットのファイルを消し、一覧から除く。知らない ID には domain.ErrNotFound を返す。開いている
 	// SnapshotView があっても消す（そのあとの読み取りはエラーを返してよい）。
 	Delete(ctx context.Context, id domain.CaptureID) error
 }

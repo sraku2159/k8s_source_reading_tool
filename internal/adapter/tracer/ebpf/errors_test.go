@@ -26,7 +26,7 @@ func TestWithReason(t *testing.T) {
 		{"tracefs がない", fmt.Errorf("uprobe: %w", uprobe.ErrNoTracefs), domain.ErrTracefsMissing},
 		{"EACCES", &os.PathError{Op: "open", Path: "/sys/kernel/tracing/uprobe_events", Err: unix.EACCES}, domain.ErrTracingPermission},
 		{"EPERM", fmt.Errorf("load program: %w", unix.EPERM), domain.ErrTracingPermission},
-		{"ほかの誤り", plain, nil},
+		{"ほかのエラー", plain, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

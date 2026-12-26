@@ -95,7 +95,7 @@ async function editSyncDeployment(page: Page, request: APIRequestContext, line: 
   await edit.getByRole("button", { name: /を残してビルドし直す$/ }).click();
 }
 
-test("[187][56][17][78] ビルドが通らない書き換えをすると、誤りのファイルと行が画面に出て、前のビルドに戻せる", async ({
+test("[187][56][17][78] ビルドが通らない書き換えをすると、エラーのファイルと行が画面に出て、前のビルドに戻せる", async ({
   page,
   request,
 }) => {

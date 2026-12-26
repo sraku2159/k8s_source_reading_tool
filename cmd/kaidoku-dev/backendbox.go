@@ -64,13 +64,13 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	opts := backendBoxOptions{use: map[string]string{}, componentBoxes: map[domain.ComponentName]string{}}
 	fs := flag.NewFlagSet("kaidoku-dev "+backendBoxCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&opts.listen, "listen", ":7070", "この箱のエージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
-	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（箱の提供者が Mac の localhost だけに出す）")
-	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
-	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有の置き場。デフォルトはユーザーのキャッシュのディレクトリの下）")
-	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（箱の中だけの置き場。共有の置き場と -workdir の外）")
-	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかの箱のエージェントが待ち受けるポート")
-	fs.Func("component-box", "<コンポーネント>=<箱の名前>: コンポーネントを置いた箱（必須、複数回指定できる）", func(s string) error {
+	fs.StringVar(&opts.listen, "listen", ":7070", "このコンテナのエージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
+	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（実行環境の提供者が Mac の localhost だけに出す）")
+	fs.StringVar(&opts.credentials, "credentials", "", "コンテナの証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有ボリュームの中。デフォルトはユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（コンテナの中だけのディレクトリ。共有ボリュームと -workdir の外）")
+	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかのコンテナのエージェントが待ち受けるポート")
+	fs.Func("component-box", "<コンポーネント>=<コンテナの名前>: コンポーネントを置いたコンテナ（必須、複数回指定できる）", func(s string) error {
 		name, box, ok := strings.Cut(s, "=")
 		if !ok || name == "" || box == "" {
 			return fmt.Errorf("want <component>=<box>, got %q", s)
@@ -78,8 +78,8 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		opts.componentBoxes[domain.ComponentName(name)] = box
 		return nil
 	})
-	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドの箱の名前（必須）")
-	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node の箱の名前。指定すると、その箱で Node に割り当てられた Pod を動かす")
+	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドのコンテナの名前（必須）")
+	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node のコンテナの名前。指定すると、そのコンテナで Node に割り当てられた Pod を動かす")
 	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {

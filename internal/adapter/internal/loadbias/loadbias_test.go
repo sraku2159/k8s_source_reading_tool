@@ -29,7 +29,7 @@ func TestBiasFromMaps(t *testing.T) {
 		{"別のファイルの行は飛ばす", "7f0000000000-7f0000001000 r--p 00000000 08:01 99 /lib/other.so\n", first, 0, false},
 		{"壊れた行は飛ばす", "zz-55d0c8a5c000 r--p 00000000 08:01 1234 /usr/bin/target\nshort line\n\n", first, 0, false},
 		{"揃えで切り捨てる", "7f1000400000-7f1000500000 r--p 00000000 08:01 1234 /usr/bin/target\n", unaligned, 0x7f1000000000, true},
-		{"最初の仮想番地が 0 でない", "55d0c0a00000-55d0c0a20000 r--p 00000000 08:01 1234 /usr/bin/target\n", shifted, 0x55d0c09ff000, true},
+		{"最初の仮想アドレスが 0 でない", "55d0c0a00000-55d0c0a20000 r--p 00000000 08:01 1234 /usr/bin/target\n", shifted, 0x55d0c09ff000, true},
 		{"空", "", first, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

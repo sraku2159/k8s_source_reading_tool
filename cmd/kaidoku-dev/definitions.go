@@ -61,7 +61,7 @@ func definitionReport(s definitions.Set) (domain.DefinitionReport, error) {
 func definitionLines(report domain.DefinitionReport) (used, problems []string) {
 	for _, r := range report.Kinds {
 		for _, e := range r.Errors {
-			problems = append(problems, "定義の誤り（"+string(r.Kind)+" は同梱の定義を使います）: "+e.Error())
+			problems = append(problems, "定義のエラー（"+string(r.Kind)+" は同梱の定義を使います）: "+e.Error())
 		}
 		if len(r.Errors) > 0 || len(r.Files) == 0 {
 			continue

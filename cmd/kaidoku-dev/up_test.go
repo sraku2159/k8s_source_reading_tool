@@ -157,7 +157,7 @@ func TestUpReportsTheExternalDefinitions(t *testing.T) {
 	if err := up(t.Context(), opts, func(context.Context, images.Definition, string) error { return nil }, env, &out); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	for _, want := range []string{"外の定義 sources: sources/kubernetes.yaml", "定義の誤り（components は同梱の定義を使います）", "UI: http://"} {
+	for _, want := range []string{"外の定義 sources: sources/kubernetes.yaml", "定義のエラー（components は同梱の定義を使います）", "UI: http://"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("up output %q lacks %q", out.String(), want)
 		}

@@ -110,13 +110,13 @@ describe("バックエンドが動いていないとき", () => {
     });
   });
 
-  it("画面のコードの誤りの TypeError は、つながらないとは言わない", () => {
+  it("画面のコードのバグによる TypeError は、つながらないとは言わない", () => {
     expect(failureReason(new TypeError("x is undefined"))).toBeUndefined();
   });
 });
 
 describe("noticeOf", () => {
-  it("FailureError が運ぶ知らせをそのまま返し、ほかの誤りは操作の失敗にする", () => {
+  it("FailureError が運ぶ通知をそのまま返し、ほかのエラーは操作の失敗にする", () => {
     const notice = { text: "設定値を読めません。", detail: "[internal] boom" };
     expect(noticeOf("ビルドし直し", new FailureError(notice))).toBe(notice);
     expect(noticeOf("ビルドし直し", new ConnectError("busy", Code.Internal)).text).toBe(

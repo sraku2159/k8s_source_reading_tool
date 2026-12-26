@@ -168,7 +168,7 @@ test("patch で replicas を変え、マニフェストにないフィールド�
   expect(errors).toEqual([]);
 });
 
-test("apply で、ほかの持ち主が持つ replicas も上書きする", async ({ page, request }) => {
+test("apply で、ほかの所有者が持つ replicas も上書きする", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = testName("apply");
   await prepareDeployment(request, name);

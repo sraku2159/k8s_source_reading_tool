@@ -18,7 +18,7 @@ function NumberForm({ send, disabled = false }: { send: (n: number) => Promise<b
       name="数を送る"
       input={{ label: "数", placeholder: "例: 3", errorName: "数のエラー" }}
       submit={{ label: "送る", icon: actionIcons.placeBreakpoint, disabled }}
-      footer={<p>下の知らせ</p>}
+      footer={<p>下の通知</p>}
     >
       <p>上の入力</p>
     </ParsedForm>
@@ -39,7 +39,7 @@ const submit = () => fireEvent.submit(screen.getByRole("form", { name: "数を�
 describe("ParsedForm", () => {
   it("puts the children, the input, the button and the footer in this order", () => {
     show(vi.fn());
-    const order = [screen.getByText("上の入力"), input(), button(), screen.getByText("下の知らせ")];
+    const order = [screen.getByText("上の入力"), input(), button(), screen.getByText("下の通知")];
     order.slice(1).forEach((next, i) => {
       expect(order[i].compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });

@@ -12,7 +12,7 @@ describe("useReloadable", () => {
     await waitFor(() => expect(result.current.value).toEqual({ state: "loaded", items: [1, 2] }));
   });
 
-  it("失敗したら failure の知らせを出す", async () => {
+  it("失敗したら failure の通知を出す", async () => {
     const fetch = () => Promise.reject(new Error("x"));
     const { result } = renderHook(() => useReloadable(fetch, failure));
     await waitFor(() =>
@@ -79,7 +79,7 @@ describe("useAction", () => {
     expect(result.current.error).toBeUndefined();
   });
 
-  it("失敗したら error に知らせを出し、after も呼ぶ。次の操作で文を消す", async () => {
+  it("失敗したら error に通知を出し、after も呼ぶ。次の操作で文を消す", async () => {
     const after = vi.fn();
     const { result } = renderHook(() => useAction(describeAction, after));
     let got: unknown;
