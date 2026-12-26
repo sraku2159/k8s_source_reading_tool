@@ -26,10 +26,12 @@ const (
 	maxData      = 30  // 一覧に出す、実験のデータの数
 )
 
-// Sources は、視点に渡すもの。Rules は決まりと受入条件と文、Diff は差分、Omitted は上限のために渡さないファイル。
+// Sources は、視点に渡すもの。Rules は決まりと受入条件と文、Diff は差分、Omitted は上限のために全部は渡さないファイル、
+// Coverage は変えた行のうち渡す分。
 type Sources struct {
 	Rules, Diff string
 	Omitted     []string
+	Coverage    diff.Coverage
 }
 
 // Collect は、src（変えたあとのソース）と差分 files、PR の本文 body から、渡すものを集める。差分は limit バイトまで。
@@ -48,7 +50,7 @@ func Collect(src string, files []diff.File, body string, limit int) Sources {
 	section("変えたものに触れている、この PR が変えていない文（古くなっているかもしれない）", stale(src, files))
 	section("実験のデータ", data(src, all))
 	d, omitted := pick(files, Acceptance(body) != "", limit)
-	return Sources{b.String(), d, omitted}
+	return Sources{b.String(), d, omitted, diff.Cover(files, d)}
 }
 
 // Readable は、name を差分として読ませるかを返す。生成したもの、lockfile、計測の生のデータは除く。

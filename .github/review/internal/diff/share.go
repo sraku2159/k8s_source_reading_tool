@@ -90,9 +90,8 @@ func cut(f File, limit int, score func(File) int) string {
 	order, points := make([]int, len(hs)), make([]int, len(hs))
 	for i, h := range hs {
 		order[i] = i
-		if p := Parse(head + h); len(p) == 1 {
-			points[i] = score(p[0])
-		}
+		added, removed := changes(h)
+		points[i] = score(File{Name: f.Name, New: f.New, Added: added, Removed: removed})
 	}
 	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(points[b], points[a]) })
 	left := limit - len(head)
