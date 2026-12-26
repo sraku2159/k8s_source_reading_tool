@@ -160,13 +160,23 @@ interface TraceContentProps {
   end: RecordingEnd | undefined;
 }
 
-/** 記録が終わった時刻。途中で終わったトレースの finishedAt は、最後に記録したものの時刻（domain.TraceResult.FinishedAt）。 */
-function FinishedTime({ result }: { result: Result | undefined }) {
-  return result?.finishedAt ? (
+/**
+ * 記録が終わった時刻。途中で終わったトレースの finishedAt は、最後に記録したものの時刻で、何も記録していなければ、始めた時刻
+ * startedAt と同じになる（usecase の lastRecordedAt）。そのときは「最後の記録」がないので、何も出さない。
+ */
+function FinishedTime({ startedAt, result }: { startedAt: Timestamp | undefined; result: Result | undefined }) {
+  const finishedAt = result?.finishedAt;
+  if (!finishedAt) {
+    return null;
+  }
+  if (result.interrupted && startedAt?.seconds === finishedAt.seconds && startedAt.nanos === finishedAt.nanos) {
+    return null;
+  }
+  return (
     <>
-      {result.interrupted ? "最後の記録" : "記録の終了"}: <time>{formatDateTime(result.finishedAt)}</time>
+      {result.interrupted ? "最後の記録" : "記録の終了"}: <time>{formatDateTime(finishedAt)}</time>
     </>
-  ) : null;
+  );
 }
 
 function TraceContent({ trace, view, reload, selected, recordingNow, end }: TraceContentProps) {
@@ -182,7 +192,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
         </Text>
         <Text size="sm" span>
           <RecordingBadge state={recordingStateOf(trace.result)}>
-            <FinishedTime result={trace.result} />
+            <FinishedTime startedAt={trace.header?.startedAt} result={trace.result} />
           </RecordingBadge>
         </Text>
         {view.recording ? (

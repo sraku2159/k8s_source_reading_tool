@@ -122,7 +122,6 @@ func within(dir, path string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
-// mentions は、コマンドの引数か環境変数のどれかが、Go のバージョン v を含むかを返す。
 // passesFlag は、flag が引数の1つそのものか、GOFLAGS の環境変数の、空白で区切った1つかを返す。
 func passesFlag(c domain.Command, flag string) bool {
 	if slices.Contains(c.Args, flag) {
@@ -134,6 +133,7 @@ func passesFlag(c domain.Command, flag string) bool {
 	})
 }
 
+// mentions は、コマンドの引数か環境変数のどれかが、Go のバージョン v を含むかを返す。
 func mentions(c domain.Command, v string) bool {
 	return slices.ContainsFunc(slices.Concat(c.Args, c.Env), func(s string) bool { return strings.Contains(s, v) })
 }

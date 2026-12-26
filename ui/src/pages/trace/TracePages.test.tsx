@@ -168,6 +168,17 @@ describe("TracePage", () => {
     expect(screen.queryByRole("button", { name: "トレースを読み直す" })).toBeNull();
   });
 
+  it("does not call the start time the last record when nothing was recorded", async () => {
+    const empty = {
+      id: "t1",
+      header: { startedAt: { seconds: 100n } },
+      result: { interrupted: true, finishedAt: { seconds: 100n } },
+    };
+    open("/traces/t1", { getTrace: () => ({ trace: empty }) });
+    await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
+    expect(screen.getByLabelText("記録の状態").textContent?.trim()).toBe("途中で終了");
+  });
+
   it("says that an interrupted trace in an old format has no links, and does not guess how the start ended", async () => {
     const old = { id: "t1", header: { startup: ["etcd"] }, result: { interrupted: true } };
     open("/traces/t1", { getTrace: () => ({ trace: old }) });
