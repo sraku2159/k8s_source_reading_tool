@@ -19,6 +19,7 @@ import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox, readGoal } from "./support/goals";
 import { kubectl } from "./support/kubectl";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
+import { rpcPath } from "./support/rpc";
 import { recording } from "./support/trace";
 
 const kcm = "kube-controller-manager";
@@ -52,7 +53,7 @@ test.afterEach(async ({ request }) => {
 async function restartBackend(request: APIRequestContext): Promise<void> {
   execFileSync("docker", ["restart", kubeSourceBox]);
   await expect(async () => {
-    const res = await request.post("/api/kaidoku.ui.v1.ClusterService/GetStatus", { data: {} });
+    const res = await request.post(rpcPath("ClusterService", "GetStatus"), { data: {} });
     expect(res.status()).toBe(200);
   }).toPass({ timeout: 2 * 60_000, intervals: [1_000, 2_000] });
 }

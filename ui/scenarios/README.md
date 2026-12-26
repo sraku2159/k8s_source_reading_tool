@@ -80,7 +80,7 @@ npx playwright test -c playwright.scenarios.config.ts -g "replicas: 3 の Deploy
 | `KAIDOKU_START_TIMEOUT_MS`   | 45 分                             | クラスタが動くまで待つ時間                                                          |
 | `KAIDOKU_REBUILD_TIMEOUT_MS` | 20 分                             | ビルドし直しを待つ時間                                                              |
 | `KAIDOKU_IDLE_TIMEOUT_MS`    | 10 分                             | 別の操作が終わるのを待つ時間                                                        |
-| `KAIDOKU_NEW_LOG_TIMEOUT_MS` | 8 分                              | 新しいログの行を待つ時間                                                            |
+| `KAIDOKU_NEW_LOG_TIMEOUT_MS` | 12 分                             | 新しいログの行を待つ時間（etcd は最長で約10分、何も書かないことがある）             |
 | `KAIDOKU_OVERHEAD_RUNS`      | 15                                | 追跡のオーバーヘッドを測るとき、それぞれ送る回数（#396）                            |
 | `KAIDOKU_KUBE_NETWORK`       | `kaidoku-kaidoku`                 | kubectl を動かすネットワーク                                                        |
 | `KAIDOKU_KUBE_BOX`           | `kaidoku-backend`                 | admin の kubeconfig をコピーしてくるコンテナ                                        |

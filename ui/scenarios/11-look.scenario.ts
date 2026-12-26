@@ -209,7 +209,7 @@ test("狭い画面（390px）でも、全体図のすべてのコンポーネン
   expect(errors).toEqual([]);
 });
 
-test("[241] 狭い画面（390px）でも、部品の一覧の色の値が切れない", async ({ page }) => {
+test("[241] 狭い画面（390px）でも、部品の一覧の色の値が切れず、途中で折り返さない", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dev/components");
   const table = page.getByRole("table").filter({ hasText: "--kd-surface-app" });
@@ -223,6 +223,13 @@ test("[241] 狭い画面（390px）でも、部品の一覧の色の値が切れ
     }),
   );
   expect(cut).toEqual([]);
+  // 値は、16進の途中で折り返さない（1行に収まっている）。
+  const values = table.locator("code").filter({ hasText: /^#[0-9a-f]{6}$/i });
+  expect(await values.count()).toBeGreaterThan(0);
+  const wrapped = await values.evaluateAll((codes) =>
+    codes.filter((c) => c.getClientRects().length > 1).map((c) => c.textContent ?? ""),
+  );
+  expect(wrapped).toEqual([]);
 });
 
 test("見た目: スナップショットの中身", async ({ page, request }) => {

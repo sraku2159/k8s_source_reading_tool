@@ -1,15 +1,22 @@
 // コンポーネントの詳細ページ（設定値、feature gate、参照先、ログ）と、クラスタの操作を試すシナリオの部品。
 // 01-cluster と 03-overview で使う。
 import { spawnSync } from "node:child_process";
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, type Response } from "@playwright/test";
 import { call, clusterStatus, settledRunning, statuses, type ComponentState } from "./api";
 import { components, kubeSourceBox } from "./env";
+import { isCallOf, rpcPath } from "./rpc";
 
 /** ビルドし直してから起動し終わるまで待つ時間。kube-apiserver の make は数分かかる。 */
 export const rebuildTimeoutMs = Number(process.env.KAIDOKU_REBUILD_TIMEOUT_MS ?? 20 * 60_000);
 
 /** 別の操作が進行中（aborted）のあいだ、操作を始め直して待つ時間。 */
 export const idleTimeoutMs = Number(process.env.KAIDOKU_IDLE_TIMEOUT_MS ?? 10 * 60_000);
+
+/**
+ * クラスタの操作のボタンを押してから、その RPC の応答が届くまで待つ時間。バックエンドは操作を始めたらすぐに答えるので、
+ * これより長くかかるなら、呼び出しが出ていないか、URL の見分け方が間違っている。
+ */
+const answerTimeoutMs = 60_000;
 
 /** ビルド用のコンテナの名前（ツールの導入を確かめるのに使う）。 */
 export const buildBox = process.env.KAIDOKU_BUILD_BOX ?? "kaidoku-build";
@@ -120,7 +127,7 @@ export async function callWhenIdle(
   timeout = idleTimeoutMs,
 ): Promise<void> {
   await expect(async () => {
-    const res = await request.post(`/api/kaidoku.ui.v1.ClusterService/${method}`, { data: body });
+    const res = await request.post(rpcPath("ClusterService", method), { data: body });
     expect(res.status(), `${method}: ${await res.text()}`).toBe(200);
   }).toPass({ timeout, intervals: [2_000, 5_000] });
 }
@@ -234,15 +241,43 @@ export async function pressRebuild(region: Locator): Promise<void> {
   );
 }
 
-/** press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら、押し直す。 */
+/**
+ * press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら（409 aborted）、
+ * 押し直す。ほかの誤りと、応答が見つからないときは、待ち続けずに失敗する。
+ */
 async function pressForCall(page: Page, method: string, press: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith(`/ClusterService/${method}`), { timeout: idleTimeoutMs }),
-      press(),
-    ]);
-    expect(res.status(), `${method} の応答`).toBe(200);
-  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+  const deadline = Date.now() + idleTimeoutMs;
+  let res = await answerTo(page, method, press);
+  while (res.status() === 409 && Date.now() < deadline) {
+    await page.waitForTimeout(3_000);
+    res = await answerTo(page, method, press);
+  }
+  expect(res.status(), `${method} の応答`).toBe(200);
+}
+
+/** press のあいだか、そのあと answerTimeoutMs までに届いた、ClusterService の method の応答を返す。なければ、届いた API の応答を挙げて失敗する。 */
+async function answerTo(page: Page, method: string, press: () => Promise<void>): Promise<Response> {
+  const seen: Response[] = [];
+  const onResponse = (r: Response) => seen.push(r);
+  const answer = () => seen.find((r) => isCallOf(r.url(), "ClusterService", method));
+  page.on("response", onResponse);
+  try {
+    await press();
+    const deadline = Date.now() + answerTimeoutMs;
+    while (!answer() && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    page.off("response", onResponse);
+  }
+  const found = answer();
+  if (!found) {
+    const calls = seen.filter((r) => r.request().method() === "POST").map((r) => `${r.status()} ${r.url()}`);
+    throw new Error(
+      `ボタンを押してから ${answerTimeoutMs / 1000} 秒待っても、${rpcPath("ClusterService", method)} の応答がない。届いた応答: ${calls.join(", ") || "なし"}`,
+    );
+  }
+  return found;
 }
 
 /** 全体図のクラスタの操作のボタンと、その操作の RPC、確認の画面で押すボタン。 */

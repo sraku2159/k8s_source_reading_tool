@@ -55,6 +55,16 @@ describe("optionErrors", () => {
   it.each([
     ["the line has only the same value", settings({ mode: "x" }), 'F1224 a.go:1] Kind.Other: Invalid value: "x": no'],
     ["the line names the option for another reason", settings({ a: "1" }), "Error: --b must be larger than --a"],
+    [
+      "the line has only the path of its value",
+      settings({ "authorization-kubeconfig": "/no/such/kubeconfig" }),
+      'E1226 08:25:27.485790     530 run.go:72] "command failed" err="failed to get delegated authorization kubeconfig: stat /no/such/kubeconfig: no such file or directory"',
+    ],
+    [
+      "the line has only the address of its value",
+      settings({ "bind-address": "10.9.9.9:443" }),
+      'E1226 08:25:27.485790     530 run.go:72] "command failed" err="listen tcp 10.9.9.9:443: bind: cannot assign requested address"',
+    ],
     ["the value of the same field is another one", settings({ a: "1" }), 'F1224 a.go:1] A: Invalid value: "2": --a'],
   ])("only relates the option when %s", (_, changed, text) => {
     expect(optionErrors(changed, run(text)).map((e) => e.relation)).toEqual(["mentioned"]);
@@ -63,6 +73,12 @@ describe("optionErrors", () => {
   it.each([
     ["the option of a longer name", settings({ v: "2" }), ["Error: unknown flag: --v-module"]],
     ["the option of a name with a prefix", settings({ mode: "y" }), ["Error: unknown flag: --proxy-mode"]],
+    [
+      "the path of its value in a longer path",
+      settings({ dir: "/no/such" }),
+      ["Error: stat /no/such/file: no such file"],
+    ],
+    ["the same short value", settings({ v: "5" }), ["Error: exit after 5 retries"]],
     ["a line that did not end the process", settings({ a: "1" }), ["I1224 flags.go:27] FLAG: --a=1"]],
     ["a line of an earlier run", settings({ nope: "1" }), ["Error: unknown flag: --nope", "$ /bin/x"]],
     ["no changed option", settings({}), ["Error: unknown flag: --nope"]],

@@ -146,7 +146,7 @@ function SurfacesSection() {
                 </Text>
               </Table.Td>
               <Table.Td>
-                <Code style={{ overflowWrap: "anywhere" }}>{values[r.key]}</Code>
+                <Code style={{ whiteSpace: "nowrap" }}>{values[r.key]}</Code>
               </Table.Td>
             </Table.Tr>
           ))}

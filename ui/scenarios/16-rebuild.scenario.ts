@@ -253,6 +253,10 @@ test("[63] コンポーネントが受け取れない値は、ビルドの前に
   // 原因は、このページの上に、日本語の理由とログで出る。
   const cause = page.getByRole("alert").filter({ has: page.getByLabel("失敗の種類") });
   await expect(cause.getByRole("region", { name: "最後のログ" })).toContainText("/no/such/kubeconfig");
+  // ログは起動オプションの名前を書かずに値だけを書くが、変えた起動オプションと結び付けて出す。
+  await expect(
+    cause.getByRole("group", { name: "--authorization-kubeconfig=/no/such/kubeconfig とログの行" }),
+  ).toContainText("と関係がありそうなエラーの行がありました。");
 });
 
 test("[53] ほかの操作の途中は起動を始められず、開いていた確認は、終わったあとに確かめ直すまで起動できない", async ({

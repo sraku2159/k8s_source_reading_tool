@@ -1,5 +1,6 @@
 // API（Connect の JSON）を直接呼ぶ部品。画面で操作する前の用意と、画面に出たことの裏付けに使う。
 import { expect, type APIRequestContext } from "@playwright/test";
+import { rpcPath } from "./rpc";
 
 /** kaidoku.ui.v1 の service の method を JSON で呼び、応答の本文を返す。誤りの応答なら失敗にする。 */
 export async function call<T = Record<string, unknown>>(
@@ -8,7 +9,7 @@ export async function call<T = Record<string, unknown>>(
   method: string,
   body: object = {},
 ): Promise<T> {
-  const res = await request.post(`/api/kaidoku.ui.v1.${service}/${method}`, { data: body });
+  const res = await request.post(rpcPath(service, method), { data: body });
   expect(res.ok(), `${service}/${method}: ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
 }
