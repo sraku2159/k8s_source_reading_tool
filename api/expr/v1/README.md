@@ -25,7 +25,7 @@ Go の実装（`internal/core/domain/expr.go`）は、`internal/core/domain/expr
 | `valid` | 文法に収まるなら `true`、収まらないなら `false` |
 | `note` | 何を確かめる例かの説明（省いてよい） |
 
-収まらない式の誤りの文は、実装ごとに違ってよい。Go の実装は `domain.ErrInvalidArgument` を包んだ誤りを返す。
+収まらない式のエラーの文は、実装ごとに違ってよい。Go の実装は `domain.ErrInvalidArgument` を包んだエラーを返す。
 
 ## 文法の外で確かめること
 

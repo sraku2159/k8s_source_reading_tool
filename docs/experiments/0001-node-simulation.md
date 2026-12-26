@@ -411,10 +411,10 @@ OrbStack の Linux マシンで、コントロールプレーンを起動し、�
 
 ## kubemark の hollow node を使う案（足した案）
 
-参照先には、kubelet のコードを偽のコンテナランタイムで動かす kubemark の hollow node がある（[cmd/kubemark/app/hollow_node.go の kubelet の morph](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kubemark/app/hollow_node.go?plain=1#L202)）。containerd と CNI が要らず、参照先のソースからビルドできるので、kubelet を動かす案の手間を減らせる案として足した。ソースを読んだところで、次の理由から実機では試さなかった。
+参照先には、kubelet のコードをフェイクのコンテナランタイムで動かす kubemark の hollow node がある（[cmd/kubemark/app/hollow_node.go の kubelet の morph](https://github.com/kubernetes/kubernetes/blob/v1.36.0/cmd/kubemark/app/hollow_node.go?plain=1#L202)）。containerd と CNI が要らず、参照先のソースからビルドできるので、kubelet を動かす案の手間を減らせる案として足した。ソースを読んだところで、次の理由から実機では試さなかった。
 
 - hollow kubelet は待ち受けのアドレスを `0.0.0.0` に固定している（[hollow_kubelet.go](https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/kubemark/hollow_kubelet.go?plain=1#L170)）。フラグで変えられるのはポートだけで、localhost だけで待ち受けるという決まりを、コードを変えずに守れない。
-- 中身は本物の kubelet の同期の処理なので、binding のあとに Pod の status を書き換える（推測。偽のランタイムが Pod を起動したことにする）。トレースへの混ざり方は kubelet を動かす案と同じ側に入り、フェーズ1にとっての利点は KWOK の fast の Stage と変わらない。
+- 中身は本物の kubelet の同期の処理なので、binding のあとに Pod の status を書き換える（推測。フェイクのランタイムが Pod を起動したことにする）。トレースへの混ざり方は kubelet を動かす案と同じ側に入り、フェーズ1にとっての利点は KWOK の fast の Stage と変わらない。
 
 ## 共通の計測
 
@@ -533,7 +533,7 @@ Node と Lease を自前で更新する案を選ぶ。kaidoku-dev の中に、[s
 
 - 要件: 自前で更新する案と KWOK の node-only は、どちらも3つの点（binding まで進む、10分後も割り当て可能、模擬の処理が送信したデータの Pod に書き込まない）を満たした。KWOK の fast と kubelet を動かす案は、binding のあとに送信したデータの Pod の status を書き換え、ReplicaSet と Deployment の status の更新も増やす。受入条件のトレースが binding で終わらなくなるので、フェーズ1には合わない。
 - 計測した値: Node の準備にかかる時間は、どの案も 1〜2 秒で、差は kube-scheduler の待ち（1秒の区切り）の中に収まる。Node は Deployment より先に用意するので、送信のトレースには影響しない。模擬の処理の書き込みの件数は、自前で更新する案（62件）と KWOK の node-only（62件）で同じである。違いは種類で、自前で更新する案は Lease の Update だけ、KWOK の node-only はこれに加えて Node の status の PATCH が10〜20分に1回入る。トレースから除く書き込みの種類が1つで済むのは、自前で更新する案である。メモリは KWOK が少し小さいが、selfsim は単独のプロセスとして測った値で、kaidoku-dev に組み込めば client-go を共有する。
-- 実装と保守の手間: 自前で更新する案は、追加のツールがなく、書く量は Go で150行ほどである。KWOK は、バイナリの取得と版の固定、Stage の定義の管理に加え、試行で、設定ファイルの先頭に KwokConfiguration を置くと起動に失敗し、Node が初期化されないまま、作成の 61.2 秒後に Unknown になった。Stage を組み込んでいない点も含め、公式ドキュメントとソースの動きの違いを版ごとに確かめる必要がある。参照先の版を上げるときに KWOK の版との組み合わせも確かめる必要がある。自前で更新する案の保守では、参照先の版を上げるときに [Kubernetes v1.36.0 のソースで確かめたこと](#kubernetes-v1360-のソースで確かめたこと)の各箇所（node lifecycle controller の Lease の扱い、TaintNodesByCondition、kube-scheduler の Filter）を読み直す。KWOK を使っても、同じ仕組みに頼る点は変わらない。
+- 実装と保守の手間: 自前で更新する案は、追加のツールがなく、書く量は Go で150行ほどである。KWOK は、バイナリの取得とバージョンの固定、Stage の定義の管理に加え、試行で、設定ファイルの先頭に KwokConfiguration を置くと起動に失敗し、Node が初期化されないまま、作成の 61.2 秒後に Unknown になった。Stage を組み込んでいない点も含め、公式ドキュメントとソースの動きの違いをバージョンごとに確かめる必要がある。参照先のバージョンを上げるときに KWOK のバージョンとの組み合わせも確かめる必要がある。自前で更新する案の保守では、参照先のバージョンを上げるときに [Kubernetes v1.36.0 のソースで確かめたこと](#kubernetes-v1360-のソースで確かめたこと)の各箇所（node lifecycle controller の Lease の扱い、TaintNodesByCondition、kube-scheduler の Filter）を読み直す。KWOK を使っても、同じ仕組みに頼る点は変わらない。
 - 下調べで一番の不確かな点としていた「Lease の更新だけで、10分を超えて Node が割り当て可能なまま保たれるか」は、自前で更新する案と KWOK の node-only の両方で成り立った。Lease の更新を止めると 50.5 秒で Ready が Unknown になり、新しい Pod の割り当てが止まるので、実装では更新の失敗をログに出し、UI にも出せるようにする。
 
 ### 実装と後の実験への申し送り

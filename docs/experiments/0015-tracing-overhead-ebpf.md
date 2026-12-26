@@ -15,13 +15,13 @@
 
 0004 との違いは次のとおり。
 
-- 1回の送信のあと3秒あけてから次を送る（0004 の手順には書いていない）。あけないと、kube-controller-manager の API の流量の上限（既定の qps 20、burst 30）で待たされ、追跡なしでも中央値が 252.5ms になった（`results/none-nogap`）。6回目あたりから上限に当たり、値がのこぎりの形に揺れる。追跡の負荷より上限の待ちを測ってしまうので、間をあけた。間をあけた追跡なしの中央値（22.8〜24.3ms）は 0004 の追跡なし（26.1ms、Apple Silicon の OrbStack）に近い。
+- 1回の送信のあと3秒あけてから次を送る（0004 の手順には書いていない）。あけないと、kube-controller-manager の API の流量の上限（デフォルトの qps 20、burst 30）で待たされ、追跡なしでも中央値が 252.5ms になった（`results/none-nogap`）。6回目あたりから上限に当たり、値がのこぎりの形に揺れる。追跡の負荷より上限の待ちを測ってしまうので、間をあけた。間をあけた追跡なしの中央値（22.8〜24.3ms）は 0004 の追跡なし（26.1ms、Apple Silicon の OrbStack）に近い。
 - 観測する箇所は 0004 の「関数の数」ではなく、実際にこのツールが置く組み込みの観測箇所（4つのコンポーネントで計33か所、関数の入口と途中の行、値の読み取りを含む）。
 - カーネルの中で BPF のプログラムが使った時間は測っていない（この VM に bpftool がない）。uprobe の処理は追跡される側のスレッドで走るので、各コンポーネントの sys の時間に含まれる。
 
 ## やったこと
 
-- [run.sh](../../experiments/tracing-overhead-ebpf/run.sh) で、etcd、kube-apiserver、kube-controller-manager、kube-scheduler と Node の模擬（selfsim）を起動した。eBPF の条件では、0013 と同じ記録用のテスト（`TestRecordBuiltinProbes`、タグ `experiment`）で4つに取り付け、観測箇所を置き終えてから測り始めた。
+- [run.sh](../../experiments/tracing-overhead-ebpf/run.sh) で、etcd、kube-apiserver、kube-controller-manager、kube-scheduler と Node の模擬（selfsim）を起動した。eBPF の条件では、0013 と同じ記録用のテスト（`TestRecordBuiltinProbes`、タグ `experiment`）で4つにアタッチし、観測箇所を置き終えてから測り始めた。
 - [analyze.py](../../experiments/tracing-overhead-ebpf/analyze.py) で audit.log と proc.txt から時間と CPU・メモリを出した（各 `results/<名前>/summary.json`）。
 
 ## 結果
@@ -56,7 +56,7 @@ CPU（%、送信のあいだ / 送っていないあいだ）とメモリ（MB�
 | 案 | 中央値（追跡なしとの差） | そのほか |
 | --- | --- | --- |
 | 案A Delve の tracepoint、10 の関数 | 118.3ms（約4.5倍） | 50 の関数で 1586.7ms。値を深く読むと kube-controller-manager がリースを失って終了 |
-| 案B `dlv trace --ebpf` | 測れず | arm64 では "eBPF is not supported" で取り付けられない |
+| 案B `dlv trace --ebpf` | 測れず | arm64 では "eBPF is not supported" でアタッチできない |
 | 案C 自作の eBPF の試作、10〜50 の関数 | 21.4〜26.8ms（揺れの範囲） | 試作は値を読まないか、入口の引数だけ |
 | このツールの eBPF の Tracer、33 か所（この記録） | 25.8〜28.2ms（約+3〜4ms） | 行の途中も含め、値を読む式をすべて評価 |
 
@@ -68,6 +68,6 @@ CPU（%、送信のあいだ / 送っていないあいだ）とメモリ（MB�
 
 ## 分かったこと、残ったこと
 
-- Tracer のメモリが約 2.2GB と大きい。0006 の配置では箱ごとにエージェントがあり、1つの箱の Tracer が読むのは1つのバイナリだけだが、kube-apiserver だけでも数百 MB になる見込み。内訳を測って減らす Issue を立てる。
+- Tracer のメモリが約 2.2GB と大きい。0006 の配置ではコンテナごとにエージェントがあり、1つのコンテナの Tracer が読むのは1つのバイナリだけだが、kube-apiserver だけでも数百 MB になる見込み。内訳を測って減らす Issue を立てる。
 - 間をあけずに送ると、kube-controller-manager の流量の上限で待たされる。「名前だけを変えた Deployment を5回送信する」などの受入条件を試すときに、追跡の負荷と取り違えないよう気をつける。
 - 確かめていないこと: arm64（Mac、#122）、BPF のプログラムがカーネルの中で使った時間、kube-apiserver などが重い負荷のときの延び。

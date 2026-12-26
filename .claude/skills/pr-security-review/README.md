@@ -1,9 +1,9 @@
 # pr-security-review
 
-`SKILL.md` は、Anthropic の公式の security-review プロンプトを手を加えずに取り込んだもの。`.github/workflows/security-review.yml` がベースブランチの版を `~/.claude/skills/base-security-review/` に取り出して、`/base-security-review` で呼ぶ。手元のセッションでは `/pr-security-review` で呼べる。
+`SKILL.md` は、Anthropic の公式の security-review プロンプトを手を加えずに取り込んだもの。`.github/workflows/security-review.yml` がベースブランチのバージョンを `~/.claude/skills/base-security-review/` に取り出して、`/base-security-review` で呼ぶ。手元のセッションでは `/pr-security-review` で呼べる。
 
 - 取り込み元: https://github.com/anthropics/claude-code-security-review/blob/0c6a49f1fa56a1d472575da86a94dbc1edb78eda/.claude/commands/security-review.md
-- ライセンス: MIT（同じディレクトリの `LICENSE`。取り込み元の `LICENSE` の写し）
+- ライセンス: MIT（同じディレクトリの `LICENSE`。取り込み元の `LICENSE` のコピー）
 - Claude Code の組み込みの `/security-review` と区別するため、名前を `pr-security-review` にしている。
 
 ## 更新のしかた

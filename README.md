@@ -3,18 +3,18 @@
 K8s解読室の執筆者が Kubernetes のソースコードを読むための道具です。ブラウザからクラスタを起動してデータを送り、そのデータがコンポーネントをまたいでどう処理されたかを追いながら、同じ画面でソースコードを読みます。
 
 - 要件と受入条件: [docs/requirements.md](docs/requirements.md)
-- 作業の回し方: [docs/development/workflow.md](docs/development/workflow.md)
+- 作業の進め方: [docs/development/workflow.md](docs/development/workflow.md)
 - レビューの流れ: [docs/development/review.md](docs/development/review.md)
 
 ## 使い方（フェーズ1）
 
-Mac（OrbStack）で、リポジトリの直下から次を打ちます。箱がそろうと UI の URL が出ます。
+Mac（OrbStack）で、リポジトリの直下から次を打ちます。コンテナがすべて起動すると UI の URL が出ます。
 
 ```sh
 go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
-~/kaidoku-up/kaidoku-dev up     # 箱を用意する（初回はイメージのビルドが入る）
-~/kaidoku-up/kaidoku-dev down   # 箱を消す（置き場と Kubernetes の認証局は残して次の up で使い回す。-data で置き場も消す）
-~/kaidoku-up/kaidoku-dev layout # up が作る箱の並べ方（構成の定義）を JSON で書き出す。何も作らない
+~/kaidoku-up/kaidoku-dev up     # コンテナを用意する（初回はイメージのビルドが入る）
+~/kaidoku-up/kaidoku-dev down   # コンテナを消す（ボリュームと Kubernetes の認証局は残して次の up で使い回す。-data でボリュームも消す）
+~/kaidoku-up/kaidoku-dev layout # up が作るコンテナの並べ方（構成の定義）を JSON で書き出す。何も作らない
 ```
 
 ### バージョンごとの違いを、ビルドし直さずに変える
@@ -29,7 +29,7 @@ sources:
       ref: v1.30.0
 ```
 
-- 次の6つは、同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルから写して直します。
+- 次の6つは、同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルからコピーして直します。
   - `sources/`: ソースの取得元とバージョン（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）
   - `components/`: コンポーネントの起動の引数など（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）
   - `images/`: コンテナイメージ（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）
@@ -48,8 +48,8 @@ sources:
   - `flag-definitions/`: 起動オプションの定義の行を探すとき、先に見るディレクトリと後に見るディレクトリ（[同梱の定義](internal/adapter/flagdefinitionsource/gitgrep/places.yaml)）
   - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[同梱の定義](internal/adapter/docsformat/docs.yaml)）
   - `binary/`: 追跡でビルドしたバイナリを読むときの読み方。DWARF のセクションと runtime の型の名前など（[同梱の定義](internal/adapter/binfo/binary.yaml)）
-- ファイルを直したら、画面からクラスタを起動し直すと効きます。`up` をやり直すのは、`images/` を変えたときだけです。`components/`、`featuregates/`、`kind-definitions/`、`object-templates/`、`flag-definitions/`、`docs/`、`binary/` の変更は、コンポーネントを1つだけビルドし直したときにも効きます（`sources/` の変更は、クラスタの起動し直しからです）。`gopls/` の変更は、読む画面でもう開いているソースには、バックエンドを起動し直すまで効きません。
-- 誤りがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
+- ファイルを直したら、画面からクラスタを起動し直すと反映されます。`up` をやり直すのは、`images/` を変えたときだけです。`components/`、`featuregates/`、`kind-definitions/`、`object-templates/`、`flag-definitions/`、`docs/`、`binary/` の変更は、コンポーネントを1つだけビルドし直したときにも反映されます（`sources/` の変更は、クラスタの起動し直しからです）。`gopls/` の変更は、読む画面でもう開いているソースには、バックエンドを起動し直すまで反映されません。
+- エラーがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」
 
 初めて試すときの手順と確かめ方: [experiments/mac-up/README.md](experiments/mac-up/README.md)
