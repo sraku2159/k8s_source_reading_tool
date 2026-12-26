@@ -21,7 +21,7 @@ type want struct {
 	text     string // prefix が真なら先頭が一致すればよい
 	prefix   bool
 	concrete string
-	// space と pointsTo は、空でなければ値の空間と指す先の空間（docs/experiments/0027-memory-space.md の案B）。
+	// space と pointsTo は、空でなければ値の空間とポインタの先の空間（docs/experiments/0027-memory-space.md の案B）。
 	// 正解は testtarget のエスケープ解析の結果（go build -gcflags=-m）と Go の決まりから決める。
 	space, pointsTo domain.Space
 }
@@ -43,7 +43,7 @@ func TestValuesOnLiveProcess(t *testing.T) {
 				addr: f.Entry, vars: entryVars(t, bin, f),
 				wants: []want{
 					// 入口の引数はレジスタにある。&request{...} は main の外に出ない（-m: does not escape）ので、
-					// 指す先は観測した goroutine のスタック。
+					// ポインタの先は観測した goroutine のスタック。
 					{path: []string{"r"}, text: "*main.request {Name: (string len 1, not read), Replicas: 3, Meta: (*main.meta)(0x", prefix: true,
 						space: domain.SpaceRegister, pointsTo: domain.SpaceStack},
 					// &meta{...} はヒープに移る（-m: escapes to heap）。
@@ -162,7 +162,7 @@ func (h hiding) ReadAt(p []byte, addr int64) (int, error) {
 }
 
 // TestValuesWithoutTypeDescriptor は、interface の中身の型の記述子を読めないときも、中身の値を読むこと（#686）。
-// 中身の型は記述子の番地から DWARF で決まり、中身は 4 KiB の境目まで写したものを型の大きさで切る。
+// 中身の型は記述子のアドレスから DWARF で決まり、中身は 4 KiB の境目までコピーしたものを型の大きさで切る。
 func TestValuesWithoutTypeDescriptor(t *testing.T) {
 	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {
@@ -201,8 +201,8 @@ func TestValuesWithoutTypeDescriptor(t *testing.T) {
 	}
 }
 
-// TestFunctionsInInterface は、interface に入れた関数の値が、そのまま渡した関数と同じ番地になること。関数の値はポインタの形なので、
-// interface の中身の欄には、関数の値そのものがある。欄が指す先を読むと、関数のコードの番地になってしまう。
+// TestFunctionsInInterface は、interface に入れた関数の値が、そのまま渡した関数と同じアドレスになること。関数の値はポインタの形なので、
+// interface の data ワードには、関数の値そのものがある。data ワードが指す先を読むと、関数のコードのアドレスになってしまう。
 func TestFunctionsInInterface(t *testing.T) {
 	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {
@@ -238,7 +238,7 @@ func TestFunctionsInInterface(t *testing.T) {
 	}
 }
 
-// TestPointersInInterface は、interface に入れた構造体の中のポインタが、そのまま渡したポインタと同じ番地になること（#932）。大きさ 0 の
+// TestPointersInInterface は、interface に入れた構造体の中のポインタが、そのまま渡したポインタと同じアドレスになること（#932）。大きさ 0 の
 // フィールドとポインタ1つだけの構造体を、interface の data に直接置くかは、Go のバージョンで違う。式の .(型) でも同じに読む。
 func TestPointersInInterface(t *testing.T) {
 	for _, b := range testtarget.Builds() {
@@ -342,7 +342,7 @@ func find(vs []domain.Value, path []string) (domain.Value, bool) {
 	return domain.Value{}, false
 }
 
-// classifier は、止めたプロセスの番地の空間を決める部品を作る（testtarget は PIE でないので bias は 0）。
+// classifier は、止めたプロセスのアドレスの空間を決める部品を作る（testtarget は PIE でないので bias は 0）。
 func classifier(t *testing.T, bin *binfo.Binary, mem expr.Memory) space.Classifier {
 	t.Helper()
 	var c space.Classifier

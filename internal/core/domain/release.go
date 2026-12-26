@@ -82,7 +82,7 @@ func releaseVersionOf(tag string) (ReleaseVersion, bool) {
 	}
 	var n [3]int
 	for i := range n {
-		// officialTag が桁の数を限っているので、誤りにならない。
+		// officialTag が桁の数を限っているので、エラーにならない。
 		n[i], _ = strconv.Atoi(m[i+1])
 	}
 	return ReleaseVersion{Major: n[0], Minor: n[1], Patch: n[2]}, true

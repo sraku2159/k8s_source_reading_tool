@@ -3,7 +3,7 @@ package domain
 import "errors"
 
 // UnknownCause は、事実を調べられなかった原因の種類。画面が、原因を日本語の文で知らせるのに使う。どれにも当たらない原因は
-// 空にし、理由の文（元の誤りの文）だけで表す。
+// 空にし、理由の文（元のエラーの文）だけで表す。
 type UnknownCause string
 
 const (
@@ -17,7 +17,7 @@ const (
 	UnknownUnreadableAnswer UnknownCause = "unreadable-answer"
 )
 
-// UnknownError は、事実を調べられない誤り Err に、原因の種類を付けたもの。事実の出どころが、原因が分かったところで包む。
+// UnknownError は、事実を調べられないエラー Err に、原因の種類を付けたもの。事実の出どころが、原因が分かったところで包む。
 type UnknownError struct {
 	Cause UnknownCause
 	Err   error
@@ -32,7 +32,7 @@ type unknownFact struct {
 	cause  UnknownCause
 }
 
-// newUnknownFact は、事実を調べられない誤り err から、理由の文と原因の種類を作る。
+// newUnknownFact は、事実を調べられないエラー err から、理由の文と原因の種類を作る。
 func newUnknownFact(err error) unknownFact {
 	u := unknownFact{reason: err.Error()}
 	var known *UnknownError

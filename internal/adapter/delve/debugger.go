@@ -29,13 +29,13 @@ const (
 	allFrames = 1024
 )
 
-// debugLoadConfig は、止まったときに読む値の深さ。深い値は Ref を付けて、LoadValue であとから開く。
+// debugLoadConfig は、止まったときに値を読む範囲（ポインタをたどる回数など）。範囲の外の値には Ref を付けて、LoadValue であとから開く。
 var debugLoadConfig = api.LoadConfig{FollowPointers: true, MaxVariableRecurse: 1, MaxStringLen: 256, MaxArrayValues: 64, MaxStructFields: -1}
 
 // Debugger は port.Debugger の Delve の実装。
 type Debugger struct {
 	cfg Config
-	// movers は、ブレークポイントの番地の直し方（moverOf）。
+	// movers は、ブレークポイントのアドレスの直し方（moverOf）。
 	movers moverSource
 }
 
@@ -44,8 +44,8 @@ var _ port.Debugger = (*Debugger)(nil)
 // NewDebugger は Debugger を返す。cfg.EventBuffer は使わない。
 func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, movers: moverOf} }
 
-// Attach は port.Debugger を満たす。対象の Go の版に合う版の dlv を取り付ける。
-// ptrace で取り付けるので、同じプロセスに Tracer と同時には取り付けられない。
+// Attach は port.Debugger を満たす。対象の Go のバージョンに合うバージョンの dlv をアタッチする。
+// ptrace でアタッチするので、同じプロセスに Tracer と同時にはアタッチできない。
 func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
 	srv, err := startServer(ctx, d.cfg, p)
 	if err != nil {
@@ -115,7 +115,7 @@ type debugSession struct {
 
 // SetBreakpoint は port.DebugSession を満たす。Location は Function を優先し、なければ File と Line を使う。
 // File はリポジトリからの相対パス（domain.Frame.File と同じ）でも、デバッグ情報の絶対パスでもよい。
-// eBPF の入口の uprobe と重なる番地と、中断のあとにやり直す命令の列の先頭には置かず、置き直す（probeentry.go）。
+// eBPF の入口の uprobe と重なるアドレスと、中断のあとにやり直す命令の列の先頭には置かず、置き直す（probeentry.go）。
 // ctx が先に終わったとき、run が受け取る前なら取り下げ、受け取ったあとならブレークポイントはそのまま置かれる。
 func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error) {
 	req := &api.Breakpoint{FunctionName: loc.Function}
@@ -156,7 +156,7 @@ func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (
 	return domain.Breakpoint{ID: domain.BreakpointID(strconv.Itoa(id)), Location: loc}, nil
 }
 
-// placeErrors は、場所がバイナリにないときの Delve の誤りの文と、それが表す domain の誤り。Delve は RPC の誤りを文でだけ返すので、
+// placeErrors は、場所がバイナリにないときの Delve のエラーの文と、それが表す domain のエラー。Delve は RPC のエラーを文でだけ返すので、
 // 文で見分ける（pkg/proc の ErrFunctionNotFound と ErrCouldNotFindLine）。先頭が大文字の Delve もあるので、小文字にして比べる。
 var placeErrors = []struct {
 	text string
@@ -167,8 +167,8 @@ var placeErrors = []struct {
 	{"could not find statement", domain.ErrLineNotInBinary},
 }
 
-// placeError は、ブレークポイントを置けなかった Delve の誤り err に、場所がバイナリにないという理由が読めれば、その domain の
-// 誤りを添える。err の文は変えない。
+// placeError は、ブレークポイントを置けなかった Delve のエラー err に、場所がバイナリにないという理由が読めれば、その domain の
+// エラーを添える。err の文は変えない。
 func placeError(err error) error {
 	text := strings.ToLower(err.Error())
 	for _, p := range placeErrors {
@@ -179,13 +179,13 @@ func placeError(err error) error {
 	return err
 }
 
-// unplacedError は、文は元の誤り err のままで、errors.Is では reason とも一致する誤り。
+// unplacedError は、文は元のエラー err のままで、errors.Is では reason とも一致するエラー。
 type unplacedError struct{ reason, err error }
 
 func (e *unplacedError) Error() string   { return strings.TrimSpace(e.err.Error()) }
 func (e *unplacedError) Unwrap() []error { return []error{e.reason, e.err} }
 
-// create は req のブレークポイントを置き、置いた番地を mover が変えたら、外して変えた番地に置き直す。run の goroutine で
+// create は req のブレークポイントを置き、置いたアドレスを mover が変えたら、外して変えたアドレスに置き直す。run の goroutine で
 // 呼ぶ（対象が止まっているあいだ）。
 func (s *debugSession) create(req *api.Breakpoint, mover addrMover) (*api.Breakpoint, error) {
 	bp, err := s.srv.client.CreateBreakpoint(req)
@@ -371,7 +371,7 @@ func (s *debugSession) Continue(context.Context) error {
 
 // Detach は port.DebugSession を満たす。ブレークポイントをすべて外して取り外し、対象を動かし続ける
 // （止まっていれば、そこから続きを実行する）。ソケットのディレクトリも消す。2回目以降は何もせずに nil を返す。
-// ほかの操作が dlv の答えを待っていて ctx が終わったら、接続を閉じて、その操作をやめさせる。
+// ほかの操作が dlv の応答を待っていて ctx が終わったら、接続を閉じて、その操作をやめさせる。
 func (s *debugSession) Detach(ctx context.Context) error {
 	ctx, cancel := detachContext(ctx)
 	defer cancel()

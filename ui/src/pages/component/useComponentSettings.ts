@@ -8,7 +8,7 @@ import type { FailureNotice } from "../../api/failure";
 export interface SettingsState {
   /** 最後に読めた設定値。まだ読めていなければ持たない。 */
   res?: GetComponentSettingsResponse;
-  /** 最後の読み込みの失敗の知らせ。読めたら消える。 */
+  /** 最後の読み込みの失敗の通知。読めたら消える。 */
   error?: FailureNotice;
   edits: Edits;
 }

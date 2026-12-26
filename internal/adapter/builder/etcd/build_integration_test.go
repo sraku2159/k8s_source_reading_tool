@@ -2,7 +2,7 @@
 
 // このテストは、実際に etcd をビルドする。通常の go test（mise run test）では動かない。
 //
-// 動かし方（Go の版の取得と etcd の依存の取得にネットワークが要る）:
+// 動かし方（Go のバージョンの取得と etcd の依存の取得にネットワークが要る）:
 //
 //	KAIDOKU_ETCD_SOURCES='3.6.8=/path/to/etcd-v3.6.8,3.7.0=/path/to/etcd-v3.7.0' \
 //	  go test -tags integration -count=1 -v ./internal/adapter/builder/etcd/
@@ -98,7 +98,7 @@ func TestBuildMatchesPlan(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			// 古い Go（1.14 など）は、圧縮した節に .zdebug_ の名前を付ける。
+			// 古い Go（1.14 など）は、圧縮したセクションに .zdebug_ の名前を付ける。
 			if f.Section(".debug_info") == nil && f.Section(".zdebug_info") == nil {
 				t.Error("the binary has no DWARF debug info")
 			}

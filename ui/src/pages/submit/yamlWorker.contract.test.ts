@@ -7,7 +7,7 @@ import { schemaUri } from "./schemaUri";
 
 type Listener = (msg: unknown) => void;
 
-/** worker の大域を作り、yaml.worker を読み、メイン側の送り口を返す。 */
+/** worker のグローバルスコープを作り、yaml.worker を読み、メインスレッドの側からメッセージを送る関数を返す。 */
 async function startYamlWorker(createData: unknown) {
   const toMain: Listener[] = [];
   const scope = globalThis as unknown as {

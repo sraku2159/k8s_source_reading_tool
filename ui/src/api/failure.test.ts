@@ -93,7 +93,7 @@ describe("failureNotice", () => {
 });
 
 describe("バックエンドが動いていないとき", () => {
-  /** 画面と同じ connect-web の通り道で、ブラウザの fetch が失敗したときの誤り。 */
+  /** 画面と同じ connect-web の通り道で、ブラウザの fetch が失敗したときのエラー。 */
   const failedCall = (reason: unknown) =>
     createClusterClient(createConnectTransport({ baseUrl: "http://localhost", fetch: () => Promise.reject(reason) }))
       .getStatus({})

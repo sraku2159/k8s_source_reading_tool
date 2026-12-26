@@ -238,7 +238,7 @@ type File struct {
 // RuntimeClassInImageCriAPI）。キーが別のパッケージの識別子なら、渡したほかのファイルの const から引く。
 // 引けなければ識別子の名前を使う。定義の位置のファイルは File.Path。kubeVersion は参照先の Kubernetes のバージョンで、
 // MinCompatibilityVersion のある項目を使うかを決める。分からなければゼロ値を渡し、そのときに MinCompatibilityVersion の
-// ある項目があれば誤りにする。
+// ある項目があればエラーにする。
 func Parse(kubeVersion domain.KubeVersion, files ...File) ([]domain.FeatureGate, error) {
 	fset := token.NewFileSet()
 	parsed := make([]*ast.File, len(files))
@@ -303,7 +303,7 @@ func parseFile(fset *token.FileSet, file *ast.File, kubeVersion domain.KubeVersi
 }
 
 // specMap は、n が feature gate の定義の表（map[...]FeatureSpec か map[...]VersionedSpecs の値）なら、その表と、
-// 版ごとの定義（VersionedSpecs）かを返す。
+// バージョンごとの定義（VersionedSpecs）かを返す。
 func specMap(n ast.Node) (lit *ast.CompositeLit, versioned, ok bool) {
 	lit, ok = n.(*ast.CompositeLit)
 	if !ok {
@@ -439,7 +439,7 @@ type spec struct {
 }
 
 // usedByDefault は、sp の MinCompatibilityVersion を、Kubernetes のバージョン v のデフォルト（1つ前のマイナーバージョン）が
-// 満たすかを返す。v が分からなければ（ゼロ値）誤りにする。
+// 満たすかを返す。v が分からなければ（ゼロ値）エラーにする。
 func (sp spec) usedByDefault(v domain.KubeVersion) (bool, error) {
 	if !sp.hasMinCompat {
 		return true, nil
@@ -450,7 +450,7 @@ func (sp spec) usedByDefault(v domain.KubeVersion) (bool, error) {
 	return compareVersion([3]int{v.Major, v.Minor - 1}, sp.minCompat) >= 0, nil
 }
 
-// parseGate は map の値（VersionedSpecs か FeatureSpec）から定義を取り出す。その版でまだ使えない
+// parseGate は map の値（VersionedSpecs か FeatureSpec）から定義を取り出す。そのバージョンでまだ使えない
 // （PreAlpha の）ものは skip を true にする。
 func parseGate(v ast.Expr, versioned bool, kubeVersion domain.KubeVersion, bools map[string]bool) (domain.FeatureGate, bool, error) {
 	lit, ok := v.(*ast.CompositeLit)

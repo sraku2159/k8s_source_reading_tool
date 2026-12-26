@@ -217,7 +217,7 @@ function KindExplanation({ selected, template }: { selected: ObjectKind | undefi
   );
 }
 
-/** ゴールのページから開いたときの、記録したトレースを入れるゴールの知らせ。ゴールなしで開いたときは何も出さない。 */
+/** ゴールのページから開いたときの、記録したトレースを入れるゴールの通知。ゴールなしで開いたときは何も出さない。 */
 function GoalNotice({ goalId, goal }: { goalId: string; goal: SubmitGoal }) {
   if (goalId === "") {
     return null;

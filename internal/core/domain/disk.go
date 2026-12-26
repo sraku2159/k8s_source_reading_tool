@@ -51,7 +51,7 @@ type DiskEntry struct {
 	UsedAt time.Time
 }
 
-// DiskSpace は、置き場のあるディスクの大きさ（バイト）。
+// DiskSpace は、保存先のディスクの大きさ（バイト）。
 type DiskSpace struct {
 	Total int64
 	// Free は、ツールが使える空き。

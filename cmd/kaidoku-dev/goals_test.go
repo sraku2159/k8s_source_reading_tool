@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// 指定がなければゴールの置き場はファイル（goalstore/file）で、API の GoalService から作ったゴールが一覧に出る。
+// 指定がなければゴールの保存先はファイル（goalstore/file）で、API の GoalService から作ったゴールが一覧に出る。
 func TestAppServesGoals(t *testing.T) {
 	if got, err := goalStores.defaultName(); err != nil || got != "file" {
 		t.Errorf("default goalstore = %q, %v; want file", got, err)

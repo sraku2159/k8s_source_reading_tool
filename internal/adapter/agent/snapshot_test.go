@@ -94,7 +94,7 @@ func (v *fakeView) LoadValue(context.Context, domain.ValueRef) (domain.Value, er
 }
 func (v *fakeView) Close(context.Context) error { v.closed = true; return nil }
 
-// realBinary は、起動したプロセスのバイナリを実在するファイルにする（偽の実装のパスは実在しない）。
+// realBinary は、起動したプロセスのバイナリを実在するファイルにする（フェイク実装のパスは実在しない）。
 type realBinary struct {
 	port.ComponentRuntime
 	path string
@@ -270,7 +270,7 @@ func testFrozenProcessesThawByThemselves(t *testing.T, tr transport) {
 	}
 }
 
-// 止められなければ、止めた分を動かして誤りを返す。ダンプに失敗したら、半端なファイルを残さない。
+// 止められなければ、止めた分を動かしてエラーを返す。ダンプに失敗したら、半端なファイルを残さない。
 func TestSnapshotFailures(t *testing.T) { eachTransport(t, testSnapshotFailures) }
 
 func testSnapshotFailures(t *testing.T, tr transport) {
@@ -296,7 +296,7 @@ func testSnapshotFailures(t *testing.T, tr transport) {
 	}
 }
 
-// ID とコンポーネントの名前はファイルの名前に使うので、データ置き場の外を指せない。起動していないプロセスや、
+// ID とコンポーネントの名前はファイルの名前に使うので、データディレクトリの外を指せない。起動していないプロセスや、
 // Box にないコンポーネントは止めない。
 func TestSnapshotRejectsBadInput(t *testing.T) { eachTransport(t, testSnapshotRejectsBadInput) }
 
@@ -336,7 +336,7 @@ func testSnapshotRejectsBadInput(t *testing.T, tr transport) {
 	}
 }
 
-// Dumper のない Box では、スナップショットの操作は ErrNotReady。Dumper があるのにデータ置き場が絶対パスでなければ作れない。
+// Dumper のない Box では、スナップショットの操作は ErrNotReady。Dumper があるのにデータディレクトリが絶対パスでなければ作れない。
 func TestSnapshotNotConfigured(t *testing.T) {
 	eachTransport(t, func(t *testing.T, tr transport) {
 		a, p := agenttest.Start(t, nil, nil)

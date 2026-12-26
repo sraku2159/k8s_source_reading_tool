@@ -21,7 +21,7 @@ func (f *fixture) sourceClient() uiv1connect.SourceServiceClient {
 	return uiv1connect.NewSourceServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
 
-// stubSources は、受け取った指定を覚え、決めた答えか誤りを返す Sources。
+// stubSources は、受け取った指定を覚え、決めた答えかエラーを返す Sources。
 type stubSources struct {
 	listed    []string
 	entries   []domain.DirEntry
@@ -145,7 +145,7 @@ func TestSourceService(t *testing.T) {
 	}
 }
 
-// 誤りの種類ごとの応答。パスの形の誤りは invalid_argument。リポジトリの外は誤りにせず outside_repository で返す。
+// エラーの種類ごとの応答。パスの形のエラーは invalid_argument。リポジトリの外はエラーにせず outside_repository で返す。
 func TestSourceServiceErrors(t *testing.T) {
 	ctx := t.Context()
 	open := func(client uiv1connect.SourceServiceClient, req *uiv1.OpenSourceRequest) error {

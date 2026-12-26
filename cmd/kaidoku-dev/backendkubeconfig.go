@@ -17,8 +17,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// バックエンドの箱が Kubernetes に接続する admin の kubeconfig（Issue #326）。箱に分けると、admin.kubeconfig は
-// kube-apiserver の箱の中だけにでき、宛先も localhost になる。バックエンドの箱は、Mac が置いた Kubernetes の認証局
+// バックエンドのコンテナが Kubernetes に接続する admin の kubeconfig（Issue #326）。コンテナに分けると、admin.kubeconfig は
+// kube-apiserver のコンテナの中だけにでき、宛先も localhost になる。バックエンドのコンテナは、Mac が置いた Kubernetes の認証局
 // （docs/decisions/0014-cluster-ca-across-boxes.md）で、自分の admin のクライアントの証明書と kubeconfig を作る。
 const (
 	// adminCertificate は、kube-apiserver の定義が頼む admin のクライアントの証明書の名前。x509issuer は
@@ -32,14 +32,14 @@ const (
 	defaultAPIServerPort = 6443
 )
 
-// adminKubeconfigPlan は、バックエンドの箱で作る admin の証明書の要求と、kubeconfig に書く server。
+// adminKubeconfigPlan は、バックエンドのコンテナで作る admin の証明書の要求と、kubeconfig に書く server。
 type adminKubeconfigPlan struct {
 	request domain.CertificateRequest
 	server  string
 }
 
-// planAdminKubeconfig は、kube-apiserver の定義 def と、それを置いた箱の名前 box から、作る admin の証明書と
-// server（https://<箱の名前>:<--secure-port>）を決める。def が admin のクライアントの証明書を頼まなければ、作るものは
+// planAdminKubeconfig は、kube-apiserver の定義 def と、それを置いたコンテナの名前 box から、作る admin の証明書と
+// server（https://<コンテナの名前>:<--secure-port>）を決める。def が admin のクライアントの証明書を頼まなければ、作るものは
 // ない（ok が false）。
 func planAdminKubeconfig(def domain.ComponentDefinition, box string) (plan adminKubeconfigPlan, ok bool, err error) {
 	var req domain.CertificateRequest
@@ -80,8 +80,8 @@ func securePort(args []string) (int, error) {
 
 // issueBackendKubeconfig は、catalog の kube-apiserver の定義が admin のクライアントの証明書を頼むとき、placed
 // （Mac が置いた Kubernetes の認証局と鍵）の認証局で、dir に admin の証明書と鍵と kubeconfig を作り、kubeconfig の
-// パスを返す。server は kube-apiserver を置いた箱（componentBoxes）。作るものがなければ空を返す。dir は箱の中だけの
-// 置き場にする（認証局の鍵をコピーするので、共有の置き場に置かない）。
+// パスを返す。server は kube-apiserver を置いたコンテナ（componentBoxes）。作るものがなければ空を返す。dir はコンテナの中だけの
+// ディレクトリにする（認証局の鍵をコピーするので、共有ボリュームに置かない）。
 func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, componentBoxes map[domain.ComponentName]string, placed map[string][]byte, dir string) (string, error) {
 	def, err := catalog.Get(ctx, componentbuiltin.KubeAPIServer)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -98,8 +98,8 @@ func issueBackendKubeconfig(ctx context.Context, catalog port.ComponentCatalog, 
 }
 
 // issueAdminKubeconfig は、placed（Kubernetes の認証局の証明書と鍵）の認証局で、dir に plan の admin の証明書と鍵と
-// kubeconfig を作り、kubeconfig のパスを返す。owner は x509issuer に渡す持ち主の名前。dir には認証局の鍵を書くので、
-// 持ち主だけが読める置き場にする。
+// kubeconfig を作り、kubeconfig のパスを返す。owner は x509issuer に渡す所有者の名前。dir には認証局の鍵を書くので、
+// 所有者だけが読めるディレクトリにする。
 func issueAdminKubeconfig(ctx context.Context, owner domain.ComponentName, plan adminKubeconfigPlan, placed map[string][]byte, dir string) (string, error) {
 	caCert, caKey := placed[kubeCACert], placed[kubeCAKey]
 	if len(caCert) == 0 || len(caKey) == 0 {

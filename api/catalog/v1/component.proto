@@ -2,7 +2,7 @@
 //
 // componentcatalog/builtin は、組み込みのコンポーネントを ComponentCatalog の YAML のファイル（components.yaml）で
 // 持つ。YAML は読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに
-// 知らない項目があれば誤りにする。意味は internal/core/domain/component.go の ComponentDefinition と同じ。
+// 知らない項目があればエラーにする。意味は internal/core/domain/component.go の ComponentDefinition と同じ。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;
@@ -79,7 +79,7 @@ message ExtraArgs {
 message LaunchEnv {
   // id は、コンポーネントの中で重ならない名前。
   string id = 1;
-  // conditions は、渡す条件。help:output（環境変数を渡さずに実行した --help の答え）、file:<パス>、kube:version、go:version、
+  // conditions は、渡す条件。help:output（環境変数を渡さずに実行した --help の出力）、file:<パス>、kube:version、go:version、
   // dwarf-type:<型>、dwarf-field:<型>#<項目> の事実を使える。起動オプションとクラスタの事実は使えない。
   repeated Condition conditions = 2;
   // vars は、環境変数の名前から値へ。値はそのまま渡す（ひな形は使えない）。LD_ で始まる名前は使えない。

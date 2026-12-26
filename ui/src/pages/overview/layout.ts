@@ -4,7 +4,7 @@ export interface Dependent {
   dependsOn: readonly string[];
 }
 
-/** 全体図の中のコンポーネントの置き場所。列は依存の深さ、行は同じ列の中での定義の順。 */
+/** 全体図の中のコンポーネントの置き場所。列は依存をたどる回数、行は同じ列の中での定義の順。 */
 export interface Cell {
   name: string;
   column: number;
@@ -34,7 +34,7 @@ export function layoutComponents(components: readonly Dependent[]): Cell[] {
   });
 }
 
-/** name の依存の深さ。depths に覚えて同じ計算をくり返さない。visiting は辿っている途中の名前。 */
+/** name の依存をたどる回数（いちばん長いもの）。depths に覚えて同じ計算をくり返さない。visiting は辿っている途中の名前。 */
 function depthOf(
   name: string,
   byName: ReadonlyMap<string, Dependent>,

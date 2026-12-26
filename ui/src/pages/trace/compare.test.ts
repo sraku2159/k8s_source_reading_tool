@@ -207,7 +207,7 @@ describe("compareTraces", () => {
       losses: [{ id: "a-3", component: "etcd", count: 3n }],
       result: { uncorrelated: ["a-2"] },
     });
-    // 記録の途中（result がない）なら、関連付けられなかった処理はまだ分からないが、捨てた数の知らせは比べない。
+    // 記録の途中（result がない）なら、関連付けられなかった処理はまだ分からないが、捨てた数の通知は比べない。
     const b = create(TraceSchema, {
       id: "b",
       steps: [{ id: "b-1", component: kcm, kind: "pod-create" }],

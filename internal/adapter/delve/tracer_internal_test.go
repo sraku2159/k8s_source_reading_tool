@@ -28,7 +28,7 @@ func TestSameFunction(t *testing.T) {
 	}
 }
 
-// dlv が返した誤りは定義の誤り（ErrInvalidArgument）として包み、接続の誤りはそのまま返す。
+// dlv が返したエラーは定義のエラー（ErrInvalidArgument）として包み、接続のエラーはそのまま返す。
 func TestLocationError(t *testing.T) {
 	if err := locationError(rpc.ServerError("could not find function main.nope")); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("locationError(ServerError) = %v, want ErrInvalidArgument", err)

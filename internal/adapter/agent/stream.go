@@ -8,22 +8,22 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Stream は、バックエンドの側から見た、エージェントの取り付け1つ。取り付けの流れ（追跡のイベントなど）を読み手に渡し、
+// Stream は、バックエンドの側から見た、エージェントのアタッチ1つ。アタッチのストリーム（追跡のイベントなど）を読み手に渡し、
 // 外したかどうかを覚える。バックエンドの側の実装（tracer/agent、debugger/agent など）のセッションが持つ。OpenStream で作り、
 // ゼロ値の Detach は domain.ErrNotReady を返す。
 type Stream[T any] struct {
 	events chan T
 	cancel context.CancelFunc
-	// detach は、エージェントに取り付けを外させる。
+	// detach は、エージェントにデタッチさせる。
 	detach func(context.Context) error
 
 	mu       sync.Mutex
 	detached bool
 }
 
-// OpenStream は、エージェントに取り付けたものの流れを open で開き、Events に流し続ける。ctx が終わっても止めない。通信が
-// 切れたら open で開き直し、開き直せなければ（取り付けがもうない）Events を閉じる（Follow）。初めから開けなければ、detach で
-// 取り付けを外してから、open の誤りを返す。
+// OpenStream は、エージェントにアタッチしたもののストリームを open で開き、Events に流し続ける。ctx が終わっても止めない。通信が
+// 切れたら open で開き直し、開き直せなければ（アタッチがもうない）Events を閉じる（Follow）。初めから開けなければ、detach で
+// デタッチしてから、open のエラーを返す。
 //
 // buffer は、エージェントから受け取って、まだ読まれていないものを溜める数。溢れたら捨てずに、エージェントから読むのを待つ。
 // 捨てるのは Box の中の実装で、その数を Lost などで知らせる（docs/decisions/0010-agent-api.md の「イベントの流し方」）。
@@ -43,7 +43,7 @@ func OpenStream[T any](ctx context.Context, buffer int, open func(context.Contex
 	return s, nil
 }
 
-// Events は流れを返す。取り付けを外すか、エージェントの中で取り付けが終わったら、残ったものを流してから閉じる。
+// Events はストリームを返す。デタッチするか、エージェントの中でアタッチが終わったら、残ったものを流してから閉じる。
 func (s *Stream[T]) Events() <-chan T { return s.events }
 
 // Detached は、Detach を呼んだかを返す。
@@ -53,7 +53,7 @@ func (s *Stream[T]) Detached() bool {
 	return s.detached
 }
 
-// Detach はエージェントに取り付けを外させ、その誤りをそのまま返す。外したあとに残ったものは、読み手が読み切るまで流し、
+// Detach はエージェントにデタッチさせ、そのエラーをそのまま返す。外したあとに残ったものは、読み手が読み切るまで流し、
 // それから Events を閉じる。外すのに失敗したら、残ったものを待たずに閉じる。2回目以降は何もしない。
 func (s *Stream[T]) Detach(ctx context.Context) error {
 	if s.detach == nil {
@@ -68,7 +68,7 @@ func (s *Stream[T]) Detach(ctx context.Context) error {
 	s.mu.Unlock()
 	err := s.detach(ctx)
 	if err != nil {
-		// 流れが閉じないことがあるので、待たずに閉じる。
+		// ストリームが閉じないことがあるので、待たずに閉じる。
 		s.cancel()
 	}
 	return err

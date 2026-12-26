@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/testtarget"
 )
 
-// 記述子の番地から読んだ関数の型には、Go の書き方の名前がある。デバッグ情報の関数の型そのものからは、名前も、引数と戻り値の
+// 記述子のアドレスから読んだ関数の型には、Go の書き方の名前がある。デバッグ情報の関数の型そのものからは、名前も、引数と戻り値の
 // 区切りも読めず、戻り値がなくても void が付く（#967）。
 func TestTypeAtOfFunctions(t *testing.T) {
 	for _, b := range testtarget.Builds() {
@@ -34,7 +34,7 @@ func TestTypeAtOfFunctions(t *testing.T) {
 	}
 }
 
-// functionDescriptors は、バイナリ path の関数の型の名前と、その型の記述子の番地。記述子がリンクで捨てられた型（位置が 0）は除く。
+// functionDescriptors は、バイナリ path の関数の型の名前と、その型の記述子のアドレス。記述子がリンクで捨てられた型（位置が 0）は除く。
 func functionDescriptors(t *testing.T, path string) map[string]uint64 {
 	t.Helper()
 	f, err := elf.Open(path)

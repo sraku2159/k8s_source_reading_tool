@@ -9,7 +9,7 @@ import (
 type SnapshotID string
 
 // Snapshot は、すべてのコンポーネントの同じ瞬間のコアダンプ（docs/decisions/0011-snapshot-storage.md）。
-// 持つのは目録だけで、ダンプの中身（メモリ）は持たない。ダンプはコンポーネントの Box のデータ置き場にある。
+// 持つのは目録だけで、ダンプの中身（メモリ）は持たない。ダンプはコンポーネントの Box のデータディレクトリにある。
 type Snapshot struct {
 	ID SnapshotID
 	// TakenAt は、プロセスを止めた時刻。

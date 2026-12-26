@@ -20,7 +20,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// localSnapshots は、このプロセスの中でダンプを取って開く port.Snapshots。箱のエージェントと同じく、
+// localSnapshots は、このプロセスの中でダンプを取って開く port.Snapshots。コンテナのエージェントと同じく、
 // <dir>/<ID>/<コンポーネント>.core とバイナリの複製 <コンポーネント>.bin を置き、CoreOpener に渡す。
 type localSnapshots struct {
 	dir    string

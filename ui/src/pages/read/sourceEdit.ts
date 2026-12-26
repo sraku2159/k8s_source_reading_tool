@@ -3,13 +3,13 @@ import { Code } from "@connectrpc/connect";
 import { failureNotice, type FailureNotice } from "../../api/failure";
 
 /**
- * 1つのファイルの書き換え。版を残すたびに base と saved が進む（本人の決まり「変更ごとに版を残す」）。
+ * 1つのファイルの書き換え。バージョンを残すたびに base と saved が進む（本人の決まり「変更ごとにバージョンを残す」）。
  * エディタは shown の中身で作り、取り消すと saved の中身で作り直す。
  */
 export interface EditSession {
-  /** 次の版のもとにする版の ID。空ならコミットのまま。 */
+  /** 次のバージョンのもとにするバージョンの ID。空ならコミットのまま。 */
   base: string;
-  /** base の版でのこのファイルの中身（最後に残した中身、まだ残していなければ開いたときの中身）。 */
+  /** base のバージョンでのこのファイルの中身（最後に残した中身、まだ残していなければ開いたときの中身）。 */
   saved: string;
   /** エディタを作ったときの中身。 */
   shown: string;
@@ -32,22 +32,22 @@ export function currentContent(session: EditSession): string {
   return session.draft ?? session.shown;
 }
 
-/** まだ版に残していない書き換えがあるか。残した中身に戻したら、ない。 */
+/** まだバージョンに残していない書き換えがあるか。残した中身に戻したら、ない。 */
 export function hasUnsaved(session: EditSession): boolean {
   return currentContent(session) !== session.saved;
 }
 
-/** まだ版に残していない書き換えを取り消し、最後に残した中身に戻す。 */
+/** まだバージョンに残していない書き換えを取り消し、最後に残した中身に戻す。 */
 export function discardUnsaved(session: EditSession): EditSession {
   return { base: session.base, saved: session.saved, shown: session.saved };
 }
 
-/** content を版 id に残した。id が空なら、コミットのままに戻った。 */
+/** content をバージョン id に残した。id が空なら、コミットのままに戻った。 */
 export function savedAs(session: EditSession, id: string, content: string): EditSession {
   return { ...session, base: id, saved: content };
 }
 
-/** 版を残すのに失敗したときに画面に出す文。 */
+/** バージョンを残すのに失敗したときに画面に出す文。 */
 export function saveEditNotice(err: unknown): FailureNotice {
   return failureNotice("バージョンを残すの", err, {
     [Code.NotFound]: "まだビルドしていないか、もとにしたバージョンが見つかりません",

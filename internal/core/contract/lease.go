@@ -18,7 +18,7 @@ const (
 )
 
 // LeaseRemoverFixture は LeaseRemover の契約テストの入力。Put と Exists は、実装の外（kube-apiserver か、
-// 偽の実装の中）のロックを読み書きする。
+// フェイク実装の中）のロックを読み書きする。
 type LeaseRemoverFixture struct {
 	Remover port.LeaseRemover
 	// Put は ref の場所に lock のロックを作る（コンポーネントがリーダーを取ったときの模擬）。

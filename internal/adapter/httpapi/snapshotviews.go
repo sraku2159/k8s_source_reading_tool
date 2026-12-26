@@ -247,7 +247,7 @@ func (o *openViews[K]) closeMatching(match func(K) bool) {
 	wg.Wait()
 }
 
-// closeView は、開いたダンプを閉じる。開いている途中なら、開き終わるのを待ってから閉じる。閉じるときの誤りは、
+// closeView は、開いたダンプを閉じる。開いている途中なら、開き終わるのを待ってから閉じる。閉じるときのエラーは、
 // 次に開き直せば済むので返さない。
 func closeView(v *openView) {
 	<-v.ready

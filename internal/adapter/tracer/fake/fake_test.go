@@ -14,7 +14,7 @@ func TestContract(t *testing.T) {
 		tracer := fake.New(target)
 		const fn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment"
 		const syncFile = "pkg/controller/deployment/deployment_controller.go"
-		// inlined は、syncDeployment に埋め込まれた関数として扱う（偽のプロセスなので、スタックで表す）。
+		// inlined は、syncDeployment に埋め込まれた関数として扱う（フェイクのプロセスなので、スタックで表す）。
 		const inlined = "k8s.io/kubernetes/pkg/controller/deployment/util.GetDeploymentCondition"
 		return contract.TracerFixture{
 			Tracer: tracer,

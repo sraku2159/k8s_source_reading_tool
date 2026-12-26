@@ -15,7 +15,7 @@ import (
 	"github.com/go-delve/delve/service/rpc2"
 )
 
-// RPCServer は、dlv の JSON-RPC のサーバーのうち、つなぐときに呼ばれるメソッドだけを持つ偽物。
+// RPCServer は、dlv の JSON-RPC のサーバーのうち、つなぐときに呼ばれるメソッドだけを持つフェイク。
 type RPCServer struct{}
 
 func (RPCServer) SetApiVersion(api.SetAPIVersionIn, *api.SetAPIVersionOut) error { return nil }
@@ -44,7 +44,7 @@ func TestConnectRetriesWhenDelveRefuses(t *testing.T) {
 				return
 			}
 			if i < refusals {
-				fmt.Fprintln(s.output, strings.Repeat("x", 256)) // 断ったログで、番地の行が出力から消える
+				fmt.Fprintln(s.output, strings.Repeat("x", 256)) // 断ったログで、アドレスの行が出力から消える
 				c.Close()
 				continue
 			}
@@ -60,7 +60,7 @@ func TestConnectRetriesWhenDelveRefuses(t *testing.T) {
 	}
 }
 
-// ずっと断られたら、待ち受けを始めなかったときと区別できる誤りを返す。
+// ずっと断られたら、待ち受けを始めなかったときと区別できるエラーを返す。
 func TestConnectReportsRefusal(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -83,7 +83,7 @@ func TestConnectReportsRefusal(t *testing.T) {
 	}
 }
 
-// lostHalt は、1回目の Halt を捨てる dlv の偽物。捨てた Halt の答えは、次の Halt で止まるまで返さない（server.haltUntil）。
+// lostHalt は、1回目の Halt を捨てる dlv のフェイク。捨てた Halt の応答は、次の Halt で止まるまで返さない（server.haltUntil）。
 type lostHalt struct {
 	RPCServer
 	halts   atomic.Int32

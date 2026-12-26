@@ -14,7 +14,7 @@ const (
 	// maxLogLines は、コンポーネントと種類ごとに残すログの行数。増やすときは、つなぎ直したあとに流し済みの行を見分ける
 	// componentruntime/agent の logHistoryLines も、これ以上にする。
 	maxLogLines = 10000
-	// subscriberBuffer は、Logs と States の受け手ごとにためておける数。
+	// subscriberBuffer は、Logs と States の受信側ごとにためておける数。
 	subscriberBuffer = 4096
 	// maxLineBytes を超える行は、そこで区切る。
 	maxLineBytes = 64 << 10

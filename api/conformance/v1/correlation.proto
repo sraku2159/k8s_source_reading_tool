@@ -35,7 +35,7 @@ message CorrelationScenario {
 message ScenarioEvent {
   // id は場面の中で一意の名前。want_links と want_merges はこの名前で指す。
   string id = 1;
-  // truth は、データを作る側が付けた「どの処理のイベントか」の印。ルールの入力ではない。空はどの処理でもない。
+  // truth は、データを作る側が付けた「どの処理のイベントか」のラベル。ルールの入力ではない。空はどの処理でもない。
   string truth = 2;
   kaidoku.agent.v1.Event event = 3;
 }

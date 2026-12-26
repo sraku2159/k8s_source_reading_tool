@@ -22,7 +22,7 @@ export const explainTabLabels: Readonly<Record<ExplainTab, string>> = {
   usage: "使い方",
 };
 
-/** 出すタブ。フィールドの木があれば（YAML の kind）フィールドのタブも出す。 */
+/** 出すタブ。フィールドのツリーがあれば（YAML の kind）フィールドのタブも出す。 */
 export function explainTabs(hasFields: boolean): ExplainTab[] {
   return hasFields
     ? ["overview", "definition", "fields", "related", "usage"]
@@ -90,7 +90,7 @@ export function fieldTypeLabel(schema: JsonSchema): string {
 }
 
 /**
- * フィールドの木（根は object）を、名前の順の一覧にする（kubectl explain と同じ中身）。apiVersion、kind、metadata も
+ * フィールドのツリー（根は object）を、名前の順の一覧にする（kubectl explain と同じ中身）。apiVersion、kind、metadata も
  * 含める。配列のフィールドの子は、要素のフィールド。
  */
 export function fieldEntries(schema: JsonSchema, prefix = ""): FieldEntry[] {

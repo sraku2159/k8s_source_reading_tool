@@ -20,7 +20,7 @@ func TestForksnapHelperUsesTheSubcommand(t *testing.T) {
 	}
 }
 
-// run は forksnap を RunHelper に渡す（-pid と -binary がなければ RunHelper の誤りが返る）。
+// run は forksnap を RunHelper に渡す（-pid と -binary がなければ RunHelper のエラーが返る）。
 func TestRunForksnapReachesTheHelper(t *testing.T) {
 	err := run(context.Background(), []string{forksnapCommand}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "-pid and -binary are required") {

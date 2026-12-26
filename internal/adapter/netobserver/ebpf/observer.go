@@ -42,7 +42,7 @@ type Config struct {
 	// Components は、このプロセスの network namespace を使うコンポーネント。ほかのコンポーネントへの Attach は
 	// domain.ErrNotFound になる。
 	Components []domain.ComponentName
-	// Buffer は、1つの取り付けで読まれていない観測を溜める数。0 なら DefaultBuffer。
+	// Buffer は、1つのアタッチで読まれていない観測を溜める数。0 なら DefaultBuffer。
 	Buffer int
 }
 
@@ -86,7 +86,7 @@ func (o *Observer) Attach(_ context.Context, component domain.ComponentName) (po
 	return s, nil
 }
 
-// objects は、読み込んだプログラムと、フックへの取り付けと、ring buffer の読み手。
+// objects は、読み込んだプログラムと、フックへのアタッチと、ring buffer の読み手。
 type objects struct {
 	coll   *ebpf.Collection
 	links  []link.Link
@@ -268,7 +268,7 @@ func monotonicNow() uint64 {
 	return uint64(ts.Nano())
 }
 
-// withReason は、読み込みと取り付けの権限の誤りに domain.ErrTracingPermission を足して包む。
+// withReason は、読み込みとアタッチの権限のエラーに domain.ErrTracingPermission を足して包む。
 func withReason(err error) error {
 	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
 		return fmt.Errorf("%w (%w)", err, domain.ErrTracingPermission)

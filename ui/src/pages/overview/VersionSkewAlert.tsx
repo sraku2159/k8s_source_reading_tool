@@ -7,7 +7,7 @@ import { plainNotice, type FailureNotice } from "../../api/failure";
 import { FailureText } from "../../ui/FailureAlert";
 
 /**
- * 公式の version skew policy から外れる組み合わせと、比べられなかった組み合わせの知らせ（#841）。どちらもなければ何も出さない。
+ * 公式の version skew policy から外れる組み合わせと、比べられなかった組み合わせの通知（#841）。どちらもなければ何も出さない。
  * 知らせるだけで、起動のボタンは止めない。
  */
 export function VersionSkewAlert({ skew }: { skew: Loadable<{ results: readonly VersionSkew[] }> }) {

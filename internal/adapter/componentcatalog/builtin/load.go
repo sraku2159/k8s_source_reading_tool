@@ -18,7 +18,7 @@ var componentsYAML []byte
 
 // ControlPlane は、フェーズ1のコントロールプレーンと kube-proxy の定義を返す。起動の順番は etcd、kube-apiserver、
 // kube-controller-manager と kube-scheduler と kube-proxy（local-up-cluster.sh と同じ）。呼ぶたびに新しい値を返す。組み込みの定義が
-// 読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// 読めないのはプログラムのバグなので（テストで確かめる）、そのときは panic する。
 func ControlPlane() []domain.ComponentDefinition {
 	defs, err := Load(componentsYAML)
 	if err != nil {
@@ -28,7 +28,7 @@ func ControlPlane() []domain.ComponentDefinition {
 }
 
 // Load は、ComponentCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、
-// 知らない証明書の用途は誤りにする。定義の集まりの確かめ（名前、依存）は New がする。
+// 知らない証明書の用途はエラーにする。定義の集まりの確かめ（名前、依存）は New がする。
 func Load(b []byte) ([]domain.ComponentDefinition, error) {
 	var c catalogv1.ComponentCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

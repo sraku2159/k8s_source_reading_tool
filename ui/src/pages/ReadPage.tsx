@@ -459,7 +459,7 @@ export function readCommands({
 
 /**
  * 読む画面のキーボードのショートカット（docs/decisions/0023-goal-driven-reading.md の 2、0028 の 7）。処理の流れの順の前と次は
- * 上下（K と J）、スタックの外と中は左右（H と L）にする。どれも修飾キーなしの1文字なので、入力欄やエディタで打って
+ * 上下（K と J）、スタックの外と中は左右（H と L）にする。どれも修飾キーなしの1文字なので、入力フィールドやエディタで打って
  * いるあいだは反応しない。
  */
 export const readShortcuts = { previousStep: "K", nextStep: "J", stepOut: "H", stepIn: "L" } as const;

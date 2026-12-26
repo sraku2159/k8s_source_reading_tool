@@ -8,10 +8,10 @@ import (
 )
 
 func TestBiasFromMaps(t *testing.T) {
-	// Go の PIE の最初の PT_LOAD の例: ファイルの 0 番目から、仮想番地 0 に、0x1000 揃えで読み込む。
+	// Go の PIE の最初の PT_LOAD の例: ファイルの 0 番目から、仮想アドレス 0 に、0x1000 揃えで読み込む。
 	first := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD, Off: 0, Vaddr: 0, Align: 0x1000}}
 	// 先頭が揃えの途中にあるセグメント（揃えで切り捨てて比べる）。
-	// 最初の PT_LOAD の仮想番地が 0 でない PIE（forksnap が自前で求めていたときのテストから移した例）。
+	// 最初の PT_LOAD の仮想アドレスが 0 でない PIE（forksnap が自前で求めていたときのテストから移した例）。
 	shifted := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD, Off: 0, Vaddr: 0x1000, Align: 0x1000}}
 	unaligned := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD, Off: 0x40, Vaddr: 0x400040, Align: 0x1000}}
 	const exe = "/usr/bin/target"

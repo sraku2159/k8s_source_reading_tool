@@ -1,4 +1,4 @@
-// Package agent は、プロセスを置いた Box のエージェントにデバッガを取り付けさせる port.Debugger の実装（バックエンドの
+// Package agent は、プロセスを置いた Box のエージェントにデバッガをアタッチさせる port.Debugger の実装（バックエンドの
 // 側）。domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 package agent
 

@@ -1,4 +1,4 @@
-// 失敗したときの知らせを、本物の kaidoku-dev で確かめる（#1036）。理由は日本語で出て、バックエンドの元のエラー（英語）は、
+// 失敗したときの通知を、本物の kaidoku-dev で確かめる（#1036）。理由は日本語で出て、バックエンドの元のエラー（英語）は、
 // 「元のエラーを見る」を押したときだけ読める。ないものを開くだけで、クラスタとデータは変えない。
 import { expect, test } from "@playwright/test";
 import { expectOriginalOnOpen } from "./support/page";

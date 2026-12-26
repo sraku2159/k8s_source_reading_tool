@@ -33,7 +33,7 @@ export interface TraceStep {
   function?: string;
 }
 
-/** 値の木の1つ（common.v1.Value の JSON のうち使う所）。 */
+/** 値のツリーの1つ（common.v1.Value の JSON のうち使う所）。 */
 export interface ValueJson {
   name?: string;
   type?: string;
@@ -48,7 +48,7 @@ interface StackJson {
   running?: boolean;
 }
 
-/** 誤りを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
+/** エラーを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
 export async function tryCall(
   request: APIRequestContext,
   service: string,
@@ -101,7 +101,7 @@ export const traceUrl = (traceId: string) => `/traces/${encodeURIComponent(trace
 /** ステップのページの URL。 */
 export const stepUrl = (traceId: string, stepId: string) => `${traceUrl(traceId)}/steps/${encodeURIComponent(stepId)}`;
 
-/** Deployment を kubectl で消す（UI から送らないので記録は始まらない）。なくても誤りにしない。 */
+/** Deployment を kubectl で消す（UI から送らないので記録は始まらない）。なくてもエラーにしない。 */
 export function deleteDeployments(names: readonly string[]): void {
   if (names.length === 0) {
     return;
@@ -224,7 +224,7 @@ export function signalComponent(component: string, signal: "STOP" | "CONT"): str
     .filter((l) => l !== "");
 }
 
-/** component のコンテナのデータ置き場に、スナップショット snapshotId のディレクトリがあるか。 */
+/** component のコンテナのデータディレクトリに、スナップショット snapshotId のディレクトリがあるか。 */
 export function boxHasSnapshot(component: string, snapshotId: string): boolean {
   try {
     execFileSync("docker", ["exec", `${boxPrefix}${component}-0`, "test", "-e", `${boxSnapshotDir}/${snapshotId}`]);

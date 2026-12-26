@@ -1,4 +1,4 @@
-// Package agent は、コンポーネントを置いた Box のエージェントに接続の観測を取り付けさせる port.NetObserver の実装
+// Package agent は、コンポーネントを置いた Box のエージェントに接続の観測をアタッチさせる port.NetObserver の実装
 // （バックエンドの側）。コンポーネントの名前で Box を選ぶ（docs/decisions/0030-service-access-events.md）。
 package agent
 
@@ -30,7 +30,7 @@ func New[A boxagent.NetAPI](agents map[domain.ComponentName]A) *Observer {
 	return &Observer{byName: byName}
 }
 
-// Attach は port.NetObserver を満たす。誤りは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む。
+// Attach は port.NetObserver を満たす。エラーは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む。
 func (o *Observer) Attach(ctx context.Context, component domain.ComponentName) (port.NetSession, error) {
 	a, ok := o.byName[component]
 	if !ok {

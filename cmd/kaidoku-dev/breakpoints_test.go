@@ -148,7 +148,7 @@ func TestFollowBreakpoints(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not return within 5s")
 	}
-	// 閉じたあとの知らせは受け手がいないので、送れずに止まることを確かめる。
+	// 閉じたあとの通知は受信側がいないので、送れずに止まることを確かめる。
 	select {
 	case targets.notify <- struct{}{}:
 		t.Error("Follow still received a notice after Close")

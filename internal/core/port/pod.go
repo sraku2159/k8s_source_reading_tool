@@ -14,6 +14,6 @@ type PodSimulator interface {
 	// 作り、Pod の status に podIP と、Running の phase と、True の Ready の condition を書く。
 	// 消えた Pod や、ほかの Node に割り当てられた Pod のサンドボックスは消す。まだ割り当てられていない Pod には
 	// 何もしない。何度呼んでも同じ状態になり、サンドボックスのある Pod の IP は変えない。
-	// サンドボックスを作れない、kube-apiserver につながらないなどでそろえられなければ誤りを返す。
+	// サンドボックスを作れない、kube-apiserver につながらないなどでそろえられなければエラーを返す。
 	Sync(ctx context.Context) error
 }

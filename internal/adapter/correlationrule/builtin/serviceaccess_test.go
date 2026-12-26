@@ -17,7 +17,7 @@ func kubeProxyWrite(p domain.ProbeID, kv ...string) domain.Observation {
 	return domain.ObservedEvent(domain.Event{Probe: p, Component: kubeProxy, Extracted: x, Time: time.Unix(1, 0)})
 }
 
-// 書き込みのキーは、ClusterIP の形（4バイトか、IPv4 を写した16バイト）によらず「プロトコル/IP:port」にする。
+// 書き込みのキーは、ClusterIP の形（4バイトか、IPv4 を埋め込んだ16バイト）によらず「プロトコル/IP:port」にする。
 func TestServiceAccessWriteKeys(t *testing.T) {
 	r := builtin.ServiceAccessRule()
 	want := []domain.CorrelationKey{{Kind: domain.KeyServicePort, Value: "tcp/10.96.0.100:80"}}

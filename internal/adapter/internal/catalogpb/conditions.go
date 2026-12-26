@@ -10,7 +10,7 @@ import (
 )
 
 // Conditions は、候補の条件（api/catalog/v1/candidate.proto の Condition）を domain.Condition に直す。形の正しくない
-// 条件（知らない比べ方、長すぎる正規表現など）は、何番目の条件かと一緒に誤りにする。空なら nil を返す。
+// 条件（知らない比べ方、長すぎる正規表現など）は、何番目の条件かと一緒にエラーにする。空なら nil を返す。
 func Conditions(ps []*catalogv1.Condition) ([]domain.Condition, error) {
 	if len(ps) == 0 {
 		return nil, nil

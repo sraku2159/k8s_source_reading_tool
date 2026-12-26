@@ -16,34 +16,34 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// codec は、1つの版のファイルの中身の読み方。書くのはいつも formatVersionで、書き方は encode の関数に置く。
+// codec は、1つのバージョンのファイルの中身の読み方。書くのはいつも formatVersionで、書き方は encode の関数に置く。
 type codec struct {
 	meta func([]byte) (meta, error)
-	// step は steps.jsonl の1行を読む。版 4 までは、捨てた数の知らせも捨てた数のステップとして書いた。
+	// step は steps.jsonl の1行を読む。バージョン 4 までは、捨てた数の通知も捨てた数のステップとして書いた。
 	step   func([]byte) (storedStep, error)
 	values func([]byte) (domain.StepValues, error)
 	result func([]byte) (domain.TraceResult, error)
-	// mark は、スナップショットの印の1行を読む。印のない版（2、3）では nil にし、snapshots.jsonl を読まない。
+	// mark は、スナップショットのマークの1行を読む。フラグのないバージョン（2、3）では nil にし、snapshots.jsonl を読まない。
 	mark func([]byte) (domain.SnapshotMark, error)
-	// restart は、起動し直した印の1行を読む。印のない版（2、3）では nil にし、restarts.jsonl を読まない。
+	// restart は、起動し直したマークの1行を読む。フラグのないバージョン（2、3）では nil にし、restarts.jsonl を読まない。
 	restart func([]byte) (domain.RestartMark, error)
-	// access は、Service へのアクセスの1行を読む。アクセスのない版（2、3）では nil にし、accesses.jsonl を読まない。
+	// access は、Service へのアクセスの1行を読む。アクセスのないバージョン（2、3）では nil にし、accesses.jsonl を読まない。
 	access func([]byte) (domain.TraceAccess, error)
-	// loss は、捨てた数の知らせの1行を読む。知らせを別のファイルに書かない版（2〜4）では nil にし、losses.jsonl を
+	// loss は、捨てた数の通知の1行を読む。通知を別のファイルに書かないバージョン（2〜4）では nil にし、losses.jsonl を
 	// 読まない。
 	loss func([]byte) (domain.TraceLoss, error)
 	// captureDeletion は、マークが指すスナップショットを消した記録の1行を読む。関数の入口のスナップショットのマークの
-	// ない版（2、3）では nil にし、capture-deletions.jsonl を読まず、書き足さない。
+	// ないバージョン（2、3）では nil にし、capture-deletions.jsonl を読まず、書き足さない。
 	captureDeletion func([]byte) (domain.CaptureDeletion, error)
 }
 
-// storedStep は steps.jsonl の1行。lost が nil でなければ、ステップではなく、版 4 までの捨てた数のステップ。
+// storedStep は steps.jsonl の1行。lost が nil でなければ、ステップではなく、バージョン 4 までの捨てた数のステップ。
 type storedStep struct {
 	step domain.Step
 	lost *domain.TraceLoss
 }
 
-// withStoredSteps は、steps.jsonl の行をトレースに入れる。版 4 までの捨てた数のステップは、捨てた数の知らせ
+// withStoredSteps は、steps.jsonl の行をトレースに入れる。バージョン 4 までの捨てた数のステップは、捨てた数の通知
 // （Trace.Losses）に移し、関連付けられなかった処理（TraceResult.Uncorrelated）から外す
 // （docs/decisions/0032-lost-events-sum-type.md）。t は書き換えない。
 func withStoredSteps(t domain.Trace, stored []storedStep) domain.Trace {
@@ -81,7 +81,7 @@ func protoStep(p *tracev1.Step) (storedStep, error) {
 	return storedStep{step: traceproto.StepFromProto(p)}, nil
 }
 
-// legacyStep は、版 2 と 3 の domain.Step の JSON を読む。そのころの domain.Step は、捨てた数を Lost に持った。
+// legacyStep は、バージョン 2 と 3 の domain.Step の JSON を読む。そのころの domain.Step は、捨てた数を Lost に持った。
 func legacyStep(b []byte) (storedStep, error) {
 	var v struct {
 		domain.Step
@@ -96,24 +96,24 @@ func legacyStep(b []byte) (storedStep, error) {
 	return storedStep{step: v.Step}, nil
 }
 
-// codecs は、読める版ごとの読み方。版を上げるときは、古い版を読めるならここに残し、読めないなら除く。
+// codecs は、読めるバージョンごとの読み方。バージョンを上げるときは、古いバージョンを読めるならここに残し、読めないなら除く。
 //
-// 版 2 と 3 は domain の構造体を encoding/json でそのまま書いた形。版 2 は版 3 から domain.Value.Unreadable を
-// 除いた形なので、同じ読み方で読む（すべての値を読めた値として読む）。版 4 と 5 は api/trace/v1 の protojson。
-// 版 5 は版 4 に losses.jsonl を足し、捨てた数の知らせをステップに書かなくした形。
+// バージョン 2 と 3 は domain の構造体を encoding/json でそのまま書いた形。バージョン 2 はバージョン 3 から domain.Value.Unreadable を
+// 除いた形なので、同じ読み方で読む（すべての値を読めた値として読む）。バージョン 4 と 5 は api/trace/v1 の protojson。
+// バージョン 5 はバージョン 4 に losses.jsonl を足し、捨てた数の通知をステップに書かなくした形。
 var codecs = map[int]codec{
 	2: legacyCodec,
 	3: legacyCodec,
 	4: protoCodec,
 	5: withLosses(protoCodec),
-	// 版 6 は、Header に置けなかった定義（unplaced、#786）を足した。読み方は版 5 と同じ（版 5 のトレースは unplaced を持たない）。
+	// バージョン 6 は、Header に置けなかった定義（unplaced、#786）を足した。読み方はバージョン 5 と同じ（バージョン 5 のトレースは unplaced を持たない）。
 	6: withLosses(protoCodec),
 	// バージョン 7 は、Header にコンポーネントごとの参照先（sources、#839）を足した。読み方は 6 と同じ（6 までのトレースは
 	// sources を持たない）。
 	7: withLosses(protoCodec),
 }
 
-// withLosses は、c に losses.jsonl の読み方を足した写しを返す。
+// withLosses は、c に losses.jsonl の読み方を足したコピーを返す。
 func withLosses(c codec) codec {
 	c.loss = decodeProto(func(p *tracev1.Loss) (domain.TraceLoss, error) { return traceproto.LossFromProto(p), nil })
 	return c
@@ -143,7 +143,7 @@ var legacyCodec = codec{
 	result: decodeJSON[domain.TraceResult],
 }
 
-// readableVersions は、読める形式の版を小さい順に返す。
+// readableVersions は、読める形式のバージョンを小さい順に返す。
 func readableVersions() []int { return slices.Sorted(maps.Keys(codecs)) }
 
 func decodeJSON[T any](b []byte) (T, error) {
@@ -152,7 +152,7 @@ func decodeJSON[T any](b []byte) (T, error) {
 	return v, err
 }
 
-// unmarshalOptions は、同じ版のうちに新しい道具が足した項目を、古い道具が読み飛ばせるようにする。
+// unmarshalOptions は、同じバージョンのうちに新しい道具が足した項目を、古い道具が読み飛ばせるようにする。
 var unmarshalOptions = protojson.UnmarshalOptions{DiscardUnknown: true}
 
 // decodeProto は、protojson を P に読み、from で domain の型に直す関数を返す。

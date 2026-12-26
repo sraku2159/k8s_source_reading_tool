@@ -8,7 +8,7 @@ package ebpf_test
 //	mountpoint -q /sys/kernel/tracing || mount -t tracefs nodev /sys/kernel/tracing
 //	KAIDOKU_DLV=$(command -v dlv) go test -tags experiment -run TestCoexistWithDelve -count=1 -v ./internal/adapter/tracer/ebpf/
 //
-// dlv の版は、対象をビルドする Go（テストを動かしている Go）に合うもの（delve.yaml）にする。
+// dlv のバージョンは、対象をビルドする Go（テストを動かしている Go）に合うもの（delve.yaml）にする。
 
 import (
 	"context"
@@ -46,10 +46,10 @@ func TestCoexistWithDelve(t *testing.T) {
 	}
 }
 
-// coexist は、order の順（ebpf-first、delve-first、eBPF を付けない delve-only）で取り付けて確かめる。
+// coexist は、order の順（ebpf-first、delve-first、eBPF を付けない delve-only）でアタッチして確かめる。
 // eBPF は handle の入口、行、戻りに uprobe を置く。Delve のブレークポイントは、place が function なら関数の名前で
-// 置く（Delve はスタックを確かめる前置きのあとに置くので、入口の uprobe と番地がずれる）。same-address なら
-// 行の uprobe と同じ行（同じ番地）に置く。
+// 置く（Delve はスタックを確かめる前置きのあとに置くので、入口の uprobe とアドレスがずれる）。same-address なら
+// 行の uprobe と同じ行（同じアドレス）に置く。
 func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order string, dlv string) {
 	tg := startTarget(t, b)
 	line := lineProbe(t, b)
@@ -57,7 +57,7 @@ func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order s
 	if place == "same-address" {
 		loc = domain.Location{File: targetFile, Line: line.Line}
 	}
-	// 同じ番地では、uprobe が先に割り込みを受け取り、Delve には届かないと見込む（結果は実験 0017）。
+	// 同じアドレスでは、uprobe が先に割り込みを受け取り、Delve には届かないと見込む（結果は実験 0017）。
 	wantStop := place == "function" || order == "delve-only"
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -121,7 +121,7 @@ func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order s
 			if err != nil || len(frames) < 3 || frames[0].Function != probeFunction {
 				t.Fatalf("round %d: stack at the breakpoint = %+v, %v", i, frames, err)
 			}
-			// 戻りの uprobe（uretprobe）は戻り番地を書き換えるので、呼び出し元が見えるかを確かめる。
+			// 戻りの uprobe（uretprobe）は戻りアドレスを書き換えるので、呼び出し元が見えるかを確かめる。
 			if frames[1].Function != "main.main" || frames[2].Function != "runtime.main" {
 				t.Errorf("round %d: callers at the breakpoint = %+v, want main.main, runtime.main", i, frames[1:])
 			}
@@ -141,7 +141,7 @@ func coexist(t *testing.T, b testtarget.Build, how uprobe.Method, place, order s
 	if err := ds.Detach(ctx); err != nil {
 		t.Fatalf("detach Delve: %v", err)
 	}
-	// Delve が先に置いた同じ番地の uprobe は、Delve が自分の割り込みを元の命令に戻すと一緒に消える（と見込む）。
+	// Delve が先に置いた同じアドレスの uprobe は、Delve が自分の割り込みを元の命令に戻すと一緒に消える（と見込む）。
 	// 観測する箇所を置き直すと戻るかも確かめる。
 	if place == "same-address" && order == "delve-first" {
 		name := "lost"

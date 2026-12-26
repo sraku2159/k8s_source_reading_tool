@@ -201,7 +201,7 @@ test("[55] コンポーネントのページのタブで7つのページを移�
       await expect(tabs.nth(i)).toHaveAttribute("aria-current", "page");
       await expect(goalBar(page)).toContainText(`${component} を調べる`);
     }
-    // 開くたびに前のページの読み込みを止めるので、読めなかったという知らせが出ていないことを、最後のログのページで見る。
+    // 開くたびに前のページの読み込みを止めるので、読めなかったという通知が出ていないことを、最後のログのページで見る。
     await expect(page.getByLabel("ログの行")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   }
@@ -248,7 +248,7 @@ test("[66] 設定値のモーダルの「使い方」で、公式ドキュメン
   await expect(docs.first()).toBeVisible({ timeout: docsTimeoutMs });
   const title = ((await docs.first().getAttribute("aria-label")) ?? "").replace(/ を開く$/, "");
   await docs.first().click();
-  // 本文の題名と、GitHub のファイルへのリンク。本文の名前には、見つけた印が付く。
+  // 本文の題名と、GitHub のファイルへのリンク。本文の名前には、見つけた所の強調表示が付く。
   await expect(dialog.getByText(title, { exact: true }).first()).toBeVisible();
   await expect(dialog.getByRole("link", { name: "GitHub でこのファイルを開く" })).toHaveAttribute(
     "href",

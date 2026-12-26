@@ -34,7 +34,7 @@ func (fixedRecording) LastEnded() (usecase.EndedRecording, bool) {
 	return usecase.EndedRecording{}, false
 }
 
-// スナップショットを取る実装がなければ組み立てず、あれば取ったものが目録に並ぶ。記録があるときだけトレースに印を足す。
+// スナップショットを取る実装がなければ組み立てず、あれば取ったものが目録に並ぶ。記録があるときだけトレースにマークを足す。
 func TestNewSnapshots(t *testing.T) {
 	ctx := t.Context()
 	if got, err := newSnapshots(nil, fixedTargets{}, nil, nil, nil); got != nil || err != nil {

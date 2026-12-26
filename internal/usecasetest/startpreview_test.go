@@ -172,7 +172,7 @@ func TestPreviewAfterAStart(t *testing.T) {
 	checkPreview(t, older, map[domain.ComponentName]outlook{
 		etcd: {domain.BuildUndecided, domain.BuildReasonFollows, "", true},
 	}, outlook{domain.BuildNeeded, domain.BuildReasonChanged, "v1.36.0", true})
-	// 偽の実行環境は、どのコンポーネントにもデータを持たせるので、etcd のものだけを見る。
+	// フェイクの実行環境は、どのコンポーネントにもデータを持たせるので、etcd のものだけを見る。
 	i := slices.IndexFunc(older.Data, func(d usecase.DataPreview) bool { return d.Component == etcd })
 	if i < 0 || older.Data[i].Incomplete || len(older.Data[i].Sources) != 2 {
 		t.Fatalf("data = %+v, want the data of etcd written by two sources", older.Data)

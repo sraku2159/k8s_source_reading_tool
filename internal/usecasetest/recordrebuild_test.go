@@ -11,8 +11,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// anyPID は、どの PID のプロセスへの取り付けも、偽の Tracer が知っているプロセス as への取り付けにする Tracer。
-// 偽の実行環境が決める PID を、組み立てるときには知らないため。
+// anyPID は、どの PID のプロセスへのアタッチも、フェイクの Tracer が知っているプロセス as へのアタッチにする Tracer。
+// フェイクの実行環境が決める PID を、組み立てるときには知らないため。
 type anyPID struct {
 	port.Tracer
 	as domain.Process

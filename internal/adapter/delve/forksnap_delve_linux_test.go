@@ -1,7 +1,7 @@
 //go:build linux && (delve_v1_26 || delve_v1_27 || delve_old)
 
-// fork で写した写し（forksnap）を gcore でコアにし、CoreOpener で開いて、当たった goroutine のスタックと、
-// そこから1段ずつ開いた値を読む（判断の記録 0019 の案G の「後で読む」、Issue #400 の (3)）。動かし方は
+// fork でコピーしたコピー（forksnap）を gcore でコアにし、CoreOpener で開いて、当たった goroutine のスタックと、
+// そこから1階層ずつ開いた値を読む（判断の記録 0019 の案G の「後で読む」、Issue #400 の (3)）。動かし方は
 // contract_delve_test.go と同じで、加えて gcore（gdb に含まれる）が要る。
 package delve_test
 
@@ -22,7 +22,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// forkOnce は、tg の main.handle に1回当たったときの写しを作り、その Hit を返す。写しを作ったら外れる。
+// forkOnce は、tg の main.handle に1回当たったときのコピーを作り、その Hit を返す。コピーを作ったら外れる。
 func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 	t.Helper()
 	ctx := context.Background()
@@ -37,7 +37,7 @@ func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 	if err := s.SetFunctions(ctx, []forksnap.Target{{Function: "main.handle", Limit: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	// 写しているあいだも、対象は答え続ける（止まるのは当たったスレッドだけで、数ミリ秒）。
+	// コピーしているあいだも、対象は答え続ける（止まるのは当たったスレッドだけで、数ミリ秒）。
 	if got := tg.send(t, line); got != "handled "+line+" 6" {
 		t.Fatalf("target answered %q", got)
 	}
@@ -49,7 +49,7 @@ func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 		t.Cleanup(func() {
 			_ = unix.Kill(h.Child, unix.SIGKILL)
 			var st unix.WaitStatus
-			_, _ = unix.Wait4(h.Child, &st, 0, nil) // 写しの親は対象の親（このテスト）
+			_, _ = unix.Wait4(h.Child, &st, 0, nil) // コピーの親は対象の親（このテスト）
 		})
 		return h
 	case <-time.After(10 * time.Second):
@@ -58,7 +58,7 @@ func forkOnce(t *testing.T, tg *target, line string) forksnap.Hit {
 	}
 }
 
-// open は、v に開いていない中身があれば LoadValue で1段開く。
+// open は、v に開いていない中身があれば LoadValue で1階層開く。
 func open(t *testing.T, view port.SnapshotView, v domain.Value) domain.Value {
 	t.Helper()
 	if v.Ref == "" {
@@ -78,7 +78,7 @@ func child(t *testing.T, view port.SnapshotView, v domain.Value, name string) do
 	if c := findValue(v.Children, name); c != nil {
 		return *c
 	}
-	// ポインタは、指す先の値が1つの子になる。
+	// ポインタは、ポインタの先の値が1つの子になる。
 	if len(v.Children) == 1 && v.Children[0].Name == "" {
 		return child(t, view, v.Children[0], name)
 	}
@@ -89,7 +89,7 @@ func child(t *testing.T, view port.SnapshotView, v domain.Value, name string) do
 func TestForkSnapshotOpensWithDelve(t *testing.T) {
 	dlv := dlvPath(t)
 	tg := startTarget(t)
-	tg.send(t, "warm") // ランタイムが落ち着いてから写す
+	tg.send(t, "warm") // ランタイムが落ち着いてからコピーする
 	hit := forkOnce(t, tg, "snap-1")
 	if minor, err := delve.GoMinor(testGoToolchain); err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestForkSnapshotOpensWithDelve(t *testing.T) {
 	if r.Unreadable != "" {
 		t.Fatalf("r is unreadable at the entry: %s", r.Unreadable)
 	}
-	// 写しは handle の入口の瞬間なので、r は "snap-1" の要求。深い値は1段ずつ開く。
+	// コピーは handle の入口の瞬間なので、r は "snap-1" の要求。深い値は1階層ずつ開く。
 	if name := child(t, view, *r, "Name"); name.Text != `"snap-1"` {
 		t.Errorf("r.Name = %s, want \"snap-1\"", name.Text)
 	}

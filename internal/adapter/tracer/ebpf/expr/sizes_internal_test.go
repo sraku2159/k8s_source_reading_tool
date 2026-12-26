@@ -34,7 +34,7 @@ func TestDecodeTypesWithoutSize(t *testing.T) {
 	if got.Text != want {
 		t.Errorf("got  %s\nwant %s", got.Text, want)
 	}
-	// 途中までしか写していないとき。写した範囲の先のフィールドは、写していない理由になる。
+	// 途中までしかコピーしていないとき。コピーした範囲の先のフィールドは、コピーしていない理由になる。
 	for n := 1; n < len(b); n++ {
 		v := decoder{}.value("p", oldPod, b[:n], 0, nil, loc{})
 		if len(v.Children) != len(oldPod.Field) {
@@ -109,7 +109,7 @@ func TestPlanTypesWithoutSize(t *testing.T) {
 			}
 		}
 	}
-	// 式で読もうとしたときは、理由のある誤りで断る。
+	// 式で読もうとしたときは、理由のあるエラーで断る。
 	for _, x := range []string{"opaque", "p.X", "s[0]"} {
 		if _, err := Compile(&binfo.Binary{Arch: binfo.AMD64}, vars, "", []string{x}); !errors.Is(err, domain.ErrInvalidArgument) {
 			t.Errorf("%s: got error %v, want ErrInvalidArgument", x, err)

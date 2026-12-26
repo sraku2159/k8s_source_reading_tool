@@ -1,4 +1,4 @@
-// Package fake は port.SourceCatalog の偽の実装。渡された定義をそのまま返す。
+// Package fake は port.SourceCatalog のフェイク実装。渡された定義をそのまま返す。
 package fake
 
 import (
@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Catalog は port.SourceCatalog の偽の実装。
+// Catalog は port.SourceCatalog のフェイク実装。
 type Catalog struct {
 	sources []domain.SourceDefinition
 }
@@ -33,13 +33,13 @@ const (
 	// EtcdLocation は、ControlPlaneSources の etcd の取得元。
 	EtcdLocation = "https://github.com/etcd-io/etcd"
 	// DependencyReader は、ControlPlaneSources が使う依存の情報の読み方の名前。
-	// 組み立てる側が、偽の実装（dependencyreader/fake）をこの名前で渡す。
+	// 組み立てる側が、フェイク実装（dependencyreader/fake）をこの名前で渡す。
 	DependencyReader = "fake"
 )
 
 // ControlPlaneSources は、フェーズ1のコントロールプレーン（componentcatalog/fake の ControlPlane）が使うソースの
 // 定義を返す。kubernetes は起動するときに参照先を指定し、etcd は kubernetes の依存の情報（DependencyReader）の
-// etcd の版に v を付けたタグに従う。
+// etcd のバージョンに v を付けたタグに従う。
 func ControlPlaneSources() []domain.SourceDefinition {
 	return []domain.SourceDefinition{
 		{Name: SourceKubernetes},

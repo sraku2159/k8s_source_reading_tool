@@ -70,11 +70,11 @@ export const variableSpaceLabels: Record<VariableSpace, string> = {
   other: "そのほか",
 };
 
-/** 1行の変数が置かれている空間と番地、指す先の空間。core の値の Space、Address、PointsTo に対応する。 */
+/** 1行の変数が置かれている空間とアドレス、ポインタの先の空間。core の値の Space、Address、PointsTo に対応する。 */
 export interface VariablePlace {
   /** この値そのものがある空間。 */
   space?: VariableSpace;
-  /** この値の番地（`0xc000…` の形）。レジスタにあるときと、分からないときは undefined。 */
+  /** この値のアドレス（`0xc000…` の形）。レジスタにあるときと、分からないときは undefined。 */
   address?: string;
   /** ポインタ、スライス、文字列、map、チャネル、関数、interface の値が指す先の空間。 */
   pointsTo?: VariableSpace;
@@ -92,7 +92,7 @@ const spaceOfProto: Readonly<Partial<Record<Space, VariableSpace>>> = {
   [Space.OTHER]: "other",
 };
 
-/** 値の space、address、points_to から、行の空間と番地、指す先の空間を作る。番地が 0 のとき（レジスタ、分からない）は付けない。 */
+/** 値の space、address、points_to から、行の空間とアドレス、ポインタの先の空間を作る。アドレスが 0 のとき（レジスタ、分からない）は付けない。 */
 export function variablePlace(value: Value): VariablePlace {
   const space = spaceOfProto[value.space];
   const pointsTo = spaceOfProto[value.pointsTo];
@@ -170,7 +170,7 @@ export interface VariableRow {
   expandable: boolean;
   /** まだ読んでいない中身があり、開くと読みに行くか。 */
   loadable: boolean;
-  /** 置かれている空間と番地、指す先の空間。分からなければ空。 */
+  /** 置かれている空間とアドレス、ポインタの先の空間。分からなければ空。 */
   place: VariablePlace;
 }
 
@@ -262,8 +262,8 @@ const notReadSuffix = /\bnot read\)$/;
  *
  * - nil（ポインタ、スライス、map、interface など）: `nil`
  * - interface: 入っている値の要約
- * - ポインタ: `→ ` と指す先の要約。指す先を読んでいなければ `→ 0xc000`（番地）。子の値が指す先の
- *   フィールドの並びのとき（指す先を名前のない1つの子にまとめていないとき）は、構造体と同じ要約にする
+ * - ポインタ: `→ ` とポインタの先の要約。ポインタの先を読んでいなければ `→ 0xc000`（アドレス）。子の値が指す先の
+ *   フィールドの並びのとき（ポインタの先を名前のない1つの子にまとめていないとき）は、構造体と同じ要約にする
  * - スライス、配列、map: `len=3`
  * - 文字列: 引用符つきのまま、長ければ切る
  * - 構造体: `{TypeMeta, ObjectMeta, Spec, +2}`（はじめのいくつかのフィールドの名前と、残りの数）。

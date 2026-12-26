@@ -14,13 +14,13 @@ import (
 )
 
 // フレームの値（docs/decisions/0009-ebpf-frame-values.md の案A）。観測した関数のフレームの変数ごとに、変数そのものの
-// バイトと、1段先（ポインタの先、文字列とスライスの中身、interface の中の値）のバイトを、それぞれ MaxBytes まで
-// カーネルで写す。ユーザー空間で DWARF の型に沿ってほどき、domain.Value の木にする。
+// バイトと、ポインタを1回たどった先（ポインタの先、文字列とスライスの中身、interface の中の値）のバイトを、それぞれ MaxBytes まで
+// カーネルでコピーする。ユーザー空間で DWARF の型に沿ってほどき、domain.Value のツリーにする。
 
 const (
 	// maxElems は、スライスと配列で値にする要素の数。Delve の Tracer の MaxArrayValues と同じ。
 	maxElems = 16
-	// maxDepth は、子を開く深さ（変数 → フィールド → その中のフィールド）。その先は Text だけにする。
+	// maxDepth は、子を開く階層の数（変数 → フィールド → その中のフィールド）。その先は Text だけにする。
 	maxDepth = 3
 	// sliceBound は、スライスの中身のバイト数（長さ×要素の大きさ）を OpIndex で掛け算するときの、長さの上限。
 	sliceBound = 1 << 40
@@ -30,9 +30,9 @@ const (
 	reasonBudget     = "too many values to read at this address"
 	reasonMemory     = "could not read memory"
 	reasonTruncated  = "beyond the first 512 bytes recorded"
-	// reasonDeepTruncated は、深く写したとき（deep.go）に、写したバイトの先にある部分の理由。
+	// reasonDeepTruncated は、ディープコピーしたとき（deep.go）に、コピーしたバイトの先にある部分の理由。
 	reasonDeepTruncated = "beyond the bytes recorded"
-	// reasonBoundary は、interface の中身の型の大きさが読めず、中身を次の 4 KiB の境目までしか写さなかったとき
+	// reasonBoundary は、interface の中身の型の大きさが読めず、中身を次の 4 KiB の境目までしかコピーしなかったとき
 	// （BytesToBoundary）に、その先にある部分の理由。
 	reasonBoundary = "beyond the bytes recorded up to a 4 KiB boundary (the size in the type descriptor could not be read)"
 )
@@ -40,9 +40,9 @@ const (
 type framePlan struct {
 	bin  *binfo.Binary
 	vars []varPlan
-	// deep は、詳しく記録する関数の観測で、指す先を深く写したか（deep.go）。値をほどく深さも変える。
+	// deep は、詳しく記録する関数の観測で、ポインタの先をディープコピーしたか（deep.go）。値をほどく階層の数も変える。
 	deep bool
-	// stackRange は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi の 16 バイト）を写した
+	// stackRange は、観測した goroutine のスタックの範囲（runtime.g の stack.lo と stack.hi の 16 バイト）をコピーした
 	// 文字列の番号。値の空間を決めるのに使う（docs/experiments/0027-memory-space.md の案B）。
 	stackRange leafRef
 }
@@ -55,30 +55,30 @@ type varPlan struct {
 	doubt  domain.ValueDoubt
 	reason string
 	parts  []vpart
-	follow bool    // 1段先を写す手順がある
-	target leafRef // 1段先のバイト（文字列の番号）
-	typ    leafRef // interface の中身の型の記述子の番地
-	tsize  leafRef // interface の中身の型の大きさ（記述子から読む）。読めなければ target は境目まで写したもの
+	follow bool    // ポインタを1回たどった先をコピーする手順がある
+	target leafRef // ポインタを1回たどった先のバイト（文字列の番号）
+	typ    leafRef // interface の中身の型の記述子のアドレス
+	tsize  leafRef // interface の中身の型の大きさ（記述子から読む）。読めなければ target は境目までコピーしたもの
 	elem   leafRef // interface の中身がポインタの形の型のとき、その先のバイト（文字列の番号）
-	// where は、変数そのものがある場所。レジスタか、番地を置いた場所か、分からないか。
+	// where は、変数そのものがある場所。レジスタか、アドレスを置いた場所か、分からないか。
 	where varWhere
-	// base と count は、1段先をたどったときの、指す先の番地とスライスの長さを置いた場所（深く写すときに使う）。
+	// base と count は、ポインタを1回たどった先をたどったときの、ポインタの先のアドレスとスライスの長さを置いた場所（ディープコピーするときに使う）。
 	base, count leafRef
-	// more は、深く写すときに target の続きを写した文字列の番号（MaxBytes ずつ）。kids は、写した先の中の
+	// more は、ディープコピーするときに target の続きをコピーした文字列の番号（MaxBytes ずつ）。kids は、コピーした先の中の
 	// ポインタ、文字列、スライスをさらにたどった結果（deep.go）。
 	more []leafRef
 	kids []*kidPlan
 }
 
 // varWhere は、変数そのものがある場所。inReg なら全体がレジスタにあり、そうでなく addr.none でなければ、
-// 番地は Slot[addr.slot]+off。
+// アドレスは Slot[addr.slot]+off。
 type varWhere struct {
 	inReg bool
 	addr  leafRef
 	off   int64
 }
 
-// vpart は変数そのものの一部。mem なら写した文字列の番号、そうでなければレジスタの値を置いた場所。
+// vpart は変数そのものの一部。mem ならコピーした文字列の番号、そうでなければレジスタの値を置いた場所。
 type vpart struct {
 	mem  bool
 	idx  uint8
@@ -165,7 +165,7 @@ func (c *compiler) planValue(vp *varPlan, v binfo.Var) error {
 
 // planStack は、観測した goroutine のスタックの範囲を読む手順を足す。g の型か g を指すレジスタが分からないか、上限に収まらなければ
 // none を返す（そのときスタックの値は空間を決めない）。読むのは、g を指すレジスタが指す先の stack.lo と stack.hi の
-// 16 バイトを1回だけで、範囲との比べはユーザー空間でする（カーネルではその瞬間にしか取れないものを写すだけにする。
+// 16 バイトを1回だけで、範囲との比べはユーザー空間でする（カーネルではその瞬間にしか取れないものをコピーするだけにする。
 // 0007 の追記）。8 バイトずつ2回読むと、カーネルの時間が読み出し2回ぶん増える（#568 の受入条件）。
 func (c *compiler) planStack() leafRef {
 	none := leafRef{none: true}
@@ -193,7 +193,7 @@ func (c *compiler) planStack() leafRef {
 // stackRangeBytes は、runtime.g の stack（lo と hi の2つの uintptr）の大きさ。
 const stackRangeBytes = 16
 
-// whereOf は、変数そのものの部分の並びから、変数がある場所を決める。先頭がメモリならその番地、すべてレジスタなら
+// whereOf は、変数そのものの部分の並びから、変数がある場所を決める。先頭がメモリならそのアドレス、すべてレジスタなら
 // レジスタ、先頭がレジスタで残りがメモリなら分からない。
 func whereOf(parts []part) varWhere {
 	if len(parts) == 0 {
@@ -237,11 +237,11 @@ func (c *compiler) planFollow(vp *varPlan, x val) error {
 	return err
 }
 
-// skip は、先を記録しないことを表す番地と長さ。
+// skip は、先を記録しないことを表すアドレスと長さ。
 var skip = leafRef{none: true}
 
-// followPtr はポインタの先を記録するための番地と長さを置く。長さは指す先の型の大きさ。
-// 指す先の型かその大きさが分からないか、大きさが 0 なら、何も置かずに skip を返す。
+// followPtr はポインタの先を記録するためのアドレスと長さを置く。長さは参照先の型の大きさ。
+// 参照先の型かその大きさが分からないか、大きさが 0 なら、何も置かずに skip を返す。
 func (c *compiler) followPtr(x val) (addr, size leafRef, err error) {
 	n, ok := binfo.SizeOf(binfo.Underlying(x.t).(*dwarf.PtrType).Type)
 	if !ok || n == 0 {
@@ -254,7 +254,7 @@ func (c *compiler) followPtr(x val) (addr, size leafRef, err error) {
 	return addr, size, err
 }
 
-// followString は文字列の中身を記録するための番地と長さを置く。どちらも文字列のヘッダから読む。
+// followString は文字列の中身を記録するためのアドレスと長さを置く。どちらも文字列のヘッダから読む。
 func (c *compiler) followString(x val) (addr, size leafRef, err error) {
 	if addr, err = c.word(x, 0, 8); err != nil {
 		return addr, size, err
@@ -263,7 +263,7 @@ func (c *compiler) followString(x val) (addr, size leafRef, err error) {
 	return addr, size, err
 }
 
-// followSlice はスライスの中身を記録するための番地と長さを置く。長さは「要素の数×要素の大きさ」を
+// followSlice はスライスの中身を記録するためのアドレスと長さを置く。長さは「要素の数×要素の大きさ」を
 // OpIndex（0 + 要素の数×要素の大きさ）で計算する。要素の大きさが分からないか 0 なら、何も置かずに skip を返す。
 func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
 	es, ok := binfo.SizeOf(elemOf(x.t))
@@ -287,13 +287,13 @@ func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
 	return addr, size, err
 }
 
-// planIface は interface の中身を写す。中身の型は記述子の番地で記録し、ユーザー空間で型にする。中身の欄が値を
-// 指す型なら、型の記述子の大きさだけ写す。ポインタの形の型（中身の欄が値そのもの）のために、ポインタの先も
-// 指す先の型の大きさだけ写す（どちらの型かは記録してから分かるので、両方を写す）。
+// planIface は interface の中身をコピーする。中身の型は記述子のアドレスで記録し、ユーザー空間で型にする。data ワードが値を
+// 指す型なら、型の記述子の大きさだけコピーする。ポインタの形の型（data ワードが値そのもの）のために、ポインタの先も
+// 参照先の型の大きさだけコピーする（どちらの型かは記録してから分かるので、両方をコピーする）。
 //
 // 型の記述子はバイナリの読み出し専用の部分にあり、プロセスが触っていないページはメモリに載っていないことがある。
 // カーネルは載っていないページを読めない（bpf_probe_read_user はページを読み込まない）。記述子の大きさが
-// 読めなければ、中身の欄が指す先を次の 4 KiB の境目まで写し（BytesToBoundary）、ユーザー空間が DWARF の型の
+// 読めなければ、data ワードが指す先を次の 4 KiB の境目までコピー（BytesToBoundary）、ユーザー空間が DWARF の型の
 // 大きさで切る（#686）。
 func (c *compiler) planIface(vp *varPlan, x val) error {
 	typ, err := c.word(x, 0, 8)
@@ -313,7 +313,7 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 	vp.typ = typ
 	typeSize, err := c.b.RuntimeField(binfo.TypeSize)
 	if err != nil {
-		return nil // 大きさの場所が分からないバイナリでは、中身を写さず、型だけを記録する
+		return nil // 大きさの場所が分からないバイナリでは、中身をコピーせず、型だけを記録する
 	}
 	size, err := c.emit(Op{Code: OpLoad, A: typ.slot, Size: 8, Imm: typeSize.Offset})
 	if err != nil {
@@ -326,7 +326,7 @@ func (c *compiler) planIface(vp *varPlan, x val) error {
 	vp.follow, vp.target, vp.tsize = true, leafRef{slot: s}, leafRef{slot: size}
 	pointerElem, err := c.b.RuntimeField(binfo.PointerElem)
 	if err != nil {
-		return nil // ポインタの先の型が分からないバイナリでは、ポインタの先を写さない
+		return nil // ポインタの先の型が分からないバイナリでは、ポインタの先をコピーしない
 	}
 	c.reads = 0
 	// 中身がポインタでない型でも読むが、そのときの結果は使わない（読めなければ読めない値になるだけ）。
@@ -422,7 +422,7 @@ func (fp *framePlan) stack(f Frame) space.Range {
 	return space.Range{Lo: le(b, 8), Hi: le(b[8:], 8)}
 }
 
-// loc は、変数そのものの空間と番地。
+// loc は、変数そのものの空間とアドレス。
 func (fp *framePlan) loc(w varWhere, f Frame, of func(uint64) domain.Space) loc {
 	switch {
 	case w.inReg:
@@ -438,7 +438,7 @@ func (fp *framePlan) loc(w varWhere, f Frame, of func(uint64) domain.Space) loc 
 	return loc{space: of(a), addr: a}
 }
 
-// orKid は、変数そのものから写した結果 tg か、なければ番地 l の値を深く写した結果。
+// orKid は、変数そのものからコピーした結果 tg か、なければアドレス l の値をディープコピーした結果。
 func (d decoder) orKid(tg *followed, l loc) *followed {
 	if tg != nil {
 		return tg
@@ -446,7 +446,7 @@ func (d decoder) orKid(tg *followed, l loc) *followed {
 	return d.kid(l)
 }
 
-// joined は、続けて写した文字列 refs をつなぐ。読めなかったか短かった文字列で止める（その先は位置がずれるので
+// joined は、続けてコピーした文字列 refs をつなぐ。読めなかったか短かった文字列で止める（その先は位置がずれるので
 // 使わない）。先頭が読めなければ nil。
 func joined(f Frame, refs []leafRef) []byte {
 	n := 0
@@ -464,7 +464,7 @@ func joined(f Frame, refs []leafRef) []byte {
 		}
 	}
 	if n == 1 {
-		return str(f, refs[0].slot) // 1つなら写さずに使う（読むだけなので）
+		return str(f, refs[0].slot) // 1つならコピーせずに使う（読むだけなので）
 	}
 	size := 0
 	for _, r := range refs[:n] {
@@ -477,7 +477,7 @@ func joined(f Frame, refs []leafRef) []byte {
 	return out
 }
 
-// kids は、深く写した結果を、値の番地から引けるようにする。番地を読めなかったものは除く。
+// kids は、ディープコピーした結果を、値のアドレスから引けるようにする。アドレスを読めなかったものは除く。
 func kids(ks []*kidPlan, f Frame) map[uint64]*followed {
 	if len(ks) == 0 {
 		return nil
@@ -500,31 +500,31 @@ func str(f Frame, i uint8) []byte {
 	return f.Strings[i]
 }
 
-// followed は、変数そのものから1段先を写した結果。nil のバイトは読めなかった。
+// followed は、変数そのものからポインタを1回たどった先をコピーした結果。nil のバイトは読めなかった。
 type followed struct {
 	bytes []byte
-	// bounded は、bytes を型の大きさではなく、次の 4 KiB の境目まで写したか（interface の中身の型の大きさが
+	// bounded は、bytes を型の大きさではなく、次の 4 KiB の境目までコピーしたか（interface の中身の型の大きさが
 	// 読めなかったとき）。bytes は型の大きさより短いことも長いこともある。
 	bounded bool
 	elem    []byte // interface の中身がポインタの形の型のときの、その先
-	typ     uint64 // interface の中身の型の記述子の番地
+	typ     uint64 // interface の中身の型の記述子のアドレス
 	typOK   bool
 }
 
 type decoder struct {
 	bin  *binfo.Binary
 	bias uint64
-	// space は、番地の空間を決める。nil ならいつも分からない。
+	// space は、アドレスの空間を決める。nil ならいつも分からない。
 	space func(uint64) domain.Space
-	// truncated は、写したバイトの先にある部分の理由。空なら reasonTruncated。
+	// truncated は、コピーしたバイトの先にある部分の理由。空なら reasonTruncated。
 	truncated string
-	// depth は子を開く深さ（0 なら maxDepth）。kids は、深く写したとき（deep.go）の、値の番地からその値が指す先を
-	// 写した結果。
+	// depth は子を開く階層の数（0 なら maxDepth）。kids は、ディープコピーしたとき（deep.go）の、値のアドレスからその値が指す先を
+	// コピーした結果。
 	depth int
 	kids  map[uint64]*followed
 }
 
-// maxDepth は子を開く深さ。
+// maxDepth は子を開く階層の数。
 func (d decoder) maxDepth() int {
 	if d.depth == 0 {
 		return maxDepth
@@ -532,7 +532,7 @@ func (d decoder) maxDepth() int {
 	return d.depth
 }
 
-// kid は、番地 l にある値（ポインタ、文字列、スライス）が指す先を深く写した結果。なければ nil。
+// kid は、アドレス l にある値（ポインタ、文字列、スライス）がポインタの先をディープコピーした結果。なければ nil。
 func (d decoder) kid(l loc) *followed {
 	if l.addr == 0 {
 		return nil
@@ -540,7 +540,7 @@ func (d decoder) kid(l loc) *followed {
 	return d.kids[l.addr]
 }
 
-// beyond は、写したバイトの先にある部分の理由。
+// beyond は、コピーしたバイトの先にある部分の理由。
 func (d decoder) beyond() string {
 	if d.truncated == "" {
 		return reasonTruncated
@@ -548,7 +548,7 @@ func (d decoder) beyond() string {
 	return d.truncated
 }
 
-// toBoundary は、境目まで写したバイトをほどく decoder。bounded でなければ d のまま。
+// toBoundary は、境目までコピーしたバイトをほどく decoder。bounded でなければ d のまま。
 func (d decoder) toBoundary(bounded bool) decoder {
 	if bounded {
 		d.truncated = reasonBoundary
@@ -563,7 +563,7 @@ func (d decoder) spaceOf(a uint64) domain.Space {
 	return d.space(a)
 }
 
-// loc は、値そのものの空間と番地。レジスタにある値と番地の分からない値は addr が 0。
+// loc は、値そのものの空間とアドレス。レジスタにある値とアドレスの分からない値は addr が 0。
 type loc struct {
 	space domain.Space
 	addr  uint64
@@ -577,11 +577,11 @@ func (l loc) at(off int64) loc {
 	return loc{space: l.space, addr: l.addr + uint64(off)}
 }
 
-// to は、番地 p にある値の場所。
+// to は、アドレス p にある値の場所。
 func (d decoder) to(p uint64) loc { return loc{space: d.spaceOf(p), addr: p} }
 
 // value は、型 t の値のバイト b（先頭から切れていることがある）を値にする。tg は変数そのもののときだけ渡す。
-// l は値そのものの場所。指す先のある値には、指す先の空間も付ける。
+// l は値そのものの場所。ポインタの先のある値には、ポインタの先の空間も付ける。
 func (d decoder) value(name string, t dwarf.Type, b []byte, depth int, tg *followed, l loc) domain.Value {
 	out := d.valueAt(name, t, b, depth, tg, l)
 	out.Space, out.Address = l.space, l.addr
@@ -666,7 +666,7 @@ func (d decoder) str(out *domain.Value, n uint64, tg *followed) {
 	}
 }
 
-// quote は Delve と同じ形で文字列を書く。写しきれなかった分は "...+N more" とする。
+// quote は Delve と同じ形で文字列を書く。コピーしきれなかった分は "...+N more" とする。
 func quote(b []byte, n uint64) string {
 	q := strconv.Quote(string(b))
 	if rest := n - uint64(len(b)); rest > 0 {
@@ -699,7 +699,7 @@ func (d decoder) array(out *domain.Value, t dwarf.Type, b []byte, depth int, l l
 	out.Text = list(out.Children, n)
 }
 
-// elems は、b に並んだ要素を、maxElems 個までと写した範囲まで値にする（子は maxDepth まで）。l は先頭の要素の場所。
+// elems は、b に並んだ要素を、maxElems 個までとコピーした範囲まで値にする（子は maxDepth まで）。l は先頭の要素の場所。
 func (d decoder) elems(elem dwarf.Type, b []byte, n uint64, depth int, l loc) []domain.Value {
 	es, ok := binfo.SizeOf(elem)
 	if !ok || es == 0 || depth+1 >= d.maxDepth() {
@@ -769,7 +769,7 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int,
 		size, _ := binfo.SizeOf(f.Type)
 		out.Children = append(out.Children, d.value(name, f.Type, b[f.ByteOffset:min(f.ByteOffset+size, int64(len(b)))], depth+1, nil, fl))
 	}
-	// 子の Text を1つの文字列にまとめて書く（欄ごとに文字列をつながない。1件の記録で値の数だけ割り当てが増えるので）。
+	// 子の Text を1つの文字列にまとめて書く（フィールドごとに文字列をつながない。1件の記録で値の数だけ割り当てが増えるので）。
 	var w strings.Builder
 	w.Grow(len(out.Type) + 3 + textSize(out.Children, 4))
 	w.WriteString(out.Type)
@@ -786,8 +786,8 @@ func (d decoder) structure(out *domain.Value, t dwarf.Type, b []byte, depth int,
 	out.Text = w.String()
 }
 
-// iface は interface の値。中身の型は、変数そのものなら記録した記述子の番地から、中の値なら空の interface の
-// 型の欄から引く（空でない interface の中の値は、型の欄が itab なので引かない）。
+// iface は interface の値。中身の型は、変数そのものなら記録した記述子のアドレスから、中の値なら空の interface の
+// 型のワードから引く（空でない interface の中の値は、型のワードが itab なので引かない）。
 func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *followed, l loc) {
 	word0, data := le(b, 8), le(b[8:], 8)
 	if word0 == 0 {
@@ -815,13 +815,13 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 		out.Text = fmt.Sprintf("%s(%s) (not read)", out.Type, out.ConcreteType)
 		return
 	}
-	// 中身は interface の包みの中なので、深さを増やさない。
+	// 中身は interface の包みの中なので、階層を増やさない。
 	var child domain.Value
 	inline := direct(d.bin, typ-d.bias, ct)
 	switch {
 	case inline && kindOf(ct) == kPtr:
-		// 中身の欄がポインタそのもの。その先は elem に写してある。記述子が読めなかったときは、bytes に境目まで
-		// 写してある。中身の欄そのものは、interface の値の 8 バイト目にある。
+		// data ワードがポインタそのもの。その先は elem にコピーしてある。記述子が読めなかったときは、bytes に境目まで
+		// コピーしてある。data ワードそのものは、interface の値の 8 バイト目にある。
 		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, pointee(tg), l.at(8))
 	case inline:
 		child = d.value("", ct, binary.LittleEndian.AppendUint64(nil, data), depth, nil, l.at(8))
@@ -835,7 +835,7 @@ func (d decoder) iface(out *domain.Value, k kind, b []byte, depth int, tg *follo
 	out.Text = fmt.Sprintf("%s(%s) %s", out.Type, out.ConcreteType, text(child))
 }
 
-// pointee は、interface の中身がポインタの形の型のときの、その先を写した結果。
+// pointee は、interface の中身がポインタの形の型のときの、その先をコピーした結果。
 func pointee(tg *followed) *followed {
 	if tg.bounded {
 		return &followed{bytes: tg.bytes, bounded: true}
@@ -843,7 +843,7 @@ func pointee(tg *followed) *followed {
 	return &followed{bytes: tg.elem}
 }
 
-// clip は、b を型 t の大きさまでにする。境目まで写したバイトは、型より長いことがある。
+// clip は、b を型 t の大きさまでにする。境目までコピーしたバイトは、型より長いことがある。
 func clip(b []byte, t dwarf.Type) []byte {
 	if size, ok := binfo.SizeOf(t); ok && int64(len(b)) > size {
 		return b[:size]
@@ -851,7 +851,7 @@ func clip(b []byte, t dwarf.Type) []byte {
 	return b
 }
 
-// other は、浮動小数点数、複素数、map、chan、func の値。map と chan は中を開かず番地だけを書く。
+// other は、浮動小数点数、複素数、map、chan、func の値。map と chan は中を開かずアドレスだけを書く。
 func other(out *domain.Value, t dwarf.Type, b []byte, size int64) {
 	switch u := binfo.Underlying(t).(type) {
 	case *dwarf.FloatType:
@@ -901,7 +901,7 @@ func typeName(t dwarf.Type) string {
 	if st, ok := t.(*dwarf.StructType); ok && st.StructName != "" {
 		return st.StructName
 	}
-	// Go のコンパイラは unsafe.Pointer を、名前があって指す先の型がないポインタの型として書く。debug/dwarf は
+	// Go のコンパイラは unsafe.Pointer を、名前があって参照先の型がないポインタの型として書く。debug/dwarf は
 	// ポインタの型に名前を入れないので、String() は "*void" になる（#716）。
 	if pt, ok := t.(*dwarf.PtrType); ok && pt.Name == "" {
 		if _, void := pt.Type.(*dwarf.VoidType); void {
@@ -934,7 +934,7 @@ func signed(b []byte, size int64) int64 {
 	return int64(x)
 }
 
-// pointerShaped は、map、chan、func の値か。どれも指す先の番地を 8 バイトで持つ（kindOf が kOther にする型）。
+// pointerShaped は、map、chan、func の値か。どれもポインタの先のアドレスを 8 バイトで持つ（kindOf が kOther にする型）。
 func pointerShaped(t dwarf.Type) bool {
 	for td, ok := t.(*dwarf.TypedefType); ok; td, ok = t.(*dwarf.TypedefType) {
 		if n := td.Name; strings.HasPrefix(n, "map[") || strings.HasPrefix(n, "chan ") || strings.HasPrefix(n, "func(") {
@@ -947,7 +947,7 @@ func pointerShaped(t dwarf.Type) bool {
 }
 
 // pointerName は、パッケージで宣言した構造体の型を指すポインタの型の名前（例: *main.pod、**main.pod）。古い
-// リンカーは、指す先を typedef でなく構造体そのものにすることがあり、String() は "*struct main.pod" になる（Go 1.10 以前は
+// リンカーは、ポインタの先を typedef でなく構造体そのものにすることがあり、String() は "*struct main.pod" になる（Go 1.10 以前は
 // どの型も、Go 1.11 から 1.13 は一部の型）。名前のある文字列とスライスの型を指すポインタは、どの Go でも構造体そのものを指すので、
 // 対象にしない。
 func pointerName(pt *dwarf.PtrType) (string, bool) {

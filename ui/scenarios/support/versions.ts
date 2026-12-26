@@ -1,5 +1,5 @@
 // 参照先を変えて起動するシナリオの部品。別のリポジトリと手元の作業ツリーは、Mac のファイルを書き換えずに済むように、
-// バックエンドのコンテナが持つ Kubernetes と etcd のクローンから、共有の置き場の中に作る。
+// バックエンドのコンテナが持つ Kubernetes と etcd のクローンから、共有ボリュームの中に作る。
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { expect, type APIRequestContext } from "@playwright/test";
@@ -38,7 +38,7 @@ export async function startWith(request: APIRequestContext, start: StartJson): P
   await waitRunning(request);
 }
 
-/** component のビルドに使ったソースの、コミットと、取り出したディレクトリの置き場（作業用のディレクトリ）と、そのクローン。 */
+/** component のビルドに使ったソースの、コミットと、取り出した先のディレクトリ（作業用のディレクトリ）と、そのクローン。 */
 async function checkout(request: APIRequestContext, component: string) {
   const build = (await listSources(request)).get(component)?.build;
   const commit = build?.resolved?.commit ?? "";
@@ -65,7 +65,7 @@ export interface MadeDir {
 
 /**
  * component と同じコミットのファイルを持つ、別のリポジトリ（履歴は1コミットだけ、ブランチは check9）を作る。オブジェクトは元の
- * クローンのものを使うので、置き場はほとんど増えない。
+ * クローンのものを使うので、ディレクトリはほとんど増えない。
  */
 export async function makeFork(
   request: APIRequestContext,
@@ -97,7 +97,7 @@ export async function makeFork(
   return { dir, branch, commit: made, remove: () => inBox("rm", "-rf", "--", dir, copied) };
 }
 
-/** component と同じコミットの作業ツリーを、共有の置き場に作る（git worktree）。 */
+/** component と同じコミットの作業ツリーを、共有ボリュームに作る（git worktree）。 */
 export async function makeWorkingTree(
   request: APIRequestContext,
   component: string,

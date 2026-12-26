@@ -37,7 +37,7 @@ type localResolver interface {
 	Local(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error)
 }
 
-// localReader は、参照先 spec のファイルを手元のクローンから読む関数を返す。クローンになければ誤りを返す。読む関数は、ない
+// localReader は、参照先 spec のファイルを手元のクローンから読む関数を返す。クローンになければエラーを返す。読む関数は、ない
 // ファイルに domain.ErrNotFound を返す。
 type localReader func(ctx context.Context, spec domain.SourceSpec) (func(path string) ([]byte, error), error)
 

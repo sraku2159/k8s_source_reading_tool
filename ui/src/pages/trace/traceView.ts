@@ -73,14 +73,14 @@ export interface AccessRow {
 
 /** トレースをどう出すか。 */
 export interface TraceViewOptions {
-  /** 送信したデータに関係しない処理（Result.unrelated）も出すか。既定では出さない（docs/decisions/0016-trace-filtering.md）。 */
+  /** 送信したデータに関係しない処理（Result.unrelated）も出すか。デフォルトでは出さない（docs/decisions/0016-trace-filtering.md）。 */
   showUnrelated?: boolean;
 }
 
 /**
  * トレースを、ページに出す形に直す。ステップは trace.steps の順に並べ、まとまりと繰り返しのマークをステップの ID で付け、
  * 関連付けられなかった処理を最後に分ける。トレースにない ID への参照は読み飛ばす。
- * 関係しない処理は、既定では除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
+ * 関係しない処理は、デフォルトでは除く。除くときは、関係しないステップを含むまとまりも除き（バックエンドの GetTrace と同じ）、
  * 繰り返しは残ったステップで数え直す。まとまりの番号（group）は、出すかどうかを切り替えても変わらないよう、すべての
  * まとまりで振ったものを使う。
  */
@@ -142,7 +142,7 @@ export function describeStep(step: Step): string {
   return step.function || step.probe || step.kind;
 }
 
-/** 捨てた数の知らせの説明（例: 取りこぼしたイベント 4 件）。 */
+/** 捨てた数の通知の説明（例: 取りこぼしたイベント 4 件）。 */
 export function describeLoss(loss: Loss): string {
   return `取りこぼしたイベント ${loss.count} 件`;
 }
@@ -183,21 +183,21 @@ export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
 /**
  * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたイベントの数（Trace.losses、
- * docs/decisions/0032-lost-events-sum-type.md）。続けて届いた知らせを1行にまとめたとき（groupLosses）は、loss の件数が合計、
- * until が最後の知らせの時刻になる。
+ * docs/decisions/0032-lost-events-sum-type.md）。続けて届いた通知を1行にまとめたとき（groupLosses）は、loss の件数が合計、
+ * until が最後の通知の時刻になる。
  */
 export type LossLine = { kind: "loss"; loss: Loss; until?: Timestamp };
 /** ステップの並びに差し込むもの。ソースの位置を持たず、時刻だけで並ぶ。 */
 export type MarkLine = SnapshotLine | RestartLine | AccessLine | LossLine;
-/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセスか、捨てた数の知らせ。 */
+/** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセスか、捨てた数の通知。 */
 export type TraceLine = StepLine | MarkLine;
 
 /** 時刻をナノ秒にしたもの（比べるため）。 */
 export const toNanos = (t: Timestamp): bigint => t.seconds * 1_000_000_000n + BigInt(t.nanos);
 
 /**
- * マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻、捨てた数の知らせは
- * 知らせを作った時刻）。
+ * マークの時刻（スナップショットは取った時刻、起動し直しは起動し直した時刻、アクセスは観測した時刻、捨てた数の通知は
+ * 通知を作った時刻）。
  */
 function markTime(line: MarkLine): Timestamp | undefined {
   switch (line.kind) {
@@ -272,8 +272,8 @@ export function interleaveSnapshots(
 }
 
 /**
- * スナップショットのマーク、起動し直したマーク、アクセス、捨てた数の知らせを、時刻の順に1つの並びにする。時刻の
- * 同じものと時刻のないものは、スナップショット、起動し直し、アクセス、捨てた数の知らせの順で、それぞれ渡された順を
+ * スナップショットのマーク、起動し直したマーク、アクセス、捨てた数の通知を、時刻の順に1つの並びにする。時刻の
+ * 同じものと時刻のないものは、スナップショット、起動し直し、アクセス、捨てた数の通知の順で、それぞれ渡された順を
  * 保つ（時刻のないものは最後）。
  */
 export function mergeMarks(
@@ -319,13 +319,13 @@ function observedComponent(line: TraceLine): string | undefined {
 }
 
 /**
- * 捨てた数の知らせのうち、同じコンポーネントのほかの観測をはさまずに続くものを、最初の知らせの行にまとめる。捨てているあいだは
- * 知らせが短い間隔で何度も届くので（1回の記録で数十行になることがある）、同じ抜けを1行で読めるようにする。件数は合計にし、
- * until に最後の知らせの時刻を入れる。ほかのコンポーネントの行をはさんでも、抜けは続いているのでまとめる。
+ * 捨てた数の通知のうち、同じコンポーネントのほかの観測をはさまずに続くものを、最初の通知の行にまとめる。捨てているあいだは
+ * 通知が短い間隔で何度も届くので（1回の記録で数十行になることがある）、同じ抜けを1行で読めるようにする。件数は合計にし、
+ * until に最後の通知の時刻を入れる。ほかのコンポーネントの行をはさんでも、抜けは続いているのでまとめる。
  */
 export function groupLosses(lines: readonly TraceLine[]): TraceLine[] {
   const grouped: TraceLine[] = [];
-  // コンポーネントごとの、まだ続いている知らせの行の位置。
+  // コンポーネントごとの、まだ続いている通知の行の位置。
   const open = new Map<string, number>();
   for (const line of lines) {
     const component = observedComponent(line);

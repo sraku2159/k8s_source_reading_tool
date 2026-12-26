@@ -1,5 +1,5 @@
 // Package agentrpc は、エージェントの API（agent.API）を Connect で運ぶ（docs/decisions/0010-agent-api.md の
-// 「決めたこと」の1）。.proto から生成した型（internal/gen/agent/v1）と domain の型のあいだの変換、誤りの変換、
+// 「決めたこと」の1）。.proto から生成した型（internal/gen/agent/v1）と domain の型のあいだの変換、エラーの変換、
 // サーバーとクライアントを持つ。
 //
 // 変換の関数は I/O を持たない純粋な関数にし、表で確かめる（docs/development/code-style.md）。domain の文字列の
@@ -274,8 +274,8 @@ func eventFromProto(e *agentv1.Event) domain.Event {
 	}
 }
 
-// tracerEventToProto は、追跡が流したものを変換する。domain.TracerEvent.Validate を満たさないものは誤りにする
-// （TraceSession は満たすものだけを流す決まりなので、ここに来るのは実装の誤り）。
+// tracerEventToProto は、追跡が流したものを変換する。domain.TracerEvent.Validate を満たさないものはエラーにする
+// （TraceSession は満たすものだけを流す決まりなので、ここに来るのは実装のバグ）。
 func tracerEventToProto(e domain.TracerEvent) (*agentv1.TracerEvent, error) {
 	if err := e.Validate(); err != nil {
 		return nil, err
@@ -286,7 +286,7 @@ func tracerEventToProto(e domain.TracerEvent) (*agentv1.TracerEvent, error) {
 	return &agentv1.TracerEvent{Kind: &agentv1.TracerEvent_Lost{Lost: lostToProto(*e.Lost)}}, nil
 }
 
-// tracerEventFromProto は tracerEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）は誤りにする。
+// tracerEventFromProto は tracerEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）はエラーにする。
 func tracerEventFromProto(p *agentv1.TracerEvent) (domain.TracerEvent, error) {
 	switch k := p.GetKind().(type) {
 	case *agentv1.TracerEvent_Event:

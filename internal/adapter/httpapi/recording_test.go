@@ -30,7 +30,7 @@ type stubRecording struct {
 	// object と startup は、記録の途中の記録が何を記録しているか。
 	object  domain.SubmittedObject
 	startup []domain.ComponentName
-	// stopErr は StopTrace が返す誤り。stuck なら、StopTrace で終えずに記録の途中のままにする。
+	// stopErr は StopTrace が返すエラー。stuck なら、StopTrace で終えずに記録の途中のままにする。
 	stopErr error
 	stuck   bool
 	// recordedStarts は RecordStart に渡ったコンポーネント。渡った順。
@@ -95,7 +95,7 @@ func (r *stubRecording) Stop(context.Context) (domain.TraceID, error) {
 
 func (*stubRecording) SubmissionFailed(domain.TraceID, domain.SubmitFailure) {}
 
-// StopTrace は、id の記録の途中なら終える。ctx が終わっていれば、終えずにその誤りを返す。
+// StopTrace は、id の記録の途中なら終える。ctx が終わっていれば、終えずにそのエラーを返す。
 func (r *stubRecording) StopTrace(ctx context.Context, id domain.TraceID) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -283,7 +283,7 @@ func TestRecordingNotConfigured(t *testing.T) {
 }
 
 // UI から送信したとき、記録の途中でなければ、送信したオブジェクトを起点に記録を始めてから送る。記録の途中なら
-// その記録に任せる。記録を始められなければ送らず、理由を誤りの詳細で返す。without_recording なら記録を始めずに送る
+// その記録に任せる。記録を始められなければ送らず、理由をエラーの詳細で返す。without_recording なら記録を始めずに送る
 // （docs/decisions/0020-submit-when-recording-fails.md）。
 func TestSubmitObjectStartsRecording(t *testing.T) {
 	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: default\n"
@@ -353,8 +353,8 @@ func TestSubmitObjectStartsRecording(t *testing.T) {
 	}
 }
 
-// checkRecordingStartFailure は、err が failed_precondition で、誤りの詳細に want の理由を1つ持ち、その message に
-// 記録を始めたときの誤り startErr の文を含むことを確かめる。
+// checkRecordingStartFailure は、err が failed_precondition で、エラーの詳細に want の理由を1つ持ち、その message に
+// 記録を始めたときのエラー startErr の文を含むことを確かめる。
 func checkRecordingStartFailure(t *testing.T, err error, want *uiv1.RecordingStartFailure, startErr error) {
 	t.Helper()
 	var ce *connect.Error
@@ -397,7 +397,7 @@ func TestSubmitObjectCanceledWhileStartingRecording(t *testing.T) {
 	}
 }
 
-// GetTrace は、既定で送信したデータに関係しない処理のステップと、それを指す関連付けとまとまりを除く。
+// GetTrace は、デフォルトで送信したデータに関係しない処理のステップと、それを指す関連付けとまとまりを除く。
 // include_unrelated で含める（TestGetTraceReturnsStepsLinksMergesAndRepetitions）。
 func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 	f := newFixture(t)
@@ -439,7 +439,7 @@ func TestGetTraceHidesUnrelatedByDefault(t *testing.T) {
 		!slices.Equal(r.GetUncorrelated(), []string{"s5"}) || len(r.GetUnrelated()) != 0 {
 		t.Errorf("result = %v, want only the merge of s1 and s4, s5 uncorrelated and no unrelated", r)
 	}
-	// 写しの印は残し、除いたステップとの結びつきだけを空にする。
+	// コピーのマークは残し、除いたステップとの結びつきだけを空にする。
 	var captureSteps []string
 	for _, c := range r.GetCaptures() {
 		captureSteps = append(captureSteps, c.GetCapture()+"="+c.GetStep())

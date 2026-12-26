@@ -115,7 +115,7 @@ func TestKubeVersion(t *testing.T) {
 	}
 }
 
-// 見つからない以外の誤りは、次の読み方に進まずに返す。
+// 見つからない以外のエラーは、次の読み方に進まずに返す。
 func TestKubeVersionError(t *testing.T) {
 	broken := errors.New("broken repository")
 	list := func(string) ([]domain.DirEntry, error) { return []domain.DirEntry{{Name: "CHANGELOG-1.30.md"}}, nil }

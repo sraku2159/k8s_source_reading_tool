@@ -19,9 +19,9 @@ import (
 // ptraceOExitKill は PTRACE_O_EXITKILL（syscall パッケージにない）。
 const ptraceOExitKill = 0x100000
 
-// stopAt は bin を input を標準入力にして動かし、addrs の各番地にブレークポイント（int3）を置く。各番地で最初に
+// stopAt は bin を input を標準入力にして動かし、addrs の各アドレスにブレークポイント（int3）を置く。各アドレスで最初に
 // 止まったときに fn を呼び、ブレークポイントを外して続ける。対象が終わるまで動かす。eBPF の uprobe と同じく、
-// 番地に来た瞬間のレジスタとメモリを読むための、テスト用の小さな ptrace。
+// アドレスに来た瞬間のレジスタとメモリを読むための、テスト用の小さな ptrace。
 func stopAt(t *testing.T, bin, input string, addrs []uint64, fn func(addr uint64, regs []uint64, mem expr.Memory)) {
 	t.Helper()
 	runtime.LockOSThread() // ptrace の呼び出しは、対象を起動したスレッドからする
@@ -183,7 +183,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// 最適化したビルドでは、戻る番地で名前のある戻り値に場所がない（読めない値になる）。
+				// 最適化したビルドでは、戻るアドレスで名前のある戻り値に場所がない（読めない値になる）。
 				want := "13"
 				if b.Optimized {
 					want = ""
@@ -217,7 +217,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 					}
 				}
 			})
-			// 入口、行、文字列の引数の入口と、少なくとも1つの戻る番地に来たこと。
+			// 入口、行、文字列の引数の入口と、少なくとも1つの戻るアドレスに来たこと。
 			returned := false
 			for _, a := range rets {
 				returned = returned || hits[a]
@@ -234,7 +234,7 @@ func TestEvalOnLiveProcess(t *testing.T) {
 	}
 }
 
-// countBefore は、probes[i] と同じ番地の観測が、それより前にいくつあるか。
+// countBefore は、probes[i] と同じアドレスの観測が、それより前にいくつあるか。
 func countBefore(probes []probe, i int) int {
 	n := 0
 	for _, p := range probes[:i] {

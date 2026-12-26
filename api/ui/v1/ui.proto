@@ -5,7 +5,7 @@
 // Connect のプロトコルで話す。別の言語で書き直しても、この定義に従えば話せる。
 //
 // UI と API は localhost だけで待ち受け、Host と Origin のヘッダーを検査する（0001）。
-// 誤りは Connect の誤りの種類で返す（invalid_argument、not_found、aborted など）。
+// エラーは Connect のエラーの種類で返す（invalid_argument、not_found、aborted など）。
 syntax = "proto3";
 
 package kaidoku.ui.v1;
@@ -32,8 +32,8 @@ service ClusterService {
   // 別の操作が進行中なら aborted を、まだビルドしていなければ failed_precondition を返す。
   rpc RebuildComponent(RebuildComponentRequest) returns (RebuildComponentResponse);
   // WatchLogs は、コンポーネントのビルドのログか実行のログを、開いた時点までの分を流したあと、増える分を流し続ける。
-  // ログのページを開いているあいだだけ張る流れで、EventService の流れには載せない（ログは量が多く、開いていない
-  // タブにまで配ると無駄になるため。同時の接続は、タブごとにイベントの流れとこの流れの2本まで）。
+  // ログのページを開いているあいだだけ張るストリームで、EventService のストリームには載せない（ログは量が多く、開いていない
+  // タブにまで配ると無駄になるため。同時の接続は、タブごとにイベントのストリームとこのストリームの2本まで）。
   // 最初に lines が空の応答を送り、そのあとも、つないだままにするため一定の間隔で空の応答を送る。
   // 知らないコンポーネントは not_found、kind が build でも run でもなければ invalid_argument を返す。
   rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
@@ -58,10 +58,10 @@ service ObjectService {
   // GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
   rpc GetKind(GetKindRequest) returns (GetKindResponse);
   // SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
-  // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストの誤りや
+  // 作成で同じ名前のものがあれば already_exists、更新と削除で対象がなければ not_found、マニフェストのエラーや
   // kube-apiserver が受け付けなかったときは invalid_argument を返す。
   // 記録の途中でなければ、送信する前に、送信するオブジェクトで記録を始める（TraceService.StartRecording）。記録を始められ
-  // なければ送信せず、failed_precondition を返し、誤りの詳細（Connect の error detail）に RecordingStartFailure を1つ付ける。
+  // なければ送信せず、failed_precondition を返し、エラーの詳細（Connect の error detail）に RecordingStartFailure を1つ付ける。
   // without_recording を true にすると、記録を始めずに送信する（docs/decisions/0020-submit-when-recording-fails.md）。
   rpc SubmitObject(SubmitObjectRequest) returns (SubmitObjectResponse);
 }
@@ -126,10 +126,10 @@ service SnapshotService {
   rpc ListSnapshotGoroutines(ListSnapshotGoroutinesRequest) returns (ListSnapshotGoroutinesResponse);
   // GetSnapshotStack は、ダンプの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。frames と values は
   // 同じ順（先頭がいまいる関数、後ろほど呼び出し元）。goroutine が 0 なら invalid_argument、知らない goroutine は
-  // not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+  // not_found を返す。ほかのエラーは ListSnapshotGoroutines と同じ。
   rpc GetSnapshotStack(GetSnapshotStackRequest) returns (GetSnapshotStackResponse);
   // LoadSnapshotValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
-  // 知らない ref は not_found を返す。ほかの誤りは ListSnapshotGoroutines と同じ。
+  // 知らない ref は not_found を返す。ほかのエラーは ListSnapshotGoroutines と同じ。
   rpc LoadSnapshotValue(LoadSnapshotValueRequest) returns (LoadSnapshotValueResponse);
 }
 
@@ -150,14 +150,14 @@ service CaptureService {
   rpc ListCaptureGoroutines(ListCaptureGoroutinesRequest) returns (ListCaptureGoroutinesResponse);
   // GetCaptureStack は、スナップショットの中の goroutine のスタックと、各フレームの引数とローカル変数を返す。入口に
   // 当たった goroutine は Capture の goroutine。frames と values は同じ順（先頭がいまいる関数、後ろほど呼び出し元）。
-  // goroutine が 0 以下なら invalid_argument、知らない goroutine は not_found を返す。ほかの誤りは
+  // goroutine が 0 以下なら invalid_argument、知らない goroutine は not_found を返す。ほかのエラーは
   // ListCaptureGoroutines と同じ。
   rpc GetCaptureStack(GetCaptureStackRequest) returns (GetCaptureStackResponse);
   // LoadCaptureValue は、まだ開いていない値（common.v1.Value の ref）の中身を開く。ref が空なら invalid_argument、
-  // 知らない ref は not_found を返す。ほかの誤りは ListCaptureGoroutines と同じ。
+  // 知らない ref は not_found を返す。ほかのエラーは ListCaptureGoroutines と同じ。
   rpc LoadCaptureValue(LoadCaptureValueRequest) returns (LoadCaptureValueResponse);
   // EstimateCaptureSpace は、次の記録で要るスナップショットの量を見積もり、空きが足りないコンポーネントでは、そのまま
-  // 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録で取り付ける
+  // 始めたら消すスナップショットを返す（docs/decisions/0033-capture-space.md）。何も消さない。次の記録でアタッチする
   // プロセスは、いま動いているコンポーネントから決める。知らないゴールには not_found を返す。スナップショットの操作を
   // 組み立てていなければ（ListCaptures と同じく）空を返す。
   rpc EstimateCaptureSpace(EstimateCaptureSpaceRequest) returns (EstimateCaptureSpaceResponse);
@@ -165,7 +165,7 @@ service CaptureService {
 
 // BreakpointService は、コンポーネントをまたいでブレークポイントを置き、外し、止まったコンポーネントのスタックと値を見て、
 // 続きを実行する（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。デバッガは、そのコンポーネントで
-// 最初のブレークポイントを置いたときに取り付け、最後のものを外したら外す。止まったことは breakpoint-stopped、
+// 最初のブレークポイントを置いたときにアタッチし、最後のものを外したら外す。止まったことは breakpoint-stopped、
 // 続きを実行し始めたことは breakpoint-continued、ブレークポイントの状態（Breakpoint.state）が変わったことは
 // breakpoint-changed のイベントで届く。ブレークポイントを使えない起動のしかた
 // （コンポーネントのコンテナを使わないなど）では、ListBreakpoints は空を返し、ほかは failed_precondition を返す。
@@ -174,7 +174,7 @@ service BreakpointService {
   // 指定する（どちらもなければ invalid_argument）。component が動いていなければ failed_precondition を返す。
   // ただし今のゴール（GoalService.OpenGoal）があれば、動いていない component の場所も覚えて state が pending の
   // ブレークポイントを返し、component が起動したときに置く。今のゴールがあれば、その breakpoints に場所を足す。
-  // 動いている component に置けなければ、今のゴールがあっても誤りを返し、ゴールにも足さない。
+  // 動いている component に置けなければ、今のゴールがあってもエラーを返し、ゴールにも足さない。
   rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
   // ClearBreakpoint はブレークポイントを外す。そのコンポーネントの最後のものなら、デバッガも外す（止まっていれば
   // 動き出す）。知らない ID には not_found を返す。今のゴールがあれば、その breakpoints から場所を外す。
@@ -183,7 +183,7 @@ service BreakpointService {
   // ページを開き直したときに、イベントを待たずに表示を出すのに使う。
   rpc ListBreakpoints(ListBreakpointsRequest) returns (ListBreakpointsResponse);
   // GetBreakpointStack は、止まっているコンポーネントの、止まった goroutine のスタックと、各フレームの引数と
-  // ローカル変数を返す。止まっていなければ、誤りにせず running を true にして返す。止まったことを知らせるイベントを
+  // ローカル変数を返す。止まっていなければ、エラーにせず running を true にして返す。止まったことを知らせるイベントを
   // 受けて読み始めても、読む前に続きを実行し始めたり（ほかのタブの「続ける」）、最後のブレークポイントを外して
   // デバッガを外したりすると、止まっていないことがあるため（Issue #749）。
   rpc GetBreakpointStack(GetBreakpointStackRequest) returns (GetBreakpointStackResponse);
@@ -217,7 +217,7 @@ service ProbeService {
   // いないコンポーネントは failed_precondition を返す。
   rpc ListProbes(ListProbesRequest) returns (ListProbesResponse);
   // SetProbe は、観測する箇所を足す。同じコンポーネントで同じ ID の足した定義があれば置き換え、組み込みと同じ ID なら
-  // その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドの版（コミット）に固定する。定義が正しく
+  // その代わりになる。行を観測する定義は、そのコンポーネントの今のビルドのバージョン（コミット）に固定する。定義が正しく
   // なければ invalid_argument、まだビルドしていなければ failed_precondition を返す。
   rpc SetProbe(SetProbeRequest) returns (SetProbeResponse);
   // RemoveProbe は、観測する箇所を外す。足した定義は消し（組み込みの定義の代わりにしていたなら、足す前の状態に戻る）、
@@ -233,7 +233,7 @@ service ProbeService {
 // （docs/requirements.md の「該当するソースコード」）。参照先は、そのコンポーネントを最後にビルドしたもの。
 service SourceService {
   // OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
-  // 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、誤りにせず
+  // 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、エラーにせず
   // outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
   // not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
   rpc OpenSource(OpenSourceRequest) returns (OpenSourceResponse);
@@ -252,12 +252,12 @@ service SourceService {
   rpc FindCallers(FindCallersRequest) returns (FindCallersResponse);
   // GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
   // 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
-  // 開く中身（書き換えた版なら版の中身）の行。gopls の読み込みが終わるまで答えないので、数分かかることがある。
+  // 開く中身（書き換えのバージョンならバージョンの中身）の行。gopls の読み込みが終わるまで答えないので、数分かかることがある。
   // 色分けができないとき（gopls が語を返さない実装のとき）は data を空にする。まだビルドしていないコンポーネントと、
   // 参照先にないファイルは not_found、パスの形が正しくなければ invalid_argument を返す。
   rpc GetSourceTokens(GetSourceTokensRequest) returns (GetSourceTokensResponse);
   // GetLineInfo は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の line 行目を
-  // 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）は誤りを返す。
+  // 変更した PR と、その PR に書かれた KEP を返す。取得元が失敗したとき（GitHub の認証情報がないなど）はエラーを返す。
   // GetLineFeatureGates とは別に呼べる。
   rpc GetLineInfo(GetLineInfoRequest) returns (GetLineInfoResponse);
   // GetLineFeatureGates は、開いたファイルの line 行目が判定している feature gate の、参照先でのデフォルト値、段階、
@@ -291,23 +291,23 @@ service SourceService {
   rpc GetDocPage(GetDocPageRequest) returns (GetDocPageResponse);
 }
 
-// SourceEditService は、読む画面やエージェントがソースを書き換えた版（docs/decisions/0029-source-edit-versions.md）。
-// 版は、コンポーネントを最後にビルドした参照先とそのコミットに対して作る。版をビルドに重ねるのは
+// SourceEditService は、読む画面やエージェントがソースを書き換えたバージョン（docs/decisions/0029-source-edit-versions.md）。
+// バージョンは、コンポーネントを最後にビルドした参照先とそのコミットに対して作る。バージョンをビルドに重ねるのは
 // ClusterService.RebuildComponent の edit。
 service SourceEditService {
-  // SaveSourceEdit は、base の版（空ならコミットのまま）のファイルに、path のファイルを content に書き換えたものを重ねた
-  // 新しい版を残し、その ID を返す。content がコミットの中身と同じなら、そのファイルを版から外す。どのファイルも
-  // 書き換えていなければ、版を残さずに空の ID を返す。ただし、コミットしていない変更のある作業ツリーからビルドした
+  // SaveSourceEdit は、base のバージョン（空ならコミットのまま）のファイルに、path のファイルを content に書き換えたものを重ねた
+  // 新しいバージョンを残し、その ID を返す。content がコミットの中身と同じなら、そのファイルをバージョンから外す。どのファイルも
+  // 書き換えていなければ、バージョンを残さずに空の ID を返す。ただし、コミットしていない変更のある作業ツリーからビルドした
   // コンポーネント（OpenSourceResponse.dirty）では外さない（外すと作業ツリーの中身でビルドしてしまうため）。
-  // 同じ中身の版がすでにあれば、その ID を返す（作った人とメモは
-  // 前の版のまま）。まだビルドしていないコンポーネントと知らない base は not_found、パスの形が正しくないとき、
-  // author がないとき、base が別の参照先かコミットの版のときは invalid_argument を返す。
+  // 同じ中身のバージョンがすでにあれば、その ID を返す（作った人とメモは
+  // 前のバージョンのまま）。まだビルドしていないコンポーネントと知らない base は not_found、パスの形が正しくないとき、
+  // author がないとき、base が別の参照先かコミットのバージョンのときは invalid_argument を返す。
   rpc SaveSourceEdit(SaveSourceEditRequest) returns (SaveSourceEditResponse);
-  // ListSourceEdits は、component を最後にビルドした参照先の版を、新しいものから順に返す。ほかのコミットに対して
-  // 作った版も含む（commit で分かる）。ファイルはパスだけで、中身は GetSourceEdit で読む。まだビルドしていない
+  // ListSourceEdits は、component を最後にビルドした参照先のバージョンを、新しいものから順に返す。ほかのコミットに対して
+  // 作ったバージョンも含む（commit で分かる）。ファイルはパスだけで、中身は GetSourceEdit で読む。まだビルドしていない
   // コンポーネントは not_found を返す。
   rpc ListSourceEdits(ListSourceEditsRequest) returns (ListSourceEditsResponse);
-  // GetSourceEdit は、版をファイルの中身ごと返す。知らない版は not_found を返す。
+  // GetSourceEdit は、バージョンをファイルの中身ごと返す。知らないバージョンは not_found を返す。
   rpc GetSourceEdit(GetSourceEditRequest) returns (GetSourceEditResponse);
 }
 
@@ -316,18 +316,18 @@ service SourceEditService {
 service FeatureService {
   // ListFeatures は、コンポーネントごとに、使える機能と、選んだ候補、足りない事実を返す（usecase.FeatureView）。参照先は、
   // 最後の起動で選んだもの。ビルドできなかった参照先でも返す。事実を集めるのに、ソースとバイナリを読み、--help を実行し、
-  // 動いているクラスタに聞くので、数秒かかることがある。調べられなかった事実は、誤りにせず missing に理由と一緒に入れる。
+  // 動いているクラスタに聞くので、数秒かかることがある。調べられなかった事実は、エラーにせず missing に理由と一緒に入れる。
   rpc ListFeatures(ListFeaturesRequest) returns (ListFeaturesResponse);
-  // GetDefinitions は、最後に読んだ外の定義の、種類ごとのファイル、置き換えた定義、誤りを返す。
+  // GetDefinitions は、最後に読んだ外の定義の、種類ごとのファイル、置き換えた定義、エラーを返す。
   rpc GetDefinitions(GetDefinitionsRequest) returns (GetDefinitionsResponse);
-  // ReloadDefinitions は、外の定義の置き場を読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
+  // ReloadDefinitions は、外の定義のディレクトリを読み直して、その結果を返す。動いているコンポーネントには、次の起動から効く。
   rpc ReloadDefinitions(ReloadDefinitionsRequest) returns (ReloadDefinitionsResponse);
   // CheckVersionSkew は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを返す
   // （usecase.SkewView、#841）。範囲から外れていても、起動はできる。
   rpc CheckVersionSkew(CheckVersionSkewRequest) returns (CheckVersionSkewResponse);
 }
 
-// DiskService は、ツールの置き場のディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md
+// DiskService は、ツールのディレクトリのディスクの使用量の一覧と、ビルドの前の空きの見込み（docs/decisions/0036-dynamic-capabilities.md
 // の「ディスク管理」、#843）。消すのは RemoveDiskVersions だけ。
 service DiskService {
   // GetDiskUsage は、大きさを数え直して一覧を返す（usecase.DiskReport）。ファイルを1つずつ見るので、数十秒かかることがある。
@@ -337,12 +337,12 @@ service DiskService {
   rpc GetBuildSpace(GetBuildSpaceRequest) returns (GetBuildSpaceResponse);
   // RemoveDiskVersions は、取り出したソースのバージョンの、ビルドのキャッシュか、ソースごとを消す（usecase.DiskReports.Remove）。
   // ビルドのキャッシュを先に消す。消してよいかを消す直前に確かめ直し、残すもの（DiskVersion.keep）が1つでも入っていれば
-  // 何も消さずに failed_precondition を、クラスタの操作の途中なら aborted を返す。途中で失敗したら、そこで止めて誤りを返す。
+  // 何も消さずに failed_precondition を、クラスタの操作の途中なら aborted を返す。途中で失敗したら、そこで止めてエラーを返す。
   rpc RemoveDiskVersions(RemoveDiskVersionsRequest) returns (RemoveDiskVersionsResponse);
 }
 
-// GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、置き場は 0031-goal-store.md）。読み手が確かめたいことと、
-// そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。置き場がない起動の
+// GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、保存先は 0031-goal-store.md）。読み手が確かめたいことと、
+// そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。保存先がない起動の
 // しかたでは failed_precondition を返す。
 service GoalService {
   // CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
@@ -362,7 +362,7 @@ service GoalService {
   // revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
   // 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
   // 書き換えたとき」）。読み直してから書き換え直す。
-  // 知らない ID は not_found、revision が空のときと中身の誤りは CreateGoal と同じく invalid_argument を返す。
+  // 知らない ID は not_found、revision が空のときと中身のエラーは CreateGoal と同じく invalid_argument を返す。
   rpc UpdateGoal(UpdateGoalRequest) returns (UpdateGoalResponse);
   // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
   rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
@@ -374,8 +374,8 @@ service GoalService {
   // 観測する箇所も、このゴールのもの（goal の probes。足した定義と外した組み込みの ID）に替え、記録の途中なら反映する。今の
   // ゴールがあるあいだは、ProbeService の SetProbe、RemoveProbe、RestoreProbe が今のゴールの観測する箇所も書き換える。
   // 今のゴールがなく、どのゴールにも残していない観測する箇所の変更があれば、discard_unsaved_probes でない限り開かずに
-  // failed_precondition を返し、誤りの詳細に UnsavedProbes を付ける。
-  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す（誤りの詳細は付かない）。
+  // failed_precondition を返し、エラーの詳細に UnsavedProbes を付ける。
+  // ブレークポイントを使えない起動のしかたでは failed_precondition を返す（エラーの詳細は付かない）。
   rpc OpenGoal(OpenGoalRequest) returns (OpenGoalResponse);
   // LeaveGoal は、今のゴールをやめる（今のゴールがない状態にする）。今のゴールのブレークポイントを外し（止まっている
   // コンポーネントは動き出す）、観測する箇所を組み込みのものに戻して、記録の途中なら反映する。ゴールの breakpoints と probes は
@@ -387,12 +387,12 @@ service GoalService {
   rpc GetCurrentGoal(GetCurrentGoalRequest) returns (GetCurrentGoalResponse);
 }
 
-// EventService は、UI へのイベントの配信。ブラウザのタブごとに1本の流れを張り、イベントの種類で分ける
+// EventService は、UI へのイベントの配信。ブラウザのタブごとに1本のストリームを張り、イベントの種類で分ける
 // （HTTP/1.1 では、同じオリジンへの同時の接続の数に上限があるため）。
 service EventService {
   // WatchEvents は、after より後のイベントを順に流し、新しいイベントを待ち続ける。最初に Heartbeat を1つ送り、
   // そのあとは 15 秒ごとに Heartbeat を送る。読み手は、45 秒何も来なければ切れたとみなし、受け取った最後の
-  // UIEvent の id を after にして流れを求め直す。
+  // UIEvent の id を after にしてストリームを求め直す。
   rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
 }
 
@@ -419,9 +419,9 @@ message ComponentState {
   // reason は変化の理由。process が shutting-down なら、プロセスを止め終えられない理由で、止め終えるまで GetStatus も返す。
   // ほかの状態では、GetStatus は空で返す。
   string reason = 7;
-  // edit は、最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空。RebuildComponentRequest.edit は
-  // 空なら版を重ねないので、今の版のままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
-  // 版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある。
+  // edit は、最後に成功したビルドに重ねた書き換えのバージョンの ID。重ねていなければ空。RebuildComponentRequest.edit は
+  // 空ならバージョンを重ねないので、今のバージョンのままビルドし直すときはこれを渡す。StartCluster の途中でビルドに失敗したときは、
+  // バージョンを重ねずにビルドし直したコンポーネントにも前のバージョンが残ることがある。
   string edit = 8;
   // failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗
   // （build_error）では載せない。
@@ -457,7 +457,7 @@ message ArgAdjustment {
 // UndecidedArgs は、変えるかを決められなかった引数か環境変数と、その理由。
 message UndecidedArgs {
   repeated string args = 1;
-  // reason は、決められなかった理由の説明（元の誤りの文）。
+  // reason は、決められなかった理由の説明（元のエラーの文）。
   string reason = 2;
   // action は、実際にしたこと。kept（外さずに渡した）、not-added（足さなかった）、env-not-set（環境変数を渡さなかった）の
   // どれか。
@@ -525,7 +525,7 @@ message RestoreProblem {
   string component = 1;
   // cause は、原因の種類（usecase.RestoreCause の値）。
   string cause = 2;
-  // detail は、元の誤りの文。なければ空。
+  // detail は、元のエラーの文。なければ空。
   string detail = 3;
 }
 
@@ -564,7 +564,7 @@ message DependencyEvidence {
   string check_error = 7;
 }
 
-// DependencyVersion は、依存の情報に書かれた版（domain.DependencyVersion）。
+// DependencyVersion は、依存の情報に書かれたバージョン（domain.DependencyVersion）。
 message DependencyVersion {
   string name = 1;
   string version = 2;
@@ -633,8 +633,8 @@ message RebuildComponentRequest {
   string component = 1;
   // settings は、ビルドし直すときに使う設定値。指定しなかった設定値はデフォルト値になる（前の指定は引き継がない）。
   kaidoku.common.v1.Settings settings = 2;
-  // edit は、ビルドに重ねる書き換えの版の ID（SourceEditService）。空なら重ねない（前に重ねた版も引き継がない）。
-  // 版を残すための書き換えの置き場がなければ failed_precondition を返す。知らない版と、別の参照先かコミットの版は、
+  // edit は、ビルドに重ねる書き換えのバージョンの ID（SourceEditService）。空なら重ねない（前に重ねたバージョンも引き継がない）。
+  // バージョンを残すための書き換えの保存先がなければ failed_precondition を返す。知らないバージョンと、別の参照先かコミットのバージョンは、
   // ビルドし直しの失敗としてイベントで知らせる。
   string edit = 3;
   // record は、ビルドし直したコンポーネントを動かす前から、起動が終わる（成功か失敗）まで記録する。記録するのは、この
@@ -651,11 +651,11 @@ message WatchLogsRequest {
   string kind = 2;
 }
 message WatchLogsResponse {
-  // lines は、届いた順のログの行。空なら、流れを開いたことか、つないだままにするための知らせ。
+  // lines は、届いた順のログの行。空なら、ストリームを開いたことか、つないだままにするための通知。
   repeated LogLine lines = 1;
 }
 
-// LogLine はログの1行（domain.LogLine のうち、流れの指定で決まらないもの）。
+// LogLine はログの1行（domain.LogLine のうち、ストリームの指定で決まらないもの）。
 message LogLine {
   google.protobuf.Timestamp time = 1;
   string text = 2;
@@ -679,11 +679,11 @@ message GetKindRequest {
 message GetKindResponse {
   // template は、種類のテンプレートの YAML。
   string template = 1;
-  // schema は、フィールドの木。根は object 型。
+  // schema は、フィールドのツリー。根は object 型。
   FieldSchema schema = 2;
 }
 
-// FieldSchema は、フィールドの木（domain.FieldSchema）。フィールドの説明、フォームの選択肢の元にする。
+// FieldSchema は、フィールドのツリー（domain.FieldSchema）。フィールドの説明、フォームの選択肢の元にする。
 message FieldSchema {
   string name = 1;
   string type = 2;
@@ -725,13 +725,13 @@ message SubmitObjectResponse {
   repeated string evicted_captures = 6;
 }
 
-// RecordingStartFailure は、記録を始められなかった理由。SubmitObject が failed_precondition の誤りの詳細で返す。
+// RecordingStartFailure は、記録を始められなかった理由。SubmitObject が failed_precondition のエラーの詳細で返す。
 message RecordingStartFailure {
-  // component は、取り付けに失敗したコンポーネントの名前（domain.ComponentName）。分からなければ空。
+  // component は、アタッチに失敗したコンポーネントの名前（domain.ComponentName）。分からなければ空。
   string component = 1;
   // reason は、理由の種類。
   RecordingFailureReason reason = 2;
-  // message は、記録を始めたときの誤りの文。
+  // message は、記録を始めたときのエラーの文。
   string message = 3;
 }
 
@@ -740,7 +740,7 @@ enum RecordingFailureReason {
   RECORDING_FAILURE_REASON_UNSPECIFIED = 0;
   // TRACEFS_MISSING は、コンポーネントのコンテナに tracefs がない（/sys/kernel/tracing にマウントされていない）。
   RECORDING_FAILURE_REASON_TRACEFS_MISSING = 1;
-  // PERMISSION_DENIED は、eBPF の読み込みや uprobe の取り付けを権限で断られた。
+  // PERMISSION_DENIED は、eBPF の読み込みや uprobe のアタッチを権限で断られた。
   RECORDING_FAILURE_REASON_PERMISSION_DENIED = 2;
   // AGENT_UNREACHABLE は、コンポーネントのコンテナのエージェントにつながらない。
   RECORDING_FAILURE_REASON_AGENT_UNREACHABLE = 3;
@@ -771,13 +771,13 @@ message TraceSummary {
   google.protobuf.Timestamp finished_at = 5;
   int32 step_count = 6;
   bool finished = 7;
-  // edits は、コンポーネントごとに、このトレースを取ったときに重ねていた書き換えの版の ID（TraceHeader.edits の写し）。
-  // 書き換えずにコミットのまま動いたコンポーネントは入れない。版の一覧で、版ごとのトレースを引くのに使う
+  // edits は、コンポーネントごとに、このトレースを取ったときに重ねていた書き換えのバージョンの ID（TraceHeader.edits のコピー）。
+  // 書き換えずにコミットのまま動いたコンポーネントは入れない。バージョンの一覧で、バージョンごとのトレースを引くのに使う
   // （docs/decisions/0029-source-edit-versions.md）。
   map<string, string> edits = 8;
-  // startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup の写し）。起動の記録でなければ空。
+  // startup は、起動の記録で、その操作で起動するコンポーネントの名前（TraceHeader.startup のコピー）。起動の記録でなければ空。
   repeated string startup = 9;
-  // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted の写し）。
+  // interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと（trace.v1.Result.interrupted のコピー）。
   bool interrupted = 10;
   // submit_failed は、記録を始めた送信が失敗したこと。理由は trace.v1.Result.submit_failure にある。
   bool submit_failed = 11;
@@ -863,7 +863,7 @@ message RecordingEnd {
   string trace_id = 1;
   RecordingEndReason reason = 2;
   google.protobuf.Timestamp ended_at = 3;
-  // error は、記録を終えるときの誤り。空でなければ、トレースがそろっていないことがある（保存できていて、追跡を外すのに失敗した
+  // error は、記録を終えるときのエラー。空でなければ、トレースがそろっていないことがある（保存できていて、追跡を外すのに失敗した
   // だけのこともある）。
   string error = 4;
 }
@@ -942,7 +942,7 @@ message Trace {
   string id = 1;
   kaidoku.trace.v1.Header header = 2;
   // steps は、処理の流れの順のステップ（domain.Trace.InFlowOrder）。時刻の順で、関連付けの元は先より前に置く。ID は記録に届いた順に
-  // s1、s2… と振る（アクセスと捨てた数の知らせも同じ番号の並びを使う）ので、番号の順とは限らない。画面はこの番号でステップを呼ぶ。
+  // s1、s2… と振る（アクセスと捨てた数の通知も同じ番号の並びを使う）ので、番号の順とは限らない。画面はこの番号でステップを呼ぶ。
   repeated kaidoku.trace.v1.Step steps = 3;
   // snapshots は、記録の途中に取ったスナップショットのマーク。取った順に並べる。
   repeated kaidoku.trace.v1.SnapshotMark snapshots = 4;
@@ -961,7 +961,7 @@ message Trace {
   // docs/decisions/0030-service-access-events.md）。足した順に並べる。id はステップと同じ ID の空間に置くので、
   // result の関連付けやまとまりから指せる。ステップと同じ時間の軸に並べて表示する。
   repeated kaidoku.trace.v1.Access accesses = 9;
-  // losses は、記録の途中に届いた捨てた数の知らせ（domain.Trace.Losses、docs/decisions/0032-lost-events-sum-type.md）。
+  // losses は、記録の途中に届いた捨てた数の通知（domain.Trace.Losses、docs/decisions/0032-lost-events-sum-type.md）。
   // 足した順に並べる。id はステップと同じ ID の空間に置くが、result の関連付け、まとまり、関連付けられなかった処理
   // からは指さない。ステップと同じ時間の軸に並べて表示する。
   repeated kaidoku.trace.v1.Loss losses = 10;
@@ -1147,7 +1147,7 @@ message TraceStep {
   kaidoku.trace.v1.Step step = 2;
 }
 
-// TraceLoss は、記録の途中のトレースに加わった捨てた数の知らせ（usecase.TraceLossEvent）。trace-loss のイベントの
+// TraceLoss は、記録の途中のトレースに加わった捨てた数の通知（usecase.TraceLossEvent）。trace-loss のイベントの
 // data の形。
 message TraceLoss {
   string trace_id = 1;
@@ -1155,7 +1155,7 @@ message TraceLoss {
 }
 
 // CurrentPosition は、処理が今通っている位置（usecase.CurrentPositionEvent）。current-position のイベントの data の形。
-// 記録の途中のトレースにステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てた数の知らせでは届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
+// 記録の途中のトレースにステップが加わるたびに、trace-step のイベントの次に1つ届く（捨てた数の通知では届かない）。全体図で、処理が通っているコンポーネントとつながりを順に強調表示するのに使う。
 message CurrentPosition {
   string trace_id = 1;
   // step_id は、この位置を通ったステップの ID。
@@ -1193,7 +1193,7 @@ message EventsDropped {
   uint64 oldest = 2;
 }
 
-// Heartbeat は、流れが生きていることを知らせる空のメッセージ。
+// Heartbeat は、ストリームが生きていることを知らせる空のメッセージ。
 message Heartbeat {}
 
 message TakeSnapshotRequest {
@@ -1324,7 +1324,7 @@ message CaptureSpaceFunction {
   int64 size_mean = 4;
   int32 size_samples = 5;
   CaptureSizeSource size_source = 6;
-  // limit は N_f（スナップショットを取る回数）、processes は P(c)（取り付けるプロセスの数）。
+  // limit は N_f（スナップショットを取る回数）、processes は P(c)（アタッチするプロセスの数）。
   int32 limit = 7;
   int32 processes = 8;
   // upper は M̂(c) × N_f × P(c)（バイト）。
@@ -1552,10 +1552,10 @@ message ListedProbe {
   bool removed = 3;
   // replaces は、足した定義が同じ ID の組み込みの定義の代わりになっていること。
   bool replaces = 4;
-  // inactive は、行を観測する足した定義で、書いたときの版が今のビルドの版と違うこと（その版では使わない）。
+  // inactive は、行を観測する足した定義で、書いたときのバージョンが今のビルドのバージョンと違うこと（そのバージョンでは使わない）。
   bool inactive = 5;
-  // not_in_edit は、行を観測する定義で、今のビルドに重ねた書き換えの版がその行を書き換えたか消したこと（その版では
-  // 使わない）。版の中身に対応する行がないので、definition の line は 0 になる。
+  // not_in_edit は、行を観測する定義で、今のビルドに重ねた書き換えのバージョンがその行を書き換えたか消したこと（そのバージョンでは
+  // 使わない）。バージョンの中身に対応する行がないので、definition の line は 0 になる。
   bool not_in_edit = 6;
   // missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID）。記録には
   // 効かない。definition は id と component だけを持つ。戻すと一覧から消える。
@@ -1598,14 +1598,14 @@ message ListProbesResponse {
 
 // ProbeChange は、足す・外す・戻すの結果。
 message ProbeChange {
-  // not_applied は、変更は持ったが、記録の途中のトレースに反映できなかったものがあるときの、元の誤りの文。空なら反映した
+  // not_applied は、変更は持ったが、記録の途中のトレースに反映できなかったものがあるときの、元のエラーの文。空なら反映した
   // （または記録していない）。画面では詳細として出し、原因は下の項目から文にする。
   string not_applied = 1;
   // unplaced は、記録の途中のトレースで、新しく観測しなくなった定義と理由。直すまで次の記録でも観測しない。
   repeated kaidoku.trace.v1.UnplacedProbe unplaced = 2;
   // missing_values は、観測はするが、読む項目がビルドしたバイナリにないので、新しく取り出さなくなった値。
   repeated kaidoku.trace.v1.MissingValue missing_values = 3;
-  // other_failure は、unplaced と missing_values のほかに、反映できなかったものがあること（取り付けの失敗など）。その変更は次の
+  // other_failure は、unplaced と missing_values のほかに、反映できなかったものがあること（アタッチの失敗など）。その変更は次の
   // 記録から効く。
   bool other_failure = 4;
 }
@@ -1657,15 +1657,15 @@ message OpenSourceResponse {
   // outside_repository は、ファイルが参照先のリポジトリの外（Go の標準ライブラリ、モジュールのキャッシュなど）に
   // あって開けないこと。true のとき、ほかは component と line だけが入る。
   bool outside_repository = 8;
-  // edit は、コンポーネントのビルドに重ねた書き換えの版の ID。重ねていなければ空。書き換えを続けるときは、これを
+  // edit は、コンポーネントのビルドに重ねた書き換えのバージョンの ID。重ねていなければ空。書き換えを続けるときは、これを
   // SaveSourceEditRequest.base に渡す。
   string edit = 9;
-  // edited は、このファイルを edit の版で書き換えたこと。true のとき、content は版の中身（ビルドしたソースと同じで、
+  // edited は、このファイルを edit のバージョンで書き換えたこと。true のとき、content はバージョンの中身（ビルドしたソースと同じで、
   // line と行が合う）で、permalink は書き換えの前の行を指す（足した行なら空）。
   bool edited = 10;
-  // original_content は、edited が true のときだけ、版を重ねない参照先のファイルの中身（UTF-8。edited が false の
-  // ときに content に入るものと同じ）。版で足したファイルなら空。content と並べて、書き換えた行を示すのに使う。
-  // edited が false なら空（content がそのまま版を重ねない中身）。
+  // original_content は、edited が true のときだけ、バージョンを重ねない参照先のファイルの中身（UTF-8。edited が false の
+  // ときに content に入るものと同じ）。バージョンで足したファイルなら空。content と並べて、書き換えた行を示すのに使う。
+  // edited が false なら空（content がそのままバージョンを重ねない中身）。
   string original_content = 11;
   // trace_source は、trace_id を渡したときの、どのソースで開いたか。渡さなければ持たない。
   TraceSource trace_source = 12;
@@ -1896,29 +1896,29 @@ message FindCallersResponse {
   repeated SourceLink links = 1;
 }
 
-// SourceEditAuthor は、版を作ったのが人かエージェントか（domain.EditAuthorKind）。
+// SourceEditAuthor は、バージョンを作ったのが人かエージェントか（domain.EditAuthorKind）。
 enum SourceEditAuthor {
   SOURCE_EDIT_AUTHOR_UNSPECIFIED = 0;
   SOURCE_EDIT_AUTHOR_HUMAN = 1;
   SOURCE_EDIT_AUTHOR_AGENT = 2;
 }
 
-// SourceEdit は書き換えの版（domain.EditVersion）。
+// SourceEdit は書き換えのバージョン（domain.EditVersion）。
 message SourceEdit {
   string id = 1;
   // source は参照先の名前、commit は書き換える前のコミット。
   string source = 2;
   string commit = 3;
-  // parent は、この版のもとにした版の ID。最初の版では空。
+  // parent は、このバージョンのもとにしたバージョンの ID。最初のバージョンでは空。
   string parent = 4;
   SourceEditAuthor author = 5;
   string note = 6;
   google.protobuf.Timestamp created_at = 7;
-  // files は、コミットから書き換えたファイルすべて（前の版との違いではない）。ListSourceEdits では content が空。
+  // files は、コミットから書き換えたファイルすべて（前のバージョンとの違いではない）。ListSourceEdits では content が空。
   repeated SourceEditFile files = 8;
 }
 
-// SourceEditFile は、版の中の書き換えたファイル1つ。path はリポジトリからの相対パス、content は書き換えたあとの中身
+// SourceEditFile は、バージョンの中の書き換えたファイル1つ。path はリポジトリからの相対パス、content は書き換えたあとの中身
 // （UTF-8）。
 message SourceEditFile {
   string path = 1;
@@ -1927,18 +1927,18 @@ message SourceEditFile {
 
 message SaveSourceEditRequest {
   string component = 1;
-  // base は書き換えのもとにする版の ID（OpenSourceResponse.edit など）。空ならコミットのまま。
+  // base は書き換えのもとにするバージョンの ID（OpenSourceResponse.edit など）。空ならコミットのまま。
   string base = 2;
   // path はリポジトリからの相対パス（OpenSourceResponse.path）、content は書き換えたあとのファイルの中身すべて（UTF-8）。
   string path = 3;
   string content = 4;
   // author は書き換えたのが人かエージェントか。いつも指定する。
   SourceEditAuthor author = 5;
-  // note は版の一言（任意）。
+  // note はバージョンの一言（任意）。
   string note = 6;
 }
 message SaveSourceEditResponse {
-  // id は残した版の ID。どのファイルも書き換えていなければ空（コミットのまま）。
+  // id は残したバージョンの ID。どのファイルも書き換えていなければ空（コミットのまま）。
   string id = 1;
 }
 
@@ -1958,7 +1958,7 @@ message GetSourceEditResponse {
 
 // Goal はゴール（domain.Goal）。
 message Goal {
-  // id はゴールの ID。置き場が決める。
+  // id はゴールの ID。保存先が決める。
   string id = 1;
   // title はゴールの文。
   string title = 2;
@@ -1986,7 +1986,7 @@ message Goal {
   repeated string snapshots = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
-  // revision は、読んだときのゴールの版。UpdateGoal にそのまま添える。中身の形はバックエンドが決めるので、読んだり
+  // revision は、読んだときのゴールのバージョン。UpdateGoal にそのまま添える。中身の形はバックエンドが決めるので、読んだり
   // 比べたりしない。CreateGoal と UpdateGoal では使わない。
   string revision = 15;
 }
@@ -2061,7 +2061,7 @@ message OpenGoalRequest {
   string id = 1;
   // discard_unsaved_probes は、今のゴールがないときに足した・外した観測する箇所（どのゴールにも残していない分）が
   // あっても、外して開くこと（docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。false で外れる分が
-  // あれば、開かずに failed_precondition を返し、誤りの詳細に UnsavedProbes を1つ付ける。
+  // あれば、開かずに failed_precondition を返し、エラーの詳細に UnsavedProbes を1つ付ける。
   bool discard_unsaved_probes = 2;
 }
 message OpenGoalResponse {
@@ -2084,7 +2084,7 @@ message LeaveGoalResponse {
 }
 
 // UnsavedProbes は、ゴールを開くと外れる観測する箇所の変更（今のゴールがないときに足した・外した分）。OpenGoal の
-// failed_precondition の誤りの詳細に付く。
+// failed_precondition のエラーの詳細に付く。
 message UnsavedProbes {
   // added は、足した定義。
   repeated ProbeDefinition added = 1;
@@ -2264,7 +2264,7 @@ message ComponentVersion {
   string version = 1;
   // unknown_reason は、バージョンが分からない理由。分かっていれば空。
   string unknown_reason = 2;
-  // unknown_detail は、unknown_reason の元の誤りの文（英語）。なければ空。
+  // unknown_detail は、unknown_reason の元のエラーの文（英語）。なければ空。
   string unknown_detail = 3;
 }
 
@@ -2277,9 +2277,9 @@ message ReloadDefinitionsResponse {
   DefinitionReport report = 1;
 }
 
-// DefinitionReport は、外の定義の置き場を読んだ結果（domain.DefinitionReport）。
+// DefinitionReport は、外の定義のディレクトリを読んだ結果（domain.DefinitionReport）。
 message DefinitionReport {
-  // dir は、バックエンドから見た置き場のパス。外の定義を渡していなければ空。
+  // dir は、バックエンドから見たディレクトリのパス。外の定義を渡していなければ空。
   string dir = 1;
   // kinds は、種類ごとの結果。外の定義のない種類も、名前の順に並べる。
   repeated DefinitionKindReport kinds = 2;
@@ -2297,13 +2297,13 @@ message DefinitionKindReport {
   repeated DefinitionError errors = 5;
 }
 
-// DefinitionFile は、読んだファイル。path は置き場からの相対パス、sha256 は中身のハッシュ（16進）。
+// DefinitionFile は、読んだファイル。path はディレクトリからの相対パス、sha256 は中身のハッシュ（16進）。
 message DefinitionFile {
   string path = 1;
   string sha256 = 2;
 }
 
-// DefinitionError は、外の定義の誤り（domain.DefinitionError）。file と field は、分からなければ空。
+// DefinitionError は、外の定義のエラー（domain.DefinitionError）。file と field は、分からなければ空。
 message DefinitionError {
   string kind = 1;
   string file = 2;
@@ -2329,7 +2329,7 @@ message GetDiskUsageResponse {
   string snapshots_error = 7;
 }
 
-// DiskSpace は、置き場のあるディスクの大きさ（バイト、domain.DiskSpace）。free_bytes は、ツールが使える空き。
+// DiskSpace は、保存先のディスクの大きさ（バイト、domain.DiskSpace）。free_bytes は、ツールが使える空き。
 message DiskSpace {
   int64 total_bytes = 1;
   int64 free_bytes = 2;

@@ -34,7 +34,7 @@ type ResolvedSource struct {
 	Dirty bool
 }
 
-// goVersion は、版を比べるために分けたもの。kind は、言語の版（1.N）、beta、rc、リリース（1.N.P）の順に大きい。
+// goVersion は、バージョンを比べるために分けたもの。kind は、言語のバージョン（1.N）、beta、rc、リリース（1.N.P）の順に大きい。
 type goVersion struct {
 	major, minor, kind, num int
 }
@@ -46,7 +46,7 @@ const (
 	goRelease
 )
 
-// parseGoVersion は、1.N、1.N.P、1.NrcR、1.NbetaR の形の版を分ける。
+// parseGoVersion は、1.N、1.N.P、1.NrcR、1.NbetaR の形のバージョンを分ける。
 // Go 1.21 より前は、最初のリリースが 1.N なので、1.N を 1.N.0 と同じリリースとして扱う（https://go.dev/doc/toolchain）。
 func parseGoVersion(v string) (goVersion, error) {
 	invalid := fmt.Errorf("invalid Go version %q", v)
@@ -98,9 +98,9 @@ func parseGoVersion(v string) (goVersion, error) {
 	return gv, nil
 }
 
-// CompareGoVersions は、Go の版の順序（https://go.dev/doc/toolchain の「Go versions」）で a と b を比べ、
+// CompareGoVersions は、Go のバージョンの順序（https://go.dev/doc/toolchain の「Go versions」）で a と b を比べ、
 // a が古ければ負、同じなら 0、新しければ正を返す。例: 1.21 < 1.21rc1 < 1.21.0 < 1.21.1、1.20rc1 < 1.20 < 1.20.1。
-// どちらかが版の形でなければ、文字列として比べる。
+// どちらかがバージョンの形でなければ、文字列として比べる。
 func CompareGoVersions(a, b string) int {
 	va, errA := parseGoVersion(a)
 	vb, errB := parseGoVersion(b)

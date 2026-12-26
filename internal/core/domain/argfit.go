@@ -84,7 +84,7 @@ type UndecidedArgs struct {
 	// Action は、実際にしたこと。ArgKept、ArgNotAdded、EnvNotSet のどれか。
 	Action ArgAction
 	Args   []string
-	// Reason は、決められなかった理由の説明（元の誤りの文）。
+	// Reason は、決められなかった理由の説明（元のエラーの文）。
 	Reason string
 	// Cause は、決められなかった原因の種類。分からなければ空。
 	Cause UnknownCause

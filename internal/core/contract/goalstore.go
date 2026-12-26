@@ -16,7 +16,7 @@ type GoalStoreFixture struct {
 	Store port.GoalStore
 	// Clock は、Create と Update が使う時刻を決める。契約テストは同じ時刻を返して、同じ時刻のゴールの並びを確かめる。
 	Clock func(now time.Time)
-	// Reopen は、同じ置き場を開き直したものを返す（nil なら確かめない）。ファイルの置き場で、残したものが残ることを確かめる。
+	// Reopen は、同じ保存先を開き直したものを返す（nil なら確かめない）。ファイルのディレクトリで、残したものが残ることを確かめる。
 	Reopen func(t *testing.T) port.GoalStore
 }
 
@@ -50,7 +50,7 @@ func sampleGoal(title string) domain.Goal {
 	}
 }
 
-// sameGoalContent は、置き場が決める ID と時刻を除いて a と b が同じかを返す。
+// sameGoalContent は、保存先が決める ID と時刻を除いて a と b が同じかを返す。
 func sameGoalContent(a, b domain.Goal) bool {
 	a.ID, a.CreatedAt, a.UpdatedAt = "", time.Time{}, time.Time{}
 	b.ID, b.CreatedAt, b.UpdatedAt = "", time.Time{}, time.Time{}

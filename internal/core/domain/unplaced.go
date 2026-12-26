@@ -29,7 +29,7 @@ const (
 	UnplacedUncommittedChanges UnplacedReason = "uncommitted-changes"
 	// UnplacedSourceUnreadable は、参照先のソースを読めなかったこと（読み直せば置けることがある）。
 	UnplacedSourceUnreadable UnplacedReason = "source-unreadable"
-	// UnplacedRejected は、追跡の方式が定義を観測できないと断ったこと（RejectedProbe）。式の誤りなど、ソースだけを見て
+	// UnplacedRejected は、追跡の方式が定義を観測できないと断ったこと（RejectedProbe）。式のエラーなど、ソースだけを見て
 	// 決める ProbeCatalog では分からないもの。UnplacedProbe.Detail に追跡の方式の理由を持つ。
 	UnplacedRejected UnplacedReason = "rejected"
 )
@@ -122,11 +122,11 @@ const (
 	RejectVariableMissing RejectCause = "variable-missing"
 	// RejectBadExpression は、条件か取り出す式の書き方、フィールドの名前、型が合わないか、式の上限を超えたこと。
 	RejectBadExpression RejectCause = "bad-expression"
-	// RejectTooManyProbes は、同じ番地に付ける定義が多すぎること。
+	// RejectTooManyProbes は、同じアドレスに付ける定義が多すぎること。
 	RejectTooManyProbes RejectCause = "too-many-probes"
 )
 
-// RejectError は、定義を観測できない誤り Err に、原因の種類を付けたもの。追跡の方式が、原因が分かったところで包む。
+// RejectError は、定義を観測できないエラー Err に、原因の種類を付けたもの。追跡の方式が、原因が分かったところで包む。
 type RejectError struct {
 	Cause     RejectCause
 	Variables []string
@@ -149,7 +149,7 @@ func WithRejectCause(err error, cause RejectCause) error {
 // RejectedProbe は、追跡の方式（port.TraceSession.SetProbes）が観測できないので外した定義と、その理由。
 type RejectedProbe struct {
 	ID ProbeID
-	// Reason は、外した理由の説明（元の誤りの文）。空にしない。
+	// Reason は、外した理由の説明（元のエラーの文）。空にしない。
 	Reason string
 	// Cause は、外した原因の種類。分からなければ空。
 	Cause RejectCause
@@ -157,7 +157,7 @@ type RejectedProbe struct {
 	Variables []string
 }
 
-// NewRejectedProbe は、定義 id を観測できない誤り err から、外した定義を作る。err に原因が付いていれば（RejectError）写す。
+// NewRejectedProbe は、定義 id を観測できないエラー err から、外した定義を作る。err に原因が付いていれば（RejectError）コピーする。
 func NewRejectedProbe(id ProbeID, err error) RejectedProbe {
 	r := RejectedProbe{ID: id, Reason: err.Error()}
 	var known *RejectError

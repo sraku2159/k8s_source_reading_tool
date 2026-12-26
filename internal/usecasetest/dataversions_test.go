@@ -63,7 +63,7 @@ func TestStartRecordsTheVersionsThatWriteToTheData(t *testing.T) {
 	}
 }
 
-// バージョンを残せないときは、起動し直さずに誤りを返す（バージョンを残すのは、起動の前）。前のプロセスは動いた
+// バージョンを残せないときは、起動し直さずにエラーを返す（バージョンを残すのは、起動の前）。前のプロセスは動いた
 // ままだが、Sources は新しいビルドのソースを返すので、追跡の対象からは外す。
 func TestRebuildDoesNotRestartWhenTheVersionCannotBeRecorded(t *testing.T) {
 	h := newHarness(t)
@@ -71,7 +71,7 @@ func TestRebuildDoesNotRestartWhenTheVersionCannotBeRecorded(t *testing.T) {
 	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	// 偽の実行環境の Start は、動いていれば、動いているプロセスを返す。
+	// フェイクの実行環境の Start は、動いていれば、動いているプロセスを返す。
 	const apiserver = domain.ComponentName("kube-apiserver")
 	before, err := h.runtime.Start(ctx, apiserver)
 	if err != nil {

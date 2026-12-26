@@ -19,8 +19,8 @@ func upTestOptions(t *testing.T) upOptions {
 	return upOptions{docker: "docker", context: t.TempDir(), state: t.TempDir()}
 }
 
-// up は3つのイメージを作り、フェーズ1の箱をすべて用意して UI のアドレスを出す。
-// 置いた箱には、コンポーネントとバックエンドの箱にだけ Kubernetes の認証局が届く。down で箱が消える。
+// up は3つのイメージを作り、フェーズ1のコンテナをすべて用意して UI のアドレスを出す。
+// 置いたコンテナには、コンポーネントとバックエンドのコンテナにだけ Kubernetes の認証局が届く。down でコンテナが消える。
 func TestUpAndDown(t *testing.T) {
 	opts := upTestOptions(t)
 	env := environmentfake.New()
@@ -72,7 +72,7 @@ func TestUpAndDown(t *testing.T) {
 	}
 }
 
-// 2回目の up は、Mac に残したエージェントの通信の認証局と証明書を使い回し、同じものを箱に渡す（Issue #443）。
+// 2回目の up は、Mac に残したエージェントの通信の認証局と証明書を使い回し、同じものをコンテナに渡す（Issue #443）。
 func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 	opts := upTestOptions(t)
 	env := environmentfake.New()
@@ -99,7 +99,7 @@ func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 	}
 }
 
-// イメージを作れなければ、箱を作らずに失敗する。
+// イメージを作れなければ、コンテナを作らずに失敗する。
 func TestUpStopsWhenAnImageFails(t *testing.T) {
 	env := environmentfake.New()
 	build := func(_ context.Context, d images.Definition, _ string) error {
@@ -145,7 +145,7 @@ func TestParseUpOptions(t *testing.T) {
 	}
 }
 
-// up は、外の定義の報告を出してから箱を用意する。誤りがあっても止めない。
+// up は、外の定義の報告を出してからコンテナを用意する。エラーがあっても止めない。
 func TestUpReportsTheExternalDefinitions(t *testing.T) {
 	opts := upTestOptions(t)
 	opts.definitions = writeDefinitions(t, map[string]string{
@@ -195,7 +195,7 @@ func TestUpDefinitionsOption(t *testing.T) {
 	}
 }
 
-// 外の定義を渡すと、どの箱のコマンドも、見せたディレクトリを置き場として受け取る。
+// 外の定義を渡すと、どのコンテナのコマンドも、見せたディレクトリをボリュームとして受け取る。
 func TestBoxCommandsTakeTheDefinitions(t *testing.T) {
 	_, set := phase1Set(t)
 	for _, b := range set.Boxes {
@@ -250,7 +250,7 @@ func TestUpUsesTheExternalImages(t *testing.T) {
 	}
 }
 
-// 作り済みのイメージが手元になければ取り、取れなければ誤りにする。
+// 作り済みのイメージが手元になければ取り、取れなければエラーにする。
 func TestDockerBuilderPullsThePrebuiltImage(t *testing.T) {
 	docker := filepath.Join(t.TempDir(), "docker")
 	script := "#!/bin/sh\necho \"$@\" >> \"$0.log\"\ncase \"$1 $4\" in \"image local\") exit 0;; esac\ncase \"$1 $3\" in \"pull remote\") exit 0;; esac\nexit 1\n"

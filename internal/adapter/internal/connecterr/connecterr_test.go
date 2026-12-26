@@ -29,7 +29,7 @@ func TestClassify(t *testing.T) {
 		{fmt.Errorf("etcd: %w", domain.ErrComponentNotRunning), connect.CodeFailedPrecondition, "component-not-running"},
 		{fmt.Errorf("etcd: %w", domain.ErrDebuggerAttached), connect.CodeFailedPrecondition, "debugger-attached"},
 		{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},
-		// 追跡を取り付けられなかった理由は、ほかの誤りと一緒に包まれていても理由のほうを返す。
+		// 追跡をアタッチできなかった理由は、ほかのエラーと一緒に包まれていても理由のほうを返す。
 		{errors.Join(domain.ErrNotFound, domain.ErrTracefsMissing), connect.CodeFailedPrecondition, "tracefs-missing"},
 	} {
 		k, ok := connecterr.Classify(c.err)
@@ -64,7 +64,7 @@ func TestContextCode(t *testing.T) {
 	}
 }
 
-// New は対応表の誤りに名前を載せ、Name で同じ種類に戻せる。取り消し・期限切れと表にない誤りには載せない。
+// New は対応表のエラーに名前を載せ、Name で同じ種類に戻せる。取り消し・期限切れと表にないエラーには載せない。
 func TestNew(t *testing.T) {
 	for _, k := range connecterr.Kinds() {
 		ce := connecterr.New(fmt.Errorf("op: %w", k.Err), connect.CodeInternal)

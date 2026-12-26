@@ -62,7 +62,7 @@ export function describeReleaseList(list: SourceReleases | undefined, checkHours
 const sourceLabel = (source: string) => (source === kubernetesSource ? "Kubernetes" : source);
 
 /**
- * 起動に使うバージョンのうち、ツールの定義を確かめた範囲の外にある正式リリースの知らせ。なければ undefined。version は全体の、pins は
+ * 起動に使うバージョンのうち、ツールの定義を確かめた範囲の外にある正式リリースの通知。なければ undefined。version は全体の、pins は
  * コンポーネントごとのバージョン。一覧にないもの（ブランチやコミット）は、範囲の外かが分からないので入れない。
  */
 export function describeUnchecked(

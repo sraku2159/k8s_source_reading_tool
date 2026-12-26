@@ -17,9 +17,9 @@ import { FailureAlert } from "../../ui/FailureAlert";
 const listFailure = (err: unknown) => readNotice("バージョンの一覧", err);
 
 /**
- * ゴールに結んだトレース traceIds で動いた書き換えの版（docs/decisions/0029-source-edit-versions.md の案3）。トレースの
- * 要約（ListTraces）から版を重ねていたコンポーネントを選び、そのコンポーネントの版（ListSourceEdits）から版の中身を引く。
- * まだビルドしていないコンポーネントは、版がないものとして扱う。
+ * ゴールに結んだトレース traceIds で動いた書き換えのバージョン（docs/decisions/0029-source-edit-versions.md の案3）。トレースの
+ * 要約（ListTraces）からバージョンを重ねていたコンポーネントを選び、そのコンポーネントのバージョン（ListSourceEdits）からバージョンの中身を引く。
+ * まだビルドしていないコンポーネントは、バージョンがないものとして扱う。
  */
 export function GoalEditVersions({ traceIds }: { traceIds: readonly string[] }) {
   // トレースがまだないことは、このゴールのトレースの一覧が案内する。

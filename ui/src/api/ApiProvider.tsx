@@ -57,13 +57,13 @@ export interface Api {
 const ApiContext = createContext<Api | null>(null);
 
 export interface ApiProviderProps {
-  /** バックエンドへの通り道。本物は createApiTransport、テストでは偽のサーバー。 */
+  /** バックエンドへの通り道。本物は createApiTransport、テストではフェイクのサーバー。 */
   transport: Transport;
   hubOptions?: EventHubOptions;
   children: ReactNode;
 }
 
-/** API のクライアントを子に渡し、イベントの流れをこの部品のあいだだけ1本張る。 */
+/** API のクライアントを子に渡し、イベントのストリームをこの部品のあいだだけ1本張る。 */
 export function ApiProvider({ transport, hubOptions, children }: ApiProviderProps) {
   const api = useMemo<Api>(
     () => ({

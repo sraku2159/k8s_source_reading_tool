@@ -1,4 +1,4 @@
-// Package fake は port.SourceBrowser の偽の実装。偽の SourceFetcher（internal/adapter/sourcefetcher/fake）が
+// Package fake は port.SourceBrowser のフェイク実装。フェイクの SourceFetcher（internal/adapter/sourcefetcher/fake）が
 // メモリに持つコミットの列を読む。
 package fake
 
@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Browser は port.SourceBrowser の偽の実装。
+// Browser は port.SourceBrowser のフェイク実装。
 type Browser struct {
 	repo *fetcherfake.Repository
 }

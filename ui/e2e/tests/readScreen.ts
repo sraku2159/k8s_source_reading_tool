@@ -1,4 +1,4 @@
-// 読む画面（/traces/:traceId/read/:stepId）の操作。偽のバックエンドで回すテスト（read.e2e.ts）と、本物を相手にする
+// 読む画面（/traces/:traceId/read/:stepId）の操作。フェイクのバックエンドで回すテスト（read.e2e.ts）と、本物を相手にする
 // シナリオ（scenarios/07-read.scenario.ts）の両方で使う。真ん中と横のパネルのソースは Monaco Editor で出すので、
 // 行の中の識別子の位置は、エディタが描いた行の DOM から求める。
 import { expect, type Locator, type Page } from "@playwright/test";

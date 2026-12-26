@@ -57,7 +57,7 @@ func Run(p *Program, regs []uint64, mem Memory) Frame {
 	return f
 }
 
-// bytesLen は、OpBytes が写すバイト数。copied が false なら写さない（文字列は読めない値）。
+// bytesLen は、OpBytes がコピーするバイト数。copied が false ならコピーしない（文字列は読めない値）。
 func bytesLen(o Op, s []Slot) (n uint64, copied bool) {
 	switch {
 	case !s[o.A].OK:

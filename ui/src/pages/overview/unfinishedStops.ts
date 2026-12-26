@@ -33,7 +33,7 @@ export function unfinishedStops(states: readonly (StopState & Pick<ComponentStat
 }
 
 /**
- * 止め終えられない理由の文（internal/adapter/componentruntime/process の unfinishedError）から、取り付いているプロセスを読む。
+ * 止め終えられない理由の文（internal/adapter/componentruntime/process の unfinishedError）から、アタッチしているプロセスを読む。
  * 文の形が変わっていたら undefined にし、元のエラーをそのまま見せる。
  */
 export function attachedProcess(reason: string): string | undefined {

@@ -1,4 +1,4 @@
-// Package fake は port.FlagDocSource の偽の実装。参照先によらず、登録した設定値の説明を返す。
+// Package fake は port.FlagDocSource のフェイク実装。参照先によらず、登録した設定値の説明を返す。
 package fake
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.FlagDocSource の偽の実装。
+// Source は port.FlagDocSource のフェイク実装。
 type Source struct {
 	mu    sync.Mutex
 	flags map[domain.ComponentName][]domain.FlagDoc

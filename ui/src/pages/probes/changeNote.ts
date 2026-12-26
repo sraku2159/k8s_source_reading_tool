@@ -7,7 +7,7 @@ export interface ChangeNote {
   unplaced: UnplacedItem[];
   /** 取り出さなくなった値と理由。 */
   missing: MissingValueItem[];
-  /** 定義と値のほかに、反映できなかったものがあるか（取り付けの失敗など）。 */
+  /** 定義と値のほかに、反映できなかったものがあるか（アタッチの失敗など）。 */
   otherFailure: boolean;
   /** 元のエラーの文。 */
   detail: string;

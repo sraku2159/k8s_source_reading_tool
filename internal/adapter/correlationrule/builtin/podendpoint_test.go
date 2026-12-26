@@ -114,7 +114,7 @@ func TestPodEndpointDoesNotMixUpReusedIPs(t *testing.T) {
 	}
 }
 
-// IPv4 を IPv6 に写した形の Pod の IP も、アクセスの IPv4 とそろえる。読めない IP からはキーを作らない。
+// IPv4 を IPv6 に埋め込んだ形の Pod の IP も、アクセスの IPv4 とそろえる。読めない IP からはキーを作らない。
 func TestPodEndpointKeys(t *testing.T) {
 	r := builtin.PodEndpointRule()
 	want := []domain.CorrelationKey{{Kind: builtin.KeyPodIP, Value: "10.244.0.9"}}

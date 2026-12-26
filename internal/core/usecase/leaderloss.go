@@ -62,7 +62,7 @@ type LeaderLossConfig struct {
 //
 // リーダーを失って終わったとみなすのは、LeaderElection.LostExitCodes のどれかで終わり（domain.StateChange.Exit）、そのプロセスを起動して
 // から（initializing の変化の時刻より後に）、動いているあいだのログに LeaderElection.LostLogs のどれかを含む行が出たとき。
-// 状態の変化とログは別々に届き、エージェントとの流れを求め直すあいだはログが何秒も遅れることがあるので、
+// 状態の変化とログは別々に届き、エージェントとのストリームを求め直すあいだはログが何秒も遅れることがあるので、
 // ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
 // Cluster が追跡の対象を新しいプロセスに替える（ブレークポイントは Breakpoints.Follow が置き直す）。
 // 起動し直すまでのあいだに、ほかの操作（クラスタの起動など）がもう起動していれば、起動し直さない。
@@ -80,7 +80,7 @@ type LeaderLoss struct {
 }
 
 // NewLeaderLoss は LeaderLoss を組み立てる。Catalog、Processes、Logs、Restarter、Targets のどれかがなければ
-// 誤りを返す。
+// エラーを返す。
 func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 	var missing []string
 	for _, p := range []struct {
@@ -218,7 +218,7 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 
 // Watch は、leader election に加わるコンポーネントを見張り始める。定義を読み、状態の変化と動いているあいだの
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
-// （定義、状態、ログを読めなければ）誤りを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
+// （定義、状態、ログを読めなければ）エラーを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
 // （起動し直している途中のものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
 // 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文と終了コードは起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
@@ -334,7 +334,7 @@ func (l *LeaderLoss) currentSigns(ctx context.Context, name domain.ComponentName
 	return signsOf(def.LeaderElection)
 }
 
-// restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡を取り付け直す。
+// restart は name を起動し直し、記録の途中のトレースにマークを残して新しいプロセスに追跡をアタッチし直す。
 // ほかの操作がもう起動していて起動し直さなかったときは、skipped に true を返す（マークも残さない）。
 // 起動し直しは、状態の変化を読み続けながら行う（watch のループとは別の goroutine で呼ぶ）。
 func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) (skipped bool, err error) {

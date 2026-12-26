@@ -97,7 +97,7 @@ type Config struct {
 	Logger  *slog.Logger
 }
 
-// check は、要る項目が欠けていれば誤りを返す。nil でよい項目は、その機能を使えないだけなので確かめない。
+// check は、要る項目が欠けていればエラーを返す。nil でよい項目は、その機能を使えないだけなので確かめない。
 func (c Config) check() error {
 	if err := cmp.Or(c.Cluster.check(), c.Objects.check(), c.Recording.check(), c.Events.check()); err != nil {
 		return err
@@ -127,7 +127,7 @@ type ClusterConfig struct {
 	Settings SettingsView
 	// Logs は、詳細ページのログ（ビルドのログと実行のログ）。
 	Logs port.LogSource
-	// LogHeartbeat は、ログの流れで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
+	// LogHeartbeat は、ログのストリームで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
 }
 
@@ -150,7 +150,7 @@ type EventConfig struct {
 	// Handler は EventService の実装（eventpublisher/eventrpc の Publisher）。
 	Handler uiv1connect.EventServiceHandler
 	// Publisher は、操作が失敗したときの結果を cluster-progress のイベントで UI に届ける先。
-	// 手順に入る前の失敗（指定の誤りなど）は、手順の進み具合としては配信されないので、ここで補う。
+	// 手順に入る前の失敗（指定のエラーなど）は、手順の進み具合としては配信されないので、ここで補う。
 	Publisher port.EventPublisher
 }
 
@@ -396,7 +396,7 @@ func (s *Server) ResetData(context.Context, *connect.Request[uiv1.ResetDataReque
 var errBusy = errors.New("another cluster operation is in progress")
 
 // accept は、長くかかる操作を裏で始めてすぐに戻る。進み具合は cluster-progress と component-state の
-// イベントで UI に届く。操作が進行中なら、重ねて始めずに aborted の誤りを返す。
+// イベントで UI に届く。操作が進行中なら、重ねて始めずに aborted のエラーを返す。
 func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
 	if !s.op.CompareAndSwap(nil, &op) {
 		return connect.NewError(connect.CodeAborted, errBusy)
@@ -466,10 +466,10 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, info.ModTime(), rs)
 }
 
-// toConnectError は、domain の誤りを Connect の誤りの種類にする（エージェントの API と同じ対応、Issue #480）。
-// 呼び出しの取り消しと期限切れはその種類にし、対応表にない誤りはサーバーの不具合として internal にする。
-// 対応表にある誤りは、誤りのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
-// この名前で誤りを見分ける。
+// toConnectError は、domain のエラーを Connect のエラーの種類にする（エージェントの API と同じ対応、Issue #480）。
+// 呼び出しの取り消しと期限切れはその種類にし、対応表にないエラーはサーバーの不具合として internal にする。
+// 対応表にあるエラーは、エラーのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
+// この名前でエラーを見分ける。
 func toConnectError(err error) *connect.Error {
 	return connecterr.New(err, connect.CodeInternal)
 }

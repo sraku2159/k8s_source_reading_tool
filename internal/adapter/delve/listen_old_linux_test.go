@@ -22,7 +22,7 @@ import (
 
 const otherUser = 65534 // nobody
 
-// dialAs は、ファイルシステムの UID を uid にしたスレッドから addr につなぐ。ソケットの持ち主は、作ったスレッドの
+// dialAs は、ファイルシステムの UID を uid にしたスレッドから addr につなぐ。ソケットの所有者は、作ったスレッドの
 // ファイルシステムの UID になる。スレッドは使い回さない（LockOSThread のまま終わると、Go が捨てる）。
 func dialAs(uid int, addr string) (net.Conn, error) {
 	type result struct {

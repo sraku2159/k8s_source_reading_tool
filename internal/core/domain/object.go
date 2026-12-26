@@ -17,7 +17,7 @@ func (g GroupVersionKind) APIVersion() string {
 	return g.Group + "/" + g.Version
 }
 
-// FieldSchema はフィールドの木。フィールドの説明、フォームの選択肢、テンプレートの元にする。
+// FieldSchema はフィールドのツリー。フィールドの説明、フォームの選択肢、テンプレートの元にする。
 type FieldSchema struct {
 	Name        string
 	Type        string
@@ -69,7 +69,7 @@ type ObjectRef struct {
 	Namespace string
 	Name      string
 	UID       string
-	// OwnerUID は、持ち主（ownerReferences のうち controller のもの）の UID。Pod なら ReplicaSet の UID。
+	// OwnerUID は、所有者（ownerReferences のうち controller のもの）の UID。Pod なら ReplicaSet の UID。
 	OwnerUID string
 	// Resource は、種類を表す etcd のキーの部分（/registry/ と名前空間のあいだ。例: Service なら services/specs）。
 	// 名前だけでは、別の種類の同じ名前のオブジェクトと見分けられないイベント（kube-proxy の書き込みなど）で埋める。空でない

@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// session は、1つのプロセスへの取り付け。Delve を付けるあいだは Pause でヘルパーを外し（ptrace は1つのプロセスに
+// session は、1つのプロセスへのアタッチ。Delve を付けるあいだは Pause でヘルパーを外し（ptrace は1つのプロセスに
 // 1つだけ）、Resume で付け直す。止めているあいだに当たっても、スナップショットは取らない。
 type session struct {
 	c       *Captures
@@ -34,7 +34,7 @@ type session struct {
 	fs   ForkSession // 止めているあいだは nil
 	plan domain.CapturePlan
 	used int64
-	// forked は、関数ごとに作らせたスナップショットの数（取り付けのあいだの合計）。base は、いまのヘルパーを
+	// forked は、関数ごとに作らせたスナップショットの数（アタッチのあいだの合計）。base は、いまのヘルパーを
 	// 付けたときの forked（ヘルパーは付けてからの数を数えるので、上限からこの分を引いて渡す）。
 	forked       map[string]int
 	base         map[string]int
@@ -43,7 +43,7 @@ type session struct {
 	eventsClosed bool
 }
 
-// newSession は取り付けを返す。fs が nil なら、止めた状態で始める（Delve が付いているプロセス）。
+// newSession はアタッチを返す。fs が nil なら、止めた状態で始める（Delve が付いているプロセス）。
 func newSession(c *Captures, p domain.Process, fs ForkSession) *session {
 	s := &session{
 		c: c, process: p, events: make(chan domain.CaptureEvent, eventBuffer), work: make(chan forksnap.Hit, c.cfg.Pending),
@@ -154,7 +154,7 @@ func (s *session) dumpOne(h forksnap.Hit) {
 		ID: s.c.newID(s.process.Component, h.At), Component: s.process.Component, PID: s.process.PID,
 		Function: h.Function, Goroutine: domain.GoroutineID(h.Goroutine), At: h.At.UTC().Round(0), Paused: h.Paused,
 	}
-	// 取り付けを外す途中でも、受け取ったスナップショットは置き切る。
+	// デタッチする途中でも、受け取ったスナップショットは置き切る。
 	c, err := s.c.store(context.Background(), c, s.process.BinaryPath, h.Child)
 	if err != nil {
 		s.skip(h, domain.CaptureFailed, err)
@@ -256,7 +256,7 @@ func (s *session) Pause(ctx context.Context) error {
 }
 
 // Resume は、ヘルパーを付け直して、いまの計画の残りの数だけスナップショットを取るのを再開し、domain.CaptureResumed
-// で知らせる。付け直せなければ、止めたまま誤りを返す（プロセスが終わっていれば domain.ErrNotFound）。止めて
+// で知らせる。付け直せなければ、止めたままエラーを返す（プロセスが終わっていれば domain.ErrNotFound）。止めて
 // いなければ何もしない。
 func (s *session) Resume(ctx context.Context) error {
 	s.switching.Lock()

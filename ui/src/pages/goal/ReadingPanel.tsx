@@ -110,7 +110,7 @@ function SavedCountNow({ id }: { id: string }) {
   return now.state === "loaded" && now.goal ? savedCount(now.goal) : "もの";
 }
 
-/** 替えたときの、置けなかったブレークポイントと、記録の途中に反映できなかった観測する箇所の知らせ。 */
+/** 替えたときの、置けなかったブレークポイントと、記録の途中に反映できなかった観測する箇所の通知。 */
 function OpenedNotices({ result }: { result: Extract<ReadResult, { state: "opened" }> }) {
   return (
     <>

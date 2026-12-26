@@ -21,7 +21,7 @@ func TestContract(t *testing.T) {
 	})
 }
 
-// etcd は kubernetes の依存の情報の etcd の版に v を付けたタグに従う。
+// etcd は kubernetes の依存の情報の etcd のバージョンに v を付けたタグに従う。
 func TestEtcdFollowsKubernetes(t *testing.T) {
 	for _, s := range builtin.Sources() {
 		if s.Name != builtin.SourceEtcd {

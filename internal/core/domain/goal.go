@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// GoalID はゴールの ID。置き場（port.GoalStore）が決める。
+// GoalID はゴールの ID。保存先（port.GoalStore）が決める。
 type GoalID string
 
-// Goal は、読み手が確かめたいこと（docs/decisions/0023-goal-driven-reading.md の 1、置き場は 0031）。
+// Goal は、読み手が確かめたいこと（docs/decisions/0023-goal-driven-reading.md の 1、保存先は 0031）。
 // ブレークポイント、観測する箇所、スナップショットはゴールごとに持つ（0023 の 6）。
 type Goal struct {
 	ID GoalID
@@ -36,7 +36,7 @@ type Goal struct {
 	Snapshots []SnapshotID
 	// Probes は、このゴールで組み込みの観測する箇所に重ねる内容。
 	Probes GoalProbes
-	// CreatedAt と UpdatedAt は置き場が決める。
+	// CreatedAt と UpdatedAt は保存先が決める。
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -72,7 +72,7 @@ func (r StepRange) IsZero() bool {
 	return r.Trace == "" && r.From == "" && r.To == "" && len(r.StepIDs) == 0
 }
 
-// Clone は、スライスまで写した範囲を返す。
+// Clone は、スライスまでコピーした範囲を返す。
 func (r StepRange) Clone() StepRange {
 	r.StepIDs = slices.Clone(r.StepIDs)
 	return r
@@ -111,7 +111,7 @@ type GoalBreakpoint struct {
 // Closed は、ゴールを閉じたかを返す。
 func (g Goal) Closed() bool { return !g.ClosedAt.IsZero() }
 
-// Clone は、スライスまで写したゴールを返す。置き場が持つ値と、渡した値や返した値が中身を共有しないようにする。
+// Clone は、スライスまでコピーしたゴールを返す。保存先が持つ値と、渡した値や返した値が中身を共有しないようにする。
 func (g Goal) Clone() Goal {
 	g.Subgoals = slices.Clone(g.Subgoals)
 	for i := range g.Subgoals {
@@ -125,7 +125,7 @@ func (g Goal) Clone() Goal {
 	return g
 }
 
-// Validate は、置き場が残せるゴールかを確かめる。ID と時刻は見ない（置き場が決める）。
+// Validate は、保存先が残せるゴールかを確かめる。ID と時刻は見ない（保存先が決める）。
 // 受け付けないときは ErrInvalidArgument を包んで返す。
 func (g Goal) Validate() error {
 	if strings.TrimSpace(g.Title) == "" {
@@ -217,7 +217,7 @@ type GoalProbes struct {
 // AddedProbe は、使う人が足した観測する箇所の定義。
 type AddedProbe struct {
 	Probe Probe
-	// Commit は、行を観測する定義を書いたときのソースの版（コミット）。行は版で変わるので、そのコミットのときだけ使う。
+	// Commit は、行を観測する定義を書いたときのソースのバージョン（コミット）。行はバージョンで変わるので、そのコミットのときだけ使う。
 	// 行を観測しない定義では空にする。
 	Commit string
 }
@@ -234,7 +234,7 @@ func (a AddedProbe) Ref() ProbeRef { return ProbeRef{a.Probe.Component, a.Probe.
 // IsZero は、何も重ねていないかを返す。
 func (p GoalProbes) IsZero() bool { return len(p.Added) == 0 && len(p.Removed) == 0 }
 
-// Clone は、足した定義の取り出す式まで写したものを返す。
+// Clone は、足した定義の取り出す式までコピーしたものを返す。
 func (p GoalProbes) Clone() GoalProbes {
 	added := slices.Clone(p.Added)
 	for i := range added {

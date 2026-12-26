@@ -42,7 +42,7 @@ func phase1Set(t *testing.T) (domain.RuntimeDefinition, domain.BoxSet) {
 	return def, sets[0]
 }
 
-// 各コンポーネントの箱は、コンポーネントの箱のイメージと、追跡とデバッガの権限を持ち、共有の置き場を読むだけで置く。
+// 各コンポーネントのコンテナは、コンポーネントのコンテナのイメージと、追跡とデバッガの権限を持ち、共有ボリュームを読むだけで置く。
 func TestPhase1Definition(t *testing.T) {
 	def, _ := phase1Set(t)
 	images := phase1TestImages()
@@ -57,7 +57,7 @@ func TestPhase1Definition(t *testing.T) {
 		if len(b.Mounts) == 0 || b.Mounts[0].Path != sharedDir {
 			t.Errorf("box %s mounts %v, want the shared volume at %s first", b.Name, b.Mounts, sharedDir)
 		}
-		// コンポーネントとバックエンドの箱だけが、箱ごとのデータの置き場を boxDir に持つ（0014 の追記）。
+		// コンポーネントとバックエンドのコンテナだけが、コンテナごとのデータボリュームを boxDir に持つ（0014 の追記）。
 		wantData := b.Workloads[0].Kind != domain.WorkloadBuild
 		hasData := len(b.Mounts) == 2 && b.Mounts[1] == domain.Mount{Volume: "data-" + b.Name, Path: boxDir}
 		if hasData != wantData || (!wantData && len(b.Mounts) != 1) {
@@ -81,7 +81,7 @@ func TestPhase1Definition(t *testing.T) {
 			if !b.Mounts[0].ReadOnly {
 				t.Errorf("box %s writes the shared volume", b.Name)
 			}
-			// kube-proxy の箱（模擬する Node）だけが、Pod のサンドボックスを作る pod-network の権限も持つ（0024）。
+			// kube-proxy のコンテナ（模擬する Node）だけが、Pod のサンドボックスを作る pod-network の権限も持つ（0024）。
 			want := []domain.Permission{domain.PermissionEBPF, domain.PermissionPtrace}
 			if w.Component == componentbuiltin.KubeProxy {
 				want = append(want, domain.PermissionPodNetwork)
@@ -120,8 +120,8 @@ func TestPhase1DefinitionRejectsMissingInputs(t *testing.T) {
 	}
 }
 
-// コンポーネントとビルドの箱のコマンドは、エージェントの指定としてそのまま受け付けられ、コンポーネントの箱では
-// ほかのコンポーネントを箱の名前で引き、自分の箱の名前を広告する。
+// コンポーネントとビルドのコンテナのコマンドは、エージェントの指定としてそのまま受け付けられ、コンポーネントのコンテナでは
+// ほかのコンポーネントをコンテナの名前で引き、自分のコンテナの名前を広告する。
 func TestBoxCommandsAreAgentOptions(t *testing.T) {
 	def, set := phase1Set(t)
 	wantHosts := map[domain.ComponentName]string{}
@@ -142,14 +142,14 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if err != nil {
 				t.Fatalf("backend box: parseBackendBoxOptions(%q): %v", cmd[2:], err)
 			}
-			// admin の鍵と kubeconfig は共有の置き場の外に作り、kube-apiserver の箱を名前で引く（#326）。
+			// admin の鍵と kubeconfig は共有ボリュームの外に作り、kube-apiserver のコンテナを名前で引く（#326）。
 			if strings.HasPrefix(opts.kubeDir, sharedDir+"/") || !strings.HasPrefix(opts.kubeDir, boxDir+"/") {
 				t.Errorf("backend box kube dir %q, want it under %s and off the shared volume", opts.kubeDir, boxDir)
 			}
 			if opts.componentBoxes["kube-apiserver"] != wantHosts["kube-apiserver"] {
 				t.Errorf("backend box kube-apiserver box %q, want %q", opts.componentBoxes["kube-apiserver"], wantHosts["kube-apiserver"])
 			}
-			// Pod は、模擬する Node（pod-network の権限を持つ kube-proxy の箱）で動かす。
+			// Pod は、模擬する Node（pod-network の権限を持つ kube-proxy のコンテナ）で動かす。
 			if opts.nodeBox != wantHosts[componentbuiltin.KubeProxy] {
 				t.Errorf("backend box node box %q, want the kube-proxy box %q", opts.nodeBox, wantHosts[componentbuiltin.KubeProxy])
 			}
@@ -165,7 +165,7 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 		if opts.credentials != container.CredentialsDir {
 			t.Errorf("box %s credentials %q, want %s", b.Name, opts.credentials, container.CredentialsDir)
 		}
-		// ビルドの箱が入れた Delve を、コンポーネントの箱が同じパスで読む（0015）。
+		// ビルドのコンテナが入れた Delve を、コンポーネントのコンテナが同じパスで読む（0015）。
 		if opts.delveDir != delveDir || !strings.HasPrefix(opts.delveDir, sharedDir+"/") {
 			t.Errorf("box %s delve dir %q, want %s on the shared volume", b.Name, opts.delveDir, delveDir)
 		}
@@ -190,7 +190,7 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 					t.Errorf("box %s uses %s=%q, want %s", b.Name, point, opts.use[point], impl)
 				}
 			}
-			// Pod のサンドボックスは、pod-network の権限を持つ箱（kube-proxy、模擬する Node）だけが作る。
+			// Pod のサンドボックスは、pod-network の権限を持つコンテナ（kube-proxy、模擬する Node）だけが作る。
 			node := w.Component == componentbuiltin.KubeProxy
 			if got := slices.Contains(b.Permissions, domain.PermissionPodNetwork); got != node {
 				t.Errorf("box %s has pod-network %v, want %v", b.Name, got, node)
@@ -198,7 +198,7 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if got := opts.use["sandbox"] == "netns" && opts.podCIDR == nodePodCIDR; got != node {
 				t.Errorf("box %s sandbox %q pod CIDR %q, want sandboxes from %s: %v", b.Name, opts.use["sandbox"], opts.podCIDR, nodePodCIDR, node)
 			}
-			// Service へのアクセス（kube-proxy の規則で宛先が書き換わる接続）も、模擬する Node の箱だけが観測する（0030）。
+			// Service へのアクセス（kube-proxy の規則で宛先が書き換わる接続）も、模擬する Node のコンテナだけが観測する（0030）。
 			if got := opts.use["netobserver"] == "ebpf"; got != node {
 				t.Errorf("box %s netobserver %q, want ebpf: %v", b.Name, opts.use["netobserver"], node)
 			}

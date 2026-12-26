@@ -43,14 +43,14 @@ func runWithBinary(m *testing.M) int {
 	return m.Run()
 }
 
-// world は、偽のヘルパーと gcore と Delve が共有する、偽のプロセスとスナップショット。
+// world は、フェイクのヘルパーと gcore と Delve が共有する、フェイクのプロセスとスナップショット。
 type world struct {
 	mu       sync.Mutex
 	nextPID  int
 	children map[int]forksnap.Hit // スナップショットの pid から、スナップショットを取ったときの当たり
 	alive    map[int]bool         // 捨てていないスナップショット
 	sessions map[int]*forkSession
-	// dumpErr は Dump が返す誤り。gate は、閉じるまで Dump を待たせる。
+	// dumpErr は Dump が返すエラー。gate は、閉じるまで Dump を待たせる。
 	dumpErr error
 	gate    chan struct{}
 	dumping int // Dump の中にいる数
@@ -267,7 +267,7 @@ func kinds(events []domain.CaptureEvent) []string {
 	return out
 }
 
-// スナップショットは縮めて置き、捨て、権限は持ち主だけ。起動し直しても一覧に残り、開ける。開いて伸ばしたファイルは閉じると消える。
+// スナップショットは縮めて置き、捨て、権限は所有者だけ。起動し直しても一覧に残り、開ける。開いて伸ばしたファイルは閉じると消える。
 func TestStoresCompressedAndSurvivesRestart(t *testing.T) {
 	w := newWorld()
 	dir := t.TempDir()
@@ -428,7 +428,7 @@ func TestOpensAfterTheBuildIsRemoved(t *testing.T) {
 }
 
 // バイナリを残すようにする前に取ったものは、取ったときのビルドがまだあれば、起動したときに残す。もうなければ、開けない
-// ことを一覧に出し、開くと、ビルドし直したために消えたことが分かる誤りを返す（#976）。
+// ことを一覧に出し、開くと、ビルドし直したために消えたことが分かるエラーを返す（#976）。
 func TestCapturesWithoutKeptBinary(t *testing.T) {
 	w := newWorld()
 	dir := t.TempDir()
@@ -601,7 +601,7 @@ func TestDumpFails(t *testing.T) {
 	}
 }
 
-// ファイルの名前にできない ID は、そういうスナップショットはないものとして扱う（データ置き場の外を読まない）。
+// ファイルの名前にできない ID は、そういうスナップショットはないものとして扱う（データディレクトリの外を読まない）。
 func TestRejectsPathLikeIDs(t *testing.T) {
 	c := newCaptures(t, newWorld(), t.TempDir())
 	for _, id := range []domain.CaptureID{"../x", "a/b", ".hidden", ""} {
@@ -614,7 +614,7 @@ func TestRejectsPathLikeIDs(t *testing.T) {
 	}
 }
 
-// pausable は、Delve を付けるあいだ止められる取り付け。
+// pausable は、Delve を付けるあいだ止められるアタッチ。
 // forkcapture は、エージェントがデバッガを付けるあいだ止められる実装（agent.PausableCaptures）。
 var _ agent.PausableCaptures = (*forkcapture.Captures)(nil)
 
@@ -728,7 +728,7 @@ func TestSetPlanWhilePaused(t *testing.T) {
 	}
 }
 
-// Delve が付いているプロセスには、止めた状態で取り付け、Resume で付ける。
+// Delve が付いているプロセスには、止めた状態でアタッチし、Resume で付ける。
 func TestCapturePaused(t *testing.T) {
 	w := newWorld()
 	c := newCaptures(t, w, t.TempDir())
@@ -751,7 +751,7 @@ func TestCapturePaused(t *testing.T) {
 	}
 }
 
-// 付け直せなければ（プロセスが終わっていれば）、止めたまま誤りを返す。Close はできる。
+// 付け直せなければ（プロセスが終わっていれば）、止めたままエラーを返す。Close はできる。
 func TestResumeFails(t *testing.T) {
 	w := newWorld()
 	c := newCaptures(t, w, t.TempDir())

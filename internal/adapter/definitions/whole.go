@@ -7,7 +7,7 @@ import (
 )
 
 // Whole は、1つのファイルに表の全部を書く種類（ビルドの方法、gopls、Delve など）の Kind を返す。定義は1つだけで、ID は種類の
-// 名前。外のファイルは、同梱の定義をまるごと置き換える（2つ置くと誤り）。load は、1つのファイルの中身を読んで確かめる。
+// 名前。外のファイルは、同梱の定義をまるごと置き換える（2つ置くとエラー）。load は、1つのファイルの中身を読んで確かめる。
 // いまの定義は CurrentWhole で得る。
 func Whole[T any](name domain.DefinitionKind, builtin func() T, load func([]byte) (T, error)) Kind[T] {
 	return Kind[T]{

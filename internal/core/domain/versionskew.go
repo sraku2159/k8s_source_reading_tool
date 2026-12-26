@@ -4,7 +4,7 @@ import "fmt"
 
 // このファイルは、コンポーネントのバージョンの組み合わせが、公式の version skew policy
 // （https://kubernetes.io/releases/version-skew-policy/ ）の範囲に入るかを決める
-// （docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。外れても起動は止めず、知らせるだけにする。
+// （docs/decisions/0036-dynamic-capabilities.md の「skew の通知」、#841）。外れても起動は止めず、知らせるだけにする。
 
 // SkewLimit は、比べる相手とのマイナーバージョンの差の範囲。
 type SkewLimit struct {
@@ -97,7 +97,7 @@ type ComponentVersion struct {
 	// Version は Kubernetes のバージョン。分からなければゼロ値で、理由を Unknown に書く。
 	Version KubeVersion
 	Unknown string
-	// UnknownDetail は、Unknown の元の誤りの文。なければ空。
+	// UnknownDetail は、Unknown の元のエラーの文。なければ空。
 	UnknownDetail string
 }
 

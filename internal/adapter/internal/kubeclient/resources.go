@@ -27,7 +27,7 @@ func IsCreatable(r metav1.APIResource) bool {
 	return !strings.Contains(r.Name, "/") && slices.Contains(r.Verbs, "create")
 }
 
-// LookupResource は、種類を提供するリソースを discovery で引く。group と version がない、またはその版に
+// LookupResource は、種類を提供するリソースを discovery で引く。group と version がない、またはそのバージョンに
 // その種類がなければ domain.ErrNotFound を返す。
 func LookupResource(dc discovery.DiscoveryInterface, gvk domain.GroupVersionKind) (Resource, error) {
 	list, err := dc.ServerResourcesForGroupVersion(gvk.APIVersion())

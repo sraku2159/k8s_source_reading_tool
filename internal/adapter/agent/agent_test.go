@@ -31,7 +31,7 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 }
 
 // コンポーネントを置かない Box（バックエンドの Box）のエージェントは、実装なしで作れ、どのコンポーネントも操作せず、
-// 状態の流れは ctx が終わるまで何も流さない。
+// 状態のストリームは ctx が終わるまで何も流さない。
 func TestAgentWithoutComponents(t *testing.T) {
 	a, err := agent.New(agent.Config{})
 	if err != nil {
@@ -93,7 +93,7 @@ func TestOnlyComponentsInTheBox(t *testing.T) {
 		}
 	}
 
-	// States は Box のコンポーネントの変化だけを流す。偽の実装は Build で変化を流す。
+	// States は Box のコンポーネントの変化だけを流す。フェイク実装は Build で変化を流す。
 	statesCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	states, err := a.States(statesCtx)
@@ -125,7 +125,7 @@ func TestAttachOnlyToProcessesTheAgentStarted(t *testing.T) {
 	a, p := agenttest.Start(t, tracer, debugger)
 	ctx := t.Context()
 
-	// Tracer と Debugger が取り付けられても、エージェントが起動していないプロセス（PID 1 のエージェント自身など）は断る。
+	// Tracer と Debugger がアタッチできても、エージェントが起動していないプロセス（PID 1 のエージェント自身など）は断る。
 	self := domain.Process{Component: agenttest.Component, PID: 1}
 	if _, err := a.AttachTrace(ctx, self); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("AttachTrace to PID 1: %v, want ErrNotFound", err)
@@ -142,7 +142,7 @@ func TestAttachOnlyToProcessesTheAgentStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 止めたプロセスにも取り付けない。
+	// 止めたプロセスにもアタッチしない。
 	if err := a.Stop(ctx, agenttest.Component); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestAttachUsesTheBinaryTheAgentStarted(t *testing.T) {
 		t.Fatal("started process has no BinaryPath")
 	}
 
-	// 呼び出し側が別のファイルを指しても、エージェントが起動したときのファイルに取り付ける。
+	// 呼び出し側が別のファイルを指しても、エージェントが起動したときのファイルにアタッチする。
 	other := p
 	other.BinaryPath = "/etc/passwd"
 	if _, err := a.AttachTrace(t.Context(), other); err != nil {
@@ -292,7 +292,7 @@ func (r *exitingRuntime) State(ctx context.Context, name domain.ComponentName) (
 
 func TestAttachRefusesAProcessThatExited(t *testing.T) {
 	runtime := &exitingRuntime{Runtime: runtimefake.New(runtimefake.Component{Name: agenttest.Component})}
-	// 偽の起動の実装は、起動し直したプロセスに次の PID を付ける。
+	// フェイクの起動の実装は、起動し直したプロセスに次の PID を付ける。
 	next := domain.Process{Component: agenttest.Component, PID: agenttest.Process.PID + 1}
 	tracer := tracerfake.New(agenttest.Process, next)
 	debugger := debuggerfake.New(agenttest.Process, next)
@@ -303,12 +303,12 @@ func TestAttachRefusesAProcessThatExited(t *testing.T) {
 	if _, err := a.AttachTrace(ctx, p); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("AttachTrace to an exited process: %v, want ErrNotFound", err)
 	}
-	// 一度断ったら、動いているように見えても（PID が使い回されても）取り付けない。
+	// 一度断ったら、動いているように見えても（PID が使い回されても）アタッチしない。
 	runtime.exited.Store(false)
 	if _, err := a.AttachDebug(ctx, p); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("AttachDebug after the process exited: %v, want ErrNotFound", err)
 	}
-	// 起動し直したプロセスには取り付ける。
+	// 起動し直したプロセスにはアタッチする。
 	p2, err := a.Restart(ctx, agenttest.Component)
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestAttachRefusesAProcessThatExited(t *testing.T) {
 	}
 }
 
-// pause は、p に取り付けてブレークポイントで止め、その ID と、続きを実行すると閉じるチャネルを返す。
+// pause は、p にアタッチしてブレークポイントで止め、その ID と、続きを実行すると閉じるチャネルを返す。
 func pause(t *testing.T, a agent.API, debugger *debuggerfake.Debugger, p domain.Process) (agent.DebugID, <-chan struct{}) {
 	t.Helper()
 	id, err := a.AttachDebug(t.Context(), p)
@@ -344,8 +344,8 @@ func isOpen(ch <-chan struct{}) bool {
 	}
 }
 
-// 外さずにいなくなったバックエンドの取り付けを、次のバックエンドが ReleaseAttachments で外すと、止まっていたプロセスが動き出し、
-// 取り付け直せる。
+// 外さずにいなくなったバックエンドのアタッチを、次のバックエンドが ReleaseAttachments で外すと、止まっていたプロセスが動き出し、
+// アタッチし直せる。
 func TestReleaseAttachments(t *testing.T) {
 	debugger := debuggerfake.New(agenttest.Process)
 	runtime := runtimefake.New(runtimefake.Component{Name: agenttest.Component})
@@ -451,7 +451,7 @@ func TestStopReleasesTheDebuggerFirst(t *testing.T) {
 	}
 }
 
-// lastTracer、lastDebugger、lastNet は、最後に付けた取り付けを覚える。
+// lastTracer、lastDebugger、lastNet は、最後に付けたアタッチを覚える。
 type lastTracer struct {
 	*tracerfake.Tracer
 	last port.TraceSession
@@ -482,7 +482,7 @@ func (l *lastNet) Attach(ctx context.Context, c domain.ComponentName) (s port.Ne
 	return l.last, err
 }
 
-// ended は、取り付けの流れ ch が閉じているか（外してあるか）を返す。
+// ended は、アタッチのストリーム ch が閉じているか（外してあるか）を返す。
 func ended[T any](ch <-chan T) bool {
 	select {
 	case _, ok := <-ch:
@@ -492,7 +492,7 @@ func ended[T any](ch <-chan T) bool {
 	}
 }
 
-// 取り付けているあいだに呼び出し側がいなくなったら、だれも外せないので、付けたものを外す。
+// アタッチしているあいだに呼び出し側がいなくなったら、だれも外せないので、付けたものを外す。
 func TestAttachForACallerThatLeft(t *testing.T) {
 	tracer := &lastTracer{Tracer: tracerfake.New(agenttest.Process)}
 	debugger := &lastDebugger{Debugger: debuggerfake.New(agenttest.Process)}

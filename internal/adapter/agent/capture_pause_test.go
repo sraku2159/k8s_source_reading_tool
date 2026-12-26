@@ -176,7 +176,7 @@ func TestAttachDebugPausesCaptures(t *testing.T) {
 	expectPauseCalls(t, log, "resume")
 }
 
-// デバッガを付けているプロセスには、止めた状態で取り付け、デバッガを外したら再開する。
+// デバッガを付けているプロセスには、止めた状態でアタッチし、デバッガを外したら再開する。
 func TestAttachCaptureWhileDebugging(t *testing.T) {
 	log := &callLog{}
 	a, p := startPausable(t, &pausableCaptures{log: log}, &loggingDebugger{Debugger: debuggerfake.New(agenttest.Process), log: log})
@@ -212,7 +212,7 @@ func TestAttachDebugFailureResumesCaptures(t *testing.T) {
 	expectPauseCalls(t, log, "pause", "attach", "resume")
 }
 
-// 止められなければ、デバッガを付けずに誤りを返す。
+// 止められなければ、デバッガを付けずにエラーを返す。
 func TestAttachDebugFailsWhenCapturesCannotPause(t *testing.T) {
 	log := &callLog{}
 	pauseErr := errors.New("pause failed")
@@ -228,7 +228,7 @@ func TestAttachDebugFailsWhenCapturesCannotPause(t *testing.T) {
 	expectPauseCalls(t, log)
 }
 
-// スナップショットのために止める前に（gcore も ptrace を付ける）同じプロセスの取り付けを止め、動かしたら再開する。
+// スナップショットのために止める前に（gcore も ptrace を付ける）同じプロセスのアタッチを止め、動かしたら再開する。
 func TestFreezeForSnapshotPausesCaptures(t *testing.T) {
 	log := &callLog{}
 	a, p := startPausableWithSnapshots(t, log, nil)
@@ -247,7 +247,7 @@ func TestFreezeForSnapshotPausesCaptures(t *testing.T) {
 	expectPauseCalls(t, log, "thaw", "resume")
 }
 
-// 止めているプロセスには止めた状態で取り付け、動かしたら再開する。
+// 止めているプロセスには止めた状態でアタッチし、動かしたら再開する。
 func TestAttachCaptureWhileFrozen(t *testing.T) {
 	log := &callLog{}
 	a, p := startPausableWithSnapshots(t, log, nil)
@@ -298,7 +298,7 @@ func TestResumeWaitsForDebuggerAndSnapshot(t *testing.T) {
 	expectPauseCalls(t, log, "release", "resume")
 }
 
-// 止められなければ、取り付けを再開する。
+// 止められなければ、アタッチを再開する。
 func TestFreezeFailureResumesCaptures(t *testing.T) {
 	log := &callLog{}
 	freezeErr := errors.New("freeze failed")

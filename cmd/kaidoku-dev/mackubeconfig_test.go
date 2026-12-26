@@ -14,7 +14,7 @@ import (
 )
 
 // Mac の kubeconfig は、up と同じ state の Kubernetes の認証局で作り、宛先は Mac の localhost に出したポートにする。
-// 2回目は同じ認証局を使い、置き場は持ち主だけが読める。
+// 2回目は同じ認証局を使い、ディレクトリは所有者だけが読める。
 func TestWriteMacKubeconfig(t *testing.T) {
 	state := t.TempDir()
 	path, err := writeMacKubeconfig(t.Context(), state)

@@ -16,7 +16,7 @@ export type Oklch = { l: number; c: number; h: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** `#rgb`、`#rrggbb`、`#rrggbbaa`、`rgb(...)`、`rgba(...)` を読む。読めない形は誤りにする。 */
+/** `#rgb`、`#rrggbb`、`#rrggbbaa`、`rgb(...)`、`rgba(...)` を読む。読めない形はエラーにする。 */
 export function parseColor(color: string): Rgba {
   const s = color.trim().toLowerCase();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);

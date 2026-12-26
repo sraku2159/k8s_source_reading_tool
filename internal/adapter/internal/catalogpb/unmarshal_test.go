@@ -33,7 +33,7 @@ func TestUnmarshal(t *testing.T) {
 	}
 }
 
-// 誤りには、YAML を書いた人が探せる項目の場所を付け、JSON に直したあとの行番号は出さない。
+// エラーには、YAML を書いた人が探せる項目の場所を付け、JSON に直したあとの行番号は出さない。
 func TestUnmarshalLocatesTheError(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in, field, reason string

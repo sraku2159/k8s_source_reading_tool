@@ -13,7 +13,7 @@ import (
 
 const location = "https://github.com/kubernetes/kubernetes"
 
-// newBrowser は、3つのコミットを持つ偽のリポジトリと、それを読む Browser と、v1.36.0 を解決したものを返す。
+// newBrowser は、3つのコミットを持つフェイクのリポジトリと、それを読む Browser と、v1.36.0 を解決したものを返す。
 func newBrowser(t *testing.T) (fake.Browser, domain.ResolvedSource) {
 	t.Helper()
 	r := fetcherfake.New(location, "https://github.com/kubernetes/kubernetes")

@@ -1,10 +1,10 @@
-// Package binfo は、Go のプログラムのバイナリ（ELF）のデバッグ情報から、関数や行の番地と、値を読む場所を引く。
+// Package binfo は、Go のプログラムのバイナリ（ELF）のデバッグ情報から、関数や行のアドレスと、値を読む場所を引く。
 // eBPF の Tracer、Delve の Tracer と Debugger、fork でスナップショットを取る仕組みが共有する。
 // 観測する箇所の定義にはレジスタも場所も書かず、毎回そのバイナリの DWARF と Go のバージョンから引く
 // （docs/decisions/0007-ebpf-main-tracing.md、Issue #118）。プロセスには触らず、ファイルだけを読む。
 //
-// 番地はどれもバイナリの中の仮想番地（リンクしたときの番地）で返す。PIE のように読み込んだ位置がずれるときの
-// 足し引きは、取り付ける側が行う。
+// アドレスはどれもバイナリの中の仮想アドレス（リンクしたときのアドレス）で返す。PIE のように読み込んだ位置がずれるときの
+// 足し引きは、アタッチする側が行う。
 package binfo
 
 import (
@@ -39,7 +39,7 @@ const (
 // Binary は1つのバイナリのデバッグ情報。並行に読んでよい（Open のあとは書き換えない）。
 type Binary struct {
 	Arch Arch
-	// GoVersion は、バイナリをビルドした Go の版（例: go1.26.2）。分からなければ空。
+	// GoVersion は、バイナリをビルドした Go のバージョン（例: go1.26.2）。分からなければ空。
 	GoVersion string
 
 	defs      Definitions // 作ったあとは書き換えない
@@ -71,7 +71,7 @@ type Binary struct {
 type Func struct {
 	// Name は DWARF の名前。型引数のある関数では、型引数を shape で書いた名前（例: main.(*queue[go.shape.string]).add）。
 	Name string
-	// Entry は関数の入口の番地、End はその次の番地。
+	// Entry は関数の入口のアドレス、End はその次のアドレス。
 	Entry, End uint64
 
 	offset dwarf.Offset
@@ -80,18 +80,18 @@ type Func struct {
 
 // InlinedSite は、関数が呼び出し側の本体に埋め込まれた1か所。
 type InlinedSite struct {
-	// PC は埋め込まれた本体の最初の番地。
+	// PC は埋め込まれた本体の最初のアドレス。
 	PC uint64
 	// Caller は埋め込んだ側の本体（入れ子に埋め込まれたときは、いちばん外の本体）。
 	Caller *Func
-	// Calls は、埋め込んだ側の段を内側から順に並べたもの。最初の要素は、この関数を呼んだ関数とその呼び出しの位置で、
-	// 最後の要素は Caller の段。入れ子に埋め込まれていなければ1つだけ。
+	// Calls は、埋め込んだ側のフレームを内側から順に並べたもの。最初の要素は、この関数を呼んだ関数とその呼び出しの位置で、
+	// 最後の要素は Caller のフレーム。入れ子に埋め込まれていなければ1つだけ。
 	Calls []InlinedCall
 
 	offset dwarf.Offset
 }
 
-// InlinedCall は、埋め込まれた呼び出しの1段。Function は呼んだ側の関数の名前、File と Line はその中の呼び出しの
+// InlinedCall は、埋め込まれた呼び出しのフレーム1つ。Function は呼んだ側の関数の名前、File と Line はその中の呼び出しの
 // 位置（File はデバッグ情報のままの絶対パス。分からなければ空と 0）。
 type InlinedCall struct {
 	Function string
@@ -99,7 +99,7 @@ type InlinedCall struct {
 	Line     int
 }
 
-// unit はコンパイル単位。location list の基準の番地を持つ。
+// unit はコンパイル単位。location list の基準のアドレスを持つ。
 type unit struct {
 	version  int
 	lowPC    uint64
@@ -121,7 +121,7 @@ func (o Opener) Open(path string) (*Binary, error) {
 // Open は、組み込みの読み方で OpenWith と同じことをする。
 func Open(path string) (*Binary, error) { return OpenWith(path, Builtin()) }
 
-// OpenWith は、バイナリを開いて、読み方 defs でデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）は誤りにする。
+// OpenWith は、バイナリを開いて、読み方 defs でデバッグ情報を読む。DWARF のないバイナリ（-ldflags=-w など）はエラーにする。
 func OpenWith(path string, defs Definitions) (*Binary, error) {
 	f, err := elf.Open(path)
 	if err != nil {
@@ -168,7 +168,7 @@ func (b *Binary) load(path string) error {
 	return nil
 }
 
-// archOf は ELF の machine をアーキテクチャにする。amd64 と arm64 のほかは誤り。
+// archOf は ELF の machine をアーキテクチャにする。amd64 と arm64 のほかはエラー。
 func archOf(m elf.Machine) (Arch, error) {
 	switch m {
 	case elf.EM_X86_64:
@@ -180,8 +180,8 @@ func archOf(m elf.Machine) (Arch, error) {
 	}
 }
 
-// loadDWARF は DWARF と、変数の場所や呼び出し元をたどるのに使う節（.debug_frame、.debug_loc、
-// .debug_loclists、.debug_addr）を読む。DWARF のほかの節は、ない節を飛ばす。
+// loadDWARF は DWARF と、変数の場所や呼び出し元をたどるのに使うセクション（.debug_frame、.debug_loc、
+// .debug_loclists、.debug_addr）を読む。DWARF のほかのセクションは、ないセクションを飛ばす。
 func (b *Binary) loadDWARF() error {
 	dw, err := b.f.DWARF()
 	if err != nil {
@@ -216,14 +216,14 @@ func symbolValue(syms []elf.Symbol, name string) uint64 {
 	return v
 }
 
-// section は ELF の節の中身を返す（圧縮された DWARF の節は展開する）。ない節、読めない節は nil。
+// section は ELF のセクションの中身を返す（圧縮された DWARF のセクションは展開する）。ないセクション、読めないセクションは nil。
 func (b *Binary) section(name string) []byte {
 	data, err := findSection(b.defs.sections, name, func(n string) ([]byte, bool, error) {
 		s := b.f.Section(n)
 		if s == nil {
 			return nil, false, nil
 		}
-		data, err := s.Data() // 圧縮した節は debug/elf が展開する（decodePlain）。
+		data, err := s.Data() // 圧縮したセクションは debug/elf が展開する（decodePlain）。
 		return data, true, err
 	})
 	if err != nil {
@@ -246,8 +246,8 @@ func (b *Binary) loadPCLine() error {
 	return nil
 }
 
-// unitVersion は、いま読んでいるコンパイル単位の DWARF の版を返す。std の debug/dwarf は版を公開しないので、
-// .debug_loclists があれば 5、なければ 4 とみなす（Go は1つのバイナリで版を混ぜない）。
+// unitVersion は、いま読んでいるコンパイル単位の DWARF のバージョンを返す。std の debug/dwarf はバージョンを公開しないので、
+// .debug_loclists があれば 5、なければ 4 とみなす（Go は1つのバイナリでバージョンを混ぜない）。
 func (b *Binary) unitVersion() int {
 	if b.loc5 != nil {
 		return 5
@@ -265,7 +265,7 @@ func highPC(e *dwarf.Entry, low uint64) uint64 {
 	return low
 }
 
-// siteStart は、埋め込まれた関数の本体の最初の番地を返す。DW_AT_entry_pc があればそれ、なければ範囲のいちばん小さい番地。
+// siteStart は、埋め込まれた関数の本体の最初のアドレスを返す。DW_AT_entry_pc があればそれ、なければ範囲のいちばん小さいアドレス。
 func (b *Binary) siteStart(e *dwarf.Entry) (uint64, bool) {
 	if v, ok := e.Val(dwarf.AttrEntrypc).(uint64); ok {
 		return v, true
@@ -290,7 +290,7 @@ func (b *Binary) siteStart(e *dwarf.Entry) (uint64, bool) {
 // pkg.(*T[string]).F）は、型引数を除いた名前が同じ本体をすべて返す（shape ごとに本体が分かれるため）。
 // vendor の下のパッケージの名前が頭の付いた形のバイナリでは、頭を除いた名前が同じ本体を返す（unvendored）。
 // 最適化したビルドで、ほかの箇所に埋め込まれた関数の埋め込まれていない本体も含める。本体がないとき（すべて
-// 埋め込まれたときを含む）は ErrNotFound を包んだ誤りを返す。埋め込まれた箇所は InlinedSites で引く。
+// 埋め込まれたときを含む）は ErrNotFound を包んだエラーを返す。埋め込まれた箇所は InlinedSites で引く。
 func (b *Binary) Funcs(name string) ([]*Func, error) {
 	if fs := b.funcs[name]; len(fs) > 0 {
 		return fs, nil
@@ -309,7 +309,7 @@ func (b *Binary) Funcs(name string) ([]*Func, error) {
 	return out, nil
 }
 
-// FuncAt は、番地 pc を含む関数の本体を返す。どの本体にも入っていなければ false を返す。
+// FuncAt は、アドレス pc を含む関数の本体を返す。どの本体にも入っていなければ false を返す。
 func (b *Binary) FuncAt(pc uint64) (*Func, bool) {
 	for _, fs := range b.funcs {
 		for _, f := range fs {
@@ -321,7 +321,7 @@ func (b *Binary) FuncAt(pc uint64) (*Func, bool) {
 	return nil, false
 }
 
-// InlinedSites は、関数が呼び出し側に埋め込まれた箇所を番地の順に返す。-N -l のビルドでは、ふつう空になる。
+// InlinedSites は、関数が呼び出し側に埋め込まれた箇所をアドレスの順に返す。-N -l のビルドでは、ふつう空になる。
 // 型引数のある関数と vendor の下の関数は、Funcs と同じく、型引数と頭を除いた名前で引く。
 func (b *Binary) InlinedSites(name string) []InlinedSite {
 	if ss := b.inlined[name]; len(ss) > 0 {
@@ -371,7 +371,7 @@ func StripTypeArgs(name string) string {
 	return sb.String()
 }
 
-// FileOffset は、仮想番地を、バイナリのファイルの中の位置に直す（uprobe は位置で付ける）。
+// FileOffset は、仮想アドレスを、バイナリのファイルの中の位置に直す（uprobe は位置で付ける）。
 func (b *Binary) FileOffset(addr uint64) (uint64, error) {
 	for _, p := range b.f.Progs {
 		if p.Type == elf.PT_LOAD && p.Flags&elf.PF_X != 0 && addr >= p.Vaddr && addr < p.Vaddr+p.Memsz {
@@ -381,7 +381,7 @@ func (b *Binary) FileOffset(addr uint64) (uint64, error) {
 	return 0, fmt.Errorf("address %#x is not in an executable segment: %w", addr, ErrNotFound)
 }
 
-// Frame は、番地をソースの関数と行に直したもの。
+// Frame は、アドレスをソースの関数と行に直したもの。
 type Frame struct {
 	Function string
 	// File はデバッグ情報のままの絶対パス。
@@ -389,7 +389,7 @@ type Frame struct {
 	Line int
 }
 
-// PCToFrame は番地を関数と行に直す。分からなければ ok が false。並行に呼んでよい。
+// PCToFrame はアドレスを関数と行に直す。分からなければ ok が false。並行に呼んでよい。
 func (b *Binary) PCToFrame(pc uint64) (Frame, bool) {
 	b.pclnMu.Lock()
 	file, line, fn := b.pcln.PCToLine(pc)

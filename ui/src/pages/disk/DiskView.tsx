@@ -59,7 +59,7 @@ export function DiskView({
   );
 }
 
-/** 選んだバージョンを消す操作。removing は、消している途中か。removed は、消したあとの知らせ。 */
+/** 選んだバージョンを消す操作。removing は、消している途中か。removed は、消したあとの通知。 */
 interface RemovalProps {
   removing: boolean;
   removed?: string;

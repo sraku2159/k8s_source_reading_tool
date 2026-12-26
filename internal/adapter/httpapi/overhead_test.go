@@ -193,7 +193,7 @@ func TestMeasureOverheadReportsFailure(t *testing.T) {
 	}
 }
 
-// 測れない要求は、測り始めずに誤りを返す。
+// 測れない要求は、測り始めずにエラーを返す。
 func TestMeasureOverheadRejects(t *testing.T) {
 	meter := newStubMeter(domain.Trace{}, nil)
 	rec := &stubRecording{}
@@ -280,7 +280,7 @@ func TestGetTraceOverheadSummary(t *testing.T) {
 		HasMedianRange: true,
 	})
 
-	// 組ごとの値を持たない前の版のトレースには、まとめを付けない。
+	// 組ごとの値を持たない前のバージョンのトレースには、まとめを付けない。
 	got, err = client.GetTrace(t.Context(), connect.NewRequest(&uiv1.GetTraceRequest{Id: string(withoutRuns)}))
 	if err != nil {
 		t.Fatal(err)

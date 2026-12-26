@@ -42,7 +42,7 @@ func TestFollowUnplaced(t *testing.T) {
 	}
 }
 
-// 原因は、いちばん内側で付けたものを残し、誤りの文は外側まで包んだものにする。
+// 原因は、いちばん内側で付けたものを残し、エラーの文は外側まで包んだものにする。
 func TestRejectCause(t *testing.T) {
 	inner := &RejectError{Cause: RejectVariableMissing, Variables: []string{"kye"}, Err: fmt.Errorf("no variable kye: %w", ErrInvalidArgument)}
 	err := WithRejectCause(fmt.Errorf("extraction: %w", inner), RejectBadExpression)

@@ -214,7 +214,7 @@ func TestDefinitionNotFound(t *testing.T) {
 	for _, gvk := range []domain.GroupVersionKind{
 		{Group: "example.com", Version: "v1", Kind: "Widget"}, // CRD
 		{Group: "apps", Version: "v1", Kind: "StatefulSet"},   // 型がない
-		{Group: "apps", Version: "v2", Kind: "Deployment"},    // 版がない
+		{Group: "apps", Version: "v2", Kind: "Deployment"},    // バージョンがない
 		{Version: "v1", Kind: "List"},                         // struct でない
 	} {
 		if _, err := s.Definition(t.Context(), commit, gvk); !errors.Is(err, domain.ErrNotFound) {

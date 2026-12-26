@@ -8,18 +8,18 @@ import (
 )
 
 const (
-	// DefaultHeartbeat は、流れの中で空のメッセージを送る間隔のデフォルト（0010 の「決めたこと」の1）。
+	// DefaultHeartbeat は、ストリームの中で空のメッセージを送る間隔のデフォルト（0010 の「決めたこと」の1）。
 	DefaultHeartbeat = 15 * time.Second
-	// DefaultHeartbeatTimeout は、何も来なければ流れが切れたとみなす長さのデフォルト。
+	// DefaultHeartbeatTimeout は、何も来なければストリームが切れたとみなす長さのデフォルト。
 	DefaultHeartbeatTimeout = 45 * time.Second
 )
 
-// serveStream は、in を読み手の速さで stream に送る。最初に空のメッセージを1つ送り（クライアントが、流れを
-// 始められたことと、始められなかった誤りを見分けるため）、そのあとは every ごとに空のメッセージを送る。
-// in が閉じたら流れを終える。クライアントが切れたら（ctx が終わったら）、in を読むのをやめて終える。
+// serveStream は、in を読み手の速さで stream に送る。最初に空のメッセージを1つ送り（クライアントが、ストリームを
+// 始められたことと、始められなかったエラーを見分けるため）、そのあとは every ごとに空のメッセージを送る。
+// in が閉じたらストリームを終える。クライアントが切れたら（ctx が終わったら）、in を読むのをやめて終える。
 //
-// 送る途中で切れたときは、in から受け取っていた1件が失われうる。in は取り付けの中に残るので、それ以外は
-// 次に流れを求めた読み手が続きから読む。
+// 送る途中で切れたときは、in から受け取っていた1件が失われうる。in はアタッチの中に残るので、それ以外は
+// 次にストリームを求めた読み手が続きから読む。
 func serveStream[T, R any](ctx context.Context, in <-chan T, stream *connect.ServerStream[R], every time.Duration, item func(T) (*R, error), heartbeat func() *R) error {
 	if err := stream.Send(heartbeat()); err != nil {
 		return err
@@ -50,15 +50,15 @@ func serveStream[T, R any](ctx context.Context, in <-chan T, stream *connect.Ser
 	}
 }
 
-// followStream は、open で始めた流れを読み、中身を読み手の速さでチャネルに流す。最初のメッセージ（サーバーは
-// 空のメッセージを送る）か誤りが来るまで待ち、誤りなら domain の誤りにして返す。
+// followStream は、open で始めたストリームを読み、中身を読み手の速さでチャネルに流す。最初のメッセージ（サーバーは
+// 空のメッセージを送る）かエラーが来るまで待ち、エラーなら domain のエラーにして返す。
 //
-// チャネルは、流れが終わったとき、誤りが来たとき、timeout のあいだ何も来なかったとき、ctx が終わったときに閉じる。
-// 読み手に渡すのを待っているあいだは、何も来なくても切れたとはみなさない（読み手が遅いと、通信の流れの制御で
-// サーバーも送れないため）。読み手は、閉じたら必要に応じてもう一度流れを求める（agent.API の決まり）。
+// チャネルは、ストリームが終わったとき、エラーが来たとき、timeout のあいだ何も来なかったとき、ctx が終わったときに閉じる。
+// 読み手に渡すのを待っているあいだは、何も来なくても切れたとはみなさない（読み手が遅いと、通信のストリームの制御で
+// サーバーも送れないため）。読み手は、閉じたら必要に応じてもう一度ストリームを求める（agent.API の決まり）。
 //
 // unwrap は、メッセージが中身なら (中身, true, nil)、空のメッセージなら (_, false, nil) を返す。変換できない
-// メッセージは、流れを終える。
+// メッセージは、ストリームを終える。
 func followStream[R, T any](ctx context.Context, timeout time.Duration, open func(context.Context) (*connect.ServerStreamForClient[R], error), unwrap func(*R) (T, bool, error)) (<-chan T, error) {
 	sctx, cancel := context.WithCancel(ctx)
 	stream, err := open(sctx)

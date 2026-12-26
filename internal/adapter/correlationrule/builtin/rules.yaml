@@ -1,6 +1,6 @@
 # 組み込みの関連付けのルール（api/catalog/v1/correlation.proto の CorrelationRuleSet。#158、#330）。
 #
-# 読むときは YAML を JSON に直し、protojson で読む（項目の名前は lowerCamel、知らない項目は誤り）。意味は rule.go の
+# 読むときは YAML を JSON に直し、protojson で読む（項目の名前は lowerCamel、知らない項目はエラー）。意味は rule.go の
 # Definition と同じ。観測する箇所の ID と取り出す値の名前は、組み込みの観測する箇所の定義（probecatalog/builtin）と
 # 同じにする（cmd/kaidoku-dev の correlation_catalog_test.go が照合する）。"$goroutine" は取り出した値の代わりに
 # goroutine の ID を使う。
@@ -25,7 +25,7 @@ rules:
   # etcd v3.6.8 が使う grpc-go v1.71.1 のサーバーは、numServerWorkers が 0 なら stream（unary の呼び出しも1つの
   # stream）ごとに go f() でハンドラーを動かす（grpc-go v1.71.1 server.go:1035、server.go:1038、server.go:1046）。
   # etcd は NumStreamWorkers を指定しない（etcd v3.6.8 server/etcdserver/api/v3rpc/grpc.go:44-78）。
-  # 実験 0013（#97）で、使い回しの起きない既定の構成では受信と戻りが同じ goroutine で動くことを確かめた（365 件、
+  # 実験 0013（#97）で、使い回しの起きないデフォルトの構成では受信と戻りが同じ goroutine で動くことを確かめた（365 件、
   # record_test.go）。そこでは goroutine が Txn を続けて受けることがなく、ルールがその場合に正しく結ぶかは実機では
   # 確かめていない（作ったデータのテストだけ）。同じ goroutine が同じキーの Txn を続けて受けると、両方の戻りの行に結ぶ。
   - name: etcd-txn-goroutine
@@ -85,12 +85,12 @@ rules:
       - {from: {probe: kcm-deployment-add-event, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}, next: true}
       - {from: {probe: kcm-deployment-update-event, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}, next: true}
       - {from: {probe: kcm-replicaset-add-event, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}, next: true}
-  # ReplicaSet を受けた Deployment controller と、Pod を受けた ReplicaSet controller は、持ち主（OwnerReferences）の
-  # キーを Add する。行は持ち主を解決する前の行で（Kubernetes v1.36.0 pkg/controller/deployment/deployment_controller.go
-  # L236-L251、pkg/controller/replicaset/replica_set.go L466-L486）、持ち主が見つからなければ Add を呼ばない。そこで、
-  # handler の行の次に同じ goroutine で観測した Add のうち、キーが持ち主のキーと同じものだけに結ぶ。持ち主のキーは、
-  # 記録の中の持ち主のイベント（UID が持ち主の UID と同じもの）の namespace と name から引く（0002 の案C と同じ）。
-  # 持ち主のない ReplicaSet（Pod）は、合う Deployment（ReplicaSet）をいくつも Add しうるが、次の1つにしか結ばない。
+  # ReplicaSet を受けた Deployment controller と、Pod を受けた ReplicaSet controller は、所有者（OwnerReferences）の
+  # キーを Add する。行は所有者を解決する前の行で（Kubernetes v1.36.0 pkg/controller/deployment/deployment_controller.go
+  # L236-L251、pkg/controller/replicaset/replica_set.go L466-L486）、所有者が見つからなければ Add を呼ばない。そこで、
+  # handler の行の次に同じ goroutine で観測した Add のうち、キーが所有者のキーと同じものだけに結ぶ。所有者のキーは、
+  # 記録の中の所有者のイベント（UID が所有者の UID と同じもの）の namespace と name から引く（0002 の案C と同じ）。
+  # 所有者のない ReplicaSet（Pod）は、合う Deployment（ReplicaSet）をいくつも Add しうるが、次の1つにしか結ばない。
   - name: kcm-handler-goroutine
     kind: goroutine
     sameComponent: true
@@ -125,7 +125,7 @@ rules:
     edges:
       - {from: {probe: kcm-deployment-sync, fields: [key]}, to: {probe: kcm-deployment-sync-got, fields: [namespace, name], sep: "/"}, next: true}
       - {from: {probe: kcm-replicaset-sync, fields: [key]}, to: {probe: kcm-replicaset-sync-got, fields: [namespace, name], sep: "/"}, next: true}
-  # 0002 の案C: sync が読んだオブジェクトの UID と、sync の中で作ったオブジェクトの持ち主の UID で結ぶ。同じ
+  # 0002 の案C: sync が読んだオブジェクトの UID と、sync の中で作ったオブジェクトの所有者の UID で結ぶ。同じ
   # オブジェクトの次の sync までの作成を、すべてその sync に結ぶ（ReplicaSet controller は1回の sync で Pod を
   # いくつも、別の goroutine で作る）。controller が書き込んだ resourceVersion を覚える関数は、Pod のものだけを結ぶ。
   - name: kcm-owner-uid
@@ -149,7 +149,7 @@ rules:
   #   updateRS から enqueueRS、replica_set.go:374）と、Pod の更新を受けた handler の Add（replica_set.go:506 の
   #   updatePod から replica_set.go:459）。
   # - 失敗した sync を積み直す Add。sync は、controller が書いたものがまだ informer のキャッシュに届いていなければ
-  #   誤りを返し（replica_set.go:767）、processNextWorkItem が AddRateLimited で積み直す（replica_set.go:641）。
+  #   エラーを返し（replica_set.go:767）、processNextWorkItem が AddRateLimited で積み直す（replica_set.go:641）。
   #   待ちの時間のあと、workqueue が Add する（staging/src/k8s.io/client-go/util/workqueue/delaying_queue.go:305）。
   #   この Add は kcm-workqueue-add では観測しない（probecatalog の kcm-workqueue-add）ので、Add の中の分岐の行を結ぶ。
   # そのまま sync まで進むと、ほかの Add とまとめられたかどうかでたどれるかが変わり、名前だけを変えて送っても、関係する
@@ -163,7 +163,7 @@ rules:
       - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-add, fields: [key]}}
       - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-merged, fields: [key]}}
       - {from: {probe: kcm-replicaset-created, fields: [namespace, name], sep: "/"}, to: {probe: kcm-workqueue-insert, fields: [key]}}
-  # 0002 の案C: controller が書き込んだ Pod の resourceVersion と持ち主の UID で、その Pod を受け取った handler に結ぶ。
+  # 0002 の案C: controller が書き込んだ Pod の resourceVersion と所有者の UID で、その Pod を受け取った handler に結ぶ。
   - name: kcm-pod-written
     kind: resourceVersion
     require: {resource: "pods"}
@@ -234,7 +234,7 @@ rules:
     kind: resourceVersion
     edges:
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: scheduler-queue-add, fields: [resourceVersion]}}
-      # v1.9 以前は scheduler-queue-add を置けない（probes.yaml）。assume する Pod は、informer が受け取った Pod の写しか、やり直しで
+      # v1.9 以前は scheduler-queue-add を置けない（probes.yaml）。assume する Pod は、informer が受け取った Pod のコピーか、やり直しで
       # kube-apiserver から取り直した Pod（v1.6.13 plugin/pkg/scheduler/factory/factory.go:539）なので、resourceVersion で直接結ぶ
       # （#980）。
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: scheduler-assume, fields: [resourceVersion]}, unlessObserved: [scheduler-queue-add]}

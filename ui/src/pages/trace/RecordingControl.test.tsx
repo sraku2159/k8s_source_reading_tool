@@ -14,7 +14,7 @@ async function openControl(traces: FakeServices["traces"], goals?: FakeServices[
   return screen.findByRole("region", { name: "画面の外から送るときの記録" });
 }
 
-/** 記録の途中かどうかを変数で持つ偽の記録。 */
+/** 記録の途中かどうかを変数で持つフェイクの記録。 */
 function fakeRecorder() {
   const state = { recording: false, traceId: "", starts: 0, stops: 0, goalIds: [] as string[] };
   const traces: FakeServices["traces"] = {

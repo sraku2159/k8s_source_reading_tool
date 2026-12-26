@@ -1,4 +1,4 @@
-// Package fake は port.CodeNavigator の偽の実装。テストが登録した結果を返す。
+// Package fake は port.CodeNavigator のフェイク実装。テストが登録した結果を返す。
 package fake
 
 import (
@@ -27,7 +27,7 @@ type key struct {
 	pos  domain.Position
 }
 
-// Navigator は port.CodeNavigator の偽の実装。登録のない位置には空の結果を返す。
+// Navigator は port.CodeNavigator のフェイク実装。登録のない位置には空の結果を返す。
 type Navigator struct {
 	mu      sync.Mutex
 	results map[key][]domain.Position
@@ -78,7 +78,7 @@ func (n *Navigator) References(_ context.Context, pos domain.Position) ([]domain
 	return n.lookup(References, pos)
 }
 
-// Overriding は、port.BufferOverrider も満たす偽の CodeNavigator。問い合わせの結果は Navigator と同じく
+// Overriding は、port.BufferOverrider も満たすフェイクの CodeNavigator。問い合わせの結果は Navigator と同じく
 // 登録したものを返し（渡された中身では変わらない）、渡された中身は Overrider が覚えておく。
 type Overriding struct {
 	*Navigator
@@ -92,7 +92,7 @@ func NewOverriding() *Overriding {
 	return &Overriding{Navigator: New(), Overrider: bufferoverriderfake.New()}
 }
 
-// Classifying は、port.TokenClassifier も満たす偽の CodeNavigator。語は Classifier に登録したものを返す。
+// Classifying は、port.TokenClassifier も満たすフェイクの CodeNavigator。語は Classifier に登録したものを返す。
 type Classifying struct {
 	*Navigator
 	*tokenclassifierfake.Classifier
@@ -105,7 +105,7 @@ func NewClassifying() *Classifying {
 	return &Classifying{Navigator: New(), Classifier: tokenclassifierfake.New()}
 }
 
-// OverridingClassifying は、port.BufferOverrider と port.TokenClassifier の両方を満たす偽の CodeNavigator。
+// OverridingClassifying は、port.BufferOverrider と port.TokenClassifier の両方を満たすフェイクの CodeNavigator。
 // 語は渡された中身では変わらず、Classifier に登録したものを返す。
 type OverridingClassifying struct {
 	*Overriding

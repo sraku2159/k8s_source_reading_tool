@@ -17,7 +17,7 @@ export interface DefinitionKindLike {
   errors: readonly DefinitionErrorLike[];
 }
 
-/** 外の定義の置き場を読んだ結果（api/ui/v1 の DefinitionReport）。 */
+/** 外の定義のディレクトリを読んだ結果（api/ui/v1 の DefinitionReport）。 */
 export interface DefinitionReportLike {
   dir: string;
   kinds: readonly DefinitionKindLike[];
@@ -25,7 +25,7 @@ export interface DefinitionReportLike {
 }
 
 /**
- * 外から渡した定義の一覧と誤り、読み直すボタン。reloading は、読み直している途中か。reloaded は、最後に読み直した時刻と、前と
+ * 外から渡した定義の一覧とエラー、読み直すボタン。reloading は、読み直している途中か。reloaded は、最後に読み直した時刻と、前と
  * 何が変わったか。
  */
 export function DefinitionsSection({

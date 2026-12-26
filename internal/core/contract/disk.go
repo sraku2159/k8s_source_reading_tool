@@ -13,7 +13,7 @@ import (
 // DiskInventoryFixture は DiskInventory の契約テストの入力。
 type DiskInventoryFixture struct {
 	Inventory port.DiskInventory
-	// Versions は、置き場に取り出してあるソースのバージョン。Built のものを含む2つ以上。
+	// Versions は、ディレクトリに取り出してあるソースのバージョン。Built のものを含む2つ以上。
 	Versions []DiskVersion
 }
 

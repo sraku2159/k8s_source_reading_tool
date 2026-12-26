@@ -53,7 +53,7 @@ type PodSimulatorConfig struct {
 // 消している途中の（deletionTimestamp のある）Pod は、kubelet と同じく、サンドボックスを消してから猶予0で消す。
 // kubelet がいないと、Node に割り当てられた Pod は Terminating のまま残るため。
 //
-// 1つの Pod でそろえられなくても、ほかの Pod は続け、誤りをまとめて返す。次の Sync で同じ状態に向けてやり直す。
+// 1つの Pod でそろえられなくても、ほかの Pod は続け、エラーをまとめて返す。次の Sync で同じ状態に向けてやり直す。
 type PodSimulator struct {
 	conn      *kubeclient.Connection
 	node      string
@@ -244,7 +244,7 @@ func forceDelete(uid k8stypes.UID) metav1.DeleteOptions {
 	return metav1.DeleteOptions{GracePeriodSeconds: ptr(int64(0)), Preconditions: &metav1.Preconditions{UID: &uid}}
 }
 
-// isGone は、Pod がもうないか、同じ名前の別の Pod に変わっていた誤りなら true を返す。
+// isGone は、Pod がもうないか、同じ名前の別の Pod に変わっていたエラーなら true を返す。
 func isGone(err error) bool {
 	return apierrors.IsNotFound(err) || apierrors.IsConflict(err)
 }

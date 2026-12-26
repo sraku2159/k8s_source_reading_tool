@@ -1,10 +1,10 @@
 // Package forkcapture は、Box の中の port.Captures の本物の実装。詳しく記録する関数の入口で当たったスレッドだけを
 // 止めてスナップショット（子のプロセス）を作らせ（Forker、forksnap のヘルパー）、スナップショットのコアダンプを取り（Dumper、gcore）、
-// zstd で縮めてデータ置き場に置き、開くときに伸ばして Delve で読む（DumpOpener）
+// zstd で縮めてデータディレクトリに置き、開くときに伸ばして Delve で読む（DumpOpener）
 // （docs/decisions/0019-detailed-functions.md の案G、docs/experiments/0024-detail-cost.md の「スナップショットのコアダンプの大きさと圧縮」）。
 //
-// スナップショットの目録の正はデータ置き場のファイルで、エージェントを起動し直しても一覧に残る。スナップショットにはプロセスのメモリの
-// 中身（鍵やトークン）が入るので、ファイルは持ち主だけが読める権限（0600、ディレクトリは 0700）にする。
+// スナップショットの目録の正はデータディレクトリのファイルで、エージェントを起動し直しても一覧に残る。スナップショットにはプロセスのメモリの
+// 中身（鍵やトークン）が入るので、ファイルは所有者だけが読める権限（0600、ディレクトリは 0700）にする。
 //
 // コアダンプは1つずつ取る（同時に取ると Lease の間隔が延びる。実験 0024）。取っているあいだに来た当たりは、
 // 決まった数まで待たせ、それを超えたらスナップショットを捨てて domain.CaptureBusy で知らせる。当たったスレッドは、スナップショットを
@@ -25,15 +25,15 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Forker は、プロセスに取り付けて、関数の入口に当たったときにスナップショットを作らせる（forksnap のヘルパー）。
+// Forker は、プロセスにアタッチして、関数の入口に当たったときにスナップショットを作らせる（forksnap のヘルパー）。
 type Forker interface {
-	// Fork は p に取り付ける。p がなければ domain.ErrNotFound を返す。
+	// Fork は p にアタッチする。p がなければ domain.ErrNotFound を返す。
 	Fork(ctx context.Context, p domain.Process) (ForkSession, error)
 }
 
-// ForkSession は、1つのプロセスへの取り付け。
+// ForkSession は、1つのプロセスへのアタッチ。
 type ForkSession interface {
-	// SetFunctions はスナップショットを取る関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit は取り付けのあいだ
+	// SetFunctions はスナップショットを取る関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit はアタッチのあいだ
 	// 続けて数える）。プロセスにない関数があれば domain.ErrNotFound を返し、前のまま続ける。空なら何も取らない。
 	SetFunctions(ctx context.Context, targets []forksnap.Target) error
 	// Hits は、入口に当たるたびに1つ届く。プロセスが終わるか Close すると閉じる。
@@ -49,7 +49,7 @@ type Dumper interface {
 
 // Config は Captures の設定。
 type Config struct {
-	// Dir はスナップショットを置くディレクトリ（コンテナのデータ置き場の中）。なければ作る。
+	// Dir はスナップショットを置くディレクトリ（コンテナのデータディレクトリの中）。なければ作る。
 	Dir string
 	// Forker、Dumper、Opener は必須。
 	Forker Forker
@@ -61,7 +61,7 @@ type Config struct {
 	Pending int
 	// Now は時刻を返す。nil なら time.Now。
 	Now func() time.Time
-	// OnError は、呼び出し側に返さない誤り（前のエージェントが残したファイルを消せなかったこと、前に取ったものの
+	// OnError は、呼び出し側に返さないエラー（前のエージェントが残したファイルを消せなかったこと、前に取ったものの
 	// バイナリを残せなかったこと）を受け取る。nil なら捨てる。
 	OnError func(error)
 }
@@ -69,7 +69,7 @@ type Config struct {
 // DefaultPending は Config.Pending のデフォルト。
 const DefaultPending = 4
 
-// eventBuffer は Events の容量。溢れたら捨てる（受け手を待ってコアダンプを止めない。スナップショットは一覧に残る）。
+// eventBuffer は Events の容量。溢れたら捨てる（受信側を待ってコアダンプを止めない。スナップショットは一覧に残る）。
 const eventBuffer = 256
 
 // Captures は port.Captures を満たす。
@@ -124,7 +124,7 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	return s, nil
 }
 
-// CapturePaused は、p に止めた状態で取り付ける（Delve が付いていて ptrace を使えないあいだ）。ヘルパーは
+// CapturePaused は、p に止めた状態でアタッチする（Delve が付いていて ptrace を使えないあいだ）。ヘルパーは
 // session の Resume で付ける。止めたことは domain.CapturePaused で知らせる。
 func (c *Captures) CapturePaused(_ context.Context, p domain.Process) (port.CaptureSession, error) {
 	c.mu.Lock()
@@ -147,7 +147,7 @@ func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.Ca
 	return domain.CaptureID(fmt.Sprintf("%s-%d-%d", component, at.UnixNano(), n))
 }
 
-// detach は、終わった取り付けを外す（同じプロセスにもう一度取り付けられるように）。
+// detach は、終わったアタッチを外す（同じプロセスにもう一度アタッチできるように）。
 func (c *Captures) detach(s *session) {
 	c.mu.Lock()
 	if c.sessions[s.process.PID] == s {

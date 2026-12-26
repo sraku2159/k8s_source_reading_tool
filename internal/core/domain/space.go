@@ -9,7 +9,7 @@ type Space string
 const (
 	// SpaceUnknown は、分からない（読めなかった、古い記録）。
 	SpaceUnknown Space = ""
-	// SpaceRegister は、変数そのものがレジスタにある。値そのものの空間にだけ使い、指す先の空間には使わない。
+	// SpaceRegister は、変数そのものがレジスタにある。値そのものの空間にだけ使い、ポインタの先の空間には使わない。
 	SpaceRegister Space = "register"
 	// SpaceStack は、観測した goroutine のスタック。
 	SpaceStack Space = "stack"
@@ -48,8 +48,8 @@ func (s Space) Known() bool {
 // CheckSpaces は、v とその中の値が空間の決まりを守っているかを確かめ、守っていない最初の値を返す。決まりは次のとおり。
 //   - Space と PointsTo は Known な空間。
 //   - PointsTo は SpaceRegister にならない（レジスタを指す値はない）。
-//   - Space が SpaceRegister なら Address は 0（レジスタに番地はない）。
-//   - 読めなかった値（Unreadable が空でない）は、指す先を読めていないので PointsTo が SpaceUnknown。
+//   - Space が SpaceRegister なら Address は 0（レジスタにアドレスはない）。
+//   - 読めなかった値（Unreadable が空でない）は、ポインタの先を読めていないので PointsTo が SpaceUnknown。
 func (v Value) CheckSpaces() error {
 	switch {
 	case !v.Space.Known():

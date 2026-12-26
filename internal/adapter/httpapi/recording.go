@@ -31,7 +31,7 @@ type Recording interface {
 	SubmissionFailed(id domain.TraceID, f domain.SubmitFailure)
 	// RecordStart は、コンポーネントを起動する操作 run を、最初のコンポーネントを動かす前から、run が終わるまで記録する。
 	// component は run が起動するただ1つのコンポーネントで、空なら、クラスタのすべてのコンポーネントを起動する。run の
-	// 誤りをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。
+	// エラーをそのまま返す。記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。
 	RecordStart(ctx context.Context, component domain.ComponentName, run func(context.Context) error) error
 	// Current は記録の途中のトレースの ID を返す。
 	Current() (domain.TraceID, bool)
@@ -191,9 +191,9 @@ func addCurrentTrace(ctx context.Context, r Recording, goals GoalTraces, goal do
 	return addTrace(ctx, goals, goal, id)
 }
 
-// recordingStartError は、送信の前に記録を始められなかった誤り err を、failed_precondition の Connect の誤りにし、
-// 理由（uiv1.RecordingStartFailure）を誤りの詳細に付ける（docs/decisions/0020-submit-when-recording-fails.md）。
-// 呼び出しの取り消しと期限切れは、記録の失敗ではないので、ほかの誤りと同じに返す。
+// recordingStartError は、送信の前に記録を始められなかったエラー err を、failed_precondition の Connect のエラーにし、
+// 理由（uiv1.RecordingStartFailure）をエラーの詳細に付ける（docs/decisions/0020-submit-when-recording-fails.md）。
+// 呼び出しの取り消しと期限切れは、記録の失敗ではないので、ほかのエラーと同じに返す。
 func recordingStartError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return toConnectError(err)
@@ -205,8 +205,8 @@ func recordingStartError(err error) error {
 	return ce
 }
 
-// recordingStartFailure は、記録を始められなかった誤り err から、どのコンポーネントで、どの種類の理由で
-// 失敗したかを取り出す。コンポーネントは domain.ComponentError から、理由は domain の誤りから見分ける。
+// recordingStartFailure は、記録を始められなかったエラー err から、どのコンポーネントで、どの種類の理由で
+// 失敗したかを取り出す。コンポーネントは domain.ComponentError から、理由は domain のエラーから見分ける。
 func recordingStartFailure(err error) *uiv1.RecordingStartFailure {
 	f := &uiv1.RecordingStartFailure{Reason: recordingFailureReason(err), Message: err.Error()}
 	var ce domain.ComponentError
@@ -216,7 +216,7 @@ func recordingStartFailure(err error) *uiv1.RecordingStartFailure {
 	return f
 }
 
-// recordingFailureReason は、記録を始められなかった誤り err の理由の種類を返す。
+// recordingFailureReason は、記録を始められなかったエラー err の理由の種類を返す。
 func recordingFailureReason(err error) uiv1.RecordingFailureReason {
 	switch {
 	case errors.Is(err, domain.ErrTracefsMissing):

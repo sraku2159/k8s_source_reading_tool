@@ -20,7 +20,7 @@ type NodeObservation struct {
 }
 
 // NodeSimulatorFixture は NodeSimulator の契約テストの入力。Observe、MarkNotReady、Remove は、Sync の結果を
-// 実装の外（kube-apiserver か、偽の実装の中）から読み書きする。
+// 実装の外（kube-apiserver か、フェイク実装の中）から読み書きする。
 type NodeSimulatorFixture struct {
 	Simulator port.NodeSimulator
 	// Observe は、模擬する Node の今の状態を返す。Node がなければ false。

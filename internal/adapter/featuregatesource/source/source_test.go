@@ -260,7 +260,7 @@ func TestMinCompatibilityVersion(t *testing.T) {
 		current = rules(`new=(.+)`)
 	}
 
-	// バージョンが分からなければ、どちらのデフォルトの値とも決めずに誤りにする。
+	// バージョンが分からなければ、どちらのデフォルトの値とも決めずにエラーにする。
 	unknown, err := source.New(files{kubeCommit: {"pkg/features/kube_features.go": compatFeatures}}, sourceversion.KubeVersionRules)
 	if err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-// Package fake は port.ObjectSubmitter の偽の実装。オブジェクトをメモリに持つ。マニフェストは読まないので、
+// Package fake は port.ObjectSubmitter のフェイク実装。オブジェクトをメモリに持つ。マニフェストは読まないので、
 // patch と apply は中身を重ねず、patch は今のマニフェストを残し、apply は送られたマニフェストに置き換える。
 package fake
 
@@ -31,7 +31,7 @@ type Submission struct {
 	Result    domain.SubmitResult
 }
 
-// Submitter は port.ObjectSubmitter の偽の実装。
+// Submitter は port.ObjectSubmitter のフェイク実装。
 type Submitter struct {
 	mu          sync.Mutex
 	objects     map[objectKey]stored

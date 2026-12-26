@@ -1,6 +1,6 @@
-// Package fake は port.TraceStore の偽の実装。トレースをメモリに持つ。
+// Package fake は port.TraceStore のフェイク実装。トレースをメモリに持つ。
 //
-// 保存と読み出しのたびに JSON で写しを作り、呼び出し側と中身を共有しない。
+// 保存と読み出しのたびに JSON でコピーを作り、呼び出し側と中身を共有しない。
 // そのため、ファイルなどに保存する実装と同じく、時刻のモノトニックな読みは保存されない。
 package fake
 
@@ -28,7 +28,7 @@ type Backend struct {
 	traces  map[domain.TraceID]*record
 }
 
-// Store は port.TraceStore の偽の実装。
+// Store は port.TraceStore のフェイク実装。
 type Store struct {
 	backend *Backend
 }

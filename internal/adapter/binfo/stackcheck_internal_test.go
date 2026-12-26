@@ -29,18 +29,18 @@ func arm64Code(words ...uint32) []byte {
 	return b
 }
 
-// morestackAt と otherAt は、テストの関数が呼ぶ番地。morestackAt だけを runtime.morestack の仲間とみなす。
+// morestackAt と otherAt は、テストの関数が呼ぶアドレス。morestackAt だけを runtime.morestack の仲間とみなす。
 const (
 	morestackAt = 0x20000
 	otherAt     = 0x21000
 )
 
-// x86Call は、番地 at に置く、to への CALL の機械語。
+// x86Call は、アドレス at に置く、to への CALL の機械語。
 func x86Call(at, to uint64) []byte {
 	return binary.LittleEndian.AppendUint32([]byte{0xe8}, uint32(to-at-5))
 }
 
-// arm64Branch は、番地 at に置く、to への BL（call が true）か B の語。
+// arm64Branch は、アドレス at に置く、to への BL（call が true）か B の語。
 func arm64Branch(at, to uint64, call bool) uint32 {
 	w := uint32(0x14000000)
 	if call {
@@ -49,7 +49,7 @@ func arm64Branch(at, to uint64, call bool) uint32 {
 	return w | uint32(int64(to-at)/4)&0x03ffffff
 }
 
-// body は、番地 entry から end までの関数。blocks の機械語をそれぞれの番地に置き、残りを NOP で埋める。
+// body は、アドレス entry から end までの関数。blocks の機械語をそれぞれのアドレスに置き、残りを NOP で埋める。
 func body(arch Arch, entry, end uint64, blocks map[uint64][]byte) function {
 	nop := []byte{0x90}
 	if arch == ARM64 {

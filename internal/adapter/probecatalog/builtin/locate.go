@@ -32,7 +32,7 @@ var (
 	errVariableMissing = errors.New("an expression reads a variable that is not visible there")
 )
 
-// ambiguousError は、手がかりを満たす行が2つ以上あった誤り。errors.Is で errAnchorAmbiguous と見分け、errors.As で
+// ambiguousError は、手がかりを満たす行が2つ以上あったエラー。errors.Is で errAnchorAmbiguous と見分け、errors.As で
 // 候補の行を取り出す。
 type ambiguousError struct{ lines []int }
 
@@ -41,7 +41,7 @@ func (e ambiguousError) Error() string {
 }
 func (e ambiguousError) Is(target error) bool { return target == errAnchorAmbiguous }
 
-// variableError は、見えない変数があった誤り。errors.Is で errVariableMissing と見分け、errors.As で名前を取り出す。
+// variableError は、見えない変数があったエラー。errors.Is で errVariableMissing と見分け、errors.As で名前を取り出す。
 type variableError struct{ names []string }
 
 func (e variableError) Error() string        { return fmt.Sprintf("%v: %v", e.names, errVariableMissing) }
@@ -119,7 +119,7 @@ func matchingLines(lines []string, first, last int, a lineAnchor) []int {
 }
 
 // missingVariables は、exprs（条件と取り出す式）が読む変数のうち、visible にないものを、式に出てくる順に返す。
-// 解析できない式は誤りにする。純粋な関数。
+// 解析できない式はエラーにする。純粋な関数。
 func missingVariables(exprs []string, visible []string) ([]string, error) {
 	var out []string
 	for _, e := range exprs {

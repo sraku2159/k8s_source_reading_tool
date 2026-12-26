@@ -3,7 +3,7 @@ import type { ComponentPins } from "./componentPins";
 import { canChooseLaunch, findLaunchChoice, launchChoice, launchChoices, type LaunchChoice } from "./launchMode";
 
 /**
- * 合わせて起動するか、そのまま起動するかの選択（docs/decisions/0036-dynamic-capabilities.md の「流れ」）。すべて同じ
+ * 合わせて起動するか、そのまま起動するかの選択（docs/decisions/0036-dynamic-capabilities.md の「ストリーム」）。すべて同じ
  * バージョンのときは選べないが、隠さずに、選べない理由と、どちらになるかを出す。pins は入力したコンポーネントごとの
  * バージョン、chosen は選んだもの（まだ選んでいなければ undefined）。
  */

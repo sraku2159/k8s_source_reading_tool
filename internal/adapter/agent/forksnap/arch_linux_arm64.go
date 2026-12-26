@@ -5,7 +5,7 @@ import "golang.org/x/sys/unix"
 // breakInsn は `BRK #0`。
 var breakInsn = []byte{0x00, 0x00, 0x20, 0xd4}
 
-// trapAdvance は、BRK に当たったあとのプログラムカウンタが、置いた番地から進んでいる分（arm64 は進まない）。
+// trapAdvance は、BRK に当たったあとのプログラムカウンタが、置いたアドレスから進んでいる分（arm64 は進まない）。
 const trapAdvance = 0
 
 func pc(r *unix.PtraceRegs) uint64         { return r.Pc }

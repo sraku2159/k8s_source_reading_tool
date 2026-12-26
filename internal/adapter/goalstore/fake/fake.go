@@ -1,4 +1,4 @@
-// Package fake は port.GoalStore の偽の実装。ゴールをメモリに持つ。
+// Package fake は port.GoalStore のフェイク実装。ゴールをメモリに持つ。
 package fake
 
 import (
@@ -32,7 +32,7 @@ type saved struct {
 	seq  int
 }
 
-// New は空の置き場を返す。
+// New は空の保存先を返す。
 func New() *Store { return &Store{} }
 
 func (s *Store) now() time.Time {

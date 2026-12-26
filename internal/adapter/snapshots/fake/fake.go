@@ -1,4 +1,4 @@
-// Package fake は port.Snapshots の偽の実装。テストが用意した goroutine とスタックを、取った瞬間のまま覚えて返す。
+// Package fake は port.Snapshots のフェイク実装。テストが用意した goroutine とスタックを、取った瞬間のまま覚えて返す。
 package fake
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Goroutine は、偽のプロセスの中の goroutine と、そのスタックと値。
+// Goroutine は、フェイクのプロセスの中の goroutine と、そのスタックと値。
 type Goroutine struct {
 	domain.Goroutine
 	Stack  []domain.Frame
@@ -22,7 +22,7 @@ type Goroutine struct {
 	Refs map[domain.ValueRef]domain.Value
 }
 
-// Process は、偽のプロセスと、ダンプを取ったときに入る goroutine。
+// Process は、フェイクのプロセスと、ダンプを取ったときに入る goroutine。
 type Process struct {
 	domain.Process
 	Goroutines []Goroutine
@@ -42,7 +42,7 @@ type stored struct {
 	dumps    map[domain.ComponentName]dump
 }
 
-// Snapshots は port.Snapshots の偽の実装。
+// Snapshots は port.Snapshots のフェイク実装。
 type Snapshots struct {
 	mu        sync.Mutex
 	processes map[domain.ComponentName]*process

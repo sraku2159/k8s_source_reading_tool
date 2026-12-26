@@ -25,7 +25,7 @@ func TestValueCheckSpaces(t *testing.T) {
 		{Name: "old"}, // 古い記録: すべて分からない
 		{Name: "r", Space: domain.SpaceRegister, PointsTo: domain.SpaceHeap},
 		{Name: "s", Space: domain.SpaceStack, Address: 0xc000010000, PointsTo: domain.SpaceRodata},
-		{Name: "a", Address: 0x7f0000000000}, // 番地は分かるが空間を決められない
+		{Name: "a", Address: 0x7f0000000000}, // アドレスは分かるが空間を決められない
 		{Name: "u", Space: domain.SpaceStack, Address: 0xc000010008, Unreadable: "memory"},
 		{Name: "p", Space: domain.SpaceRegister, PointsTo: domain.SpaceHeap, Children: []domain.Value{
 			{Name: "f", Space: domain.SpaceHeap, Address: 0xc000200000, PointsTo: domain.SpaceData},

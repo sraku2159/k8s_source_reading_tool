@@ -6,7 +6,7 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// 版 4 の中身（api/trace/v1）と domain の型のあいだの変換のうち、保存形式に固有のもの（値の行）。ほかの変換は、
+// バージョン 4 の中身（api/trace/v1）と domain の型のあいだの変換のうち、保存形式に固有のもの（値の行）。ほかの変換は、
 // UI の API（httpapi）と共有する traceproto に置く。
 
 func valuesLineToProto(id domain.StepID, v domain.StepValues) *tracev1.ValuesLine {

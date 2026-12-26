@@ -116,7 +116,7 @@ func (s Source) Flags(ctx context.Context, component domain.ComponentName, src d
 	}
 }
 
-// firstLine は、誤りの文に添える、out の最初の行を返す。
+// firstLine は、エラーの文に添える、out の最初の行を返す。
 func firstLine(out []byte) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	return line

@@ -30,7 +30,7 @@ type goalBreakpointsSetup struct {
 	store *failingGoalStore
 }
 
-// failingGoalStore は、fail が立っているあいだ Update に失敗する置き場。
+// failingGoalStore は、fail が立っているあいだ Update に失敗する保存先。
 type failingGoalStore struct {
 	*goalstorefake.Store
 	mu   sync.Mutex
@@ -192,8 +192,8 @@ func TestGoalBreakpointsLeave(t *testing.T) {
 }
 
 // 今のゴールがあるあいだは、置く・外すがゴールの場所にも残る。同じ場所にほかのブレークポイントが残っていれば外さない。
-// ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。ブレークポイントを置く前に読んだ版でも
-// 書き換えられる（置く・外すは版を変えない）。
+// ゴールの書き換え（Goals.Update）は、ブレークポイントの場所を前のままにする。ブレークポイントを置く前に読んだバージョンでも
+// 書き換えられる（置く・外すはバージョンを変えない）。
 func TestGoalBreakpointsSetAndClearRecord(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()
@@ -292,7 +292,7 @@ func TestGoalBreakpointsMissingGoal(t *testing.T) {
 	}
 }
 
-// 今置けない場所（取り付けられないプロセス）は Failed に理由が入り、ほかの場所は置く。置けなかった場所も覚えて
+// 今置けない場所（アタッチできないプロセス）は Failed に理由が入り、ほかの場所は置く。置けなかった場所も覚えて
 // Breakpoints に入り、Clear で外すとゴールからも外れる。
 func TestGoalBreakpointsOpenReportsFailures(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
@@ -345,7 +345,7 @@ func TestGoalBreakpointsOverlapsAfterStart(t *testing.T) {
 	}
 }
 
-// ゴールの記録を書き換えられないときは、置いたブレークポイントを外して誤りを返す。
+// ゴールの記録を書き換えられないときは、置いたブレークポイントを外してエラーを返す。
 func TestGoalBreakpointsSetRollsBack(t *testing.T) {
 	s := newGoalBreakpointsSetup(t)
 	ctx := t.Context()

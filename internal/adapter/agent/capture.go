@@ -9,18 +9,18 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// CaptureSessionID は、エージェントの中のスナップショットを取る仕組みの取り付け（port.CaptureSession）を指す。
+// CaptureSessionID は、エージェントの中のスナップショットを取る仕組みのアタッチ（port.CaptureSession）を指す。
 type CaptureSessionID string
 
 // CaptureAPI は、詳しく記録する関数のスナップショット（docs/decisions/0019-detailed-functions.md の案G、port.Captures）を
-// Box の中で取り、開く操作。スナップショットは Box のデータ置き場に置き、開くのも Box の中で行う（スナップショットの 0011 と同じ形）。
+// Box の中で取り、開く操作。スナップショットは Box のデータディレクトリに置き、開くのも Box の中で行う（スナップショットの 0011 と同じ形）。
 //
-// 取り付けは、AttachTrace と同じく、エージェントが起動してまだ止めていないプロセスにだけできる。スナップショットの ID は、
+// アタッチは、AttachTrace と同じく、エージェントが起動してまだ止めていないプロセスにだけできる。スナップショットの ID は、
 // 実装がファイルの名前に使いうるので、1つのパスの要素（区切り、. と .. を含まない）でなければ
 // domain.ErrInvalidArgument を返す。知らない ID には domain.ErrNotFound を返す。
 type CaptureAPI interface {
-	// AttachCapture は p にスナップショットを取る仕組みを取り付け、その ID を返す。Config.Captures が nil なら domain.ErrNotReady、
-	// 同じプロセスに取り付けていれば domain.ErrAlreadyExists を返す。
+	// AttachCapture は p にスナップショットを取る仕組みをアタッチし、その ID を返す。Config.Captures が nil なら domain.ErrNotReady、
+	// 同じプロセスにアタッチしていれば domain.ErrAlreadyExists を返す。
 	AttachCapture(ctx context.Context, p domain.Process) (CaptureSessionID, error)
 	// SetCapturePlan は port.CaptureSession.SetPlan。
 	SetCapturePlan(ctx context.Context, id CaptureSessionID, plan domain.CapturePlan) error
@@ -40,19 +40,19 @@ type CaptureAPI interface {
 
 var _ CaptureAPI = (*Agent)(nil)
 
-// PausableCaptures は、取り付けたまま、スナップショットを取るのを止めたり再開したりできる port.Captures。
+// PausableCaptures は、アタッチしたまま、スナップショットを取るのを止めたり再開したりできる port.Captures。
 //
 // ptrace は1つのプロセスに1つしか付けられない。fork でスナップショットを取る実装（forkcapture）はプロセスに ptrace を
 // 付けるので、デバッガ（Delve）を同じプロセスに付けるあいだは、その実装の ptrace を外しておく必要がある。エージェントは、
 // Captures がこの interface を満たすとき、AttachDebug の前と、スナップショットのために止める（FreezeForSnapshot、
-// gcore も ptrace を付ける）前に、同じプロセスの取り付けを止め（Pause）、デバッガを外し、プロセスを動かして、
+// gcore も ptrace を付ける）前に、同じプロセスのアタッチを止め（Pause）、デバッガを外し、プロセスを動かして、
 // ほかに ptrace を付けるものがなくなったら再開する（Resume）。デバッガを付けているか止めているプロセスに
-// AttachCapture したときは、止めた状態で取り付ける（CapturePaused）。満たさない実装では、何もしない
+// AttachCapture したときは、止めた状態でアタッチする（CapturePaused）。満たさない実装では、何もしない
 // （ptrace は実装どうしの取り合いになる）。
 type PausableCaptures interface {
 	port.Captures
-	// CapturePaused は、Capture と同じく取り付けるが、止めた状態で始める（Resume するまでスナップショットを取らない）。
-	// 返す取り付けは PausableCaptureSession を満たす。
+	// CapturePaused は、Capture と同じくアタッチするが、止めた状態で始める（Resume するまでスナップショットを取らない）。
+	// 返すアタッチは PausableCaptureSession を満たす。
 	CapturePaused(ctx context.Context, p domain.Process) (port.CaptureSession, error)
 }
 
@@ -66,13 +66,13 @@ type PausableCaptureSession interface {
 	Resume(ctx context.Context) error
 }
 
-// captures は、Box の中のスナップショットを取る仕組みの実装と、その取り付け。
+// captures は、Box の中のスナップショットを取る仕組みの実装と、そのアタッチ。
 type captures struct {
 	impl     port.Captures
 	sessions *registry[CaptureSessionID, captureEntry]
 }
 
-// captureEntry は、取り付けと、取り付けたプロセスの PID。
+// captureEntry は、アタッチと、アタッチしたプロセスの PID。
 type captureEntry struct {
 	session port.CaptureSession
 	pid     int
@@ -94,7 +94,7 @@ func (c *captures) session(id CaptureSessionID) (port.CaptureSession, error) {
 	return e.session, err
 }
 
-// pausable は、プロセス pid の取り付けのうち、止めたり再開したりできるものを返す。
+// pausable は、プロセス pid のアタッチのうち、止めたり再開したりできるものを返す。
 func (c *captures) pausable(pid int) []PausableCaptureSession {
 	var out []PausableCaptureSession
 	for _, e := range c.sessions.filter(func(e captureEntry) bool { return e.pid == pid }) {
@@ -105,7 +105,7 @@ func (c *captures) pausable(pid int) []PausableCaptureSession {
 	return out
 }
 
-// pause は、プロセス pid の取り付けを止める。1つでも止められなければ、止めたものを再開して誤りを返す。
+// pause は、プロセス pid のアタッチを止める。1つでも止められなければ、止めたものを再開してエラーを返す。
 func (c *captures) pause(ctx context.Context, pid int) error {
 	sessions := c.pausable(pid)
 	for i, s := range sessions {
@@ -116,7 +116,7 @@ func (c *captures) pause(ctx context.Context, pid int) error {
 	return nil
 }
 
-// resume は、プロセス pid の取り付けを再開する。
+// resume は、プロセス pid のアタッチを再開する。
 func (c *captures) resume(ctx context.Context, pid int) error {
 	if err := resumeAll(ctx, c.pausable(pid)); err != nil {
 		return fmt.Errorf("agent: resume captures in process %d: %w", pid, err)
@@ -142,7 +142,7 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	// デバッガの取り付けと順番に行う（デバッガを付けたかどうかを見てから取り付けるまでのあいだに、付け外しされないように）。
+	// デバッガのアタッチと順番に行う（デバッガを付けたかどうかを見てからアタッチするまでのあいだに、付け外しされないように）。
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
 	capture := c.impl.Capture

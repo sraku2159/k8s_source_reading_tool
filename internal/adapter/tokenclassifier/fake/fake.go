@@ -1,4 +1,4 @@
-// Package fake は port.TokenClassifier の偽の実装。登録した語を返す。
+// Package fake は port.TokenClassifier のフェイク実装。登録した語を返す。
 package fake
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Classifier は port.TokenClassifier の偽の実装。ファイルごとに登録した語を返し、登録していないファイルは
+// Classifier は port.TokenClassifier のフェイク実装。ファイルごとに登録した語を返し、登録していないファイルは
 // ないものとする。
 type Classifier struct {
 	mu     sync.Mutex

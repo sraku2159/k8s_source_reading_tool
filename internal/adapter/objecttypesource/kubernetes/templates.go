@@ -45,7 +45,7 @@ func TemplateKind() definitions.Kind[Template] {
 }
 
 // Templates は、組み込みのテンプレート（templates.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
-// プログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// プログラムのバグなので（テストで確かめる）、そのときは panic する。
 func Templates() []Template {
 	ts, err := LoadTemplates(templatesYAML)
 	if err != nil {
@@ -55,7 +55,7 @@ func Templates() []Template {
 }
 
 // LoadTemplates は、ObjectTemplateCatalog を YAML か JSON（protojson）で書いたファイルの中身を、テンプレートに直す。知らない項目は
-// 誤りにする。中身は validateTemplates で検証する。
+// エラーにする。中身は validateTemplates で検証する。
 func LoadTemplates(b []byte) ([]Template, error) {
 	var c catalogv1.ObjectTemplateCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

@@ -22,7 +22,7 @@ const (
 
 // KubeVersionRule は、参照先の1つのコミットから Kubernetes のバージョンを読む方法。
 type KubeVersionRule struct {
-	// Name は、読む場所の名前。誤りの文に出す。
+	// Name は、読む場所の名前。エラーの文に出す。
 	Name   string
 	Reader KubeVersionReader
 	// Path は、参照先の直下からの相対パス（/ 区切り）。
@@ -83,7 +83,7 @@ func (r KubeVersionRule) validate() error {
 
 // Read は、参照先の Kubernetes のバージョンの major と minor を返す。rules の順に試し、最初に取れたバージョンにする。readFile は
 // 参照先の直下からの相対パスのファイルの中身を、listDir はディレクトリ（空なら直下）の中身を返す。ないファイルとディレクトリに
-// ErrNotFound を包んだ誤りを返せば、飛ばして次の読み方を試す。そのほかの誤りはそのまま返す。どの読み方でも取れなければ
+// ErrNotFound を包んだエラーを返せば、飛ばして次の読み方を試す。そのほかのエラーはそのまま返す。どの読み方でも取れなければ
 // （Kubernetes でない参照先など）ErrNotFound を包んで返す。rules は Validate を通っている前提。
 func (rules KubeVersionRules) Read(readFile func(path string) ([]byte, error), listDir func(dir string) ([]DirEntry, error)) (KubeVersion, error) {
 	src := kubeVersionSource{readFile: readFile, listDir: listDir}

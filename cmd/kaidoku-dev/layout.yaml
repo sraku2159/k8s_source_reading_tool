@@ -1,23 +1,23 @@
 # フェーズ1の構成の並べ方の型（api/catalog/v1/layout.proto の RuntimeLayout）。
 #
 # docs/decisions/0006-runtime-topology.md の「決めたこと」の3、0013、0017。コントロールプレーンの各コンポーネントを
-# 1台ずつ別々のコンテナに置き、ビルドとバックエンドにもコンテナを1つずつ置く。箱の一覧はここに書かず、コンポーネント
+# 1台ずつ別々のコンテナに置き、ビルドとバックエンドにもコンテナを1つずつ置く。コンテナの一覧はここに書かず、コンポーネント
 # の一覧から組み立てる（kaidoku-dev layout で組み立てた結果を見られる）。
 #
-# 箱で動かすコマンド（cmd/kaidoku-dev/phase1.go の boxCommand）は、ここに書いたパスと箱の名前を前提にする。合っている
+# コンテナで動かすコマンド（cmd/kaidoku-dev/phase1.go の boxCommand）は、ここに書いたパスとコンテナの名前を前提にする。合っている
 # ことは cmd/kaidoku-dev のテストで確かめる。
 name: kaidoku
 network: kaidoku
 agentPort: 7070
 uiPort: 8080
 
-# shared は共有の置き場。ソース、ビルドの出力、バックエンドの作業用のディレクトリ、Delve（0015）を置き、どの箱でも
-# /srv/kaidoku に置く（ソースとビルドの出力のパスを、どの箱でも同じにするため）。
+# shared は共有ボリューム。ソース、ビルドの出力、バックエンドの作業用のディレクトリ、Delve（0015）を置き、どのコンテナでも
+# /srv/kaidoku に置く（ソースとビルドの出力のパスを、どのコンテナでも同じにするため）。
 volumes: [shared]
 
-# コンポーネントの箱。追跡（eBPF）と、Delve とコアダンプの権限を付ける。共有の置き場は読むだけ。
-# /var/lib/kaidoku は箱の中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）で、箱ごとの
-# データの置き場を当てる。箱を作り直しても中身は残り、down -data で消える（0014 の追記）。
+# コンポーネントのコンテナ。追跡（eBPF）と、Delve とコアダンプの権限を付ける。共有ボリュームは読むだけ。
+# /var/lib/kaidoku はコンテナの中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット）で、コンテナごとの
+# データディレクトリを当てる。コンテナを作り直しても中身は残り、down -data で消える（0014 の追記）。
 componentBox:
   provider: container
   image: component
@@ -27,14 +27,14 @@ componentBox:
   permissions: [ebpf, ptrace]
 
 otherBoxes:
-  # ビルドの箱。権限は付けない。作業用のディレクトリは共有の置き場に置く。
+  # ビルドのコンテナ。権限は付けない。作業用のディレクトリは共有ボリュームに置く。
   - name: build
     workload: build
     provider: container
     image: build
     mounts:
       - {volume: shared, path: /srv/kaidoku}
-  # バックエンドの箱。権限は付けない。kubeconfig を箱ごとのデータの置き場に置く。
+  # バックエンドのコンテナ。権限は付けない。kubeconfig をコンテナごとのデータボリュームに置く。
   - name: backend
     workload: backend
     provider: container
@@ -43,7 +43,7 @@ otherBoxes:
       - {volume: shared, path: /srv/kaidoku}
       - {volume: data, path: /var/lib/kaidoku, perBox: true}
 
-# kube-proxy の箱は Node を模擬する（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。kube-proxy が iptables か
+# kube-proxy のコンテナは Node を模擬する（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。kube-proxy が iptables か
 # nftables の規則を書き、エージェントが Pod のサンドボックスを作るので、pod-network の権限を足す。
 componentPermissions:
   - {component: kube-proxy, permissions: [pod-network]}

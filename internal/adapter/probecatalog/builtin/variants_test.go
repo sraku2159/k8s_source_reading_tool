@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// memoryFiles は、パスから中身への表を読む SourceFiles。broken のファイルとディレクトリは、読めない誤りにする。
+// memoryFiles は、パスから中身への表を読む SourceFiles。broken のファイルとディレクトリは、読めないエラーにする。
 type memoryFiles struct {
 	files  map[string]string
 	broken string

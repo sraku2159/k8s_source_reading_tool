@@ -7,7 +7,7 @@ import (
 )
 
 // attrGoRuntimeType は Go のリンカが型の項目に付ける DW_AT_go_runtime_type。runtime.types からの位置で、
-// その型の型の記述子（runtime._type）の番地を表す。
+// その型の型の記述子（runtime._type）のアドレスを表す。
 const attrGoRuntimeType dwarf.Attr = 0x2904
 
 // Type は、名前のある型（例: runtime.g、*main.owner）を返す。
@@ -19,10 +19,10 @@ func (b *Binary) Type(name string) (dwarf.Type, error) {
 	return b.typeOf(off)
 }
 
-// RuntimeType は、型の名前を、その型の記述子（runtime._type）の番地に直す。interface の値の中身の型が合うかを
+// RuntimeType は、型の名前を、その型の記述子（runtime._type）のアドレスに直す。interface の値の中身の型が合うかを
 // 確かめるのに使う（docs/decisions/0008-probe-expressions.md の「.(型)」）。name は Delve の式と同じく、
 // パッケージの最後の名前で書いた形（例: *etcdserverpb.TxnResponse）でも、完全なパスの形でもよい。
-// 合う型が2つ以上あるときは誤りにする。
+// 合う型が2つ以上あるときはエラーにする。
 func (b *Binary) RuntimeType(name string) (uint64, dwarf.Type, error) {
 	var hits []string
 	for full := range b.types {
@@ -82,7 +82,7 @@ func runtimeTypeOffset(e *dwarf.Entry) (uint64, bool) {
 	return 0, false
 }
 
-// TypeAt は、型の記述子（runtime._type）の番地 addr の型を返す（RuntimeType の逆）。interface の値の中身の型を
+// TypeAt は、型の記述子（runtime._type）のアドレス addr の型を返す（RuntimeType の逆）。interface の値の中身の型を
 // 名前にするのに使う。
 func (b *Binary) TypeAt(addr uint64) (dwarf.Type, bool) {
 	if b.typesBase == 0 || addr < b.typesBase {
@@ -103,7 +103,7 @@ func (b *Binary) TypeAt(addr uint64) (dwarf.Type, bool) {
 }
 
 // funcTypedef は、関数の型の項目 off と同じ名前の typedef を返す（例: net/http.HandlerFunc、func(int) error）。リンカーは
-// 関数の型を、名前のある DW_TAG_subroutine_type と、それを指す同じ名前の typedef の組で書き、型の記述子の番地は前のほうにだけ
+// 関数の型を、名前のある DW_TAG_subroutine_type と、それを指す同じ名前の typedef の組で書き、型の記述子のアドレスは前のほうにだけ
 // 付ける（#967）。
 func (b *Binary) funcTypedef(off dwarf.Offset) (dwarf.Type, bool) {
 	r := b.dw.Reader()
@@ -151,7 +151,7 @@ type Field struct {
 
 // FieldOf は、構造体の型 t（typedef をたどる）のフィールド name を返す。小文字のフィールドも引ける。名前が全部同じ
 // フィールドがなければ、埋め込みのフィールドを短い名前（FieldName）で探す。短い名前が合うフィールドが2つ以上あれば、
-// どれも選ばずに誤りにする。
+// どれも選ばずにエラーにする。
 func FieldOf(t dwarf.Type, name string) (Field, error) {
 	st, ok := Underlying(t).(*dwarf.StructType)
 	if !ok {
@@ -228,7 +228,7 @@ func Underlying(t dwarf.Type) dwarf.Type {
 }
 
 // GoroutineField は、今の goroutine（runtime.g）の構造体のフィールドの位置を返す（例: goid、parentGoid）。
-// 位置は Go の版で変わるので、毎回そのバイナリの DWARF から引く（0010 で、goid の位置は Go 1.24 だけ違った）。
+// 位置は Go のバージョンで変わるので、毎回そのバイナリの DWARF から引く（0010 で、goid の位置は Go 1.24 だけ違った）。
 func (b *Binary) GoroutineField(name string) (Field, error) {
 	g, err := b.Type("runtime.g")
 	if err != nil {

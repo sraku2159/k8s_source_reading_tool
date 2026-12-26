@@ -9,7 +9,7 @@ import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 選んだバージョンを消すと、何が消えて何が残るかの一覧と、消すボタン（docs/decisions/0036-dynamic-capabilities.md の
- * 「ディスク管理」の 3 と 4）。1つも選んでいないときも、何ができるかを出す。removing は、消している途中か。done は、消したあとの知らせ。
+ * 「ディスク管理」の 3 と 4）。1つも選んでいないときも、何ができるかを出す。removing は、消している途中か。done は、消したあとの通知。
  */
 export function RemovalPanel({
   versions,

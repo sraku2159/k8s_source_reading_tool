@@ -1,6 +1,6 @@
 import type { ErrorCode } from "yaml";
 
-/** YAML の誤りの種類（yaml の ErrorCode）ごとの、直す所の説明。画面では「3行目の近く: …。」のように続ける。 */
+/** YAML のエラーの種類（yaml の ErrorCode）ごとの、直す所の説明。画面では「3行目の近く: …。」のように続ける。 */
 export const yamlProblems: Readonly<Record<ErrorCode, string>> = {
   ALIAS_PROPS: "別名（*名前）に、アンカーかタグが付いています",
   BAD_ALIAS: "別名（*名前）の書き方が正しくありません",
@@ -27,5 +27,5 @@ export const yamlProblems: Readonly<Record<ErrorCode, string>> = {
   BAD_COLLECTION_TYPE: "タグ（!名前）と、値の形（オブジェクトか配列か）が合っていません",
 };
 
-/** 文書としては読めたのに、値にできなかったときの説明（指す先のない別名など）。 */
+/** 文書としては読めたのに、値にできなかったときの説明（参照先のない別名など）。 */
 export const unresolvedProblem = "別名（*名前）に対応するアンカーがないか、値にできない書き方があります";

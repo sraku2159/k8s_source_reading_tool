@@ -12,7 +12,7 @@ import (
 // delveDefinition は、外から置き換えることのできる、使う Delve のバージョンの定義。
 var delveDefinition = registerDefinitions(delve.Kind())
 
-// delveConfig は、env の Delve の置き場と定義に合わせた Delve の起動の設定。
+// delveConfig は、env の Delve のディレクトリと定義に合わせた Delve の起動の設定。
 func delveConfig(env Env) (delve.Config, error) {
 	current, err := definitions.CurrentWhole(delveDefinition, env.Definitions)
 	if err != nil {
@@ -49,7 +49,7 @@ func (b delveBuilder) Plan(src domain.BuildSource, target string) (domain.BuildP
 	if err != nil {
 		return domain.BuildPlan{}, err
 	}
-	// その Go を追える Delve がないことは、Delve を入れるときに誤りにする。
+	// その Go を追える Delve がないことは、Delve を入れるときにエラーにする。
 	if v, err := b.definition().VersionFor("go" + src.GoVersion); err == nil {
 		p.Command.Env = append(slices.Clone(p.Command.Env), delveVersionEnv+"="+v)
 	}

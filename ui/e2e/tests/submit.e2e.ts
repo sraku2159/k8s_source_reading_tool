@@ -1,5 +1,5 @@
 // データの送信のページの YAML のエディタ（Monaco Editor と monaco-yaml）が、実際のブラウザで動くことを確かめる（#288）。
-// 偽のバックエンドの値は e2e/app/fakeBackend.ts にある。
+// フェイクのバックエンドの値は e2e/app/fakeBackend.ts にある。
 import { expect, test, type Page } from "@playwright/test";
 
 const appPath = "/e2e/app/index.html";

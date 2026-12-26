@@ -25,8 +25,8 @@ func summary(id domain.TraceID, day float64, commit string, edit domain.EditVers
 	return domain.TraceSummary{ID: id, Commit: c, Edits: e, StartedAt: retentionDay(day), Finished: true}
 }
 
-// 版が使われなくなった時刻は、その版で最後に記録したトレースの次に、別の版で記録を始めた時刻。前の版に戻して記録すると、
-// 戻した版はそこまで使っていたことになる。一番新しいトレースの版と、今動いている版は消さない。ゴールに結んだものは残す。
+// バージョンが使われなくなった時刻は、そのバージョンで最後に記録したトレースの次に、別のバージョンで記録を始めた時刻。前のバージョンに戻して記録すると、
+// 戻したバージョンはそこまで使っていたことになる。一番新しいトレースのバージョンと、今動いているバージョンは消さない。ゴールに結んだものは残す。
 func TestPlanTraceRetention(t *testing.T) {
 	const week = 7 * 24 * time.Hour
 	// 新しいものから並ぶ（port.TraceStore.List の順）。v1 → v2 → v1 に戻す → 書き換えなし。
@@ -137,7 +137,7 @@ func withCommits(s domain.TraceSummary, commits map[domain.ComponentName]string)
 	return s
 }
 
-// 記録しなかったコンポーネントがあって代表のコミットが変わっても、どちらにもあるコンポーネントのコミットが同じなら同じ版。
+// 記録しなかったコンポーネントがあって代表のコミットが変わっても、どちらにもあるコンポーネントのコミットが同じなら同じバージョン。
 func TestTraceVersionIgnoresComponentsOnOneSide(t *testing.T) {
 	all := TraceVersion{Commit: "aaa", Commits: map[domain.ComponentName]string{"kube-apiserver": "aaa", "kube-proxy": "aaa", "kube-scheduler": "old"}}
 	for _, c := range []struct {

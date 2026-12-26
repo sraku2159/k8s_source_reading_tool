@@ -9,11 +9,11 @@
 // wait4(-1) のような、どの子でも回収するループを持たないこと（コンポーネントの終わりの Wait とぶつかる）。
 //
 // int3 は、入口のスタックの確かめの次の命令に置く。確かめのあと（binfo.EntryAfterStackCheck）は eBPF の入口の
-// uprobe の番地で、同じ番地ではカーネルの uprobe が先に受け取ってスナップショットが作られない（実験 0017）。
+// uprobe のアドレスで、同じアドレスではカーネルの uprobe が先に受け取ってスナップショットが作られない（実験 0017）。
 //
 // ptrace は1つのプロセスに1つしか付けられないので、Delve と同時には使えない。Delve を付ける前に Close する。
 // 付けているあいだ、対象に届いた SIGSTOP は渡さない（ジョブ制御で止めない）。ほかのシグナルはそのまま渡す。
-// 1命令進めるために int3 を外している数マイクロ秒のあいだに、ほかのスレッドが同じ番地を通っても当たらない。
+// 1命令進めるために int3 を外している数マイクロ秒のあいだに、ほかのスレッドが同じアドレスを通っても当たらない。
 package forksnap
 
 import (
@@ -73,7 +73,7 @@ func validTargets(targets []Target) (map[string]int, error) {
 	return out, nil
 }
 
-// Patch は、int3 を置くために書き換える1か所（実行中の番地と、元の機械語）。
+// Patch は、int3 を置くために書き換える1か所（実行中のアドレスと、元の機械語）。
 type Patch struct {
 	Addr uint64
 	Orig []byte
@@ -81,7 +81,7 @@ type Patch struct {
 
 // Options は Start の設定。
 type Options struct {
-	// BeforePatch は、int3 を書く前に、書く箇所を知らせる。誤りを返すと書かない（SetFunctions は誤りを返す）。
+	// BeforePatch は、int3 を書く前に、書く箇所を知らせる。エラーを返すと書かない（SetFunctions はエラーを返す）。
 	// 追跡するプロセス（ヘルパー）が思いがけず終わって int3 が残ったとき、受け取った側が Restore で元に戻すために
 	// 使う。int3 を外すときは知らせない（元の機械語を書き直しても害はない）。
 	BeforePatch func([]Patch) error

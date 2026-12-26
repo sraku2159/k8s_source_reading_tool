@@ -127,7 +127,7 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 		}
 		d, err := read(ctx, dir, format)
 		if err != nil {
-			// 前に取ったものにページがないのは、取り直せていないことが原因かもしれないので、その誤りも一緒に返す。
+			// 前に取ったものにページがないのは、取り直せていないことが原因かもしれないので、そのエラーも一緒に返す。
 			return domain.Docs{}, errors.Join(err, stale)
 		}
 		d.Version, d.Branch, d.RemoteURL = version, branch, gitrepo.WebURL(s.location)
@@ -144,7 +144,7 @@ func (s *Source) Docs(ctx context.Context, version domain.KubeVersion) (domain.D
 }
 
 // prepare は、dir に branch の最新のファイルのうち、patterns に合うものを取り出す。リモートに branch がなく、前に取ったクローンも
-// なければ、ok に false を返す。前に取ったクローンを取り直せなかったときは、その誤りを stale に返す（クローンはそのまま使える）。
+// なければ、ok に false を返す。前に取ったクローンを取り直せなかったときは、そのエラーを stale に返す（クローンはそのまま使える）。
 func (s *Source) prepare(ctx context.Context, dir, branch string, patterns []string) (ok bool, stale, err error) {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		// 取り直せなければ（ネットにつながらない、ブランチが消えた）、前に取ったものを使う。
@@ -218,7 +218,7 @@ func isMissingBranch(err error) bool {
 }
 
 // read は、dir の取り出したファイルと、HEAD のコミットを返す。シンボリックリンクとほかの種類のファイルは読まない。ページの
-// 置き場所は、format の Layouts の順に見て、ページがあった最初のものにする。どこにもなければ誤りを返す。
+// 置き場所は、format の Layouts の順に見て、ページがあった最初のものにする。どこにもなければエラーを返す。
 func read(ctx context.Context, dir string, format domain.DocsFormat) (domain.Docs, error) {
 	commit, err := git(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {

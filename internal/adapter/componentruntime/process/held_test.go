@@ -167,8 +167,8 @@ func TestHeldProcessRunsAfterTheLimit(t *testing.T) {
 }
 
 // waitingSource は、gate のファイルができるまで準備をしない componentSource を返す。Yama の ptrace_scope が 1 のマシン（GitHub の
-// ランナーなど）でも、祖先でないデバッガの役が取り付けられるようにしてから待つ（PR_SET_PTRACER_ANY）。本番のコンテナでは
-// CAP_SYS_PTRACE で取り付けるので要らない。Yama がなければ EINVAL になるが、そのときは何もしなくてよい。
+// ランナーなど）でも、祖先でないデバッガの役がアタッチできるようにしてから待つ（PR_SET_PTRACER_ANY）。本番のコンテナでは
+// CAP_SYS_PTRACE でアタッチするので要らない。Yama がなければ EINVAL になるが、そのときは何もしなくてよい。
 func waitingSource(gate string) string {
 	src := strings.Replace(componentSource, `"syscall"`, "\"syscall\"\n\t\"time\"", 1)
 	return strings.Replace(src, "func main() {\n", fmt.Sprintf(`func main() {
@@ -223,7 +223,7 @@ func TestDebuggerProcess(t *testing.T) {
 	}
 	d, err := time.ParseDuration(os.Getenv("KAIDOKU_DEBUG_FOR"))
 	must(t, err, "KAIDOKU_DEBUG_FOR")
-	runtime.LockOSThread() // ptrace の要求は、取り付けたスレッドからしか出せない
+	runtime.LockOSThread() // ptrace の要求は、アタッチしたスレッドからしか出せない
 	defer runtime.UnlockOSThread()
 	threads := map[int]bool{}
 	for added := true; added; { // 止めるあいだに増えたスレッドも止める

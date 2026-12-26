@@ -28,7 +28,7 @@ const (
 )
 
 // nameReferencesHarness は、kube-apiserver と kube-controller-manager を同じコミットからビルドした状態の
-// NameReferences と、偽の参照検索。
+// NameReferences と、フェイクの参照検索。
 type nameReferencesHarness struct {
 	refs *usecase.NameReferences
 }

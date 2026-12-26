@@ -64,7 +64,7 @@ var (
 	errNoTraceReadings = fmt.Errorf("reading the source of a trace is not configured: %w", domain.ErrNotReady)
 )
 
-// errNoNavigation は、CodeNavigator に聞けない理由 b の誤り。
+// errNoNavigation は、CodeNavigator に聞けない理由 b のエラー。
 func errNoNavigation(b usecase.NavigationBlock) error {
 	return fmt.Errorf("definitions, references and colors are not available in the source of the trace (%s): %w", b, domain.ErrNotReady)
 }

@@ -168,7 +168,7 @@ func versionEnv(src domain.BuildSource, keep KeepSymbolsMode) []string {
 // 最後の引数の閉じる引用符には make のものを使う。リンカーは、同じ引数があればあとのものを使う。
 const keepSymbolsArgs = "' -s=false '-w=false"
 
-// debugBuild は、files のソースに合うデバッグ用のビルドのしかたを返す。どの候補にも合わなければ誤りにする。
+// debugBuild は、files のソースに合うデバッグ用のビルドのしかたを返す。どの候補にも合わなければエラーにする。
 func (d Definition) debugBuild(files sourcefacts.Lookup) (DebugBuild, error) {
 	sel, err := sourcefacts.Select(d.DebugVariants, files)
 	if err != nil {
@@ -180,7 +180,7 @@ func (d Definition) debugBuild(files sourcefacts.Lookup) (DebugBuild, error) {
 	return sel.Chosen.Value, nil
 }
 
-// noCandidateError は、合う候補がないことの誤りの種類を返す。中身を見るファイルがソースになければ fs.ErrNotExist、あれば
+// noCandidateError は、合う候補がないことのエラーの種類を返す。中身を見るファイルがソースになければ fs.ErrNotExist、あれば
 // domain.ErrInvalidArgument にする。
 func noCandidateError(missing []domain.ConditionResult) error {
 	if slices.ContainsFunc(missing, func(r domain.ConditionResult) bool {
@@ -207,7 +207,7 @@ func (d Definition) overlayEnv(files sourcefacts.Lookup, overlay string) ([]stri
 		return []string{"GOFLAGS=" + overlay}, nil
 	default:
 		// overlay のファイルは src.Dir の下のパスで書かれているので、別のパスでビルドする make では置き換わらず、書き換える前の
-		// ソースのままビルドが成功する。気づけないので、ビルドを始める前に誤りにする。
+		// ソースのままビルドが成功する。気づけないので、ビルドを始める前にエラーにする。
 		return nil, fmt.Errorf("edited sources cannot be built with this version yet (make builds in _output/local/go/src, Kubernetes v1.29 or earlier); build without the edit: %w", domain.ErrInvalidArgument)
 	}
 }

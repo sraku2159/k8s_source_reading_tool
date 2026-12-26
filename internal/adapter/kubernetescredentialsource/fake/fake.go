@@ -1,4 +1,4 @@
-// Package fake は port.KubernetesCredentialSource の偽の実装。決まった中身のファイルを返し、失敗させることもできる。
+// Package fake は port.KubernetesCredentialSource のフェイク実装。決まった中身のファイルを返し、失敗させることもできる。
 package fake
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.KubernetesCredentialSource の偽の実装。
+// Source は port.KubernetesCredentialSource のフェイク実装。
 type Source struct {
 	files map[string][]byte
 

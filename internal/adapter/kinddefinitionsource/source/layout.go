@@ -64,7 +64,7 @@ func Kind() definitions.Kind[Layout] {
 }
 
 // Layouts は、組み込みの置き場所（layouts.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
-// プログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// プログラムのバグなので（テストで確かめる）、そのときは panic する。
 func Layouts() []Layout {
 	ls, err := LoadLayouts(layoutsYAML)
 	if err != nil {
@@ -74,7 +74,7 @@ func Layouts() []Layout {
 }
 
 // LoadLayouts は、KindDefinitionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、置き場所に直す。知らない項目は
-// 誤りにする。置き場所の名前、条件、パスは New で検証する。
+// エラーにする。置き場所の名前、条件、パスは New で検証する。
 func LoadLayouts(b []byte) ([]Layout, error) {
 	var c catalogv1.KindDefinitionCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

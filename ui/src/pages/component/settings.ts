@@ -11,7 +11,7 @@ import type {
 } from "../../gen/ui/v1/ui_pb";
 
 /**
- * 画面で変えた値。flags は設定値の名前ごとの入力欄の文字列（空ならデフォルト値に戻す）、featureGates は
+ * 画面で変えた値。flags は設定値の名前ごとの入力フィールドの文字列（空ならデフォルト値に戻す）、featureGates は
  * feature gate の名前ごとの有効かどうか。変えていないものは持たない。
  */
 export interface Edits {
@@ -27,7 +27,7 @@ export interface SettingsInput {
   featureGates: Record<string, boolean>;
 }
 
-/** 設定値の入力欄に出す文字列。最後のビルドで指定した値、指定していなければ空（デフォルト値）。 */
+/** 設定値の入力フィールドに出す文字列。最後のビルドで指定した値、指定していなければ空（デフォルト値）。 */
 export function flagText(flag: FlagSetting): string {
   return flag.value ?? "";
 }
@@ -39,7 +39,7 @@ export function gateEnabled(gate: FeatureGateSetting): boolean {
 
 /**
  * ビルドし直すときに渡す設定値を返す。RebuildComponent は前の指定を引き継がないので、最後のビルドで指定した
- * すべての値に、画面で変えた値を重ねる。設定値は入力欄を空にしたら指定から外し（デフォルト値に戻す）、
+ * すべての値に、画面で変えた値を重ねる。設定値は入力フィールドを空にしたら指定から外し（デフォルト値に戻す）、
  * feature gate はデフォルト値と同じにしたら指定から外す。
  */
 export function mergeSettings(res: GetComponentSettingsResponse, edits: Edits): SettingsInput {
@@ -132,9 +132,9 @@ export function enabledLabel(enabled: boolean): string {
 }
 
 /**
- * GetComponentSettings の誤りを、画面に出す文に直す。まだビルドしていない（failed_precondition）のは失敗ではなく、
- * 起動を待っている状態なので、何をすれば読めるかだけを出す。ただし tracefs がないなどの別の理由（domain の誤りの
- * 種類が載っているもの）は、ほかの誤りと同じ形で出す。
+ * GetComponentSettings のエラーを、画面に出す文に直す。まだビルドしていない（failed_precondition）のは失敗ではなく、
+ * 起動を待っている状態なので、何をすれば読めるかだけを出す。ただし tracefs がないなどの別の理由（domain のエラーの
+ * 種類が載っているもの）は、ほかのエラーと同じ形で出す。
  */
 export function settingsNotice(err: unknown, component: string): FailureNotice {
   if (ConnectError.from(err).code === Code.FailedPrecondition && domainErrorKind(err) === undefined) {
@@ -147,13 +147,13 @@ export function settingsNotice(err: unknown, component: string): FailureNotice {
   });
 }
 
-/** ビルドし直しの頼み方。withEdit は書き換えの版を重ねたか、record は起動を最初から記録するか。 */
+/** ビルドし直しの頼み方。withEdit は書き換えのバージョンを重ねたか、record は起動を最初から記録するか。 */
 export interface RebuildRequestKind {
   withEdit?: boolean;
   record?: boolean;
 }
 
-/** RebuildComponent の誤りを、画面に出す文に直す。 */
+/** RebuildComponent のエラーを、画面に出す文に直す。 */
 export function rebuildNotice(
   err: unknown,
   { withEdit = false, record = false }: RebuildRequestKind = {},
@@ -243,12 +243,12 @@ export function rebuildEnd(p: ClusterProgress, component: string): RebuildEnd | 
   return undefined;
 }
 
-/** states の中の、component に今重ねている書き換えの版の ID。重ねていない、または状態がなければ空。 */
+/** states の中の、component に今重ねている書き換えのバージョンの ID。重ねていない、または状態がなければ空。 */
 export function currentEdit(states: readonly ComponentState[], component: string): string {
   return states.find((s) => s.component === component)?.edit ?? "";
 }
 
-/** 今の書き換えの版を読めなかったときに画面に出す文。 */
+/** 今の書き換えのバージョンを読めなかったときに画面に出す文。 */
 export function currentEditNotice(err: unknown): FailureNotice {
   return failureNotice("今の書き換えのバージョンの読み込み", err);
 }

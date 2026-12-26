@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
-// Delve が関数の名前で置く番地（prologue_end）と行で置く番地を直したあと、eBPF の入口の uprobe の番地とも、中断のあとにやり直す
+// Delve が関数の名前で置くアドレス（prologue_end）と行で置くアドレスを直したあと、eBPF の入口の uprobe のアドレスとも、中断のあとにやり直す
 // 命令の列の先頭とも重ならず、スタックの確かめより前にもならないことを、amd64 と arm64、最適化したビルドと -N -l のビルドで確かめる。
 func TestStopAddr(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
@@ -75,7 +75,7 @@ func TestStopAddr(t *testing.T) {
 	}
 }
 
-// 関数の中にない番地は変えない。複数の番地は、実行中の番地とリンクしたときの番地の差を挟んで、1つずつ直す。
+// 関数の中にないアドレスは変えない。複数のアドレスは、実行中のアドレスとリンクしたときのアドレスの差を挟んで、1つずつ直す。
 func TestBinaryMover(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
@@ -102,7 +102,7 @@ func TestBinaryMover(t *testing.T) {
 	}
 }
 
-// afterStackCheck は、関数 f のスタックの確かめのあとの、eBPF の入口の uprobe の番地を返す。確かめがなければテストを落とす。
+// afterStackCheck は、関数 f のスタックの確かめのあとの、eBPF の入口の uprobe のアドレスを返す。確かめがなければテストを落とす。
 func afterStackCheck(t *testing.T, bin *binfo.Binary, f *binfo.Func) uint64 {
 	t.Helper()
 	after, err := bin.EntryAfterStackCheck(f)
@@ -161,8 +161,8 @@ func buildPrologue(t *testing.T, arch string, optimized bool) string {
 	return out
 }
 
-// prologueEnd は、バイナリ path の関数 fn の中で、DWARF の行の表が prologue_end とする最初の番地を返す
-// （Delve が関数の名前で置く番地）。
+// prologueEnd は、バイナリ path の関数 fn の中で、DWARF の行の表が prologue_end とする最初のアドレスを返す
+// （Delve が関数の名前で置くアドレス）。
 func prologueEnd(t *testing.T, path, fn string) uint64 {
 	t.Helper()
 	f, err := elf.Open(path)

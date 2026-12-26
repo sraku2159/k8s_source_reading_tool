@@ -57,7 +57,7 @@ func startedNames(rec *stubRecording) []string {
 	return names
 }
 
-// failedRecording は、誤り err が運ぶ、その送信のために始めた記録の ID と、どうなったかを「t1 ended」の形で返す。
+// failedRecording は、エラー err が運ぶ、その送信のために始めた記録の ID と、どうなったかを「t1 ended」の形で返す。
 // 始めた記録がなければ空。
 func failedRecording(err error) string {
 	var ce *connect.Error
@@ -67,7 +67,7 @@ func failedRecording(err error) string {
 	return strings.TrimSpace(ce.Meta().Get("Kaidoku-Failed-Recording") + " " + ce.Meta().Get("Kaidoku-Failed-Recording-State"))
 }
 
-// refused は、送信先が、作っていないことが確かだと示す誤り。
+// refused は、送信先が、作っていないことが確かだと示すエラー。
 type refused struct{ error }
 
 func (refused) Rejected() bool { return true }
@@ -218,7 +218,7 @@ func TestSubmitObjectContinuesRecordingOfCanceledSubmission(t *testing.T) {
 	}
 }
 
-// 記録を終えられなければ、送信の誤りの種類を変えずに、終えられなかったことを文に足す。まだ終わっていなければ、次の送信は、
+// 記録を終えられなければ、送信のエラーの種類を変えずに、終えられなかったことを文に足す。まだ終わっていなければ、次の送信は、
 // 失敗した送信の記録に入れずに断る。終われば、次の送信は自分の記録に入る。
 func TestSubmitObjectWhenEndingTheRecordingFails(t *testing.T) {
 	rec := &stubRecording{}

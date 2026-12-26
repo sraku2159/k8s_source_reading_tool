@@ -63,7 +63,7 @@ export function parseFunctionName(text: string): ParsedFunction {
   return { ok: true, function: name };
 }
 
-/** 操作の誤りの種類ごとの説明。 */
+/** 操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、詳しく記録する関数を指定できません",
   [Code.InvalidArgument]: "指定が正しくありません",

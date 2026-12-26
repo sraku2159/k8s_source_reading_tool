@@ -5,10 +5,10 @@
 // カーネルの側は組を送ることと、送れなかった数を数えることだけをする。組を domain.FlowFacts に直すこと、時刻を
 // 壁時計に直すこと（tracer/ebpf と同じ直し方）、読み手の遅れで捨てた数を知らせることは Go の側でやる。
 //
-// 取り付けるのは、このプロセスを動かしている network namespace。箱のエージェントは、kube-proxy を置いた Node の
+// アタッチするのは、このプロセスを動かしている network namespace。コンテナのエージェントは、kube-proxy を置いた Node の
 // コンテナの中で動くので、Config.Components にはそのコンテナのコンポーネントを渡す。
 //
-// eBPF は Linux だけで動くので、取り付けの実装は Linux でだけビルドする。カーネル 6.4 以降と BTF
+// eBPF は Linux だけで動くので、アタッチの実装は Linux でだけビルドする。カーネル 6.4 以降と BTF
 // （/sys/kernel/btf/vmlinux）、root か CAP_BPF、CAP_NET_ADMIN が要る。
 //
 // # 既知の制限

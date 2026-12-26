@@ -8,7 +8,7 @@ import (
 )
 
 // スナップショットのダンプの取り方: SIGSTOP で止め、gcore で取り、SIGCONT で動かす（docs/decisions/0011-snapshot-storage.md）。
-// Linux でだけ登録する。gcore はプロセスに ptrace で取り付くので、箱に権限が要る。作るだけでは何も動かさない。
+// Linux でだけ登録する。gcore はプロセスに ptrace でアタッチするので、コンテナに権限が要る。作るだけでは何も動かさない。
 func init() {
 	dumpers.Register("gcore", func(Env) (agent.Dumper, error) { return procdump.New(procdump.Config{}), nil })
 }

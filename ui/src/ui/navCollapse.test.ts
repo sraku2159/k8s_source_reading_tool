@@ -8,7 +8,7 @@ import {
   type NavCollapseStorage,
 } from "./navCollapse";
 
-/** 値を覚えるだけの偽の保存先。 */
+/** 値を覚えるだけのフェイクの保存先。 */
 function memoryStorage(initial: Record<string, string> = {}): NavCollapseStorage & { values: Record<string, string> } {
   const values = { ...initial };
   return {
@@ -20,7 +20,7 @@ function memoryStorage(initial: Record<string, string> = {}): NavCollapseStorage
   };
 }
 
-/** 読むのも書くのも誤りになる保存先（ブラウザの設定で localStorage を使えないとき）。 */
+/** 読むのも書くのもエラーになる保存先（ブラウザの設定で localStorage を使えないとき）。 */
 const brokenStorage: NavCollapseStorage = {
   getItem: () => {
     throw new Error("denied");

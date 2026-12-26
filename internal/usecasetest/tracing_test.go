@@ -24,7 +24,7 @@ type fixedTargets []usecase.Target
 
 func (f fixedTargets) Targets() []usecase.Target { return f }
 
-// tracingSetup は、kube-controller-manager の偽のプロセスを1つ記録する Tracing と、その部品。
+// tracingSetup は、kube-controller-manager のフェイクのプロセスを1つ記録する Tracing と、その部品。
 type tracingSetup struct {
 	tracing *usecase.Tracing
 	tracer  *tracerfake.Tracer
@@ -32,7 +32,7 @@ type tracingSetup struct {
 	stopped chan usecase.StopResult
 }
 
-// testRestartGrace は、テストで、どの取り付けのイベントも終わったあと取り付け直しを待つ時間。
+// testRestartGrace は、テストで、どのアタッチのイベントも終わったあとアタッチし直しを待つ時間。
 const testRestartGrace = 200 * time.Millisecond
 
 func newTracing(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet, maxDuration time.Duration) tracingSetup {
@@ -252,7 +252,7 @@ func TestTracingHeldIgnoresQuietAndMaxDuration(t *testing.T) {
 	}
 }
 
-// endingTracer は、テストが end を呼ぶと、取り付けたセッションのイベントを終える（プロセスが終わった形）。
+// endingTracer は、テストが end を呼ぶと、アタッチしたセッションのイベントを終える（プロセスが終わった形）。
 type endingTracer struct {
 	*tracerfake.Tracer
 	mu       sync.Mutex
@@ -269,7 +269,7 @@ func (e *endingTracer) Attach(ctx context.Context, p domain.Process) (port.Trace
 	return s, err
 }
 
-// endFirst は、最初に取り付けたセッションだけを外す（そのプロセスが終わったときの模擬）。
+// endFirst は、最初にアタッチしたセッションだけを外す（そのプロセスが終わったときの模擬）。
 func (e *endingTracer) endFirst(ctx context.Context) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -284,7 +284,7 @@ func (e *endingTracer) end(ctx context.Context) {
 	}
 }
 
-// TestTracingStopsWhenTargetsEnd は、どの取り付けのイベントも終わり、取り付け直しを待つ時間が過ぎたら
+// TestTracingStopsWhenTargetsEnd は、どのアタッチのイベントも終わり、アタッチし直しを待つ時間が過ぎたら
 // 記録を終えることを確かめる。
 func TestTracingStopsWhenTargetsEnd(t *testing.T) {
 	ctx := testContext(t)
@@ -303,7 +303,7 @@ func TestTracingStopsWhenTargetsEnd(t *testing.T) {
 	}
 }
 
-// TestTracingFollowsRestartedProcess は、記録の途中に起動し直したコンポーネントの印をトレースに足し、
+// TestTracingFollowsRestartedProcess は、記録の途中に起動し直したコンポーネントのマークをトレースに足し、
 // 新しいプロセスのイベントを同じトレースに足し続けることを確かめる。起動し直しでは古いプロセスが先に終わるので、
 // 古いプロセスのイベントが終わってから伝える。
 func TestTracingFollowsRestartedProcess(t *testing.T) {
@@ -345,8 +345,8 @@ func TestTracingFollowsRestartedProcess(t *testing.T) {
 	}
 }
 
-// TestTracingWaitsForRestartWithoutQuiet は、どの取り付けのイベントも終わったあと、取り付け直しを待つあいだは
-// 静かな時間で記録を終えず、取り付け直したら静かな時間を測り直すことを確かめる（起動し直しには静かな時間より
+// TestTracingWaitsForRestartWithoutQuiet は、どのアタッチのイベントも終わったあと、アタッチし直しを待つあいだは
+// 静かな時間で記録を終えず、アタッチし直したら静かな時間を測り直すことを確かめる（起動し直しには静かな時間より
 // 長くかかることがある）。
 func TestTracingWaitsForRestartWithoutQuiet(t *testing.T) {
 	ctx := testContext(t)
@@ -424,8 +424,8 @@ func TestTracingErrors(t *testing.T) {
 	}
 }
 
-// TestTracingStarting は、記録の途中なら、動き出す前のプロセスに追跡を取り付け、あとで Restarted が同じプロセスを伝えても
-// 二重に取り付けないことと、記録していなければ何もしないことを確かめる（#822）。
+// TestTracingStarting は、記録の途中なら、動き出す前のプロセスに追跡をアタッチし、あとで Restarted が同じプロセスを伝えても
+// 二重にアタッチしないことと、記録していなければ何もしないことを確かめる（#822）。
 func TestTracingStarting(t *testing.T) {
 	ctx := testContext(t)
 	restarted := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
@@ -441,7 +441,7 @@ func TestTracingStarting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ビルドし直したプロセスは、見出しの参照先や設定値と合わないので取り付けない。
+	// ビルドし直したプロセスは、見出しの参照先や設定値と合わないのでアタッチしない。
 	if err := s.tracing.Starting(ctx, usecase.Launch{Target: target}); err != nil {
 		t.Fatalf("Starting a rebuilt process = %v", err)
 	}
@@ -468,7 +468,7 @@ func TestTracingStarting(t *testing.T) {
 }
 
 // TestRecordStart は、起動の操作を最初から記録し、最初のコンポーネントを動かす前に始め、続くコンポーネントにも動かす前に
-// 取り付けて、操作が終わったら（失敗でも）記録を終えて、操作の誤りをそのまま返すことを確かめる（#823）。
+// アタッチして、操作が終わったら（失敗でも）記録を終えて、操作のエラーをそのまま返すことを確かめる（#823）。
 func TestRecordStart(t *testing.T) {
 	ctx := testContext(t)
 	second := domain.Process{Component: kcm, PID: 101, BinaryPath: kcmProcess.BinaryPath}
@@ -558,7 +558,7 @@ func TestRecordStartKeepsReasonAfterTargetsEnd(t *testing.T) {
 		select {
 		case r := <-s.stopped:
 			t.Errorf("OnStop = %+v while the start is running", r)
-		case <-time.After(50 * time.Millisecond): // 取り付け直しを待つ時間より十分に長い
+		case <-time.After(50 * time.Millisecond): // アタッチし直しを待つ時間より十分に長い
 		}
 		return failed
 	})
@@ -614,7 +614,7 @@ func TestRecordStartStoppedByHand(t *testing.T) {
 	}
 }
 
-// brokenTracer は、broken のプロセスへの取り付けに失敗する Tracer。
+// brokenTracer は、broken のプロセスへのアタッチに失敗する Tracer。
 type brokenTracer struct {
 	port.Tracer
 	broken domain.Process

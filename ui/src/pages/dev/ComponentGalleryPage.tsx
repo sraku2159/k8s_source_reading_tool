@@ -21,7 +21,7 @@ const columnStyle: CSSProperties = {
   borderRadius: "var(--mantine-radius-default)",
 };
 
-/** 部品の一覧。gallerySections の節を上から順に並べる。今の範囲のテーマと画面の色で描く。 */
+/** 部品の一覧。gallerySections のセクションを上から順に並べる。今の範囲のテーマと画面の色で描く。 */
 function Gallery() {
   return (
     <Stack gap="lg">

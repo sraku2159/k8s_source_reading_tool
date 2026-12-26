@@ -1,7 +1,7 @@
 //go:build linux
 
 // eBPF の Tracer の契約テスト。root か、eBPF を読み込めるケーパビリティが要る。読み込めない環境（CI など）では
-// 飛ばす。対象は testtarget のプログラムで、テストを動かしている Go と KAIDOKU_BINFO_GO_VERSIONS の版の、
+// 飛ばす。対象は testtarget のプログラムで、テストを動かしている Go と KAIDOKU_BINFO_GO_VERSIONS のバージョンの、
 // -N -l と最適化したビルドのそれぞれで確かめる。
 //
 //	sudo -E env "PATH=$PATH" KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test -count=1 -v ./internal/adapter/tracer/ebpf/
@@ -233,11 +233,11 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if exit.Extracted["replicas"] != "3" {
 		t.Errorf("return Extracted[replicas] = %q, want 3", exit.Extracted["replicas"])
 	}
-	// 最適化したビルドでは、戻る番地で名前のある戻り値に場所がなく、読めない値（空）になる。
+	// 最適化したビルドでは、戻るアドレスで名前のある戻り値に場所がなく、読めない値（空）になる。
 	if want := "13"; !b.Optimized && exit.Extracted["total"] != want {
 		t.Errorf("return Extracted[total] = %q, want %s", exit.Extracted["total"], want)
 	}
-	// 入口と戻りでは戻り番地を足すが、カーネルが足したときに同じ段が2つ並ばない。
+	// 入口と戻りでは戻りアドレスを足すが、カーネルが足したときに同じフレームが2つ並ばない。
 	for _, e := range events {
 		if len(e.Stack) < 3 || e.Stack[2].Function != "runtime.main" {
 			t.Errorf("event %q: stack must be handle, main.main, runtime.main, got %+v", e.Probe, e.Stack)
@@ -260,7 +260,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if r, ok := value(entry, "r"); !ok || !strings.HasPrefix(r.Text, "*main.request {Name: (string len 5, not read), Replicas: 3, ") {
 		t.Errorf("entry value r = %+v (found %v), want the request with Replicas 3", r, ok)
 	}
-	// 値の空間（0027 の案B）。カーネルが写した g のスタックの範囲と、/proc/<pid>/mem のアリーナの表で決まる。
+	// 値の空間（0027 の案B）。カーネルがコピーした g のスタックの範囲と、/proc/<pid>/mem のアリーナの表で決まる。
 	// &request{...} は main の外に出ず（go build -gcflags=-m で does not escape）、&meta{...} はヒープに移る。
 	if r, _ := value(entry, "r"); r.Space != domain.SpaceRegister || r.PointsTo != domain.SpaceStack {
 		t.Errorf("entry value r is in %q and points to %q, want register and stack", r.Space, r.PointsTo)
@@ -270,7 +270,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 	if total, ok := value(exit, "total"); !b.Optimized && (!ok || total.Text != "13") {
 		t.Errorf("return value total = %+v (found %v), want 13", total, ok)
 	}
-	// interface の中身の型と値（中身の欄がポインタそのものの型と、値を指す型）。
+	// interface の中身の型と値（data ワードがポインタそのものの型と、値を指す型）。
 	desc := domain.Probe{ID: "describe", Component: "target", Function: "main.describe", Detail: domain.DetailFull}
 	if err := contract.SetProbes(ctx, s, []domain.Probe{desc}); err != nil {
 		t.Fatal(err)
@@ -294,7 +294,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for main.describe")
 	}
 	// 中身の型の記述子のページがメモリに載っていなくても、中身を読む（#686）。target は "drop" の行で、*main.owner の
-	// 記述子のページを外してから describe を呼ぶ。中身は 4 KiB の境目まで写すので、後ろのフィールドは切れることがある。
+	// 記述子のページを外してから describe を呼ぶ。中身は 4 KiB の境目までコピーするので、後ろのフィールドは切れることがある。
 	tg.send(t, "drop")
 	select {
 	case te := <-s.Events():
@@ -307,7 +307,7 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for main.describe after dropping the type descriptor page")
 	}
 
-	// 詳しく記録する関数の観測（DetailFull）は、指す先を深く写す（#598）。カーネルのプログラムで写した値を確かめる。
+	// 詳しく記録する関数の観測（DetailFull）は、ポインタの先をディープコピーする（#598）。カーネルのプログラムでコピーした値を確かめる。
 	deep := probe()
 	deep.Detail = domain.DetailFull
 	if err := contract.SetProbes(ctx, s, []domain.Probe{deep}); err != nil {
@@ -345,8 +345,8 @@ func session(t *testing.T, b testtarget.Build, how uprobe.Method) {
 		t.Fatal("no event for the matching call")
 	}
 
-	// 最適化したビルドでは label が handle に埋め込まれる。埋め込まれた箇所でも1回だけ発火し、2段目は
-	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2段目は戻り番地から同じ行になる）。
+	// 最適化したビルドでは label が handle に埋め込まれる。埋め込まれた箇所でも1回だけ発火し、2番目のフレームは
+	// 呼び出し側の handle の呼び出しの行になる（-N -l では本体の入口で、2番目のフレームは戻りアドレスから同じ行になる）。
 	inl := inlinedProbe()
 	inl.Extract = []domain.Extraction{{Name: "owner", Expr: "o.Name"}}
 	if err := contract.SetProbes(ctx, s, []domain.Probe{inl}); err != nil {

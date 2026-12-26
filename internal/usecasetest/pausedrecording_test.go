@@ -71,7 +71,7 @@ func newPausedRecording(t *testing.T, quiet, limit, grace time.Duration) pausedR
 	return p
 }
 
-// slowAttach は、component に取り付けるのを release が閉じるまで待たせるデバッガ。待ち始めたら waiting を閉じる。
+// slowAttach は、component にアタッチするのを release が閉じるまで待たせるデバッガ。待ち始めたら waiting を閉じる。
 type slowAttach struct {
 	*debuggerfake.Debugger
 	component        domain.ComponentName
@@ -86,7 +86,7 @@ func (d slowAttach) Attach(ctx context.Context, p domain.Process) (port.DebugSes
 	return d.Debugger.Attach(ctx, p)
 }
 
-// ほかのコンポーネントにデバッガを取り付けているあいだに止まっても、取り付けが終わるのを待たずに、止まっている時間を数え始める。
+// ほかのコンポーネントにデバッガをアタッチしているあいだに止まっても、アタッチが終わるのを待たずに、止まっている時間を数え始める。
 func TestPausesDoNotWaitForAnotherAttach(t *testing.T) {
 	d := slowAttach{Debugger: debuggerfake.New(kcmProcess, pausedEtcd), component: etcd, waiting: make(chan struct{}), release: make(chan struct{})}
 	b, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{

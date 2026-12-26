@@ -7,7 +7,7 @@ import { watchEvents, type WatchOptions } from "./events";
 export type EventHandler<K extends EventKind> = (data: EventData<K>, event: UIEvent) => void;
 
 /**
- * イベントの流れを1本だけ張り、種類ごとの購読者に配る。ブラウザのタブに1つだけ作る
+ * イベントのストリームを1本だけ張り、種類ごとの購読者に配る。ブラウザのタブに1つだけ作る
  * （HTTP/1.1 の同時の接続の数の上限のため。api/ui/v1 の EventService）。
  */
 export interface EventHub {
@@ -16,23 +16,23 @@ export interface EventHub {
   /** 続きから送るべきイベントが欠けたことを購読する。受けた側は状態を取り直す（GetStatus など）。 */
   onDropped(handler: (dropped: EventsDropped) => void): () => void;
   /**
-   * 流れを読み、購読者に配る。signal で中断すると終わる。前の run がまだ終わっていなければ、終わるのを
-   * 待ってから読み始めるので、流れが同時に2本になることはない（React の StrictMode で、中断した直後に
+   * ストリームを読み、購読者に配る。signal で中断すると終わる。前の run がまだ終わっていなければ、終わるのを
+   * 待ってから読み始めるので、ストリームが同時に2本になることはない（React の StrictMode で、中断した直後に
    * もう一度呼ばれるときのため）。
    */
   run(signal: AbortSignal): Promise<void>;
 }
 
 export interface EventHubOptions {
-  /** data を読めなかったときと、購読者が投げたときに呼ぶ。既定は console.error。 */
+  /** data を読めなかったときと、購読者が投げたときに呼ぶ。デフォルトは console.error。 */
   onError?: (error: Error, event: UIEvent) => void;
-  /** 流れの読み方（テストで待ちを短くする）。 */
+  /** ストリームの読み方（テストで待ちを短くする）。 */
   watch?: Pick<WatchOptions, "heartbeatTimeoutMs" | "retryDelayMs">;
 }
 
 const defaultOnError = (error: Error, event: UIEvent) => console.error(`event ${event.id} (${event.kind}):`, error);
 
-/** client の流れを配る EventHub を返す。購読者の集まりは、返した EventHub の中にだけ持つ。 */
+/** client のストリームを配る EventHub を返す。購読者の集まりは、返した EventHub の中にだけ持つ。 */
 export function createEventHub(client: EventClient, options: EventHubOptions = {}): EventHub {
   const onError = options.onError ?? defaultOnError;
   const handlers = new Map<EventKind, Set<(event: UIEvent) => void>>();

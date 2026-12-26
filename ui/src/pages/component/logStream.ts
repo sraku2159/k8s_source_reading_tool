@@ -4,7 +4,7 @@ import { sleep } from "../../api/sleep";
 import type { LogKind, LogStreamEvent } from "./logLines";
 import { failureReason, originalError } from "../../api/failure";
 
-/** 流れが切れてから開き直すまでの最初の待ち。続けて切れるたびに2倍にし、maxRetryDelayMs で止める。 */
+/** ストリームが切れてから開き直すまでの最初の待ち。続けて切れるたびに2倍にし、maxRetryDelayMs で止める。 */
 export const defaultRetryDelayMs = 1_000;
 export const defaultMaxRetryDelayMs = 10_000;
 
@@ -14,12 +14,12 @@ export interface LogStreamOptions {
   maxRetryDelayMs?: number;
 }
 
-/** 開き直しても同じ誤りになるもの（知らないコンポーネント、受け付けられない種類）。 */
+/** 開き直しても同じエラーになるもの（知らないコンポーネント、受け付けられない種類）。 */
 const permanentCodes: ReadonlySet<Code> = new Set([Code.NotFound, Code.InvalidArgument]);
 
 /**
- * component の kind のログの流れを読み、起きたことを順に返す。流れが終わるか切れたら、待ってから開き直す
- * （開き直すと、サーバーはそれまでのログを最初から送り直す）。開き直しても同じ誤りになるときは、failed を
+ * component の kind のログのストリームを読み、起きたことを順に返す。ストリームが終わるか切れたら、待ってから開き直す
+ * （開き直すと、サーバーはそれまでのログを最初から送り直す）。開き直しても同じエラーになるときは、failed を
  * 返して終わる。signal で中断すると終わる。
  */
 export async function* watchLogStream(

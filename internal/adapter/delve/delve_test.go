@@ -98,7 +98,7 @@ func TestAttachRejectsMissingProcess(t *testing.T) {
 }
 
 // dlv が待ち受けないまま終わる、または待ち受けを始めないときに、dlv を止めてソケットのディレクトリを消す。
-// 取り付ける先は、Go でビルドされたこのテストのプロセス自身（dlv は動かさない）。
+// アタッチする先は、Go でビルドされたこのテストのプロセス自身（dlv は動かさない）。
 func TestAttachCleansUpWhenDelveDoesNotListen(t *testing.T) {
 	for name, launcher := range map[string]Launcher{
 		"exits":       func(string) []string { return []string{"false"} },

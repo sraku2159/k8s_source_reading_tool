@@ -2,7 +2,7 @@
 # 新しいほうの Delve を使う。
 #
 # 追える Go の範囲は、各バージョンの pkg/goversion/compat.go の MinSupportedVersionOfGoMinor と MaxSupportedVersionOfGoMinor から
-# 写した（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の2）。skipGoVersionCheck を付けたものだけは、契約テストで確かめた範囲にする（同じ「決めたこと」の8）。
+# コピーした（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の2）。skipGoVersionCheck を付けたものだけは、契約テストで確かめた範囲にする（同じ「決めたこと」の8）。
 #
 # Unix ドメインソケットで待ち受けられるのは v1.22.1 から
 # （https://github.com/go-delve/delve/blob/v1.22.1/CHANGELOG.md の #3655）なので、それより前は tcp-localhost にする。

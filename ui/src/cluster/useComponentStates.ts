@@ -4,7 +4,7 @@ import { readNotice, type FailureNotice } from "../api/failure";
 import type { ComponentState } from "../gen/ui/v1/ui_pb";
 import { applyState } from "./componentState";
 
-/** コンポーネントの状態の一覧と、読めなかったときの誤り。 */
+/** コンポーネントの状態の一覧と、読めなかったときのエラー。 */
 export interface ComponentStates {
   states: ComponentState[];
   error?: FailureNotice;

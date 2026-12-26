@@ -28,7 +28,7 @@ const (
 	// schemaRefPrefix と schemaRefPrefixV2 は、文書の中の型を指す $ref の前置き（OpenAPI v3 と v2）。
 	schemaRefPrefix   = "#/components/schemas/"
 	schemaRefPrefixV2 = "#/definitions/"
-	// maxSchemaDepth は、フィールドの木の深さの上限。型の参照の循環とは別に、入れ子の定義が深すぎる CRD を止める。
+	// maxSchemaDepth は、フィールドのツリーの階層の数の上限。型の参照の循環とは別に、入れ子の階層が多すぎる CRD を止める。
 	maxSchemaDepth = 32
 	// maxCachedDocuments は、覚えておく OpenAPI の文書の数の上限。超えたら覚え直す。
 	maxCachedDocuments = 128
@@ -41,7 +41,7 @@ type openAPIDocument struct {
 	} `json:"components"`
 }
 
-// openAPISchema は、型の定義のうち、フィールドの木に使う部分。
+// openAPISchema は、型の定義のうち、フィールドのツリーに使う部分。
 type openAPISchema struct {
 	Ref         string                    `json:"$ref"`
 	AllOf       []*openAPISchema          `json:"allOf"`
@@ -220,7 +220,7 @@ func (d *openAPIDocument) kindSchema(gvk domain.GroupVersionKind) (string, error
 	return "", fmt.Errorf("kubernetes: OpenAPI has no schema of %s %s: %w", gvk.APIVersion(), gvk.Kind, domain.ErrNotFound)
 }
 
-// fieldTree は、型の定義 name からフィールドの木を作る。根の型は object にする。
+// fieldTree は、型の定義 name からフィールドのツリーを作る。根の型は object にする。
 func (d *openAPIDocument) fieldTree(name string) domain.FieldSchema {
 	f := d.field("", &openAPISchema{Ref: schemaRefPrefix + name}, false, nil, 0)
 	if f.Type == "" {
@@ -229,8 +229,8 @@ func (d *openAPIDocument) fieldTree(name string) domain.FieldSchema {
 	return f
 }
 
-// field は、s からフィールドを作る。$ref と、$ref が1つだけの allOf（説明や既定値を付けた参照）をたどる。
-// 説明、既定値、選択肢は、参照する側の値を先に使う。同じ型が祖先にあれば、その下は作らない。
+// field は、s からフィールドを作る。$ref と、$ref が1つだけの allOf（説明やデフォルト値を付けた参照）をたどる。
+// 説明、デフォルト値、選択肢は、参照する側の値を先に使う。同じ型が祖先にあれば、その下は作らない。
 func (d *openAPIDocument) field(name string, s *openAPISchema, required bool, ancestors []string, depth int) domain.FieldSchema {
 	f := domain.FieldSchema{Name: name, Required: required}
 	target := s

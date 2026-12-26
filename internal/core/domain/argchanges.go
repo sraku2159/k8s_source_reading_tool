@@ -52,7 +52,7 @@ func (c ArgChanges) Apply(args []string) []string {
 	return append(out, c.Add...)
 }
 
-// Clone は、c と中身を共有しない写しを返す。
+// Clone は、c と中身を共有しないコピーを返す。
 func (c ArgChanges) Clone() ArgChanges {
 	return ArgChanges{Remove: slices.Clone(c.Remove), Add: slices.Clone(c.Add), Env: slices.Clone(c.Env)}
 }

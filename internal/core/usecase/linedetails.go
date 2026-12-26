@@ -16,8 +16,8 @@ import (
 // デフォルト値、段階、KEP は port.FeatureGateSource から返す。2つは別に問い合わせるので、片方の取得元が失敗しても
 // もう片方は返せる。
 //
-// コンポーネントのビルドに書き換えた版を重ねていれば（WithLineDetailsEdits を渡したときだけ）、行は SourceView.Open で
-// 開く中身（版で書き換えたファイルなら版の中身）の行とみなす。
+// コンポーネントのビルドに書き換えのバージョンを重ねていれば（WithLineDetailsEdits を渡したときだけ）、行は SourceView.Open で
+// 開く中身（バージョンで書き換えたファイルならバージョンの中身）の行とみなす。
 type LineDetails struct {
 	sources SourceLister
 	browser port.SourceBrowser
@@ -29,7 +29,7 @@ type LineDetails struct {
 // LineDetailsOption は、NewLineDetails に渡す任意の設定。
 type LineDetailsOption func(*LineDetails)
 
-// WithLineDetailsEdits は、書き換えた版の置き場を渡す（SourceView の WithEdits と同じ置き場を渡す）。
+// WithLineDetailsEdits は、書き換えのバージョンの保存先を渡す（SourceView の WithEdits と同じ保存先を渡す）。
 func WithLineDetailsEdits(edits port.SourceEdits) LineDetailsOption {
 	return func(d *LineDetails) { d.edits = edits }
 }
@@ -55,7 +55,7 @@ func (d *LineDetails) At(sources SourceLister) *LineDetails {
 
 // Info は、component の参照先で path（リポジトリからの相対パス、SourcePage.Path）の line 行目を変更した PR と、
 // その PR に書かれた KEP を返す。まだビルドしていないコンポーネントには domain.ErrNotFound を返す。
-// 版で書き換えたファイルでは、行を書き換えの前の行に戻して問い合わせる。版で書き換えた行と足した行は、どの PR も
+// バージョンで書き換えたファイルでは、行を書き換えの前の行に戻して問い合わせる。バージョンで書き換えた行と足した行は、どの PR も
 // 変えていないので、空を返す。
 func (d *LineDetails) Info(ctx context.Context, component domain.ComponentName, path string, line int) (domain.LineInfo, error) {
 	build, p, err := d.locate(component, path, line)
@@ -85,8 +85,8 @@ func (d *LineDetails) Info(ctx context.Context, component domain.ComponentName, 
 // FeatureGates は、component の参照先で path の line 行目が判定している feature gate を、行に出てくる順に返す。
 // 判定していなければ空を返す。行の中の `.Enabled(<パッケージ>.<名前>)` の形の名前（FeatureGateNames）のうち、
 // 参照先の feature gate として引けたものだけを返し、引けない名前（domain.ErrNotFound）は feature gate ではないとみなす。
-// 行がファイルの外なら domain.ErrInvalidArgument を返す。版で書き換えたファイルでは、版の中身の行を読む。
-// feature gate の定義の位置も、版の中身の行に移す。
+// 行がファイルの外なら domain.ErrInvalidArgument を返す。バージョンで書き換えたファイルでは、バージョンの中身の行を読む。
+// feature gate の定義の位置も、バージョンの中身の行に移す。
 func (d *LineDetails) FeatureGates(ctx context.Context, component domain.ComponentName, path string, line int) ([]domain.FeatureGate, error) {
 	build, p, err := d.locate(component, path, line)
 	if err != nil {
@@ -117,7 +117,7 @@ func (d *LineDetails) FeatureGates(ctx context.Context, component domain.Compone
 			return nil, fmt.Errorf("line details: feature gate %s: %w", name, err)
 		}
 		if g.Definition != (domain.Position{}) {
-			// 版で消した行なら、forwardPosition はゼロ値（分からない）を返す。
+			// バージョンで消した行なら、forwardPosition はゼロ値（分からない）を返す。
 			def, _, err := forwardPosition(ctx, d.browser, src, ver, g.Definition)
 			if err != nil {
 				return nil, fmt.Errorf("line details: definition of feature gate %s: %w", name, err)

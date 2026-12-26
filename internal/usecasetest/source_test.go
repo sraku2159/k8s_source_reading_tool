@@ -24,7 +24,7 @@ func pins(kubernetes, etcdSpec domain.SourceSpec) domain.SourcePins {
 }
 
 // TestStartBuildsEtcdFromKubernetesDependency は、要件の「etcd の参照先の決め方をデフォルトのままにしてクラスタを起動する」
-// 行を確かめる。etcd は、Kubernetes の参照先の依存の情報が指す版のタグ（v3.6.8）を etcd のリポジトリから取り出して
+// 行を確かめる。etcd は、Kubernetes の参照先の依存の情報が指すバージョンのタグ（v3.6.8）を etcd のリポジトリから取り出して
 // ビルドし、その参照先と根拠（依存の情報のファイルと行）を返す。
 func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 	h := newHarness(t)
@@ -100,7 +100,7 @@ func TestStartBuildsEtcdFromKubernetesDependency(t *testing.T) {
 
 // TestChangingKubernetesRefFollowsEtcd は、要件の「etcd の参照先の決め方をデフォルトのままにして、Kubernetes の参照先を
 // v1.36.0 から v1.37.0 に変えて起動する」行を確かめる。etcd の参照先は Kubernetes の参照先の依存の情報に従って
-// 変わり、版が変わったときだけ etcd をビルドし直す。版が変わらないときは、ビルドを省いて前の結果で起動し直す。
+// 変わり、バージョンが変わったときだけ etcd をビルドし直す。バージョンが変わらないときは、ビルドを省いて前の結果で起動し直す。
 func TestChangingKubernetesRefFollowsEtcd(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
@@ -157,7 +157,7 @@ func TestChangingKubernetesRefFollowsEtcd(t *testing.T) {
 }
 
 // TestPinnedEtcdShowsDifference は、要件の「etcd の参照先の決め方を『指定』にし、別のタグを書いて起動する」行を
-// 確かめる。指定した参照先でビルドし、依存の情報が指す版と違うことを根拠とともに返す。違いはコミットで比べるので、
+// 確かめる。指定した参照先でビルドし、依存の情報が指すバージョンと違うことを根拠とともに返す。違いはコミットで比べるので、
 // 依存の情報と同じコミットをハッシュで指定したときは、違いにしない。
 func TestPinnedEtcdShowsDifference(t *testing.T) {
 	h := newHarness(t)
@@ -225,7 +225,7 @@ func TestPinnedEtcdStartsWithoutDependencyInformation(t *testing.T) {
 }
 
 // TestRebuildBuildsLocalEtcdEdits は、要件の「手元の etcd のソースコードにログを出す行を1行追加し、etcd をビルドし直す」
-// 行を、偽の実装で確かめる。etcd の作業ツリーを指定して起動し、書き換えた中身が etcd のビルドに渡る。
+// 行を、フェイク実装で確かめる。etcd の作業ツリーを指定して起動し、書き換えた中身が etcd のビルドに渡る。
 func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)
@@ -264,7 +264,7 @@ func TestRebuildBuildsLocalEtcdEdits(t *testing.T) {
 	h.expectAll(ctx, domain.StateRunning)
 }
 
-// TestRebuildComparesTheWorkingTreeAgain は、作業ツリーの etcd を、依存の情報と違う版に切り替えてからビルドし直すと、
+// TestRebuildComparesTheWorkingTreeAgain は、作業ツリーの etcd を、依存の情報と違うバージョンに切り替えてからビルドし直すと、
 // Sources の比較もやり直すことを確かめる。ビルドに失敗したら、Sources は前のビルドのまま変えない。
 func TestRebuildComparesTheWorkingTreeAgain(t *testing.T) {
 	h := newHarness(t, failBuildOf(etcd, commitEtcd368))

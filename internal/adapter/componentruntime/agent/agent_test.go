@@ -21,7 +21,7 @@ func newAgent(t *testing.T, components ...fake.Component) *boxagent.Agent {
 	return a
 }
 
-// newAgentWithRuntime は newAgent と同じ箱のエージェントと、その中の偽の実装を返す。
+// newAgentWithRuntime は newAgent と同じコンテナのエージェントと、その中のフェイク実装を返す。
 func newAgentWithRuntime(t *testing.T, components ...fake.Component) (*boxagent.Agent, *fake.Runtime) {
 	t.Helper()
 	var names []domain.ComponentName
@@ -37,7 +37,7 @@ func newAgentWithRuntime(t *testing.T, components ...fake.Component) (*boxagent.
 }
 
 // newFixtureWith は、コンポーネントを2つのコンテナに分け、コンテナごとのエージェントを wrap でつないだ組を作る。
-// エージェントは偽の実装でビルドと起動をする。buildBox なら、ビルドはビルド用のコンテナのエージェントで行い、
+// エージェントはフェイク実装でビルドと起動をする。buildBox なら、ビルドはビルド用のコンテナのエージェントで行い、
 // コンポーネントのコンテナのエージェントはビルドの結果を取り込んで起動する（NewWithBuildBox）。
 func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API, buildBox bool) contract.ComponentRuntimeFixture {
 	const brokenCommit = "badbadbadbadbadbadbadbadbadbadbadbadbad0"
@@ -46,7 +46,7 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 	controller := fake.Component{Name: "kube-controller-manager", Args: []string{definedArg}, FailWhen: failOnBrokenCommit}
 	broken := fake.Component{Name: "broken", BuildFails: true}
 	scheduler := fake.Component{Name: "kube-scheduler"}
-	// controllerBox は、Good（kube-controller-manager）を動かす箱の中の偽の実装。Exit で落とすのに使う。
+	// controllerBox は、Good（kube-controller-manager）を動かすコンテナの中のフェイク実装。Exit で落とすのに使う。
 	var controllerBox *fake.Runtime
 	boxes := func(controller, broken, scheduler fake.Component) []agent.Box {
 		controllerAgent, rt := newAgentWithRuntime(t, controller, broken)
@@ -65,7 +65,7 @@ func newFixtureWith(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.A
 	var r *agent.Runtime
 	var err error
 	if buildBox {
-		// ビルドが失敗するかはビルドの箱だけが決め、コンポーネントの箱は取り込むだけにする。
+		// ビルドが失敗するかはビルドのコンテナだけが決め、コンポーネントのコンテナは取り込むだけにする。
 		build := wrap(t, newAgent(t, controller, broken, scheduler))
 		r, err = agent.NewWithBuildBox(build, boxes(fake.Component{Name: controller.Name, Args: controller.Args}, fake.Component{Name: broken.Name}, scheduler)...)
 	} else {
@@ -190,7 +190,7 @@ func (a *releasingAgent) ReleaseAttachments(context.Context) error {
 	return a.err
 }
 
-// 外せないコンテナがあっても、ほかのコンテナでは外し、誤りを返す。
+// 外せないコンテナがあっても、ほかのコンテナでは外し、エラーを返す。
 func TestReleaseAttachmentsInEveryBox(t *testing.T) {
 	broken := errors.New("broken")
 	etcd := &releasingAgent{API: newAgent(t, fake.Component{Name: "etcd"}), err: broken}

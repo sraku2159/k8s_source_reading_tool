@@ -35,14 +35,14 @@ export const nodeHeight = 76;
 const columnGap = 280;
 const rowGap = 110;
 
-/** つなぎ口（Handle）の大きさ（px）。React Flow の style.css の .react-flow__handle の width と height に合わせる。 */
+/** ハンドル（Handle）の大きさ（px）。React Flow の style.css の .react-flow__handle の width と height に合わせる。 */
 const handleSize = 6;
 
 /**
- * ノードのつなぎ口の位置。ComponentBox の Handle と同じく、線を受ける target は右の辺の真ん中、線を出す source は
- * 左の辺の真ん中に置く。位置はノードの左上からの距離で、style.css と同じく、つなぎ口の中心を辺の上に置く。
+ * ノードのハンドルの位置。ComponentBox の Handle と同じく、線を受ける target は右の辺の真ん中、線を出す source は
+ * 左の辺の真ん中に置く。位置はノードの左上からの距離で、style.css と同じく、ハンドルの中心を辺の上に置く。
  *
- * React Flow は、線の端の位置をつなぎ口の位置から決める。ノードに handles を書かないと、画面に描いたつなぎ口を測って
+ * React Flow は、線の端の位置をハンドルの位置から決める。ノードに handles を書かないと、画面に描いたハンドルを測って
  * 決めるが、ノードの一覧を新しいオブジェクトで渡し直すたびに（状態や処理の位置が届くたび）、測った位置を捨てて
  * 測り直しを待つ（@xyflow/system 1.0.2 の dist/index.js:1803 の adoptUserNodes が呼ぶ parseHandles、1733〜1734 行。
  * この図は onNodesChange で測った大きさをノードに戻さないので、ノードに measured がない）。そのあいだは線を1本も
@@ -70,7 +70,7 @@ const nodeHandles: NodeHandle[] = [
 
 /**
  * コンポーネントを、依存の順の配置と今の状態、そのコンポーネントだけのバージョン、変えた起動オプションと渡した環境変数の数、バージョンの
- * 組み合わせが公式の範囲から外れる理由、つなぎ口の位置を持つノードにする。
+ * 組み合わせが公式の範囲から外れる理由、ハンドルの位置を持つノードにする。
  */
 export function toNodes(
   components: readonly Component[],

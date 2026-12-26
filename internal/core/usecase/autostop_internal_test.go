@@ -78,7 +78,7 @@ func TestNextStop(t *testing.T) {
 	}
 }
 
-// TestRecordingProgressFollow は、起動し直しを待ち始める時点と、取り付け直したあとの測り直しを確かめる。
+// TestRecordingProgressFollow は、起動し直しを待ち始める時点と、アタッチし直したあとの測り直しを確かめる。
 func TestRecordingProgressFollow(t *testing.T) {
 	never, paused := Pauses{}, pausedDuring([2]float64{1, 4})
 	both := sessionCounts{attached: 2, live: 2}

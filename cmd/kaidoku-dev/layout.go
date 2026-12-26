@@ -10,8 +10,8 @@ import (
 )
 
 // layoutCommand は、up が作るフェーズ1の構成の定義を JSON で書き出すサブコマンド。並べ方の型（layout.yaml）には
-// 箱の一覧を書かないので、組み立てた結果をこれで見る（docs/decisions/0017-runtime-layout-as-data.md の「決めたこと」の4）。
-// 箱もイメージも作らない。
+// コンテナの一覧を書かないので、組み立てた結果をこれで見る（docs/decisions/0017-runtime-layout-as-data.md の「決めたこと」の4）。
+// コンテナもイメージも作らない。
 const layoutCommand = "layout"
 
 // runLayout は、組み込みのコンポーネントと up が使うイメージの名前で組み立てた構成の定義を、stdout に JSON で書く。

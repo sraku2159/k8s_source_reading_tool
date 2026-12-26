@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { acceptLegacyWebWorkerOptions, type WorkerWebWorkerOptions } from "./legacyWorker";
 
-/** postMessage で送ったものを覚える、偽の worker。 */
+/** postMessage で送ったものを覚える、フェイクの worker。 */
 function fakeWorker(label: string) {
   const sent: unknown[] = [];
   return { label, sent, postMessage: (m: unknown) => sent.push(m) } as unknown as Worker & {

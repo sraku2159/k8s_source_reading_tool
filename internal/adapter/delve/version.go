@@ -38,7 +38,7 @@ func (d Definition) delveFor(goVersion string) (delveVersion, error) {
 	return delveVersion{Version: sel.Chosen.ID, usage: sel.Chosen.Value}, nil
 }
 
-// goMinor は go1.N または go1.N.M の N を返す。go1.27rc1 のような版も受け付ける。
+// goMinor は go1.N または go1.N.M の N を返す。go1.27rc1 のようなバージョンも受け付ける。
 func goMinor(goVersion string) (int, error) {
 	rest, ok := strings.CutPrefix(goVersion, "go1.")
 	if !ok {

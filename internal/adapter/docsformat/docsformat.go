@@ -23,7 +23,7 @@ func Kind() definitions.Kind[domain.DocsFormat] { return definitions.Whole("docs
 var docsYAML []byte
 
 // Builtin は、組み込みの読み方（docs.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
-// 誤りなので（テストで確かめる）、そのときは panic する。
+// エラーなので（テストで確かめる）、そのときは panic する。
 func Builtin() domain.DocsFormat {
 	f, err := Load(docsYAML)
 	if err != nil {
@@ -33,7 +33,7 @@ func Builtin() domain.DocsFormat {
 }
 
 // Load は、DocsCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目と、
-// domain.DocsFormat の Validate を通らないものは誤りにする。
+// domain.DocsFormat の Validate を通らないものはエラーにする。
 func Load(b []byte) (domain.DocsFormat, error) {
 	var c catalogv1.DocsCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

@@ -9,8 +9,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// newTraceRetention は、古い版のトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）を組み立てる。
-// 今動いている版は、記録を始めたときにトレースの見出しに入る版（traceHeader）と同じ決め方で cluster から読む。
+// newTraceRetention は、古いバージョンのトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）を組み立てる。
+// 今動いているバージョンは、記録を始めたときにトレースの見出しに入るバージョン（traceHeader）と同じ決め方で cluster から読む。
 // captures が nil なら（関数の入口でスナップショットを取らない起動）、トレースだけを消す。
 func newTraceRetention(opts options, cluster *usecase.Cluster, traces port.TraceStore, goals *usecase.Goals, captures port.CaptureStore) (*usecase.TraceRetention, error) {
 	return usecase.NewTraceRetention(usecase.TraceRetentionConfig{
@@ -22,7 +22,7 @@ func newTraceRetention(opts options, cluster *usecase.Cluster, traces port.Trace
 	})
 }
 
-// runningVersion は、targets で記録を始めたときにトレースに入る版を返す。targets が空（クラスタを起動していない）なら false。
+// runningVersion は、targets で記録を始めたときにトレースに入るバージョンを返す。targets が空（クラスタを起動していない）なら false。
 func runningVersion(targets []usecase.Target) (usecase.TraceVersion, bool) {
 	if len(targets) == 0 {
 		return usecase.TraceVersion{}, false
@@ -31,7 +31,7 @@ func runningVersion(targets []usecase.Target) (usecase.TraceVersion, bool) {
 	return usecase.TraceVersion{Commit: h.Source.Commit, Commits: h.Commits(), Edits: h.Edits}, true
 }
 
-// prunePeriodically は、起動したときと、kick を呼ぶたびに、古い版のトレースを消す。消す処理は1つずつ順に動かし、
+// prunePeriodically は、起動したときと、kick を呼ぶたびに、古いバージョンのトレースを消す。消す処理は1つずつ順に動かし、
 // 動いているあいだの kick は1回にまとめる。ctx が終わると、返したチャネルを閉じる。結果はログに出す。
 func prunePeriodically(ctx context.Context, r *usecase.TraceRetention, log *slog.Logger) (kick func(), done <-chan struct{}) {
 	kicks := make(chan struct{}, 1)

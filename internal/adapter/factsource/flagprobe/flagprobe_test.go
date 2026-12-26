@@ -124,7 +124,7 @@ func TestUnreadableAnswer(t *testing.T) {
 	}
 }
 
-// 定義の環境変数を足して実行する。環境変数が決まらなければ、調べずに誤りを返す。
+// 定義の環境変数を足して実行する。環境変数が決まらなければ、調べずにエラーを返す。
 func TestEnviron(t *testing.T) {
 	t.Setenv(needEnv, "unset")
 	target := domain.FactTarget{Component: "component"}

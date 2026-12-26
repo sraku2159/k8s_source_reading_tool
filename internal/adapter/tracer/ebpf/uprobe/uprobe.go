@@ -39,11 +39,11 @@ const (
 	strArea = expr.MaxStrings * (strHdr + expr.MaxBytes)
 )
 
-// MaxPerAddress は、1つの番地に置ける観測の数（Set の idx の上限）。
+// MaxPerAddress は、1つのアドレスに置ける観測の数（Set の idx の上限）。
 const MaxPerAddress = maxDup
 
-// FlagReturnAddress は、呼び出し元への戻り番地（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
-// 入口と RET の番地で使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。
+// FlagReturnAddress は、呼び出し元への戻りアドレス（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
+// 入口と RET のアドレスで使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。
 const FlagReturnAddress = 1
 
 // Objects は、読み込んだ eBPF のプログラムとマップ。
@@ -107,7 +107,7 @@ type prog struct {
 	Ops                        [maxOps]op
 }
 
-// Set は、実行時の番地 ip で idx 番目（0〜3）の観測の読む手順を置く。番地に付けた uprobe は、置いた観測ごとに
+// Set は、実行時のアドレス ip で idx 番目（0〜3）の観測の読む手順を置く。アドレスに付けた uprobe は、置いた観測ごとに
 // 記録を1件送る。置き換えはその場で効き、プロセスは止まらない。
 func (o *Objects) Set(ip uint64, idx int, probe, flags uint32, p *expr.Program) error {
 	if idx < 0 || idx >= maxDup {
@@ -145,12 +145,12 @@ type Record struct {
 	PID, TID uint32 // ホストの PID 名前空間の値
 	IP       uint64
 	Probe    uint32
-	RetAddr  uint64   // FlagReturnAddress のときの戻り番地
-	Stack    []uint64 // フレームポインタをたどったスタック（観測した番地から）。取れなかったら空
+	RetAddr  uint64   // FlagReturnAddress のときの戻りアドレス
+	Stack    []uint64 // フレームポインタをたどったスタック（観測したアドレスから）。取れなかったら空
 	Frame    expr.Frame
 }
 
-// Size は、記録が持つデータのおおよそのバイト数（スタック、値の場所、写した文字列）。溜める量を決めるのに使う。
+// Size は、記録が持つデータのおおよそのバイト数（スタック、値の場所、コピーした文字列）。溜める量を決めるのに使う。
 func (r Record) Size() int {
 	n := 8*len(r.Stack) + 16*len(r.Frame.Slots) + 24*len(r.Frame.Strings)
 	for _, b := range r.Frame.Strings {
@@ -160,12 +160,12 @@ func (r Record) Size() int {
 }
 
 // SetDeadline は、Read が待つ期限を決める（ゼロの時刻なら期限なし）。期限を過ぎた Read は os.ErrDeadlineExceeded
-// を包んだ誤りを返す。
+// を包んだエラーを返す。
 func (o *Objects) SetDeadline(t time.Time) { o.reader.SetDeadline(t) }
 
-// Read は次の記録を待って返す。記録の文字列（Frame.Strings）は、ring buffer から写した記録のバイトをそのまま指す。Close のあとは ringbuf.ErrClosed を包んだ誤りを返す。カーネルのプログラムは
+// Read は次の記録を待って返す。記録の文字列（Frame.Strings）は、ring buffer からコピーした記録のバイトをそのまま指す。Close のあとは ringbuf.ErrClosed を包んだエラーを返す。カーネルのプログラムは
 // 読み手を起こさない（BPF_RB_NO_WAKEUP）ので、SetDeadline で期限を決めて呼ぶ。期限が来たときに溜まった記録が
-// あればそれを返し、なければ os.ErrDeadlineExceeded を包んだ誤りを返す。期限がないと、記録が来ても戻らないことがある。
+// あればそれを返し、なければ os.ErrDeadlineExceeded を包んだエラーを返す。期限がないと、記録が来ても戻らないことがある。
 func (o *Objects) Read() (Record, error) {
 	raw, err := o.reader.Read()
 	if err != nil {
@@ -204,8 +204,8 @@ func decode(b []byte) (Record, error) {
 	for i := range r.Frame.Slots {
 		r.Frame.Slots[i] = expr.Slot{V: u64(slots + 8*i), OK: u64(okBits+8*(i/64))>>(i%64)&1 == 1}
 	}
-	// 写せた文字列だけが、見出し（番号と長さ）と中身の順に 8 バイトの境目で詰めて並ぶ。並ばない番号は読めなかった。
-	// 中身は写さずに b を指す（b は記録ごとに別に取られ、ほかに書く者がいない）。Strings は、並んだいちばん大きい
+	// コピーできた文字列だけが、見出し（番号と長さ）と中身の順に 8 バイトの境目で詰めて並ぶ。並ばない番号は読めなかった。
+	// 中身はコピーせずに b を指す（b は記録ごとに別に取られ、ほかに書く者がいない）。Strings は、並んだいちばん大きい
 	// 番号までの長さにする（それより先の番号は読めなかったのと同じ。expr は長さの外を nil として扱う）。
 	var found [expr.MaxStrings][]byte
 	n := 0

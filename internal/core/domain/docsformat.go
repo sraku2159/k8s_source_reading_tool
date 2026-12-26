@@ -279,7 +279,7 @@ func (l DocsLayout) validate() error {
 	})
 }
 
-// validateNames は、list の項目を1つずつ check で確かめ、同じ名前が2つあれば誤りにする。
+// validateNames は、list の項目を1つずつ check で確かめ、同じ名前が2つあればエラーにする。
 func validateNames[T any](what string, list []T, check func(T) (string, error)) error {
 	seen := make(map[string]bool, len(list))
 	for i, v := range list {

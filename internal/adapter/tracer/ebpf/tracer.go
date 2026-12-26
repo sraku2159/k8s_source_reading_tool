@@ -23,7 +23,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// defaultEventBuffer は1つの取り付けで溜めるイベントの数の既定（Config.EventBuffer）。溢れたイベントは捨て、
+// defaultEventBuffer は1つのアタッチで溜めるイベントの数のデフォルト（Config.EventBuffer）。溢れたイベントは捨て、
 // その数を Lost で知らせる（Delve の実装と同じ）。
 const defaultEventBuffer = 4096
 
@@ -31,15 +31,15 @@ const defaultEventBuffer = 4096
 type Config struct {
 	// EventBuffer は、読まれずに溜めるイベントの数。0 なら defaultEventBuffer。
 	EventBuffer int
-	// Method は uprobe の付け方。既定（uprobe.Auto）は PMU で付け、権限で断られたら tracefs で付ける。
+	// Method は uprobe の付け方。デフォルト（uprobe.Auto）は PMU で付け、権限で断られたら tracefs で付ける。
 	Method uprobe.Method
-	// DecodeWorkers は、1つの取り付けで記録をイベントに直す goroutine の数。0 なら defaultDecodeWorkers。
+	// DecodeWorkers は、1つのアタッチで記録をイベントに直す goroutine の数。0 なら defaultDecodeWorkers。
 	DecodeWorkers int
 	// Binaries は、対象のバイナリの読み方。nil なら組み込みの読み方。
 	Binaries binfo.Opener
 }
 
-// defaultDecodeWorkers は Config.DecodeWorkers の既定。CPU の半分（少なくとも1つ）にし、残りを対象のコンポーネントに
+// defaultDecodeWorkers は Config.DecodeWorkers のデフォルト。CPU の半分（少なくとも1つ）にし、残りを対象のコンポーネントに
 // 残す。
 func defaultDecodeWorkers() int { return max(1, runtime.GOMAXPROCS(0)/2) }
 
@@ -56,12 +56,12 @@ var _ port.Tracer = (*Tracer)(nil)
 func NewTracer(cfg Config) *Tracer { return &Tracer{cfg: cfg} }
 
 // Attach は port.Tracer を満たす。p.BinaryPath が空なら /proc/<pid>/exe を使う。PID は、このプロセスから見た
-// PID 名前空間の値として扱う（取り付けるのは箱の中のエージェント。docs/decisions/0006-runtime-topology.md）。
+// PID 名前空間の値として扱う（アタッチするのはコンテナの中のエージェント。docs/decisions/0006-runtime-topology.md）。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	if p.PID <= 0 || unix.Kill(p.PID, 0) == unix.ESRCH {
 		return nil, fmt.Errorf("ebpf: process %d: %w", p.PID, domain.ErrNotFound)
 	}
-	// 前に落ちたこのツールのプロセスが tracefs に残した uprobe を、最初の取り付けの前に1回だけ消す。
+	// 前に落ちたこのツールのプロセスが tracefs に残した uprobe を、最初のアタッチの前に1回だけ消す。
 	t.clean.Do(func() { _ = uprobe.CleanTracefs() })
 
 	path := binaryPath(p)
@@ -71,7 +71,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	}
 	// binfo.Open は読むあいだに一時的に大きく割り当てる（-N -l の kube-apiserver で合計約 890MB、残るのは約 260MB）。
 	// コンテナの中のエージェントの RSS を抑えるため、読み終えたら使い終わった分を OS に返す（#204。kube-apiserver で
-	// 開いた直後の VmRSS が約 479MB から約 287MB になった）。GC が1回走るが、取り付けごとに1回だけ。
+	// 開いた直後の VmRSS が約 479MB から約 287MB になった）。GC が1回走るが、アタッチごとに1回だけ。
 	debug.FreeOSMemory()
 	bias, err := loadbias.Of(p.PID, path)
 	if err != nil {

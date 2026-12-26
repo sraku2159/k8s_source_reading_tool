@@ -12,7 +12,7 @@ type probeRole struct {
 
 func roleOf(p domain.Probe) probeRole { return probeRole{kind: p.StepKind, carryTo: p.CarryTo} }
 
-// carryRef は、値を渡す相手。goroutine の ID はプロセスが変わると同じ番号をまた使うので、取り付けたセッション（1つのプロセス）
+// carryRef は、値を渡す相手。goroutine の ID はプロセスが変わると同じ番号をまた使うので、アタッチしたセッション（1つのプロセス）
 // ごとに分ける。
 type carryRef struct {
 	session   *boundSession

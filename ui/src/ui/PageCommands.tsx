@@ -43,7 +43,7 @@ export function usePageCommandRegistry(): PageCommandRegistry | undefined {
 
 /**
  * 今のページの操作を、操作の一覧に足す。ページを離れると外す。範囲の外（部品だけのテストなど）では一覧には足さない。
- * shortcut を付けた操作は、キーを押すだけでも run する。入力欄とエディタ（Monaco の入力は textarea）で打っているあいだは
+ * shortcut を付けた操作は、キーを押すだけでも run する。入力フィールドとエディタ（Monaco の入力は textarea）で打っているあいだは
  * 反応しない（useHotkeys のデフォルト）。
  */
 export function usePageCommands(commands: readonly Command[]): void {

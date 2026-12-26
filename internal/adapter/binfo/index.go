@@ -15,7 +15,7 @@ type index struct {
 	files   map[string]bool         // 行の表に出てくるファイルの絶対パス
 }
 
-// buildIndex は DWARF を1回だけ読み、関数、埋め込まれた関数の番地、名前のある型、ファイルを表にする。b は
+// buildIndex は DWARF を1回だけ読み、関数、埋め込まれた関数のアドレス、名前のある型、ファイルを表にする。b は
 // 読むだけで書き換えない。
 func (b *Binary) buildIndex() (index, error) {
 	w := &indexWalk{
@@ -45,7 +45,7 @@ type indexWalk struct {
 	b  *Binary
 	ix index
 
-	// 読んでいる場所: いまのコンパイル単位、その行の表のファイル、いま中にいる本体、木の深さ。
+	// 読んでいる場所: いまのコンパイル単位、その行の表のファイル、いま中にいる本体、ツリーの階層。
 	cu    *unit
 	files []*dwarf.LineFile
 	cur   *Func
@@ -59,7 +59,7 @@ type indexWalk struct {
 	sites     []pendingSite
 }
 
-// openCall は、中にいる埋め込まれた呼び出しの項目。depth はその項目自身の深さ。
+// openCall は、中にいる埋め込まれた呼び出しの項目。depth はその項目自身の階層。
 type openCall struct {
 	origin dwarf.Offset
 	call   InlinedCall
@@ -76,7 +76,7 @@ type pendingFunc struct {
 type pendingSite struct {
 	origin dwarf.Offset
 	site   InlinedSite
-	// parents は、呼んだ側の関数の抽象の項目（Calls と同じ順）。いちばん外の本体の段は 0。
+	// parents は、呼んだ側の関数の抽象の項目（Calls と同じ順）。いちばん外の本体のフレームは 0。
 	parents []dwarf.Offset
 }
 
@@ -185,7 +185,7 @@ func (w *indexWalk) inlinedSubroutine(e *dwarf.Entry) {
 	}
 }
 
-// pendingSite は、埋め込まれた箇所を、呼んだ側の段を内側から並べて作る。この呼び出しの位置は直接の親の中、
+// pendingSite は、埋め込まれた箇所を、呼んだ側のフレームを内側から並べて作る。この呼び出しの位置は直接の親の中、
 // 親の呼び出しの位置はその親の中。
 func (w *indexWalk) pendingSite(e *dwarf.Entry, origin dwarf.Offset, pc uint64, call InlinedCall) pendingSite {
 	ps := pendingSite{origin: origin, site: InlinedSite{PC: pc, Caller: w.cur, offset: e.Offset}}
@@ -200,7 +200,7 @@ func (w *indexWalk) pendingSite(e *dwarf.Entry, origin dwarf.Offset, pc uint64, 
 	return ps
 }
 
-// finish は、読み終えてから抽象の項目の名前を引き、表を番地の順に並べて返す。
+// finish は、読み終えてから抽象の項目の名前を引き、表をアドレスの順に並べて返す。
 func (w *indexWalk) finish() index {
 	for _, p := range w.outOfLine {
 		if name := w.abstract[p.origin]; name != "" {

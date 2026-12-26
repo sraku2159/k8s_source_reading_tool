@@ -94,7 +94,7 @@ func (s *Submitter) ResolveNamespace(_ context.Context, obj domain.Object) (stri
 }
 
 // notReady は、err がクラスタの動いていないことを表すなら（kubeconfig がないか、kube-apiserver が接続を断った）、
-// domain.ErrNotReady で包む。ほかの誤りはそのまま返す。
+// domain.ErrNotReady で包む。ほかのエラーはそのまま返す。
 func notReady(err error) error {
 	if errors.Is(err, fs.ErrNotExist) || utilnet.IsConnectionRefused(err) {
 		return fmt.Errorf("%w: %w", domain.ErrNotReady, err)
@@ -143,8 +143,8 @@ func submit(ctx context.Context, cl *kubeclient.Clients, obj domain.Object, op d
 	return result, nil
 }
 
-// rejectedError は、まだ送っていないか、kube-apiserver が受け付けなかったことが確かな誤り。Rejected で、時間切れなどの、作られたかどうかが
-// 分からない誤りと見分けられる。
+// rejectedError は、まだ送っていないか、kube-apiserver が受け付けなかったことが確かなエラー。Rejected で、時間切れなどの、作られたかどうかが
+// 分からないエラーと見分けられる。
 type rejectedError struct{ error }
 
 func (e rejectedError) Unwrap() error { return e.error }

@@ -66,7 +66,7 @@ export function PassingEdge({
 
 /** 線 path の上を direction の向きにくり返し流れる点。 */
 function FlowDot({ path, direction }: { path: string; direction: FlowDirection }) {
-  // 点が線を1回流れきる時間（トークンの motion.flowDot）。ゆっくり流して、目で追えるようにする。
+  // 点が線を1回ストリームきる時間（トークンの motion.flowDot）。ゆっくり流して、目で追えるようにする。
   const duration = useDesignTokens().motion.flowDot;
   return (
     <circle className="kd-flow-dot" r={4} data-direction={direction}>

@@ -17,7 +17,7 @@ type SourceEditsFixture struct {
 	Edits port.SourceEdits
 	// Dir は、Export に渡す、まだないか空の絶対パスのディレクトリ。テストごとに別のもの。
 	Dir string
-	// Clock は、Save が使う時刻を決める（nil なら実装の時計のまま）。契約テストは同じ時刻を返して、同じ時刻の版の並びを確かめる。
+	// Clock は、Save が使う時刻を決める（nil なら実装の時計のまま）。契約テストは同じ時刻を返して、同じ時刻のバージョンの並びを確かめる。
 	Clock func(now time.Time)
 	// ReadFile は、Export が返した File（ビルドを行うマシンの中の絶対パス）の中身を返す。
 	ReadFile func(t *testing.T, file string) []byte
@@ -56,7 +56,7 @@ func sameFiles(a, b []domain.EditedFile) bool {
 	})
 }
 
-// cloneEdit は、版のファイルの中身まで写す。
+// cloneEdit は、バージョンのファイルの中身までコピーする。
 func cloneEdit(v domain.EditVersion) domain.EditVersion {
 	v.Files = slices.Clone(v.Files)
 	for i := range v.Files {
@@ -160,7 +160,7 @@ func RunSourceEdits(t *testing.T, newFixture func(t *testing.T) SourceEditsFixtu
 	t.Run("ListNewestFirstWithoutContent", func(t *testing.T) {
 		f := newFixture(t)
 		if f.Clock != nil {
-			// 同じ時刻の版は、後に残したものが先に並ぶ。
+			// 同じ時刻のバージョンは、後に残したものが先に並ぶ。
 			f.Clock(time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC))
 		}
 		a := saveEdit(t, f, newEdit("kubernetes", "", domain.EditByHuman, "package scheduler // 1\n"))

@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// fakeDocker は、container が使う docker のコマンドだけを覚えた偽物。コンテナ、volume、ネットワークを名前で持つ。
+// fakeDocker は、container が使う docker のコマンドだけを覚えたフェイク。コンテナ、volume、ネットワークを名前で持つ。
 type fakeDocker struct {
 	mu         sync.Mutex
 	containers map[string]*fakeContainer
@@ -251,7 +251,7 @@ func TestContract(t *testing.T) {
 	})
 }
 
-// 箱は構成の名前で区切ったコンテナになり、権限、上限、置き場、UI のポートを docker の引数に読み替える。
+// コンテナは構成の名前で区切ったコンテナになり、権限、上限、ボリューム、UI のポートを docker の引数に読み替える。
 func TestCreateTranslatesTheBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -294,7 +294,7 @@ func TestCreateTranslatesTheBox(t *testing.T) {
 	}
 }
 
-// HostDirs は、どの箱にも読み取り専用で見せ、変えると箱を作り直す。
+// HostDirs は、どのコンテナにも読み取り専用で見せ、変えるとコンテナを作り直す。
 func TestCreateShowsHostDirsReadOnly(t *testing.T) {
 	d := newFakeDocker()
 	create := func(dirs ...container.HostDir) {
@@ -350,7 +350,7 @@ func TestCreateAgainLeavesUnchangedBoxesRunning(t *testing.T) {
 	}
 }
 
-// Box.HostPorts のポートは Mac の localhost だけに同じ番号で出し、変えると箱を作り直す（Issue #541）。
+// Box.HostPorts のポートは Mac の localhost だけに同じ番号で出し、変えるとコンテナを作り直す（Issue #541）。
 func TestCreatePublishesHostPortsOnTheLoopback(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -369,7 +369,7 @@ func TestCreatePublishesHostPortsOnTheLoopback(t *testing.T) {
 	}
 }
 
-// 止まっている箱は、定義と証明書と鍵が同じなら、作り直さずに起動する（証明書と鍵はコンテナの中に残っている）。
+// 止まっているコンテナは、定義と証明書と鍵が同じなら、作り直さずに起動する（証明書と鍵はコンテナの中に残っている）。
 func TestCreateStartsAStoppedUnchangedBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -393,7 +393,7 @@ func TestCreateStartsAStoppedUnchangedBox(t *testing.T) {
 	}
 }
 
-// 証明書と鍵が変わった箱だけを作り直し、新しい証明書と鍵を置く。ほかの箱はそのまま動かしておく。
+// 証明書と鍵が変わったコンテナだけを作り直し、新しい証明書と鍵を置く。ほかのコンテナはそのまま動かしておく。
 func TestCreateRecreatesABoxWhoseCredentialsChanged(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -455,7 +455,7 @@ func TestCreateRemovesABoxWhoseCredentialsCouldNotBeCopied(t *testing.T) {
 	}
 }
 
-// 定義が変わった箱だけを消して作り直し、ほかの箱と volume はそのまま使う。
+// 定義が変わったコンテナだけを消して作り直し、ほかのコンテナと volume はそのまま使う。
 func TestCreateRecreatesOnlyTheChangedBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -532,7 +532,7 @@ func TestCreateRefusesAContainerOfAnotherSet(t *testing.T) {
 	}
 }
 
-// 既定の Destroy は volume を残し、DestroyWithData のときだけ消す。
+// デフォルトの Destroy は volume を残し、DestroyWithData のときだけ消す。
 func TestDestroyKeepsTheVolumesUnlessWithData(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)
@@ -585,7 +585,7 @@ func TestNewNeedsTheCommandAndCredentialWriter(t *testing.T) {
 	}
 }
 
-// Pod を模擬する Node の箱だけが、ネットワークの権限と ip_forward、route_localnet を持つ。
+// Pod を模擬する Node のコンテナだけが、ネットワークの権限と ip_forward、route_localnet を持つ。
 func TestCreateGivesPodNetworkToNodeBox(t *testing.T) {
 	d := newFakeDocker()
 	env := newEnvironment(t, d)

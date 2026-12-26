@@ -21,7 +21,7 @@ import { ReleaseService } from "../gen/ui/v1/release_pb";
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
 
-/** バックエンドの API への通り道。テストでは connect-es の createRouterTransport で偽のサーバーに替える。 */
+/** バックエンドの API への通り道。テストでは connect-es の createRouterTransport でフェイクのサーバーに替える。 */
 export function createApiTransport(baseUrl: string = apiBaseUrl): Transport {
   return createConnectTransport({ baseUrl });
 }
@@ -50,7 +50,7 @@ export type DetailedFunctionClient = Client<typeof DetailedFunctionService>;
 /** ソースコードの閲覧（api/ui/v1 の SourceService）。フレームのファイルを開く、定義、実装の一覧。 */
 export type SourceClient = Client<typeof SourceService>;
 
-/** UI へのイベントの配信（api/ui/v1 の EventService）。流れは watchEvents で読む。 */
+/** UI へのイベントの配信（api/ui/v1 の EventService）。ストリームは watchEvents で読む。 */
 export type EventClient = Client<typeof EventService>;
 
 export function createClusterClient(transport: Transport): ClusterClient {
@@ -117,7 +117,7 @@ export function createSourceClient(transport: Transport): SourceClient {
   return createClient(SourceService, transport);
 }
 
-/** ソースを書き換えた版（api/ui/v1 の SourceEditService）。版を残す、一覧、中身を読む。 */
+/** ソースを書き換えたバージョン（api/ui/v1 の SourceEditService）。バージョンを残す、一覧、中身を読む。 */
 export type SourceEditClient = Client<typeof SourceEditService>;
 
 export function createSourceEditClient(transport: Transport): SourceEditClient {

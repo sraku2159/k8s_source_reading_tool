@@ -169,7 +169,7 @@ func TestEstimateCaptureSpaceUnknownSize(t *testing.T) {
 	}
 }
 
-// 当たった回数は、取ったマークと、入口に当たったが取らなかったマークの和。取り付けられなかった（goroutine のない）
+// 当たった回数は、取ったマークと、入口に当たったが取らなかったマークの和。アタッチできなかった（goroutine のない）
 // マークは数えない。
 func TestTraceHits(t *testing.T) {
 	tr := domain.Trace{Result: &domain.TraceResult{

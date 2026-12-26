@@ -1,4 +1,4 @@
-// Command prologue は、関数の名前で置くブレークポイントの番地と、eBPF の入口の uprobe の番地を比べるテスト
+// Command prologue は、関数の名前で置くブレークポイントのアドレスと、eBPF の入口の uprobe のアドレスを比べるテスト
 // （probeentry_test.go）でビルドするだけのプログラム。動かさない。sync はスタックの確かめとフレームを持つ、
 // Kubernetes の controller の sync に似た形の関数。far はフレームが大きい関数。
 package main

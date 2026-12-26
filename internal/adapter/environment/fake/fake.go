@@ -1,4 +1,4 @@
-// Package fake は port.Environment（箱の提供者）の偽の実装。箱は作らず、作った箱の定義と状態だけを持つ。
+// Package fake は port.Environment（実行環境の提供者）のフェイク実装。コンテナは作らず、作ったコンテナの定義と状態だけを持つ。
 package fake
 
 import (
@@ -13,8 +13,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Environment は port.Environment の偽の実装。コンテナとマシンのどちらの箱も作ったことにする。
-// エージェントのつなぎ先は <箱の名前>:<AgentPort>、UI は 127.0.0.1:<UIPort>、Box.HostPorts は 127.0.0.1:<ポート> にする。
+// Environment は port.Environment のフェイク実装。コンテナとマシンのどちらのコンテナも作ったことにする。
+// エージェントのつなぎ先は <コンテナの名前>:<AgentPort>、UI は 127.0.0.1:<UIPort>、Box.HostPorts は 127.0.0.1:<ポート> にする。
 type Environment struct {
 	mu        sync.Mutex
 	boxes     map[string]domain.Box
@@ -36,7 +36,7 @@ func (e *Environment) FailCreate(err error) {
 	e.createErr = err
 }
 
-// Boxes は、作った箱の名前を名前の順に返す。
+// Boxes は、作ったコンテナの名前を名前の順に返す。
 func (e *Environment) Boxes() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -48,7 +48,7 @@ func (e *Environment) Boxes() []string {
 	return out
 }
 
-// Credentials は、箱 name のエージェントに最後に置いた証明書と鍵を返す。なければ false。
+// Credentials は、コンテナ name のエージェントに最後に置いた証明書と鍵を返す。なければ false。
 func (e *Environment) Credentials(name string) (domain.AgentCredentials, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -56,7 +56,7 @@ func (e *Environment) Credentials(name string) (domain.AgentCredentials, bool) {
 	return c, ok
 }
 
-// Create は port.Environment を満たす。set.Credentials を箱ごとに覚え、前のものと置き換える。定義が変わった箱は
+// Create は port.Environment を満たす。set.Credentials をコンテナごとに覚え、前のものと置き換える。定義が変わったコンテナは
 // 作り直す（新しい定義で覚え直す）。
 func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	e.mu.Lock()
@@ -91,7 +91,7 @@ func (e *Environment) Create(_ context.Context, set domain.BoxSet) (domain.Endpo
 	return ep, nil
 }
 
-// Destroy は port.Environment を満たす。偽物は置き場を持たないので、scope によらず箱を消す。
+// Destroy は port.Environment を満たす。フェイクはボリュームを持たないので、scope によらずコンテナを消す。
 func (e *Environment) Destroy(_ context.Context, set domain.BoxSet, _ domain.DestroyScope) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()

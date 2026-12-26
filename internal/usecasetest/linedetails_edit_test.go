@@ -18,7 +18,7 @@ const (
 	gatedLine = "\tif !utilfeature.DefaultFeatureGate.Enabled(features.PodLevelResources) {\n"
 	// gatedCommitBody は、コミットの gatedFile。4行目で PodLevelResources を判定する。
 	gatedCommitBody = "package pod\n\nfunc dropDisabled() {\n" + gatedLine + "\t\treturn\n\t}\n}\n"
-	// gatedEditedBody は、版の gatedFile。3行目を足したので、元の4行目は5行目になる。8行目で別の feature gate を
+	// gatedEditedBody は、バージョンの gatedFile。3行目を足したので、元の4行目は5行目になる。8行目で別の feature gate を
 	// 判定する行を足した。
 	gatedEditedBody = "package pod\n\n// added in the reading screen\nfunc dropDisabled() {\n" + gatedLine + "\t\treturn\n\t}\n" +
 		"\t_ = utilfeature.DefaultFeatureGate.Enabled(features.InPlacePodVerticalScaling)\n}\n"
@@ -26,11 +26,11 @@ const (
 	gatedAddedBody = "package pod\n\nvar _ = utilfeature.DefaultFeatureGate.Enabled(features.InPlacePodVerticalScaling)\n"
 )
 
-// gatedDefinition は、偽の PodLevelResources の定義の位置（コミットの gatedFile の4行目）。
+// gatedDefinition は、フェイクの PodLevelResources の定義の位置（コミットの gatedFile の4行目）。
 var gatedDefinition = domain.Position{File: gatedFile, Line: 4, Column: 2}
 
-// editedLineDetails は、gatedFile を書き換え、gatedAddedFile を足した版を重ねて kube-apiserver をビルドした行で、
-// LineDetails を返す。pick が版を残した置き場から選んだものを WithLineDetailsEdits で渡す（pick が nil なら渡さない）。
+// editedLineDetails は、gatedFile を書き換え、gatedAddedFile を足したバージョンを重ねて kube-apiserver をビルドした行で、
+// LineDetails を返す。pick がバージョンを残した保存先から選んだものを WithLineDetailsEdits で渡す（pick が nil なら渡さない）。
 func editedLineDetails(t *testing.T, pick func(*sourceeditsfake.Edits) port.SourceEdits) (*usecase.LineDetails, *lineinfofake.Source) {
 	t.Helper()
 	repo := sourcefetcherfake.New(viewRemote, viewRemote)
@@ -54,7 +54,7 @@ func editedLineDetails(t *testing.T, pick func(*sourceeditsfake.Edits) port.Sour
 	sources.set(built)
 	info := lineinfofake.New()
 	gates := featuregatefake.New()
-	// 定義の位置を版で動かす行に置いて、版の行に移すことを確かめる（本当の定義は features のパッケージにある）。
+	// 定義の位置をバージョンで動かす行に置いて、バージョンの行に移すことを確かめる（本当の定義は features のパッケージにある）。
 	gates.Add(domain.FeatureGate{Name: "PodLevelResources", Stage: domain.StageBeta, Definition: gatedDefinition}, "kube-apiserver")
 	gates.Add(domain.FeatureGate{Name: "InPlacePodVerticalScaling", Stage: domain.StageBeta}, "kube-apiserver")
 	var opts []usecase.LineDetailsOption
@@ -68,14 +68,14 @@ func editedLineDetails(t *testing.T, pick func(*sourceeditsfake.Edits) port.Sour
 	return details, info
 }
 
-// TestLineDetailsInfoOnTheEditedVersion は、版で書き換えたファイルの行を、書き換えの前の行に戻して PR を問い合わせ、
-// 版で足した行には何も返さないことを確かめる。
+// TestLineDetailsInfoOnTheEditedVersion は、バージョンで書き換えたファイルの行を、書き換えの前の行に戻して PR を問い合わせ、
+// バージョンで足した行には何も返さないことを確かめる。
 func TestLineDetailsInfoOnTheEditedVersion(t *testing.T) {
 	details, info := editedLineDetails(t, theStore)
 	pr := domain.LineInfo{PullRequests: []domain.PullRequest{{Number: 123456, Title: "Add pod level resources"}}}
 	info.Set(viewCommitA, gatedFile, 4, pr)
-	// 元の3行目にも PR を登録して、版の3行目（足した行）を元の3行目として問い合わせないことを確かめる。
-	// 版で足したファイルの3行目にも登録して、コミットにないファイルを問い合わせないことを確かめる。
+	// 元の3行目にも PR を登録して、バージョンの3行目（足した行）を元の3行目として問い合わせないことを確かめる。
+	// バージョンで足したファイルの3行目にも登録して、コミットにないファイルを問い合わせないことを確かめる。
 	info.Set(viewCommitA, gatedFile, 3, domain.LineInfo{PullRequests: []domain.PullRequest{{Number: 1}}})
 	info.Set(viewCommitA, gatedAddedFile, 3, domain.LineInfo{PullRequests: []domain.PullRequest{{Number: 2}}})
 	ctx := t.Context()
@@ -106,10 +106,10 @@ func TestLineDetailsInfoOnTheEditedVersion(t *testing.T) {
 	}
 }
 
-// theStore は、版を残した置き場をそのまま渡す。
+// theStore は、バージョンを残した保存先をそのまま渡す。
 func theStore(store *sourceeditsfake.Edits) port.SourceEdits { return store }
 
-// TestLineDetailsWithoutEditsAnswersTheCommit は、置き場を渡さなければ、版を重ねたコンポーネントでも行をコミットの
+// TestLineDetailsWithoutEditsAnswersTheCommit は、保存先を渡さなければ、バージョンを重ねたコンポーネントでも行をコミットの
 // 行のまま問い合わせることを確かめる。
 func TestLineDetailsWithoutEditsAnswersTheCommit(t *testing.T) {
 	details, info := editedLineDetails(t, nil)
@@ -125,7 +125,7 @@ func TestLineDetailsWithoutEditsAnswersTheCommit(t *testing.T) {
 	}
 }
 
-// TestLineDetailsFeatureGatesOnTheEditedVersion は、版で書き換えたファイルと足したファイルでは、版の中身の行から
+// TestLineDetailsFeatureGatesOnTheEditedVersion は、バージョンで書き換えたファイルと足したファイルでは、バージョンの中身の行から
 // feature gate を探すことを確かめる。
 func TestLineDetailsFeatureGatesOnTheEditedVersion(t *testing.T) {
 	details, _ := editedLineDetails(t, theStore)
@@ -155,7 +155,7 @@ func TestLineDetailsFeatureGatesOnTheEditedVersion(t *testing.T) {
 			}
 		})
 	}
-	// 定義の位置も版の行に移す（版で1行足したので、コミットの4行目は5行目になる）。
+	// 定義の位置もバージョンの行に移す（バージョンで1行足したので、コミットの4行目は5行目になる）。
 	got, err := details.FeatureGates(ctx, "kube-apiserver", gatedFile, 5)
 	want := domain.Position{File: gatedFile, Line: 5, Column: 2}
 	if err != nil || len(got) != 1 || got[0].Definition != want {
@@ -163,7 +163,7 @@ func TestLineDetailsFeatureGatesOnTheEditedVersion(t *testing.T) {
 	}
 }
 
-// TestLineDetailsEditedVersionCannotBeRead は、重ねた版を読めないとき、コミットの行で黙って答えずに知らせることを
+// TestLineDetailsEditedVersionCannotBeRead は、重ねたバージョンを読めないとき、コミットの行で黙って答えずに知らせることを
 // 確かめる。
 func TestLineDetailsEditedVersionCannotBeRead(t *testing.T) {
 	details, _ := editedLineDetails(t, func(*sourceeditsfake.Edits) port.SourceEdits { return brokenEdits{} })

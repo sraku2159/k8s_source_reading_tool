@@ -6,7 +6,7 @@ import { plainNotice } from "../../api/failure";
 
 /**
  * トレース traceId を GetTrace で読み、記録の途中に trace-step と trace-loss のイベントで加わるステップと捨てた数の
- * 知らせを足していく。
+ * 通知を足していく。
  * イベントが欠けたときと reload を呼んだときは、GetTrace で取り直す。送信したデータに関係しない処理のステップも
  * 含めて読み（include_unrelated）、出すかどうかは表示の側（buildTraceView）で切り替える。そうすると、切り替えのたびに
  * 取り直さずに済み、隠したステップの数も出せる。

@@ -20,11 +20,11 @@ const (
 	ClientCertFile = "client.crt"
 	ClientKeyFile  = "client.key"
 	// KubernetesDir は、コンポーネントとバックエンドの Box に置く Kubernetes の認証局と鍵（domain.AgentCredentials の
-	// Kubernetes）のディレクトリ。中のファイルは、どれも持ち主だけが読める権限（0600）で書く。
+	// Kubernetes）のディレクトリ。中のファイルは、どれも所有者だけが読める権限（0600）で書く。
 	KubernetesDir = "kubernetes"
 )
 
-// WriteCredentials は creds を dir に書く。秘密鍵は持ち主だけが読める権限（0600）で書く。dir はなければ作る。
+// WriteCredentials は creds を dir に書く。秘密鍵は所有者だけが読める権限（0600）で書く。dir はなければ作る。
 // 空の項目（ほかの Box のクライアントの証明書と鍵、ビルドの Box の Kubernetes のファイル）は書かない。
 func WriteCredentials(dir string, creds domain.AgentCredentials) error {
 	if len(creds.CA) == 0 || len(creds.Cert) == 0 || len(creds.Key) == 0 {
@@ -83,7 +83,7 @@ func plainFileName(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
 }
 
-// ReadCredentials は WriteCredentials が書いた dir を読む。認証局の証明書と、Box の証明書と鍵がなければ誤りを返す。
+// ReadCredentials は WriteCredentials が書いた dir を読む。認証局の証明書と、Box の証明書と鍵がなければエラーを返す。
 // クライアントの証明書と鍵は、どちらもないか、どちらもあるかのどちらかでなければならない。KubernetesDir がなければ
 // Kubernetes は nil。
 func ReadCredentials(dir string) (domain.AgentCredentials, error) {

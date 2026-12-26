@@ -1,5 +1,5 @@
-// Package fake は port.AgentCredentialIssuer の偽の実装。証明書は本物の実装（x509）で作り、渡された定義を覚え、失敗させることもできる。
-// 証明書を作るのは標準ライブラリだけで速いので、偽の実装でも本物の証明書を返し、mTLS の往復をテストで確かめられるようにする。
+// Package fake は port.AgentCredentialIssuer のフェイク実装。証明書は本物の実装（x509）で作り、渡された定義を覚え、失敗させることもできる。
+// 証明書を作るのは標準ライブラリだけで速いので、フェイク実装でも本物の証明書を返し、mTLS の往復をテストで確かめられるようにする。
 package fake
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Issuer は port.AgentCredentialIssuer の偽の実装。
+// Issuer は port.AgentCredentialIssuer のフェイク実装。
 type Issuer struct {
 	real *agentx509.Issuer
 

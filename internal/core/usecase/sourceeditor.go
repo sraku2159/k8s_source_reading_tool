@@ -11,8 +11,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// SourceEditor は、読む画面やエージェントがソースを書き換えた版を残し、返す（docs/decisions/0029-source-edit-versions.md）。
-// 版は、コンポーネントを最後にビルドした参照先とそのコミットに対して作る。残した版をビルドに重ねるのは
+// SourceEditor は、読む画面やエージェントがソースを書き換えたバージョンを残し、返す（docs/decisions/0029-source-edit-versions.md）。
+// バージョンは、コンポーネントを最後にビルドした参照先とそのコミットに対して作る。残したバージョンをビルドに重ねるのは
 // Cluster.RebuildEdited で、SourceEditor はビルドに触らない。
 type SourceEditor struct {
 	sources SourceLister
@@ -28,11 +28,11 @@ func NewSourceEditor(sources SourceLister, browser port.SourceBrowser, edits por
 	return &SourceEditor{sources: sources, browser: browser, edits: edits}, nil
 }
 
-// EditRequest は、ファイル1つを書き換えて新しい版を残す依頼。
+// EditRequest は、ファイル1つを書き換えて新しいバージョンを残す依頼。
 type EditRequest struct {
 	Component domain.ComponentName
-	// Base は書き換えのもとにする版。空なら、コンポーネントをビルドした参照先のコミットのまま（書き換えなし）から始める。
-	// 新しい版の Parent になる。
+	// Base は書き換えのもとにするバージョン。空なら、コンポーネントをビルドした参照先のコミットのまま（書き換えなし）から始める。
+	// 新しいバージョンの Parent になる。
 	Base domain.EditVersionID
 	// Path はリポジトリからの相対パス（SourcePage.Path）、Content は書き換えたあとのファイルの中身すべて。
 	Path    string
@@ -42,18 +42,18 @@ type EditRequest struct {
 	Note   string
 }
 
-// Save は、Base の版のファイルに req のファイルを重ねた新しい版を残し、その ID を返す。Content がコミットの中身と
-// 同じなら、そのファイルを版から外す（元に戻す）。外した結果どのファイルも書き換えていなければ、版を残さずに
+// Save は、Base のバージョンのファイルに req のファイルを重ねた新しいバージョンを残し、その ID を返す。Content がコミットの中身と
+// 同じなら、そのファイルをバージョンから外す（元に戻す）。外した結果どのファイルも書き換えていなければ、バージョンを残さずに
 // 空の ID を返す（コミットのまま。Cluster.Rebuild でビルドし直せばよい）。ただし、コミットしていない変更のある作業ツリー
 // （ResolvedSource.Dirty）からビルドしたコンポーネントでは外さない。外すと、コミットではなく作業ツリーの中身でビルドする
 // ことになり、画面で見た中身とずれるため。
 //
-// 同じ中身の版がすでにあれば、新しく残さずにその ID を返す（port.SourceEdits.Save のとおり、Parent、Author、Note は
-// 前の版のまま）。Base と同じ中身になったときは Base の ID を返す。
+// 同じ中身のバージョンがすでにあれば、新しく残さずにその ID を返す（port.SourceEdits.Save のとおり、Parent、Author、Note は
+// 前のバージョンのまま）。Base と同じ中身になったときは Base の ID を返す。
 //
 // まだビルドしていないコンポーネントには domain.ErrNotFound を、Path の形が正しくなければ domain.ErrInvalidPath を、
-// Author が人でもエージェントでもなければ domain.ErrInvalidArgument を返す。Base が知らない版なら domain.ErrNotFound を、
-// コンポーネントの参照先かコミットと違う版なら domain.ErrInvalidArgument を返す。
+// Author が人でもエージェントでもなければ domain.ErrInvalidArgument を返す。Base が知らないバージョンなら domain.ErrNotFound を、
+// コンポーネントの参照先かコミットと違うバージョンなら domain.ErrInvalidArgument を返す。
 func (e *SourceEditor) Save(ctx context.Context, req EditRequest) (domain.EditVersionID, error) {
 	p, err := domain.CleanRepoPath(req.Path)
 	if err != nil {
@@ -96,8 +96,8 @@ func (e *SourceEditor) Save(ctx context.Context, req EditRequest) (domain.EditVe
 	return id, nil
 }
 
-// List は、コンポーネントをビルドした参照先の版を、新しいものから順に返す（port.SourceEdits.List）。ほかのコミットに
-// 対して作った版も含む（EditVersion.Commit で分かる）。ファイルは Path だけを持つ。まだビルドしていないコンポーネントには
+// List は、コンポーネントをビルドした参照先のバージョンを、新しいものから順に返す（port.SourceEdits.List）。ほかのコミットに
+// 対して作ったバージョンも含む（EditVersion.Commit で分かる）。ファイルは Path だけを持つ。まだビルドしていないコンポーネントには
 // domain.ErrNotFound を返す。
 func (e *SourceEditor) List(ctx context.Context, component domain.ComponentName) ([]domain.EditVersion, error) {
 	ps, err := lastPrepared(e.sources, component)
@@ -111,7 +111,7 @@ func (e *SourceEditor) List(ctx context.Context, component domain.ComponentName)
 	return vs, nil
 }
 
-// Get は版を、ファイルの中身を含めて返す。知らない ID には domain.ErrNotFound を返す。
+// Get はバージョンを、ファイルの中身を含めて返す。知らない ID には domain.ErrNotFound を返す。
 func (e *SourceEditor) Get(ctx context.Context, id domain.EditVersionID) (domain.EditVersion, error) {
 	v, err := e.edits.Get(ctx, id)
 	if err != nil {
@@ -120,7 +120,7 @@ func (e *SourceEditor) Get(ctx context.Context, id domain.EditVersionID) (domain
 	return v, nil
 }
 
-// base は、書き換えのもとにする版を返す。id が空なら、どのファイルも書き換えていないゼロ値を返す。
+// base は、書き換えのもとにするバージョンを返す。id が空なら、どのファイルも書き換えていないゼロ値を返す。
 func (e *SourceEditor) base(ctx context.Context, ps domain.PreparedSource, id domain.EditVersionID) (domain.EditVersion, error) {
 	if id == "" {
 		return domain.EditVersion{}, nil

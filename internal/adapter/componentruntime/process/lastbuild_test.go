@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 置き場を同じにして Runtime を作り直す（箱のエージェントが起動し直す）と、前に成功したビルドの複製と設定値で
+// ディレクトリを同じにして Runtime を作り直す（コンテナのエージェントが起動し直す）と、前に成功したビルドの複製と設定値で
 // 起動でき、LastBuild は前の成功を返す（#385）。
 func TestNewRestoresTheLastSuccessfulBuild(t *testing.T) {
 	ctx := testContext(t)

@@ -6,7 +6,7 @@ import { traceLabel, traceUrl } from "../trace/traceList";
 import { formatDateTime } from "../../api/timestamp";
 import { authorLabel, shortVersionId, tracesShownFirst } from "./editVersions";
 
-/** 版1つの中身（ID、作った日時、作った人、メモ、コミット、書き換えたファイル）。children はその下に添えるもの。 */
+/** バージョン1つの中身（ID、作った日時、作った人、メモ、コミット、書き換えたファイル）。children はその下に添えるもの。 */
 export function VersionCard({ edit, children }: { edit: SourceEdit; children?: ReactNode }) {
   const author = authorLabel(edit.author);
   return (
@@ -43,7 +43,7 @@ export function VersionCard({ edit, children }: { edit: SourceEdit; children?: R
   );
 }
 
-/** 版で取ったトレースへのリンク。初めは新しい tracesShownFirst 件だけを出し、残りはボタンで出す。 */
+/** バージョンで取ったトレースへのリンク。初めは新しい tracesShownFirst 件だけを出し、残りはボタンで出す。 */
 export function VersionTraces({ traces }: { traces: readonly TraceSummary[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? traces : traces.slice(0, tracesShownFirst);

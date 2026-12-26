@@ -103,7 +103,7 @@ func (f File) Save(last usecase.LastStart) error {
 	return nil
 }
 
-// Load は、残したものを返す。まだなければゼロ値を返す。読めない形なら誤りを返す。
+// Load は、残したものを返す。まだなければゼロ値を返す。読めない形ならエラーを返す。
 func (f File) Load() (usecase.LastStart, error) {
 	data, err := os.ReadFile(string(f))
 	if errors.Is(err, fs.ErrNotExist) {

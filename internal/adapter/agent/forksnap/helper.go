@@ -44,7 +44,7 @@ func NewHelper() (*Helper, error) {
 	return &Helper{Path: exe, Args: []string{"forksnap"}}, nil
 }
 
-// Fork はヘルパーを起動して p に取り付けさせ、取り付けたら返す。p がなければ domain.ErrNotFound を包んで返す。
+// Fork はヘルパーを起動して p にアタッチさせ、アタッチしたら返す。p がなければ domain.ErrNotFound を包んで返す。
 func (h *Helper) Fork(ctx context.Context, p domain.Process) (*HelperSession, error) {
 	args := append(append([]string{}, h.Args...), "-pid", strconv.Itoa(p.PID), "-binary", p.BinaryPath)
 	cmd := exec.Command(h.Path, args...)
@@ -77,7 +77,7 @@ func (h *Helper) Fork(ctx context.Context, p domain.Process) (*HelperSession, er
 	}
 }
 
-// HelperSession は、ヘルパーを通した1つのプロセスへの取り付け。forkcapture.ForkSession を満たす。
+// HelperSession は、ヘルパーを通した1つのプロセスへのアタッチ。forkcapture.ForkSession を満たす。
 type HelperSession struct {
 	pid  int
 	cmd  *exec.Cmd
@@ -174,7 +174,7 @@ func (s *HelperSession) send(r helperRequest) error {
 	return nil
 }
 
-// read はヘルパーの知らせを読む。読み終わったら（ヘルパーが終わったら）後始末をして done を閉じる。
+// read はヘルパーの通知を読む。読み終わったら（ヘルパーが終わったら）後始末をして done を閉じる。
 func (s *HelperSession) read(out io.Reader) {
 	sc := bufio.NewScanner(out)
 	var readErr error

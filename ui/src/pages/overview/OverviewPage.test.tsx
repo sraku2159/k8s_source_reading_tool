@@ -50,8 +50,8 @@ afterEach(() => {
 });
 
 /**
- * 強調は1つを少なくとも defaultPacing.dwellMs 残してから次へ進むので、偽の時計でその長さだけ進める。偽の時計は
- * shouldAdvanceTime で実際の時間とともにも進め、イベントの流れや描画の待ちはそのまま動くようにする。
+ * 強調は1つを少なくとも defaultPacing.dwellMs 残してから次へ進むので、フェイクの時計でその長さだけ進める。フェイクの時計は
+ * shouldAdvanceTime で実際の時間とともにも進め、イベントのストリームや描画の待ちはそのまま動くようにする。
  */
 function useFakeClock() {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -980,7 +980,7 @@ describe("OverviewPage cluster controls", () => {
       fireEvent.click(within(section).getByRole("button", { name: "GitHub に確かめ直す" }));
       const alert = await within(section).findByRole("alert", { name: "正式リリースを確かめられませんでした" });
       expect(alert.textContent).toContain("Kubernetes の一覧は、2026-12-24 13:50:12 に確かめたものです。");
-      // 理由は日本語で出し、git の誤りの文は、開いたときだけ見せる。
+      // 理由は日本語で出し、git のエラーの文は、開いたときだけ見せる。
       expect(alert.textContent).toContain("リポジトリからタグの一覧を取れませんでした。");
       expect(within(alert).getByText("no route").closest("details")?.open).toBe(false);
       expect(section.textContent).not.toContain("確かめました");

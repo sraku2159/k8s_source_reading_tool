@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
 
-/** 指定を覚える偽の DetailedFunctionService。回数は 1 から 20 まで、デフォルトは 3。 */
+/** 指定を覚えるフェイクの DetailedFunctionService。回数は 1 から 20 まで、デフォルトは 3。 */
 function fakeDetailed() {
   let functions: DetailedFunction[] = [];
   const sets: SetDetailedFunctionRequest[] = [];

@@ -146,7 +146,7 @@ func TestCommandIgnoresGOROOT(t *testing.T) {
 	}
 }
 
-// go コマンドが別の場所にある（包んだもの）ときは、go の答える GOROOT を使う。それが違うバージョンなら、混ぜずに止める。
+// go コマンドが別の場所にある（包んだもの）ときは、go の応答る GOROOT を使う。それが違うバージョンなら、混ぜずに止める。
 func TestCommandRejectsAnotherGo(t *testing.T) {
 	shared, other, dir := newShared(t), newShared(t), filepath.Join(t.TempDir(), "goroot")
 	wrapper := filepath.Join(t.TempDir(), "wrapper")

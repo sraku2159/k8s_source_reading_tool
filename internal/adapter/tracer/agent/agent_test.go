@@ -26,7 +26,7 @@ var transports = []struct {
 	{"OverConnect", func(t *testing.T, a boxagent.API) boxagent.API { return agentrpctest.Serve(t, a) }},
 }
 
-// 箱の中では偽の Tracer をエージェントに取り付けさせ、バックエンドの側はエージェントの API だけを呼ぶ。
+// コンテナの中ではフェイクの Tracer をエージェントにアタッチさせ、バックエンドの側はエージェントの API だけを呼ぶ。
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) { testContract(t, tr.wrap) })
@@ -67,7 +67,7 @@ func testContract(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API
 			},
 			// エージェントが起動していないプロセス。
 			Missing: domain.Process{Component: agenttest.Component, PID: 999},
-			// 偽の Tracer の 4096 件とバックエンドの側の溜める分を超えて起こす。捨てた数は箱の中の Tracer が数える。
+			// フェイクの Tracer の 4096 件とバックエンドの側の溜める分を超えて起こす。捨てた数はコンテナの中の Tracer が数える。
 			Overflow: func(*testing.T) int {
 				const n = 4096 + 1000
 				for range n {
@@ -79,7 +79,7 @@ func testContract(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API
 	})
 }
 
-// 箱に置いていないコンポーネントのプロセスには取り付けない。
+// コンテナに置いていないコンポーネントのプロセスにはアタッチしない。
 func TestAttachToComponentWithoutBox(t *testing.T) {
 	a, _ := agenttest.Start(t, fake.New(agenttest.Process), nil)
 	tracer := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: a})
@@ -92,7 +92,7 @@ func TestAttachToComponentWithoutBox(t *testing.T) {
 	}
 }
 
-// failingTracer は、箱の中で取り付けか観測する箇所の設定に失敗する port.Tracer。
+// failingTracer は、コンテナの中でアタッチか観測する箇所の設定に失敗する port.Tracer。
 type failingTracer struct{ attachErr, setErr error }
 
 func (f failingTracer) Attach(context.Context, domain.Process) (port.TraceSession, error) {
@@ -113,7 +113,7 @@ func (s failingSession) SetProbes(context.Context, []domain.Probe) ([]domain.Rej
 func (s failingSession) Events() <-chan domain.TracerEvent { return s.events }
 func (s failingSession) Detach(context.Context) error      { return nil }
 
-// 箱の中の Tracer の誤りは、通信越しでも理由（domain の誤り）を保ち、どのコンポーネントで起きたかを
+// コンテナの中の Tracer のエラーは、通信越しでも理由（domain のエラー）を保ち、どのコンポーネントで起きたかを
 // domain.ComponentError で添える（docs/decisions/0020-submit-when-recording-fails.md）。
 func TestErrorsCarryComponentAndReason(t *testing.T) {
 	for _, tr := range transports {

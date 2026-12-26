@@ -1,26 +1,26 @@
 // Package file は port.SourceEdits を、参照先ごとのディレクトリとファイルで満たす実装
-// （docs/decisions/0029-source-edit-versions.md の「置き場の adapter」）。
+// （docs/decisions/0029-source-edit-versions.md の「保存先の adapter」）。
 //
 // 保存先のディレクトリの形は次のとおり。形式は api/sourceedit/v1/sourceedit.proto に書いてある。
 //
 //	<root>/
 //	  <参照先>/
 //	    .lock                  Save と Delete の排他に使う空のファイル（flock）
-//	    .seq                   最後に残した版の seq（10進数）。同じ時刻の版を並べるのに使う
-//	    versions/<版の ID>.json 版の情報（中身を除く）。Save のときに1回だけ書く
+//	    .seq                   最後に残したバージョンの seq（10進数）。同じ時刻のバージョンを並べるのに使う
+//	    versions/<バージョンの ID>.json バージョンの情報（中身を除く）。Save のときに1回だけ書く
 //	    blobs/<sha256>          書き換えたファイルの中身。同じ中身は1つだけ置く
 //
-// 壊れた版を残さないために、次のように書く。
+// 壊れたバージョンを残さないために、次のように書く。
 //   - Save は、中身を blobs に書いてから versions の JSON を書く。どちらも一時ファイルに書いて fsync してから
-//     rename する（atomicfile）。途中で落ちても、一覧に出る版の中身はそろっている。
+//     rename する（atomicfile）。途中で落ちても、一覧に出るバージョンの中身はそろっている。
 //   - Save と Delete は、参照先ごとに .lock の flock で排他にする。別の Store や別のプロセスが同じ保存先に
-//     書いても、Delete がほかの版の使う中身を消すことはない。
-//   - 読み出し（Get、List、Export）はロックを取らない。Get は中身の SHA-256 と大きさを確かめ、合わなければ誤りを返す。
-//   - 版の情報の source がそれを置いたディレクトリの名前と違えば、その版は読まずに誤りを返す。
-//   - Delete は、版の情報を消せたら成功にする。どの版も使わなくなった中身を消すのはそのあとで、消せなかった中身は
+//     書いても、Delete がほかのバージョンの使う中身を消すことはない。
+//   - 読み出し（Get、List、Export）はロックを取らない。Get は中身の SHA-256 と大きさを確かめ、合わなければエラーを返す。
+//   - バージョンの情報の source がそれを置いたディレクトリの名前と違えば、そのバージョンは読まずにエラーを返す。
+//   - Delete は、バージョンの情報を消せたら成功にする。どのバージョンも使わなくなった中身を消すのはそのあとで、消せなかった中身は
 //     次の Delete で消す。
 //
-// 形式を変えるときは formatVersion を上げる。知らない版のファイルは、読まずに誤りを返す。
+// 形式を変えるときは formatVersion を上げる。知らないバージョンのファイルは、読まずにエラーを返す。
 package file
 
 import (
@@ -67,7 +67,7 @@ var authors = map[domain.EditAuthorKind]sourceeditv1.Author{
 	domain.EditByAgent: sourceeditv1.Author_AUTHOR_AGENT,
 }
 
-// Store は port.SourceEdits のファイルによる実装。同じ root を指す Store どうしは、同じ版を読み書きする。
+// Store は port.SourceEdits のファイルによる実装。同じ root を指す Store どうしは、同じバージョンを読み書きする。
 type Store struct {
 	root string
 	now  func() time.Time
@@ -75,7 +75,7 @@ type Store struct {
 
 var _ port.SourceEdits = (*Store)(nil)
 
-// New は、root（絶対パス）の下に版を保存する Store を返す。root がなければ作る。
+// New は、root（絶対パス）の下にバージョンを保存する Store を返す。root がなければ作る。
 func New(root string) (*Store, error) {
 	if !filepath.IsAbs(root) {
 		return nil, fmt.Errorf("file source edits: root %q is not an absolute path: %w", root, domain.ErrInvalidPath)
@@ -97,7 +97,7 @@ func checkSource(s domain.SourceName) error {
 	return nil
 }
 
-// validID は、id が domain.NewEditVersionID の形（SHA-256 の16進数の小文字）かを返す。そうでない ID の版は存在しえない。
+// validID は、id が domain.NewEditVersionID の形（SHA-256 の16進数の小文字）かを返す。そうでない ID のバージョンは存在しえない。
 func validID(id domain.EditVersionID) bool {
 	return len(id) == sha256.Size*2 && !strings.ContainsFunc(string(id), func(r rune) bool {
 		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f')
@@ -186,7 +186,7 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 }
 
 // nextSeq は .seq の数に1を足して書き、その数を返す。ロックを持って呼ぶ。.seq がなければ 0 から数える。
-// 版の情報を書く前に進めるので、途中で落ちると番号が1つ飛ぶ（並びは変わらない）。
+// バージョンの情報を書く前に進めるので、途中で落ちると番号が1つ飛ぶ（並びは変わらない）。
 func nextSeq(dir string) (int64, error) {
 	path := filepath.Join(dir, seqFileName)
 	seq, err := seqfile.Read(path)
@@ -213,7 +213,7 @@ func writeBlob(path string, content []byte) error {
 	return nil
 }
 
-// readMeta は、どの参照先にあるかを問わず版の情報を読み、それを置いた参照先のディレクトリと一緒に返す。
+// readMeta は、どの参照先にあるかを問わずバージョンの情報を読み、それを置いた参照先のディレクトリと一緒に返す。
 func (s *Store) readMeta(id domain.EditVersionID) (string, *sourceeditv1.Version, error) {
 	if !validID(id) {
 		return "", nil, notFound(id)
@@ -236,7 +236,7 @@ func (s *Store) readMeta(id domain.EditVersionID) (string, *sourceeditv1.Version
 	return "", nil, notFound(id)
 }
 
-// readMetaFile は、参照先のディレクトリ dir にある版の情報のファイルを1つ読み、形式と版、ID、参照先を確かめる。
+// readMetaFile は、参照先のディレクトリ dir にあるバージョンの情報のファイルを1つ読み、形式とバージョン、ID、参照先を確かめる。
 // ファイルがなければ fs.ErrNotExist を包んで返す。
 func readMetaFile(dir, path string) (*sourceeditv1.Version, error) {
 	data, err := os.ReadFile(path)
@@ -261,7 +261,7 @@ func readMetaFile(dir, path string) (*sourceeditv1.Version, error) {
 	return m, nil
 }
 
-// readMetas は、参照先のディレクトリ dir にある版の情報をすべて読む。一時ファイルと、ID の形でない名前は読まない。
+// readMetas は、参照先のディレクトリ dir にあるバージョンの情報をすべて読む。一時ファイルと、ID の形でない名前は読まない。
 func readMetas(dir string) ([]*sourceeditv1.Version, error) {
 	entries, err := os.ReadDir(filepath.Join(dir, versionsDir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -288,7 +288,7 @@ func readMetas(dir string) ([]*sourceeditv1.Version, error) {
 	return metas, nil
 }
 
-// fromMeta は、版の情報を中身のない domain.EditVersion にする。
+// fromMeta は、バージョンの情報を中身のない domain.EditVersion にする。
 func fromMeta(m *sourceeditv1.Version) (domain.EditVersion, error) {
 	var author domain.EditAuthorKind
 	for k, a := range authors {
@@ -341,7 +341,7 @@ func (s *Store) Get(ctx context.Context, id domain.EditVersionID) (domain.EditVe
 	return v, nil
 }
 
-// readBlob は中身のファイルを読み、SHA-256 と大きさが版の情報と合うかを確かめる。
+// readBlob は中身のファイルを読み、SHA-256 と大きさがバージョンの情報と合うかを確かめる。
 func readBlob(dir string, f *sourceeditv1.File) ([]byte, error) {
 	if !validID(domain.EditVersionID(f.GetSha256())) {
 		return nil, fmt.Errorf("file source edits: file %s has hash %q", f.GetPath(), f.GetSha256())
@@ -363,7 +363,7 @@ func (s *Store) List(ctx context.Context, source domain.SourceName) ([]domain.Ed
 		return nil, err
 	}
 	if checkSource(source) != nil {
-		return nil, nil // 受け付けない名前の参照先には、版がない
+		return nil, nil // 受け付けない名前の参照先には、バージョンがない
 	}
 	metas, err := readMetas(s.sourceDir(source))
 	if err != nil {
@@ -387,7 +387,7 @@ func (s *Store) List(ctx context.Context, source domain.SourceName) ([]domain.Ed
 	return list, nil
 }
 
-// Delete は port.SourceEdits.Delete を満たす。版の情報を消してから、どの版も使わなくなった中身を消す。
+// Delete は port.SourceEdits.Delete を満たす。バージョンの情報を消してから、どのバージョンも使わなくなった中身を消す。
 func (s *Store) Delete(ctx context.Context, id domain.EditVersionID) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -409,15 +409,15 @@ func (s *Store) Delete(ctx context.Context, id domain.EditVersionID) error {
 	if err := atomicfile.SyncDir(filepath.Join(dir, versionsDir)); err != nil {
 		return fmt.Errorf("file source edits: %w", err)
 	}
-	// 版はもう消えているので、中身を消せなくても成功にする。残った中身は次の Delete で消す。
+	// バージョンはもう消えているので、中身を消せなくても成功にする。残った中身は次の Delete で消す。
 	if err := removeUnusedBlobs(dir); err != nil {
 		slog.Warn("file source edits: unused contents remain", "dir", dir, "err", err)
 	}
 	return nil
 }
 
-// removeUnusedBlobs は、残っている版のどれも使わない中身のファイルを消す。ロックを持って呼ぶ。
-// 読めない版の情報が1つでもあれば、その版が使う中身を消さないように、何も消さずに誤りを返す。
+// removeUnusedBlobs は、残っているバージョンのどれも使わない中身のファイルを消す。ロックを持って呼ぶ。
+// 読めないバージョンの情報が1つでもあれば、そのバージョンが使う中身を消さないように、何も消さずにエラーを返す。
 func removeUnusedBlobs(dir string) error {
 	metas, err := readMetas(dir)
 	if err != nil {
@@ -444,7 +444,7 @@ func removeUnusedBlobs(dir string) error {
 	return nil
 }
 
-// Export は port.SourceEdits.Export を満たす。ファイルは dir の中に「版の中の順番＋元の拡張子」の名前で書く。
+// Export は port.SourceEdits.Export を満たす。ファイルは dir の中に「バージョンの中の順番＋元の拡張子」の名前で書く。
 func (s *Store) Export(ctx context.Context, id domain.EditVersionID, dir string) ([]domain.OverlayFile, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("file source edits: export dir %q is not an absolute path: %w", dir, domain.ErrInvalidPath)

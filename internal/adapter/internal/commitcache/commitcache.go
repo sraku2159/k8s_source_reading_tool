@@ -14,7 +14,7 @@ type Cache[V any] struct {
 	order  []string // 覚えた順。いっぱいになったら、先頭のものから忘れる
 }
 
-// Load は、commit について覚えた値を返す。なければ read で読み取って覚える。read の誤りは覚えずに返す。read を待つあいだは
+// Load は、commit について覚えた値を返す。なければ read で読み取って覚える。read のエラーは覚えずに返す。read を待つあいだは
 // ロックを持たないので、同時に呼ぶと read が重なることがあり、そのときは先に覚えた値を返す。値は共有するので書き換えない。
 func (c *Cache[V]) Load(commit string, read func() (V, error)) (V, error) {
 	if v, ok := c.get(commit); ok {

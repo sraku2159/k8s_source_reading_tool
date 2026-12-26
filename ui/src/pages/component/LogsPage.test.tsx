@@ -25,8 +25,8 @@ function untilAborted(signal: AbortSignal): Promise<void> {
 }
 
 /**
- * テストから好きなときにログを流せる偽の WatchLogs。開いたら空の応答のあとに past(kind) を流し、そのあとは
- * push した行を、開いているすべての流れに流す。requests は受けた求め。
+ * テストから好きなときにログを流せるフェイクの WatchLogs。開いたら空の応答のあとに past(kind) を流し、そのあとは
+ * push した行を、開いているすべてのストリームに流す。requests は受けた求め。
  */
 function createLogFeed(past: (kind: string) => Line[] = () => []) {
   const streams = new Set<(res: Response) => void>();
@@ -115,7 +115,7 @@ describe("LogsPage", () => {
     await screen.findByText("run log");
     expect(screen.queryByText("build log")).toBeNull();
     expect(router.state.location.search).toBe("");
-    // 前の種類の流れは閉じる。
+    // 前の種類のストリームは閉じる。
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     expect(feed.requests.at(-1)?.kind).toBe("run");
   });

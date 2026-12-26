@@ -30,9 +30,9 @@ func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan dom
 	return nil
 }
 
-// InstallBuild は、ほかの箱（ビルドの箱）がビルドしたバイナリ binary（箱の中の絶対パス）を、ビルドの結果として
+// InstallBuild は、ほかのコンテナ（ビルドのコンテナ）がビルドしたバイナリ binary（コンテナの中の絶対パス）を、ビルドの結果として
 // 取り込む（docs/decisions/0006-runtime-topology.md）。ビルドのコマンドを実行しないことのほかは Build と同じで、
-// binary を置き場に複製し、成功したら次の Start と Restart はその複製と settings で起動する。失敗したら前の
+// binary をディレクトリに複製し、成功したら次の Start と Restart はその複製と settings で起動する。失敗したら前の
 // ビルドの結果を使い続ける。ビルドの状態とプロセスの状態の変わり方、ログも Build と同じ。
 func (r *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
 	c, err := r.component(name)
@@ -54,9 +54,9 @@ func (r *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, bin
 	return nil
 }
 
-// MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する。ビルドの状態を
+// MarkBuildRunning は、ほかのコンテナ（ビルドのコンテナ）でコンポーネントのビルドを始めたことを記録する。ビルドの状態を
 // domain.BuildRunning にし、止まっていれば domain.StateBuilding にする（Build の始まりと同じ）。続けて
-// InstallBuild か MarkBuildFailed で終える。ビルドのあいだも起動と停止はできる（ほかの箱のビルドを待たない）。
+// InstallBuild か MarkBuildFailed で終える。ビルドのあいだも起動と停止はできる（ほかのコンテナのビルドを待たない）。
 func (r *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName) error {
 	c, err := r.component(name)
 	if err != nil {
@@ -73,7 +73,7 @@ func (r *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName)
 	return nil
 }
 
-// MarkBuildFailed は、ほかの箱でのビルドが reason で失敗したことを記録する。ビルドの状態を domain.BuildFailed
+// MarkBuildFailed は、ほかのコンテナでのビルドが reason で失敗したことを記録する。ビルドの状態を domain.BuildFailed
 // にし、止まっていれば domain.StateFailed にする（Build の失敗と同じ）。前に成功したビルドの結果は使い続ける。
 func (r *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, reason string) error {
 	c, err := r.component(name)
@@ -92,7 +92,7 @@ func (r *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, 
 	return nil
 }
 
-// produce は、result でビルドの結果（置き場の中の複製のパス）を作り、成功したら次の起動に使う結果にする。
+// produce は、result でビルドの結果（ディレクトリの中の複製のパス）を作り、成功したら次の起動に使う結果にする。
 // Build と InstallBuild が共有する、ビルドの状態とプロセスの状態の変化、複製の入れ替えと古い複製の片付け。
 func (r *Runtime) produce(c *component, settings domain.Settings, result func() (string, error)) error {
 	c.buildMu.Lock()
@@ -152,7 +152,7 @@ func (r *Runtime) succeedBuild(c *component, running bool, binary string, settin
 	c.settings = cloneSettings(settings)
 	c.build = domain.BuildStatus{Phase: domain.BuildSucceeded, Time: time.Now()}
 	r.log(c, domain.LogBuild, "build succeeded: "+binary)
-	// エージェントを起動し直しても前のビルドで起動できるよう、置き場に記録を残す。書けなくてもビルドは失敗に
+	// エージェントを起動し直しても前のビルドで起動できるよう、ディレクトリに記録を残す。書けなくてもビルドは失敗に
 	// しない（起動し直すまでは、メモリの記録で動く）。
 	if err := r.saveLastBuild(c.def.Name, binary, c.settings, c.build.Time); err != nil {
 		r.log(c, domain.LogBuild, "record the last successful build: "+err.Error())

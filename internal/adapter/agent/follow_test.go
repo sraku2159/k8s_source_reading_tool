@@ -26,7 +26,7 @@ func collect(ch <-chan int) []int {
 	return out
 }
 
-// 取り付けを外す前に流れが閉じたら（通信が切れたら）、求め直して続きを流す。
+// デタッチする前にストリームが閉じたら（通信が切れたら）、求め直して続きを流す。
 func TestFollowReconnects(t *testing.T) {
 	streams := []<-chan int{closed(3, 4), closed(5)}
 	again := func(context.Context) (<-chan int, error) {
@@ -56,7 +56,7 @@ func TestFollowStopsWhenDetached(t *testing.T) {
 	}
 }
 
-// Box の中の取り付けが終わって、閉じた同じチャネルが返るなら、求め直し続けない。
+// Box の中のアタッチが終わって、閉じた同じチャネルが返るなら、求め直し続けない。
 func TestFollowStopsOnTheSameClosedChannel(t *testing.T) {
 	in := closed(1)
 	out := make(chan int)
@@ -68,7 +68,7 @@ func TestFollowStopsOnTheSameClosedChannel(t *testing.T) {
 
 func TestFollowStopsWhenContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	in := make(chan int) // 閉じない流れ
+	in := make(chan int) // 閉じないストリーム
 	out := make(chan int)
 	done := make(chan struct{})
 	go func() {

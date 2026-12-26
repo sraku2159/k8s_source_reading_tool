@@ -482,7 +482,7 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
 }
 
 /**
- * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの知らせ。この位置の前後で、その
+ * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの通知。この位置の前後で、その
  * コンポーネントの観測に抜けがある。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
  */
 function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {

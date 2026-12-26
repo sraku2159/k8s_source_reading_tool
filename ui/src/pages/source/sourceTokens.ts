@@ -3,7 +3,7 @@ import { syntaxKinds, type SyntaxKind } from "../../ui/syntax";
 import { tokenize, type SourceToken } from "./source";
 
 /*
- * ソースの語の種類（GetSourceTokens の答え）を、画面で色を付ける形にする純粋な関数
+ * ソースの語の種類（GetSourceTokens の応答）を、画面で色を付ける形にする純粋な関数
  * （docs/decisions/0034-source-token-colors.md）。React と Monaco に依存しない。
  */
 

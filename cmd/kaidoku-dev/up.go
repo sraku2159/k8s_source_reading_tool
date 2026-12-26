@@ -25,7 +25,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// up と down は、Mac の側で、フェーズ1の構成の箱を用意するコマンドと、消すコマンド
+// up と down は、Mac の側で、フェーズ1の構成のコンテナを用意するコマンドと、消すコマンド
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の3、0013、0014、0015）。
 const (
 	upCommand   = "up"
@@ -49,12 +49,12 @@ type upOptions struct {
 	docker string
 	// context は、Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）。up だけが使う。
 	context string
-	// definitions は、外の定義の置き場（絶対パス。シンボリックリンクはたどったもの）。空なら渡さない。up だけが使う。
+	// definitions は、外の定義のディレクトリ（絶対パス。シンボリックリンクはたどったもの）。空なら渡さない。up だけが使う。
 	definitions string
 	// state は、Mac に残すもの（Kubernetes の認証局と鍵（0014）と、エージェントの通信の認証局と証明書と鍵（0010））を
 	// 置くディレクトリ（絶対パス）。
 	state string
-	// data は、down で置き場（ソース、ビルドの出力、箱ごとのデータ）も消すか。down だけが使う。
+	// data は、down でボリューム（ソース、ビルドの出力、コンテナごとのデータ）も消すか。down だけが使う。
 	data bool
 }
 
@@ -105,7 +105,7 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	return opts, nil
 }
 
-// definitionsSource は、外の定義の置き場の指定 dir を、コンテナに見せるディレクトリの絶対パスに直す。空なら空を返す。
+// definitionsSource は、外の定義のディレクトリの指定 dir を、コンテナに見せるディレクトリの絶対パスに直す。空なら空を返す。
 func definitionsSource(dir string) (string, error) {
 	if dir == "" {
 		return "", nil
@@ -201,8 +201,8 @@ func phase1(images phase1Images, external definitions.Set) (domain.RuntimeDefini
 	return def, catalog, nil
 }
 
-// containerEnvironment は、フェーズ1の箱を作るコンテナの提供者を返す。external が空でなければ、その外の定義の置き場を、
-// どの箱にも読み取り専用で見せ、箱のコマンドに渡す。
+// containerEnvironment は、フェーズ1のコンテナを作るコンテナの提供者を返す。external が空でなければ、その外の定義のディレクトリを、
+// どのコンテナにも読み取り専用で見せ、コンテナのコマンドに渡す。
 func containerEnvironment(docker, external string) (port.Environment, error) {
 	cfg := container.Config{Docker: docker, Command: boxCommand, WriteCredentials: agentrpc.WriteCredentials}
 	if external != "" {
@@ -212,12 +212,12 @@ func containerEnvironment(docker, external string) (port.Environment, error) {
 	return container.New(cfg)
 }
 
-// boxCommandWithDefinitions は、boxCommand に、definitionsDir を外の定義の置き場として渡したもの。
+// boxCommandWithDefinitions は、boxCommand に、definitionsDir を外の定義のディレクトリとして渡したもの。
 func boxCommandWithDefinitions(set domain.BoxSet, box domain.Box) []string {
 	return append(boxCommand(set, box), "-definitions", definitionsDir)
 }
 
-// newProvisioner は、env で箱を作る Provisioner を返す。手順の進み具合は out に1行ずつ書く。
+// newProvisioner は、env でコンテナを作る Provisioner を返す。手順の進み具合は out に1行ずつ書く。
 func newProvisioner(state string, env port.Environment, catalog port.ComponentCatalog, out io.Writer) (*usecase.Provisioner, error) {
 	kube, err := kubex509.New(kubex509.Config{Dir: filepath.Join(state, "kubernetes"), Catalog: catalog})
 	if err != nil {
@@ -240,7 +240,7 @@ func progressLine(e usecase.ProgressEvent) string {
 	return line
 }
 
-// up は、イメージを作り、フェーズ1の箱を用意して、UI のアドレスを out に書く。
+// up は、イメージを作り、フェーズ1のコンテナを用意して、UI のアドレスを out に書く。
 func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Environment, out io.Writer) error {
 	external := definitions.Read(opts.definitions)
 	if err := printDefinitions(out, external); err != nil {
@@ -266,7 +266,7 @@ func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Enviro
 	return nil
 }
 
-// down は、フェーズ1の箱と内側のネットワークを消す。opts.data なら置き場（共有の置き場と箱ごとのデータの置き場、
+// down は、フェーズ1のコンテナと内側のネットワークを消す。opts.data ならボリューム（共有ボリュームとコンテナごとのデータボリューム、
 // 保存したデータを含む）も消し、そうでなければ残す（次の up がそのまま使う）。イメージと、Mac に残した Kubernetes と
 // エージェントの通信の認証局は消さない。
 func down(ctx context.Context, opts upOptions, env port.Environment, out io.Writer) error {

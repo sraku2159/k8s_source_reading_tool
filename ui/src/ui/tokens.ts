@@ -7,7 +7,7 @@ import { defaultSyntaxBases, syntaxSchemes, type SyntaxSchemes } from "./syntax"
  *
  * - 部品は色相の名前（red や orange）を使わず、意味で名付けた色の役割（danger、flow など）だけを使う。
  *   役割の名前は Mantine の色の名前として登録するので（theme.ts）、`color="danger"` や
- *   `var(--mantine-color-flow-filled)` のように書ける。色相の名前を書くと型の検査で誤りになる。
+ *   `var(--mantine-color-flow-filled)` のように書ける。色相の名前を書くと型の検査でエラーになる。
  * - テーマは DesignTokens の値1つで決まる。defaultTokens がデフォルトの見た目で、別のテーマは別の DesignTokens の値を作り、
  *   themeFromTokens（theme.ts）に渡す。
  * - 役割を足すときは、colorRoles に名前を、colorRoleDescriptions にその説明を、defaultTokens.colors にその色
@@ -105,7 +105,7 @@ export type MotionTokens = {
   glow: string;
   /** 記録中の点が1回明滅する時間。 */
   recordingPulse: string;
-  /** 点が線を1回流れきる時間。 */
+  /** 点が線を1回ストリームきる時間。 */
   flowDot: string;
 };
 

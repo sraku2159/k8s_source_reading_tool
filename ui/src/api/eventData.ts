@@ -31,7 +31,7 @@ export type EventKind = keyof typeof eventSchemas;
 /** 種類ごとの data を生成した型にしたもの。 */
 export type EventData<K extends EventKind> = MessageShape<(typeof eventSchemas)[K]>;
 
-/** data を読んだ結果。読めなかったときは誤りを返す（例外を投げない）。 */
+/** data を読んだ結果。読めなかったときはエラーを返す（例外を投げない）。 */
 export type Decoded<K extends EventKind> = { ok: true; value: EventData<K> } | { ok: false; error: Error };
 
 /** kind が UI の読める種類かを返す。 */

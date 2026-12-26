@@ -98,7 +98,7 @@ var (
 	greetIfaceFn = pos(5, 2)   // Greeter の Greet
 )
 
-// navCases は、本物の gopls でも偽の gopls でも同じ答えになる問い合わせ。
+// navCases は、本物の gopls でもフェイクの gopls でも同じ答えになる問い合わせ。
 func navCases() []contract.NavigationCase {
 	return []contract.NavigationCase{
 		{Kind: contract.NavigateDefinition, From: helloCall, Want: []domain.Position{helloDecl}},
@@ -109,7 +109,7 @@ func navCases() []contract.NavigationCase {
 	}
 }
 
-// tokenCases は、navGo の語のうち、本物の gopls も偽の gopls も返すもの。
+// tokenCases は、navGo の語のうち、本物の gopls もフェイクの gopls も返すもの。
 func tokenCases() []domain.SourceToken {
 	tok := func(line, column, length int, kind domain.SourceTokenKind) domain.SourceToken {
 		return domain.SourceToken{Line: line, Column: column, Length: length, Kind: kind}

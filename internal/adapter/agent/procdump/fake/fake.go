@@ -1,5 +1,5 @@
-// Package fake は、プロセスにシグナルを送らない偽の agent.Dumper。止めたことにした PID を覚え、止めているものだけ
-// 小さなダンプのファイルを書く。偽のビルドと起動の実装（componentruntime/fake）の PID は実在しないので、本物の
+// Package fake は、プロセスにシグナルを送らないフェイクの agent.Dumper。止めたことにした PID を覚え、止めているものだけ
+// 小さなダンプのファイルを書く。フェイクのビルドと起動の実装（componentruntime/fake）の PID は実在しないので、本物の
 // procdump の代わりに使う。
 package fake
 
@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Dumper は偽の agent.Dumper。
+// Dumper はフェイクの agent.Dumper。
 type Dumper struct {
 	mu     sync.Mutex
 	frozen map[int]bool

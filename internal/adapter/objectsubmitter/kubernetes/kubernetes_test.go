@@ -156,7 +156,7 @@ func TestResolveNamespaceErrors(t *testing.T) {
 }
 
 // patch は差分だけを重ね、strategic merge patch を受け付けない種類（CRD の形の Widget）では merge patch で送り直す。
-// apply は fieldManager を付けて送る（ないと偽のサーバーは 422 を返す）。
+// apply は fieldManager を付けて送る（ないとフェイクのサーバーは 422 を返す）。
 func TestSubmitPatchAndApply(t *testing.T) {
 	srv := kubeclienttest.NewFakeAPIServer(t)
 	s := newSubmitter(t, srv.Kubeconfig(t))
@@ -191,11 +191,11 @@ func TestSubmitPatchAndApply(t *testing.T) {
 	}
 }
 
-// kube-apiserver が受け付けなかったことが確かな誤りだけ、Rejected で見分けられる。時間切れや 5xx では、作られたかどうかが
+// kube-apiserver が受け付けなかったことが確かなエラーだけ、Rejected で見分けられる。時間切れや 5xx では、作られたかどうかが
 // 分からない。
 func TestSubmitTellsWhetherItWasRejected(t *testing.T) {
 	object := domain.Object{GVK: configMap, Name: "a"}
-	// answering は、ConfigMap の作成にだけ handler で答え、discovery には偽の kube-apiserver で答えるサーバーの kubeconfig を返す。
+	// answering は、ConfigMap の作成にだけ handler で答え、discovery にはフェイクの kube-apiserver で答えるサーバーの kubeconfig を返す。
 	answering := func(t *testing.T, handler http.HandlerFunc) string {
 		t.Helper()
 		fake := kubeclienttest.NewFakeAPIServer(t)

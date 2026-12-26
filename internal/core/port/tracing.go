@@ -8,17 +8,17 @@ import (
 
 // 拡張点: 追跡の方式の差し替え。主な方式は止めずに記録する eBPF で、Delve は止めて見るときに使う
 // （docs/decisions/0007-ebpf-main-tracing.md）。eBPF は止める機能を持たないので Tracer だけを実装し、Delve は
-// Tracer と Debugger の両方を実装する。取り付けるのは、プロセスを置いた Box のエージェントで、domain.Process の PID は
+// Tracer と Debugger の両方を実装する。アタッチするのは、プロセスを置いた Box のエージェントで、domain.Process の PID は
 // その Box の中の PID になる。バックエンドでは、エージェントの API を呼ぶ実装を使う
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の2と6）。
 
 // Tracer は、プロセスを止めずに観測する追跡の方式。
 type Tracer interface {
-	// Attach はプロセスに取り付ける。存在しないプロセスには domain.ErrNotFound を返す。
+	// Attach はプロセスにアタッチする。存在しないプロセスには domain.ErrNotFound を返す。
 	Attach(ctx context.Context, p domain.Process) (TraceSession, error)
 }
 
-// TraceSession は、1つのプロセスに取り付けた追跡。契約テストは RunTracer に含む。
+// TraceSession は、1つのプロセスにアタッチした追跡。契約テストは RunTracer に含む。
 type TraceSession interface {
 	// SetProbes は観測する箇所を置き換える。空にすると観測をやめる。
 	// 観測できない定義だけを外し、残りの定義で観測する。外した定義は理由と一緒に、probes の順に rejected で返す。
@@ -27,17 +27,17 @@ type TraceSession interface {
 	// どれでもない定義も、実装が分かる範囲で外す（docs/decisions/0008-probe-expressions.md の「検査の分担」）。観測している
 	// 最中に読めなかった値は、定義を外さずに空にする。
 	// 実装が観測できない位置（たとえば行や戻りに未対応）の定義も外し、入口などの別の位置に置き換えて観測しない。
-	// 入口を観測する定義の関数が呼び出し側にインライン化されているときは、関数の本体に加えて、埋め込まれた番地ごとにも
-	// 付ける（埋め込まれた箇所を実行したときにも入口のイベントを出す）。埋め込まれた番地に付けられないときは、その定義を
+	// 入口を観測する定義の関数が呼び出し側にインライン化されているときは、関数の本体に加えて、埋め込まれたアドレスごとにも
+	// 付ける（埋め込まれた箇所を実行したときにも入口のイベントを出す）。埋め込まれたアドレスに付けられないときは、その定義を
 	// 外す（docs/decisions/0007-ebpf-main-tracing.md の「中心のパッケージへの影響」）。
-	// err は、取り付けを外した、対象が終わった、カーネルやデバッガが断ったなど、定義のせいではない失敗。そのときに残る観測する
+	// err は、デタッチした、対象が終わった、カーネルやデバッガが断ったなど、定義のせいではない失敗。そのときに残る観測する
 	// 箇所は決めない（もう一度 SetProbes で置き換える）。
 	// 値をどこまで読むかは、定義の Detail と実装が決める（domain.DetailLevel）。観測する箇所を足すことと Detail を
-	// 上げることは、取り付けたまま SetProbes で定義を置き換えればよく、プロセスを止めない。置き換えた定義は、その後に
+	// 上げることは、アタッチしたまま SetProbes で定義を置き換えればよく、プロセスを止めない。置き換えた定義は、その後に
 	// 観測したイベントにだけ効く。すでに流したイベントで読んだ範囲は、あとから広げない（深く記録し直すには、もう一度実行させる）。
 	SetProbes(ctx context.Context, probes []domain.Probe) (rejected []domain.RejectedProbe, err error)
 	// Events は観測のチャネルを返す。何度呼んでも同じチャネルを返し、Detach で閉じる。流すものは
-	// domain.TracerEvent.Validate を満たし、観測したイベント（Event）か捨てた数の知らせ（Lost）のどちらか1つだけを持つ。
+	// domain.TracerEvent.Validate を満たし、観測したイベント（Event）か捨てた数の通知（Lost）のどちらか1つだけを持つ。
 	// イベントの Function は Probe.Function、Stack の先頭は観測した関数のフレームにする。インライン化された関数を
 	// 埋め込まれた箇所で観測したときも同じで、Stack の先頭はその関数、次のフレームから埋め込んだ側の関数になる。
 	// Values の値は、観測した瞬間に、記録するときに決めた Detail まで読んだもので、それより先は開けない。どの値も
@@ -48,20 +48,20 @@ type TraceSession interface {
 	//   - 戻り: 関数から戻るときに出す。Time は戻りを観測した時刻にする（入口の時刻を使い回さない）。
 	//     Extract では名前のある戻り値を読める。
 	// 同じ goroutine で起きたイベントは、起きた順にチャネルに流し（入口、行、戻りの順）、Time を前のイベントより前にしない。
-	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に Lost を流す。Lost の Component は取り付けた
+	// 読み手が遅れて溜めきれないときは、黙って捨てない。捨てた位置に Lost を流す。Lost の Component はアタッチした
 	// プロセスのコンポーネントにする。流すのは次のイベントの前か、Detach でチャネルを閉じる前のどちらか早いほう。
 	Events() <-chan domain.TracerEvent
-	// Detach は取り付けを外し、プロセスを動かし続ける。2回目以降は何もしない。
+	// Detach はデタッチし、プロセスを動かし続ける。2回目以降は何もしない。
 	Detach(ctx context.Context) error
 }
 
 // Debugger は、プロセスを止めて調べる追跡の方式。
 type Debugger interface {
-	// Attach はプロセスに取り付ける。存在しないプロセスには domain.ErrNotFound を返す。
+	// Attach はプロセスにアタッチする。存在しないプロセスには domain.ErrNotFound を返す。
 	Attach(ctx context.Context, p domain.Process) (DebugSession, error)
 }
 
-// DebugSession は、1つのプロセスに取り付けたデバッガ。契約テストは RunDebugger に含む。
+// DebugSession は、1つのプロセスにアタッチしたデバッガ。契約テストは RunDebugger に含む。
 type DebugSession interface {
 	SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error)
 	// ClearBreakpoint はブレークポイントを外す。知らない ID には domain.ErrNotFound を返す。
@@ -75,6 +75,6 @@ type DebugSession interface {
 	LoadValue(ctx context.Context, ref domain.ValueRef) (domain.Value, error)
 	// Continue は続きを実行する。止まっていないときは domain.ErrNotReady を返す。
 	Continue(ctx context.Context) error
-	// Detach はブレークポイントをすべて外して取り付けを外し、プロセスを動かし続ける。
+	// Detach はブレークポイントをすべて外してデタッチし、プロセスを動かし続ける。
 	Detach(ctx context.Context) error
 }

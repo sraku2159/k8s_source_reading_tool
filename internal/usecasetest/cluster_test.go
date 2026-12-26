@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// TestStartReportsUnreadableGoVersion は、参照先の Go の版が読めないとき、go-version の手順の失敗を UI に配信し、
+// TestStartReportsUnreadableGoVersion は、参照先の Go のバージョンが読めないとき、go-version の手順の失敗を UI に配信し、
 // 何もビルドしないことを確かめる。
 func TestStartReportsUnreadableGoVersion(t *testing.T) {
 	h := newHarness(t)
@@ -48,7 +48,7 @@ func TestStartReportsUnreadableGoVersion(t *testing.T) {
 var restarted = []domain.ComponentState{domain.StateShuttingDown, domain.StateStopped, domain.StateInitializing, domain.StateRunning}
 
 // TestStartLaunchesControlPlaneWithDefaults は、要件の「UI でクラスタの起動ボタンを押す」行を、
-// 偽の実装で確かめる。4つのコンポーネントがデフォルトの設定で、依存の順に起動し、UI に「起動中」が届く。
+// フェイク実装で確かめる。4つのコンポーネントがデフォルトの設定で、依存の順に起動し、UI に「起動中」が届く。
 // `kubectl get --raw /readyz` は本物の実装での受入テストで確かめる。
 func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 	h := newHarness(t)
@@ -119,7 +119,7 @@ func TestStartLaunchesControlPlaneWithDefaults(t *testing.T) {
 
 // TestStartBuildsFromResolvedCommit は、要件の「設定で参照先を別のリポジトリ、ブランチ、タグ、コミットに
 // 変えて起動する」行を確かめる。SourceFetcher が解決したコミットのファイルを取り出し、その参照先の
-// Go の版で、そこからすべてをビルドして起動する。
+// Go のバージョンで、そこからすべてをビルドして起動する。
 func TestStartBuildsFromResolvedCommit(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -131,7 +131,7 @@ func TestStartBuildsFromResolvedCommit(t *testing.T) {
 		{"tag", domain.SourceSpec{Location: upstream, Ref: "v1.36.0"}, commit136, "v1.36.0", "1.26.2"},
 		{"branch", domain.SourceSpec{Location: upstream, Ref: "release-1.37"}, commit137, "v1.37.0", "1.27.1"},
 		{"commit", domain.SourceSpec{Location: upstream, Ref: commit136}, commit136, "v1.36.0", "1.26.2"},
-		// フォークは .go-version を持たないので、go.mod の版を使う。
+		// フォークは .go-version を持たないので、go.mod のバージョンを使う。
 		{"another repository", domain.SourceSpec{Location: fork, Ref: "my-branch"}, commitFork, "v1.37.0-fork", "1.27.0"},
 	}
 	for _, c := range cases {
@@ -215,7 +215,7 @@ func TestStartKeepsRunningClusterWhenRefIsUnknown(t *testing.T) {
 
 // TestStartKeepsRunningClusterWhenBuildFails は、動いているクラスタで、別の参照先のビルドが1つ失敗したとき、
 // どのコンポーネントも前のプロセスのまま動き続け、全体図ではビルドに失敗したものだけが「失敗」になり、
-// そのあとの Stop ですべて止まることを確かめる。ビルドの失敗は、偽の runtime そのものが起こす。
+// そのあとの Stop ですべて止まることを確かめる。ビルドの失敗は、フェイクの runtime そのものが起こす。
 func TestStartKeepsRunningClusterWhenBuildFails(t *testing.T) {
 	h := newHarness(t, failBuildOf("kube-scheduler", commit137))
 	ctx := testContext(t)
@@ -383,7 +383,7 @@ func TestRebuildNeedsStartedClusterAndKnownComponent(t *testing.T) {
 }
 
 // TestRebuildBuildsLocalEdits は、要件の「手元のソースコードにログを出す行を1行追加し、ビルドし直す」行を、
-// 偽の実装で確かめる。作業ツリーを指定して起動すると、作業ツリーをそのままビルドに使い、手元で書き換えた
+// フェイク実装で確かめる。作業ツリーを指定して起動すると、作業ツリーをそのままビルドに使い、手元で書き換えた
 // 中身が、ビルドし直したコンポーネントのビルドに渡る。追加したログが出力されることは、本物の実装での受入テストで確かめる。
 func TestRebuildBuildsLocalEdits(t *testing.T) {
 	h := newHarness(t)
@@ -463,7 +463,7 @@ func startSteps(events []usecase.ProgressEvent) int {
 // 手元のソースコードにビルドが失敗する変更を入れて kube-controller-manager をビルドし直すと、ビルドのあいだ
 // 全体図は「ビルド中」になり、失敗したら「失敗」になる。前のプロセスは止めずに動き続け（再起動しない）、
 // 変えた設定値も覚えない。直してから起動し直すと、前に成功したときの設定値で起動する。
-// ビルドの失敗は、偽の runtime そのものが起こす。
+// ビルドの失敗は、フェイクの runtime そのものが起こす。
 func TestRebuildFailureKeepsProcessAndSettings(t *testing.T) {
 	h := newHarness(t, failBuildWhenBroken(kcm))
 	ctx := testContext(t)
@@ -660,11 +660,11 @@ func TestTargetsFollowStartRebuildAndStop(t *testing.T) {
 	}
 }
 
-// TestWatchTargetsNotifiesAfterTargetsChange は、Rebuild で起動し直したとき、知らせのたびに Targets を読み直す
-// 受け手が、最後には新しいプロセスを見ること（#342）と、ctx が終わるとチャネルが閉じることを確かめる。
-// 受け手は Rebuild と並んで動き、知らせを受けた直後の Targets だけを記録する（Rebuild の戻りを待ってから読むと、
-// 知らせより前に更新したかどうかを確かめられないため）。知らせを Targets の更新より前に送ると、最後の知らせを受けた
-// 時点ではまだ古いプロセスが見え、そのあと知らせが来ないので、このテストは落ちる。
+// TestWatchTargetsNotifiesAfterTargetsChange は、Rebuild で起動し直したとき、通知のたびに Targets を読み直す
+// 受信側が、最後には新しいプロセスを見ること（#342）と、ctx が終わるとチャネルが閉じることを確かめる。
+// 受信側は Rebuild と並んで動き、通知を受けた直後の Targets だけを記録する（Rebuild の戻りを待ってから読むと、
+// 知らせより前に更新したかどうかを確かめられないため）。通知を Targets の更新より前に送ると、最後の通知を受けた
+// 時点ではまだ古いプロセスが見え、そのあと通知が来ないので、このテストは落ちる。
 func TestWatchTargetsNotifiesAfterTargetsChange(t *testing.T) {
 	h := newHarness(t)
 	ctx := testContext(t)

@@ -42,7 +42,7 @@ const (
 	SourceTokenLabel
 )
 
-// sourceTokenKindNames は、種類ごとの名前（誤りの文とテストの出力に使う）。
+// sourceTokenKindNames は、種類ごとの名前（エラーの文とテストの出力に使う）。
 var sourceTokenKindNames = map[SourceTokenKind]string{
 	SourceTokenKeyword:         "keyword",
 	SourceTokenComment:         "comment",
@@ -91,7 +91,7 @@ func (t SourceToken) End() int {
 
 // CheckSourceTokens は、tokens が content（ファイル全体の中身）の語として正しい形かを確かめる。正しい形とは、
 // どの語も決まった種類で、長さが1以上で、content のある行の中に収まり、位置の順に並び、重ならないこと。
-// 正しくなければ、最初に見つけた誤りを ErrInvalidArgument で包んで返す。
+// 正しくなければ、最初に見つけたエラーを ErrInvalidArgument で包んで返す。
 func CheckSourceTokens(content []byte, tokens []SourceToken) error {
 	widths := lineWidths(content)
 	for i, t := range tokens {

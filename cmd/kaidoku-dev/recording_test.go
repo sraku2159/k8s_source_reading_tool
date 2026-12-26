@@ -29,8 +29,8 @@ func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 		name    string
 		use     map[string]string
 		wantErr string
-		// wantMeasure は、読めないマニフェストで測る要求を送ったときの誤りの種類。組み立てていなければ
-		// failed_precondition、組み立てていればマニフェストを読む段で invalid_argument。
+		// wantMeasure は、読めないマニフェストで測る要求を送ったときのエラーの種類。組み立てていなければ
+		// failed_precondition、組み立てていればマニフェストを読む段階で invalid_argument。
 		wantMeasure connect.Code
 	}{
 		{name: "without tracer", use: useFakes(), wantErr: "recording is not configured", wantMeasure: connect.CodeFailedPrecondition},
@@ -58,7 +58,7 @@ func TestRecordingIsBuiltOnlyWithTracer(t *testing.T) {
 	}
 }
 
-// オブジェクトの読み方は、偽の実装と組み込みの実装が登録され、指定がなければ組み込みを選ぶ。
+// オブジェクトの読み方は、フェイク実装と組み込みの実装が登録され、指定がなければ組み込みを選ぶ。
 func TestObjectIdentifierRegistry(t *testing.T) {
 	if got := objectIdentifiers.Names(); !slices.Equal(got, []string{identifierbuiltin.Name, Fake}) {
 		t.Errorf("object identifiers = %v, want [%s %s]", got, identifierbuiltin.Name, Fake)

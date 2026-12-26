@@ -36,7 +36,7 @@ func Kind() definitions.Kind[Places] {
 }
 
 // BuiltinPlaces は、組み込みの順（places.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
-// プログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// プログラムのバグなので（テストで確かめる）、そのときは panic する。
 func BuiltinPlaces() Places {
 	p, err := LoadPlaces(placesYAML)
 	if err != nil {
@@ -46,7 +46,7 @@ func BuiltinPlaces() Places {
 }
 
 // LoadPlaces は、FlagDefinitionPlaces を YAML か JSON（protojson）で書いたファイルの中身を読み、確かめて返す。知らない項目は
-// 誤りにする。
+// エラーにする。
 func LoadPlaces(b []byte) (Places, error) {
 	var c catalogv1.FlagDefinitionPlaces
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

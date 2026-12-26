@@ -32,7 +32,7 @@ export function LogsPage() {
           ビルドのログ
         </KindLink>
       </nav>
-      {/* 種類を切り替えたら、流れも表示も新しくする。 */}
+      {/* 種類を切り替えたら、ストリームも表示も新しくする。 */}
       <LogView key={`${component}/${kind}`} component={component} kind={kind} />
     </Stack>
   );

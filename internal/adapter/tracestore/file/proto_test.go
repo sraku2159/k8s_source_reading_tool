@@ -11,7 +11,7 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// TestProtoRoundTrip は、版 4 の変換で、変換して戻した値が元と reflect.DeepEqual で等しいことを確かめる。
+// TestProtoRoundTrip は、バージョン 4 の変換で、変換して戻した値が元と reflect.DeepEqual で等しいことを確かめる。
 func TestProtoRoundTrip(t *testing.T) {
 	header, steps, values, result := sampleTrace()
 	at := time.Date(2026, 12, 13, 1, 2, 3, 4, time.UTC)

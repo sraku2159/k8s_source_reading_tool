@@ -27,7 +27,7 @@ func checkKernelName(t *testing.T, name string) {
 	}
 }
 
-// Issue #360: 4つの箱の記録係は、箱の中ではどれも同じ PID で動き、番号も1から数える。そのような4つのプロセスが
+// Issue #360: 4つのコンテナの記録係は、コンテナの中ではどれも同じ PID で動き、番号も1から数える。そのような4つのプロセスが
 // 同時に作る名前が、ホスト全体で重ならない。
 func TestTracefsNamesDoNotCollideAcrossBoxes(t *testing.T) {
 	now := time.Unix(1765600000, 0)
@@ -48,7 +48,7 @@ func TestTracefsNamesDoNotCollideAcrossBoxes(t *testing.T) {
 	}
 }
 
-// 持ち主の印は読んだ乱数で決まり、乱数が違えば名前のグループも違う。同じプロセスの中では番号で重ならない。
+// 所有者の IDは読んだ乱数で決まり、乱数が違えば名前のグループも違う。同じプロセスの中では番号で重ならない。
 func TestTracefsOwner(t *testing.T) {
 	a, err := newTracefsOwner(bytes.NewReader([]byte{0, 1, 2, 3, 4, 5, 6, 7}))
 	if err != nil || a != "0001020304050607" {
@@ -68,7 +68,7 @@ func TestTracefsOwner(t *testing.T) {
 	checkKernelName(t, tracefsEventName(tracefsOwner, 1<<63, time.Unix(1<<40, 0)))
 }
 
-// 残りとみなすのは、ほかの持ち主が tracefsStaleAge より前に作ったものと、前の版の形のものだけ。自分のもの、作った
+// 残りとみなすのは、ほかの所有者が tracefsStaleAge より前に作ったものと、前のバージョンの形のものだけ。自分のもの、作った
 // ばかりのもの、ほかのツールのものには触らない。
 func TestStaleTracefsEvents(t *testing.T) {
 	const me, other = "00000000000000aa", "00000000000000bb"
@@ -78,15 +78,15 @@ func TestStaleTracefsEvents(t *testing.T) {
 	}
 	lines := []string{
 		at(me, 1, time.Hour),                                 // 自分のもの: 古くても消さない
-		at(other, 1, time.Second),                            // ほかの持ち主が作ったばかり: まだ perf event を開く前かもしれない
+		at(other, 1, time.Second),                            // ほかの所有者が作ったばかり: まだ perf event を開く前かもしれない
 		at(other, 2, tracefsStaleAge-time.Second),            // 境目の手前
 		at(other, 3, tracefsStaleAge),                        // 境目: 消す
 		at(other, 4, time.Hour),                              // 古い: 消す
-		"p:kaidoku_4194303/p1 /bin/x:0x0000000000001000",     // 前の版の形: 消す
+		"p:kaidoku_4194303/p1 /bin/x:0x0000000000001000",     // 前のバージョンの形: 消す
 		"p:kaidoku_probecheck/p12 /bin/x:0x0000000000001000", // ほかのツール: 触らない
 		"p:kaidoku_00000000000000cc/p1 /bin/x:0x1",           // いまのグループで時刻のないイベント: 触らない
 		"p:kaidoku_00000000000000CC/p1_1 /bin/x:0x1",         // 大文字の16進数: 触らない
-		"p:kaidoku_4194303/p1_1 /bin/x:0x1",                  // 前の版のグループで形の違うイベント: 触らない
+		"p:kaidoku_4194303/p1_1 /bin/x:0x1",                  // 前のバージョンのグループで形の違うイベント: 触らない
 		"p:other/p1 /bin/x:0x1",                              // ほかのグループ: 触らない
 		"p:kaidoku_" + other + " /bin/x:0x1",                 // イベントの名前がない: 触らない
 		at(other, 5, -time.Hour),                             // 時計がずれて未来の時刻: 消さない

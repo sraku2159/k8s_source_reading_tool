@@ -19,7 +19,7 @@ function mergeById<T extends { id: string }>(items: readonly T[], incoming: read
 
 /**
  * steps に、incoming のうち ID がまだないステップを足し、時刻の順に並べた新しい配列を返す。イベントはコンポーネントごとに別の
- * 流れで届くので、届いた順は処理が起きた順と違うことがある。
+ * ストリームで届くので、届いた順は処理が起きた順と違うことがある。
  */
 export function mergeSteps(steps: readonly Step[], incoming: readonly Step[]): Step[] {
   return inTimeOrder(mergeById(steps, incoming));
@@ -76,7 +76,7 @@ export function appendSteps(trace: Trace, incoming: readonly Step[]): Trace {
 }
 
 /**
- * trace の捨てた数の知らせ（losses）の後ろに、incoming のうちまだないものを足した新しいトレースを返す。足すものが
+ * trace の捨てた数の通知（losses）の後ろに、incoming のうちまだないものを足した新しいトレースを返す。足すものが
  * なければ trace をそのまま返す。
  */
 export function appendLosses(trace: Trace, incoming: readonly Loss[]): Trace {
@@ -88,11 +88,11 @@ export function appendLosses(trace: Trace, incoming: readonly Loss[]): Trace {
 export type TraceState =
   /**
    * GetTrace の応答を待っている。pending と pendingLosses は、そのあいだに trace-step と trace-loss のイベントで
-   * 届いたステップと捨てた数の知らせ。
+   * 届いたステップと捨てた数の通知。
    */
   | { state: "loading"; pending: readonly Step[]; pendingLosses: readonly Loss[] }
   | { state: "failed"; failure: FailureNotice }
-  /** reloadError は、取り直しに失敗したときの知らせ（前に読んだトレースは出したままにする）。 */
+  /** reloadError は、取り直しに失敗したときの通知（前に読んだトレースは出したままにする）。 */
   | { state: "loaded"; trace: Trace; reloadError?: FailureNotice };
 
 export type TraceAction =
@@ -100,14 +100,14 @@ export type TraceAction =
   | { type: "fetchFailed"; failure: FailureNotice }
   /** 記録の途中のトレースにステップが加わった（trace-step のイベント）。 */
   | { type: "stepAdded"; step: Step }
-  /** 記録の途中のトレースに捨てた数の知らせが加わった（trace-loss のイベント）。 */
+  /** 記録の途中のトレースに捨てた数の通知が加わった（trace-loss のイベント）。 */
   | { type: "lossAdded"; loss: Loss };
 
 export const initialTraceState: TraceState = { state: "loading", pending: [], pendingLosses: [] };
 
 /**
  * トレースのページの状態を進める。GetTrace の応答とイベントは、どちらが先に届いてもよい。応答のステップと
- * 捨てた数の知らせを正として、それまでにイベントで届いたもののうち応答にないものを足す（同じ ID は1つにする）。
+ * 捨てた数の通知を正として、それまでにイベントで届いたもののうち応答にないものを足す（同じ ID は1つにする）。
  */
 export function traceReducer(state: TraceState, action: TraceAction): TraceState {
   switch (action.type) {

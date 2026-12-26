@@ -86,7 +86,7 @@ func leaseFixture(t *testing.T, kubeconfig, suffix string) contract.LeaseRemover
 	}
 }
 
-// TestLeaseRemoverReportsServerErrors は、404 以外の失敗を誤りとして返すことを確かめる。
+// TestLeaseRemoverReportsServerErrors は、404 以外の失敗をエラーとして返すことを確かめる。
 func TestLeaseRemoverReportsServerErrors(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		kubeclienttest.WriteStatus(w, http.StatusForbidden, "Forbidden", "leases is forbidden")
@@ -180,7 +180,7 @@ func TestKeepsObjectsWithoutTheLeaderAnnotation(t *testing.T) {
 	}
 }
 
-// TestRemovesTheOtherLocksAfterAFailure は、Lease を消せなくても Endpoints のロックは消し、誤りを返すことを確かめる。
+// TestRemovesTheOtherLocksAfterAFailure は、Lease を消せなくても Endpoints のロックは消し、エラーを返すことを確かめる。
 func TestRemovesTheOtherLocksAfterAFailure(t *testing.T) {
 	srv := newLockAPIServer(t)
 	srv.forbidden = "apis/coordination.k8s.io/"
@@ -194,7 +194,7 @@ func TestRemovesTheOtherLocksAfterAFailure(t *testing.T) {
 	}
 }
 
-// lockAPIServer は、どの名前空間の Lease、Endpoints、ConfigMap も GET、POST、DELETE できる偽の kube-apiserver。
+// lockAPIServer は、どの名前空間の Lease、Endpoints、ConfigMap も GET、POST、DELETE できるフェイクの kube-apiserver。
 // DELETE では、前提の UID が違えば 409 を返す。
 type lockAPIServer struct {
 	*httptest.Server

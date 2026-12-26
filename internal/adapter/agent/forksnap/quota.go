@@ -30,7 +30,7 @@ func (q quota) counted(fn string) quota {
 // exhausted は、関数 fn のスナップショットが上限に達したかを返す。上限のない（スナップショットを取る対象でない）関数は達しているとする。
 func (q quota) exhausted(fn string) bool { return q.made[fn] >= q.limits[fn] }
 
-// armable は、addrs（番地から関数の名前）のうち、上限に達していない関数の番地を返す。
+// armable は、addrs（アドレスから関数の名前）のうち、上限に達していない関数のアドレスを返す。
 func (q quota) armable(addrs map[uint64]string) map[uint64]string {
 	out := make(map[uint64]string, len(addrs))
 	for addr, fn := range addrs {
@@ -43,13 +43,13 @@ func (q quota) armable(addrs map[uint64]string) map[uint64]string {
 
 // breakpointDiff は、置いている int3 を want に合わせるための変更。
 type breakpointDiff struct {
-	remove []uint64          // 外す番地
-	add    []uint64          // 新しく置く番地
-	rename map[uint64]string // 置いたまま、関数の名前だけ変える番地
+	remove []uint64          // 外すアドレス
+	add    []uint64          // 新しく置くアドレス
+	rename map[uint64]string // 置いたまま、関数の名前だけ変えるアドレス
 }
 
-// diffBreakpoints は、置いている int3（番地から関数の名前）を want（番地から関数の名前）に合わせる変更を返す。
-// 番地はどれも実行中の番地。remove と add は小さい順に並べる。
+// diffBreakpoints は、置いている int3（アドレスから関数の名前）を want（アドレスから関数の名前）に合わせる変更を返す。
+// アドレスはどれも実行中のアドレス。remove と add は小さい順に並べる。
 func diffBreakpoints(placed, want map[uint64]string) breakpointDiff {
 	d := breakpointDiff{rename: map[uint64]string{}}
 	for addr := range placed {

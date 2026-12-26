@@ -1,7 +1,7 @@
 // 参照先の Kubernetes のバージョン（例: 1.36）の読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 //
 // sourceversion は、組み込みの定義を YAML のファイル（kubeversion.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
-// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。意味は
 // internal/core/domain/kubeversion.go の KubeVersionRules と同じ。
 syntax = "proto3";
 
@@ -15,7 +15,7 @@ message KubeVersionCatalog {
 
 // KubeVersionRule は、Kubernetes のバージョンの読み方1つ。
 message KubeVersionRule {
-  // name は、読む場所の名前。name が ID で、読めなかったときの誤りの文に出す。
+  // name は、読む場所の名前。name が ID で、読めなかったときのエラーの文に出す。
   string name = 1;
   // reader は、読み方の名前。読み方の実装は internal/core/domain/kubeversion.go にあり、次のどちらかを選ぶ。
   //   file-text   path のファイルの中身から、pattern に最初に当たる文を探す。

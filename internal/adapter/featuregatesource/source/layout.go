@@ -29,7 +29,7 @@ type Layout struct {
 const factFile domain.FactKind = "file"
 
 // Layouts は、組み込みの置き場所（layouts.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
-// プログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// プログラムのバグなので（テストで確かめる）、そのときは panic する。
 func Layouts() []Layout {
 	ls, err := LoadLayouts(layoutsYAML)
 	if err != nil {
@@ -39,7 +39,7 @@ func Layouts() []Layout {
 }
 
 // LoadLayouts は、FeatureGateCatalog を YAML か JSON（protojson）で書いたファイルの中身を、置き場所に直す。知らない項目は
-// 誤りにする。置き場所の集まりの確かめ（名前、条件、パス）は New がする。
+// エラーにする。置き場所の集まりの確かめ（名前、条件、パス）は New がする。
 func LoadLayouts(b []byte) ([]Layout, error) {
 	var c catalogv1.FeatureGateCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

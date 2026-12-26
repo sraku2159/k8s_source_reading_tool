@@ -49,12 +49,12 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 // Service へのアクセスの観測は opts.net、なければ -use で選んだ netobserver。どちらもなければ観測しない。
 // 追跡するプロセスと参照先は cluster の起動の結果（Cluster.Targets）から渡し、ステップは events で UI に配信する。
 // 観測する箇所の定義は probes（組み込みに、使う人が足した・外した定義を重ねたもの）から引き、それを記録の途中に
-// 変える口（usecase.ProbeEditor、#399）も返す。記録を組み立てないときは、その口も nil。
-// lines は、書き換えた版を重ねてビルドしたプロセスで行の観測を版の行に移す（版の置き場がなければ nil で、移さない）。
+// 変える interface（usecase.ProbeEditor、#399）も返す。記録を組み立てないときは、その interface も nil。
+// lines は、書き換えのバージョンを重ねてビルドしたプロセスで行の観測をバージョンの行に移す（バージョンの保存先がなければ nil で、移さない）。
 // 詳しく記録する関数の一覧は detailed から記録を始めるときに読み、opts.captures があれば、その関数の入口で
-// プロセスを写す（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil なら写さない。
+// プロセスをコピーする（#372、docs/decisions/0019-detailed-functions.md の案G）。opts.captures が nil ならコピーしない。
 // pauses は、ブレークポイントで止まっていた時間で、記録を自動で終える時間に数えない。ブレークポイントを組み立てなければ nil。
-// afterStop は、記録を終えるたびに呼ぶ（古い版のトレースを消すきっかけ）。待たずに戻る関数を渡す。
+// afterStop は、記録を終えるたびに呼ぶ（古いバージョンのトレースを消すきっかけ）。待たずに戻る関数を渡す。
 func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.Cluster, store port.TraceStore, probes *usecase.ProbeOverrides, lines *usecase.EditedProbeLines, detailed usecase.DetailedFunctionLister, events port.EventPublisher, pauses usecase.PauseSource, log *slog.Logger, afterStop func()) (httpapi.Recording, *usecase.ProbeEditor, error) {
 	tracer := opts.tracer
 	if tracer == nil {
@@ -229,7 +229,7 @@ func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
 }
 
 // traceHeader は、トレースの見出しを作る。Sources には、コンポーネントごとの参照先をすべて入れる。代表の参照先は
-// representativeSource で選ぶ。設定値は、デフォルトから変えたコンポーネントの分だけ入れる。書き換えの版は、版を重ねて
+// representativeSource で選ぶ。設定値は、デフォルトから変えたコンポーネントの分だけ入れる。書き換えのバージョンは、バージョンを重ねて
 // ビルドしたコンポーネントの分だけ入れる。送信した時刻は Tracing が埋める。
 func traceHeader(object domain.SubmittedObject, targets []usecase.Target, settingsOf func(domain.ComponentName) domain.Settings) domain.TraceHeader {
 	h := domain.TraceHeader{Object: object, Source: representativeSource(targets)}

@@ -1,17 +1,17 @@
-// Package container は port.Environment（箱の提供者）の、コンテナのランタイムの実装。docker 互換の CLI を直接呼び、
-// 組の箱をコンテナに、共有の置き場を volume に、内側のネットワークを bridge のネットワークにする
+// Package container は port.Environment（実行環境の提供者）の、コンテナのランタイムの実装。docker 互換の CLI を直接呼び、
+// 組のコンテナをコンテナに、共有ボリュームを volume に、内側のネットワークを bridge のネットワークにする
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の4と5）。docker compose には頼らない。
 //
 // 使う docker のコマンド（Docker 29 の `docker <コマンド> --help` と https://docs.docker.com/reference/cli/docker/ で確かめた）:
 //   - `docker container inspect --format FORMAT NAME`: 1つのコンテナの状態とラベル。ないときは "No such container"。
 //   - `docker container create [OPTIONS] IMAGE [COMMAND] [ARG...]`、`docker container start`、`docker container restart`
-//   - `docker container cp SRC/. NAME:/`: SRC の中身を / から下に入れる（途中のディレクトリも作る）。持ち主は root になる。
+//   - `docker container cp SRC/. NAME:/`: SRC の中身を / から下に入れる（途中のディレクトリも作る）。所有者は root になる。
 //   - `docker container rm --force NAME`、`docker volume create|rm`、`docker network inspect|create|rm`
 //   - `docker image inspect --format FORMAT IMAGE`: イメージの ID。コンテナの `.Image`（作ったときのイメージの ID）と比べる。
 //
 // 権限（domain.Permission）の読み替えは実験 0011（docs/experiments/0011-container-tracing.md）に従う。eBPF は
 // CAP_BPF、CAP_PERFMON と、書き込めるホストの tracefs（Linux 6.16 以降は CAP_SYS_ADMIN なしで付けるのに要る）。
-// ptrace は、Yama のあるカーネルのために CAP_SYS_PTRACE を足す。docker.sock はどの箱にも渡さない。
+// ptrace は、Yama のあるカーネルのために CAP_SYS_PTRACE を足す。docker.sock はどのコンテナにも渡さない。
 package container
 
 import (
@@ -38,14 +38,14 @@ import (
 // Name は登録の名前。
 const Name = "container"
 
-// CredentialsDir は、箱の中で、エージェントの証明書と鍵を置くディレクトリ。エージェントには
-// `-credentials CredentialsDir` で渡す。イメージと共有の置き場には置かない。
+// CredentialsDir は、コンテナの中で、エージェントの証明書と鍵を置くディレクトリ。エージェントには
+// `-credentials CredentialsDir` で渡す。イメージと共有ボリュームには置かない。
 const CredentialsDir = "/run/kaidoku/credentials"
 
-// tracefs は、eBPF の権限の箱に渡すホストの tracefs。
+// tracefs は、eBPF の権限のコンテナに渡すホストの tracefs。
 const tracefs = "/sys/kernel/tracing"
 
-// ラベル。作ったものを構成と箱で見分け、定義が変わったかを比べる。
+// ラベル。作ったものを構成とコンテナで見分け、定義が変わったかを比べる。
 const (
 	labelSet        = "io.kaidoku.set"
 	labelBox        = "io.kaidoku.box"
@@ -64,10 +64,10 @@ type Config struct {
 	Docker string
 	// Run は、docker のコマンドの実行の代わり（テスト用）。nil なら Docker を exec で呼ぶ。
 	Run Runner
-	// Command は、箱のコンテナで動かすコマンド（イメージの後ろに付ける引数、PID 1 になるエージェントの起動）を返す。
+	// Command は、コンテナで動かすコマンド（イメージの後ろに付ける引数、PID 1 になるエージェントの起動）を返す。
 	// 必須。同じ定義の組には同じ値を返すこと（定義が変わったかの比べに含める）。
 	Command func(set domain.BoxSet, box domain.Box) []string
-	// HostDirs は、どの箱にも読み取り専用で見せる、docker を動かす側のディレクトリ。
+	// HostDirs は、どのコンテナにも読み取り専用で見せる、docker を動かす側のディレクトリ。
 	HostDirs []HostDir
 	// WriteCredentials は、dir に、エージェントが読む形で証明書と鍵を書く。必須。
 	WriteCredentials func(dir string, creds domain.AgentCredentials) error
@@ -78,7 +78,7 @@ type HostDir struct {
 	Source, Path string
 }
 
-// mountOption は、d を見せる docker の --mount の値。--volume と違い、Source がなければ docker は誤りにする（空の
+// mountOption は、d を見せる docker の --mount の値。--volume と違い、Source がなければ docker はエラーにする（空の
 // ディレクトリを作らない）。値は CSV で、パスに「,」や「"」があってもよいように、項目を引用符で囲む。
 func (d HostDir) mountOption() string {
 	quote := func(s string) string {
@@ -129,12 +129,12 @@ func execRunner(docker string) Runner {
 	}
 }
 
-// Create は port.Environment を満たす。すべての箱をコンテナで作る。ほかの種類の箱や、「-」で始まるイメージの
-// 名前の箱があれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが
+// Create は port.Environment を満たす。すべてのコンテナをコンテナで作る。ほかの種類のコンテナや、「-」で始まるイメージの
+// 名前のコンテナがあれば、docker を呼ばず、何も作らずに domain.ErrInvalidArgument を返す。同じ名前のコンテナが
 // この組のものでなければ、何も変えずに domain.ErrAlreadyExists を返す。コンテナが別の定義で残っているか、
 // 作ったときのイメージがいまのイメージ（同じ名前で作り直したもの）と違うか、証明書と鍵が作ったときと違えば、
 // そのコンテナを消して作り直す。どれも変わらないコンテナは、動いていればそのままにし、止まっていれば起動する
-// （2回目の `up` でクラスタを止めない。Issue #443）。volume は残すので、置き場の中のデータは続けて使える。
+// （2回目の `up` でクラスタを止めない。Issue #443）。volume は残すので、ボリュームの中のデータは続けて使える。
 func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error) {
 	if err := validate(set); err != nil {
 		return domain.Endpoints{}, err
@@ -194,7 +194,7 @@ func validate(set domain.BoxSet) error {
 	return nil
 }
 
-// up は、箱のコンテナがなければ作って証明書と鍵を置き、起動する。古い（定義、イメージ、証明書と鍵のどれかが
+// up は、コンテナがなければ作って証明書と鍵を置き、起動する。古い（定義、イメージ、証明書と鍵のどれかが
 // 違う）コンテナは消して作り直す。変わっていないコンテナは、動いていれば何もしない（起動し直さない）。止まって
 // いれば起動する（証明書と鍵は作ったときに置いたものがコンテナの中に残っている）。
 func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, st containerState) error {
@@ -228,14 +228,14 @@ func (e *Environment) up(ctx context.Context, set domain.BoxSet, b domain.Box, s
 	return err
 }
 
-// createOptions は、箱のコンテナを作るときの docker の引数（イメージの前まで）を返す。
+// createOptions は、コンテナを作るときの docker の引数（イメージの前まで）を返す。
 func (e *Environment) createOptions(set domain.BoxSet, b domain.Box) []string {
 	return append(e.options(set, b),
 		"--label", labelDefinition+"="+e.definition(set, b),
 		"--label", labelCredentials+"="+credentialsHash(set.Credentials[b.Name]))
 }
 
-// options は、定義のラベルを除いた、箱のコンテナを作るときの docker の引数を返す。
+// options は、定義のラベルを除いた、コンテナを作るときの docker の引数を返す。
 func (e *Environment) options(set domain.BoxSet, b domain.Box) []string {
 	args := boxOptions(set, b)
 	for _, d := range e.hostDirs {
@@ -244,7 +244,7 @@ func (e *Environment) options(set domain.BoxSet, b domain.Box) []string {
 	return args
 }
 
-// boxOptions は、options のうち、箱の定義だけで決まるもの。
+// boxOptions は、options のうち、コンテナの定義だけで決まるもの。
 func boxOptions(set domain.BoxSet, b domain.Box) []string {
 	args := []string{
 		"--name", containerName(set, b),
@@ -253,7 +253,7 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		"--network-alias", b.Name,
 		"--label", labelSet + "=" + set.Name,
 		"--label", labelBox + "=" + b.Name,
-		// エージェント（PID 1）が異常で終わったときだけ、Docker が箱を起動し直す。止めたときや、Docker や Mac を
+		// エージェント（PID 1）が異常で終わったときだけ、Docker がコンテナを起動し直す。止めたときや、Docker や Mac を
 		// 起動し直したときは起き上がらない（docs/decisions/0018-box-restart.md）。
 		"--restart", "on-failure",
 	}
@@ -298,7 +298,7 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 
 // copyCredentials は、creds を一時ディレクトリの中の CredentialsDir と同じパスに書き、コンテナの / に複製する。
 // docker cp は置き先の親のディレクトリがないと断るので、/ から下を丸ごと複製して、途中のディレクトリも作らせる。
-// 置き先のディレクトリは持ち主だけが読める権限にする。
+// 置き先のディレクトリは所有者だけが読める権限にする。
 func (e *Environment) copyCredentials(ctx context.Context, name string, creds domain.AgentCredentials) error {
 	root, err := os.MkdirTemp("", "kaidoku-credentials-")
 	if err != nil {
@@ -369,7 +369,7 @@ type containerState struct {
 	// set、definition、credentials はラベルの値（組の名前、定義のハッシュ、証明書と鍵のハッシュ）。image は
 	// 作ったときのイメージの ID。
 	set, definition, credentials, image string
-	// stale は、定義、イメージ、証明書と鍵のどれかがいまの箱と違い、作り直すコンテナであること（Create が決める）。
+	// stale は、定義、イメージ、証明書と鍵のどれかがいまのコンテナと違い、作り直すコンテナであること（Create が決める）。
 	stale bool
 }
 
@@ -433,7 +433,7 @@ func notFound(err error) bool {
 	return strings.Contains(msg, "no such") || strings.Contains(msg, "not found")
 }
 
-// definition は、箱のコンテナの定義（作るときの引数、イメージ、コマンド）のハッシュ。証明書と鍵は含めない。
+// definition は、コンテナの定義（作るときの引数、イメージ、コマンド）のハッシュ。証明書と鍵は含めない。
 func (e *Environment) definition(set domain.BoxSet, b domain.Box) string {
 	data, err := json.Marshal([][]string{e.options(set, b), {b.Image}, e.command(set, b)})
 	if err != nil {
@@ -443,7 +443,7 @@ func (e *Environment) definition(set domain.BoxSet, b domain.Box) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// credentialsHash は、箱に置く証明書と鍵のハッシュ。中身が同じなら同じ値になる（JSON の map のキーは並べ替えられる）。
+// credentialsHash は、コンテナに置く証明書と鍵のハッシュ。中身が同じなら同じ値になる（JSON の map のキーは並べ替えられる）。
 // ハッシュから鍵は戻せないので、ラベルに置いてよい。
 func credentialsHash(c domain.AgentCredentials) string {
 	data, err := json.Marshal(c)
@@ -473,7 +473,7 @@ func endpoints(set domain.BoxSet) domain.Endpoints {
 	return ep
 }
 
-// uiPort は、箱がバックエンドを持ち、組に UI のポートがあれば、その番号を返す。
+// uiPort は、コンテナがバックエンドを持ち、組に UI のポートがあれば、その番号を返す。
 func uiPort(set domain.BoxSet, b domain.Box) int {
 	if b.Holds(domain.Workload{Kind: domain.WorkloadBackend}) {
 		return set.UIPort

@@ -3,7 +3,7 @@
 package delve_test
 
 // 実験のための道具（スナップショットの通し、Issue #225）。ふだんのテストではビルドしない（-tags experiment のときだけ）。
-// 動いているコンポーネントのプロセスを、箱のエージェント（internal/adapter/agent の Freeze、Dump、バイナリの複製、Thaw）
+// 動いているコンポーネントのプロセスを、コンテナのエージェント（internal/adapter/agent の Freeze、Dump、バイナリの複製、Thaw）
 // と同じ順で止めてダンプを取り、動かしてから、delve.CoreOpener（dlv core）で開いて読む。かかった時間を JSON で書き出す。
 //
 //	KAIDOKU_EXP_TARGETS='kube-scheduler=<pid>=<バイナリ>;...' KAIDOKU_EXP_DIR=<ダンプを置くディレクトリ> \
@@ -11,8 +11,8 @@ package delve_test
 //	KAIDOKU_DLV=<dlv v1.27.2> KAIDOKU_DLV126=<dlv v1.26.3> go test -tags experiment -run TestSnapshotEndToEnd -count=1 -timeout 0 ./internal/adapter/delve/
 //
 // KAIDOKU_EXP_COPY が inside なら、エージェントと同じく止めているあいだにバイナリを複製する。after なら動かしてから複製する。
-// 版の表（version.go）が v1.27.2 を選べば KAIDOKU_DLV を、v1.26.3 を選べば KAIDOKU_DLV126 を使う。
-// 渡されていない版を選ぶコンポーネントは開かない（開けなかったと書く）。
+// バージョンの表（version.go）が v1.27.2 を選べば KAIDOKU_DLV を、v1.26.3 を選べば KAIDOKU_DLV126 を使う。
+// 渡されていないバージョンを選ぶコンポーネントは開かない（開けなかったと書く）。
 
 import (
 	"context"
@@ -189,7 +189,7 @@ func TestSnapshotEndToEnd(t *testing.T) {
 			if p := dlvs[version]; p != "" {
 				return []string{p}
 			}
-			return []string{"/nonexistent/dlv-" + version} // 手元にない版は開かない
+			return []string{"/nonexistent/dlv-" + version} // 手元にないバージョンは開かない
 		},
 		StartTimeout: 5 * time.Minute,
 	})

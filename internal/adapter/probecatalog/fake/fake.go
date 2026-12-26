@@ -1,4 +1,4 @@
-// Package fake は port.ProbeCatalog の偽の実装。参照先によらず、渡された定義と、置けなかった定義を返す。
+// Package fake は port.ProbeCatalog のフェイク実装。参照先によらず、渡された定義と、置けなかった定義を返す。
 package fake
 
 import (
@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Catalog は port.ProbeCatalog の偽の実装。
+// Catalog は port.ProbeCatalog のフェイク実装。
 type Catalog struct {
 	probes   []domain.Probe
 	unplaced []domain.UnplacedProbe

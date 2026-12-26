@@ -17,7 +17,7 @@ type currentTrace domain.TraceID
 
 func (c currentTrace) Current() (domain.TraceID, bool) { return domain.TraceID(c), c != "" }
 
-// failingMarks は、印を足すと err を返す保存先。
+// failingMarks は、マークを足すと err を返す保存先。
 type failingMarks struct {
 	port.TraceStore
 	err error
@@ -27,7 +27,7 @@ func (f failingMarks) AppendSnapshot(context.Context, domain.TraceID, domain.Sna
 	return f.err
 }
 
-// スナップショットは、動いているすべてのコンポーネントを1度に取り、記録の途中ならそのトレースに印を足す。
+// スナップショットは、動いているすべてのコンポーネントを1度に取り、記録の途中ならそのトレースにマークを足す。
 func TestSnapshottingTake(t *testing.T) {
 	etcd := domain.Process{Component: "etcd", PID: 10}
 	apiserver := domain.Process{Component: "kube-apiserver", PID: 20}

@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Program は、1つの観測する箇所の式を、1つの観測する番地のために翻訳したもの。Ops をカーネルで実行し、
+// Program は、1つの観測する箇所の式を、1つの観測するアドレスのために翻訳したもの。Ops をカーネルで実行し、
 // その結果（Frame）を Eval でユーザー空間で評価する。
 type Program struct {
 	Ops        []Op
@@ -27,9 +27,9 @@ type Program struct {
 	frame   *framePlan // 観測した関数のフレームの値（0009）。テストの Compile で作ったときは nil
 }
 
-// CompileWithValues は、条件と取り出す式を、番地で見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳し、
+// CompileWithValues は、条件と取り出す式を、アドレスで見える変数 vars（宣言の順。同じ名前は後のものが内側）で翻訳し、
 // vars の値をイベントに記録する手順も作る（Values で読む）。文法の外の式、見えない名前、ないフィールド、型に
-// 合わない演算、上限を超える式は domain.ErrInvalidArgument を包んだ誤りで断る。変数がその番地で場所を持たない
+// 合わない演算、上限を超える式は domain.ErrInvalidArgument を包んだエラーで断る。変数がそのアドレスで場所を持たない
 // ときは断らず、その値を読めない値にする。値の手順は、条件と取り出す式の残りの上限の中で作り、収まらない変数は
 // 読めない値にする（値のために断ることはない）。
 func CompileWithValues(b *binfo.Binary, vars []binfo.Var, condition string, extract []string, opts ...ValuesOption) (*Program, error) {
@@ -50,11 +50,11 @@ type ValuesOption func(*valuesOptions)
 
 type valuesOptions struct{ deep bool }
 
-// Deep は、指す先を深く写す（詳しく記録する関数の観測。deep.go）。
+// Deep は、ポインタの先をディープコピーする（詳しく記録する関数の観測。deep.go）。
 func Deep() ValuesOption { return func(o *valuesOptions) { o.deep = true } }
 
 // compileExprs は、条件と取り出す式を、vars のうち見える変数で翻訳する。Go 1.8 以前のデバッグ情報には変数のスコープがなく、同じ
-// 名前の変数がすべて見え、どれがその番地の変数かは分からない（binfo.Unnumbered）。初めの1つで翻訳できないときは、ほかの同じ名前の
+// 名前の変数がすべて見え、どれがそのアドレスの変数かは分からない（binfo.Unnumbered）。初めの1つで翻訳できないときは、ほかの同じ名前の
 // 変数を試し、翻訳できるものが1つだけなら、それを使う（式は、参照先のソースのその行で書いた型に合うはずなので）。2つ以上あれば、
 // 決められないので断る。
 func compileExprs(b *binfo.Binary, vars []binfo.Var, condition string, extract []string) (*compiler, error) {
@@ -128,7 +128,7 @@ func compileIn(b *binfo.Binary, scope map[string]binfo.Var, condition string, ex
 		}
 		c.p.extract = append(c.p.extract, n)
 	}
-	// イベントの goroutine の ID も、同じ手順で読む。読めない対象でも観測はできるので、誤りにしない。
+	// イベントの goroutine の ID も、同じ手順で読む。読めない対象でも観測はできるので、エラーにしない。
 	if n, err := c.compile("runtime.curg.goid"); err == nil && n.vt == vInt {
 		c.p.goid = n
 	}
@@ -139,7 +139,7 @@ func invalid(format string, args ...any) error {
 	return fmt.Errorf(format+": %w", append(args, domain.ErrInvalidArgument)...)
 }
 
-// unsized は、大きさがデバッグ情報から分からない型 t の値を、式で読もうとした誤り。
+// unsized は、大きさがデバッグ情報から分からない型 t の値を、式で読もうとしたエラー。
 func unsized(t dwarf.Type) error { return invalid("the size of %s is not in the debug information", t) }
 
 type compiler struct {
@@ -206,7 +206,7 @@ func (c *compiler) compile(src string) (*node, error) {
 	return c.expr(e)
 }
 
-// expr は、文法の条件、比較、値、項を、評価の木に直す（文法に収まることは domain が確かめてある）。
+// expr は、文法の条件、比較、値、項を、評価のツリーに直す（文法に収まることは domain が確かめてある）。
 func (c *compiler) expr(e ast.Expr) (*node, error) {
 	switch e := e.(type) {
 	case *ast.ParenExpr:
@@ -316,7 +316,7 @@ func (c *compiler) call(e *ast.CallExpr) (*node, error) {
 	return nil, invalid("%s() cannot be applied to %s", name, v.t)
 }
 
-// leaf は道筋の値を、評価の木の葉に直す。
+// leaf は道筋の値を、評価のツリーの葉ノードに直す。
 func (c *compiler) leaf(v val) (*node, error) {
 	n := &node{guards: v.guards}
 	var err error
@@ -343,7 +343,7 @@ func (c *compiler) leaf(v val) (*node, error) {
 	return n, err
 }
 
-// part は値の一部。mem なら番地 Slot[slot]+off のメモリ、そうでなければ Slot[slot] にある値そのもの。
+// part は値の一部。mem ならアドレス Slot[slot]+off のメモリ、そうでなければ Slot[slot] にある値そのもの。
 type part struct {
 	mem  bool
 	slot uint8
@@ -351,7 +351,7 @@ type part struct {
 	size int64
 }
 
-// val は、道筋をたどった途中の値の場所と型。none が真なら、その番地では読めない値。
+// val は、道筋をたどった途中の値の場所と型。none が真なら、そのアドレスでは読めない値。
 type val struct {
 	t      dwarf.Type
 	parts  []part
@@ -359,13 +359,13 @@ type val struct {
 	guards []guard
 }
 
-// guard は、interface の中身の型の確かめ。Slot[slot] が型の記述子の番地 want でなければ読めない値にする。
+// guard は、interface の中身の型の確かめ。Slot[slot] が型の記述子のアドレス want でなければ読めない値にする。
 type guard struct {
 	slot uint8
 	want uint64
 }
 
-// leafRef は葉が使う、読む手順の結果の場所。none なら、その番地では読めない値。
+// leafRef は葉が使う、読む手順の結果の場所。none なら、そのアドレスでは読めない値。
 type leafRef struct {
 	slot uint8
 	none bool
@@ -385,7 +385,7 @@ func (c *compiler) word(v val, off, size int64) (leafRef, error) {
 	return leafRef{slot: d}, err
 }
 
-// bytes は文字列か []byte の中身を写し、文字列の番号を返す。
+// bytes は文字列か []byte の中身をコピーし、文字列の番号を返す。
 func (c *compiler) bytes(v val) (leafRef, error) {
 	ptr, err := c.word(v, 0, 8)
 	if err != nil {
@@ -742,8 +742,8 @@ func kindOf(t dwarf.Type) kind {
 	return kOther
 }
 
-// shapeKind は、名前で分からない構造体の種類を、欄の並びで決める。名前のある文字列やスライスの型
-// （type UID string、type Names []string など）は、DWARF では名前がその型の名前の構造体になり、欄の並びだけが
+// shapeKind は、名前で分からない構造体の種類を、フィールドの並びで決める。名前のある文字列やスライスの型
+// （type UID string、type Names []string など）は、DWARF では名前がその型の名前の構造体になり、フィールドの並びだけが
 // string や []T と同じになる（Go のコンパイラは DW_AT_go_kind を付けるが、debug/dwarf の型からは見えない）。
 func shapeKind(u *dwarf.StructType) kind {
 	switch {
@@ -759,7 +759,7 @@ func shapeKind(u *dwarf.StructType) kind {
 	return kStruct
 }
 
-// fieldsNamed は、u の欄の名前がちょうど names の並びか。
+// fieldsNamed は、u のフィールドの名前がちょうど names の並びか。
 func fieldsNamed(u *dwarf.StructType, names ...string) bool {
 	if len(u.Field) != len(names) {
 		return false
@@ -795,7 +795,7 @@ func isByte(t dwarf.Type) bool {
 	return n == 1 && kindOf(t) == kUint
 }
 
-// direct は、型の記述子の番地が addr の型 t が、interface の data に値を直接置く型か。バイナリの中の記述子から
+// direct は、型の記述子のアドレスが addr の型 t が、interface の data に値を直接置く型か。バイナリの中の記述子から
 // 決め（binfo.Binary.DirectInterface）、分からなければ型の形から決める。
 func direct(b *binfo.Binary, addr uint64, t dwarf.Type) bool {
 	if d, ok := b.DirectInterface(addr); ok {

@@ -37,7 +37,7 @@ export interface RelatedQuery {
 
 /**
  * 説明パネル（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）。YAML の kind、feature gate、起動オプションの
- * 説明を、概要、定義、フィールド、関連、使い方のタブで出す。overview は概要のタブの中身。fields（フィールドの木）を渡した
+ * 説明を、概要、定義、フィールド、関連、使い方のタブで出す。overview は概要のタブの中身。fields（フィールドのツリー）を渡した
  * ときだけフィールドのタブを出す。related は関連のタブ、usage は使い方のタブで調べること。label は、タブの一覧の名前
  * （何の説明か）。
  */
@@ -218,7 +218,7 @@ function DefinitionLinks({ component, links }: { component: string; links: Defin
   );
 }
 
-/** フィールドの木。名前、型、必須かどうか、説明を並べ、子のあるフィールドは開いて子を見る。 */
+/** フィールドのツリー。名前、型、必須かどうか、説明を並べ、子のあるフィールドは開いて子を見る。 */
 function FieldTree({ schema }: { schema: JsonSchema }) {
   const entries = fieldEntries(schema);
   if (entries.length === 0) {

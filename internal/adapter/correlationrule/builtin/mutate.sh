@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 関連付けのルールの要の部分に変異を入れ、テストが落ちることを確かめてから元に戻す（docs/experiments/README.md の決まり）。
-# 落ちなかった変異があれば終了コード 1 で終わる。組み込みのルールは rules.yaml を go:embed で組み込むので、YAML に変異を入れて go test を走らせる。使い方: ./mutate.sh（Go はリポジトリの mise.toml の版）
+# 落ちなかった変異があれば終了コード 1 で終わる。組み込みのルールは rules.yaml を go:embed で組み込むので、YAML に変異を入れて go test を走らせる。使い方: ./mutate.sh（Go はリポジトリの mise.toml のバージョン）
 # RUN=<正規表現> を渡すと、その名前のテストだけで確かめる（例: RUN=TestRecord で実機の記録のテストだけ）。
 set -uo pipefail
 cd "$(dirname "$0")"

@@ -1,4 +1,4 @@
-// Package fake は port.Debugger の偽の実装。テストが Hit で処理の通過を起こし、ブレークポイントに合えば止まる。
+// Package fake は port.Debugger のフェイク実装。テストが Hit で処理の通過を起こし、ブレークポイントに合えば止まる。
 package fake
 
 import (
@@ -13,7 +13,7 @@ import (
 
 const bufferSize = 1024
 
-// Call は、偽のプロセスの中で処理が通る位置と、そのときのスタックと値。
+// Call は、フェイクのプロセスの中で処理が通る位置と、そのときのスタックと値。
 type Call struct {
 	Goroutine domain.GoroutineID
 	// Stack は通る関数のフレームから順に並べる。先頭のフレームの関数、ファイル、行でブレークポイントと照らし合わせる。
@@ -23,7 +23,7 @@ type Call struct {
 	Refs map[domain.ValueRef]domain.Value
 }
 
-// Debugger は port.Debugger の偽の実装。
+// Debugger は port.Debugger のフェイク実装。
 type Debugger struct {
 	mu        sync.Mutex
 	processes map[int]domain.Process
@@ -32,7 +32,7 @@ type Debugger struct {
 
 var _ port.Debugger = (*Debugger)(nil)
 
-// New は、processes に取り付けられる Debugger を返す。
+// New は、processes にアタッチできる Debugger を返す。
 func New(processes ...domain.Process) *Debugger {
 	d := &Debugger{processes: map[int]domain.Process{}}
 	for _, p := range processes {
@@ -56,7 +56,7 @@ func (d *Debugger) Attach(_ context.Context, p domain.Process) (port.DebugSessio
 
 // Hit は、プロセス p で処理が call の位置を通ったことにする。ブレークポイントに合えば止まり、
 // 返すチャネルは Continue か Detach で閉じる。止まらなければ閉じたチャネルを返す。
-// すでに止まっている取り付けでは止まらずに通り過ぎる。
+// すでに止まっているアタッチでは止まらずに通り過ぎる。
 func (d *Debugger) Hit(p domain.Process, call Call) <-chan struct{} {
 	d.mu.Lock()
 	sessions := append([]*session(nil), d.sessions...)

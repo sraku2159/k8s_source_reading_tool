@@ -8,7 +8,7 @@ import { sourceNotices } from "./sourceTrace";
 
 /**
  * 開いたソースコードの見出し。パスと行、コンポーネントとコミット、その行の permalink を出し、作業ツリーに
- * コミットしていない変更があったときは、その知らせも出す。トレースから開いたときは、どのソースで開いたかを、最後のビルドと
+ * コミットしていない変更があったときは、その通知も出す。トレースから開いたときは、どのソースで開いたかを、最後のビルドと
  * 違うときと、分からないときに知らせる。
  */
 export function SourceHeading({ component, page }: { component: string; page: OpenSourceResponse }) {

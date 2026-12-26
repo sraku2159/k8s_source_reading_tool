@@ -15,7 +15,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// newFake は、偽の gopls（このテストのバイナリ）を動かす Navigator を返す。
+// newFake は、フェイクの gopls（このテストのバイナリ）を動かす Navigator を返す。
 func newFake(t *testing.T, root, encoding, mode string, extraEnv ...string) *gopls.Navigator {
 	t.Helper()
 	n, err := gopls.New(gopls.Config{Root: root, Gopls: os.Args[0], GOPATHDir: t.TempDir(), Env: append(fakeEnvFor(encoding, mode), extraEnv...)})

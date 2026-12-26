@@ -86,7 +86,7 @@ func TestNarrow(t *testing.T) {
 			wantUnrelated:    []domain.StepID{"lease"},
 		},
 		{
-			// 0030: 関係する Pod（持ち主が関係する ReplicaSet）の status の更新につながったアクセスは、関係する。
+			// 0030: 関係する Pod（所有者が関係する ReplicaSet）の status の更新につながったアクセスは、関係する。
 			// 関係しないステップ（kube-proxy の書き込み）につながっただけのアクセスと、つながらないアクセスは、関係しない。
 			name:   "an access linked to a related pod is related",
 			object: web,

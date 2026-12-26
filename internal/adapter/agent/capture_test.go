@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// laterCaptures は、エージェントがプロセスを起動したあとで偽の実装を作れるようにする（偽の実装は、取り付けられる
+// laterCaptures は、エージェントがプロセスを起動したあとでフェイク実装を作れるようにする（フェイク実装は、アタッチできる
 // プロセスを作るときに受け取るので、PID が決まってから作る）。
 type laterCaptures struct{ port.Captures }
 
@@ -49,7 +49,7 @@ func nextCaptureEvent(t *testing.T, events <-chan domain.CaptureEvent) domain.Ca
 	return domain.CaptureEvent{}
 }
 
-// 取り付けて計画を置き、入口に当たるとスナップショットが届く。スナップショットは一覧にあり、開いてスナップショットと同じ操作で読み、消せる。
+// アタッチして計画を置き、入口に当たるとスナップショットが届く。スナップショットは一覧にあり、開いてスナップショットと同じ操作で読み、消せる。
 func TestCaptureInTheBox(t *testing.T) { eachTransport(t, testCaptureInTheBox) }
 
 func testCaptureInTheBox(t *testing.T, tr transport) {
@@ -124,7 +124,7 @@ func testCaptureInTheBox(t *testing.T, tr transport) {
 	}
 }
 
-// スナップショットの ID はパスの1つの要素でなければ断る。エージェントが起動していないプロセスには取り付けない。
+// スナップショットの ID はパスの1つの要素でなければ断る。エージェントが起動していないプロセスにはアタッチしない。
 func TestCaptureRejectsBadInput(t *testing.T) { eachTransport(t, testCaptureRejectsBadInput) }
 
 func testCaptureRejectsBadInput(t *testing.T, tr transport) {
@@ -169,7 +169,7 @@ func testNoCapturesInTheBox(t *testing.T, tr transport) {
 	}
 }
 
-// Close はスナップショットを取る仕組みの取り付けも外す（Events が閉じる）。
+// Close はスナップショットを取る仕組みのアタッチも外す（Events が閉じる）。
 func TestCloseDetachesCaptures(t *testing.T) {
 	later := &laterCaptures{}
 	a, p := agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), agent.Config{Captures: later})

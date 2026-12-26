@@ -112,7 +112,7 @@ const (
 	readyNo readyAnswer = iota
 	// readyYes は、2xx が返った。
 	readyYes
-	// readyMissing は、404 か 403 が返った（コンポーネントにその口がない、または認可がその口を許していない）。
+	// readyMissing は、404 か 403 が返った（コンポーネントにその URL がない、または認可がその URL を許していない）。
 	// 古い kube-apiserver は /readyz を持たず、匿名の問い合わせは認可で 403 になる（v1.15 の system:public-info-viewer は
 	// /healthz と /version だけを許す。https://github.com/kubernetes/kubernetes/blob/v1.15.0/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go#L220-L222）。
 	// 新しい kube-apiserver が起動の途中で 403 を返しても、/readyz と /healthz は同じロールで許されるので、予備も 403 になり
@@ -187,11 +187,11 @@ func answerOf(status int) readyAnswer {
 
 // firstAnswering は、checks を順に問い合わせ、最初に答えたもので準備ができたかを決める関数を返す。404 と 403（readyMissing）、
 // 接続の拒否（readyRefused）は答えとみなさず、次を試す。どれも答えなければ、準備はできていないとする。checks が空なら nil を返す
-// （準備の確認をしない）。ReadyURL のパスやポートがない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の答えで決まる
+// （準備の確認をしない）。ReadyURL のパスやポートがない古いバージョンのコンポーネントでは、ReadyFallbackURLs の URL の応答で決まる
 // （docs/decisions/0035-version-differences.md）。
 //
 // 接続の拒否は、起動の途中でも起きるので、そのあとの答えは次のように絞る。
-//   - 拒否されたポートの URL は、もう試さない（問い合わせる間に待ち受けが始まると、同じポートの、確かめる内容の少ない URL の答えを使ってしまう）。
+//   - 拒否されたポートの URL は、もう試さない（問い合わせる間に待ち受けが始まると、同じポートの、確かめる内容の少ない URL の応答を使ってしまう）。
 //   - 準備ができたとするのは、listens が、答えたポートで待ち受けているのは起動したプロセスだと確かめたときだけにする（前に
 //     起動した別のプロセスの答えを使わないように）。拒否したポートで、もう待ち受けを始めていたら、次の問い合わせに任せる。
 func firstAnswering(checks []readyCheck, listens func(pid int, port string) bool) readiness {

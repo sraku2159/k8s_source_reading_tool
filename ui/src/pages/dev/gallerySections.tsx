@@ -35,7 +35,7 @@ import {
   type SurfaceTokens,
 } from "../../ui/tokens";
 
-/** 部品の一覧の節。title は見出しと読み上げの名前に使う。 */
+/** 部品の一覧のセクション。title は見出しと読み上げの名前に使う。 */
 export interface GallerySection {
   title: string;
   Content: ComponentType;
@@ -425,7 +425,7 @@ function MotionSection() {
   );
 }
 
-/** 部品の一覧に並べる節。足すときは、ここに1つ足す。 */
+/** 部品の一覧に並べるセクション。足すときは、ここに1つ足す。 */
 export const gallerySections: readonly GallerySection[] = [
   { title: "背景と線", Content: SurfacesSection },
   { title: "色の役割", Content: ColorRolesSection },

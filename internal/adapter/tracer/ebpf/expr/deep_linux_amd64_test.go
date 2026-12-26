@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// recordBytes は、Frame を ring buffer に送るときの、写した文字列と値の場所のバイト数（uprobe の struct record の
+// recordBytes は、Frame を ring buffer に送るときの、コピーした文字列と値の場所のバイト数（uprobe の struct record の
 // data のうち、スタックを除いた部分）。文字列は見出し 8 バイトと、8 バイトの境目まで詰めた中身。
 func recordBytes(p *expr.Program, f expr.Frame) int {
 	n := 8 * p.NumSlots
@@ -26,8 +26,8 @@ func recordBytes(p *expr.Program, f expr.Frame) int {
 	return n
 }
 
-// TestDeepValuesOnLiveProcess は、深く写す観測（#598）が、ポインタの先の中の文字列、ポインタ、スライスを
-// たどって写すこと。ふだんの観測は1段先だけ。
+// TestDeepValuesOnLiveProcess は、ディープコピーする観測（#598）が、ポインタの先の中の文字列、ポインタ、スライスを
+// たどってコピーすること。ふだんの観測はポインタを1回たどった先だけ。
 func TestDeepValuesOnLiveProcess(t *testing.T) {
 	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {
@@ -62,7 +62,7 @@ func TestDeepValuesOnLiveProcess(t *testing.T) {
 			if want := "*main.request {Name: (string len 1, not read), Replicas: 3, Meta: (*main.meta)(0x"; !strings.HasPrefix(stepText, want) {
 				t.Errorf("step r = %s, want the prefix %s", stepText, want)
 			}
-			// 3段先（owner の中の文字列）はたどらない。
+			// ポインタを3回たどった先（owner の中の文字列）はたどらない。
 			for _, want := range []string{
 				`*main.request {Name: "a", Replicas: 3, `,
 				`Meta: *main.meta {Owner: *main.owner {Name: (string len 7, not read), ID: (string len 4, not read)}}, `,
@@ -78,7 +78,7 @@ func TestDeepValuesOnLiveProcess(t *testing.T) {
 	}
 }
 
-// TestDeepValuesBudget は、深く写す手順が上限に収まらないときも、上限の中で止め、先に足した変数は深く写すこと。
+// TestDeepValuesBudget は、ディープコピーする手順が上限に収まらないときも、上限の中で止め、先に足した変数はディープコピーすること。
 func TestDeepValuesBudget(t *testing.T) {
 	bin := open(t, testtarget.Build{})
 	f := handle(t, bin)

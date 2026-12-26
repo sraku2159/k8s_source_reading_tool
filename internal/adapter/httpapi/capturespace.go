@@ -13,7 +13,7 @@ import (
 )
 
 // CaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に上限に足りるまで古いものから消す
-// 操作（docs/decisions/0033-capture-space.md）。次の記録で取り付けるプロセスは、満たす側が、いま動いているコンポーネントから
+// 操作（docs/decisions/0033-capture-space.md）。次の記録でアタッチするプロセスは、満たす側が、いま動いているコンポーネントから
 // 決める（cmd で usecase.CaptureSpace を包む）。
 type CaptureSpace interface {
 	// Estimate は見積もりを返す。何も消さない。知らないゴールには domain.ErrNotFound を返す。
@@ -35,8 +35,8 @@ func (s captureService) EstimateCaptureSpace(ctx context.Context, req *connect.R
 }
 
 // evictBeforeRecording は、evict が true で space があれば、記録を始める直前に古いスナップショットを消し、消したものの
-// ID を返す。記録の途中なら（始めないので）消さない。見積もりを作れなければ誤りを返す（記録を始めない。evict を外して
-// 送り直せば、今までどおり、足りない分のスナップショットを取らずに記録する）。消せなかったスナップショットは誤りにしない。
+// ID を返す。記録の途中なら（始めないので）消さない。見積もりを作れなければエラーを返す（記録を始めない。evict を外して
+// 送り直せば、今までどおり、足りない分のスナップショットを取らずに記録する）。消せなかったスナップショットはエラーにしない。
 func evictBeforeRecording(ctx context.Context, r Recording, space CaptureSpace, evict bool, goal domain.GoalID) ([]string, error) {
 	if !evict || space == nil || r == nil {
 		return nil, nil

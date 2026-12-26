@@ -96,9 +96,9 @@ func (b breakpointService) ListBreakpoints(context.Context, *connect.Request[uiv
 }
 
 // GetBreakpointStack は uiv1connect.BreakpointServiceHandler を満たす。すべてのフレームを返す。
-// コンポーネントが止まっていなければ（Breakpoints.Stack の domain.ErrNotReady）、誤りにせず running を true にして返す。
+// コンポーネントが止まっていなければ（Breakpoints.Stack の domain.ErrNotReady）、エラーにせず running を true にして返す。
 // 画面は止まったことのイベントを受けて読み始めるが、読む前に続きを実行し始めることがあり、それは失敗ではないため
-// （Issue #749）。誤りにすると Connect は failed_precondition を HTTP 400 で返し、ブラウザがコンソールに誤りを出す。
+// （Issue #749）。エラーにすると Connect は failed_precondition を HTTP 400 で返し、ブラウザがコンソールにエラーを出す。
 func (b breakpointService) GetBreakpointStack(ctx context.Context, req *connect.Request[uiv1.GetBreakpointStackRequest]) (*connect.Response[uiv1.GetBreakpointStackResponse], error) {
 	if err := requireComponent(req.Msg.GetComponent()); err != nil {
 		return nil, err

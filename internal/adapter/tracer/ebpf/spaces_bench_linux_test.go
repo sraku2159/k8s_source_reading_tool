@@ -3,7 +3,7 @@
 package ebpf_test
 
 // #568 の受入条件の「試験用のプログラム（experiments/memory-space/bench）の値の空間が、0027 の正解と合う」を、
-// eBPF の Tracer で確かめる。bench の check は、probe を呼ぶたびに渡した番地と正解の空間を JSON で1行ずつ出す
+// eBPF の Tracer で確かめる。bench の check は、probe を呼ぶたびに渡したアドレスと正解の空間を JSON で1行ずつ出す
 // （experiments/memory-space/README.md）。Tracer が probePtr（probe と同じ値をすべて unsafe.Pointer で受け取る関数）の入口で記録した引数の空間と、その正解を、呼んだ順に照らす。
 // 照らし方は experiments/memory-space/verify.py の b（案B の決まり）と同じにする。
 
@@ -28,7 +28,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// benchCalls は、bench が probe を呼ぶ回数。深さ（seq*37%200）が 0 から 199 まで一回りするように 200 にする。
+// benchCalls は、bench が probe を呼ぶ回数。再帰の回数（seq*37%200）が 0 から 199 まで一回りするように 200 にする。
 const benchCalls = 200
 
 // benchRow は bench check の1行（experiments/memory-space/bench/main.go の row）。
@@ -40,7 +40,7 @@ type benchRow struct {
 }
 
 // benchWant は、bench の正解のラベルを、案B で probe の引数が指す先の空間にしたもの（verify.py の want_b）。
-// ほかの goroutine のスタックはヒープのアリーナの中に取られるので heap、nil は指す先がないので分からない。
+// ほかの goroutine のスタックはヒープのアリーナの中に取られるので heap、nil はポインタの先がないので分からない。
 var benchWant = map[string]domain.Space{
 	"data": domain.SpaceData, "bss": domain.SpaceBSS, "heap": domain.SpaceHeap, "stack": domain.SpaceStack,
 	"rodata": domain.SpaceRodata, "text": domain.SpaceText, "other": domain.SpaceOther,
@@ -52,8 +52,8 @@ func benchSource() string {
 	return filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "experiments", "memory-space", "bench")
 }
 
-// buildBench は bench を、testtarget と同じ組み合わせ（Go の版と、-N -l か最適化か）でビルドする。pie なら
-// 位置に依らない実行ファイル（-buildmode=pie）にする。読み込まれる番地がずれるので、節の番地に bias を足す。
+// buildBench は bench を、testtarget と同じ組み合わせ（Go のバージョンと、-N -l か最適化か）でビルドする。pie なら
+// 位置に依らない実行ファイル（-buildmode=pie）にする。読み込まれるアドレスがずれるので、セクションのアドレスに bias を足す。
 func buildBench(t *testing.T, b testtarget.Build, pie bool) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "bench")
@@ -184,10 +184,10 @@ func spacesMatchBench(t *testing.T, bin string) {
 	t.Logf("checked %d calls (skipped %d before attaching)", len(events), skip)
 }
 
-// benchAddr は、probePtr の引数の値の文字列（"(unsafe.Pointer)(0x6c7920)" や "nil"）から番地を取り出す。
+// benchAddr は、probePtr の引数の値の文字列（"(unsafe.Pointer)(0x6c7920)" や "nil"）からアドレスを取り出す。
 var benchAddr = regexp.MustCompile(`0x[0-9a-f]+`)
 
-// sameAddrs は、イベントの probePtr の引数が、bench が出した番地と同じなら true。スタックの番地は、出してから
+// sameAddrs は、イベントの probePtr の引数が、bench が出したアドレスと同じなら true。スタックのアドレスは、出してから
 // 呼ぶまでにスタックが伸びて写ることがあるので比べない（verify.py と同じ）。
 func sameAddrs(r benchRow, e domain.Event) bool {
 	if len(e.Values) == 0 || len(e.Values[0].Args) != len(r.Addrs) {

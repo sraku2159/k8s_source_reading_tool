@@ -25,8 +25,8 @@ type FlagSetting struct {
 // FeatureGateSetting は、詳細ページに並べる feature gate の1つ（要件の「各コンポーネントの feature gate を、
 // 有効かどうか、参照先でのデフォルト値、段階とともに表示します」）。
 type FeatureGateSetting struct {
-	// Gate の Definition は、書き換えた版を重ねてビルドしていれば版の中身の行（読む画面は版の中身でファイルを開く
-	// ため。LineDetails.FeatureGates と同じ）。版で消した行ならゼロ値（分からない）。WithSettingsEdits を渡して
+	// Gate の Definition は、書き換えのバージョンを重ねてビルドしていればバージョンの中身の行（読む画面はバージョンの中身でファイルを開く
+	// ため。LineDetails.FeatureGates と同じ）。バージョンで消した行ならゼロ値（分からない）。WithSettingsEdits を渡して
 	// いなければ、参照先のコミットの行のまま。
 	Gate domain.FeatureGate
 	// Enabled は、最後のビルドに使った設定値で指定した値。指定していなければ nil（デフォルト値で動く）。
@@ -43,7 +43,7 @@ type ComponentSettingsView struct {
 	flags   port.FlagDocSource
 	gates   port.FeatureGateSource
 	loaded  LoadedSettingsSource
-	// browser と edits は、feature gate の定義の位置を書き換えた版の行に移すときに使う（WithSettingsEdits）。
+	// browser と edits は、feature gate の定義の位置を書き換えたバージョンの行に移すときに使う（WithSettingsEdits）。
 	// どちらかが nil なら移さない。
 	browser port.SourceBrowser
 	edits   port.SourceEdits
@@ -52,8 +52,8 @@ type ComponentSettingsView struct {
 // ComponentSettingsOption は、NewComponentSettingsView に渡す任意の設定。
 type ComponentSettingsOption func(*ComponentSettingsView)
 
-// WithSettingsEdits は、参照先のソースと書き換えた版の置き場を渡す（LineDetails の WithLineDetailsEdits と同じ
-// 置き場を渡す）。渡せば、feature gate の定義の位置を、最後のビルドに重ねた版の中身の行に移す。
+// WithSettingsEdits は、参照先のソースと書き換えのバージョンの保存先を渡す（LineDetails の WithLineDetailsEdits と同じ
+// 保存先を渡す）。渡せば、feature gate の定義の位置を、最後のビルドに重ねたバージョンの中身の行に移す。
 func WithSettingsEdits(browser port.SourceBrowser, edits port.SourceEdits) ComponentSettingsOption {
 	return func(v *ComponentSettingsView) {
 		v.browser = browser
@@ -164,8 +164,8 @@ func (v *ComponentSettingsView) source(name domain.ComponentName) (domain.BuildS
 	return sources[i].Source.Build, nil
 }
 
-// forwardDefinitions は、gates の定義の位置を、build に重ねた書き換えの版の中身の行に移した並びを返す（gates は
-// 書き換えない）。WithSettingsEdits を渡していないか、版を重ねていなければ gates をそのまま返す。版で消した行の
+// forwardDefinitions は、gates の定義の位置を、build に重ねた書き換えのバージョンの中身の行に移した並びを返す（gates は
+// 書き換えない）。WithSettingsEdits を渡していないか、バージョンを重ねていなければ gates をそのまま返す。バージョンで消した行の
 // 定義はゼロ値（分からない）にする。
 func (v *ComponentSettingsView) forwardDefinitions(ctx context.Context, build domain.BuildSource, gates []domain.FeatureGate) ([]domain.FeatureGate, error) {
 	if v.browser == nil {

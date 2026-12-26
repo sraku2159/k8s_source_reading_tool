@@ -167,7 +167,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
     await note.locator("summary").click();
     await expect(detail).toContainText("NoSuchField");
 
-    // 「直す」を押すと、足した内容がフォームに入る。式を直すと、知らせは消える。
+    // 「直す」を押すと、足した内容がフォームに入る。式を直すと、通知は消える。
     const item = page.getByRole("listitem", { name: id, exact: true });
     await item.getByRole("button", { name: `${id} を直す` }).click();
     const form = page.getByRole("form", { name: "観測する箇所を足す" });

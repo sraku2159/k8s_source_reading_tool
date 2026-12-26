@@ -22,16 +22,16 @@ import (
 const goroutinePage = 1024
 
 // CoreOpener は、コアダンプを dlv core で開く（agent.DumpOpener を満たす。判断の記録 0011 の「決めたこと」の2）。
-// ダンプは箱の中に置き、箱のエージェントが開く。ダンプとバイナリは、このプロセスから読めるパスで渡す。
+// ダンプはコンテナの中に置き、コンテナのエージェントが開く。ダンプとバイナリは、このプロセスから読めるパスで渡す。
 type CoreOpener struct {
 	cfg Config
 }
 
-// NewCoreOpener は CoreOpener を返す。cfg のゼロ値の項目には既定値を使う（Config）。
+// NewCoreOpener は CoreOpener を返す。cfg のゼロ値の項目にはデフォルト値を使う（Config）。
 func NewCoreOpener(cfg Config) *CoreOpener { return &CoreOpener{cfg: cfg} }
 
 // OpenDump は、binary（ダンプを取ったプロセスのバイナリ）と core（そのコアダンプ）を dlv core で開く。
-// どちらかのファイルがなければ domain.ErrNotFound を返す。dlv の版は binary の Go の版から選ぶ（Debugger と同じ）。
+// どちらかのファイルがなければ domain.ErrNotFound を返す。dlv のバージョンは binary の Go のバージョンから選ぶ（Debugger と同じ）。
 func (o *CoreOpener) OpenDump(ctx context.Context, core, binary string) (port.SnapshotView, error) {
 	for _, f := range []string{core, binary} {
 		if _, err := os.Stat(f); errors.Is(err, fs.ErrNotExist) {

@@ -95,7 +95,7 @@ func TestAppOffersWhatItWasGiven(t *testing.T) {
 	}
 }
 
-// errorMessage は、call（<サービス>/<メソッド>）に JSON の body を送り、誤りの文を返す。誤りでなければ空。
+// errorMessage は、call（<サービス>/<メソッド>）に JSON の body を送り、エラーの文を返す。エラーでなければ空。
 func errorMessage(t *testing.T, base, call, body string) string {
 	t.Helper()
 	resp, err := http.Post(base+"/api/kaidoku.ui.v1."+call, "application/json", strings.NewReader(body))
@@ -178,10 +178,10 @@ func TestAppKeepsProbeChangesInTheOpenGoal(t *testing.T) {
 	})
 }
 
-// 組み立てていないと、誤りではなく空を返す項目も、API に渡っている。ゴールのスナップショットと見積もりは、知らないゴールを
+// 組み立てていないと、エラーではなく空を返す項目も、API に渡っている。ゴールのスナップショットと見積もりは、知らないゴールを
 // 調べて断る（渡していなければ、調べずに空を返す）。
 func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
-	// 偽のソースの定義にはデフォルトの参照先がないので、定義は同梱のものを使う。
+	// フェイクのソースの定義にはデフォルトの参照先がないので、定義は同梱のものを使う。
 	use := useFakes()
 	use["sourcecatalog"], use["componentcatalog"] = sourcebuiltin.Name, componentbuiltin.Name
 	ctx, base := t.Context(), startAppWith(t, options{workDir: t.TempDir(), use: use, captures: capturesfake.New()})+"/api"
@@ -198,7 +198,7 @@ func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
 	}
 }
 
-// 機能の組み立ては、コンポーネントを動かす前に取り付けるものを渡し、後始末するものを作った順に返す。app は実行環境を最初に持つので、
+// 機能の組み立ては、コンポーネントを動かす前にアタッチするものを渡し、後始末するものを作った順に返す。app は実行環境を最初に持つので、
 // 閉じるのは最後になる（ソースの閲覧、ブレークポイント、実行環境の順）。
 func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 	use := useFakes()
@@ -294,7 +294,7 @@ func TestNewAppClosesEverything(t *testing.T) {
 	})
 }
 
-// newCloseRecorder は、偽の実行環境に、Close を呼ばれたかを覚えさせたもの。
+// newCloseRecorder は、フェイクの実行環境に、Close を呼ばれたかを覚えさせたもの。
 func newCloseRecorder(t *testing.T) *closeRecorder {
 	t.Helper()
 	catalog, err := componentCatalogs.Select(Env{}, useFakes())

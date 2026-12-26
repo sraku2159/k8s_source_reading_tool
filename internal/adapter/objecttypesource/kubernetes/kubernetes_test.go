@@ -73,7 +73,7 @@ func TestSchemaAsksSwaggerOnlyWithoutOpenAPIV2(t *testing.T) {
 	}
 }
 
-// withoutOpenAPIV3 は、/openapi/v3 のない偽の kube-apiserver を起動し、その kubeconfig のパスを返す。
+// withoutOpenAPIV3 は、/openapi/v3 のないフェイクの kube-apiserver を起動し、その kubeconfig のパスを返す。
 func withoutOpenAPIV3(t *testing.T) string {
 	t.Helper()
 	srv := kubeclienttest.NewFakeAPIServer(t)
@@ -81,7 +81,7 @@ func withoutOpenAPIV3(t *testing.T) string {
 	return srv.Kubeconfig(t)
 }
 
-// /openapi/v2 から作ったフィールドの木も、説明、必須、型を持つ。
+// /openapi/v2 から作ったフィールドのツリーも、説明、必須、型を持つ。
 func TestSchemaFromOpenAPIV2(t *testing.T) {
 	source := newTypeSource(t, withoutOpenAPIV3(t))
 	s, err := source.Schema(context.Background(), deployment)
@@ -130,7 +130,7 @@ func child(t *testing.T, f domain.FieldSchema, path ...string) domain.FieldSchem
 	return f
 }
 
-// フィールドの木は、allOf で説明を付けた $ref をたどり、参照する側の説明を使う（「フィールドにカーソルを合わせる」）。
+// フィールドのツリーは、allOf で説明を付けた $ref をたどり、参照する側の説明を使う（「フィールドにカーソルを合わせる」）。
 func TestSchemaFollowsReferences(t *testing.T) {
 	s, err := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t)).Schema(context.Background(), deployment)
 	if err != nil {
@@ -205,7 +205,7 @@ func TestTemplateOfDeploymentIsSubmittable(t *testing.T) {
 	}
 }
 
-// CRD の種類は、必須のフィールドに既定値か選択肢の最初を入れる。namespace のない種類には namespace を書かない
+// CRD の種類は、必須のフィールドにデフォルト値か選択肢の最初を入れる。namespace のない種類には namespace を書かない
 // （「CRD を送信し、その CR をテンプレートから作成する」）。
 func TestTemplateOfCustomResource(t *testing.T) {
 	m := templateOf(t, widget)

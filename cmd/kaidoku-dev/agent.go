@@ -23,7 +23,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// agentCommand は、箱のエージェントを動かすサブコマンドの名前（0006 の「決めたこと」の2）。
+// agentCommand は、コンテナのエージェントを動かすサブコマンドの名前（0006 の「決めたこと」の2）。
 const agentCommand = "agent"
 
 // agentOptions は、エージェントの起動のときの設定。
@@ -33,22 +33,22 @@ type agentOptions struct {
 	workDir     string
 	components  []domain.ComponentName
 	use         map[string]string
-	// snapshots は、スナップショットのダンプを置くディレクトリ（箱のデータ置き場、絶対パス）。
+	// snapshots は、スナップショットのダンプを置くディレクトリ（コンテナのデータディレクトリ、絶対パス）。
 	snapshots string
 	// hosts、bind、advertise は、起動の引数のひな形の {{host:<名前>}}、{{bind}}、{{advertise}} の値
-	// （コンポーネントを別々の箱に置くとき）。advertise は IP かホスト名で、ホスト名なら起動のときに引く。
+	// （コンポーネントを別々のコンテナに置くとき）。advertise は IP かホスト名で、ホスト名なら起動のときに引く。
 	hosts     map[domain.ComponentName]string
 	bind      string
 	advertise string
-	// captures は、詳しく記録する関数のスナップショットを置くディレクトリ（箱のデータ置き場、絶対パス）。
+	// captures は、詳しく記録する関数のスナップショットを置くディレクトリ（コンテナのデータディレクトリ、絶対パス）。
 	captures string
-	// delveDir は Delve の置き場（絶対パス、docs/decisions/0015-delve-in-shared-volume.md）。空なら mise exec で動かす。
+	// delveDir は Delve のディレクトリ（絶対パス、docs/decisions/0015-delve-in-shared-volume.md）。空なら mise exec で動かす。
 	delveDir string
 	// podCIDR は、Pod のサンドボックスに IP を配る範囲（-use sandbox= で作り方を選んだときだけ使う）。
 	podCIDR string
 	// writableSysctls は、コンテナの中で書けるようにする sysctl の名前。
 	writableSysctls []string
-	// definitions は、外の定義の置き場（options.definitions）。
+	// definitions は、外の定義のディレクトリ（options.definitions）。
 	definitions string
 }
 
@@ -130,11 +130,11 @@ type agentServer struct {
 	closers []io.Closer
 }
 
-// newAgentServer は、登録された実装から、箱の中のビルドと起動（componentruntime）、追跡（tracer）、
+// newAgentServer は、登録された実装から、コンテナの中のビルドと起動（componentruntime）、追跡（tracer）、
 // デバッガ（debugger）、スナップショットのダンプの取り方（dumper）と開き方（dumpopener）を選んでエージェントを組み立てる。
-// 追跡とデバッガとダンプの取り方と開き方は、-use で選んだときだけ使う（eBPF、Delve、gcore は箱に権限や道具を要るので、
+// 追跡とデバッガとダンプの取り方と開き方は、-use で選んだときだけ使う（eBPF、Delve、gcore はコンテナに権限や道具を要るので、
 // 黙って選ばない）。選ばなければ、その操作に domain.ErrNotReady を返す。
-// エージェントが呼び出し側に返さない誤り（観測する箇所の置き直しの失敗など）は onError に渡す（nil なら捨てる）。
+// エージェントが呼び出し側に返さないエラー（観測する箇所の置き直しの失敗など）は onError に渡す（nil なら捨てる）。
 func newAgentServer(ctx context.Context, opts agentOptions, onError func(error)) (_ *agentServer, err error) {
 	if onError == nil {
 		onError = func(error) {}
@@ -192,7 +192,7 @@ func newAgentServer(ctx context.Context, opts agentOptions, onError func(error))
 	return &agentServer{agent: a, server: srv, closers: closers}, nil
 }
 
-// checkComponents は、この箱に置くコンポーネントがすべてカタログにあるかを確かめる。
+// checkComponents は、このコンテナに置くコンポーネントがすべてカタログにあるかを確かめる。
 func checkComponents(ctx context.Context, catalog port.ComponentCatalog, components []domain.ComponentName) error {
 	for _, c := range components {
 		if _, err := catalog.Get(ctx, c); err != nil {
@@ -202,7 +202,7 @@ func checkComponents(ctx context.Context, catalog port.ComponentCatalog, compone
 	return nil
 }
 
-// withAttachments は、cfg に、-use で指定された取り付けの実装（追跡、接続の観測、デバッガ、スナップショットのダンプと開き方、
+// withAttachments は、cfg に、-use で指定されたアタッチの実装（追跡、接続の観測、デバッガ、スナップショットのダンプと開き方、
 // 詳しく記録する関数のスナップショットの作り方）を入れた設定を返す。指定のない拡張点は nil のまま（エージェントは
 // その操作に domain.ErrNotReady を返す）。
 func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config, error) {
@@ -237,7 +237,7 @@ func withAttachments(cfg agent.Config, env Env, opts agentOptions) (agent.Config
 
 // newCaptures は、詳しく記録する関数のスナップショットの仕組み（forkcapture）を組み立てる。forker が nil なら
 // nil を返す（エージェントはその操作に domain.ErrNotReady を返す）。コアダンプの取り方と開き方は、スナップショットと
-// 同じもの（snaps.Dumper、snaps.Opener）を使うので、どちらかがなければ誤りを返す。onError は forkcapture.Config.OnError。
+// 同じもの（snaps.Dumper、snaps.Opener）を使うので、どちらかがなければエラーを返す。onError は forkcapture.Config.OnError。
 func newCaptures(forker forkcapture.Forker, snaps agent.SnapshotConfig, dir string, onError func(error)) (port.Captures, error) {
 	if forker == nil {
 		return nil, nil
@@ -252,7 +252,7 @@ func newCaptures(forker forkcapture.Forker, snaps agent.SnapshotConfig, dir stri
 	return c, nil
 }
 
-// agentEnv は、エージェントの指定と箱に置かれた鍵から、実装を選ぶときの Env を作る。advertise は引いたあとの IP。
+// agentEnv は、エージェントの指定とコンテナに置かれた鍵から、実装を選ぶときの Env を作る。advertise は引いたあとの IP。
 func agentEnv(opts agentOptions, creds domain.AgentCredentials, advertise string) Env {
 	return Env{
 		WorkDir:               opts.workDir,
@@ -283,8 +283,8 @@ func advertiseAddress(ctx context.Context, s string, lookup func(ctx context.Con
 	return ips[0].String(), nil
 }
 
-// runAgent は、ctx が終わるまで箱のエージェントの API を mTLS で受け付ける。終えるときは、追跡とデバッガの取り付けを
-// 外してから、箱の中のプロセスを止める。
+// runAgent は、ctx が終わるまでコンテナのエージェントの API を mTLS で受け付ける。終えるときは、追跡とデバッガのアタッチを
+// 外してから、コンテナの中のプロセスを止める。
 func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	opts, err := parseAgentOptions(args, stderr)
 	if err != nil {
@@ -328,6 +328,6 @@ func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	shutdownCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
-	// 流れ（ログ、追跡の出来事など）は ctx が終わると閉じるので、Shutdown はそれを待てる。
+	// ストリーム（ログ、追跡の出来事など）は ctx が終わると閉じるので、Shutdown はそれを待てる。
 	return s.server.Shutdown(shutdownCtx)
 }

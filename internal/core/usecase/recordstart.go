@@ -11,20 +11,20 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// recordPlan は、記録を始めるときに何をどこに取り付けるか。planRecording が決め、attachPlan がこのとおりに取り付ける。
+// recordPlan は、記録を始めるときに何をどこにアタッチするか。planRecording が決め、attachPlan がこのとおりにアタッチする。
 type recordPlan struct {
-	// traced は、追跡を取り付ける対象（観測する箇所の定義があるもの）。
+	// traced は、追跡をアタッチする対象（観測する箇所の定義があるもの）。
 	traced []Target
 	// fitted は、コンポーネントごとの、追跡の方式に渡す前の定義。定義のないコンポーネントも入れる。
 	fitted map[domain.ComponentName]domain.FittedProbes
 	// roles は、観測する箇所ごとの、イベントの扱い（Recording.roles の初めの値）。
 	roles map[probeRef]probeRole
-	// components は、接続の観測を取り付けるコンポーネント。定義があるかとは関係ない（RecorderConfig.Net）。
+	// components は、接続の観測をアタッチするコンポーネント。定義があるかとは関係ない（RecorderConfig.Net）。
 	components []domain.ComponentName
 }
 
-// planRecording は、targets と、それぞれの定義 fitted（targets と同じ並び）、記録のあいだに取り付けるすべての対象 all から、
-// 取り付けるものを決める。どの対象にも定義がなければ domain.ErrInvalidArgument を返す。純粋な関数。
+// planRecording は、targets と、それぞれの定義 fitted（targets と同じ並び）、記録のあいだにアタッチするすべての対象 all から、
+// アタッチするものを決める。どの対象にも定義がなければ domain.ErrInvalidArgument を返す。純粋な関数。
 func planRecording(targets, all []Target, fitted []domain.FittedProbes) (recordPlan, error) {
 	plan := recordPlan{
 		fitted:     map[domain.ComponentName]domain.FittedProbes{},
@@ -59,7 +59,7 @@ func componentsOf(targets []Target) []domain.ComponentName {
 	return cs
 }
 
-// attachments は、記録を始めるときに取り付けたもの。
+// attachments は、記録を始めるときにアタッチしたもの。
 type attachments struct {
 	// sessions は、recordPlan.traced と同じ並び。
 	sessions []port.TraceSession
@@ -68,7 +68,7 @@ type attachments struct {
 	fitted map[domain.ComponentName]domain.FittedProbes
 }
 
-// undo は、取り付けたものを、追跡、接続の観測の順に外し、cause に外すときの誤りを足して返す。
+// undo は、アタッチしたものを、追跡、接続の観測の順に外し、cause に外すときのエラーを足して返す。
 func (a attachments) undo(ctx context.Context, cause error) error {
 	for _, s := range a.sessions {
 		cause = detachAfter(ctx, s, cause)
@@ -79,7 +79,7 @@ func (a attachments) undo(ctx context.Context, cause error) error {
 	return cause
 }
 
-// detachAfter は、cause で使わなくなった取り付け s を外し、外すのにも失敗したらその誤りを cause に足して返す。ctx が
+// detachAfter は、cause で使わなくなったアタッチ s を外し、外すのにも失敗したらそのエラーを cause に足して返す。ctx が
 // 取り消されていても外す。
 func detachAfter(ctx context.Context, s interface{ Detach(context.Context) error }, cause error) error {
 	if err := s.Detach(context.WithoutCancel(ctx)); err != nil {
@@ -88,9 +88,9 @@ func detachAfter(ctx context.Context, s interface{ Detach(context.Context) error
 	return cause
 }
 
-// attachPlan は、plan のとおりに、追跡を取り付けて観測する箇所を置き、そのあと接続の観測を取り付ける。どの箇所も観測できなければ
-// 誤りにする。ただし起動の記録（startup）では、続くコンポーネントで観測できることがあるので続ける。誤りのときも、そこまでに
-// 取り付けたものを返すので、呼ぶ側が外す（attachments.undo）。
+// attachPlan は、plan のとおりに、追跡をアタッチして観測する箇所を置き、そのあと接続の観測をアタッチする。どの箇所も観測できなければ
+// エラーにする。ただし起動の記録（startup）では、続くコンポーネントで観測できることがあるので続ける。エラーのときも、そこまでに
+// アタッチしたものを返すので、呼ぶ側が外す（attachments.undo）。
 func (r *Recorder) attachPlan(ctx context.Context, plan recordPlan, startup bool) (attachments, error) {
 	att := attachments{fitted: maps.Clone(plan.fitted)}
 	observed := 0
@@ -123,7 +123,7 @@ func (r *Recorder) attachPlan(ctx context.Context, plan recordPlan, startup bool
 	return att, nil
 }
 
-// attachNet は、コンポーネントに接続の観測を取り付ける。RecorderConfig.Net がないとき、取り付ける先がない
+// attachNet は、コンポーネントに接続の観測をアタッチする。RecorderConfig.Net がないとき、アタッチする先がない
 // （domain.ErrNotFound）ときは nil を返す。
 func (r *Recorder) attachNet(ctx context.Context, c domain.ComponentName) (port.NetSession, error) {
 	if r.net == nil {

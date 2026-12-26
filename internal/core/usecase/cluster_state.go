@@ -45,7 +45,7 @@ type clusterState struct {
 	// notRestored は、バックエンドを起動し直したあとに読み戻せなかったもの（Cluster.NotRestored）。
 	notRestored []RestoreProblem
 
-	// changes は、targets が返すものが変わりうることを知らせる。受け手がすぐ targets を読み直せるよう、mu を放してから使う。
+	// changes は、targets が返すものが変わりうることを知らせる。受信側がすぐ targets を読み直せるよう、mu を放してから使う。
 	changes notifier
 }
 
@@ -122,7 +122,7 @@ func (s *clusterState) edit(name domain.ComponentName) domain.EditVersionID {
 }
 
 // setSource は、最後に成功したビルドのソースと、最後に選んだソースの、name の行を ps にし、設定値を settings にする。
-// targets が返すソースも変わるが、知らせは送らない。呼び出し側がこのあと再起動するときに、clearStarted が送るため。
+// targets が返すソースも変わるが、通知は送らない。呼び出し側がこのあと再起動するときに、clearStarted が送るため。
 func (s *clusterState) setSource(name domain.ComponentName, ps domain.PreparedSource, settings domain.Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -256,7 +256,7 @@ func (s *clusterState) targets() []Target {
 	return out
 }
 
-// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースを覚える。知らせ（notify）は送らない。呼び出し側が、
+// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースを覚える。通知（notify）は送らない。呼び出し側が、
 // ClusterConfig.BeforeRun のあとに送るため。
 func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	s.mu.Lock()
@@ -359,7 +359,7 @@ func (s *clusterState) recordUnfinishedStop(change domain.StateChange) string {
 // watch は、targets が返すものが変わりうるときに知らせるチャネルを返す（Cluster.WatchTargets）。
 func (s *clusterState) watch(ctx context.Context) <-chan struct{} { return s.changes.watch(ctx) }
 
-// notify は、watch のすべての受け手に知らせる。mu を放してから呼ぶ。
+// notify は、watch のすべての受信側に知らせる。mu を放してから呼ぶ。
 func (s *clusterState) notify() { s.changes.notify() }
 
 // sourceOf は、list から name のソースを返す。なければ false。

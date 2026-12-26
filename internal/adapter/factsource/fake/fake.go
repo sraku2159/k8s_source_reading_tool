@@ -1,4 +1,4 @@
-// Package fake は port.FactSource の偽の実装。登録した事実を返し、登録していない事実は「なかった」にする。
+// Package fake は port.FactSource のフェイク実装。登録した事実を返し、登録していない事実は「なかった」にする。
 package fake
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.FactSource の偽の実装。
+// Source は port.FactSource のフェイク実装。
 type Source struct {
 	kinds []domain.FactKind
 

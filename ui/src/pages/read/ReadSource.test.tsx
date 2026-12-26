@@ -18,7 +18,7 @@ import { UiProvider } from "../../ui/UiProvider";
 import { ReadSource, SourceAt, useWrapPreference } from "./ReadSource";
 import { popLocation, startStack, wrapStorageKey, type LocationStack, type SourceLocation } from "./sourceReading";
 
-// jsdom で Monaco は動かないので、エディタを、識別子をボタンにした偽のエディタに替える。
+// jsdom で Monaco は動かないので、エディタを、識別子をボタンにしたフェイクのエディタに替える。
 vi.mock("./MonacoSourceView", async () => ({ default: (await import("../../testing/FakeSourceView")).FakeSourceView }));
 
 afterEach(() => {
@@ -333,7 +333,7 @@ describe("ReadSource", () => {
     act(() => feed.push("cluster-progress", { step: "start", target: "kube-controller-manager", status: "succeeded" }));
     await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("ビルドし直して、起動しました。"));
 
-    // 続けて書き換えると、いま残した版をもとに次の版を残す。
+    // 続けて書き換えると、いま残したバージョンをもとに次のバージョンを残す。
     const again = edited.replace("deployment, err", "d, err");
     fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), { target: { value: again } });
     fireEvent.click(
@@ -345,7 +345,7 @@ describe("ReadSource", () => {
     expect(saved[1]).toMatchObject({ base: "e2", content: again, note: "" });
     expect(rebuilds[1].edit).toBe("e3");
 
-    // ビルドが失敗したら、書き換えている画面に、誤りのある行を出す。
+    // ビルドが失敗したら、書き換えている画面に、エラーのある行を出す。
     act(() =>
       feed.push("cluster-progress", { step: "build", target: "kube-controller-manager", status: "failed", error: "x" }),
     );

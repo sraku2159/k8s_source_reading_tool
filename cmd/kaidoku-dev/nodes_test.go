@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Node の模擬の維持が失敗し始めたら警告を、戻ったら知らせをログに出す。
+// Node の模擬の維持が失敗し始めたら警告を、戻ったら通知をログに出す。
 func TestLogNodeChange(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, nil))

@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// layout.yaml に書いたパス、箱の名前、提供者、イメージの役が、boxCommand と up が前提にする Go の値と合う。
+// layout.yaml に書いたパス、コンテナの名前、提供者、イメージの役割が、boxCommand と up が前提にする Go の値と合う。
 func TestLayoutMatchesBoxCommand(t *testing.T) {
 	l := phase1Layout()
 	hasMount := func(b boxTemplate, path string, perBox bool) bool {

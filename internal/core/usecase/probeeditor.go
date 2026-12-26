@@ -15,14 +15,14 @@ type ProbeReloader interface {
 }
 
 // ErrProbesNotApplied は、定義の変更は持ったが、記録の途中のトレースに反映できなかったものがあること。変更は次に記録を
-// 始めるときから効く。追跡の方式が断った定義（式の誤りなど）は、直すまで観測しない。ProbeEditor の Set、Remove、Restore が、反映の誤りと一緒に包んで返す。
+// 始めるときから効く。追跡の方式が断った定義（式のエラーなど）は、直すまで観測しない。ProbeEditor の Set、Remove、Restore が、反映のエラーと一緒に包んで返す。
 var ErrProbesNotApplied = errors.New("probe change kept but not applied to the recording")
 
 // ProbeEditor は、観測する箇所を足す・外す・戻す操作を受け、ProbeOverrides を変えてから、記録の途中なら
-// そのトレースにすぐ反映するユースケース（#399）。UI の口はこれを呼ぶ。プロセスは止めない。
+// そのトレースにすぐ反映するユースケース（#399）。UI の API はこれを呼ぶ。プロセスは止めない。
 //
-// 書き換えた版を重ねてビルドしたコンポーネント（BuildSource.Edit）では、読む画面は版の中身の行で開くので、
-// WithProbeEditorEditedLines を渡すと、行の観測を版の中身の行で受け取ってコミットの行に戻して持ち、一覧では版の
+// 書き換えのバージョンを重ねてビルドしたコンポーネント（BuildSource.Edit）では、読む画面はバージョンの中身の行で開くので、
+// WithProbeEditorEditedLines を渡すと、行の観測をバージョンの中身の行で受け取ってコミットの行に戻して持ち、一覧ではバージョンの
 // 中身の行に移して返す。
 type ProbeEditor struct {
 	overrides *ProbeOverrides
@@ -33,7 +33,7 @@ type ProbeEditor struct {
 // ProbeEditorOption は、NewProbeEditor に渡す任意の設定。
 type ProbeEditorOption func(*ProbeEditor)
 
-// WithProbeEditorEditedLines は、書き換えた版の行とコミットの行を移し合うものを渡す（Recorder の EditedLines と
+// WithProbeEditorEditedLines は、書き換えのバージョンの行とコミットの行を移し合うものを渡す（Recorder の EditedLines と
 // 同じもの）。渡さなければ、行はいつもコミットの行として扱う。
 func WithProbeEditorEditedLines(lines *EditedProbeLines) ProbeEditorOption {
 	return func(e *ProbeEditor) { e.lines = lines }
@@ -55,9 +55,9 @@ func NewProbeEditor(overrides *ProbeOverrides, reloader ProbeReloader, opts ...P
 	return e, nil
 }
 
-// List は、build でビルドしたコンポーネントの ProbeOverrides.List。build に書き換えた版を重ねていれば、版が書き換えた
-// ファイルの行の観測を版の中身の行に移して返す。版で書き換えた行と消した行の観測は、版の中身に対応する行がないので
-// Line を 0 にし、NotInEdit を付けて返す（この版の記録には付けない。Recorder の EditedLines）。足した定義を参照先のソースに
+// List は、build でビルドしたコンポーネントの ProbeOverrides.List。build に書き換えのバージョンを重ねていれば、バージョンが書き換えた
+// ファイルの行の観測をバージョンの中身の行に移して返す。バージョンで書き換えた行と消した行の観測は、バージョンの中身に対応する行がないので
+// Line を 0 にし、NotInEdit を付けて返す（このバージョンの記録には付けない。Recorder の EditedLines）。足した定義を参照先のソースに
 // 置けないと分かれば、記録する前に分かるように Unplaced を付ける。
 func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, build domain.BuildSource) ([]ListedProbe, error) {
 	listed, err := e.overrides.List(ctx, component, build.Resolved)
@@ -79,7 +79,7 @@ func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, 
 		}
 		p, ok := forwardProbeLine(listed[i].Probe, maps)
 		if !ok {
-			// 版の中身に対応する行がない。コミットの行のまま返すと、一覧から直して Set に送り返したときに版の行と
+			// バージョンの中身に対応する行がない。コミットの行のまま返すと、一覧から直して Set に送り返したときにバージョンの行と
 			// みなされて別の行にずれるので、行を 0 にして返す（Set は 0 の行を受け付けない）。
 			p.Line = 0
 		}
@@ -90,7 +90,7 @@ func (e *ProbeEditor) List(ctx context.Context, component domain.ComponentName, 
 }
 
 // checkAdded は、listed の足した定義のうち、build のソースに置けないと分かったものに理由を付けて返す。今のビルドで使わない定義
-// （Inactive）は確かめない。書き換えた版を重ねたビルドでは、版で足した関数や変数をコミットのソースでは確かめられないので、どれも
+// （Inactive）は確かめない。書き換えのバージョンを重ねたビルドでは、バージョンで足した関数や変数をコミットのソースでは確かめられないので、どれも
 // 確かめない。
 func (e *ProbeEditor) checkAdded(ctx context.Context, listed []ListedProbe, build domain.BuildSource) ([]ListedProbe, error) {
 	if build.Edit != "" {
@@ -112,8 +112,8 @@ func (e *ProbeEditor) checkAdded(ctx context.Context, listed []ListedProbe, buil
 	return out, nil
 }
 
-// Set は定義を足して（ProbeOverrides.Set）、記録の途中なら反映する。定義の誤りは ProbeOverrides.Set のもの。
-// build に書き換えた版を重ねていれば、行の観測の行は版の中身の行とみなし、コミットの行に戻して持つ。版で書き換えた
+// Set は定義を足して（ProbeOverrides.Set）、記録の途中なら反映する。定義のエラーは ProbeOverrides.Set のもの。
+// build に書き換えのバージョンを重ねていれば、行の観測の行はバージョンの中身の行とみなし、コミットの行に戻して持つ。バージョンで書き換えた
 // 行と足した行は domain.ErrInvalidArgument を包んで返す（EditedProbeLines.Back）。
 // 反映に失敗したら、変更は持ったまま ErrProbesNotApplied を包んで返す。
 func (e *ProbeEditor) Set(ctx context.Context, p domain.Probe, build domain.BuildSource) error {

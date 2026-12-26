@@ -6,25 +6,25 @@ import (
 )
 
 const (
-	// resubscribeWait は、流れを続けて求め直すときの、はじめの間隔。求め直すたびに2倍にし、resubscribeMaxWait で止める。
+	// resubscribeWait は、ストリームを続けて求め直すときの、はじめの間隔。求め直すたびに2倍にし、resubscribeMaxWait で止める。
 	resubscribeWait    = time.Second
 	resubscribeMaxWait = 10 * time.Second
-	// stableStream より長く続いた流れが切れたら、間隔を初めに戻す。いちばん長い間隔と同じにして、すぐ切れることが
+	// stableStream より長く続いたストリームが切れたら、間隔を初めに戻す。いちばん長い間隔と同じにして、すぐ切れることが
 	// 続くあいだは戻さない。
 	stableStream = resubscribeMaxWait
 )
 
-// history は、流したものを覚えておき、求め直した流れの中で、流し済みのものを見分ける。
+// history は、流したものを覚えておき、求め直したストリームの中で、流し済みのものを見分ける。
 type history[T any] interface {
 	// add は、流したものを1つ覚える。
 	add(T)
-	// replayed は、求め直した流れ1本のための判定を返す。判定は、流れの頭から1つずつ順に渡すと、流し済みなら true を返す。
+	// replayed は、求め直したストリーム1本のための判定を返す。判定は、ストリームの頭から1つずつ順に渡すと、流し済みなら true を返す。
 	replayed() func(T) bool
 }
 
 // resubscribe は、in を out に読み手の速さで流し、in が閉じたら again で求め直して続ける。ctx が終わるまで戻らない
 // （out は閉じない）。1回目はすぐに求め直す。求め直しに失敗したとき（エージェントが起動し直している途中など）と、
-// 求め直した流れがすぐ閉じたときは、間隔を延ばしながら試し続ける。
+// 求め直したストリームがすぐ閉じたときは、間隔を延ばしながら試し続ける。
 //
 // sent は、again が流し済みのものをもう一度流すときに、それを捨てるのに使う。nil なら何も捨てない。
 func resubscribe[T any](ctx context.Context, in <-chan T, out chan<- T, again func(context.Context) (<-chan T, error), sent history[T]) {

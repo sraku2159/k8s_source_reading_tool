@@ -11,7 +11,7 @@ import { colorRoles, type ColorRole, type DesignTokens, type SurfaceTokens } fro
 
 /**
  * 部品の color、c、bg に書ける色。色の役割（tokens.ts）と、Mantine が画面の色から決める dimmed と inherit と、
- * CSS 変数（`var(--mantine-color-flow-light)` など）だけを許す。red や orange のような色相の名前は型の誤りになる。
+ * CSS 変数（`var(--mantine-color-flow-light)` など）だけを許す。red や orange のような色相の名前は型のエラーになる。
  */
 type ThemeColorName = ColorRole | "dimmed" | "inherit" | `var(--${string})`;
 

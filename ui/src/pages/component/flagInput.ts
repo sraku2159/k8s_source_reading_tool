@@ -60,7 +60,7 @@ function goInteger(text: string, signed: boolean): boolean {
   return /^(0[xX](_?[0-9a-fA-F])+|0[oO](_?[0-7])+|0[bB](_?[01])+|0(_?[0-7])*|[1-9](_?\d)*)$/.test(digits);
 }
 
-/** Go の小数（strconv.ParseFloat）。16進の書き方はまれで、細かい決まりを写さず、受け取れるものとして通す。 */
+/** Go の小数（strconv.ParseFloat）。16進の書き方はまれで、細かい決まりをコピーせず、受け取れるものとして通す。 */
 function goFloat(text: string): boolean {
   return /^[+-]?((\d+\.?\d*|\.\d+)(e[+-]?\d+)?|inf|infinity|nan|0x.+)$/i.test(text);
 }

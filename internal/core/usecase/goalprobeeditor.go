@@ -51,7 +51,7 @@ func (e *GoalProbeEditor) Restore(ctx context.Context, component domain.Componen
 }
 
 // change は、do で重ねる内容を変え、今のゴールがあれば変えたあとの内容をゴールに残す。do が変えなかった（ErrProbesNotApplied
-// 以外の誤り）なら残さない。ゴールに残せなければ、重ねる内容を変える前に戻して（記録の途中なら反映し直して）誤りを返す。
+// 以外のエラー）なら残さない。ゴールに残せなければ、重ねる内容を変える前に戻して（記録の途中なら反映し直して）エラーを返す。
 // 今のゴールが消されていたら、今のゴールをなくし、変えた内容はメモリにだけ持つ。
 func (e *GoalProbeEditor) change(ctx context.Context, do func() error) error {
 	return e.current.withCurrent(func(id domain.GoalID) (bool, error) {

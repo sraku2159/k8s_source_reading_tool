@@ -20,11 +20,11 @@ type Features interface {
 
 var _ Features = (*usecase.FeatureView)(nil)
 
-// Definitions は、外の定義の報告と、置き場の読み直し（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）。
+// Definitions は、外の定義の報告と、ディレクトリの読み直し（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）。
 type Definitions interface {
-	// Report は、最後に読んだ置き場の報告を返す。
+	// Report は、最後に読んだディレクトリの報告を返す。
 	Report() (domain.DefinitionReport, error)
-	// Reload は、置き場を読み直して、その報告を返す。
+	// Reload は、ディレクトリを読み直して、その報告を返す。
 	Reload() (domain.DefinitionReport, error)
 }
 

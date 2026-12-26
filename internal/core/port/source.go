@@ -38,12 +38,12 @@ type SourceBrowser interface {
 }
 
 // DependencyReader は依存の情報の読み方（拡張点: 参照先の決め方の追加）。Kubernetes の build/dependencies.yaml の
-// 項目、go.mod の require など、依存元のソースコードにある依存の情報から版を読む。
+// 項目、go.mod の require など、依存元のソースコードにある依存の情報からバージョンを読む。
 // 名前（domain.DependencyRule.Reader）で選んで使う。
 type DependencyReader interface {
 	// Read は、dir（依存元のソースコードを取り出したディレクトリか作業ツリー。絶対パス）にある依存の情報から、
-	// name の版を読む。返す File は dir からの相対パスで domain.CleanRepoPath を通り、Line はそのファイルの中で
-	// 版を書いた行（1から数える）で、その行は Version を含む。
+	// name のバージョンを読む。返す File は dir からの相対パスで domain.CleanRepoPath を通り、Line はそのファイルの中で
+	// バージョンを書いた行（1から数える）で、その行は Version を含む。
 	// 依存の情報のファイルがないとき、name の項目がないときは domain.ErrNotFound を返す。
 	// dir が絶対パスでないときは domain.ErrInvalidPath を返す。
 	Read(ctx context.Context, dir string, name string) (domain.DependencyVersion, error)
@@ -59,7 +59,7 @@ type CodeNavigator interface {
 }
 
 // BufferOverrider は、CodeNavigator にディスクのファイルとは違う中身を読ませる。CodeNavigator の実装が任意で満たす
-// （docs/decisions/0029-source-edit-versions.md）。満たせば、書き換えた版の中身の行のまま問い合わせられる。
+// （docs/decisions/0029-source-edit-versions.md）。満たせば、書き換えのバージョンの中身の行のまま問い合わせられる。
 type BufferOverrider interface {
 	// SetContent は、path（リポジトリからの相対パス）を、ディスクの中身の代わりに content として読ませる。ディスクに
 	// ないファイルも渡せる。ClearContent を呼ぶまで、問い合わせの位置と結果の位置は content の行と列で数える。

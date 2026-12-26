@@ -1,5 +1,5 @@
-// トレースの保存形式の版 5（docs/decisions/0012-portable-formats.md の決めたこと5、0011 の印1、
-// 0032 の捨てた数の知らせ）。
+// トレースの保存形式のバージョン 5（docs/decisions/0012-portable-formats.md の決めたこと5、0011 のマーク1、
+// 0032 の捨てた数の通知）。
 //
 // tracestore/file は、1つのトレースを1つのディレクトリに、次のファイルで保存する。どのファイルも、ここの
 // メッセージを protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。.jsonl は1行に1つのメッセージ。
@@ -8,17 +8,17 @@
 //   steps.jsonl      Step。足すたびに末尾に足す
 //   values.jsonl     ValuesLine。steps.jsonl より先に足す
 //   snapshots.jsonl  SnapshotMark。記録の途中にスナップショットを取るたびに足す
-//   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。版 4 のうちにあとから足した
+//   restarts.jsonl   RestartMark。記録の途中にコンポーネントを起動し直すたびに足す。バージョン 4 のうちにあとから足した
 //                    ファイルなので、ないトレースはマークがないものとして読む
-//   accesses.jsonl   Access。記録の途中に Service へのアクセスを観測するたびに足す。版 4 のうちにあとから足した
+//   accesses.jsonl   Access。記録の途中に Service へのアクセスを観測するたびに足す。バージョン 4 のうちにあとから足した
 //                    ファイルなので、ないトレースはアクセスがないものとして読む
-//   losses.jsonl     Loss。記録の途中に捨てた数の知らせが届くたびに足す（版 5 から）
+//   losses.jsonl     Loss。記録の途中に捨てた数の通知が届くたびに足す（バージョン 5 から）
 //   result.json      Result。トレースを完了するときに1回だけ書く。このファイルがあれば完了している
 //
-// 版 4 は、この定義から Loss と losses.jsonl を除いた形で、捨てた数の知らせを Step.lost のステップとして
-// steps.jsonl に書き、result.json の uncorrelated に入れていた。版 4 を読むときは、そのステップを Loss に移し、
+// バージョン 4 は、この定義から Loss と losses.jsonl を除いた形で、捨てた数の通知を Step.lost のステップとして
+// steps.jsonl に書き、result.json の uncorrelated に入れていた。バージョン 4 を読むときは、そのステップを Loss に移し、
 // uncorrelated から外す。
-// 版 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
+// バージョン 2 と 3 は、この定義ではなく Go の構造体をそのまま書いた形で、tracestore/file だけが読める。
 syntax = "proto3";
 
 package kaidoku.trace.v1;
@@ -31,7 +31,7 @@ import "google/protobuf/timestamp.proto";
 message Meta {
   // format は形式の名前で、いつも "kaidoku-dev/trace"。
   string format = 1;
-  // version は形式の版で、この定義では 7。読む側は、知らない版を読まずに誤りにする。
+  // version は形式のバージョンで、この定義では 7。読む側は、知らないバージョンを読まずにエラーにする。
   int32 version = 2;
   // id はトレースの ID。ディレクトリの名前と同じ。
   string id = 3;
@@ -49,11 +49,11 @@ message Header {
   map<string, kaidoku.common.v1.Settings> settings = 3;
   // started_at は送信した時刻。
   google.protobuf.Timestamp started_at = 4;
-  // edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版の ID（domain.EditVersionID）。版を重ねずに
+  // edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えのバージョンの ID（domain.EditVersionID）。バージョンを重ねずに
   // ビルドしたコンポーネントは入れない（docs/decisions/0029-source-edit-versions.md）。
   map<string, string> edits = 5;
   // unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったか、追跡の方式が断ったので
-  // 観測しなかった定義（domain.TraceHeader.Unplaced、#786）。観測しなかった定義がないコンポーネントは入れない。版 6 で足した。
+  // 観測しなかった定義（domain.TraceHeader.Unplaced、#786）。観測しなかった定義がないコンポーネントは入れない。バージョン 6 で足した。
   map<string, UnplacedProbes> unplaced = 6;
   // sources は、コンポーネントの名前ごとの、記録を始めたときに動いていたビルドの参照先（domain.TraceHeader.Sources、
   // #839）。バージョン 7 で足した。6 までのトレースにはない。
@@ -168,8 +168,8 @@ message Step {
   google.protobuf.Timestamp time = 7;
   repeated kaidoku.common.v1.Frame stack = 8;
   repeated CorrelationKey keys = 9;
-  // lost は版 4 まで使った。0 より大きいステップは、観測の代わりに、追跡の方式がその位置で捨てたイベントの数を表し、
-  // id、component、time だけを持つ。版 5 では書かず、捨てた数は Loss で書く。
+  // lost はバージョン 4 まで使った。0 より大きいステップは、観測の代わりに、追跡の方式がその位置で捨てたイベントの数を表し、
+  // id、component、time だけを持つ。バージョン 5 では書かず、捨てた数は Loss で書く。
   int64 lost = 10 [deprecated = true];
   // extracted は、観測する箇所で取り出した値（domain.Step.Extracted、名前から値）。読めなかった値は空の文字列にする。足すだけの
   // 項目なのでバージョンは 7 のまま。この項目を足す前のトレースと、値を取り出さない箇所のステップでは空。
@@ -231,7 +231,7 @@ message Access {
   FlowFacts flow = 4;
 }
 
-// Loss は、トレースの中の捨てた数の知らせ（domain.TraceLoss、docs/decisions/0032-lost-events-sum-type.md）。
+// Loss は、トレースの中の捨てた数の通知（domain.TraceLoss、docs/decisions/0032-lost-events-sum-type.md）。
 // 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたイベントの数。id はステップと同じ ID の空間に置き、
 // 記録した位置を残す。Link や Result の一覧からは指さない。count は1以上。
 message Loss {
@@ -280,10 +280,10 @@ message Result {
   Overhead overhead = 4;
   google.protobuf.Timestamp finished_at = 5;
   // unrelated は、送信したデータに関係しないとみなしたステップの ID（domain.TraceResult.Unrelated、
-  // docs/decisions/0016-trace-filtering.md）。足すだけの項目なので版は 4 のまま（読み手は知らない項目を無視する）。
+  // docs/decisions/0016-trace-filtering.md）。足すだけの項目なのでバージョンは 4 のまま（読み手は知らない項目を無視する）。
   repeated string unrelated = 6;
   // captures は、記録の途中に詳しく記録する関数の入口で取ったスナップショットのマーク（domain.TraceResult.Captures、
-  // docs/decisions/0019-detailed-functions.md の案G）。足すだけの項目なので版は 4 のまま。
+  // docs/decisions/0019-detailed-functions.md の案G）。足すだけの項目なのでバージョンは 4 のまま。
   repeated CaptureMark captures = 7;
   // capture_skips は、入口に当たったがスナップショットを取らなかったマーク（domain.TraceResult.CaptureSkips）。
   repeated CaptureSkipMark capture_skips = 8;

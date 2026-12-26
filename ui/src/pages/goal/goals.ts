@@ -100,7 +100,7 @@ export interface GoalEdits {
   subgoals: readonly SubgoalEdit[];
 }
 
-/** goal の書き換える項目。ゴールのページの欄の最初の中身。 */
+/** goal の書き換える項目。ゴールのページのフォームの最初の中身。 */
 export function editsOf(goal: Goal): GoalEdits {
   return {
     title: goal.title,
@@ -198,7 +198,7 @@ function joinNo(point: string): string {
   return /^[\x21-\x7e]/.test(point) ? `の ${point}` : `の${point}`;
 }
 
-/** ゴールの操作の誤りの種類ごとの説明。 */
+/** ゴールの操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "ゴールを残す場所がない起動のしかたです",
   [Code.NotFound]: "ゴールが見つかりません。すでに消えているかもしれません",

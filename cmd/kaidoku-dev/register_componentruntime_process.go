@@ -44,9 +44,9 @@ func processConfig(env Env) (process.Config, error) {
 		Dir:          filepath.Join(env.WorkDir, "components"),
 		Catalog:      env.Catalog,
 		Certificates: issuer,
-		// 箱のエージェントでは、この箱に置いたコンポーネントどうしの依存だけを確かめる（#325）。
+		// コンテナのエージェントでは、このコンテナに置いたコンポーネントどうしの依存だけを確かめる（#325）。
 		Components: env.Components,
-		// 箱のエージェントでは、Mac が置いた Kubernetes の認証局をコンポーネントの証明書に使う（0014）。
+		// コンテナのエージェントでは、Mac が置いた Kubernetes の認証局をコンポーネントの証明書に使う（0014）。
 		PlacedCertificates: env.KubernetesCredentials,
 		Hosts:              env.Hosts,
 		BindAddress:        env.BindAddress,
@@ -55,8 +55,8 @@ func processConfig(env Env) (process.Config, error) {
 	}, nil
 }
 
-// apiServerURL は、クライアントの kubeconfig の server を返す。hosts に kube-apiserver の箱の名前があれば
-// （箱に分けたとき）その箱の kube-apiserver を、なければ空（x509issuer.DefaultAPIServerURL、1つのマシンの localhost）を返す。
+// apiServerURL は、クライアントの kubeconfig の server を返す。hosts に kube-apiserver のコンテナの名前があれば
+// （コンテナに分けたとき）そのコンテナの kube-apiserver を、なければ空（x509issuer.DefaultAPIServerURL、1つのマシンの localhost）を返す。
 func apiServerURL(hosts map[domain.ComponentName]string) string {
 	host := hosts[builtin.KubeAPIServer]
 	if host == "" {
@@ -65,11 +65,11 @@ func apiServerURL(hosts map[domain.ComponentName]string) string {
 	return (&url.URL{Scheme: "https", Host: net.JoinHostPort(host, strconv.Itoa(builtin.KubeAPIServerSecurePort))}).String()
 }
 
-// installDelve は、ビルドが成功したあとに、ソースの Go の版に合う Delve を置き場に入れる手順を返す
+// installDelve は、ビルドが成功したあとに、ソースの Go のバージョンに合う Delve をディレクトリに入れる手順を返す
 // （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。env の DelveDir が空なら nil（何もしない）。
 //
 // ビルドのコンテナのエージェントは、ビルドのときにコンポーネントの定義を読まない（rereadingCatalog が読み直さない）ので、入れるたびに
-// 外の定義の置き場を読み直す。そうしないと、起動のたびに読み直すコンポーネントのコンテナと違う Delve を入れてしまう。
+// 外の定義のディレクトリを読み直す。そうしないと、起動のたびに読み直すコンポーネントのコンテナと違う Delve を入れてしまう。
 func installDelve(env Env) (func(context.Context, domain.BuildPlan, io.Writer) error, error) {
 	if env.DelveDir == "" {
 		return nil, nil

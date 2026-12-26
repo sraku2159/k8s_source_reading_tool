@@ -9,7 +9,7 @@
 //
 // KAIDOKU_DOCKER は docker の CLI のパス（sudo が要る環境では、sudo docker を呼ぶスクリプトでもよい）。なければ skip する。
 // 作るものの名前は kaidoku-contract-container で始まり、テストの最初と最後に消す。ホストに tracefs
-// （/sys/kernel/tracing）がなければ、eBPF の権限の箱は作らない。
+// （/sys/kernel/tracing）がなければ、eBPF の権限のコンテナは作らない。
 package container_test
 
 import (
@@ -60,7 +60,7 @@ func TestContractWithDocker(t *testing.T) {
 		return contract.EnvironmentFixture{Environment: env, Set: set, Changed: changed}
 	})
 
-	// 契約テストの最後の Recreate で作り直した箱で、証明書と鍵がその箱にだけ置かれたことを確かめる。
+	// 契約テストの最後の Recreate で作り直したコンテナで、証明書と鍵がそのコンテナにだけ置かれたことを確かめる。
 	t.Run("CredentialsInTheBox", func(t *testing.T) {
 		if _, err := env.Create(t.Context(), set); err != nil {
 			t.Fatalf("Create: %v", err)
@@ -75,7 +75,7 @@ func TestContractWithDocker(t *testing.T) {
 			t.Errorf("agent.key in etcd-0 is %q, %v, want owned by root with mode 600", out, err)
 		}
 
-		// 同じ組でもう一度 Create しても、動いている箱を起動し直さない（Issue #443）。
+		// 同じ組でもう一度 Create しても、動いているコンテナを起動し直さない（Issue #443）。
 		startedAt := func() string {
 			out, err := runDocker(t, docker, "container", "inspect", "--format", "{{.State.StartedAt}}", set.Name+"-etcd-0")
 			if err != nil {

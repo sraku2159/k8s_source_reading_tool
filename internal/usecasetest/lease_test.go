@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// 偽のカタログで leader election に加わるコンポーネントの Lease。
+// フェイクのカタログで leader election に加わるコンポーネントの Lease。
 var (
 	kcmLease       = domain.LeaseRef{Namespace: "kube-system", Name: "kube-controller-manager"}
 	schedulerLease = domain.LeaseRef{Namespace: "kube-system", Name: "kube-scheduler"}
@@ -113,7 +113,7 @@ func TestRebuildRemovesLeaseBetweenStopAndStart(t *testing.T) {
 }
 
 // TestRestartFailed は、RestartFailed が自分で終わったコンポーネントを、ビルドし直さずに Lease を消してから
-// 起動し直し、追跡の対象を新しいプロセスにすることと、誤りの場合を確かめる（#124、0005 の案C）。
+// 起動し直し、追跡の対象を新しいプロセスにすることと、エラーの場合を確かめる（#124、0005 の案C）。
 func TestRestartFailed(t *testing.T) {
 	leases := leaseremoverfake.New()
 	h := newHarness(t, withLeases(leases))

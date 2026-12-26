@@ -39,7 +39,7 @@ function open(captures: FakeServices["captures"], url: string) {
   return renderAt(routes, url, createFakeTransport({ captures }));
 }
 
-/** 2つのスナップショットを持ち、goroutine 1 と 9 を開ける偽の CaptureService。受けた要求を覚える。 */
+/** 2つのスナップショットを持ち、goroutine 1 と 9 を開けるフェイクの CaptureService。受けた要求を覚える。 */
 function fakeCaptures(initial: CaptureInit[] = [capture("c1", 9n), capture("c2", 11n)]) {
   let list = initial;
   const deleted: DeleteCaptureRequest[] = [];

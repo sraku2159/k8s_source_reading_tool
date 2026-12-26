@@ -26,7 +26,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// defaultTimeout は、1回のリクエストの時間の上限の既定。discovery は context を受け取らないので、これで止める。
+// defaultTimeout は、1回のリクエストの時間の上限のデフォルト。discovery は context を受け取らないので、これで止める。
 const defaultTimeout = 30 * time.Second
 
 // Config は、クラスタへの接続の設定。

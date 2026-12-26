@@ -25,7 +25,7 @@ const syncGo = [
 ].join("\n");
 const utilsGo = Array.from({ length: 100 }, (_, i) => `// line ${i + 1}`).join("\n") + "\n";
 
-/** ファイルを開くたびに要求を覚える偽の SourceService。 */
+/** ファイルを開くたびに要求を覚えるフェイクの SourceService。 */
 function fakeSources(overrides: FakeServices["sources"] = {}) {
   const opened: OpenSourceRequest[] = [];
   const definitions: FindDefinitionRequest[] = [];

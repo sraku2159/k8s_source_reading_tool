@@ -7,7 +7,7 @@ import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
 
-// jsdom で Monaco は動かないので、真ん中のソースのエディタを偽のエディタに替える。
+// jsdom で Monaco は動かないので、真ん中のソースのエディタをフェイクのエディタに替える。
 vi.mock("./MonacoSourceView", async () => ({ default: (await import("../../testing/FakeSourceView")).FakeSourceView }));
 
 afterEach(cleanup);
@@ -313,7 +313,7 @@ describe("ReadPage", () => {
       }),
     };
 
-    /** 偽の openSource の上に、定義と実装を探す偽の RPC を足して開く。 */
+    /** フェイクの openSource の上に、定義と実装を探すフェイクの RPC を足して開く。 */
     function openWithDefinitions(url: string) {
       const opened: { file: string; line: bigint }[] = [];
       const result = open(url, {

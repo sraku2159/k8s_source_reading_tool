@@ -23,7 +23,7 @@ type ClientConfig struct {
 	HTTPClient connect.HTTPClient
 	// BaseURL は、エージェントの URL（例: https://kube-scheduler:7443）。
 	BaseURL string
-	// HeartbeatTimeout は、流れで何も来なければ切れたとみなす長さ。0 なら DefaultHeartbeatTimeout。
+	// HeartbeatTimeout は、ストリームで何も来なければ切れたとみなす長さ。0 なら DefaultHeartbeatTimeout。
 	HeartbeatTimeout time.Duration
 }
 
@@ -46,7 +46,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	return &Client{rpc: agentv1connect.NewAgentServiceClient(cfg.HTTPClient, cfg.BaseURL), timeout: cfg.HeartbeatTimeout}, nil
 }
 
-// call は、単発の呼び出しの誤りを domain の誤りに戻し、応答の中身を返す。
+// call は、単発の呼び出しのエラーを domain のエラーに戻し、応答の中身を返す。
 func call[Req, Res any](ctx context.Context, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error), msg *Req) (*Res, error) {
 	res, err := fn(ctx, connect.NewRequest(msg))
 	if err != nil {
@@ -55,7 +55,7 @@ func call[Req, Res any](ctx context.Context, fn func(context.Context, *connect.R
 	return res.Msg, nil
 }
 
-// errUnknownMessage は、流れの中身でも空のメッセージでもないメッセージ（新しい版のサーバーなど）。
+// errUnknownMessage は、ストリームの中身でも空のメッセージでもないメッセージ（新しいバージョンのサーバーなど）。
 var errUnknownMessage = errors.New("agent client: unknown stream message")
 
 // Build は port.BuildRunner を満たす。

@@ -16,7 +16,7 @@ export function parseLogKind(value: string | null): LogKind {
 export const maxLogLines = 5000;
 
 /**
- * ログの流れを読めなかったこと。reason は理由（failureReason。分からなければ undefined）、detail は元のエラーの文、retrying は、
+ * ログのストリームを読めなかったこと。reason は理由（failureReason。分からなければ undefined）、detail は元のエラーの文、retrying は、
  * つなぎ直すかどうか。
  */
 export interface LogStreamError {
@@ -26,17 +26,17 @@ export interface LogStreamError {
   retrying: boolean;
 }
 
-/** ログの流れで起きたこと。 */
+/** ログのストリームで起きたこと。 */
 export type LogStreamEvent =
-  /** 流れを開いた。開き直したときは、サーバーがそれまでのログを最初から送り直す。 */
+  /** ストリームを開いた。開き直したときは、サーバーがそれまでのログを最初から送り直す。 */
   | { type: "opened" }
-  /** 応答が届いた。lines が空なら、つないだままにするための知らせ。 */
+  /** 応答が届いた。lines が空なら、つないだままにするための通知。 */
   | { type: "received"; lines: readonly LogLine[] }
   | { type: "failed"; error: LogStreamError };
 
 /** ページに出すログ。dropped は、maxLogLines を超えたために捨てた古い行の数。 */
 export interface LogsState {
-  /** 流れを一度でも開いたか（開くまでは「取得中」と出す）。 */
+  /** ストリームを一度でも開いたか（開くまでは「取得中」と出す）。 */
   opened: boolean;
   /**
    * 開き直したあと、まだ何も届いていないか。届いた最初の行で、それまでの行を置き換える。最初の応答のあとに
@@ -63,7 +63,7 @@ export function appendCapped(
   return { lines: over > 0 ? all.slice(over) : all, dropped: dropped + over };
 }
 
-/** ログの流れで起きたことを、ページに出すログに反映する。 */
+/** ログのストリームで起きたことを、ページに出すログに反映する。 */
 export function logsReducer(state: LogsState, event: LogStreamEvent): LogsState {
   switch (event.type) {
     case "opened":
@@ -114,7 +114,7 @@ export function formatLogTime(time: Timestamp | undefined): string {
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-/** ログを読めなかったときの知らせ。 */
+/** ログを読めなかったときの通知。 */
 export function describeLogError(component: string, error: LogStreamError): FailureNotice {
   if (error.code === Code.NotFound) {
     return { text: `${component} は定義にないコンポーネントです。`, detail: error.detail };

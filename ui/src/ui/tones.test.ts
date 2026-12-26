@@ -13,7 +13,7 @@ import {
 } from "./tones";
 import { defaultTokens } from "./tokens";
 
-/** 偽の保存先。broken にすると、読み書きのたびに誤りを投げる（ブラウザの設定で localStorage を使えないときの代わり）。 */
+/** フェイクの保存先。broken にすると、読み書きのたびにエラーを投げる（ブラウザの設定で localStorage を使えないときの代わり）。 */
 function fakeStorage(
   initial: Record<string, string> = {},
   broken = false,

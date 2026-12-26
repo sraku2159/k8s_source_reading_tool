@@ -20,7 +20,7 @@ import _ "embed"
 //go:embed goroot.sh
 var script string
 
-// scriptName は、sh -c に渡す $0（誤りの表示に出る名前）。
+// scriptName は、sh -c に渡す $0（エラーの表示に出る名前）。
 const scriptName = "kaidoku-goroot"
 
 // Command は、専用の GOROOT を dir（絶対パス）に用意してから command を動かすコマンドを返す。dir は、ほかのビルドと共有しない。

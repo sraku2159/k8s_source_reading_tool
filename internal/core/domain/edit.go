@@ -12,18 +12,18 @@ import (
 )
 
 // 読む画面でソースを書き換えて動かし直すための型（docs/decisions/0029-source-edit-versions.md）。
-// 書き換えは変更ごとに版として残し、ビルドでは go build -overlay で元のソースに重ねる。元のソースは書き換えない。
+// 書き換えは変更ごとにバージョンとして残し、ビルドでは go build -overlay で元のソースに重ねる。元のソースは書き換えない。
 
-// EditVersionID は書き換えの版の ID。NewEditVersionID で、版の中身（参照先、元のコミット、ファイルとその中身）から作る。
+// EditVersionID は書き換えのバージョンの ID。NewEditVersionID で、バージョンの中身（参照先、元のコミット、ファイルとその中身）から作る。
 type EditVersionID string
 
-// EditAuthorKind は、版を作ったのが人かエージェントか。
+// EditAuthorKind は、バージョンを作ったのが人かエージェントか。
 type EditAuthorKind string
 
 const (
-	// EditByHuman は、人が読む画面で書き換えた版。
+	// EditByHuman は、人が読む画面で書き換えたバージョン。
 	EditByHuman EditAuthorKind = "human"
-	// EditByAgent は、エージェントが書き換えた版。
+	// EditByAgent は、エージェントが書き換えたバージョン。
 	EditByAgent EditAuthorKind = "agent"
 )
 
@@ -33,24 +33,24 @@ type EditedFile struct {
 	Content []byte
 }
 
-// EditVersion は書き換えの版。Files は前の版との違いではなく、元のコミットから変えたファイルすべてなので、
-// どの版も単独でビルドに重ねられる。
+// EditVersion は書き換えのバージョン。Files は前のバージョンとの違いではなく、元のコミットから変えたファイルすべてなので、
+// どのバージョンも単独でビルドに重ねられる。
 type EditVersion struct {
 	ID EditVersionID
 	// Source は書き換えた参照先、Commit は元のコミット（完全な形）。
 	Source SourceName
 	Commit string
-	// Parent は前の版。最初の版は空。
+	// Parent は前のバージョン。最初のバージョンは空。
 	Parent EditVersionID
 	Files  []EditedFile
-	// Author は版を作ったのが人かエージェントか、Note はその一言（任意）。
+	// Author はバージョンを作ったのが人かエージェントか、Note はその一言（任意）。
 	Author    EditAuthorKind
 	Note      string
 	CreatedAt time.Time
 }
 
-// NewEditVersionID は、参照先、元のコミット、ファイルとその中身から版の ID を作る。ファイルの順は問わない。
-// 前の版、作った人、一言、時刻は含めないので、同じ中身の版は同じ ID になる。
+// NewEditVersionID は、参照先、元のコミット、ファイルとその中身からバージョンの ID を作る。ファイルの順は問わない。
+// 前のバージョン、作った人、一言、時刻は含めないので、同じ中身のバージョンは同じ ID になる。
 func NewEditVersionID(source SourceName, commit string, files []EditedFile) EditVersionID {
 	sorted := slices.SortedFunc(slices.Values(files), func(a, b EditedFile) int { return strings.Compare(a.Path, b.Path) })
 	h := sha256.New()
@@ -65,7 +65,7 @@ func NewEditVersionID(source SourceName, commit string, files []EditedFile) Edit
 	return EditVersionID(hex.EncodeToString(h.Sum(nil)))
 }
 
-// ValidateContent は、版の中身（ID と時刻を除く）を確かめる。置き場が ID を決める前の版に使う。
+// ValidateContent は、バージョンの中身（ID と時刻を除く）を確かめる。保存先が ID を決める前のバージョンに使う。
 // Source と Commit が空でなく、Files が1つ以上で、どのパスも CleanRepoPath を通り、同じパスが2つなく、
 // Author が EditByHuman か EditByAgent であること。満たさないときは ErrInvalidArgument か ErrInvalidPath を返す。
 func (v EditVersion) ValidateContent() error {
@@ -98,7 +98,7 @@ func (v EditVersion) ValidateContent() error {
 	return nil
 }
 
-// Validate は保存した版を確かめる。ValidateContent に加えて、ID が中身から作ったもの（NewEditVersionID）で、
+// Validate は保存したバージョンを確かめる。ValidateContent に加えて、ID が中身から作ったもの（NewEditVersionID）で、
 // 時刻があること。
 func (v EditVersion) Validate() error {
 	if err := v.ValidateContent(); err != nil {
@@ -113,7 +113,7 @@ func (v EditVersion) Validate() error {
 	return nil
 }
 
-// File は、版の中で p のファイルを返す。中身は写して返す。
+// File は、バージョンの中で p のファイルを返す。中身はコピーして返す。
 func (v EditVersion) File(p string) (EditedFile, bool) {
 	i := slices.IndexFunc(v.Files, func(f EditedFile) bool { return f.Path == p })
 	if i < 0 {

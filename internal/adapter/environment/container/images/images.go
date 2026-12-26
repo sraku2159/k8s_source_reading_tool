@@ -55,7 +55,7 @@ func Kind() definitions.Kind[Definition] {
 	}
 }
 
-// Definitions は、組み込みのイメージの定義を返す。読めないのはプログラムの誤りなので（テストで確かめる）、panic する。
+// Definitions は、組み込みのイメージの定義を返す。読めないのはプログラムのバグなので（テストで確かめる）、panic する。
 func Definitions() []Definition {
 	defs, err := Load(imagesYAML)
 	if err != nil {

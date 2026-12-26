@@ -34,7 +34,7 @@ const Target = "server"
 const OutputDir = "_kaidoku"
 
 // shortSHALen は、GitSHA に使うコミットの先頭の文字数。etcd の scripts/build_lib.sh は
-// `git rev-parse --short HEAD`（既定で7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
+// `git rev-parse --short HEAD`（デフォルトで7文字。重なりがあれば長くなる）を使う。ここでは Resolved の
 // コミットだけで決まるように、常に先頭の7文字にする。
 const shortSHALen = 7
 
@@ -75,12 +75,12 @@ exec "$@"
 `
 
 // unsupportedScript は、ビルドの方法がないソースのときに、ビルドの代わりに動かすスクリプト。理由（$1）をビルドのログに出して
-// 終了コード 2 で終える。計画を誤りにせずビルドの失敗にするのは、理由をビルドのログで読めるようにするため。
+// 終了コード 2 で終える。計画をエラーにせずビルドの失敗にするのは、理由をビルドのログで読めるようにするため。
 const unsupportedScript = `printf '%s\n' "$1" >&2
 exit 2
 `
 
-// scriptName は、sh -c に渡す $0（誤りの表示に出る名前）。
+// scriptName は、sh -c に渡す $0（エラーの表示に出る名前）。
 const scriptName = "kaidoku-etcd-build"
 
 // Builder は port.Builder の実装。

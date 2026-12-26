@@ -10,8 +10,8 @@ import (
 type PauseSource interface {
 	// Pauses は、今までに止まっていた時間を返す。
 	Pauses() Pauses
-	// WatchPauses は、止まったか動き出したたびに知らせるチャネルを返す。知らせを受けたときには、Pauses はもう新しい値を
-	// 返す。受け取っていない知らせは1つにまとめる。ctx が終わると閉じる。
+	// WatchPauses は、止まったか動き出したたびに知らせるチャネルを返す。通知を受けたときには、Pauses はもう新しい値を
+	// 返す。受け取っていない通知は1つにまとめる。ctx が終わると閉じる。
 	WatchPauses(ctx context.Context) <-chan struct{}
 }
 
@@ -68,24 +68,24 @@ type stopLimits struct {
 	quiet, max, grace time.Duration
 }
 
-// sessionCounts は、記録で取り付けたものの数。
+// sessionCounts は、記録でアタッチしたものの数。
 type sessionCounts struct {
-	// attached は、今までに取り付けた数。live は、そのうちイベントが続いている数。
+	// attached は、今までにアタッチした数。live は、そのうちイベントが続いている数。
 	attached, live int
-	// lost は、イベントが終わったまま、取り付け直していないコンポーネントの数。
+	// lost は、イベントが終わったまま、アタッチし直していないコンポーネントの数。
 	lost int
 }
 
 // recordingProgress は、記録を自動で終える時間を測り始めた時点。まだないものは nil。値で受け渡し、書き換えない。
 type recordingProgress struct {
 	started moment
-	// active は、静かな時間を測り始める時点（最後のステップか、取り付け直し）。最初のステップが届くまでは nil。
+	// active は、静かな時間を測り始める時点（最後のステップか、アタッチし直し）。最初のステップが届くまでは nil。
 	active *moment
-	// idle は、どの取り付けのイベントも終わった時点。イベントが続いている取り付けがあれば nil。
+	// idle は、どのアタッチのイベントも終わった時点。イベントが続いているアタッチがあれば nil。
 	idle *moment
 	// restarting は、記録の途中に止まったあとで、起動し直しを待つコンポーネントがあると分かった時点。なければ nil。
 	restarting *moment
-	// sessions は、最後に分かった取り付けの数。
+	// sessions は、最後に分かったアタッチの数。
 	sessions sessionCounts
 }
 
@@ -95,7 +95,7 @@ func (r recordingProgress) stepped(at moment) recordingProgress {
 	return r
 }
 
-// follow は、取り付けの数が s だと分かったあとの recordingProgress を返す。起動し直しを待っているあいだに取り付け直したら、
+// follow は、アタッチの数が s だと分かったあとの recordingProgress を返す。起動し直しを待っているあいだにアタッチし直したら、
 // ほかにまだ待つコンポーネントがあっても、静かな時間を測り直す。
 //
 // 一部のコンポーネントだけが終わったときは、記録の途中に止まったことがあれば起動し直しを待つ。止めているあいだにリースを
@@ -129,7 +129,7 @@ func keepSince(since *moment, on bool, at moment) *moment {
 // あるか、自動で終える条件がなければ false を返す。
 //
 // 止まっていた時間はどの条件にも数えない。静かな時間は、続きを実行したら初めから測る（続きの処理の最初のステップが届く前に
-// 終えないため）。取り付けのイベントがすべて終わっているあいだは、静かな時間を測らずに grace だけ待つ。起動し直しを待つ
+// 終えないため）。アタッチのイベントがすべて終わっているあいだは、静かな時間を測らずに grace だけ待つ。起動し直しを待つ
 // コンポーネントがあるあいだは、静かな時間が過ぎても grace までは終えない。
 func nextStop(l stopLimits, r recordingProgress, p Pauses, now time.Time) (reason StopReason, after time.Duration, ok bool) {
 	if p.Paused() {

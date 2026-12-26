@@ -139,7 +139,7 @@ func TestDocsReadsTheJekyllLayout(t *testing.T) {
 	}
 }
 
-// 前の読み方で取ったクローンがあっても、いまの読み方のファイルを取り出し直す。どの置き場所にもページがなければ誤りにする。
+// 前の読み方で取ったクローンがあっても、いまの読み方のファイルを取り出し直す。どの置き場所にもページがなければエラーにする。
 func TestDocsFollowsTheCurrentLayouts(t *testing.T) {
 	_, loc := website(t, "release-1.36")
 	format, cache := docsformat.Builtin(), t.TempDir()

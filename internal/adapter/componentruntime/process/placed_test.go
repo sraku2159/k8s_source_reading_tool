@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// New は PlacedCertificates を証明書のディレクトリ（{{certs}}）に、持ち主だけが読める権限で置く（0014）。
+// New は PlacedCertificates を証明書のディレクトリ（{{certs}}）に、所有者だけが読める権限で置く（0014）。
 func TestNewPlacesTheGivenCertificates(t *testing.T) {
 	catalog, err := catalogfake.New()
 	if err != nil {

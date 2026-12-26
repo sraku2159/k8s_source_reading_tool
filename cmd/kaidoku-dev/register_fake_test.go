@@ -39,19 +39,19 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// fakeRepository は、偽の取得と偽の閲覧が共有する、1つのプロセスに1つのリポジトリ。
+// fakeRepository は、フェイクの取得とフェイクの閲覧が共有する、1つのプロセスに1つのリポジトリ。
 var fakeRepository = sync.OnceValue(func() *sourcefetcherfake.Repository {
 	return sourcefetcherfake.New("fake", "https://example.invalid/fake")
 })
 
-// 偽の実装の登録。このパッケージのテストが、本物の実装の代わりに -use <拡張点>=fake で選ぶ。
-// ファイルの名前を _test.go にして、テストのときだけ組み込む（本番のバイナリには偽の実装を入れない）。
+// フェイク実装の登録。このパッケージのテストが、本物の実装の代わりに -use <拡張点>=fake で選ぶ。
+// ファイルの名前を _test.go にして、テストのときだけ組み込む（本番のバイナリにはフェイク実装を入れない）。
 // 本物の実装の登録は、実装ごとに register_<拡張点>_<実装名>.go に書く（registry.go）。
 func init() {
 	sourceFetchers.Register(Fake, func(env Env) (port.SourceFetcher, error) {
 		return fakeRepository(), nil
 	})
-	// 偽の閲覧は、偽の取得と同じリポジトリを読む。
+	// フェイクの閲覧は、フェイクの取得と同じリポジトリを読む。
 	sourceBrowsers.Register(Fake, func(Env) (port.SourceBrowser, error) {
 		return sourcebrowserfake.New(fakeRepository()), nil
 	})
@@ -72,7 +72,7 @@ func init() {
 		}
 		return runtimefake.New(components...), nil
 	})
-	// 偽の設定値と feature gate は、UI を偽の実装で試すときに一覧が空にならないよう、定義のコンポーネントごとに
+	// フェイクの設定値と feature gate は、UI をフェイク実装で試すときに一覧が空にならないよう、定義のコンポーネントごとに
 	// 1つずつ返す。
 	flagDocSources.Register(Fake, func(env Env) (port.FlagDocSource, error) {
 		defs, err := env.Catalog.List(context.Background())
@@ -98,7 +98,7 @@ func init() {
 		src.Add(domain.FeatureGate{Name: "FakeGate", Default: false, Stage: domain.StageAlpha}, names...)
 		return src, nil
 	})
-	// 偽の定義の位置は、何も登録しない（定義のタブは「見つかりません」になる）。
+	// フェイクの定義の位置は、何も登録しない（定義のタブは「見つかりません」になる）。
 	kindDefinitionSources.Register(Fake, func(Env) (port.KindDefinitionSource, error) { return kinddefinitionfake.New(), nil })
 	flagDefinitionSources.Register(Fake, func(Env) (port.FlagDefinitionSource, error) { return flagdefinitionfake.New(), nil })
 	docsSources.Register(Fake, func(Env) (port.DocsSource, error) { return docssourcefake.New(), nil })
@@ -119,7 +119,7 @@ func init() {
 	objectIdentifiers.Register(Fake, func(Env) (port.ObjectIdentifier, error) { return objectidentifierfake.Identifier{}, nil })
 	probeCatalogs.Register(Fake, func(Env) (port.ProbeCatalog, error) { return probecatalogfake.New(), nil })
 	lineInfoSources.Register(Fake, func(Env) (port.LineInfoSource, error) { return lineinfofake.New(), nil })
-	// 偽の種類は、UI を偽の実装で試すときに一覧が空にならないよう、ConfigMap を1つ返す。
+	// フェイクの種類は、UI をフェイク実装で試すときに一覧が空にならないよう、ConfigMap を1つ返す。
 	objectTypeSources.Register(Fake, func(Env) (port.ObjectTypeSource, error) {
 		src := objecttypesourcefake.New()
 		src.Add(domain.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, domain.FieldSchema{

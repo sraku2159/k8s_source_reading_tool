@@ -41,7 +41,7 @@ func (s *swappableTargets) set(processes ...domain.Process) {
 	}
 }
 
-// countingDebugger は、取り付けと取り外しの回数と、ブレークポイントを置いたプロセスを数える。
+// countingDebugger は、アタッチと取り外しの回数と、ブレークポイントを置いたプロセスを数える。
 type countingDebugger struct {
 	port.Debugger
 	mu       sync.Mutex
@@ -131,7 +131,7 @@ var (
 	bpEntryProbe = domain.Probe{ID: "kcm-entry", Component: kcm, Function: "bpLocation", StepKind: "step"}
 )
 
-// breakpointsSetup は、kube-controller-manager と etcd の偽のプロセスに取り付ける Breakpoints と、その部品。
+// breakpointsSetup は、kube-controller-manager と etcd のフェイクのプロセスにアタッチする Breakpoints と、その部品。
 type breakpointsSetup struct {
 	b        *usecase.Breakpoints
 	debugger *debuggerfake.Debugger
@@ -314,7 +314,7 @@ func TestBreakpointsStopInspectContinue(t *testing.T) {
 	}
 }
 
-// デバッガは、そのコンポーネントで最初のブレークポイントを置いたときに取り付け、最後のものを外したら外す。
+// デバッガは、そのコンポーネントで最初のブレークポイントを置いたときにアタッチし、最後のものを外したら外す。
 // 止まっているときに最後のものを外すと、動き出したことを知らせる。
 func TestBreakpointsAttachLifetime(t *testing.T) {
 	s := newBreakpointsSetup(t)
@@ -358,7 +358,7 @@ func TestBreakpointsAttachLifetime(t *testing.T) {
 	}
 }
 
-// プロセスが起動し直されたら、Refresh で取り付け直し、同じ ID のブレークポイントを置き直す。
+// プロセスが起動し直されたら、Refresh でアタッチし直し、同じ ID のブレークポイントを置き直す。
 func TestBreakpointsFollowRestartedProcess(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	info := s.set(t, kcm, bpLocation)
@@ -386,7 +386,7 @@ func TestBreakpointsFollowRestartedProcess(t *testing.T) {
 	}
 }
 
-// watchedTargets は、テストが知らせを送る TargetWatcher を足した swappableTargets。
+// watchedTargets は、テストが通知を送る TargetWatcher を足した swappableTargets。
 type watchedTargets struct {
 	*swappableTargets
 	changes chan struct{}
@@ -412,7 +412,7 @@ func (w watchedTargets) WatchTargets(ctx context.Context) <-chan struct{} {
 	return out
 }
 
-// Follow は、記録の対象が変わったと知らされるたびに、起動し直したプロセスに取り付け直して置き直す（#342）。
+// Follow は、記録の対象が変わったと知らされるたびに、起動し直したプロセスにアタッチし直して置き直す（#342）。
 func TestBreakpointsFollowTargetChanges(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	info := s.set(t, kcm, bpLocation)
@@ -423,7 +423,7 @@ func TestBreakpointsFollowTargetChanges(t *testing.T) {
 
 	s.targets.set(bpKCMRestarted, bpEtcd)
 	w.changes <- struct{}{}
-	// 取り付けたあとに置き直すので、取り付けではなく置き終えたことを待ってから当てる（#447）。
+	// アタッチしたあとに置き直すので、アタッチではなく置き終えたことを待ってから当てる（#447）。
 	deadline := time.Now().Add(10 * time.Second)
 	for !s.counting.placedOn(bpKCMRestarted) {
 		if time.Now().After(deadline) {
@@ -442,7 +442,7 @@ func TestBreakpointsFollowTargetChanges(t *testing.T) {
 	}
 }
 
-// Set も、起動し直したプロセスに取り付け直して、前のブレークポイントを置き直す。
+// Set も、起動し直したプロセスにアタッチし直して、前のブレークポイントを置き直す。
 func TestBreakpointsSetAfterRestart(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	old := s.set(t, kcm, bpLocation)
@@ -454,7 +454,7 @@ func TestBreakpointsSetAfterRestart(t *testing.T) {
 	}
 }
 
-// 受け付けない入力、動いていないコンポーネント、取り付けられないプロセスは、それぞれの誤りを返し、何も残さない。
+// 受け付けない入力、動いていないコンポーネント、アタッチできないプロセスは、それぞれのエラーを返し、何も残さない。
 func TestBreakpointsErrors(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	ctx := t.Context()
@@ -538,7 +538,7 @@ func TestBreakpointsOverlapWithProbes(t *testing.T) {
 	}{
 		// 1行ずらせば重ならない。
 		{"next line", kcm, domain.Location{File: bpLineProbe.File, Line: bpLineProbe.Line + 1}},
-		// 関数の名前で置けば、入口の観測する箇所とは番地がずれるので確かめない。
+		// 関数の名前で置けば、入口の観測する箇所とはアドレスがずれるので確かめない。
 		{"function", kcm, domain.Location{Function: bpEntryProbe.Function}},
 		// ほかのコンポーネントの観測する箇所とは重ならない。
 		{"other component", etcd, onProbe},
@@ -606,7 +606,7 @@ func TestBreakpointsPrepareUntilStart(t *testing.T) {
 	}
 }
 
-// 動いているコンポーネントでは、Prepare は Set と同じ。置けなければ覚えずに誤りを返す。
+// 動いているコンポーネントでは、Prepare は Set と同じ。置けなければ覚えずにエラーを返す。
 func TestBreakpointsPrepareRunning(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	ctx := t.Context()
@@ -666,7 +666,7 @@ func TestBreakpointsFailedOnRestart(t *testing.T) {
 	}
 }
 
-// 覚えた場所があるコンポーネントにデバッガを取り付けられなければ、その場所は理由を添えて失敗に変わる。
+// 覚えた場所があるコンポーネントにデバッガをアタッチできなければ、その場所は理由を添えて失敗に変わる。
 func TestBreakpointsFailedToAttach(t *testing.T) {
 	s := newBreakpointsSetup(t)
 	ctx := t.Context()

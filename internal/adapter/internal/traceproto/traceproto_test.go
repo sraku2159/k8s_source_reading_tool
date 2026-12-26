@@ -26,8 +26,8 @@ func TestOperationRoundTrip(t *testing.T) {
 	}
 }
 
-// TestUnknownOperation は、知らない操作が ErrUnknownOperation になり、domain の誤りを含まないことを確かめる
-// （どの domain の誤りに当てるかは使う側が決めるため）。
+// TestUnknownOperation は、知らない操作が ErrUnknownOperation になり、domain のエラーを含まないことを確かめる
+// （どの domain のエラーに当てるかは使う側が決めるため）。
 func TestUnknownOperation(t *testing.T) {
 	_, err := SubmittedObjectToProto(domain.SubmittedObject{Operation: "scale"})
 	if !errors.Is(err, ErrUnknownOperation) || errors.Is(err, domain.ErrInvalidArgument) {

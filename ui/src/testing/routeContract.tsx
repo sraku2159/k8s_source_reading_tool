@@ -28,7 +28,7 @@ export function insertRoute(routes: PageRoute[], parentId: string, route: PageRo
 }
 
 /**
- * URL を開いたメモリ上のルーターを描画する。ページは transport の偽のサーバーと話す
+ * URL を開いたメモリ上のルーターを描画する。ページは transport のフェイクのサーバーと話す
  * （デフォルトは、どの RPC も空の応答を返し、イベントを流さないサーバー）。
  */
 export function renderAt(routes: PageRoute[], url: string, transport: Transport = createFakeTransport()) {

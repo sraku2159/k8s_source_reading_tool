@@ -1,4 +1,4 @@
-// Package fake は port.CorrelationRule の偽の実装。イベントが取り出した1つの値の一致で関連付ける。
+// Package fake は port.CorrelationRule のフェイク実装。イベントが取り出した1つの値の一致で関連付ける。
 package fake
 
 import (

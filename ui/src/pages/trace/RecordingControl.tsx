@@ -22,7 +22,7 @@ import { FailureAlert } from "../../ui/FailureAlert";
 export function RecordingControl() {
   const { status, start, stop, startError, stopError, pending } = useRecording();
   const { list } = useGoals();
-  // 開いているゴールだけを選べる（閉じたゴールにはトレースを足さない）。ゴールを読めない起動のしかたでは選ぶ欄を出さない。
+  // 開いているゴールだけを選べる（閉じたゴールにはトレースを足さない）。ゴールを読めない起動のしかたでは選ぶフィールドを出さない。
   const goals = list.state === "loaded" ? list.goals.filter((g) => !g.closed) : [];
   return (
     <RecordingControlView
@@ -40,7 +40,7 @@ interface RecordingControlViewProps {
   status: RecordingStatus;
   start: (goalId: string) => void;
   stop: () => void;
-  /** 始めるか終えるのに失敗したときの知らせ。 */
+  /** 始めるか終えるのに失敗したときの通知。 */
   error: FailureNotice | undefined;
   /** 始めるか終える応答を待っているか。 */
   pending: boolean;

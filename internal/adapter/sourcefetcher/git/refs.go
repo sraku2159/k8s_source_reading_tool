@@ -53,7 +53,7 @@ func tagsOf(refs map[string]string) []domain.SourceTag {
 //   - 省略していないコミットのハッシュで、そのコミットが手元にある。リモートには聞かない。
 //   - spec の名前のブランチかタグが、リモートと手元で同じものを指している。
 //   - リリースのタグが手元にあり、リモートに聞けなかった。リリースのタグは動かさない約束なので、手元のものを使う
-//     （domain.SourceSpec.Fixed）。ブランチは古いことがあるので、取り込みに進み、つながらない誤りを出す。
+//     （domain.SourceSpec.Fixed）。ブランチは古いことがあるので、取り込みに進み、つながらないエラーを出す。
 func upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string) bool {
 	if !isDir(dir) {
 		return false

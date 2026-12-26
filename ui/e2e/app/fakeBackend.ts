@@ -1,4 +1,4 @@
-// ブラウザのテストで使う、偽のバックエンドの応答（データの送信のページで使う種類の一覧、テンプレート、スキーマ）。
+// ブラウザのテストで使う、フェイクのバックエンドの応答（データの送信のページで使う種類の一覧、テンプレート、スキーマ）。
 // 値は固定で、テスト（e2e/tests）はこの値を前提に確かめる。
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { ServiceImpl } from "@connectrpc/connect";
@@ -20,7 +20,7 @@ const podTemplate = [
   "",
 ].join("\n");
 
-/** Pod のフィールドの木。説明はホバーに、選択肢は補完に出る。 */
+/** Pod のフィールドのツリー。説明はホバーに、選択肢は補完に出る。 */
 const podSchema: FieldSchemaInit = {
   type: "object",
   fields: [
@@ -60,7 +60,7 @@ const podSchema: FieldSchemaInit = {
   ],
 };
 
-/** 種類の一覧とテンプレートを返す偽の ObjectService。送信は受け付けない（このテストでは送らない）。 */
+/** 種類の一覧とテンプレートを返すフェイクの ObjectService。送信は受け付けない（このテストでは送らない）。 */
 export const fakeObjects: Partial<ServiceImpl<typeof ObjectService>> = {
   listKinds: () => ({ kinds: [podKind] }),
   getKind: () => ({ template: podTemplate, schema: podSchema }),

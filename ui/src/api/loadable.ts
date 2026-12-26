@@ -67,7 +67,7 @@ export type ActionResult<R> = { ok: true; value: R } | { ok: false };
 
 /**
  * 一覧を変える操作の走らせ方。act は、前の失敗の文を消してから run を行い、成否にかかわらず after（ふつうは一覧の
- * 読み直し）を呼ぶ。失敗したら describe(action, err) の知らせを error に出す。
+ * 読み直し）を呼ぶ。失敗したら describe(action, err) の通知を error に出す。
  */
 export function useAction(describe: (action: string, err: unknown) => FailureNotice, after: () => void) {
   const [error, setError] = useState<FailureNotice>();

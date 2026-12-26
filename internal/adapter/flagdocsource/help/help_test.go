@@ -27,7 +27,7 @@ const etcdHelp = "testdata/etcd.txt"
 // kubeProxyHelp は、kube-proxy v1.36.0 の --help の形（cobra のデフォルトのテンプレート。見出しは "Flags:" だけ）を、
 // v1.36.0 の vendor と同じ cobra v1.10.2 と pflag v1.0.9 で出力したもの。説明（Long）と、フラグの一部の定義
 // （cmd/kube-proxy/app/options.go の AddFlags から、型の違うものと、改行を含む説明、デフォルト値、短い名前、
-// 非推奨で隠れるもの）を写した。
+// 非推奨で隠れるもの）をコピーした。
 const kubeProxyHelp = "testdata/kube-proxy.txt"
 
 // 古いバージョンの --help。Kubernetes のものは、dl.k8s.io の公式のバイナリ（linux/amd64）を実行した実機の出力
@@ -133,7 +133,7 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// 定義の環境変数を足して実行する。環境変数がなければ答えないバイナリでは、その答えの最初の行を誤りの文に出す。
+// 定義の環境変数を足して実行する。環境変数がなければ答えないバイナリでは、その答えの最初の行をエラーの文に出す。
 func TestEnviron(t *testing.T) {
 	planner := selfPlanner(t, etcdHelp, 0)
 	t.Setenv(envHelpNeed, "unset")
@@ -174,7 +174,7 @@ func TestEnviron(t *testing.T) {
 	}
 }
 
-// 出力の途中でシグナルで終わったら、読めた分の起動オプションを返さず、シグナルの名前を誤りの文に出す。
+// 出力の途中でシグナルで終わったら、読めた分の起動オプションを返さず、シグナルの名前をエラーの文に出す。
 func TestKilled(t *testing.T) {
 	planner := selfPlanner(t, kubeHelp+"kube-scheduler.txt", 0)
 	t.Setenv(envHelpKill, "1")

@@ -1,6 +1,6 @@
-// Package eventrpc は port.EventPublisher の、Connect のサーバーからの流れ（api/ui/v1 の EventService）による実装。
+// Package eventrpc は port.EventPublisher の、Connect のサーバーからのストリーム（api/ui/v1 の EventService）による実装。
 //
-// ブラウザのタブごとに1本の流れ（WatchEvents）を張り、イベントの種類は UIEvent の kind で分ける。
+// ブラウザのタブごとに1本のストリーム（WatchEvents）を張り、イベントの種類は UIEvent の kind で分ける。
 // 取りこぼしたイベントは、UI が受け取った最後の id を WatchEventsRequest.after に渡して求め直すと、続きから送る。
 // 配信したイベントは直近の MaxEvents 件以上を覚えておく（捨てるのは MaxEvents の2倍に達したときにまとめて行う）。
 package eventrpc
@@ -28,7 +28,7 @@ import (
 const (
 	// MaxEvents は、続きから送るために覚えておくイベントの数。
 	MaxEvents = 10000
-	// DefaultHeartbeat は、流れの中で Heartbeat を送る間隔の既定（api/ui/v1 の WatchEvents の決まり）。
+	// DefaultHeartbeat は、ストリームの中で Heartbeat を送る間隔のデフォルト（api/ui/v1 の WatchEvents の決まり）。
 	DefaultHeartbeat = 15 * time.Second
 )
 
@@ -54,7 +54,7 @@ var (
 
 // Config は Publisher を組み立てる入力。
 type Config struct {
-	// Heartbeat は、流れの中で Heartbeat を送る間隔。0 なら DefaultHeartbeat。
+	// Heartbeat は、ストリームの中で Heartbeat を送る間隔。0 なら DefaultHeartbeat。
 	Heartbeat time.Duration
 }
 
@@ -93,7 +93,7 @@ func (p *Publisher) Publish(ctx context.Context, kind domain.UIEventKind, data [
 	return p.last, nil
 }
 
-// after は、番号が after より大きいイベントと、次に待つ印と、覚えている最も古い番号（なければ最新の次）を返す。
+// after は、番号が after より大きいイベントと、次のイベントで閉じるチャネルと、覚えている最も古い番号（なければ最新の次）を返す。
 func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan struct{}, domain.UIEventID) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -110,8 +110,8 @@ func (p *Publisher) after(after domain.UIEventID) ([]domain.UIEvent, <-chan stru
 	return slices.Clone(p.events[i:]), p.changed, oldest
 }
 
-// WatchEvents は uiv1connect.EventServiceHandler を満たす。最初に Heartbeat を1つ送り（クライアントが、流れを
-// 始められたことと、始められなかった誤りを見分けるため）、after より後のイベントを順に送り、新しいイベントを待つ。
+// WatchEvents は uiv1connect.EventServiceHandler を満たす。最初に Heartbeat を1つ送り（クライアントが、ストリームを
+// 始められたことと、始められなかったエラーを見分けるため）、after より後のイベントを順に送り、新しいイベントを待つ。
 // 何も送らないまま p.heartbeat が過ぎたら Heartbeat を送る。クライアントが切れたら（ctx が終わったら）終える。
 func (p *Publisher) WatchEvents(ctx context.Context, req *connect.Request[uiv1.WatchEventsRequest], stream *connect.ServerStream[uiv1.WatchEventsResponse]) error {
 	after := req.Msg.GetAfter()

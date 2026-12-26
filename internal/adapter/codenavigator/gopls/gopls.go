@@ -7,7 +7,7 @@
 // Navigator も参照先ごとに作る。gopls はライブラリとして取り込まず、実行ファイルを動かす（go.mod を変えない）。
 //
 // 0006 で決めた扱い:
-//   - gopls には build.env の GOOS（既定 linux）と build.buildFlags のビルドタグ（既定 selinux,notest）を渡す。
+//   - gopls には build.env の GOOS（デフォルト linux）と build.buildFlags のビルドタグ（デフォルト selinux,notest）を渡す。
 //     kaidoku-dev が動かすバイナリと同じ条件でソースを読むため。
 //   - 問い合わせは、全体の診断の終わりを待たず、読み込みの終わり（$/progress の「Setting up workspace」の終わり）の
 //     あとに受け付ける。
@@ -135,7 +135,7 @@ func (n *Navigator) Close() error {
 }
 
 // SetContent は、作業ツリーのファイル path（リポジトリからの相対パス）を、ディスクの中身の代わりに content として
-// gopls に読ませる。ディスクにないファイルも渡せる（書き換えの版で足したファイル）。ClearContent を呼ぶまで、
+// gopls に読ませる。ディスクにないファイルも渡せる（書き換えのバージョンで足したファイル）。ClearContent を呼ぶまで、
 // 以降の問い合わせの位置と結果は content の行と列で数える。gopls を起動し直しても続く。
 func (n *Navigator) SetContent(ctx context.Context, path string, content []byte) error {
 	file, err := domain.CleanRepoPath(path)
@@ -412,7 +412,7 @@ type session struct {
 
 	mu       sync.Mutex
 	opened   map[string]string // 開いたファイルの URI から中身
-	versions map[string]int    // 開いたファイルの URI から、gopls に送った中身の版（didChange のたびに増やす）
+	versions map[string]int    // 開いたファイルの URI から、gopls に送った中身のバージョン（didChange のたびに増やす）
 	// initialized は、initialized を送ったあと true にする。LSP は initialize の応答の前に通知を送ることを
 	// 禁じているので、それまでは opened だけを書き、initialize が終わったあとでまとめて開く。
 	initialized bool
@@ -480,7 +480,7 @@ func startSession(cfg Config, l layout) (*session, error) {
 }
 
 // goplsSettings は、gopls に渡す設定（GOOS、ビルドタグ、semantic tokens を返すこと）。initialize と
-// workspace/configuration の答えに使う。semanticTokens は gopls v0.24.0 では experimental の設定で、
+// workspace/configuration の応答に使う。semanticTokens は gopls v0.24.0 では experimental の設定で、
 // デフォルトでは返さない（docs/decisions/0034-source-token-colors.md）。
 func goplsSettings(cfg Config) map[string]any {
 	return map[string]any{
@@ -503,13 +503,13 @@ func configurationReply(params json.RawMessage, settings any) []any {
 	return out
 }
 
-// progressTitles は、$/progress の印（token）ごとに、begin で知らされた題を覚える。並行に使ってよい。
+// progressTitles は、$/progress の token ごとに、begin で知らされた題を覚える。並行に使ってよい。
 type progressTitles struct {
 	mu     sync.Mutex
 	titles map[string]string
 }
 
-// ended は $/progress の知らせを1つ読み、それが end なら、その印の begin の題を返す。end でないか、読めなければ空。
+// ended は $/progress の通知を1つ読み、それが end なら、その token の begin の題を返す。end でないか、読めなければ空。
 func (t *progressTitles) ended(params json.RawMessage) string {
 	var p struct {
 		Token any `json:"token"`
@@ -582,7 +582,7 @@ func (s *session) initialize(root string, settings map[string]any, fail func(err
 	case "utf-8":
 		s.encoding = "utf-8"
 	case "", "utf-16":
-		s.encoding = "utf-16" // LSP の既定
+		s.encoding = "utf-16" // LSP のデフォルト
 	default:
 		fail(fmt.Errorf("gopls: unsupported position encoding %q", res.Capabilities.PositionEncoding))
 		return

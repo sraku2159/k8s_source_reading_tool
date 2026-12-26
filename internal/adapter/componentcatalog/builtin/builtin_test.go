@@ -210,7 +210,7 @@ func component(t *testing.T, name domain.ComponentName) domain.ComponentDefiniti
 	return defs[i]
 }
 
-// TestExtraArgs は、合わせて起動するときに足す引数が、それぞれのバージョンの --help の答えだけで決まることを確かめる。help は、
+// TestExtraArgs は、合わせて起動するときに足す引数が、それぞれのバージョンの --help の出力だけで決まることを確かめる。help は、
 // 起動オプションの名前から、そのバージョンの --help の説明文（flag-default の事実ではデフォルトの値）へ。ない起動オプションは
 // 書かない。
 func TestExtraArgs(t *testing.T) {

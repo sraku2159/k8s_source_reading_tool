@@ -2,8 +2,8 @@ package delve
 
 import "github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 
-// WithMove は、ブレークポイントの番地の直し方を move に替えた Debugger を返す。d は変えない。
-// amd64 では eBPF の入口の uprobe と番地が重ならず置き直しが起きないので、テストで置き直しの道を通すために使う。
+// WithMove は、ブレークポイントのアドレスの直し方を move に替えた Debugger を返す。d は変えない。
+// amd64 では eBPF の入口の uprobe とアドレスが重ならず置き直しが起きないので、テストで置き直しの道を通すために使う。
 func (d *Debugger) WithMove(move func(addrs []uint64) ([]uint64, error)) *Debugger {
 	c := *d
 	c.movers = func(domain.Process) (addrMover, error) { return testMover(move), nil }
@@ -25,7 +25,7 @@ func ServerArgs(version string) (args []string, tcp bool) {
 	return u.args(""), u.Listen == listenTCPLocalhost
 }
 
-// ListenAddress は、dlv の出力 output に出た TCP の番地を返す。まだなければ空を返す。
+// ListenAddress は、dlv の出力 output に出た TCP のアドレスを返す。まだなければ空を返す。
 func ListenAddress(version, output string) string {
 	_, addr, _ := usageOf(version).Listen.address("", output)
 	return addr

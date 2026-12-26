@@ -1,17 +1,17 @@
 // Package agent は、Box ごとに1つ置くエージェントの操作（docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
 //
-// エージェントは、Box に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡の取り付け（eBPF の記録、
+// エージェントは、Box に置いたコンポーネントのビルド、起動、停止、ログ、データの初期化と、追跡のアタッチ（eBPF の記録、
 // Delve のブレークポイント）を持つ。操作は API にまとめ、Box の中では Agent が満たし、バックエンドでは通信のクライアントが
-// 満たす。バックエンドの側の port の実装のうち、プロセスに取り付けるものとスナップショットを扱うものは、使う操作だけを受け取る
+// 満たす。バックエンドの側の port の実装のうち、プロセスにアタッチするものとスナップショットを扱うものは、使う操作だけを受け取る
 // （tracer/agent は TraceAPI、debugger/agent は DebugAPI など）。起動とビルドを扱う componentruntime/agent は API を受け取る。
 //
-// 追跡の取り付けはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、取り付けたものを指すため。
-// 追跡のイベントとブレークポイントで止まった通知は、取り付けた Tracer、Debugger のチャネルをそのまま流す。読み手が
+// 追跡のアタッチはエージェントの中にセッションとして持ち、ID で指す。ネットワークを越えて、アタッチしたものを指すため。
+// 追跡のイベントとブレークポイントで止まった通知は、アタッチした Tracer、Debugger のチャネルをそのまま流す。読み手が
 // 遅れたときに捨てた数（domain.TracerEvent の Lost）は Tracer が数えるので、エージェントと通信は捨てずに、読み手の速さに
 // 合わせて流す。
 //
 // スナップショット（0011）は、止める、ダンプを取る、動かすを SnapshotAPI に分け、Box をまたいでそろえるのはバックエンドが行う。
-// 詳しく記録する関数のスナップショット（0019 の案G）は CaptureAPI に分け、取り付けは追跡と同じく ID で指す。スナップショットを開いたものは、
+// 詳しく記録する関数のスナップショット（0019 の案G）は CaptureAPI に分け、アタッチは追跡と同じく ID で指す。スナップショットを開いたものは、
 // スナップショットの開いたダンプと同じ操作で読む。
 //
 // 通信（0010 の Connect と mTLS）は agentrpc にある。この package は通信を持たない。
@@ -31,10 +31,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// TraceID は、エージェントの中の追跡の取り付け（port.TraceSession）を指す。
+// TraceID は、エージェントの中の追跡のアタッチ（port.TraceSession）を指す。
 type TraceID string
 
-// DebugID は、エージェントの中のデバッガの取り付け（port.DebugSession）を指す。
+// DebugID は、エージェントの中のデバッガのアタッチ（port.DebugSession）を指す。
 type DebugID string
 
 // API はエージェントの操作。
@@ -42,7 +42,7 @@ type DebugID string
 // ビルドと起動の操作（port.ComponentRuntime）は、Box に置いたコンポーネントだけを受け付け、ほかの名前には
 // domain.ErrNotFound を返す。States は Box に置いたコンポーネントの変化だけを流す。
 //
-// 追跡の取り付けは、エージェントが Start か Restart で起動し、まだ止めていないプロセスにだけできる。ほかの
+// 追跡のアタッチは、エージェントが Start か Restart で起動し、まだ止めていないプロセスにだけできる。ほかの
 // プロセス（エージェント自身など）には domain.ErrNotFound を返す。知らない ID（外したものを含む）にも
 // domain.ErrNotFound を返す。
 type API interface {
@@ -73,23 +73,23 @@ type API interface {
 	ReleaseAttachments(ctx context.Context) error
 }
 
-// TraceAPI は、Box の中のプロセスの追跡の操作。取り付けられるプロセスと、知らない ID の扱いは API と同じ。
+// TraceAPI は、Box の中のプロセスの追跡の操作。アタッチできるプロセスと、知らない ID の扱いは API と同じ。
 type TraceAPI interface {
-	// AttachTrace は p に追跡を取り付け、その ID を返す。
+	// AttachTrace は p に追跡をアタッチし、その ID を返す。
 	AttachTrace(ctx context.Context, p domain.Process) (TraceID, error)
 	// SetProbes は port.TraceSession.SetProbes。
 	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error)
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
 	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
-	// 読まなかったイベントは取り付けの中に残り、溜めきれない分は Tracer が Lost で知らせる。
+	// 読まなかったイベントはアタッチの中に残り、溜めきれない分は Tracer が Lost で知らせる。
 	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
 	DetachTrace(ctx context.Context, id TraceID) error
 }
 
-// DebugAPI は、Box の中のプロセスのデバッガの操作。取り付けられるプロセスと、知らない ID の扱いは API と同じ。
+// DebugAPI は、Box の中のプロセスのデバッガの操作。アタッチできるプロセスと、知らない ID の扱いは API と同じ。
 type DebugAPI interface {
-	// AttachDebug は p にデバッガを取り付け、その ID を返す。
+	// AttachDebug は p にデバッガをアタッチし、その ID を返す。
 	AttachDebug(ctx context.Context, p domain.Process) (DebugID, error)
 	// SetBreakpoint、ClearBreakpoint、Stack、LoadValue、Continue は port.DebugSession の同じ名前の操作。
 	SetBreakpoint(ctx context.Context, id DebugID, loc domain.Location) (domain.Breakpoint, error)
@@ -111,11 +111,11 @@ type Config struct {
 	// Runtime は、Box の中でコンポーネントを子のプロセスとして動かす実装（componentruntime/process など）。
 	// Components が空のときだけ nil にできる。
 	Runtime port.ComponentRuntime
-	// Tracer と Debugger は、Box の中のプロセスに取り付ける実装。nil なら、その取り付けに domain.ErrNotReady を返す
+	// Tracer と Debugger は、Box の中のプロセスにアタッチする実装。nil なら、そのアタッチに domain.ErrNotReady を返す
 	// （Box に権限を与えていないときなど）。
 	Tracer   port.Tracer
 	Debugger port.Debugger
-	// Net は、Box の network namespace での接続の観測（netobserver/ebpf など）。nil なら、その取り付けに
+	// Net は、Box の network namespace での接続の観測（netobserver/ebpf など）。nil なら、そのアタッチに
 	// domain.ErrNotReady を返す。
 	Net port.NetObserver
 	// Snapshots は、Box の中のプロセスのスナップショット（0011）の設定。Dumper が nil なら、スナップショットの
@@ -123,8 +123,8 @@ type Config struct {
 	Snapshots SnapshotConfig
 	// Captures は、Box の中のプロセスのスナップショットを取る仕組み（0019 の案G）。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
 	Captures port.Captures
-	// OnError は、呼び出し側に返さない誤りを受け取る（使われないダンプを閉じるのに失敗したとき、デバッガが命令を元に
-	// 戻したあと、観測する箇所を置き直すのに失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作の誤りにはしない）。
+	// OnError は、呼び出し側に返さないエラーを受け取る（使われないダンプを閉じるのに失敗したとき、デバッガが命令を元に
+	// 戻したあと、観測する箇所を置き直すのに失敗したときなど。ブレークポイントやデバッガを外すことには成功しているので、その操作のエラーにはしない）。
 	// nil なら捨てる。
 	OnError func(error)
 }
@@ -142,9 +142,9 @@ type Agent struct {
 	nets    *registry[NetID, port.NetSession]
 	// snap は、スナップショットの状態。mu とは別の鍵で守る（止めているあいだも、ほかの操作を待たせない）。
 	snap *snapshots
-	// caps は、スナップショットを取る仕組みの取り付け。mu とは別の鍵で守る。
+	// caps は、スナップショットを取る仕組みのアタッチ。mu とは別の鍵で守る。
 	caps *captures
-	// ptrace は、デバッガの付け外しと、スナップショットを取る仕組みの取り付けを1つずつにする（どちらもプロセスに
+	// ptrace は、デバッガの付け外しと、スナップショットを取る仕組みのアタッチを1つずつにする（どちらもプロセスに
 	// ptrace を付けうるので、PausableCaptures の止める、再開するとの順番を守る）。
 	ptrace sync.Mutex
 }
@@ -202,7 +202,7 @@ func (a *Agent) Build(ctx context.Context, name domain.ComponentName, plan domai
 // 失敗もここに記録する。
 //
 // 3つを合わせた振る舞いは port.BuildRunner.Build からビルドのコマンドの実行を除いたもの。MarkBuildRunning は
-// ビルドの始まり、MarkBuildFailed は失敗（前のビルドの結果を使い続ける）、InstallBuild は成功で、binary を置き場に
+// ビルドの始まり、MarkBuildFailed は失敗（前のビルドの結果を使い続ける）、InstallBuild は成功で、binary をディレクトリに
 // 複製し、次の Start と Restart はその複製と settings で起動する。ビルドの状態とプロセスの状態の変わり方は Build と同じ。
 type BuildInstaller interface {
 	InstallBuild(ctx context.Context, name domain.ComponentName, binary string, settings domain.Settings) error
@@ -262,7 +262,7 @@ func (a *Agent) Start(ctx context.Context, name domain.ComponentName) (domain.Pr
 	return a.launch(ctx, name, port.ComponentRuntime.Start)
 }
 
-// StartHeld は port.ProcessSupervisor を満たす。返したプロセスには、Release の前から取り付けられる。
+// StartHeld は port.ProcessSupervisor を満たす。返したプロセスには、Release の前からアタッチできる。
 func (a *Agent) StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
 	return a.launch(ctx, name, port.ComponentRuntime.StartHeld)
 }
@@ -285,7 +285,7 @@ func (a *Agent) Restart(ctx context.Context, name domain.ComponentName) (domain.
 
 // releaseDebuggers は、name の起動したプロセスに付けたデバッガを外す。止める前に呼ぶ。デバッガがブレークポイントで止めたままだと、
 // プロセスは SIGTERM を受け取れず、SIGKILL で終わっても、デバッガが受け取るまで残る（componentruntime/process の Stop が待ち
-// 続ける）。外せなくても止めるのは続ける（外せない Delve は強制終了される）ので、誤りは Config.OnError に渡す。
+// 続ける）。外せなくても止めるのは続ける（外せない Delve は強制終了される）ので、エラーは Config.OnError に渡す。
 func (a *Agent) releaseDebuggers(ctx context.Context, name domain.ComponentName) {
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
@@ -419,10 +419,10 @@ func (a *Agent) DataHistory(ctx context.Context, name domain.ComponentName) (dom
 	return a.cfg.Runtime.DataHistory(ctx, name)
 }
 
-// attachable は、取り付けてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
-// 取り付けの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
+// attachable は、アタッチしてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
+// アタッチの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
 // 起動したプロセスが自分で終わっていたら（状態が動いているものでなければ）忘れて断る。終わったプロセスの PID が
-// 別のプロセスに使い回されたとき、そのプロセスに取り付けないため。
+// 別のプロセスに使い回されたとき、そのプロセスにアタッチしないため。
 func (a *Agent) attachable(ctx context.Context, p domain.Process) (domain.Process, error) {
 	if err := a.check(p.Component); err != nil {
 		return domain.Process{}, err
@@ -530,11 +530,11 @@ func (a *Agent) AttachDebug(ctx context.Context, p domain.Process) (DebugID, err
 	return keep(ctx, a.debugs.add(debugEntry{session: s, component: p.Component, pid: p.PID}), a.detachDebugLocked)
 }
 
-// abandonTimeout は、呼び出し側がいなくなった取り付けを外すのを待つ上限。
+// abandonTimeout は、呼び出し側がいなくなったデタッチの完了を待つ上限。
 const abandonTimeout = 15 * time.Second
 
-// keep は、取り付けたものの ID を返す。取り付けているあいだに呼び出し側がいなくなっていたら（ctx が終わっていたら）、detach で
-// 外して ctx の誤りを返す。ID を受け取る相手がいないと、だれも外せないため。
+// keep は、アタッチしたものの ID を返す。アタッチしているあいだに呼び出し側がいなくなっていたら（ctx が終わっていたら）、detach で
+// 外して ctx のエラーを返す。ID を受け取る相手がいないと、だれも外せないため。
 func keep[ID ~string](ctx context.Context, id ID, detach func(context.Context, ID) error) (ID, error) {
 	err := ctx.Err()
 	if err == nil {
@@ -635,11 +635,11 @@ func (a *Agent) debugging(pid int) bool {
 
 // reprobe は、プロセス pid の追跡の観測する箇所を、いったん外して置き直す。
 //
-// デバッガ（Delve）のブレークポイントと eBPF の uprobe を同じ番地に置くと、ブレークポイントを外すときにデバッガが
-// 元の命令を書き戻し、その番地の uprobe の割り込みの命令も消える（docs/experiments/0017-ebpf-delve-coexist.md、
-// 「Delve が先」の場合）。デバッガは誤りを返さず、記録が黙って欠けるので、デバッガが命令を元に戻す操作（ブレークポイントを
+// デバッガ（Delve）のブレークポイントと eBPF の uprobe を同じアドレスに置くと、ブレークポイントを外すときにデバッガが
+// 元の命令を書き戻し、そのアドレスの uprobe の割り込みの命令も消える（docs/experiments/0017-ebpf-delve-coexist.md、
+// 「Delve が先」の場合）。デバッガはエラーを返さず、記録が黙って欠けるので、デバッガが命令を元に戻す操作（ブレークポイントを
 // 外す、デバッガを外す）のたびに置き直す（0017 の案A）。外して置き直すあいだの、ごく短いあいだの記録は欠けうる。
-// 置き直しの誤りは Config.OnError に渡す。
+// 置き直しのエラーは Config.OnError に渡す。
 func (a *Agent) reprobe(ctx context.Context, pid int) {
 	for _, e := range a.traces.filter(func(e *traceEntry) bool { return e.pid == pid }) {
 		if err := e.reprobe(ctx); err != nil && a.cfg.OnError != nil {
@@ -648,7 +648,7 @@ func (a *Agent) reprobe(ctx context.Context, pid int) {
 	}
 }
 
-// Close は、取り付けをすべて外す（ReleaseAttachments）。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは
+// Close は、アタッチをすべて外す（ReleaseAttachments）。エージェントを終えるときに呼ぶ。プロセスは終わらせない（終わらせるのは
 // Runtime の役目）。
 func (a *Agent) Close(ctx context.Context) error { return a.ReleaseAttachments(ctx) }
 
@@ -658,7 +658,7 @@ func (a *Agent) ReleaseAttachments(ctx context.Context) error {
 	traces, debugs, nets, sessions := a.traces.leftovers(), a.debugs.leftovers(), a.nets.leftovers(), a.caps.sessions.leftovers()
 	// 止めていたプロセスを動かすと、スナップショットを取る仕組みを再開する（resumeCaptures が ptrace の鍵を取る）ので、鍵を取る前に行う。
 	snapErr := a.snap.close(ctx)
-	// 取り付けの途中のデバッガが終わるのを待ってから外す。
+	// アタッチの途中のデバッガが終わるのを待ってから外す。
 	a.ptrace.Lock()
 	defer a.ptrace.Unlock()
 	// 外すのには時間がかかるので、先にすべて表から外す。外しているあいだに付けられたものを巻き込まないため。
@@ -684,7 +684,7 @@ func (a *Agent) ReleaseAttachments(ctx context.Context) error {
 	return errors.Join(append(errs, snapErr)...)
 }
 
-// traceEntry は、取り付けた追跡と、置いた観測する箇所。
+// traceEntry は、アタッチした追跡と、置いた観測する箇所。
 type traceEntry struct {
 	session port.TraceSession
 	pid     int
@@ -728,7 +728,7 @@ func (e *traceEntry) reprobe(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// debugEntry は、取り付けたデバッガ。
+// debugEntry は、アタッチしたデバッガ。
 type debugEntry struct {
 	session   port.DebugSession
 	component domain.ComponentName
@@ -749,6 +749,6 @@ func (e debugEntry) detach(ctx context.Context) error {
 // newID は推測できない ID を返す。
 func newID() string {
 	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read は誤りを返さない（Go 1.24 以降）。
+	_, _ = rand.Read(b[:]) // crypto/rand.Read はエラーを返さない（Go 1.24 以降）。
 	return hex.EncodeToString(b[:])
 }

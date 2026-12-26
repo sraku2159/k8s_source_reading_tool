@@ -44,7 +44,7 @@ func newGoalAPI(opts options, shared sharedParts, breakpoints *usecase.Breakpoin
 	return out, nil
 }
 
-// newGoals は、登録された置き場からゴールの操作（usecase.Goals）を組み立てる。
+// newGoals は、登録された保存先からゴールの操作（usecase.Goals）を組み立てる。
 func newGoals(env Env, opts options) (*usecase.Goals, error) {
 	store, err := goalStores.Select(env, opts.use)
 	if err != nil {

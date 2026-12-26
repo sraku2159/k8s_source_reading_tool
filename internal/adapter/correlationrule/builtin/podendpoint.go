@@ -32,7 +32,7 @@ const FieldPodIP = "podIP"
 const podKeyPrefix = "/registry/pods/"
 
 // podEndpoint は、Service へのアクセスを、届いた先の IP を持つ Pod の status の更新のうち、アクセスより前でいちばん
-// 近いものにつなぐルール。Pod の status の更新は Pod（名前、uid、持ち主）を指すので、絞り込み（0016）はこの関連付けで、
+// 近いものにつなぐルール。Pod の status の更新は Pod（名前、uid、所有者）を指すので、絞り込み（0016）はこの関連付けで、
 // 関係する Pod に届いたアクセスを関係するものにする。
 //
 // Pod の IP は、Pod が消えたあと別の Pod に使い回されうる。取り違えないよう、次の決まりで絞る（Select）。
@@ -109,7 +109,7 @@ func (podEndpoint) Select(obs []domain.Observation, links []domain.ObservationLi
 }
 
 // podIPOf は、Pod の status の更新なら Pod の IP を、アクセスなら届いた先（返事の向きの送り元）の IP を返す。
-// IPv4 を IPv6 に写した形は IPv4 にそろえる。
+// IPv4 を IPv6 に埋め込んだ形は IPv4 にそろえる。
 func podIPOf(o domain.Observation) (netip.Addr, bool) {
 	var s string
 	switch {

@@ -62,7 +62,7 @@ const (
 
 // descriptorLayout は、型の記述子の中の位置。Go のバージョンで変わるので、バイナリの DWARF から引く。
 type descriptorLayout struct {
-	base             uint64 // runtime.types の番地
+	base             uint64 // runtime.types のアドレス
 	tflag, kind, str int64  // runtime._type の項目
 	size             int64  // runtime._type の大きさ
 	// sizes は、種類ごとの記述子の大きさ。その直後に、パッケージのパスを持つ uncommontype が続く。runtime._type だけの
@@ -152,7 +152,7 @@ func (r descriptorReader) elem(off uint64, i int) (uint64, bool) {
 	return p - r.layout.base, p >= r.layout.base
 }
 
-// pointee は、位置 off の記述子がポインタの型なら、指す先の型の記述子の位置を返す。
+// pointee は、位置 off の記述子がポインタの型なら、参照先の型の記述子の位置を返す。
 func (r descriptorReader) pointee(off uint64) (uint64, bool) {
 	if k, ok := r.kind(off); !ok || k != goPtr {
 		return 0, false
@@ -284,7 +284,7 @@ func (b *Binary) readDescriptors() {
 	}
 }
 
-// sectionOf は、番地 addr の中身を持つセクションの番号。なければ -1。
+// sectionOf は、アドレス addr の中身を持つセクションの番号。なければ -1。
 func sectionOf(f *elf.File, addr uint64) int {
 	for i, s := range f.Sections {
 		if s.Type == elf.SHT_PROGBITS && s.Flags&elf.SHF_ALLOC != 0 && s.Addr <= addr && addr-s.Addr < s.Size {

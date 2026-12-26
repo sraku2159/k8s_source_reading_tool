@@ -33,7 +33,7 @@ func varNames(vs []binfo.Var) []string {
 	return out
 }
 
-// 関数の入口では引数だけを読む（#597）。DWARF では、入口の番地でもローカル変数の場所が読めると書かれているが、
+// 関数の入口では引数だけを読む（#597）。DWARF では、入口のアドレスでもローカル変数の場所が読めると書かれているが、
 // そこにはまだ値が入っていない。
 func TestEntryTargetsReadOnlyArguments(t *testing.T) {
 	for _, tc := range testtarget.Toolchains() {
@@ -47,7 +47,7 @@ func TestEntryTargetsReadOnlyArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// 根拠: -N -l のビルドの DWARF では、入口の番地でローカル変数 doubled の場所が読めると書かれている。
+			// 根拠: -N -l のビルドの DWARF では、入口のアドレスでローカル変数 doubled の場所が読めると書かれている。
 			// 場所だけで判定すると、入口でスタックに残った前の値を読んでしまう。
 			all, err := bin.Vars(fs[0], addr)
 			if err != nil {
@@ -192,7 +192,7 @@ func TestInlinedEntryTargetsReadOnlyArguments(t *testing.T) {
 	}
 }
 
-// 決められない定義と、同じ番地に付けられる数を超えた定義だけを外し、残りを置く。
+// 決められない定義と、同じアドレスに付けられる数を超えた定義だけを外し、残りを置く。
 func TestPlanAllSkipsOnlyTheRejected(t *testing.T) {
 	bin := openTarget(t, testtarget.Build{})
 	s := &session{process: domain.Process{Component: "target"}, bin: bin}

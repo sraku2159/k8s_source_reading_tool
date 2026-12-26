@@ -33,7 +33,7 @@ var transports = []struct {
 	{"OverConnect", func(t *testing.T, a boxagent.API) boxagent.API { return agentrpctest.Serve(t, a) }},
 }
 
-// realBinary は、起動したプロセスのバイナリを実在するファイルにする（偽の実装のパスは実在しない。エージェントは
+// realBinary は、起動したプロセスのバイナリを実在するファイルにする（フェイク実装のパスは実在しない。エージェントは
 // ダンプの隣にバイナリを複製する）。
 type realBinary struct {
 	port.ComponentRuntime
@@ -47,7 +47,7 @@ func (r realBinary) Start(ctx context.Context, name domain.ComponentName) (domai
 }
 
 // opener は、ダンプのファイルの名前（<コンポーネント>.core）のコンポーネントの、決まった goroutine をスナップショットを取った
-// ダンプを開く（偽のスナップショットで作る）。
+// ダンプを開く（フェイクのスナップショットで作る）。
 type opener struct{}
 
 func (opener) OpenDump(ctx context.Context, core, _ string) (port.SnapshotView, error) {
@@ -73,7 +73,7 @@ func goroutines(p domain.Process) snapshotsfake.Process {
 	}}}
 }
 
-// dumper は偽の Dumper で、fail が立っていればダンプに失敗する。
+// dumper はフェイクの Dumper で、fail が立っていればダンプに失敗する。
 type dumper struct {
 	*dumperfake.Dumper
 	fail bool
@@ -160,7 +160,7 @@ func (f fixture) contract() contract.SnapshotsFixture {
 	}
 }
 
-// Box の中では偽の Dumper にダンプを取らせ、バックエンドの側はエージェントの API だけを呼ぶ。
+// Box の中ではフェイクの Dumper にダンプを取らせ、バックエンドの側はエージェントの API だけを呼ぶ。
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) {

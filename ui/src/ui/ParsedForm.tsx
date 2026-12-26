@@ -18,7 +18,7 @@ export function ParsedForm({
   form: ReturnType<typeof useParsedForm>;
   /** フォームの読み上げの名前。 */
   name: string;
-  /** 文字の入力の項目名と例と、読めなかったときの知らせの読み上げの名前。 */
+  /** 文字の入力の項目名と例と、読めなかったときの通知の読み上げの名前。 */
   input: { label: string; placeholder: string; errorName: string };
   /** 送るボタン。disabled は、送っている途中のほかに押せなくする条件。 */
   submit: { label: string; icon: ComponentProps<typeof Glyph>["icon"]; disabled: boolean };

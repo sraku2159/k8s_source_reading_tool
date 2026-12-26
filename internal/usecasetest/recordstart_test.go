@@ -25,12 +25,12 @@ var (
 )
 
 // startLog は、記録を始めるときの副作用を順に覚える Tracer、NetObserver、TraceStore の元。fail にある操作は、行わずに
-// その誤りを返す。leaked は、取り消された ctx で外そうとした操作。
+// そのエラーを返す。leaked は、取り消された ctx で外そうとした操作。
 type startLog struct {
 	ops    []string
 	fail   map[string]error
 	leaked []string
-	// onFail は、誤りを返す直前に呼ぶ。nil なら何もしない。
+	// onFail は、エラーを返す直前に呼ぶ。nil なら何もしない。
 	onFail func()
 }
 
@@ -116,8 +116,8 @@ func (s loggedStore) Create(ctx context.Context, header domain.TraceHeader) (dom
 	return s.Store.Create(ctx, header)
 }
 
-// 記録の開始は、追跡をすべて取り付けて観測する箇所を置き、接続の観測を取り付け、最後にトレースを作る。途中で失敗したら、
-// 追跡、接続の観測の順に、取り付けた順で外し、トレースを作らない。外すのにも失敗したら、残りを外したうえで、両方の誤りを返す。
+// 記録の開始は、追跡をすべてアタッチして観測する箇所を置き、接続の観測をアタッチし、最後にトレースを作る。途中で失敗したら、
+// 追跡、接続の観測の順に、アタッチした順で外し、トレースを作らない。外すのにも失敗したら、残りを外したうえで、両方のエラーを返す。
 // 失敗と同時に ctx が取り消されても外す。
 func TestStartUndoesInOrder(t *testing.T) {
 	const (
@@ -205,7 +205,7 @@ func (s eagerSession) SetProbes(ctx context.Context, probes []domain.Probe) ([]d
 	return rejected, err
 }
 
-// eagerNet は、取り付けた瞬間に接続が1つ起きる NetObserver。
+// eagerNet は、アタッチした瞬間に接続が1つ起きる NetObserver。
 type eagerNet struct{ *netfake.Observer }
 
 func (n eagerNet) Attach(ctx context.Context, c domain.ComponentName) (port.NetSession, error) {
@@ -214,7 +214,7 @@ func (n eagerNet) Attach(ctx context.Context, c domain.ComponentName) (port.NetS
 	return s, err
 }
 
-// 取り付けてからトレースができるまでに起きたイベントとアクセスも、落とさずにトレースに残す。ステップの種類も付く。
+// アタッチしてからトレースができるまでに起きたイベントとアクセスも、落とさずにトレースに残す。ステップの種類も付く。
 func TestStartKeepsEventsBeforeTheTraceExists(t *testing.T) {
 	ctx := testContext(t)
 	rec := newRecorder(t, usecase.RecorderConfig{
@@ -233,7 +233,7 @@ func TestStartKeepsEventsBeforeTheTraceExists(t *testing.T) {
 	}
 }
 
-// 同じコンポーネントのプロセスが2つあれば、追跡は両方に、接続の観測は1つだけ取り付ける。追跡の方式が断った定義は、見出しに
+// 同じコンポーネントのプロセスが2つあれば、追跡は両方に、接続の観測は1つだけアタッチする。追跡の方式が断った定義は、見出しに
 // 1度だけ残す。
 func TestStartWithTwoProcessesOfOneComponent(t *testing.T) {
 	ctx := testContext(t)
@@ -268,7 +268,7 @@ func TestStartWithTwoProcessesOfOneComponent(t *testing.T) {
 	}
 }
 
-// lossyTracer は、どのプロセスでも、捨てた数の知らせを1つ流してから終わるセッションを返す Tracer。
+// lossyTracer は、どのプロセスでも、捨てた数の通知を1つ流してから終わるセッションを返す Tracer。
 type lossyTracer struct{ lost domain.LostEvents }
 
 func (l lossyTracer) Attach(context.Context, domain.Process) (port.TraceSession, error) {
@@ -295,8 +295,8 @@ func (brokenLossStore) AppendLoss(context.Context, domain.TraceID, domain.TraceL
 	return errLossNotStored
 }
 
-// 捨てた数の知らせは、保存してから UI に配信する。配信に失敗しても記録は続ける。保存に失敗したら、配信せず、トレースを
-// 完了せずに誤りを返す。
+// 捨てた数の通知は、保存してから UI に配信する。配信に失敗しても記録は続ける。保存に失敗したら、配信せず、トレースを
+// 完了せずにエラーを返す。
 func TestRecordWritesLosses(t *testing.T) {
 	lost := domain.LostEvents{Component: kcm, Time: deploymentHeader.StartedAt, Count: 3}
 	cases := []struct {

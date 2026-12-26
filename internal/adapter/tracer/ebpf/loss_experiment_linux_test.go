@@ -7,9 +7,9 @@ package ebpf_test
 //
 //	go test -tags experiment -run TestEventLoss -count=1 -v ./internal/adapter/tracer/ebpf/
 //
-// experiments/event-loss/target を -N -l でビルドし、KAIDOKU_LOSS_GOROUTINES 個（既定 4）の goroutine に handle を
-// KAIDOKU_LOSS_SECONDS 秒（既定 5）呼ばせる。KAIDOKU_LOSS_RATE を書くと、goroutine ごとの1秒あたりの回数をそれに
-// 合わせる（書かなければ待たずに呼び続ける）。KAIDOKU_LOSS_WORKERS は Config.DecodeWorkers（0 なら既定）。handle の入口に Tracer を付け、KAIDOKU_LOSS_DETAIL（step か full、既定
+// experiments/event-loss/target を -N -l でビルドし、KAIDOKU_LOSS_GOROUTINES 個（デフォルト 4）の goroutine に handle を
+// KAIDOKU_LOSS_SECONDS 秒（デフォルト 5）呼ばせる。KAIDOKU_LOSS_RATE を書くと、goroutine ごとの1秒あたりの回数をそれに
+// 合わせる（書かなければ待たずに呼び続ける）。KAIDOKU_LOSS_WORKERS は Config.DecodeWorkers（0 ならデフォルト）。handle の入口に Tracer を付け、KAIDOKU_LOSS_DETAIL（step か full、デフォルト
 // full）で記録する。受け取る側は待たずに読み続ける。カーネルのプログラムが動いた回数、受け取ったイベントの数、
 // Lost のイベントで知らされた数を出す。KAIDOKU_LOSS_CPUPROFILE にパスを書くと、記録しているあいだの CPU の
 // プロファイルをそこに書く（go tool pprof で、session の run の goroutine がどこに時間を使ったかを見る）。

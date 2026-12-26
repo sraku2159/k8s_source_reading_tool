@@ -17,7 +17,7 @@ import (
 // BreakpointsConfig は Breakpoints の入力。
 type BreakpointsConfig struct {
 	Debugger port.Debugger
-	// Targets は、取り付けるプロセス（Cluster が満たす）。コンポーネントの名前でプロセスを選ぶ。
+	// Targets は、アタッチするプロセス（Cluster が満たす）。コンポーネントの名前でプロセスを選ぶ。
 	Targets TargetSource
 	// Events は、止まったこと、続きを実行し始めたことの配信先。
 	Events port.EventPublisher
@@ -28,8 +28,8 @@ type BreakpointsConfig struct {
 	// Probes は、記録に使う観測する箇所の定義。行で置くブレークポイントが観測する箇所の行と重なるかを確かめるのに
 	// 使う（BreakpointInfo.Overlaps）。nil なら確かめない。
 	Probes port.ProbeCatalog
-	// EditedLines は、書き換えた版を重ねてビルドしたプロセスで、観測する箇所の行を版の中身の行に移して比べる
-	// （ブレークポイントの行は版の中身の行）。nil なら移さない。
+	// EditedLines は、書き換えのバージョンを重ねてビルドしたプロセスで、観測する箇所の行をバージョンの中身の行に移して比べる
+	// （ブレークポイントの行はバージョンの中身の行）。nil なら移さない。
 	EditedLines *EditedProbeLines
 }
 
@@ -56,10 +56,10 @@ type BreakpointInfo struct {
 	// Location は指定した位置。
 	Location domain.Location
 	// Overlaps は、Location と同じファイルと行にある、そのコンポーネントの観測する箇所。空でなければ、このブレーク
-	// ポイントでは止まらない（eBPF の uprobe が同じ番地の割り込みを先に受け取るため。
+	// ポイントでは止まらない（eBPF の uprobe が同じアドレスの割り込みを先に受け取るため。
 	// docs/experiments/0017-ebpf-delve-coexist.md の案A）。UI は「この行には観測する箇所があるので止まりません。
 	// 1行ずらしてください」と知らせる。ブレークポイントは置いたままにする（Delve は置けたと返す）。
-	// 関数の名前で置いたときは、関数の入口の観測する箇所と番地がずれて止まるので、確かめない。
+	// 関数の名前で置いたときは、関数の入口の観測する箇所とアドレスがずれて止まるので、確かめない。
 	Overlaps []domain.ProbeID
 	// State は、動いているプロセスに置けているか。
 	State BreakpointState
@@ -81,7 +81,7 @@ const (
 	LineNotInBinary BreakpointFailureReason = "line-not-in-binary"
 )
 
-// BreakpointFailureReasonOf は、置けなかった誤り err の理由の名前を返す。決まった理由でなければ空。
+// BreakpointFailureReasonOf は、置けなかったエラー err の理由の名前を返す。決まった理由でなければ空。
 func BreakpointFailureReasonOf(err error) BreakpointFailureReason {
 	switch {
 	case errors.Is(err, domain.ErrFunctionNotInBinary):
@@ -161,10 +161,10 @@ type BreakpointContinuedEvent struct {
 
 // Breakpoints は、コンポーネントをまたいでブレークポイントを置き、止まったら知らせ、止まっているコンポーネントの
 // スタックと値を返し、続きを実行するユースケース。デバッガは、そのコンポーネントで最初のブレークポイントを置いた
-// ときに取り付け、最後のものを外したら外す（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。
+// ときにアタッチし、最後のものを外したら外す（docs/decisions/0007-ebpf-main-tracing.md の「決めたこと」の4）。
 //
-// プロセスが起動し直されていたら（Targets のプロセスが取り付けたときと違えば）、Set か Refresh のときに
-// 取り付け直し、そのコンポーネントのブレークポイントを置き直す。
+// プロセスが起動し直されていたら（Targets のプロセスがアタッチしたときと違えば）、Set か Refresh のときに
+// アタッチし直し、そのコンポーネントのブレークポイントを置き直す。
 //
 // 止まっていた時間も数える（PauseSource）。
 type Breakpoints struct {
@@ -176,7 +176,7 @@ type Breakpoints struct {
 	probes   port.ProbeCatalog
 	lines    *EditedProbeLines
 
-	// mu は下のすべてを守る。デバッガの操作（取り付け、置く、外す、続き）も mu を持ったまま行い、操作と配信の
+	// mu は下のすべてを守る。デバッガの操作（アタッチ、置く、外す、続き）も mu を持ったまま行い、操作と配信の
 	// 順序をそろえる。スタックと値の読み込みは時間がかかりうるので、mu を放してから行う。
 	mu       sync.Mutex
 	seq      int
@@ -186,7 +186,7 @@ type Breakpoints struct {
 	// pauseMu は paused と pauses を守る。mu はデバッガの操作のあいだも持つので、止まったことを数えるのも Pauses も待たせない
 	// ように分ける。両方を取るときは mu を先に取る。
 	pauseMu sync.Mutex
-	// paused は、止まっている取り付け。
+	// paused は、止まっているアタッチ。
 	paused map[*attachment]struct{}
 	pauses Pauses
 	// pauseChanges は、pauses が変わったことを知らせる。
@@ -196,7 +196,7 @@ type Breakpoints struct {
 type breakpointEntry struct {
 	info BreakpointInfo
 	seq  int
-	// local は、取り付けたデバッガの中での ID。置き直せていなければ空。
+	// local は、アタッチしたデバッガの中での ID。置き直せていなければ空。
 	local domain.BreakpointID
 	// failure は、最後に置こうとして置けなかった理由。置けたら nil にする。
 	failure error
@@ -271,7 +271,7 @@ func (b *Breakpoints) Set(ctx context.Context, component domain.ComponentName, l
 
 // Prepare は、component が動いていれば Set と同じにブレークポイントを置く。動いていなければ、置かずに場所を覚えて
 // 準備中（BreakpointPending）で返し、次に動いたときの Set か Refresh で置く（今のゴールがあるとき。
-// docs/decisions/0031-goal-store.md）。動いているのに置けなければ、Set と同じに覚えずに誤りを返す。
+// docs/decisions/0031-goal-store.md）。動いているのに置けなければ、Set と同じに覚えずにエラーを返す。
 func (b *Breakpoints) Prepare(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
 	return b.set(ctx, component, loc, true)
 }
@@ -305,7 +305,7 @@ func (b *Breakpoints) set(ctx context.Context, component domain.ComponentName, l
 }
 
 // add は、ブレークポイントを覚えて返す（mu を持って呼ぶ）。a が nil なら、デバッガにはまだ置いていない（動いていない
-// コンポーネントの場所か、置けなかった場所で、次に取り付けたときに置く）。failure は置けなかった理由（置けていれば nil）。
+// コンポーネントの場所か、置けなかった場所で、次にアタッチしたときに置く）。failure は置けなかった理由（置けていれば nil）。
 func (b *Breakpoints) add(ctx context.Context, component domain.ComponentName, loc domain.Location, a *attachment, local domain.BreakpointID, failure error) *breakpointEntry {
 	b.seq++
 	e := &breakpointEntry{
@@ -343,7 +343,7 @@ func (b *Breakpoints) clear(ctx context.Context, e *breakpointEntry) error {
 	id, c := e.info.ID, e.info.Component
 	a := b.attached[c]
 	if process, ok := b.process(c); a != nil && (!ok || a.process != process) {
-		// 取り付けたプロセスはもう終わっている。外すときの誤りは問わない。先に忘れておき、消すものの状態の変化を配信しない。
+		// アタッチしたプロセスはもう終わっている。外すときのエラーは問わない。先に忘れておき、消すものの状態の変化を配信しない。
 		delete(b.entries, id)
 		_ = b.detach(ctx, c, a)
 		a = nil
@@ -363,7 +363,7 @@ func (b *Breakpoints) clear(ctx context.Context, e *breakpointEntry) error {
 	return nil
 }
 
-// BreakpointPlaceError は、Replace で今置けなかった場所と、その誤り。
+// BreakpointPlaceError は、Replace で今置けなかった場所と、そのエラー。
 type BreakpointPlaceError struct {
 	Place domain.GoalBreakpoint
 	Err   error
@@ -374,9 +374,9 @@ type BreakpointPlaceError struct {
 // 置き直す）、ほかの場所は新しく置く。
 // 動いているコンポーネントには今置き、動いていないコンポーネントの場所は覚えておき、次に動いたときの Set か Refresh で
 // 置く（Follow と同じ流れ）。places の場所のブレークポイントを places の順に返す。今置けなかった場所も覚えて返し
-// （起動し直したプロセスに置き直せなかったときと同じ。Clear で外せる）、その誤りを別に返す。同じ場所が2回あれば、
-// 2回目は飛ばす。場所の指定がないもの（関数の名前もファイルと行もない）は覚えず、誤りだけを返す。前のブレークポイントを外せなかったときは、
-// そのコンポーネントにデバッガを取り付け直し（デバッガの中のブレークポイントを消すため）、誤りを OnError に渡す。
+// （起動し直したプロセスに置き直せなかったときと同じ。Clear で外せる）、そのエラーを別に返す。同じ場所が2回あれば、
+// 2回目は飛ばす。場所の指定がないもの（関数の名前もファイルと行もない）は覚えず、エラーだけを返す。前のブレークポイントを外せなかったときは、
+// そのコンポーネントにデバッガをアタッチし直し（デバッガの中のブレークポイントを消すため）、エラーを OnError に渡す。
 func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoint) ([]BreakpointInfo, []BreakpointPlaceError) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -416,7 +416,7 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 		kept[info.ID] = true
 		infos = append(infos, info)
 	}
-	// 新しく置いたあとで外すので、同じコンポーネントに残るものがあれば、デバッガを外して取り付け直すことはない。
+	// 新しく置いたあとで外すので、同じコンポーネントに残るものがあれば、デバッガを外してアタッチし直すことはない。
 	for id, e := range b.entries {
 		if !kept[id] {
 			b.forget(ctx, e)
@@ -426,7 +426,7 @@ func (b *Breakpoints) Replace(ctx context.Context, places []domain.GoalBreakpoin
 }
 
 // retry は、置けなかった（BreakpointFailed の）e を、コンポーネントが動いていれば置き直す（mu を持って呼ぶ）。置けたか、
-// 動いていないか、もともと置けなかったものでなければ nil を返す。置き直せなければ、理由を覚えて誤りを返す。
+// 動いていないか、もともと置けなかったものでなければ nil を返す。置き直せなければ、理由を覚えてエラーを返す。
 func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
 	if e.local != "" || e.failure == nil {
 		return nil
@@ -437,17 +437,17 @@ func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
 	case a == nil && errors.Is(err, domain.ErrNotReady):
 		return nil
 	case a == nil:
-		// 取り付けられなかったことは、attach が failAll で覚えて配信した。
+		// アタッチできなかったことは、attach が failAll で覚えて配信した。
 		return fmt.Errorf("set breakpoint in %s: %w", c, err)
 	case err != nil:
-		// 取り付け直したときに置き直し、e も置けなかった。
+		// アタッチし直したときに置き直し、e も置けなかった。
 		if e.local == "" {
 			return fmt.Errorf("set breakpoint in %s: %w", c, err)
 		}
 		b.onError(err)
 	}
 	if e.local != "" {
-		// 取り付け直したときに置き直した。
+		// アタッチし直したときに置き直した。
 		return nil
 	}
 	before := e.view()
@@ -464,8 +464,8 @@ func (b *Breakpoints) retry(ctx context.Context, e *breakpointEntry) error {
 	return nil
 }
 
-// forget は e を外して忘れる（mu を持って呼ぶ）。デバッガの中から外せなければ、そのコンポーネントにデバッガを取り付け直して
-// 残りを置き直し、誤りを OnError に渡す。
+// forget は e を外して忘れる（mu を持って呼ぶ）。デバッガの中から外せなければ、そのコンポーネントにデバッガをアタッチし直して
+// 残りを置き直し、エラーを OnError に渡す。
 func (b *Breakpoints) forget(ctx context.Context, e *breakpointEntry) {
 	err := b.clear(ctx, e)
 	if err == nil {
@@ -489,7 +489,7 @@ func (b *Breakpoints) forget(ctx context.Context, e *breakpointEntry) {
 }
 
 // place は、p にブレークポイントを置いて覚える（mu を持って呼ぶ）。コンポーネントが動いていなければ、置かずに覚える。
-// 取り付けられないか置けなければ、置かずに覚えて、その誤りとともに返す。場所の指定がなければ、覚えずに誤りを返す。
+// アタッチできないか置けなければ、置かずに覚えて、そのエラーとともに返す。場所の指定がなければ、覚えずにエラーを返す。
 func (b *Breakpoints) place(ctx context.Context, p domain.GoalBreakpoint) (BreakpointInfo, error) {
 	loc := p.Location
 	if loc.Function == "" && (loc.File == "" || loc.Line <= 0) {
@@ -605,9 +605,9 @@ func (b *Breakpoints) Continue(ctx context.Context, component domain.ComponentNa
 	return nil
 }
 
-// Refresh は、取り付けたコンポーネントのプロセスが起動し直されていたら取り付け直し、ブレークポイントを置き直す。
+// Refresh は、アタッチしたコンポーネントのプロセスが起動し直されていたらアタッチし直し、ブレークポイントを置き直す。
 // 動いていないコンポーネントからはデバッガを外し、ブレークポイントは、次に動いたときの Set か Refresh まで残す。
-// 置き直せなかったブレークポイントの誤りを、まとめて返す。
+// 置き直せなかったブレークポイントのエラーを、まとめて返す。
 func (b *Breakpoints) Refresh(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -620,9 +620,9 @@ func (b *Breakpoints) Refresh(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// Follow は、記録の対象が変わるたびに（w.WatchTargets の知らせ）Refresh を呼び、起動し直したプロセスに取り付け
-// 直してブレークポイントを置き直す（#342）。Refresh の誤りは OnError に渡して続ける。ctx が終わるまで戻らず、
-// ctx の誤りを返す。組み立てる側が、Breakpoints を作ったあとに別のゴルーチンで動かす。
+// Follow は、記録の対象が変わるたびに（w.WatchTargets の通知）Refresh を呼び、起動し直したプロセスにアタッチ
+// 直してブレークポイントを置き直す（#342）。Refresh のエラーは OnError に渡して続ける。ctx が終わるまで戻らず、
+// ctx のエラーを返す。組み立てる側が、Breakpoints を作ったあとに別のゴルーチンで動かす。
 func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
 	for range w.WatchTargets(ctx) {
 		if err := b.Refresh(ctx); err != nil {
@@ -647,7 +647,7 @@ func (b *Breakpoints) Close(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// stopped は、止まっているコンポーネントの取り付けと止まった位置を返す。
+// stopped は、止まっているコンポーネントのアタッチと止まった位置を返す。
 func (b *Breakpoints) stopped(component domain.ComponentName) (port.DebugSession, BreakpointStop, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -658,10 +658,10 @@ func (b *Breakpoints) stopped(component domain.ComponentName) (port.DebugSession
 	return a.session, *a.stop, nil
 }
 
-// attach は、component の今のプロセスに取り付けた状態にして返す（mu を持って呼ぶ）。取り付けたときと
-// プロセスが違えば外して取り付け直し、そのコンポーネントのブレークポイントを置き直す。動いていなければ、
-// 取り付けを外して nil と domain.ErrComponentNotRunning を返す。取り付けられたのに置き直せないブレークポイントがあれば、
-// 取り付けとともに、その誤りを返す。
+// attach は、component の今のプロセスにアタッチした状態にして返す（mu を持って呼ぶ）。アタッチしたときと
+// プロセスが違えば外してアタッチし直し、そのコンポーネントのブレークポイントを置き直す。動いていなければ、
+// デタッチして nil と domain.ErrComponentNotRunning を返す。アタッチできたのに置き直せないブレークポイントがあれば、
+// アタッチとともに、そのエラーを返す。
 func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName) (*attachment, error) {
 	process, ok := b.process(component)
 	a := b.attached[component]
@@ -669,7 +669,7 @@ func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName
 		return a, nil
 	}
 	if a != nil {
-		// 前のプロセスはもう終わっているはずなので、外すときの誤りは問わない。
+		// 前のプロセスはもう終わっているはずなので、外すときのエラーは問わない。
 		_ = b.detach(ctx, component, a)
 	}
 	if !ok {
@@ -765,7 +765,7 @@ func (b *Breakpoints) resumed(ctx context.Context, component domain.ComponentNam
 // プロセスが終わった）終わる。
 func (b *Breakpoints) watch(ctx context.Context, component domain.ComponentName, a *attachment) {
 	for ev := range a.session.Stopped() {
-		b.setPaused(a, true) // ほかのコンポーネントに取り付けているあいだは mu を取れないので、先に数え始める。
+		b.setPaused(a, true) // ほかのコンポーネントにアタッチしているあいだは mu を取れないので、先に数え始める。
 		b.mu.Lock()
 		if b.attached[component] != a {
 			b.setPaused(a, false)
@@ -845,7 +845,7 @@ func (b *Breakpoints) hasEntries(component domain.ComponentName) bool {
 	return false
 }
 
-// components は、ブレークポイントのあるコンポーネントと取り付けたコンポーネントを、名前の順に返す（mu を持って呼ぶ）。
+// components は、ブレークポイントのあるコンポーネントとアタッチしたコンポーネントを、名前の順に返す（mu を持って呼ぶ）。
 func (b *Breakpoints) components() []domain.ComponentName {
 	var out []domain.ComponentName
 	for _, e := range b.entries {

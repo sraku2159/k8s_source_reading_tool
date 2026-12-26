@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Sandboxes は、メモリの上だけでサンドボックスを持つ agent.SandboxAPI の偽の実装。IP は 10.244.0.2 から順に配る。
+// Sandboxes は、メモリの上だけでサンドボックスを持つ agent.SandboxAPI のフェイク実装。IP は 10.244.0.2 から順に配る。
 type Sandboxes struct {
 	mu     sync.Mutex
 	byUID  map[string]agent.Sandbox
@@ -61,7 +61,7 @@ func (s *Sandboxes) ListSandboxes(context.Context) ([]agent.Sandbox, error) {
 	return out, nil
 }
 
-// RunSandboxAPI は、agent.SandboxAPI の実装が共通に通すテスト。偽の実装、通信の実装、Node の Box の本物の実装が使う。
+// RunSandboxAPI は、agent.SandboxAPI の実装が共通に通すテスト。フェイク実装、通信の実装、Node の Box の本物の実装が使う。
 // newAPI は、テストごとにサンドボックスのない実装を返す。
 func RunSandboxAPI(t *testing.T, newAPI func(t *testing.T) agent.SandboxAPI) {
 	t.Helper()

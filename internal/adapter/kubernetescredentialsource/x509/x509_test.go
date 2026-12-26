@@ -78,7 +78,7 @@ func TestFilesHoldTheCAAndTheServiceAccountKey(t *testing.T) {
 	}
 }
 
-// コンテナごとの置き場に Files を置いて、それぞれのコンテナの x509issuer がコンポーネントの証明書を作ると、どれも同じ認証局で
+// コンテナごとのボリュームに Files を置いて、それぞれのコンテナの x509issuer がコンポーネントの証明書を作ると、どれも同じ認証局で
 // 検証でき、サービスアカウントの鍵はどのコンテナでも同じ（0014 の「決めたこと」）。
 func TestComponentsInSeparateBoxesShareTheCA(t *testing.T) {
 	ctx := t.Context()
@@ -122,7 +122,7 @@ func TestComponentsInSeparateBoxesShareTheCA(t *testing.T) {
 	}
 }
 
-// issueInBox は、箱の中のエージェントがすることをまねる。置かれたファイルを書き、箱のホスト名で置き換えた要求で証明書を作る。
+// issueInBox は、コンテナの中のエージェントがすることをまねる。置かれたファイルを書き、コンテナのホスト名で置き換えた要求で証明書を作る。
 func issueInBox(ctx context.Context, t *testing.T, dir string, files map[string][]byte, c domain.ComponentName, reqs []domain.CertificateRequest) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -173,7 +173,7 @@ func parse(t *testing.T, b []byte) *x509.Certificate {
 	return c
 }
 
-// 同じ名前の証明書を違う中身で要求するコンポーネントや、箱ごとに変わる置き換えを含む共有の証明書は受け付けない。
+// 同じ名前の証明書を違う中身で要求するコンポーネントや、コンテナごとに変わる置き換えを含む共有の証明書は受け付けない。
 func TestFilesRejectSharedCertificatesThatCannotBeShared(t *testing.T) {
 	tests := map[string]struct {
 		in     []domain.ComponentName

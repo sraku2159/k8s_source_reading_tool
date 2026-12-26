@@ -35,7 +35,7 @@ func (c *deletableCaptures) Delete(_ context.Context, id domain.CaptureID) error
 
 var retentionStart = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-// versionedTrace は、day 日目に edit の版で記録し、captures のマークを付けて終えたトレースを作る。
+// versionedTrace は、day 日目に edit のバージョンで記録し、captures のマークを付けて終えたトレースを作る。
 func versionedTrace(t *testing.T, traces port.TraceStore, day int, edit domain.EditVersionID, captures ...domain.CaptureID) domain.TraceID {
 	t.Helper()
 	h := domain.TraceHeader{Source: domain.ResolvedSource{Commit: "aaa"}, StartedAt: retentionStart.AddDate(0, 0, day)}
@@ -77,8 +77,8 @@ func exists(t *testing.T, traces port.TraceStore, id domain.TraceID) bool {
 	return err == nil
 }
 
-// Prune は、使われなくなってから7日（デフォルト）たった古い版のトレースを、関数の入口のスナップショットと一緒に消す。
-// ゴールに結んだトレース（閉じたゴールを含む）、使っている版のトレース、期限の前のトレースは消さない。スナップショットを
+// Prune は、使われなくなってから7日（デフォルト）たった古いバージョンのトレースを、関数の入口のスナップショットと一緒に消す。
+// ゴールに結んだトレース（閉じたゴールを含む）、使っているバージョンのトレース、期限の前のトレースは消さない。スナップショットを
 // 消せなかったトレースは残し、ほかは続ける。目録にないスナップショットは消えたものとして扱う。
 func TestPruneTraces(t *testing.T) {
 	ctx := t.Context()
@@ -89,7 +89,7 @@ func TestPruneTraces(t *testing.T) {
 	unreachable := versionedTrace(t, traces, 1, "v1", "c4") // スナップショットを消せない
 	goneCapture := versionedTrace(t, traces, 1, "v1", "c5") // スナップショットはもうない
 	recent := versionedTrace(t, traces, 2, "v2")            // v2 は 10日目に使われなくなる（期限の前）
-	current := versionedTrace(t, traces, 10, "", "c6")      // 一番新しい版
+	current := versionedTrace(t, traces, 10, "", "c6")      // 一番新しいバージョン
 	g := createGoal(t, goals, "Pod ができるまで")
 	if err := goals.AddTrace(ctx, g, linked); err != nil {
 		t.Fatal(err)
@@ -153,8 +153,8 @@ func TestTraceKeeping(t *testing.T) {
 	}
 }
 
-// 前の版に戻しただけで、まだ記録していないトレースは、消えないが、期限は前に決まったまま。別の版に替えるとすぐに消えうるので、「使っている
-// 版」と分けて返す。
+// 前のバージョンに戻しただけで、まだ記録していないトレースは、消えないが、期限は前に決まったまま。別のバージョンに替えるとすぐに消えうるので、「使っている
+// バージョン」と分けて返す。
 func TestTraceKeepingOfTheRunningVersion(t *testing.T) {
 	traces := tracestorefake.New()
 	goals := newPlainGoals(t)
@@ -183,7 +183,7 @@ func TestTraceKeepingOfTheRunningVersion(t *testing.T) {
 	}
 }
 
-// 今動いている版のトレースは、一番新しいトレースと版が違っても消さない（前の版に戻してビルドし直したとき）。
+// 今動いているバージョンのトレースは、一番新しいトレースとバージョンが違っても消さない（前のバージョンに戻してビルドし直したとき）。
 func TestPruneKeepsRunningVersion(t *testing.T) {
 	traces := tracestorefake.New()
 	back := versionedTrace(t, traces, 0, "v1")

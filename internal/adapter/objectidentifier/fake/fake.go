@@ -1,4 +1,4 @@
-// Package fake は port.ObjectIdentifier の偽の実装。観測する箇所ごとに決めたオブジェクトを返す。
+// Package fake は port.ObjectIdentifier のフェイク実装。観測する箇所ごとに決めたオブジェクトを返す。
 package fake
 
 import (
@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Identifier は port.ObjectIdentifier の偽の実装。Refs は観測する箇所の ID から、そのイベントが指す
+// Identifier は port.ObjectIdentifier のフェイク実装。Refs は観測する箇所の ID から、そのイベントが指す
 // オブジェクトへ。Creations は観測する箇所の ID から、そのイベントが作ったオブジェクトへ。
 type Identifier struct {
 	Refs      map[domain.ProbeID][]domain.ObjectRef

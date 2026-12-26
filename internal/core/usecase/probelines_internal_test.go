@@ -9,7 +9,7 @@ import (
 
 func TestMoveProbeLines(t *testing.T) {
 	const f = "pkg/a.go"
-	// コミットの中身の3行目に1行足し、5行目を書き換えた版。
+	// コミットの中身の3行目に1行足し、5行目を書き換えたバージョン。
 	lm := domain.NewLineMap([]byte("1\n2\n3\n4\n5\n6\n"), []byte("1\n2\nadded\n3\n4\nfive\n6\n"))
 	line := func(id domain.ProbeID, file string, n int) domain.Probe {
 		return domain.Probe{ID: id, Component: "c", Function: "f", File: file, Line: n}

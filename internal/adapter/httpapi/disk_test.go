@@ -20,7 +20,7 @@ import (
 type stubDisk struct {
 	report usecase.DiskReport
 	space  usecase.BuildSpace
-	// removed は、消すように頼まれたもの。removeErr は、そのときに返す誤り。
+	// removed は、消すように頼まれたもの。removeErr は、そのときに返すエラー。
 	removed   *[]usecase.DiskRemoval
 	removeErr error
 }

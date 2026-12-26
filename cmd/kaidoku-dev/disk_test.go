@@ -15,7 +15,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// ソース、ビルドのキャッシュ、バイナリ、ツールが、それぞれの置き場から一覧に出て、使っていないバージョンは消せる。コンポーネントの
+// ソース、ビルドのキャッシュ、バイナリ、ツールが、それぞれのディレクトリから一覧に出て、使っていないバージョンは消せる。コンポーネントの
 // データは数えない。
 func TestAppServesDiskUsage(t *testing.T) {
 	work, shared := t.TempDir(), t.TempDir()
@@ -86,7 +86,7 @@ func TestAppServesDiskUsage(t *testing.T) {
 	}
 }
 
-// ツールは、共有の置き場の中だけを数え（使う人の mise などは数えない）、Delve はビルドのコンテナが入れる場所を数える。
+// ツールは、共有ボリュームの中だけを数え（使う人の mise などは数えない）、Delve はビルドのコンテナが入れる場所を数える。
 func TestSharedToolsAreInTheSharedDirectory(t *testing.T) {
 	tools := sharedTools(sharedDir, buildBox, []domain.ComponentName{"etcd"})
 	for _, d := range tools {

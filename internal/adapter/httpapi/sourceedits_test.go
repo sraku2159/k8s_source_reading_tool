@@ -21,7 +21,7 @@ func (f *fixture) sourceEditClient() uiv1connect.SourceEditServiceClient {
 	return uiv1connect.NewSourceEditServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
 
-// stubEdits は、受け取った指定を覚え、決めた答えか誤りを返す SourceEdits。
+// stubEdits は、受け取った指定を覚え、決めた答えかエラーを返す SourceEdits。
 type stubEdits struct {
 	saved   []usecase.EditRequest
 	listed  []domain.ComponentName
@@ -49,7 +49,7 @@ func (s *stubEdits) Get(_ context.Context, id domain.EditVersionID) (domain.Edit
 	return s.version, s.err
 }
 
-// 版を残す指定が SourceEdits に届き、版の一覧と中身が .proto の形で返る。
+// バージョンを残す指定が SourceEdits に届き、バージョンの一覧と中身が .proto の形で返る。
 func TestSourceEditService(t *testing.T) {
 	created := time.Date(2026, 12, 16, 13, 0, 0, 0, time.UTC)
 	stub := &stubEdits{
@@ -106,7 +106,7 @@ func TestSourceEditService(t *testing.T) {
 	}
 }
 
-// 指定の誤りは SourceEdits に届く前に invalid_argument を返し、SourceEdits の誤りはその種類の code で返る。
+// 指定のエラーは SourceEdits に届く前に invalid_argument を返し、SourceEdits のエラーはその種類の code で返る。
 func TestSourceEditServiceErrors(t *testing.T) {
 	stub := &stubEdits{}
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Edits = stub }).sourceEditClient()
@@ -150,7 +150,7 @@ func TestSourceEditServiceErrors(t *testing.T) {
 	}
 }
 
-// 版の置き場がなければ、SourceEditService と、版を重ねる RebuildComponent は failed_precondition を返す。
+// バージョンの保存先がなければ、SourceEditService と、バージョンを重ねる RebuildComponent は failed_precondition を返す。
 func TestSourceEditsNotConfigured(t *testing.T) {
 	f := newFixture(t)
 	f.built("kube-apiserver")
@@ -174,7 +174,7 @@ func TestSourceEditsNotConfigured(t *testing.T) {
 	}
 }
 
-// RebuildComponent の edit は、その版を重ねてビルドし直す。
+// RebuildComponent の edit は、そのバージョンを重ねてビルドし直す。
 func TestRebuildComponentWithEdit(t *testing.T) {
 	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.Edits = &stubEdits{} })
 	f.built("kube-apiserver")

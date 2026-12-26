@@ -56,7 +56,7 @@ func sourceFile(name domain.ComponentName) string {
 	return kcmSource
 }
 
-// controlPlane は、偽のカタログが返すフェーズ1のコントロールプレーンの定義。
+// controlPlane は、フェイクのカタログが返すフェーズ1のコントロールプレーンの定義。
 var controlPlane = catalogfake.ControlPlane()
 
 func names() []domain.ComponentName {
@@ -67,8 +67,8 @@ func names() []domain.ComponentName {
 	return out
 }
 
-// repositories は、SourceSpec.Location ごとに偽のリポジトリを振り分ける。
-// 偽のリポジトリは1つのリモートと1つの作業ツリーしか知らないので、別のリポジトリへの切り替えをこれで模す。
+// repositories は、SourceSpec.Location ごとにフェイクのリポジトリを振り分ける。
+// フェイクのリポジトリは1つのリモートと1つの作業ツリーしか知らないので、別のリポジトリへの切り替えをこれで模す。
 type repositories map[string]port.SourceFetcher
 
 var _ port.SourceFetcher = repositories(nil)
@@ -99,8 +99,8 @@ func (r repositories) Fetch(ctx context.Context, src domain.ResolvedSource, dest
 
 // newRepositories は、Kubernetes の上流（v1.36.0 と v1.37.0）、フォーク、上流の手元の作業ツリー（workTree）と、
 // etcd のリポジトリ（v3.6.8、v3.6.9、v3.7.0）とその手元の作業ツリー（etcdWorkTree、v3.6.9）を用意する。
-// Kubernetes の上流は Go の版を .go-version に、フォークは go.mod だけに書く。Kubernetes の各参照先は、
-// 依存の情報（偽の dependencyreader の形）に etcd の版を書く。
+// Kubernetes の上流は Go のバージョンを .go-version に、フォークは go.mod だけに書く。Kubernetes の各参照先は、
+// 依存の情報（フェイクの dependencyreader の形）に etcd のバージョンを書く。
 func newRepositories(t *testing.T, workTree, etcdWorkTree string) repositories {
 	t.Helper()
 	files := func(version, goVersion, etcdVersion string) map[string]string {
@@ -144,8 +144,8 @@ func newRepositories(t *testing.T, workTree, etcdWorkTree string) repositories {
 	return repositories{upstream: up, fork: fk, workTree: up, etcdRepo: et, etcdWorkTree: et}
 }
 
-// observedBuilds は偽の BuildRunner を包み、ビルドに渡ったソースコードの中身と計画を記録する。
-// ビルドの成否と状態は、包んだ偽の BuildRunner がそのまま決める。
+// observedBuilds はフェイクの BuildRunner を包み、ビルドに渡ったソースコードの中身と計画を記録する。
+// ビルドの成否と状態は、包んだフェイクの BuildRunner がそのまま決める。
 type observedBuilds struct {
 	port.BuildRunner
 
@@ -223,13 +223,13 @@ func (h *harness) checkoutEtcd(ref string) {
 type setup struct {
 	// broken は、どの参照先でもビルドに失敗させるコンポーネント。
 	broken domain.ComponentName
-	// failWhen は、コンポーネントごとに、偽の runtime がビルドを失敗させる条件。
+	// failWhen は、コンポーネントごとに、フェイクの runtime がビルドを失敗させる条件。
 	failWhen map[domain.ComponentName]func(domain.BuildSource) bool
 	// nodes は、Node を模擬するもの。nil なら Node を用意しない。
 	nodes port.NodeSimulator
 	// leases は、起動する前に Lease を消すもの。nil なら消さない。
 	leases port.LeaseRemover
-	// edits は、書き換えた版の置き場。nil なら書き換えた版でビルドし直せない。
+	// edits は、書き換えのバージョンの保存先。nil なら書き換えのバージョンでビルドし直せない。
 	edits port.SourceEdits
 	// kubernetesDefault は、kubernetes のソースの定義のデフォルト。空なら定義にデフォルトを持たせない。
 	kubernetesDefault domain.SourceSpec
@@ -374,7 +374,7 @@ func (h *harness) restartBackend() {
 	}
 }
 
-// withDefault は、defs のうち name の定義のデフォルトを spec にした写しを返す。
+// withDefault は、defs のうち name の定義のデフォルトを spec にしたコピーを返す。
 func withDefault(defs []domain.SourceDefinition, name domain.SourceName, spec domain.SourceSpec) []domain.SourceDefinition {
 	out := slices.Clone(defs)
 	for i := range out {
@@ -386,7 +386,7 @@ func withDefault(defs []domain.SourceDefinition, name domain.SourceName, spec do
 }
 
 // start は、kubernetes のソースの参照先に spec を指定して Start を呼び、kubernetes のソースを返す。
-// etcd のソースは定義の既定（依存に従う）にする。
+// etcd のソースは定義のデフォルト（依存に従う）にする。
 func (h *harness) start(ctx context.Context, spec domain.SourceSpec) (domain.BuildSource, error) {
 	sources, err := h.cluster.Start(ctx, domain.StartSpec{Pins: pins(spec, domain.SourceSpec{})})
 	if err != nil {
@@ -472,7 +472,7 @@ func (h *harness) subscribe(ctx context.Context) *watch {
 	return w
 }
 
-// drain は、たまっている状態の変化をすべて取り出す。偽の実装は状態を同期で流すので、
+// drain は、たまっている状態の変化をすべて取り出す。フェイク実装は状態を同期で流すので、
 // 操作が戻った時点で、その操作による変化はすべてたまっている。
 func (w *watch) drain() []domain.StateChange {
 	var out []domain.StateChange

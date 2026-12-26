@@ -23,8 +23,8 @@ import { FailureAlert } from "../../ui/FailureAlert";
 /**
  * サブゴールの下書き（docs/decisions/0023-goal-driven-reading.md の 1）。ゴールに結んだトレースから1つを選び（一番新しく
  * 送ったものを初めから選んでおく）、下書きを作る。下書きの各項目は、範囲の始まりと終わりのステップを出し、モーダルで
- * ずらせる。「サブゴールにする」で、サブゴールの欄をこの下書きで置き換える（サブゴールがあれば先に確かめる）。置き換えた
- * 中身は、ほかの欄と一緒に「保存する」で残す。
+ * ずらせる。「サブゴールにする」で、サブゴールの入力フォームをこの下書きで置き換える（サブゴールがあれば先に確かめる）。置き換えた
+ * 中身は、ほかの入力と一緒に「保存する」で残す。
  */
 export function SubgoalDraftTools({
   traceIds,
@@ -123,7 +123,7 @@ function DraftFromTraces({
   );
 }
 
-/** 下書きを、サブゴールの欄に入れる形にする。説明はサブゴールのメモに入れ、範囲は trace のステップにする。 */
+/** 下書きを、サブゴールの入力フォームに入れる形にする。説明はサブゴールのメモに入れ、範囲は trace のステップにする。 */
 export function draftsToSubgoals(trace: Trace, drafts: readonly SubgoalDraft[]): SubgoalEdit[] {
   return drafts.map((d) => ({
     title: d.title,

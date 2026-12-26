@@ -66,7 +66,7 @@ func (c *Captures) keepMissingBinaries() error {
 	return errors.Join(errs...)
 }
 
-// readMetas は、置き場にある目録をすべて読む。並びは決めない。
+// readMetas は、ディレクトリにある目録をすべて読む。並びは決めない。
 func (c *Captures) readMetas() ([]meta, error) {
 	entries, err := os.ReadDir(c.cfg.Dir)
 	if err != nil {

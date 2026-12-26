@@ -54,7 +54,7 @@ type TraceReading struct {
 	Lines   *LineDetails
 }
 
-// SourceLocator は、最後に成功したビルドのソースと、参照先ごとのソースの置き場を返す。*Cluster が満たす。
+// SourceLocator は、最後に成功したビルドのソースと、参照先ごとのソースのディレクトリを返す。*Cluster が満たす。
 type SourceLocator interface {
 	SourceLister
 	PreparedAt(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) (domain.PreparedSource, error)

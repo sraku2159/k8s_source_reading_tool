@@ -12,7 +12,7 @@ package ebpf_test
 //
 // ソースは、バイナリをビルドした参照先のソースの git の作業ツリー（絶対パス）。組み込みの行の定義の行は、その HEAD の
 // コミットのファイルから探す（#783）。
-// 取り付けて観測箇所を置き終えると、KAIDOKU_EXP_OUT に .ready を足したファイルを作る（送信を始める合図）。
+// アタッチして観測箇所を置き終えると、KAIDOKU_EXP_OUT に .ready を足したファイルを作る（送信を始める合図）。
 
 import (
 	"context"
@@ -42,7 +42,7 @@ type recorded struct {
 	Lost      int                  `json:"lost,omitempty"`
 }
 
-// recordedOf は、追跡が流したものを書き出す形にする。捨てた数の知らせは Lost だけを持つ。
+// recordedOf は、追跡が流したものを書き出す形にする。捨てた数の通知は Lost だけを持つ。
 func recordedOf(te domain.TracerEvent) recorded {
 	if l := te.Lost; l != nil {
 		return recorded{Component: l.Component, Time: l.Time.UnixNano(), Lost: l.Count}

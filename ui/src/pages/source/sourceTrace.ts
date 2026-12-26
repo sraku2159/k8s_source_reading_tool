@@ -17,13 +17,13 @@ export function useSourceTrace(): string {
 export const traceSourceMissingNote =
   "トレースから開いたので、記録したときのソースの中を探しました（記録が残っていなければ、最後のビルドのソースの中）。そのソースが手元から消えているときは、同じコミットで起動し直すと、取り直して開けるようになることがあります。";
 
-/** 開いたソースについての知らせ。warn は、読むときに気を付けることがあるとき。 */
+/** 開いたソースについての通知。warn は、読むときに気を付けることがあるとき。 */
 export interface SourceNotice {
   text: string;
   warn: boolean;
 }
 
-/** トレースから開いたソースのうち、知らせを決めるのに使うもの。 */
+/** トレースから開いたソースのうち、通知を決めるのに使うもの。 */
 type OpenedSource = Pick<OpenSourceResponse, "commit" | "traceSource">;
 
 /** 参照先の指定とコミット（例: v1.36.0、コミット 0123456789ab）。指定がなければコミットだけ。 */

@@ -14,7 +14,7 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// FieldError は、定義のファイルの誤りと、誤りのある項目のパス（例: components[2]）。
+// FieldError は、定義のファイルのエラーと、エラーのある項目のパス（例: components[2]）。
 type FieldError struct {
 	Field string
 	Err   error
@@ -24,7 +24,7 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Err.Error() }
 func (e *FieldError) Unwrap() error { return e.Err }
 
 // Unmarshal は、定義のファイルの中身 b（YAML か、protobuf の JSON の形）を m に読む。知らない項目、同じ項目の
-// 重なり、2つ目以降の YAML の文書は誤りにする（黙って捨てない）。誤りのある項目が分かれば *FieldError を返す。
+// 重なり、2つ目以降の YAML の文書はエラーにする（黙って捨てない）。エラーのある項目が分かれば *FieldError を返す。
 // 中身のないファイル（コメントだけなど）は、空の m にする。
 func Unmarshal(b []byte, m proto.Message) error {
 	proto.Reset(m)
@@ -75,11 +75,11 @@ func HasSecondDocument(b []byte) bool {
 	return false
 }
 
-// protojsonPosition は、protojson の誤りの前置き。JSON に直したあとの位置なので、YAML を書いた人には役に立たない。
-// 空白は、protojson が誤りの文に頼らせないためにふつうの空白と NBSP を使い分ける。
+// protojsonPosition は、protojson のエラーの前置き。JSON に直したあとの位置なので、YAML を書いた人には役に立たない。
+// 空白は、protojson がエラーの文に頼らせないためにふつうの空白と NBSP を使い分ける。
 var protojsonPosition = regexp.MustCompile(`^proto:[\s\x{a0}]*(syntax error[\s\x{a0}]*)?(\(line \d+:\d+\):[\s\x{a0}]*)?`)
 
-// locate は、protojson が j を m に読めなかった誤り err に、直下の項目か、その並びの何番目かを添える。項目を1つずつ
+// locate は、protojson が j を m に読めなかったエラー err に、直下の項目か、その並びの何番目かを添える。項目を1つずつ
 // 読み直して、読めない最初のもの（項目の名前の順）を探す。見つからなければ、前置きを除いた err を返す。
 func locate(j []byte, m proto.Message, err error) error {
 	plain := func(err error) error {

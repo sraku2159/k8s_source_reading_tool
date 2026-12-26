@@ -21,7 +21,7 @@ const handler = {
 };
 const main = { function: "main.main", file: "cmd/kube-scheduler/scheduler.go", line: 30n };
 
-/** 置いたものと止まりを覚える偽の BreakpointService。続きを実行すると止まりを消す。 */
+/** 置いたものと止まりを覚えるフェイクの BreakpointService。続きを実行すると止まりを消す。 */
 function fakeBreakpoints(overrides: FakeServices["breakpoints"] = {}) {
   const placed: Breakpoint[] = [];
   let stops: BreakpointStopped[] = [];

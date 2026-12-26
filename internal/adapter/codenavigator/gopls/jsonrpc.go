@@ -15,7 +15,7 @@ import (
 // LSP の JSON-RPC 2.0 のメッセージを Content-Length の枠で読み書きする、最小限の接続。
 // experiments/code-nav/internal/lsp の計測用のクライアントを元にしている。
 
-// maxMessageBytes は1つのメッセージの大きさの上限。gopls の答えは大きくても数 MB なので、壊れた Content-Length で
+// maxMessageBytes は1つのメッセージの大きさの上限。gopls の応答は大きくても数 MB なので、壊れた Content-Length で
 // メモリを使い切らないように上限を置く。
 const maxMessageBytes = 256 << 20
 

@@ -1,10 +1,10 @@
-// Package x509 は port.AgentCredentialIssuer の本物の実装。crypto/x509 で、構成ごとの認証局と、各箱のエージェントの
+// Package x509 は port.AgentCredentialIssuer の本物の実装。crypto/x509 で、構成ごとの認証局と、各コンテナのエージェントの
 // サーバーの証明書、バックエンドのクライアントの証明書を作る（docs/decisions/0010-agent-api.md の「決めたこと」の2）。
 //
 // Config.Dir があれば、作った認証局と証明書と鍵を、その下の構成の名前のディレクトリに権限 0600 のファイルで置き、
 // 次の呼び出しで使い回す。期限まで Config.Renew より短いもの、壊れたもの、定義と合わないものだけを作り直す。
-// 同じ構成で2回 `up` しても箱に渡す証明書が変わらないので、動いている箱を起動し直さずに済む（Issue #443）。
-// Config.Dir がなければ、呼ぶたびにメモリの中だけで作り、どこにも書かない（テストと偽の実装のため）。
+// 同じ構成で2回 `up` してもコンテナに渡す証明書が変わらないので、動いているコンテナを起動し直さずに済む（Issue #443）。
+// Config.Dir がなければ、呼ぶたびにメモリの中だけで作り、どこにも書かない（テストとフェイク実装のため）。
 package x509
 
 import (
@@ -37,11 +37,11 @@ const (
 	DefaultValidity = 365 * 24 * time.Hour
 	// DefaultRenew は Config.Renew のデフォルト。期限までこれより短くなったら作り直す。
 	DefaultRenew = 30 * 24 * time.Hour
-	// clockSkew だけ NotBefore を前にずらす（箱と Mac の時計のずれ）。
+	// clockSkew だけ NotBefore を前にずらす（コンテナと Mac の時計のずれ）。
 	clockSkew = time.Hour
 )
 
-// ファイルの名前（.crt と .key を付ける）。箱の名前と重ならないように、箱の証明書には前に box- を付ける。
+// ファイルの名前（.crt と .key を付ける）。コンテナの名前と重ならないように、コンテナの証明書には前に box- を付ける。
 const (
 	caFile     = "ca"
 	boxPrefix  = "box-"
@@ -119,7 +119,7 @@ func (i *Issuer) Issue(_ context.Context, def domain.RuntimeDefinition) (map[str
 	return out, nil
 }
 
-// store は、構成 name の置き場を返す。Dir がなければ、何も読まず何も書かない置き場。
+// store は、構成 name のディレクトリを返す。Dir がなければ、何も読まず何も書かないディレクトリ。
 func (i *Issuer) store(name string) (store, error) {
 	if i.dir == "" {
 		return store{}, nil
@@ -141,7 +141,7 @@ type keyPair struct {
 	certPEM, keyPEM []byte
 }
 
-// leafSpec は、箱やバックエンドの証明書に求める中身。
+// leafSpec は、コンテナやバックエンドの証明書に求める中身。
 type leafSpec struct {
 	cn    string
 	dns   []string
@@ -243,7 +243,7 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-// store は、証明書と鍵のファイルの置き場。dir が空なら、何も読まず（load はいつも失敗する）、何も書かない。
+// store は、証明書と鍵のファイルのディレクトリ。dir が空なら、何も読まず（load はいつも失敗する）、何も書かない。
 type store struct{ dir string }
 
 var errNoStore = errors.New("no directory")

@@ -233,7 +233,7 @@ func TestCaptureServiceInvalid(t *testing.T) {
 		if connect.CodeOf(err) != c.want {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
-		// 誤りの種類の名前は、HTTP を通っても誤りのメタデータに残る（画面はこれで見分ける）。
+		// エラーの種類の名前は、HTTP を通ってもエラーのメタデータに残る（画面はこれで見分ける）。
 		if c.want != connect.CodeFailedPrecondition {
 			continue
 		}

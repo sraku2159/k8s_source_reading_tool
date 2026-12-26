@@ -7,7 +7,7 @@ export interface UndecidedGroup {
   args: string[];
   /** 調べられなかった原因の文。 */
   reason: string;
-  /** 元のエラーの文。1つの誤りを1行にする。 */
+  /** 元のエラーの文。1つのエラーを1行にする。 */
   detail: string;
 }
 

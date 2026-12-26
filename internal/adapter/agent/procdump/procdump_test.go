@@ -101,7 +101,7 @@ func TestDump(t *testing.T) {
 	expectState(t, pid, true)
 }
 
-// gcore が失敗したら、半端なファイルを残さず誤りを返す。
+// gcore が失敗したら、半端なファイルを残さずエラーを返す。
 func TestDumpFailure(t *testing.T) {
 	d := New(Config{Gcore: "false"})
 	core := filepath.Join(t.TempDir(), "x.core")
@@ -119,11 +119,11 @@ func TestProcStateReadsAfterTheCommandName(t *testing.T) {
 	}
 }
 
-// gcore が書いているあいだも、ダンプは持ち主だけが入れるディレクトリの中にある（umask が 022 でも）。
+// gcore が書いているあいだも、ダンプは所有者だけが入れるディレクトリの中にある（umask が 022 でも）。
 func TestDumpWritesInsideAPrivateDirectory(t *testing.T) {
 	dir := t.TempDir()
 	seen := filepath.Join(dir, "seen")
-	// 偽の gcore: 書く先のディレクトリの権限を seen に残し、ファイルを書く。
+	// フェイクの gcore: 書く先のディレクトリの権限を seen に残し、ファイルを書く。
 	gcore := filepath.Join(dir, "gcore")
 	script := "#!/bin/sh\nset -e\nprefix=$2\nstat -c %a \"$(dirname \"$prefix\")\" > " + seen + "\necho core > \"$prefix.$3\"\n"
 	if err := os.WriteFile(gcore, []byte(script), 0o700); err != nil {

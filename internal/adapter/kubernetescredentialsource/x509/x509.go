@@ -69,7 +69,7 @@ func New(cfg Config) (*Source, error) {
 }
 
 // Files は port.KubernetesCredentialSource.Files。認証局の証明書と鍵と、構成のコンポーネントのうち2つ以上が
-// 要求する証明書と鍵を返す。クライアントの kubeconfig は返さない（箱の中で、置かれた認証局から作る）。
+// 要求する証明書と鍵を返す。クライアントの kubeconfig は返さない（コンテナの中で、置かれた認証局から作る）。
 func (s *Source) Files(ctx context.Context, def domain.RuntimeDefinition) (map[string][]byte, error) {
 	if err := def.Validate(); err != nil {
 		return nil, fmt.Errorf("kubernetes credentials: %w", err)
@@ -97,7 +97,7 @@ func (s *Source) Files(ctx context.Context, def domain.RuntimeDefinition) (map[s
 }
 
 // sharedRequests は、構成のコンポーネントのうち2つ以上が同じ名前で要求する証明書を、名前の順に返す。同じ名前で
-// 違う中身を要求するものや、箱ごとに変わる置き換え（{{...}}）を含むものは、どの箱でも同じものにできないので受け付けない。
+// 違う中身を要求するものや、コンテナごとに変わる置き換え（{{...}}）を含むものは、どのコンテナでも同じものにできないので受け付けない。
 func (s *Source) sharedRequests(ctx context.Context, def domain.RuntimeDefinition) ([]domain.CertificateRequest, error) {
 	byName := map[string]domain.CertificateRequest{}
 	users := map[string]int{}

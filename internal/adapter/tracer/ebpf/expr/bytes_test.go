@@ -7,7 +7,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/ebpf/expr"
 )
 
-// flatMemory は、番地 base から始まる buf だけがあるメモリ。hidden の範囲は読めない（メモリに載っていないページ）。
+// flatMemory は、アドレス base から始まる buf だけがあるメモリ。hidden の範囲は読めない（メモリに載っていないページ）。
 type flatMemory struct {
 	base   uint64
 	buf    []byte
@@ -28,17 +28,17 @@ func (m flatMemory) ReadAt(p []byte, addr int64) (int, error) {
 }
 
 // TestBytesToBoundary は、OpBytes の Size が BytesToBoundary のとき、長さが読めなければ次の 4 KiB の境目まで
-// （MaxBytes まで）写すこと（#686）。長さが読めれば BytesTruncate と同じ。
+// （MaxBytes まで）コピーすること（#686）。長さが読めれば BytesTruncate と同じ。
 func TestBytesToBoundary(t *testing.T) {
 	const base = 0x10000
 	mem := flatMemory{base: base, buf: make([]byte, 4*expr.BoundaryBytes), hidden: [][2]uint64{{0x100, 0x200}}}
-	mem.buf[0] = 24 // 番地 base に置いた長さ
+	mem.buf[0] = 24 // アドレス base に置いた長さ
 	cases := []struct {
 		name    string
 		addr    uint64
 		size    uint8
-		lenAddr int64 // 長さを読む番地。0x100 は読めない
-		want    int   // 写すバイト数。-1 なら写さない
+		lenAddr int64 // 長さを読むアドレス。0x100 は読めない
+		want    int   // コピーするバイト数。-1 ならコピーしない
 	}{
 		{"length readable", base + 8, expr.BytesToBoundary, base, 24},
 		{"length unreadable, near the boundary", base + expr.BoundaryBytes - 10, expr.BytesToBoundary, 0x100, 10},

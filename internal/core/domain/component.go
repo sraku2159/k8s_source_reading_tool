@@ -256,9 +256,9 @@ type BuildSource struct {
 	Dir string
 	// GoVersion は、ビルドに使う Go のバージョン（GoVersionRules で Dir から決めたもの）。参照先ごとに違う。
 	GoVersion string
-	// Edit は、ソースに重ねる書き換えの版。書き換えがなければ空。Overlay は、その版を書き出したファイルを元のファイルに
+	// Edit は、ソースに重ねる書き換えのバージョン。書き換えがなければ空。Overlay は、そのバージョンを書き出したファイルを元のファイルに
 	// 重ねる go build -overlay の JSON（GoOverlayJSON）の、ビルドを行うマシンの中の絶対パス。Edit が空なら空
-	// （docs/decisions/0029-source-edit-versions.md）。Overlay のパスには Edit を含める（版が変われば計画の Command も
+	// （docs/decisions/0029-source-edit-versions.md）。Overlay のパスには Edit を含める（バージョンが変われば計画の Command も
 	// 変わり、Edit を渡さない先でも別のビルドと分かるように）。
 	Edit    EditVersionID
 	Overlay string
@@ -321,11 +321,11 @@ func (p BuildPlan) SameBuild(q BuildPlan) bool {
 	return p.ID() != "" && p.ID() == q.ID()
 }
 
-// Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。
+// Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりにアタッチする。
 type Process struct {
 	Component ComponentName
 	// PID は、そのコンポーネントを置いた Box の中の PID（Box のエージェントから見た PID）。バックエンドのプロセスから
-	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡の取り付けは Box のエージェントが行う。
+	// 見た PID ではない（docs/decisions/0006-runtime-topology.md）。追跡のアタッチは Box のエージェントが行う。
 	PID int
 	// BinaryPath は、起動したバイナリの、Box の中の絶対パス。ビルドの計画の Binary ではなく、ビルドが成功したときに
 	// port.BuildRunner の実装が起動用に複製したもの（中身は計画の Binary と同じ）。実装は、このファイルの中身を

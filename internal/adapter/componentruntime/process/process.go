@@ -1,7 +1,7 @@
 // Package process は port.ComponentRuntime の実装。バックエンドと同じマシンの中で、コンポーネントをビルドし、
 // できたバイナリを子プロセスとして起動、停止する。プロセスグループとシグナルを使うので、Unix（マシンの中の Linux）で動かす。
 //
-// # 置き場
+// # ディレクトリ
 //
 // Config.Dir の下を次のように使う。
 //
@@ -16,8 +16,8 @@
 // 起動する。複製は、最後に成功したビルドのものと、動いているプロセスが使っているものだけを残し、ほかは
 // 次に成功したビルドのときに消す。
 //
-// 最後に成功したビルドの記録は last-build.json にも書き、New は残っていればそれを読み戻す。箱のエージェントが
-// 起動し直しても（箱ごとの置き場は残る）、前のビルドの複製で起動でき、LastBuild は前の成功を返す（#385）。
+// 最後に成功したビルドの記録は last-build.json にも書き、New は残っていればそれを読み戻す。コンテナのエージェントが
+// 起動し直しても（コンテナごとのボリュームは残る）、前のビルドの複製で起動でき、LastBuild は前の成功を返す（#385）。
 // 記録が読めない、複製のパスがその builds の下でない、複製がないときは読み戻さず、ビルドしていない状態にする。
 // 失敗したビルドは記録しない（起動し直したあとは、最後に成功したビルドの状態になる）。
 //
@@ -32,15 +32,15 @@
 //	{{name}}   コンポーネントの名前
 //	{{data}}   コンポーネントのデータのディレクトリ（絶対パス。起動の前に作り、ResetData で消す）
 //	{{certs}}  証明書のディレクトリ（絶対パス。すべてのコンポーネントで共通）
-//	{{host:<コンポーネント>}}  そのコンポーネントにつなぎに行くときのホスト（Config.Hosts。既定は 127.0.0.1）
-//	{{bind}}       待ち受けのアドレス（Config.BindAddress。既定は 127.0.0.1）
-//	{{advertise}}  ほかに知らせる自分の IP アドレス（Config.AdvertiseAddress。既定は 127.0.0.1）
+//	{{host:<コンポーネント>}}  そのコンポーネントにつなぎに行くときのホスト（Config.Hosts。デフォルトは 127.0.0.1）
+//	{{bind}}       待ち受けのアドレス（Config.BindAddress。デフォルトは 127.0.0.1）
+//	{{advertise}}  ほかに知らせる自分の IP アドレス（Config.AdvertiseAddress。デフォルトは 127.0.0.1）
 //
-// 既定の値は、すべてのコンポーネントを1つのマシンに置く配置のもの。コンポーネントを箱に分けるときは、Hosts に
-// 箱の名前を、BindAddress に 0.0.0.0 を、AdvertiseAddress に箱の IP アドレスを渡す。
+// デフォルトの値は、すべてのコンポーネントを1つのマシンに置く配置のもの。コンポーネントをコンテナに分けるときは、Hosts に
+// コンテナの名前を、BindAddress に 0.0.0.0 を、AdvertiseAddress にコンテナの IP アドレスを渡す。
 //
 // 定義の Certificates の DNSNames と IPAddresses にも {{host:<コンポーネント>}} を書ける。置き換えた値は、
-// IP アドレスなら IPAddresses に、そうでなければ DNSNames に入れ、同じ値は1つにする（既定の 127.0.0.1 は
+// IP アドレスなら IPAddresses に、そうでなければ DNSNames に入れ、同じ値は1つにする（デフォルトの 127.0.0.1 は
 // IPAddresses に入る）。
 //
 // 知らない名前のプレースホルダーがあると、Start は domain.ErrInvalidArgument を返す。設定値は、Flags を
@@ -63,16 +63,16 @@
 // ログに残して、待たせずに起動する。
 //
 // 子プロセスは自分のプロセスグループで動かす。Stop は、プロセスグループに SIGTERM を送り、Config.StopTimeout の
-// あいだに終わらなければ SIGKILL を送る。SIGKILL を送っても、ほかのプロセス（デバッガなど）が ptrace で取り付いたままだと、
-// プロセスは残る。Config.KillTimeout を過ぎても残っていれば、状態を domain.StateShuttingDown のままにし、取り付いている
-// プロセスを書いた誤りを返す。あとでなくなったら domain.StateStopped にする。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
+// あいだに終わらなければ SIGKILL を送る。SIGKILL を送っても、ほかのプロセス（デバッガなど）が ptrace でアタッチしたままだと、
+// プロセスは残る。Config.KillTimeout を過ぎても残っていれば、状態を domain.StateShuttingDown のままにし、アタッチしている
+// プロセスを書いたエラーを返す。あとでなくなったら domain.StateStopped にする。プロセスが自分で終わったときは、状態を domain.StateFailed にし、その変化に
 // 終了コード（domain.StateChange.Exit）を載せる。
 // バックエンドを終えるときは Close で、動いているすべてのコンポーネントを止める。返す domain.Process の PID は、
-// あとでデバッガを取り付けるのに使える。
+// あとでデバッガをアタッチするのに使える。
 //
 // 定義の DependsOn のコンポーネントがこの Runtime で動いていなければ、Start は domain.ErrNotReady を返す。
 // 確かめるのは、この Runtime が受け持つコンポーネント（Config.Components。空なら Catalog のすべて）への依存だけ。
-// コンポーネントを箱に分けたとき、ほかの箱に置いたコンポーネントへの依存は、バックエンドの usecase.Cluster が
+// コンポーネントをコンテナに分けたとき、ほかのコンテナに置いたコンポーネントへの依存は、バックエンドの usecase.Cluster が
 // 起動の順番（domain.StartOrder）で守るので、ここでは確かめない。
 // 定義の Certificates があるときは、起動の前に Config.Certificates に証明書を書き出させる。
 //
@@ -85,7 +85,7 @@
 // # ログと状態の変化
 //
 // ビルドのコマンドとプロセスの標準出力、標準エラー出力を行に分けて、それぞれビルドのログと実行のログにする。
-// コンポーネントと種類ごとに新しい maxLogLines 行を残す。Logs と States の受け手が読まずにためた分が
+// コンポーネントと種類ごとに新しい maxLogLines 行を残す。Logs と States の受信側が読まずにためた分が
 // subscriberBuffer を超えると、超えた分を捨てる（コンポーネントの出力を止めないため）。
 package process
 
@@ -119,9 +119,9 @@ import (
 const Name = "process"
 
 const (
-	// DefaultReadyTimeout は、Config.ReadyTimeout の既定。DBG=1 でビルドした kube-apiserver でも足りる長さにする。
+	// DefaultReadyTimeout は、Config.ReadyTimeout のデフォルト。DBG=1 でビルドした kube-apiserver でも足りる長さにする。
 	DefaultReadyTimeout = 2 * time.Minute
-	// DefaultStopTimeout は、Config.StopTimeout の既定。
+	// DefaultStopTimeout は、Config.StopTimeout のデフォルト。
 	DefaultStopTimeout = 10 * time.Second
 	// DefaultKillTimeout は、Config.KillTimeout のデフォルト。大きなコンポーネントがメモリを返し終えるのに足りる長さにする。
 	DefaultKillTimeout = 10 * time.Second
@@ -151,22 +151,22 @@ var ErrNoCertificateIssuer = errors.New("no certificate issuer is configured")
 
 // Config は Runtime の設定。
 type Config struct {
-	// Dir は置き場の絶対パス。
+	// Dir はディレクトリの絶対パス。
 	Dir string
 	// Catalog は、管理するコンポーネントの定義。管理するコンポーネントは New のときに List で決め、起動の引数、証明書、
 	// 準備の確認は、起動するたびに Get で読む（定義を読み直したら、次の起動から効く）。
 	Catalog port.ComponentCatalog
-	// Components は、この Runtime が受け持つ（このマシンや箱で起動する）コンポーネント。空なら Catalog のすべて。
+	// Components は、この Runtime が受け持つ（このマシンやコンテナで起動する）コンポーネント。空なら Catalog のすべて。
 	// Start が DependsOn を確かめるのは、この中のコンポーネントへの依存だけ（パッケージの doc の「準備の確認と停止」）。
-	// コンポーネントを箱に分けるときに、箱のエージェントが置いたコンポーネント（-component）を渡す。
+	// コンポーネントをコンテナに分けるときに、コンテナのエージェントが置いたコンポーネント（-component）を渡す。
 	Components []domain.ComponentName
 	// Certificates は証明書の書き出し方。nil なら、証明書の要るコンポーネントは起動できない。
 	Certificates CertificateIssuer
 	// ReadyTimeout は準備ができるまで待つ上限、StopTimeout は SIGTERM のあと SIGKILL を送るまで待つ長さ。
-	// 0 なら既定の値を使う。
+	// 0 ならデフォルトの値を使う。
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
-	// KillTimeout は、SIGKILL のあと、プロセスがなくなるまで待つ上限。過ぎたら、Stop は待っている理由を書いた誤りを返す
+	// KillTimeout は、SIGKILL のあと、プロセスがなくなるまで待つ上限。過ぎたら、Stop は待っている理由を書いたエラーを返す
 	// （パッケージの doc の「準備の確認と停止」）。0 なら DefaultKillTimeout。
 	KillTimeout time.Duration
 	// HoldLimit は、StartHeld で待たせたプロセスが、Release を呼ばれなくても動き出すまでの長さ。0 なら DefaultHoldLimit。
@@ -177,13 +177,13 @@ type Config struct {
 	BindAddress      string
 	AdvertiseAddress string
 	// PlacedCertificates は、New が証明書のディレクトリ（{{certs}}）に置くファイル（ファイルの名前から中身）。
-	// 箱をまたいで1つの Kubernetes の認証局を使うときに、Mac で作った認証局とサービスアカウントの鍵を置く
+	// コンテナをまたいで1つの Kubernetes の認証局を使うときに、Mac で作った認証局とサービスアカウントの鍵を置く
 	// （docs/decisions/0014-cluster-ca-across-boxes.md）。x509issuer は、置かれた認証局が新しいうちはそれを使い、
 	// 各コンポーネントの証明書だけを作る。
 	PlacedCertificates map[string][]byte
 	// AfterBuild は、ビルドのコマンドが成功したあと、バイナリを取り込む前に呼ぶ（nil なら呼ばない）。out に
-	// 書いたものはビルドのログに出る。error を返したらビルドの失敗にする。ビルドの箱で、ソースの Go の版に合う
-	// Delve を共有の置き場に入れるのに使う（docs/decisions/0015-delve-in-shared-volume.md）。
+	// 書いたものはビルドのログに出る。error を返したらビルドの失敗にする。ビルドのコンテナで、ソースの Go のバージョンに合う
+	// Delve を共有ボリュームに入れるのに使う（docs/decisions/0015-delve-in-shared-volume.md）。
 	AfterBuild func(ctx context.Context, plan domain.BuildPlan, out io.Writer) error
 }
 
@@ -311,7 +311,7 @@ func localComponents(defs []domain.ComponentDefinition, names []domain.Component
 	return local, nil
 }
 
-// localDependencies は、deps のうち、local（nil ならすべて）が受け持つものを返す。ほかの箱に置いたものの順番は
+// localDependencies は、deps のうち、local（nil ならすべて）が受け持つものを返す。ほかのコンテナに置いたものの順番は
 // バックエンドが守る。
 func localDependencies(deps []domain.ComponentName, local map[domain.ComponentName]bool) []domain.ComponentName {
 	if local == nil {
@@ -334,7 +334,7 @@ func (r *Runtime) component(name domain.ComponentName) (*component, error) {
 	return c, nil
 }
 
-// restoreLastBuild は、置き場に残した最後に成功したビルドの記録（lastbuild.go）があれば、c の最後に成功した
+// restoreLastBuild は、ディレクトリに残した最後に成功したビルドの記録（lastbuild.go）があれば、c の最後に成功した
 // ビルドにする。記録が使えないときは、理由をビルドのログに残し、ビルドしていない状態のままにする。
 // New の中で、ほかから c が見える前に呼ぶ。
 func (r *Runtime) restoreLastBuild(c *component) {
@@ -365,7 +365,7 @@ func (r *Runtime) certsDir() string { return filepath.Join(r.cfg.Dir, "certs") }
 // placedFile は、置く証明書のファイルの名前に使える形。パスの区切りを含めない。
 var placedFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// placeCertificates は、files を dir に、持ち主だけが読める権限で書く。
+// placeCertificates は、files を dir に、所有者だけが読める権限で書く。
 func placeCertificates(dir string, files map[string][]byte) error {
 	if len(files) == 0 {
 		return nil
@@ -631,7 +631,7 @@ func (r *Runtime) newReadiness(def domain.ComponentDefinition) (readiness, error
 	return firstAnswering(checks, func(pid int, port string) bool { return listens(procDir, pid, port) }), nil
 }
 
-// settleStart は、起動の結果 err から c の状態を running か failed にし、failed なら誤りを返す。待つあいだにプロセスが
+// settleStart は、起動の結果 err から c の状態を running か failed にし、failed ならエラーを返す。待つあいだにプロセスが
 // 終わっていたら（c.proc が p でなくなっていたら）、失敗にする。起動できなかったときの p は nil。止め終えられなかった p は、
 // stop と同じく、残っているものとして覚えたまま shutting-down にする。
 func (r *Runtime) settleStart(c *component, p *proc, err error) error {
@@ -798,7 +798,7 @@ func (r *Runtime) wait(c *component, p *proc, outputs ...*lineWriter) {
 }
 
 // terminate は、p のプロセスグループに SIGTERM を送り、StopTimeout のあいだに終わらないか ctx が終わったら
-// SIGKILL を送って、終わるまで待つ。SIGKILL のあと KillTimeout を過ぎても終わらなければ、理由を書いた誤りを返す。
+// SIGKILL を送って、終わるまで待つ。SIGKILL のあと KillTimeout を過ぎても終わらなければ、理由を書いたエラーを返す。
 func (r *Runtime) terminate(ctx context.Context, p *proc) error {
 	select {
 	case <-p.done:
@@ -825,8 +825,8 @@ func (r *Runtime) terminate(ctx context.Context, p *proc) error {
 	}
 }
 
-// unfinishedError は、SIGKILL を送ったプロセス pid が残っている理由を返す。取り付いているプロセスが受け取るまで、終わった
-// プロセスは残り続ける（ptracer）。取り付いているプロセスの名前と PID は、画面が文から読む（ui/src/pages/overview/unfinishedStops.ts）。
+// unfinishedError は、SIGKILL を送ったプロセス pid が残っている理由を返す。アタッチしているプロセスが受け取るまで、終わった
+// プロセスは残り続ける（ptracer）。アタッチしているプロセスの名前と PID は、画面が文から読む（ui/src/pages/overview/unfinishedStops.ts）。
 func unfinishedError(pid int) error {
 	if t, ok := ptracer.Of(pid); ok {
 		return fmt.Errorf("process %d was killed but does not go away until %s, which is attached to it with ptrace, exits: %w", pid, t, domain.ErrUnfinishedStop)
@@ -845,7 +845,7 @@ func (r *Runtime) Stop(ctx context.Context, name domain.ComponentName) error {
 	return r.stop(ctx, c)
 }
 
-// stop は c.procMu を持った状態で呼ぶ。待つのをやめて誤りを返したときも、もう一度呼べば続きを待つ。
+// stop は c.procMu を持った状態で呼ぶ。待つのをやめてエラーを返したときも、もう一度呼べば続きを待つ。
 func (r *Runtime) stop(ctx context.Context, c *component) error {
 	r.mu.Lock()
 	c.starting = nil
@@ -893,7 +893,7 @@ func (r *Runtime) Restart(ctx context.Context, name domain.ComponentName) (domai
 	return r.start(ctx, c)
 }
 
-// Close は、動いているすべてのコンポーネントを止め、止め終えられなかったものの誤りを返す。バックエンドを終えるときに呼ぶ。
+// Close は、動いているすべてのコンポーネントを止め、止め終えられなかったもののエラーを返す。バックエンドを終えるときに呼ぶ。
 // 子プロセスは自分のプロセスグループで動くので、呼ばずにバックエンドが終わると残る。
 func (r *Runtime) Close() error {
 	var wg sync.WaitGroup

@@ -1,6 +1,6 @@
 // Package expr は、観測の式（docs/decisions/0008-probe-expressions.md の文法）を、eBPF の追跡のための2つの部分に
 // 翻訳する。1つは、観測した瞬間にカーネルでメモリを読む手順（Op の並び）。もう1つは、読んだ値の上でユーザー空間が
-// 評価する式の木（比べる、足す、引く、&&、||、型の確かめ、文字列にする）。
+// 評価する式のツリー（比べる、足す、引く、&&、||、型の確かめ、文字列にする）。
 //
 // 読む手順は、決まった形の命令を順に実行するだけの小さな機械にする。eBPF のプログラムはこの命令を解釈する
 // （検証器を通すため、命令の数と、値を置く場所の数に上限がある）。同じ機械の Go の実装（Run）は
@@ -13,13 +13,13 @@ import "fmt"
 const (
 	// MaxReadsPerPath は、道筋1本あたりのメモリの読み出しの回数の上限（OpLoad と OpBytes の数）。
 	MaxReadsPerPath = 8
-	// MaxBytes は、文字列と []byte を写すバイト数の上限。超えたら切り詰めずに読めない値にする。
+	// MaxBytes は、文字列と []byte をコピーするバイト数の上限。超えたら切り詰めずに読めない値にする。
 	MaxBytes = 512
 	// MaxOps は、1つの観測する位置の読む手順の命令の数の上限。
 	MaxOps = 256
 	// MaxSlots は、読んだ値を置く場所の数の上限。
 	MaxSlots = 255
-	// MaxStrings は、1つの観測する位置で写す文字列の数の上限。フレームの値（0009）でも使う（変数ごとに1〜3つ）。
+	// MaxStrings は、1つの観測する位置でコピーする文字列の数の上限。フレームの値（0009）でも使う（変数ごとに1〜3つ）。
 	MaxStrings = 48
 )
 
@@ -29,31 +29,31 @@ type OpCode uint8
 const (
 	// OpReg は、Dst に、観測した瞬間のレジスタ A（DWARF のレジスタの番号）の値を置く。
 	OpReg OpCode = iota + 1
-	// OpAddr は、Dst に、レジスタ A の値に Imm を足した番地を置く。
+	// OpAddr は、Dst に、レジスタ A の値に Imm を足したアドレスを置く。
 	OpAddr
 	// OpConst は、Dst に Imm を置く。
 	OpConst
-	// OpLoad は、Dst に、番地 Slot[A]+Imm から Size バイト（1、2、4、8）を読んだ値を置く（足りない上位は 0）。
+	// OpLoad は、Dst に、アドレス Slot[A]+Imm から Size バイト（1、2、4、8）を読んだ値を置く（足りない上位は 0）。
 	OpLoad
 	// OpIndex は、Slot[B] < Slot[C]（符号なしで比べる）なら Dst に Slot[A]+Slot[B]*Imm を置き、そうでなければ
-	// Dst を読めない値にする。スライスと配列の要素の番地を、範囲を確かめてから計算する。
+	// Dst を読めない値にする。スライスと配列の要素のアドレスを、範囲を確かめてから計算する。
 	OpIndex
-	// OpBytes は、Slot[B] が MaxBytes 以下なら、番地 Slot[A] から Slot[B] バイトを文字列 Dst に写す。超えたら
+	// OpBytes は、Slot[B] が MaxBytes 以下なら、アドレス Slot[A] から Slot[B] バイトを文字列 Dst にコピーする。超えたら
 	// 文字列 Dst を読めない値にする。Size でこの振る舞いを変える（BytesTruncate、BytesToBoundary）。
 	OpBytes
 )
 
 // OpBytes の Size。フレームの値を記録するときに使う。
 const (
-	// BytesTruncate は、Slot[B] が MaxBytes を超えたら、MaxBytes バイトだけ写す。
+	// BytesTruncate は、Slot[B] が MaxBytes を超えたら、MaxBytes バイトだけコピーする。
 	BytesTruncate uint8 = 1
-	// BytesToBoundary は、BytesTruncate に加えて、Slot[B] が読めなければ、番地 Slot[A] から次の BoundaryBytes の
-	// 境目までを、MaxBytes バイトまで写す。長さが型の記述子にあり、その記述子のページがメモリに載っていなくて
-	// カーネルが読めないときのため（#686）。境目を越えないので、写す範囲が載っていないページにかかることはない。
+	// BytesToBoundary は、BytesTruncate に加えて、Slot[B] が読めなければ、アドレス Slot[A] から次の BoundaryBytes の
+	// 境目までを、MaxBytes バイトまでコピーする。長さが型の記述子にあり、その記述子のページがメモリに載っていなくて
+	// カーネルが読めないときのため（#686）。境目を越えないので、コピーする範囲が載っていないページにかかることはない。
 	BytesToBoundary uint8 = 2
 )
 
-// BoundaryBytes は、BytesToBoundary で写すのを止める境目の間隔。ページの大きさ（4、16、64 KiB）はどれもこの倍数
+// BoundaryBytes は、BytesToBoundary でコピーするのを止める境目の間隔。ページの大きさ（4、16、64 KiB）はどれもこの倍数
 // なので、この境目を越えなければ、ページの境目も越えない。
 const BoundaryBytes = 4096
 

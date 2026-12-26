@@ -16,7 +16,7 @@ import (
 
 // 場面のデータ（api/conformance/v1/correlation.proto）。イベントの並びと、組み込みのルールが出すべき関連付けと
 // まとまりを、言語によらないファイルで持つ。作ったデータの決まり（docs/experiments/README.md）: 実機で起きる揺れ
-// （処理の入り混じり、関係のないイベント、やり直し）を入れ、正解の印（truth）はルールの入力とは別に持つ。規則の要の
+// （処理の入り混じり、関係のないイベント、やり直し）を入れ、正解のラベル（truth）はルールの入力とは別に持つ。規則の要の
 // 部分に変異を入れたら落ちることは mutate.sh で確かめる。
 const scenarioDir = "../../../../api/conformance/v1/correlation"
 

@@ -14,10 +14,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// ErrNoLocation は、変数がその番地で場所を持たないこと（最適化で消えた、名前のない戻り値など）を表す。
+// ErrNoLocation は、変数がそのアドレスで場所を持たないこと（最適化で消えた、名前のない戻り値など）を表す。
 var ErrNoLocation = errors.New("binfo: the variable has no location here")
 
-// Var は、ある番地で見える引数かローカル変数。
+// Var は、あるアドレスで見える引数かローカル変数。
 type Var struct {
 	Name string
 	Type dwarf.Type
@@ -31,7 +31,7 @@ type Var struct {
 	// 観測する箇所を決める側（ebpf の visible）が埋める。
 	Unassigned bool
 	Doubt      domain.ValueDoubt
-	// Loc はその番地での場所。LocErr が nil でないときは使わない（場所がないときは ErrNoLocation を包む）。
+	// Loc はそのアドレスでの場所。LocErr が nil でないときは使わない（場所がないときは ErrNoLocation を包む）。
 	Loc    Location
 	LocErr error
 }
@@ -43,7 +43,7 @@ type Location struct {
 }
 
 // Piece は値の一部の場所。InReg なら Reg のレジスタの値そのもの、そうでなければ Reg のレジスタの値に Offset を
-// 足した番地のメモリ。Reg は DWARF のレジスタの番号（amd64: 0 RAX, 1 RDX, 2 RCX, 3 RBX, 4 RSI, 5 RDI, 6 RBP,
+// 足したアドレスのメモリ。Reg は DWARF のレジスタの番号（amd64: 0 RAX, 1 RDX, 2 RCX, 3 RBX, 4 RSI, 5 RDI, 6 RBP,
 // 7 RSP, 8〜15 R8〜R15。arm64: 0〜30 X0〜X30, 31 SP）。Size はこの部分のバイト数（0 なら値の全部）。
 type Piece struct {
 	InReg  bool
@@ -52,7 +52,7 @@ type Piece struct {
 	Size   int
 }
 
-// Vars は、関数 f の番地 pc で見える引数とローカル変数を、宣言の順に返す。スコープの中にあれば、まだ代入していない変数も返す。
+// Vars は、関数 f のアドレス pc で見える引数とローカル変数を、宣言の順に返す。スコープの中にあれば、まだ代入していない変数も返す。
 func (b *Binary) Vars(f *Func, pc uint64) ([]Var, error) {
 	if pc < f.Entry || pc >= f.End {
 		return nil, fmt.Errorf("address %#x is outside %s", pc, f.Name)
@@ -77,7 +77,7 @@ func Unnumbered(name string) (string, bool) {
 	return name, numbered
 }
 
-// InlinedVars は、埋め込まれた箇所 s の最初の番地で見える、埋め込まれた関数の引数とローカル変数を返す。
+// InlinedVars は、埋め込まれた箇所 s の最初のアドレスで見える、埋め込まれた関数の引数とローカル変数を返す。
 // 場所は埋め込んだ側の本体のもの（最適化したビルドなので、場所のない変数が多い）。
 func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {
 	if s.Caller == nil || s.PC < s.Caller.Entry || s.PC >= s.Caller.End {
@@ -96,7 +96,7 @@ func (b *Binary) InlinedVars(s InlinedSite) ([]Var, error) {
 	return out, nil
 }
 
-// collect は、r の今の位置からの子（同じ深さの項目）を読み、見える変数を out に足す。字句のブロックは、pc を
+// collect は、r の今の位置からの子（同じ階層の項目）を読み、見える変数を out に足す。字句のブロックは、pc を
 // 含むときだけ中に入る。
 func (b *Binary) collect(r *dwarf.Reader, f *Func, pc uint64, out *[]Var) error {
 	for {
@@ -183,7 +183,7 @@ func (b *Binary) variable(e *dwarf.Entry, f *Func, pc uint64) (Var, bool, error)
 	return v, true, nil
 }
 
-// location は、変数の項目の DW_AT_location を、番地 pc での場所に直す。
+// location は、変数の項目の DW_AT_location を、アドレス pc での場所に直す。
 func (b *Binary) location(e *dwarf.Entry, f *Func, pc uint64) (Location, error) {
 	var expr []byte
 	switch v := e.Val(dwarf.AttrLocation).(type) {
@@ -355,7 +355,7 @@ func finishLocation(expr []byte, loc Location, cur *Piece) (Location, error) {
 	return loc, nil
 }
 
-// CFA は、番地 pc でのフレームの基準（CFA）を、レジスタの値と足す数で返す（CFA = reg の値 + off）。
+// CFA は、アドレス pc でのフレームの基準（CFA）を、レジスタの値と足す数で返す（CFA = reg の値 + off）。
 // 呼び出し側のフレームの情報（.debug_frame）から引く。関数の入口では CFA は呼び出しの直後のスタックポインタ。
 func (b *Binary) CFA(pc uint64) (reg int, off int64, err error) {
 	if b.frames == nil {

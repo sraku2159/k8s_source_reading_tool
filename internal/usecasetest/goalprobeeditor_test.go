@@ -190,7 +190,7 @@ func TestGoalProbesLeave(t *testing.T) {
 	}
 }
 
-// ゴールに残せなければ、変更を戻して誤りを返す。今のゴールが消されていたら、今のゴールをなくして変更はメモリにだけ持つ。
+// ゴールに残せなければ、変更を戻してエラーを返す。今のゴールが消されていたら、今のゴールをなくして変更はメモリにだけ持つ。
 func TestGoalProbeEditorUndoesWhenTheGoalCannotKeepIt(t *testing.T) {
 	ctx := testContext(t)
 	s := newGoalProbesSetup(t)

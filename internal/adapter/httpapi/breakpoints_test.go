@@ -42,7 +42,7 @@ func waitStops(t *testing.T, client uiv1connect.BreakpointServiceClient, want in
 	}
 }
 
-// expectRunning は、component のスタックの取得が、誤りにならずに止まっていないこと（running）を返すかを確かめる。
+// expectRunning は、component のスタックの取得が、エラーにならずに止まっていないこと（running）を返すかを確かめる。
 func expectRunning(t *testing.T, client uiv1connect.BreakpointServiceClient, component, when string) {
 	t.Helper()
 	stack, err := client.GetBreakpointStack(t.Context(), connect.NewRequest(&uiv1.GetBreakpointStackRequest{Component: component}))
@@ -126,7 +126,7 @@ func TestBreakpointService(t *testing.T) {
 		t.Fatal("the process did not resume within 5s")
 	}
 	waitStops(t, client, 0)
-	// 止まったことを知らせたあとに続きを実行し始めていても、スタックの取得は誤りにしない（Issue #749）。
+	// 止まったことを知らせたあとに続きを実行し始めていても、スタックの取得はエラーにしない（Issue #749）。
 	expectRunning(t, client, "kube-controller-manager", "after continuing")
 	if _, err := client.ContinueBreakpoint(ctx, connect.NewRequest(&uiv1.ContinueBreakpointRequest{Component: "kube-controller-manager"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("ContinueBreakpoint when running = %v, want failed_precondition", err)
@@ -270,7 +270,7 @@ func TestBreakpointServiceOverlaps(t *testing.T) {
 	}
 }
 
-// 画面は、置いたときの誤り（connecterr の名前）と、一覧やイベントの理由（Breakpoint.reason）を、同じ名前で見分ける。
+// 画面は、置いたときのエラー（connecterr の名前）と、一覧やイベントの理由（Breakpoint.reason）を、同じ名前で見分ける。
 func TestBreakpointFailureReasonsMatchErrorNames(t *testing.T) {
 	for _, err := range []error{domain.ErrFunctionNotInBinary, domain.ErrFileNotInBinary, domain.ErrLineNotInBinary} {
 		k, ok := connecterr.Classify(err)

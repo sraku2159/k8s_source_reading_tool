@@ -9,13 +9,13 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// editedPathElements は、書き換えたファイルを見分けるのに使う、パスの後ろの要素の数（<版の ID>/files/<番号>.go）。go は、
-// コンパイルの誤りのファイルを、go を実行したディレクトリからの相対パスで書く。そのディレクトリはビルドの方法で違うので、パスの
+// editedPathElements は、書き換えたファイルを見分けるのに使う、パスの後ろの要素の数（<バージョンの ID>/files/<番号>.go）。go は、
+// コンパイルエラーのファイルを、go を実行したディレクトリからの相対パスで書く。そのディレクトリはビルドの方法で違うので、パスの
 // 後ろだけで見分ける。
 const editedPathElements = 3
 
 // editedNames は、ビルドのログの行の中の、書き換えを置いたファイルのパスを、もとのファイルのパス（リポジトリからの相対パス）に
-// 直す関数を返す。go build -overlay は、コンパイルの誤りを、重ねたファイルのパスで書くため。書き換えのないビルドでは nil を返す。
+// 直す関数を返す。go build -overlay は、コンパイルエラーを、重ねたファイルのパスで書くため。書き換えのないビルドでは nil を返す。
 func editedNames(src domain.BuildSource) (func(string) string, error) {
 	if src.Overlay == "" {
 		return nil, nil

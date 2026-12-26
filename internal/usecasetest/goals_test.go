@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// newGoals は、時刻を now で決める Goals と、その置き場を返す。
+// newGoals は、時刻を now で決める Goals と、その保存先を返す。
 func newGoals(t *testing.T, now *time.Time) (*usecase.Goals, *goalstorefake.Store) {
 	t.Helper()
 	store := goalstorefake.New()
@@ -22,7 +22,7 @@ func newGoals(t *testing.T, now *time.Time) (*usecase.Goals, *goalstorefake.Stor
 	return goals, store
 }
 
-// revisionOf は、今の id のゴールの版を返す（読んでから書き換える読み手のまね）。
+// revisionOf は、今の id のゴールのバージョンを返す（読んでから書き換える読み手のまね）。
 func revisionOf(t *testing.T, goals *usecase.Goals, id domain.GoalID) usecase.GoalRevision {
 	t.Helper()
 	g, err := goals.Get(t.Context(), id)
@@ -113,7 +113,7 @@ func TestGoalsCreateIgnoresIDAndTimes(t *testing.T) {
 	}
 }
 
-// 知らない ID と、Validate を満たさないゴールは、置き場の誤りのまま返す。
+// 知らない ID と、Validate を満たさないゴールは、保存先のエラーのまま返す。
 func TestGoalsErrors(t *testing.T) {
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	goals, _ := newGoals(t, &now)
@@ -150,7 +150,7 @@ func TestGoalsErrors(t *testing.T) {
 }
 
 // 同じゴールを2つのタブで読んで保存すると、あとから保存したほうは書き換えずに ErrConflict になり、先に保存した中身が残る。
-// 読み直した版なら保存できる。
+// 読み直したバージョンなら保存できる。
 func TestGoalsUpdateConflict(t *testing.T) {
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	goals, _ := newGoals(t, &now)
@@ -205,7 +205,7 @@ func TestGoalsUpdateUsesConcurrency(t *testing.T) {
 	}
 }
 
-// mergeInto は、どの版でも goal を重ねた結果にする GoalConcurrency。
+// mergeInto は、どのバージョンでも goal を重ねた結果にする GoalConcurrency。
 type mergeInto struct{ goal domain.Goal }
 
 func (mergeInto) Revision(domain.Goal) usecase.GoalRevision { return "fixed" }
@@ -216,7 +216,7 @@ func (m mergeInto) Merge(_ usecase.GoalRevision, current, _ domain.Goal) (domain
 	return g, nil
 }
 
-// UpdateGoal で送ったゴールの観測する箇所は使わず、前のままにする。観測する箇所が変わっても版は変わらない
+// UpdateGoal で送ったゴールの観測する箇所は使わず、前のままにする。観測する箇所が変わってもバージョンは変わらない
 // （docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。
 func TestGoalsUpdateKeepsProbes(t *testing.T) {
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)

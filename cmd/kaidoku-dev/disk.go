@@ -72,7 +72,7 @@ func diskDirs(env Env, components []domain.ComponentName, tools []diskinventory.
 	)
 }
 
-// binaryDirs は、componentruntime/process が workDir の下に作る、コンポーネントごとのバイナリの置き場。隣のデータの置き場は
+// binaryDirs は、componentruntime/process が workDir の下に作る、コンポーネントごとのバイナリのディレクトリ。隣のデータディレクトリは
 // 入れない。
 func binaryDirs(workDir string, components []domain.ComponentName) []diskinventory.Dir {
 	dirs := make([]diskinventory.Dir, 0, len(components))
@@ -82,7 +82,7 @@ func binaryDirs(workDir string, components []domain.ComponentName) []diskinvento
 	return dirs
 }
 
-// sharedTools は、ビルドのコンテナ（名前は build）が共有の置き場 shared に入れたもの。components のバイナリ、mise の Go と
+// sharedTools は、ビルドのコンテナ（名前は build）が共有ボリューム shared に入れたもの。components のバイナリ、mise の Go と
 // キャッシュ（Dockerfile の MISE_DATA_DIR）、Delve。コンテナを使わない起動では、mise は使う人のものなので数えない。
 func sharedTools(shared, build string, components []domain.ComponentName) []diskinventory.Dir {
 	mise := filepath.Join(shared, "mise")

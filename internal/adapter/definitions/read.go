@@ -1,10 +1,10 @@
-// Package definitions は、外から渡す定義の置き場（kaidoku-dev up --definitions のディレクトリ）を読み、種類ごとに
+// Package definitions は、外から渡す定義のディレクトリ（kaidoku-dev up --definitions のディレクトリ）を読み、種類ごとに
 // 同梱の定義へ重ねる（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
 //
-// 置き場には、種類の名前のディレクトリを置き、その直下に定義のファイル（.yaml、.yml、.json）を置く。
+// ディレクトリには、種類の名前のディレクトリを置き、その直下に定義のファイル（.yaml、.yml、.json）を置く。
 //
-//	<置き場>/sources/kubernetes.yaml
-//	<置き場>/components/kube-apiserver.yaml
+//	<ディレクトリ>/sources/kubernetes.yaml
+//	<ディレクトリ>/components/kube-apiserver.yaml
 //
 // ファイルを読むのは Read だけで、重ねる処理（Kind.Overlay）は、読んだもの（Set）だけで結果が決まる。そのため、使う定義と、
 // 画面に出す報告（Kind.Report）が、同じ中身から決まる。
@@ -39,30 +39,30 @@ type File struct {
 	data []byte
 }
 
-// Set は、置き場をある時点で読んだ中身。作ったあとは変わらない。ゼロ値は、外の定義を渡していないこと。
+// Set は、ディレクトリをある時点で読んだ中身。作ったあとは変わらない。ゼロ値は、外の定義を渡していないこと。
 type Set struct {
 	dir   string
 	files map[domain.DefinitionKind][]File
 	// errs は、種類ごとの、読めなかったファイル。
 	errs map[domain.DefinitionKind][]domain.DefinitionError
-	// whole は、置き場ごと読めなかった誤り。どの種類の外の定義も使わない。
+	// whole は、ディレクトリごと読めなかったエラー。どの種類の外の定義も使わない。
 	whole []domain.DefinitionError
 	// stray は、どの種類のものでもないファイル。
 	stray []domain.DefinitionError
 }
 
-// Dir は、読んだ置き場。外の定義を渡していなければ空。
+// Dir は、読んだディレクトリ。外の定義を渡していなければ空。
 func (s Set) Dir() string { return s.dir }
 
-// Read は、置き場 dir を読む。dir が空なら、外の定義のない Set を返す。読めないもの（置き場の外を指しうるシンボリック
-// リンク、大きすぎるファイルなど）は、誤りとして Set に残す。クラスタの起動を止めないので、error は返さない。
+// Read は、ディレクトリ dir を読む。dir が空なら、外の定義のない Set を返す。読めないもの（ディレクトリの外を指しうるシンボリック
+// リンク、大きすぎるファイルなど）は、エラーとして Set に残す。クラスタの起動を止めないので、error は返さない。
 // 名前が「.」で始まるものと、拡張子が定義のものでないファイル（README.md など）は読まない。
 func Read(dir string) Set {
 	if dir == "" {
 		return Set{}
 	}
 	s := Set{dir: dir, files: map[domain.DefinitionKind][]File{}, errs: map[domain.DefinitionKind][]domain.DefinitionError{}}
-	// os.Root は、置き場の外へ出るパスを開かない。確かめてから開くまでにファイルが入れ替わっても、外は読まない。
+	// os.Root は、ディレクトリの外へ出るパスを開かない。確かめてから開くまでにファイルが入れ替わっても、外は読まない。
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		s.whole = []domain.DefinitionError{{Reason: err.Error()}}
@@ -159,7 +159,7 @@ func isDefinitionFile(name string) bool {
 	return false
 }
 
-// Unused は、置き場にあって、known のどの種類にも当たらないもの（名前を間違えたディレクトリなど）を返す。黙って
+// Unused は、ディレクトリにあって、known のどの種類にも当たらないもの（名前を間違えたディレクトリなど）を返す。黙って
 // 使わないままにしないために、報告に出す。
 func (s Set) Unused(known []domain.DefinitionKind) []domain.DefinitionError {
 	out := slices.Clone(s.stray)

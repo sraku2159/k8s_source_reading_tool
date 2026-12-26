@@ -56,7 +56,7 @@ func TestLastStartReachesTheNextBackend(t *testing.T) {
 	}
 }
 
-// 残せなければ、誤りを返し、ログにも書く。
+// 残せなければ、エラーを返し、ログにも書く。
 func TestSaveLastStartLogsTheFailure(t *testing.T) {
 	var log strings.Builder
 	save := saveLastStart(laststart.File(t.TempDir()), slog.New(slog.NewTextHandler(&log, nil)))

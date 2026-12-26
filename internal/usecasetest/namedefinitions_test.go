@@ -78,8 +78,8 @@ func TestNameDefinitionsFlag(t *testing.T) {
 	}
 }
 
-// 書き換えた版を重ねてビルドしていれば、定義の位置の行は版の中身の行にし、permalink はコミットの行のままにする。
-// 版で消した行の位置は返さない。
+// 書き換えのバージョンを重ねてビルドしていれば、定義の位置の行はバージョンの中身の行にし、permalink はコミットの行のままにする。
+// バージョンで消した行の位置は返さない。
 func TestNameDefinitionsOnTheEditedVersion(t *testing.T) {
 	const file = "staging/src/k8s.io/api/apps/v1/types.go"
 	commit := "package v1\n\ntype Deployment struct{}\n\ntype ReplicaSet struct{}\n"

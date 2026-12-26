@@ -26,7 +26,7 @@ export function describeSpec(spec: SourceSpec | undefined): string {
 }
 
 /**
- * コンポーネントの参照先と、その参照先を選んだ根拠のページ。「指定」で依存の情報と違う版を使っているときは
+ * コンポーネントの参照先と、その参照先を選んだ根拠のページ。「指定」で依存の情報と違うバージョンを使っているときは
  * その違いを出す。
  */
 export function SourcePage() {

@@ -4,7 +4,7 @@
 //     中心のパッケージだけにする。テストのファイルも同じ決まりに従う。
 //   - ファイルやプロセスの操作: 中心のパッケージは os とその下（os/exec など）を import しない。必要な操作は、port の interface か
 //     関数で受け取る（docs/development/code-style.md）。テストのファイルと、テストから呼ぶ internal/core/contract は除く。
-//   - 拡張点ごとの3つのテスト: internal/core/port の interface ごとに、契約テストと偽の実装がそろっている。
+//   - 拡張点ごとの3つのテスト: internal/core/port の interface ごとに、契約テストとフェイク実装がそろっている。
 //   - 記録の番号: docs/decisions と docs/experiments のファイル名の頭の番号（NNNN）は、それぞれの中で重ならない。
 //     並べて出した PR が同じ番号を使うと、番号で呼んだときにどちらか分からなくなるため。
 package archtest

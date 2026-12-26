@@ -12,45 +12,45 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// 古い版のトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）。
+// 古いバージョンのトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）。
 //
-// トレースの「版」は、記録したときのコンポーネントごとのコミットと、コンポーネントごとの書き換えの版の組み合わせ
+// トレースの「バージョン」は、記録したときのコンポーネントごとのコミットと、コンポーネントごとの書き換えのバージョンの組み合わせ
 // （TraceSummary の Commit、Commits、Edits）。ある組み合わせが使われなくなった時刻は、その組み合わせで最後に記録したトレースの次に、別の組み合わせで記録を
 // 始めた時刻とする。トレースの一覧だけから決まるので、どれがいつ消えるかを読み手が一覧から確かめられ、バックエンドを
-// 起動し直しても変わらない。一番新しいトレースの組み合わせと、今動いているクラスタの組み合わせ（前の版に戻して
-// ビルドし直したとき）は、使っている版とみなし、消さない。
+// 起動し直しても変わらない。一番新しいトレースの組み合わせと、今動いているクラスタの組み合わせ（前のバージョンに戻して
+// ビルドし直したとき）は、使っているバージョンとみなし、消さない。
 //
 // 使われなくなってから After がたったトレースのうち、どのゴールにも結んでいないもの（閉じたゴールを含む）を消す。
 // トレースを消すときは、そのトレースのマークが指す、関数の入口で取ったスナップショットも消す。すべてのコンポーネントを
 // 同じ瞬間に止めて取ったスナップショット（port.Snapshots）は、ゴールが ID を持つので消さない。
 
-// DefaultTraceRetention は、版が使われなくなってからトレースを消すまでのデフォルトの日数。
+// DefaultTraceRetention は、バージョンが使われなくなってからトレースを消すまでのデフォルトの日数。
 // 0029 では 7日を例として挙げ、トレース1本の大きさを測ってから決めることにした。決まるまでの値として 7日を使う。
 const DefaultTraceRetention = 7 * 24 * time.Hour
 
-// TraceExpiry は、古い版のトレース1本と、それがいつ消えるか。
+// TraceExpiry は、古いバージョンのトレース1本と、それがいつ消えるか。
 type TraceExpiry struct {
 	Trace domain.TraceID
-	// RetiredAt は、このトレースの版が使われなくなった時刻（別の版で記録を始めた時刻）。
+	// RetiredAt は、このトレースのバージョンが使われなくなった時刻（別のバージョンで記録を始めた時刻）。
 	RetiredAt time.Time
 	// ExpiresAt は、ゴールに結んでいなければ消す時刻（RetiredAt に After を足した時刻）。
 	ExpiresAt time.Time
 }
 
-// RetentionPlan は、古い版のトレースを消す計画。どの並びも、トレースの一覧の順（StartedAt の新しいものから）。
+// RetentionPlan は、古いバージョンのトレースを消す計画。どの並びも、トレースの一覧の順（StartedAt の新しいものから）。
 type RetentionPlan struct {
 	// Expired は、期限を過ぎ、ゴールに結んでいないので消すトレース。
 	Expired []TraceExpiry
 	// Pending は、まだ期限の前で、ゴールに結んでいないトレース。期限を過ぎたら消える（消える前に知らせるのに使う）。
 	Pending []TraceExpiry
-	// Kept は、古い版だが、ゴールに結んでいるので消さないトレース。
+	// Kept は、古いバージョンだが、ゴールに結んでいるので消さないトレース。
 	Kept []TraceExpiry
-	// Running は、使われなくなったことがあり、ゴールにも結んでいないが、今動いているクラスタの版なので消さないトレース。前の版に
-	// 戻したあと、まだ記録していないときにある。別の版に替えると、期限を過ぎたものはすぐに Expired になる。
+	// Running は、使われなくなったことがあり、ゴールにも結んでいないが、今動いているクラスタのバージョンなので消さないトレース。前のバージョンに
+	// 戻したあと、まだ記録していないときにある。別のバージョンに替えると、期限を過ぎたものはすぐに Expired になる。
 	Running []TraceExpiry
 }
 
-// TraceVersion は、トレースを記録したときの版（コミットと、コンポーネントごとの書き換えの版）。Edits は書き換えた
+// TraceVersion は、トレースを記録したときのバージョン（コミットと、コンポーネントごとの書き換えのバージョン）。Edits は書き換えた
 // コンポーネントだけを持つ（domain.TraceHeader.Edits と同じ）。
 type TraceVersion struct {
 	// Commit は、トレースを代表する参照先のコミット。
@@ -60,14 +60,14 @@ type TraceVersion struct {
 	Edits   map[domain.ComponentName]domain.EditVersionID
 }
 
-// Equal は、2つの版が同じかを返す。
+// Equal は、2つのバージョンが同じかを返す。
 func (v TraceVersion) Equal(o TraceVersion) bool {
 	return v.sameCommits(o) && maps.Equal(v.Edits, o.Edits)
 }
 
 // sameCommits は、どちらにもあるコンポーネントのコミットがすべて同じかを返す。片方にしかないコンポーネント（起動に失敗して
 // 記録しなかったものなど）は比べない。どちらにもあるコンポーネントがなければ（コンポーネントごとのコミットが残っていない
-// トレース）、代表のコミットで比べる。違うと言い切れないトレースを同じ版とみなし、使っている版のトレースを消さない。
+// トレース）、代表のコミットで比べる。違うと言い切れないトレースを同じバージョンとみなし、使っているバージョンのトレースを消さない。
 func (v TraceVersion) sameCommits(o TraceVersion) bool {
 	shared := false
 	for name, commit := range v.Commits {
@@ -85,7 +85,7 @@ func versionOf(s domain.TraceSummary) TraceVersion {
 }
 
 // PlanTraceRetention は、トレースの一覧 traces（port.TraceStore.List の順）、ゴールに結んだトレース linked、今動いている
-// クラスタの版 running（分からなければ nil）、消すまでの時間 after、今の時刻 now から、消す計画を作る（純粋な関数）。
+// クラスタのバージョン running（分からなければ nil）、消すまでの時間 after、今の時刻 now から、消す計画を作る（純粋な関数）。
 // 引数は書き換えない。
 func PlanTraceRetention(traces []domain.TraceSummary, linked map[domain.TraceID]bool, running *TraceVersion, after time.Duration, now time.Time) RetentionPlan {
 	retired := retiredAt(traces)
@@ -99,7 +99,7 @@ func PlanTraceRetention(traces []domain.TraceSummary, linked map[domain.TraceID]
 		current := running != nil && running.Equal(versionOf(s))
 		switch {
 		case current && linked[s.ID]:
-			// 使っている版で、ゴールにも結んでいるので、消える見込みがない。
+			// 使っているバージョンで、ゴールにも結んでいるので、消える見込みがない。
 		case current:
 			plan.Running = append(plan.Running, e)
 		case linked[s.ID]:
@@ -113,21 +113,21 @@ func PlanTraceRetention(traces []domain.TraceSummary, linked map[domain.TraceID]
 	return plan
 }
 
-// retiredAt は、版が使われなくなったトレースと、その時刻を返す。traces は新しいものから並ぶので、同じ版のトレースの
-// うち一番新しいもの（newest）のすぐ前（traces[newest-1]）が、その版を使わなくなった最初の記録になる。
+// retiredAt は、バージョンが使われなくなったトレースと、その時刻を返す。traces は新しいものから並ぶので、同じバージョンのトレースの
+// うち一番新しいもの（newest）のすぐ前（traces[newest-1]）が、そのバージョンを使わなくなった最初の記録になる。
 func retiredAt(traces []domain.TraceSummary) map[domain.TraceID]time.Time {
 	out := map[domain.TraceID]time.Time{}
 	for i, s := range traces {
 		newest := newestOfVersion(traces, i)
 		if newest == 0 {
-			continue // この版で一番新しく記録したトレースが、一覧で一番新しい。今も使っている版。
+			continue // このバージョンで一番新しく記録したトレースが、一覧で一番新しい。今も使っているバージョン。
 		}
 		out[s.ID] = traces[newest-1].StartedAt
 	}
 	return out
 }
 
-// newestOfVersion は、traces[i] と同じ版で記録した、traces の中で一番新しいトレースの添字を返す。
+// newestOfVersion は、traces[i] と同じバージョンで記録した、traces の中で一番新しいトレースの添字を返す。
 func newestOfVersion(traces []domain.TraceSummary, i int) int {
 	for j := range i {
 		if sameVersion(traces[j], traces[i]) {
@@ -137,7 +137,7 @@ func newestOfVersion(traces []domain.TraceSummary, i int) int {
 	return i
 }
 
-// sameVersion は、2つのトレースが同じ版で動いたかを返す。
+// sameVersion は、2つのトレースが同じバージョンで動いたかを返す。
 func sameVersion(a, b domain.TraceSummary) bool {
 	return versionOf(a).Equal(versionOf(b))
 }
@@ -151,16 +151,16 @@ type TraceRetentionConfig struct {
 	// Captures は、関数の入口で取ったスナップショットの目録。nil なら、トレースを消してもスナップショットは消さない
 	// （関数の入口でスナップショットを取らない起動）。
 	Captures port.CaptureStore
-	// Running は、今動いているクラスタの版を返す。クラスタを起動していないなど、分からなければ false。nil なら
-	// 分からないものとして扱う（一番新しいトレースの版だけを使っている版とみなす）。
+	// Running は、今動いているクラスタのバージョンを返す。クラスタを起動していないなど、分からなければ false。nil なら
+	// 分からないものとして扱う（一番新しいトレースのバージョンだけを使っているバージョンとみなす）。
 	Running func() (TraceVersion, bool)
-	// After は、版が使われなくなってから消すまでの時間。0 なら DefaultTraceRetention。負の値は誤り。
+	// After は、バージョンが使われなくなってから消すまでの時間。0 なら DefaultTraceRetention。負の値はエラー。
 	After time.Duration
 	// Now は今の時刻。nil なら time.Now。
 	Now func() time.Time
 }
 
-// TraceRetention は、古い版のトレースを消すユースケース。起動したときと、記録を終えたときに Prune を呼ぶ。
+// TraceRetention は、古いバージョンのトレースを消すユースケース。起動したときと、記録を終えたときに Prune を呼ぶ。
 type TraceRetention struct {
 	traces   port.TraceStore
 	goals    *Goals
@@ -296,7 +296,7 @@ type PruneResult struct {
 
 // Prune は、Plan の Expired のトレースを消す。1本ずつ、消す直前にゴールに結んでいないかを読み直す（計画を作った
 // あとで結んだトレースを消さないため）。1本が消せなくても、残りは続ける。消せなかったトレースは Failed に入れ、
-// 誤りとしては返さない。計画を作れなかったときだけ error を返す。
+// エラーとしては返さない。計画を作れなかったときだけ error を返す。
 func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
 	plan, err := r.Plan(ctx)
 	if err != nil {
@@ -324,7 +324,7 @@ func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
 // errLinked は、ゴールに結んだトレースを消そうとしたこと。
 var errLinked = fmt.Errorf("trace is linked to a goal: %w", domain.ErrConflict)
 
-// Delete は、トレース id を、そのマークが指す関数の入口のスナップショットと一緒に消す（0029 の案1の手で消す口）。
+// Delete は、トレース id を、そのマークが指す関数の入口のスナップショットと一緒に消す（0029 の案1の、手で消す操作）。
 // どれかのゴールに結んだトレースは消さず、domain.ErrConflict を返す（結びを外してから消す。画面では、ゴールの名前を
 // 出して確かめる）。知らない ID には domain.ErrNotFound を返す。消したスナップショットの ID を返す。
 func (r *TraceRetention) Delete(ctx context.Context, id domain.TraceID) ([]domain.CaptureID, error) {

@@ -116,7 +116,7 @@ func (b failingBrowser) ListDir(context.Context, domain.ResolvedSource, string) 
 	return nil, b.err
 }
 
-// 条件のファイルを読めない（ないのとは違う）ときは、その誤りを返す。
+// 条件のファイルを読めない（ないのとは違う）ときは、そのエラーを返す。
 func TestListReturnsReadErrors(t *testing.T) {
 	broken := errors.New("disk error")
 	s, err := source.New(failingBrowser{broken}, sourceversion.KubeVersionRules)

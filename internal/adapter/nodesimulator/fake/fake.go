@@ -1,4 +1,4 @@
-// Package fake は port.NodeSimulator の偽の実装。kube-apiserver につながず、模擬する Node の状態を手元に持つ。
+// Package fake は port.NodeSimulator のフェイク実装。kube-apiserver につながず、模擬する Node の状態を手元に持つ。
 package fake
 
 import (
@@ -16,7 +16,7 @@ type Node struct {
 	Heartbeat   time.Time
 }
 
-// Simulator は port.NodeSimulator の偽の実装。
+// Simulator は port.NodeSimulator のフェイク実装。
 type Simulator struct {
 	mu    sync.Mutex
 	now   func() time.Time
@@ -30,7 +30,7 @@ var _ port.NodeSimulator = (*Simulator)(nil)
 // New は、Node のない Simulator を返す。
 func New() *Simulator { return &Simulator{now: time.Now} }
 
-// Sync は port.NodeSimulator を満たす。Fail で誤りを決めていれば、何も変えずにそれを返す。
+// Sync は port.NodeSimulator を満たす。Fail でエラーを決めていれば、何も変えずにそれを返す。
 func (s *Simulator) Sync(context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

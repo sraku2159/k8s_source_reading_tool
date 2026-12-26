@@ -45,7 +45,7 @@ func (f *Facts) SetUnknown(key FactKey, reason string) {
 	f.setUnknown(key, unknownFact{reason: reason})
 }
 
-// SetUnknownError は、事実 key を、誤り err のために調べられなかったことを記録する。err に原因の種類が付いていれば
+// SetUnknownError は、事実 key を、エラー err のために調べられなかったことを記録する。err に原因の種類が付いていれば
 // （UnknownError）、UnknownCause で返せるように残す。
 func (f *Facts) SetUnknownError(key FactKey, err error) { f.setUnknown(key, newUnknownFact(err)) }
 
@@ -121,7 +121,7 @@ const (
 	OpGoBelow ConditionOp = "go-below"
 )
 
-// maxPatternLength は、OpMatches の正規表現の長さの上限。外から渡す定義にも使うので、長いものは誤りにする。
+// maxPatternLength は、OpMatches の正規表現の長さの上限。外から渡す定義にも使うので、長いものはエラーにする。
 const maxPatternLength = 512
 
 // Condition は、候補を使うための条件1つ。

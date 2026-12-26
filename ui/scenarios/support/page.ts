@@ -2,7 +2,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { namePrefix } from "./env";
 
-/** ページで出た誤り（console.error と捕まえられなかった例外）を集める。最後に expect(errors).toEqual([]) で確かめる。 */
+/** ページで出たエラー（console.error と捕まえられなかった例外）を集める。最後に expect(errors).toEqual([]) で確かめる。 */
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (msg) => {
@@ -15,7 +15,7 @@ export function collectErrors(page: Page): string[] {
 }
 
 /**
- * notice（失敗の知らせ）が、元のエラー（英語）を閉じたまま出し、「元のエラーを見る」を押すと original を読めることを確かめる（#1036）。
+ * notice（失敗の通知）が、元のエラー（英語）を閉じたまま出し、「元のエラーを見る」を押すと original を読めることを確かめる（#1036）。
  * 見えている文には、英語の文（空白で区切った英単語が4つ以上続く所）がないことも確かめる。
  */
 export async function expectOriginalOnOpen(notice: Locator, original: string | RegExp): Promise<void> {

@@ -125,7 +125,7 @@ async function matchPreparedDeployment(page: Page, name: string): Promise<void> 
   await formField(page, "spec.template.spec.containers[0].image").fill(preparedImage);
 }
 
-/** kubectl で読んだ Deployment の、spec.replicas を持っている持ち主（managedFields の行）。 */
+/** kubectl で読んだ Deployment の、spec.replicas を持っている所有者（managedFields の行）。 */
 function replicasOwners(name: string): { manager?: string; operation?: string; subresource?: string }[] {
   const obj = parse(kubectl(["get", "deployment", name, "-n", "default", "-o", "yaml", "--show-managed-fields"])) as {
     metadata?: {
@@ -172,7 +172,7 @@ test("apply で、ほかの持ち主が持つ replicas も上書きする", asyn
   const errors = collectErrors(page);
   const name = testName("apply");
   await prepareDeployment(request, name);
-  // kubectl scale で replicas を 2 にする。replicas の持ち主が kubectl の scale になるので、apply は持ち主の衝突を
+  // kubectl scale で replicas を 2 にする。replicas の所有者が kubectl の scale になるので、apply は所有者の衝突を
   // --force-conflicts で押し切って上書きすることになる。
   kubectl(["scale", "deployment", name, "-n", "default", "--replicas=2"]);
   expect(replicasOwners(name).some((m) => m.subresource === "scale")).toBe(true);
@@ -186,7 +186,7 @@ test("apply で、ほかの持ち主が持つ replicas も上書きする", asyn
   await pressSubmit(page, "apply");
 
   expect(deploymentSpec(name)).toEqual({ replicas: 6, image: preparedImage });
-  // replicas の持ち主は kaidoku の Apply になり、scale の持ち主からは外れる。
+  // replicas の所有者は kaidoku の Apply になり、scale の所有者からは外れる。
   const owners = replicasOwners(name);
   expect(owners).toContainEqual({ manager: "kaidoku", operation: "Apply", subresource: undefined });
   expect(owners.some((m) => m.subresource === "scale")).toBe(false);

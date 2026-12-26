@@ -240,7 +240,7 @@ func TestPlanVersionVariables(t *testing.T) {
 	}
 }
 
-// v1.29 以前の make は、overlay のパスと違う場所でビルドするので、書き換えたソースが黙って無視される。計画の時点で誤りにする。
+// v1.29 以前の make は、overlay のパスと違う場所でビルドするので、書き換えたソースが黙って無視される。計画の時点でエラーにする。
 func TestPlanRejectsEditsInGOPATHBuilds(t *testing.T) {
 	dir := sourceDir(t, "v1.25.0")
 	src := domain.BuildSource{Dir: dir, GoVersion: "1.19", Edit: "abc", Overlay: filepath.Join(dir, "_kaidoku", "edits", "abc", "overlay.json")}
@@ -249,7 +249,7 @@ func TestPlanRejectsEditsInGOPATHBuilds(t *testing.T) {
 	}
 }
 
-// デバッグ情報を残せない参照先は、ビルドを始める前に誤りにする。
+// デバッグ情報を残せない参照先は、ビルドを始める前にエラーにする。
 func TestPlanRejectsUnknownBuildScripts(t *testing.T) {
 	plan := func(dir string) error {
 		_, err := kubernetes.Builder{}.Plan(domain.BuildSource{Dir: dir, GoVersion: "1.12.1"}, "cmd/kube-apiserver")

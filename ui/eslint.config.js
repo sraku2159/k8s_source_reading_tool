@@ -26,7 +26,7 @@ export default defineConfig([
     files: ["src/pages/**/*.{ts,tsx}", "src/cluster/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: {
-      // バックエンドの誤りの文は英語なので、そのまま画面に出さない（#1036）。日本語の理由と分けて持つ failure.ts を通す。
+      // バックエンドのエラーの文は英語なので、そのまま画面に出さない（#1036）。日本語の理由と分けて持つ failure.ts を通す。
       "no-restricted-properties": [
         "error",
         {

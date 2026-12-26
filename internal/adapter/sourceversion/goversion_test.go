@@ -69,7 +69,7 @@ func TestGoVersionFromCrossImage(t *testing.T) {
 	cases := []struct {
 		name  string
 		files map[string]string
-		want  string // 空なら誤り。
+		want  string // 空ならエラー。
 	}{
 		{"v1.23.0", map[string]string{cross: "v1.23.0-go1.17.3-bullseye.0\n", "go.mod": "go 1.16\n"}, "1.17.3"},
 		{"v1.24.0-beta.0", map[string]string{cross: "v1.24.0-go1.18rc1-bullseye.0\n", "go.mod": "go 1.16\n"}, "1.18rc1"},
@@ -101,7 +101,7 @@ func TestGoVersionFromCrossImage(t *testing.T) {
 	}
 }
 
-// readFiles は、files の中身を返し、ないパスには fs.ErrNotExist を、errs にあるパスにはその誤りを返す read を作る。
+// readFiles は、files の中身を返し、ないパスには fs.ErrNotExist を、errs にあるパスにはそのエラーを返す read を作る。
 func readFiles(files map[string]string, errs map[string]error) func(string) ([]byte, error) {
 	return func(name string) ([]byte, error) {
 		if err, ok := errs[name]; ok {
@@ -117,7 +117,7 @@ func readFiles(files map[string]string, errs map[string]error) func(string) ([]b
 
 func TestGoVersionReadError(t *testing.T) {
 	broken := errors.New("permission denied")
-	// .go-version を読めないときは、go.mod にバージョンがあっても誤りにする（ないファイルとは見分ける）。
+	// .go-version を読めないときは、go.mod にバージョンがあってもエラーにする（ないファイルとは見分ける）。
 	_, err := sourceversion.GoVersionRules().Read(readFiles(map[string]string{"go.mod": "go 1.26.0\n"}, map[string]error{".go-version": broken}))
 	if !errors.Is(err, broken) {
 		t.Errorf("got %v, want an error wrapping %v", err, broken)
@@ -146,7 +146,7 @@ func TestGoVersionFromMakefile(t *testing.T) {
 	const noGoLine = "module go.etcd.io/etcd\n\nrequire github.com/bgentry/speakeasy v0.1.0\n"
 	for name, c := range map[string]struct {
 		files map[string]string
-		want  string // 空なら誤り
+		want  string // 空ならエラー
 	}{
 		"etcd v3.4.0":              {map[string]string{"go.mod": noGoLine, "Makefile": "TEST_OPTS ?= PASSES='unit'\n\nGO_VERSION ?= 1.12.9\nETCD_VERSION ?= $(shell git rev-parse --short HEAD)\n"}, "1.12.9"},
 		"etcd v3.2.24":             {map[string]string{"Makefile": "# GO_VERSION ?= 1.10.3\nGO_VERSION ?= 1.8.7\n"}, "1.8.7"},
@@ -176,7 +176,7 @@ func TestGoVersionNoFiles(t *testing.T) {
 func TestGoVersionFromTravis(t *testing.T) {
 	for name, c := range map[string]struct {
 		files map[string]string
-		want  string // ソースに書かれたバージョン。空なら誤り。
+		want  string // ソースに書かれたバージョン。空ならエラー。
 	}{
 		"etcd v3.0.17":               {map[string]string{".travis.yml": "sudo: false\n\ngo:\n  - 1.6.4\n\nenv:\n  matrix:\n   - TARGET=amd64\n"}, "1.6.4"},
 		"etcd v3.1.12":               {map[string]string{".travis.yml": "services: docker\n\ngo:\n- \"1.8.7\"\n- tip\n\nnotifications:\n  on_success: never\n"}, "1.8.7"},

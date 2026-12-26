@@ -3,7 +3,7 @@ import type { FieldSchema } from "../../gen/ui/v1/ui_pb";
 /** JSON の値。 */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-/** monaco-yaml に渡す JSON Schema（draft-07）のうち、フィールドの木から作る部分。 */
+/** monaco-yaml に渡す JSON Schema（draft-07）のうち、フィールドのツリーから作る部分。 */
 export interface JsonSchema {
   $schema?: string;
   type?: string | string[];
@@ -78,7 +78,7 @@ export function parseValue(type: string, text: string): JsonValue | undefined {
   }
 }
 
-/** フィールドの木の1つの節を JSON Schema にする。空の項目は持たせない。 */
+/** フィールドのツリーのノード1つを JSON Schema にする。空の項目は持たせない。 */
 function fieldToJsonSchema(f: FieldSchema): JsonSchema {
   const s: JsonSchema = {};
   const type = schemaType(f.type);
@@ -110,8 +110,8 @@ function fieldToJsonSchema(f: FieldSchema): JsonSchema {
 }
 
 /**
- * 種類のフィールドの木（GetKind の schema）を、monaco-yaml に渡す JSON Schema（draft-07）にする。
- * フィールドの説明はホバーに、選択肢と既定値は補完に出る。
+ * 種類のフィールドのツリー（GetKind の schema）を、monaco-yaml に渡す JSON Schema（draft-07）にする。
+ * フィールドの説明はホバーに、選択肢とデフォルト値は補完に出る。
  */
 export function toJsonSchema(root: FieldSchema): JsonSchema {
   return { $schema: draft07, ...fieldToJsonSchema(root) };

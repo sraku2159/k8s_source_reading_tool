@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 書いたものを読むと同じものが返り、秘密鍵は持ち主だけが読める。クライアントの証明書がない Box では、そのファイルを
+// 書いたものを読むと同じものが返り、秘密鍵は所有者だけが読める。クライアントの証明書がない Box では、そのファイルを
 // 書かない。
 func TestCredentialFilesRoundTrip(t *testing.T) {
 	box, backend := agentrpctest.Credentials(t)
@@ -93,7 +93,7 @@ func TestWriteCredentialsRejectsIncompleteCredentials(t *testing.T) {
 	}
 }
 
-// Kubernetes の認証局と鍵は KubernetesDir に持ち主だけが読める権限で書き、読むと同じものが返る（0014）。
+// Kubernetes の認証局と鍵は KubernetesDir に所有者だけが読める権限で書き、読むと同じものが返る（0014）。
 func TestKubernetesFilesRoundTrip(t *testing.T) {
 	box, _ := agentrpctest.Credentials(t)
 	box.Kubernetes = map[string][]byte{"ca.crt": []byte("ca"), "ca.key": []byte("key"), "service-account.key": []byte("sa")}

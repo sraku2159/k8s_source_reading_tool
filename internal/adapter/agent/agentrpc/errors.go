@@ -13,8 +13,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// toConnectError は、サーバーが返す誤りを Connect の誤りにする。nil は nil のまま。Connect の誤りの種類は、ほかの言語の
-// クライアントのためのもの。Go のクライアントは、誤りのメタデータの connecterr.Header で同じ domain の誤りに戻す
+// toConnectError は、サーバーが返すエラーを Connect のエラーにする。nil は nil のまま。Connect のエラーの種類は、ほかの言語の
+// クライアントのためのもの。Go のクライアントは、エラーのメタデータの connecterr.Header で同じ domain のエラーに戻す
 // （fromConnectError）。
 func toConnectError(err error) error {
 	if err == nil {
@@ -23,8 +23,8 @@ func toConnectError(err error) error {
 	return connecterr.New(err, connect.CodeUnknown)
 }
 
-// fromConnectError は、クライアントが受け取った誤りを、domain の誤りを包んだ誤りに戻す。nil は nil のまま。
-// 見出しがなければ（ほかの実装のサーバーや、エージェントにつながらなかったときなど）、誤りの種類から戻す。
+// fromConnectError は、クライアントが受け取ったエラーを、domain のエラーを包んだエラーに戻す。nil は nil のまま。
+// 見出しがなければ（ほかの実装のサーバーや、エージェントにつながらなかったときなど）、エラーの種類から戻す。
 func fromConnectError(err error) error {
 	if err == nil {
 		return nil
@@ -56,7 +56,7 @@ func fromConnectError(err error) error {
 	return fmt.Errorf("agent: %w", ce)
 }
 
-// wrapMessage は、サーバーの誤りの文 msg で sentinel を包む。サーバーの文はふつう sentinel を包んだ誤りの文なので、
+// wrapMessage は、サーバーのエラーの文 msg で sentinel を包む。サーバーの文はふつう sentinel を包んだエラーの文なので、
 // 末尾の sentinel の文は落とし、同じ言葉が2度並ばないようにする。
 func wrapMessage(msg string, sentinel error) error {
 	return fmt.Errorf("agent: %s: %w", strings.TrimSuffix(msg, ": "+sentinel.Error()), sentinel)

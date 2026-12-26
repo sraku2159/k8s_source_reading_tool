@@ -89,7 +89,7 @@ func TestCompileRejects(t *testing.T) {
 	}
 }
 
-// Go 1.8 以前のデバッグ情報では、同じ名前の変数の2つ目からに番号が付き、どれがその番地の変数かは分からない。初めの1つに式が合わなければ、
+// Go 1.8 以前のデバッグ情報では、同じ名前の変数の2つ目からに番号が付き、どれがそのアドレスの変数かは分からない。初めの1つに式が合わなければ、
 // 式の合う変数が1つだけのときに、それを読む。
 func TestCompileChoosesAmongSameNames(t *testing.T) {
 	bin := open(t, testtarget.Build{})
@@ -177,7 +177,7 @@ func TestEvalWithoutTarget(t *testing.T) {
 }
 
 // TestStackRangeIsOneRead は、フレームの値の手順が、観測した goroutine のスタックの範囲（g.stack の lo と hi）を
-// 16 バイトの読み出し1回で写すことを確かめる（#568 の受入条件「カーネルの時間が 16 バイトの読み出し1回ぶんしか
+// 16 バイトの読み出し1回でコピーすることを確かめる（#568 の受入条件「カーネルの時間が 16 バイトの読み出し1回ぶんしか
 // 増えない」）。変数がなければ、値の手順はスタックの範囲を読む命令だけになる。
 func TestStackRangeIsOneRead(t *testing.T) {
 	for _, b := range testtarget.Builds() {
@@ -209,7 +209,7 @@ func TestStackRangeIsOneRead(t *testing.T) {
 	}
 }
 
-// TestTypeNameOfUnsafePointer は、unsafe.Pointer（指す先の型がないポインタ）の型名が "*void" でなく
+// TestTypeNameOfUnsafePointer は、unsafe.Pointer（参照先の型がないポインタ）の型名が "*void" でなく
 // "unsafe.Pointer" になり、ほかのポインタの型名は変わらないことを確かめる（#716）。
 func TestTypeNameOfUnsafePointer(t *testing.T) {
 	intType := &dwarf.IntType{BasicType: dwarf.BasicType{CommonType: dwarf.CommonType{Name: "int", ByteSize: 8}}}

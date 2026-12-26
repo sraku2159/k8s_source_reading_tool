@@ -12,9 +12,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 画面の API は、エージェントの API と同じ対応で誤りを返す。対応表にない誤りだけを internal にする（Issue #480）。
+// 画面の API は、エージェントの API と同じ対応でエラーを返す。対応表にないエラーだけを internal にする（Issue #480）。
 func TestToConnectError(t *testing.T) {
-	// name は、誤りのメタデータに載る種類の名前。画面は failed_precondition のどれかをこれで見分ける。
+	// name は、エラーのメタデータに載る種類の名前。画面は failed_precondition のどれかをこれで見分ける。
 	for _, c := range []struct {
 		err  error
 		want connect.Code

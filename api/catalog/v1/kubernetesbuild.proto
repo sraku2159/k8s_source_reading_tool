@@ -1,7 +1,7 @@
 // Kubernetes のビルドのうち、参照先のバージョンで変わる所の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#830）。
 //
 // builder/kubernetes は、組み込みの定義を YAML のファイル（kubernetes.yaml）で持つ。YAML は読むときに JSON に直し、
-// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。
 //
 // 候補は書いた順に見て、条件がすべて成り立つ最初の候補を使う。条件に使える事実は file:<参照先の中のパス> だけで、値は
 // ファイルの中身。
@@ -52,6 +52,6 @@ message KubernetesOverlay {
   // mode は、渡し方の実装の名前。
   //   goflags      環境変数 GOFLAGS で -overlay=<パス> を go のコマンドに渡す。
   //   unsupported  make が参照先の直下でなく _output/local/go/src に移ってビルドするので、書き換えたソースをビルドできない。計画を
-  //                誤りにする。
+  //                エラーにする。
   string mode = 3;
 }

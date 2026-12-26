@@ -27,7 +27,7 @@ var (
 	addedProcessNext = domain.Probe{
 		ID: "kcm-process-next", Component: kcm, Function: fnProcessNext, Detail: domain.DetailStep, StepKind: "process-next",
 	}
-	// addedSyncLine は、使う人が足す行の定義。行は版で変わるので、書いたときの版でだけ使う。
+	// addedSyncLine は、使う人が足す行の定義。行はバージョンで変わるので、書いたときのバージョンでだけ使う。
 	addedSyncLine = domain.Probe{
 		ID: "kcm-sync-line", Component: kcm, Function: fnSyncDeployment,
 		File: "pkg/controller/deployment/deployment_controller.go", Line: 600, Detail: domain.DetailStep, StepKind: "sync-line",
@@ -115,7 +115,7 @@ func TestProbeOverridesRemoveBeforeBuild(t *testing.T) {
 }
 
 // 足した定義をソースに置けないと分かれば、記録する前の一覧に理由を付ける。記録には使うまま。今のビルドで使わない定義と、
-// 書き換えた版を重ねたビルドでは確かめない。
+// 書き換えのバージョンを重ねたビルドでは確かめない。
 func TestProbeEditorTellsWhyAnAddedProbeIsNotPlaced(t *testing.T) {
 	ctx := testContext(t)
 	src := deploymentHeader.Source
@@ -166,7 +166,7 @@ func TestProbeEditorTellsWhyAnAddedProbeIsNotPlaced(t *testing.T) {
 }
 
 // TestProbeOverridesUnplaced は、置けなかった組み込みの定義のうち、外したものと、同じ ID の足した定義で置き換えた
-// ものは UnplacedFor に出さないことを確かめる。書いたときの版でない行の定義は置き換えにならない。
+// ものは UnplacedFor に出さないことを確かめる。書いたときのバージョンでない行の定義は置き換えにならない。
 func TestProbeOverridesUnplaced(t *testing.T) {
 	ctx := testContext(t)
 	src := deploymentHeader.Source
@@ -182,7 +182,7 @@ func TestProbeOverridesUnplaced(t *testing.T) {
 	)
 	o := usecase.NewProbeOverrides(base)
 	mustDo(t, o.Remove(ctx, kcm, "gone-removed", src))
-	mustDo(t, o.Remove(ctx, kcm, "gone-removed", src)) // もう外してある ID を外しても誤りにしない
+	mustDo(t, o.Remove(ctx, kcm, "gone-removed", src)) // もう外してある ID を外してもエラーにしない
 	replacement := addedProcessNext
 	replacement.ID = "gone-replaced"
 	mustDo(t, o.Set(ctx, replacement, src))
@@ -271,7 +271,7 @@ func TestProbeOverridesList(t *testing.T) {
 		}
 	}
 
-	// 行の定義は、書いたときと違う版では使わず、一覧では Inactive にする。置き換えた入口の定義は版によらない。
+	// 行の定義は、書いたときと違うバージョンでは使わず、一覧では Inactive にする。置き換えた入口の定義はバージョンによらない。
 	other := src
 	other.Commit = "b137b137b137b137b137b137b137b137b137b137"
 	if got := probeIDs(t, o, other); containsID(got, "kcm-sync-line") || !containsID(got, builtin.ProbeKCMDeploymentSync) {
@@ -335,7 +335,7 @@ func TestProbeOverridesErrors(t *testing.T) {
 	if err := o.Remove(ctx, "", "x", domain.ResolvedSource{}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Remove without a component = %v, want ErrInvalidArgument", err)
 	}
-	// 一覧にない ID は外せず、一覧にも残らない（空白でつないだ ID を渡したスクリプトの誤りなどに気づけるように）。
+	// 一覧にない ID は外せず、一覧にも残らない（空白でつないだ ID を渡したスクリプトのエラーなどに気づけるように）。
 	if err := o.Remove(ctx, kcm, "kcm-lease-renew kcm-deployment-sync", deploymentHeader.Source); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Remove of an unknown probe = %v, want ErrNotFound", err)
 	}
@@ -353,7 +353,7 @@ func TestProbeOverridesErrors(t *testing.T) {
 }
 
 // TestProbeEditorAppliesWhileRecording は、記録の途中に足した定義と外した定義が、プロセスを止めずにすぐ効くこと、
-// 定義のなかったコンポーネントに取り付くこと、記録していないときは次の記録から効くことを確かめる。
+// 定義のなかったコンポーネントにアタッチすること、記録していないときは次の記録から効くことを確かめる。
 func TestProbeEditorAppliesWhileRecording(t *testing.T) {
 	ctx := testContext(t)
 	fake := tracerfake.New(kcmProcess, etcdProcess)
@@ -393,7 +393,7 @@ func TestProbeEditorAppliesWhileRecording(t *testing.T) {
 }
 
 // TestProbeEditorKeepsChangeWhenNotApplied は、記録の途中への反映に失敗しても、変更は持ったまま
-// ErrProbesNotApplied を返すことと、定義の誤りでは何も変えないことを確かめる。
+// ErrProbesNotApplied を返すことと、定義のエラーでは何も変えないことを確かめる。
 func TestProbeEditorKeepsChangeWhenNotApplied(t *testing.T) {
 	ctx := testContext(t)
 	fake := tracerfake.New(kcmProcess)
@@ -460,7 +460,7 @@ func newEditorSetup(t *testing.T, tracer port.Tracer) editorSetup {
 	return editorSetup{overrides: overrides, tracing: tracing, editor: editor}
 }
 
-// failingSetProbes は、setFailing(true) のあいだ、取り付けたセッションの SetProbes を失敗させる。取り付けは通す。
+// failingSetProbes は、setFailing(true) のあいだ、アタッチしたセッションの SetProbes を失敗させる。アタッチは通す。
 type failingSetProbes struct {
 	port.Tracer
 	mu      sync.Mutex

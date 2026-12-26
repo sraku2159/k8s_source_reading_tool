@@ -140,14 +140,14 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const [note, setNote] = useState("");
   const save = useSaveAndRebuild(component, page.path);
   const unsaved = hasUnsaved(session);
-  // コミットのソース（版を重ねたファイルなら original_content、版で足したファイルなら空）から、今の中身への違い。
+  // コミットのソース（バージョンを重ねたファイルなら original_content、バージョンで足したファイルなら空）から、今の中身への違い。
   const committed = page.edited ? page.originalContent : page.content;
   const now = currentContent(session);
   const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
   const summary = lineChangesSummary(changes);
   const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
-  // gopls は開いたときの中身で語を返すので、書き換えた中身や、版に残したあとの中身には渡さない。
+  // gopls は開いたときの中身で語を返すので、書き換えた中身や、バージョンに残したあとの中身には渡さない。
   const shownTokens = tokens.state === "loaded" && session.shown === page.content ? tokens.spans : undefined;
   const discard = () => {
     setSession(discardUnsaved);
@@ -307,7 +307,7 @@ interface EditProgressProps {
   component: string;
 }
 
-/** 版を残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは知らせを出す。 */
+/** バージョンを残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは通知を出す。 */
 function EditProgress({ saveError, sending, notice, error, cause, component }: EditProgressProps) {
   if (saveError) {
     return <FailureAlert failure={saveError} />;

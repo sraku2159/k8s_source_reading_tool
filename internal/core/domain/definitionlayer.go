@@ -9,20 +9,20 @@ import (
 
 // このファイルは、同梱の定義に外から渡す定義を重ねる決まり（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）を
 // まとめる。定義の種類（コンポーネント、観測する箇所、関連付けのルールなど）によらず同じ決まりにするので、種類ごとの
-// 読み手は、読んだ定義と誤りを DefinitionLayer に入れて OverlayDefinitions に渡すだけにする。
+// 読み手は、読んだ定義とエラーを DefinitionLayer に入れて OverlayDefinitions に渡すだけにする。
 
-// DefinitionKind は定義の種類（例: components、probes、rules）。外の定義の置き場の、種類ごとのディレクトリの名前に合わせる。
+// DefinitionKind は定義の種類（例: components、probes、rules）。外の定義のディレクトリの、種類ごとのディレクトリの名前に合わせる。
 type DefinitionKind string
 
-// DefinitionError は、外の定義の誤り1つ。どのファイルのどの項目が、なぜ誤りかを画面に出すのに使う。
+// DefinitionError は、外の定義のエラー1つ。どのファイルのどの項目が、なぜエラーかを画面に出すのに使う。
 type DefinitionError struct {
 	// Kind は定義の種類。
 	Kind DefinitionKind
-	// File は誤りのあるファイル。外の定義の置き場からの相対パスで書く。ファイルによらない誤り（置き場が読めないなど）は空。
+	// File はエラーのあるファイル。外の定義のディレクトリからの相対パスで書く。ファイルによらないエラー（ディレクトリが読めないなど）は空。
 	File string
-	// Field は誤りのある項目のパス（例: components[2].args）。分からなければ空。
+	// Field はエラーのある項目のパス（例: components[2].args）。分からなければ空。
 	Field string
-	// Reason は誤りの理由。
+	// Reason はエラーの理由。
 	Reason string
 }
 
@@ -39,9 +39,9 @@ func (e DefinitionError) Error() string {
 	return b.String()
 }
 
-// DefinitionFile は、外の置き場から読んだファイル。
+// DefinitionFile は、外の定義のディレクトリから読んだファイル。
 type DefinitionFile struct {
-	// Path は、置き場からの相対パス（例: sources/kubernetes.yaml）。
+	// Path は、ディレクトリからの相対パス（例: sources/kubernetes.yaml）。
 	Path string
 	// SHA256 は、中身のハッシュ（16進）。
 	SHA256 string
@@ -54,13 +54,13 @@ type DefinitionKindReport struct {
 	Files []DefinitionFile
 	// Replaced と Added は、外の定義で置き換えた・足した定義の ID。
 	Replaced, Added []string
-	// Errors は、外の定義の誤り。空でなければ、この種類は同梱の定義だけを使う。
+	// Errors は、外の定義のエラー。空でなければ、この種類は同梱の定義だけを使う。
 	Errors []DefinitionError
 }
 
-// DefinitionReport は、外の置き場を読んだ結果。
+// DefinitionReport は、外の定義のディレクトリを読んだ結果。
 type DefinitionReport struct {
-	// Dir は、読んだ置き場。外の定義を渡していなければ空。
+	// Dir は、読んだディレクトリ。外の定義を渡していなければ空。
 	Dir string
 	// Kinds は、種類ごとの結果。外の定義のない種類も、名前の順に並べる。
 	Kinds []DefinitionKindReport
@@ -68,26 +68,26 @@ type DefinitionReport struct {
 	Unused []DefinitionError
 }
 
-// DefinitionLayer は、外の置き場から読んだ1つの種類の定義と、読むときに見つかった誤り。
+// DefinitionLayer は、外の定義のディレクトリから読んだ1つの種類の定義と、読むときに見つかったエラー。
 type DefinitionLayer[T any] struct {
-	// Files は読んだファイル（外の定義の置き場からの相対パス）。読み込んだものを画面に出すのに使う。
+	// Files は読んだファイル（外の定義のディレクトリからの相対パス）。読み込んだものを画面に出すのに使う。
 	Files []string
 	// Items は読めた定義。Errors が空でなければ使わない。
 	Items []T
-	// Errors は読むときに見つかった誤り（形が違う、知らない項目があるなど）。
+	// Errors は読むときに見つかったエラー（形が違う、知らない項目があるなど）。
 	Errors []DefinitionError
 }
 
 // DefinitionOverlay は、同梱の定義に外の定義を重ねた結果。
 type DefinitionOverlay[T any] struct {
-	// Items は使う定義。外の定義に誤りがあれば同梱の定義だけ（その種類は半分だけ効く形にしない）。
+	// Items は使う定義。外の定義にエラーがあれば同梱の定義だけ（その種類は半分だけ効く形にしない）。
 	Items []T
-	// UsedExternal は、外の定義を重ねたこと。外の定義がない（Files も Items も空）か、誤りで使わなかったときは false。
+	// UsedExternal は、外の定義を重ねたこと。外の定義がない（Files も Items も空）か、エラーで使わなかったときは false。
 	UsedExternal bool
 	// Replaced は、外の定義で置き換えた同梱の定義の ID。Added は、外の定義で足した ID。どちらも ID の順。
 	Replaced []string
 	Added    []string
-	// Errors は、外の定義の誤り。空でなければ Items は同梱の定義だけ。
+	// Errors は、外の定義のエラー。空でなければ Items は同梱の定義だけ。
 	Errors []DefinitionError
 }
 
@@ -95,11 +95,11 @@ type DefinitionOverlay[T any] struct {
 // 置き換え、新しい ID の定義は builtin のあとに external の順で足す。builtin の順は保つ。
 //
 // 次のときは外の定義を使わず、同梱の定義だけを返し、理由を Errors に入れる。
-//   - external.Errors が空でない（読むときの誤り）。
+//   - external.Errors が空でない（読むときのエラー）。
 //   - 外の定義の中で ID が重なる。
 //   - 重ねた結果が validate を通らない（validate が nil なら確かめない）。
 //
-// builtin 自体の誤り（ID の重なりや validate を通らないこと）は外の定義の誤りではないので、error で返す。
+// builtin 自体のエラー（ID の重なりや validate を通らないこと）は外の定義のエラーではないので、error で返す。
 func OverlayDefinitions[T any](kind DefinitionKind, builtin []T, external DefinitionLayer[T], id func(T) string, validate func([]T) error) (DefinitionOverlay[T], error) {
 	if _, err := indexByID(builtin, id); err != nil {
 		return DefinitionOverlay[T]{}, fmt.Errorf("builtin %s definitions: %w", kind, err)

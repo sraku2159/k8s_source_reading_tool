@@ -16,12 +16,12 @@ const known: readonly { pattern: RegExp; text: (match: RegExpExecArray) => strin
   { pattern: /not ready: context canceled/, text: () => "準備ができるのを待っている途中で、起動を取りやめました。" },
 ];
 
-/** 自分で終わったときの理由。終了コードは、知らせの見出しに出る（describeFailure）。 */
+/** 自分で終わったときの理由。終了コードは、通知の見出しに出る（describeFailure）。 */
 const exitStatus = /^exited(: exit status \d+)?$/;
 
 /**
  * 失敗の理由 reason（ProcessFailure.reason）を、使う人に向けた文にする。理由が残っていないか、終了コードのほかに伝えることが
- * なければ undefined。知らない形なら、起動の途中の誤り（プロセスを作れなかったなど）として、元の文を見てもらう。
+ * なければ undefined。知らない形なら、起動の途中のエラー（プロセスを作れなかったなど）として、元の文を見てもらう。
  */
 export function describeFailureReason({ reason }: { reason: string }): FailureReason | undefined {
   if (reason === "" || exitStatus.test(reason)) {

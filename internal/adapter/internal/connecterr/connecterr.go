@@ -1,9 +1,9 @@
-// Package connecterr は、domain の誤りと Connect の誤りの種類の対応を1つにまとめる。画面の API（httpapi）と
-// エージェントの API（agent/agentrpc）が同じ対応で誤りを返すように、両方がこれを使う（Issue #480）。
+// Package connecterr は、domain のエラーと Connect のエラーの種類の対応を1つにまとめる。画面の API（httpapi）と
+// エージェントの API（agent/agentrpc）が同じ対応でエラーを返すように、両方がこれを使う（Issue #480）。
 // アダプターの中だけで使う（internal）。
 //
-// Connect の誤りの種類だけでは、同じ種類になる誤り（ErrNotReady、ErrTraceFinished、ErrTracefsMissing はどれも
-// failed_precondition）を見分けられない。そこで、誤りのメタデータの Header に Kind の Name を載せる。受け取る側
+// Connect のエラーの種類だけでは、同じ種類になるエラー（ErrNotReady、ErrTraceFinished、ErrTracefsMissing はどれも
+// failed_precondition）を見分けられない。そこで、エラーのメタデータの Header に Kind の Name を載せる。受け取る側
 // （エージェントの Go のクライアントや画面）は、文ではなくこの名前で見分ける。
 package connecterr
 
@@ -17,19 +17,19 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Header は、誤りのメタデータで domain の誤りの種類（Kind の Name）を運ぶ見出し。
+// Header は、エラーのメタデータで domain のエラーの種類（Kind の Name）を運ぶ見出し。
 const Header = "Kaidoku-Domain-Error"
 
-// Kind は、domain の誤り1つと、それを表す Connect の誤りの種類、誤りのメタデータで運ぶときの名前。
+// Kind は、domain のエラー1つと、それを表す Connect のエラーの種類、エラーのメタデータで運ぶときの名前。
 type Kind struct {
 	Err  error
 	Code connect.Code
 	Name string
 }
 
-// kinds は対応表。上から順に調べるので、ほかの誤りと一緒に包まれていても落としたくない理由を先に置く。
+// kinds は対応表。上から順に調べるので、ほかのエラーと一緒に包まれていても落としたくない理由を先に置く。
 var kinds = []Kind{
-	// 追跡を取り付けられなかった理由（docs/decisions/0020-submit-when-recording-fails.md）。
+	// 追跡をアタッチできなかった理由（docs/decisions/0020-submit-when-recording-fails.md）。
 	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 	// ErrNotFound の1つなので、ErrNotFound より先に調べる。
@@ -55,7 +55,7 @@ func Kinds() []Kind {
 	return slices.Clone(kinds)
 }
 
-// Classify は、err が包んでいる domain の誤りの Kind を返す。対応表にある誤りを包んでいなければ false。
+// Classify は、err が包んでいる domain のエラーの Kind を返す。対応表にあるエラーを包んでいなければ false。
 func Classify(err error) (Kind, bool) {
 	for _, k := range kinds {
 		if errors.Is(err, k.Err) {
@@ -75,8 +75,8 @@ func ByName(name string) (Kind, bool) {
 	return Kind{}, false
 }
 
-// ContextCode は、err が呼び出しの取り消しか期限切れなら、その Connect の誤りの種類を返す。どちらでもなければ false。
-// domain の誤りより先に調べる（取り消された呼び出しの誤りが、ほかの誤りを包んでいても取り消しとして返す）。
+// ContextCode は、err が呼び出しの取り消しか期限切れなら、その Connect のエラーの種類を返す。どちらでもなければ false。
+// domain のエラーより先に調べる（取り消された呼び出しのエラーが、ほかのエラーを包んでいても取り消しとして返す）。
 func ContextCode(err error) (connect.Code, bool) {
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -87,7 +87,7 @@ func ContextCode(err error) (connect.Code, bool) {
 	return 0, false
 }
 
-// New は、err を Connect の誤りにする。取り消しと期限切れはその種類に、対応表にある誤りは表の種類にして Header に
+// New は、err を Connect のエラーにする。取り消しと期限切れはその種類に、対応表にあるエラーは表の種類にして Header に
 // 名前を載せる。どちらでもなければ fallback の種類にする（画面の API は internal、エージェントの API は unknown）。
 func New(err error, fallback connect.Code) *connect.Error {
 	if code, ok := ContextCode(err); ok {
@@ -102,7 +102,7 @@ func New(err error, fallback connect.Code) *connect.Error {
 	return ce
 }
 
-// Name は、Connect の誤り ce の Header に載った名前の Kind を返す。名前がないか、知らない名前なら false。
+// Name は、Connect のエラー ce の Header に載った名前の Kind を返す。名前がないか、知らない名前なら false。
 func Name(ce *connect.Error) (Kind, bool) {
 	name := ce.Meta().Get(Header)
 	if name == "" {

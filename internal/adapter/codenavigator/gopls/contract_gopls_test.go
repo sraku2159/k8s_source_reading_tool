@@ -120,7 +120,7 @@ func TestSetContentWithGopls(t *testing.T) {
 			t.Errorf("Definition(%+v) = %+v, want %+v", from, got, want)
 		}
 	}
-	// 2行足した版。ディスクの中身は変えない。
+	// 2行足したバージョン。ディスクの中身は変えない。
 	if err := n.SetContent(c, "nav/nav.go", []byte(strings.Replace(navGo, "package nav\n", "package nav\n\n// added\n", 1))); err != nil {
 		t.Fatal(err)
 	}

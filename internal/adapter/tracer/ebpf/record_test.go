@@ -54,7 +54,7 @@ func TestResolveFrames(t *testing.T) {
 		0x1ff: {Function: "main.caller", File: "/src/sub/a.go", Line: 20},
 		0x2ff: {Function: "main.outer", File: "/elsewhere/b.go", Line: 30},
 	}
-	// 1段目は番地そのまま、2段目からは1つ前の番地で引く。bias を引き、root の下のパスは相対にする。
+	// 1番目のフレームはアドレスそのまま、2番目のフレームからは1つ前のアドレスで引く。bias を引き、root の下のパスは相対にする。
 	got := resolveFrames([]uint64{0x1100, 0x1200, 0x1300, 0x9000}, 0x1000, sourcepath.NewTree("/src/main.go", nil), r)
 	want := []domain.Frame{
 		{Function: "main.leaf", File: "main.go", Line: 10},

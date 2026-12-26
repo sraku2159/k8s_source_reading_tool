@@ -25,7 +25,7 @@ function open(snapshots: FakeServices["snapshots"], url = "/snapshots") {
   return renderAt(routes, url, createFakeTransport({ snapshots }));
 }
 
-/** 一覧と、消すことを受け付ける偽の SnapshotService。受けた DeleteSnapshot の要求を覚える。 */
+/** 一覧と、消すことを受け付けるフェイクの SnapshotService。受けた DeleteSnapshot の要求を覚える。 */
 function fakeCatalog(initial: SnapshotInit[]) {
   let list = initial;
   const deleted: DeleteSnapshotRequest[] = [];

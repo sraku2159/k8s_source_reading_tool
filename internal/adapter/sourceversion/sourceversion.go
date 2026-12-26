@@ -44,7 +44,7 @@ func KubeVersionRules() domain.KubeVersionRules {
 	return builtin("kubeversion.yaml", kubeVersionYAML, LoadKubeVersionRules)
 }
 
-// builtin は、組み込みの定義 name の中身 b を load で読む。組み込みの定義が読めないのはプログラムの誤りなので（テストで
+// builtin は、組み込みの定義 name の中身 b を load で読む。組み込みの定義が読めないのはプログラムのバグなので（テストで
 // 確かめる）、そのときは panic する。
 func builtin[T any](name string, b []byte, load func([]byte) (T, error)) T {
 	v, err := load(b)
@@ -55,7 +55,7 @@ func builtin[T any](name string, b []byte, load func([]byte) (T, error)) T {
 }
 
 // LoadGoVersionRules は、GoVersionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目と、
-// domain.GoVersionRules の Validate を通らないものは誤りにする。
+// domain.GoVersionRules の Validate を通らないものはエラーにする。
 func LoadGoVersionRules(b []byte) (domain.GoVersionRules, error) {
 	var c catalogv1.GoVersionCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {
@@ -75,7 +75,7 @@ func LoadGoVersionRules(b []byte) (domain.GoVersionRules, error) {
 }
 
 // LoadKubeVersionRules は、KubeVersionCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない
-// 項目と、domain.KubeVersionRules の Validate を通らないものは誤りにする。
+// 項目と、domain.KubeVersionRules の Validate を通らないものはエラーにする。
 func LoadKubeVersionRules(b []byte) (domain.KubeVersionRules, error) {
 	var c catalogv1.KubeVersionCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

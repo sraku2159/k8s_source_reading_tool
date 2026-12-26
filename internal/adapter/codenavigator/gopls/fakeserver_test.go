@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// 偽の gopls。テストのバイナリを KAIDOKU_FAKE_GOPLS を付けて動かすと、標準入出力で LSP を話す偽の gopls になる。
+// フェイクの gopls。テストのバイナリを KAIDOKU_FAKE_GOPLS を付けて動かすと、標準入出力で LSP を話すフェイクの gopls になる。
 // 本物の gopls がない環境（CI の通常のテスト）でも、プロセスの起動、読み込みの終わりを待つこと、位置の変換、
 // 作業ツリーの外の結果を除くことを確かめる。
 //
@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeEnvFor は、偽の gopls として動かすための環境変数を返す。
+// fakeEnvFor は、フェイクの gopls として動かすための環境変数を返す。
 func fakeEnvFor(encoding, mode string) []string {
 	return []string{fakeEnv + "=" + encoding, fakeEnv + "_MODE=" + mode}
 }
@@ -74,7 +74,7 @@ func serveFake(r io.Reader, w io.Writer, encoding, mode string) error {
 		defer f.Close()
 		logf = func(s string) { fmt.Fprintln(f, s) }
 	}
-	// at は、0から数える行と、UTF-8 と UTF-16 の0から数える位置から、この偽の gopls の数え方の位置を返す。
+	// at は、0から数える行と、UTF-8 と UTF-16 の0から数える位置から、このフェイクの gopls の数え方の位置を返す。
 	at := func(line, b8, b16 int) fakePos {
 		if encoding == "utf-8" {
 			return fakePos{line, b8}
@@ -204,7 +204,7 @@ func writeFake(w io.Writer, v any) error {
 	return err
 }
 
-// fakeLegend は、偽の gopls が返す semantic tokens の値の意味。本物の gopls と同じく、頼まれていない種類
+// fakeLegend は、フェイクの gopls が返す semantic tokens の値の意味。本物の gopls と同じく、頼まれていない種類
 // （operator）も legend には入れる。
 var fakeLegend = map[string]any{
 	"tokenTypes":     []string{"namespace", "type", "parameter", "variable", "function", "keyword", "operator"},

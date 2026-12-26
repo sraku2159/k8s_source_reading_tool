@@ -10,7 +10,7 @@ const (
 	restartWindow = 6
 )
 
-// OnceAddr は、関数 f の番地 addr にある命令を1回実行するあいだに、1回だけ通る番地を返す。命令の意味は addr と同じで、まだ
+// OnceAddr は、関数 f のアドレス addr にある命令を1回実行するあいだに、1回だけ通るアドレスを返す。命令の意味は addr と同じで、まだ
 // 何も書いていない。
 //
 // Go は、スタックを調べるときなどに、動いているスレッドへシグナル（SIGURG）を送って goroutine を中断する。arm64 のアセンブラは、
@@ -29,7 +29,7 @@ func (b *Binary) OnceAddr(f *Func, addr uint64) (uint64, error) {
 	return onceAddr(function{arch: b.Arch, entry: f.Entry, code: code}, addr), nil
 }
 
-// onceAddr は、番地 pc から続く、R27 にだけ書く命令の次の番地を返す。列が関数の終わりか上限まで続けば、列とみなさず pc を返す。
+// onceAddr は、アドレス pc から続く、R27 にだけ書く命令の次のアドレスを返す。列が関数の終わりか上限まで続けば、列とみなさず pc を返す。
 func onceAddr(fn function, pc uint64) uint64 {
 	if fn.arch != ARM64 || pc < fn.entry {
 		return pc
@@ -59,7 +59,7 @@ func setsArm64Temp(w uint32) bool {
 		return true
 	case w&0x0e000000 == 0x0a000000: // レジスタの計算（ADD、SUB、ORR など）
 		return true
-	case w&0x3b000000 == 0x18000000: // 定数の置き場からの LDR
+	case w&0x3b000000 == 0x18000000: // コードの近くに置いた定数（リテラルプール）からの LDR
 		return true
 	case w&0xffc00000 == 0xf9400000: // LDR（64ビット、位置は即値）
 		return true

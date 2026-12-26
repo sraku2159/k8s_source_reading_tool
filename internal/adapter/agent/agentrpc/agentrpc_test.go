@@ -16,7 +16,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// serve は、偽の Tracer を取り付けられるエージェントを、boxCreds の mTLS のサーバーで受け付け、その URL を返す。
+// serve は、フェイクの Tracer をアタッチできるエージェントを、boxCreds の mTLS のサーバーで受け付け、その URL を返す。
 func serve(t *testing.T, boxCreds domain.AgentCredentials, cfg agentrpc.ServerConfig) string {
 	t.Helper()
 	a, _ := agenttest.Start(t, tracerfake.New(agenttest.Process), nil)
@@ -104,7 +104,7 @@ func TestClientTLSConfigNeedsTheBackendClientCertificate(t *testing.T) {
 	}
 }
 
-// 流れを始められないとき（知らない ID）は、チャネルではなく誤りを返す。
+// ストリームを始められないとき（知らない ID）は、チャネルではなくエラーを返す。
 func TestStreamStartErrors(t *testing.T) {
 	c := agentrpctest.Serve(t, mustAgent(t))
 	if _, err := c.TraceEvents(t.Context(), "unknown"); !errors.Is(err, domain.ErrNotFound) {
@@ -115,7 +115,7 @@ func TestStreamStartErrors(t *testing.T) {
 	}
 }
 
-// エージェントにつながらないときは domain.ErrAgentUnreachable を包んだ誤りを返す。
+// エージェントにつながらないときは domain.ErrAgentUnreachable を包んだエラーを返す。
 func TestUnreachableAgent(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
@@ -129,7 +129,7 @@ func TestUnreachableAgent(t *testing.T) {
 	}
 }
 
-// 空のメッセージが来るあいだは流れを保ち、来なくなったら閉じる（読み手はもう一度求める）。
+// 空のメッセージが来るあいだはストリームを保ち、来なくなったら閉じる（読み手はもう一度求める）。
 func TestHeartbeat(t *testing.T) {
 	const timeout = 300 * time.Millisecond
 	tests := []struct {
@@ -142,7 +142,7 @@ func TestHeartbeat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := t.Context() // 終わったら流れを閉じる
+			ctx := t.Context() // 終わったらストリームを閉じる
 			c := agentrpctest.ServeWith(t, mustAgent(t), agentrpctest.Config{
 				Server:           agentrpc.ServerConfig{Heartbeat: tt.heartbeat},
 				HeartbeatTimeout: timeout,

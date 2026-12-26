@@ -122,7 +122,7 @@ export function CurrentGoalProvider({ pathname, children }: { pathname: string; 
   return <CurrentGoalContext value={value}>{children}</CurrentGoalContext>;
 }
 
-/** OpenGoal の誤りを、画面での扱いに分ける。failed_precondition は、詳細に UnsavedProbes があるかで分ける。 */
+/** OpenGoal のエラーを、画面での扱いに分ける。failed_precondition は、詳細に UnsavedProbes があるかで分ける。 */
 function readFailure(err: unknown): ReadResult {
   const e = ConnectError.from(err);
   if (e.code !== Code.FailedPrecondition) {

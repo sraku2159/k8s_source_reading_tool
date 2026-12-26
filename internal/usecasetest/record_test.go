@@ -108,8 +108,8 @@ func stepIDs(t *testing.T, tr domain.Trace, kind string) []domain.StepID {
 	return out
 }
 
-// 要件の「偽の追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす」と
-// 「追跡の方式を偽の実装に差し替えて、テストを動かす」。
+// 要件の「フェイクの追跡方式で、同じキーへの workqueue の追加を2回、取り出しを1回起こす」と
+// 「追跡の方式をフェイク実装に差し替えて、テストを動かす」。
 func TestRecordWorkqueueMerge(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
@@ -244,7 +244,7 @@ func (s gatedStore) AppendStep(ctx context.Context, id domain.TraceID, step doma
 	return s.Store.AppendStep(ctx, id, step, values)
 }
 
-// 追跡の方式が捨てたイベントは、黙って捨てずに、その位置にトレースの捨てた数の知らせ（Trace.Losses）として残る
+// 追跡の方式が捨てたイベントは、黙って捨てずに、その位置にトレースの捨てた数の通知（Trace.Losses）として残る
 // （#80 の決め、docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、関連付けのルールには型の上で届かず
 // （domain.Observation はイベントとアクセスだけを持つ）、関連付けられなかった処理にも入れない。
 func TestRecordKeepsLostEvents(t *testing.T) {
@@ -399,7 +399,7 @@ func TestRecorderErrors(t *testing.T) {
 	if _, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: domain.Process{Component: etcd, PID: 1}}}); !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Errorf("Start without probes = %v, want ErrInvalidArgument", err)
 	}
-	// 取り付けられないプロセスがあれば、トレースを作らない。
+	// アタッチできないプロセスがあれば、トレースを作らない。
 	missing := domain.Process{Component: kcm, PID: 999}
 	if _, err := rec.Start(ctx, deploymentHeader, []usecase.Target{{Process: kcmProcess}, {Process: missing}}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Start with a missing process = %v, want ErrNotFound", err)
@@ -452,8 +452,8 @@ func TestRecordDoesNotFinishWhenAppendFails(t *testing.T) {
 	}
 }
 
-// 読めなかった値は、印と理由ごとトレースに残る（判断の記録 0007、要件「値を読めなかったときは、読めなかったことと
-// 理由を表示します」）。偽の追跡方式で流し、ファイルの保存先に保存して、開き直して読む。
+// 読めなかった値は、フラグと理由ごとトレースに残る（判断の記録 0007、要件「値を読めなかったときは、読めなかったことと
+// 理由を表示します」）。フェイクの追跡方式で流し、ファイルの保存先に保存して、開き直して読む。
 func TestRecordKeepsUnreadableValues(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -719,7 +719,7 @@ func TestRecordPublishesSteps(t *testing.T) {
 	}
 }
 
-// TestRecordAttachErrors は、記録の途中の取り付けに失敗しても記録を続け、記録を終えたあとは取り付けずに
+// TestRecordAttachErrors は、記録の途中のアタッチに失敗しても記録を続け、記録を終えたあとはアタッチせずに
 // domain.ErrTraceFinished を返すことを確かめる。
 func TestRecordAttachErrors(t *testing.T) {
 	ctx := testContext(t)
@@ -735,12 +735,12 @@ func TestRecordAttachErrors(t *testing.T) {
 	if err := rec.Attach(ctx, usecase.Target{Process: unknown, Source: deploymentHeader.Source}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Attach to an unknown process = %v, want ErrNotFound", err)
 	}
-	// 観測する箇所の定義がないコンポーネントには取り付けない。
+	// 観測する箇所の定義がないコンポーネントにはアタッチしない。
 	other := domain.Process{Component: "no-probes", PID: 5}
 	if err := rec.Attach(ctx, usecase.Target{Process: other, Source: deploymentHeader.Source}); err != nil {
 		t.Errorf("Attach to a component without probes = %v, want nil", err)
 	}
-	// 観測する箇所の設定に失敗したら、取り付けたものを外す。記録は続ける。
+	// 観測する箇所の設定に失敗したら、アタッチしたものを外す。記録は続ける。
 	refusing.refuse(rejected.PID)
 	if err := rec.Attach(ctx, usecase.Target{Process: rejected, Source: deploymentHeader.Source}); err == nil {
 		t.Error("Attach whose SetProbes fails = nil, want an error")
@@ -927,7 +927,7 @@ func TestReloadTellsNewlyMissingValues(t *testing.T) {
 	mustDo(t, err)
 }
 
-// 追跡の方式が断った定義（式の誤りなど）があっても、それだけを外して記録を始め、理由をトレースの見出しに残す。
+// 追跡の方式が断った定義（式のエラーなど）があっても、それだけを外して記録を始め、理由をトレースの見出しに残す。
 func TestRecordSkipsProbesTheTracerRejects(t *testing.T) {
 	ctx := testContext(t)
 	good := domain.Probe{ID: "good", Component: kcm, Function: fnWorkqueueAdd, Detail: domain.DetailStep, StepKind: "good"}
@@ -956,7 +956,7 @@ func TestRecordSkipsProbesTheTracerRejects(t *testing.T) {
 	}
 }
 
-// どの定義も断られたら、何も観測しない記録は始めず、理由を返して取り付けを外す。起動の記録は、続くコンポーネントで観測できる
+// どの定義も断られたら、何も観測しない記録は始めず、理由を返してデタッチする。起動の記録は、続くコンポーネントで観測できる
 // ことがあるので始める。
 func TestRecordWithOnlyRejectedProbes(t *testing.T) {
 	ctx := testContext(t)
@@ -984,8 +984,8 @@ func TestRecordWithOnlyRejectedProbes(t *testing.T) {
 	mustDo(t, err)
 }
 
-// 記録を始めたあとに取り付けたプロセスと、途中で替えた定義で断られたものは、完了したトレースに残す。替えた人には
-// Reload の誤りで知らせ、直したら残さない。
+// 記録を始めたあとにアタッチしたプロセスと、途中で替えた定義で断られたものは、完了したトレースに残す。替えた人には
+// Reload のエラーで知らせ、直したら残さない。
 func TestRecordKeepsProbesRejectedAfterTheStart(t *testing.T) {
 	ctx := testContext(t)
 	restarted := domain.Process{Component: kcm, PID: kcmProcess.PID + 1}
@@ -1056,7 +1056,7 @@ func TestRecordTellsWhenAFixedProbeStartsToBeObserved(t *testing.T) {
 	if err := recording.Reload(ctx, targets); !errors.As(err, &notObserved) || notObserved.Unplaced[0].Cause != domain.RejectVariableMissing || !slices.Equal(notObserved.Unplaced[0].Variables, []string{"kye"}) {
 		t.Errorf("Reload with a wrong condition = %#v, want a NotObservedError with the cause %s of kye", err, domain.RejectVariableMissing)
 	}
-	// 誤りを残したまま別の項目だけを直したときも、まだ観測していないことを知らせる。同じ定義の置き直しでは、知らせ直さない。
+	// エラーを残したまま別の項目だけを直したときも、まだ観測していないことを知らせる。同じ定義の置き直しでは、知らせ直さない。
 	wrong.Description = "まだ直っていない"
 	mustDo(t, overrides.Set(ctx, wrong, deploymentHeader.Source))
 	if err := recording.Reload(ctx, targets); !errors.As(err, &notObserved) {

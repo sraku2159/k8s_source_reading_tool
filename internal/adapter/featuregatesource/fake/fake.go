@@ -1,4 +1,4 @@
-// Package fake は port.FeatureGateSource の偽の実装。参照先によらず、登録した feature gate を返す。
+// Package fake は port.FeatureGateSource のフェイク実装。参照先によらず、登録した feature gate を返す。
 package fake
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.FeatureGateSource の偽の実装。
+// Source は port.FeatureGateSource のフェイク実装。
 type Source struct {
 	mu          sync.Mutex
 	gates       map[string]domain.FeatureGate

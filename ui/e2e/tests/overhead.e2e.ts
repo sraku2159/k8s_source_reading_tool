@@ -1,5 +1,5 @@
 // 追跡のオーバーヘッドを測り、結果のトレースでまとめを見るのを、実際のブラウザで確かめる（#396）。
-// 偽のバックエンドは e2e/app/fakeServices.ts（測り始めてから2回目の読み取りで測り終える）。
+// フェイクのバックエンドは e2e/app/fakeServices.ts（測り始めてから2回目の読み取りで測り終える）。
 import { expect, test, type Page } from "@playwright/test";
 import { collectErrors, openAt } from "./support";
 

@@ -64,15 +64,15 @@ export function widen(range: LineRange, total: number, side: "before" | "after",
     : { first: range.first, last: Math.min(total, range.last + by) };
 }
 
-/** 作業ツリーに変更があったときの知らせ。 */
+/** 作業ツリーに変更があったときの通知。 */
 export const dirtyNote =
   "参照先の作業ツリーに、コミットしていない変更がありました。行番号が permalink とずれることがあります。";
 
-/** リポジトリの外のファイルの知らせ。 */
+/** リポジトリの外のファイルの通知。 */
 export const outsideRepositoryNote =
   "このファイルは参照先のリポジトリの外（Go の標準ライブラリなど）にあるので、ソースコードを出せません。";
 
-/** 操作の誤りの種類ごとの説明。 */
+/** 操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "この起動のしかたでは、ソースコードを読めません",
   [Code.InvalidArgument]: "ファイルか位置の指定が正しくありません",

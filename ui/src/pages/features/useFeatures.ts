@@ -23,7 +23,7 @@ export function matrixRow({ component, source, features }: ComponentFeatures): M
   return { component, version: resolved?.spec?.ref || shortCommit(resolved?.commit ?? ""), features };
 }
 
-/** 外の定義を読み直せたときの知らせ。at は読み直した時刻。 */
+/** 外の定義を読み直せたときの通知。at は読み直した時刻。 */
 export interface ReloadResult {
   at: Date;
   text: string;

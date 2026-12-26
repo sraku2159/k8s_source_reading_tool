@@ -1,4 +1,4 @@
-// Package fake は port.LineInfoSource の偽の実装。登録した行の周辺情報を返す。
+// Package fake は port.LineInfoSource のフェイク実装。登録した行の周辺情報を返す。
 package fake
 
 import (
@@ -15,7 +15,7 @@ type lineKey struct {
 	line   int
 }
 
-// Source は port.LineInfoSource の偽の実装。登録のない行には空の周辺情報を返す。
+// Source は port.LineInfoSource のフェイク実装。登録のない行には空の周辺情報を返す。
 type Source struct {
 	mu    sync.Mutex
 	infos map[lineKey]domain.LineInfo

@@ -93,11 +93,11 @@ func TestLoadLayout(t *testing.T) {
 	}
 }
 
-// 知らない項目、知らない権限と置くもの、箱の形の書き漏れは誤り。
+// 知らない項目、知らない権限と置くもの、コンテナの形の書き漏れはエラー。
 func TestLoadLayoutRejects(t *testing.T) {
 	cases := map[string]struct {
 		old, new string
-		invalid  bool // ErrInvalidArgument を包むか（形の誤りは protojson か YAML の誤り）
+		invalid  bool // ErrInvalidArgument を包むか（形のエラーは protojson か YAML のエラー）
 	}{
 		"unknown field":            {"uiPort: 9000", "uiPort: 9000\nreplicas: 2", false},
 		"wrong type":               {"agentPort: 7000", "agentPort: seven", false},
@@ -137,8 +137,8 @@ func layoutTestImages() map[string]string {
 	return map[string]string{"comp": "img-comp", "bld": "img-bld", "bk": "img-bk"}
 }
 
-// expandLayout はコンポーネントの箱を名前の順に置き、ほかの箱を型の順に置く。箱ごとの置き場は「置き場-箱の名前」で、
-// 共有の置き場のあとに箱の順で並ぶ。
+// expandLayout はコンポーネントのコンテナを名前の順に置き、ほかのコンテナを型の順に置く。コンテナごとのボリュームは「ボリューム-コンテナの名前」で、
+// 共有ボリュームのあとにコンテナの順で並ぶ。
 func TestExpandLayout(t *testing.T) {
 	l := layoutTestFull()
 	l.OtherBoxes[1].Provider = "container" // Validate は提供者の名前を問わないが、テストの値をそろえる
@@ -162,7 +162,7 @@ func TestExpandLayout(t *testing.T) {
 		Name:     "lab",
 		Topology: domain.Topology{Replicas: map[domain.ComponentName]int{"etcd": 1, "kube-apiserver": 1}},
 		Placement: []domain.Box{
-			// kube-apiserver の箱には、型の権限のあとに、まだない pod-network だけを足す。
+			// kube-apiserver のコンテナには、型の権限のあとに、まだない pod-network だけを足す。
 			comp("etcd"), comp("kube-apiserver", domain.PermissionPodNetwork),
 			box("build", "img-bld", domain.Workload{Kind: domain.WorkloadBuild}, []domain.Mount{{Volume: "cache", Path: "/cache"}}),
 			box("backend", "img-bk", domain.Workload{Kind: domain.WorkloadBackend}, []domain.Mount{}),

@@ -13,22 +13,22 @@ import (
 
 // 記録をイベントに直す、引数だけで決まる関数。どれも受け取ったスライスを書き換えない。
 
-// frameResolver は番地を関数と行に直す（*binfo.Binary が満たす）。分からなければ ok が false。
+// frameResolver はアドレスを関数と行に直す（*binfo.Binary が満たす）。分からなければ ok が false。
 type frameResolver interface {
 	PCToFrame(pc uint64) (binfo.Frame, bool)
 }
 
-// stack は記録のスタックを関数とソースの位置に直す。bias は実行時の番地からバイナリの番地を引く差、tree は
+// stack は記録のスタックを関数とソースの位置に直す。bias は実行時のアドレスからバイナリのアドレスを引く差、tree は
 // ソースのパスとリポジトリからの相対パスの対応。
 func stack(rec uprobe.Record, st site, bias uint64, tree sourcepath.Tree, r frameResolver) []domain.Frame {
 	frames := resolveFrames(stackPCs(rec, st.pushAt), bias, tree, r)
 	return withInlinedCalls(withProbeFrame(frames, st.probe), st.inlined, tree)
 }
 
-// stackPCs は、記録のスタックの番地を観測した番地から順に返す。入口と戻りでは、フレームポインタをたどった
-// スタックに呼び出し元が抜けるので、スタックポインタから読んだ戻り番地を2段目に足す。ただし、カーネルがもう
-// 戻り番地を2段目に入れたなら（pushAt で、2段目が同じ番地）足さない（入口で、同じ呼び出しの行から直接の再帰を
-// しているときは、修正のないカーネルでも同じ番地が並ぶので1段少なく見える）。
+// stackPCs は、記録のスタックのアドレスを観測したアドレスから順に返す。入口と戻りでは、フレームポインタをたどった
+// スタックに呼び出し元が抜けるので、スタックポインタから読んだ戻りアドレスを2番目のフレームに足す。ただし、カーネルがもう
+// 戻りアドレスを2番目のフレームに入れたなら（pushAt で、2番目のフレームが同じアドレス）足さない（入口で、同じ呼び出しの行から直接の再帰を
+// しているときは、修正のないカーネルでも同じアドレスが並ぶのでフレームが1つ少なく見える）。
 func stackPCs(rec uprobe.Record, pushAt bool) []uint64 {
 	pcs := rec.Stack
 	if len(pcs) == 0 {
@@ -40,8 +40,8 @@ func stackPCs(rec uprobe.Record, pushAt bool) []uint64 {
 	return slices.Concat(pcs[:1], []uint64{rec.RetAddr}, pcs[1:])
 }
 
-// resolveFrames は実行時の番地を関数と行に直す。2段目からは戻り番地（呼び出しの次の命令）なので、1つ前の番地で
-// 呼び出しの命令の行にする。分からない番地は空の段にする。
+// resolveFrames は実行時のアドレスを関数と行に直す。2番目のフレームからは戻りアドレス（呼び出しの次の命令）なので、1つ前のアドレスで
+// 呼び出しの命令の行にする。分からないアドレスは空のフレームにする。
 func resolveFrames(pcs []uint64, bias uint64, tree sourcepath.Tree, r frameResolver) []domain.Frame {
 	frames := make([]domain.Frame, 0, len(pcs))
 	for i, pc := range pcs {
@@ -55,7 +55,7 @@ func resolveFrames(pcs []uint64, bias uint64, tree sourcepath.Tree, r frameResol
 	return frames
 }
 
-// withProbeFrame は、先頭の段を観測した関数で表した新しい並びを返す。行の観測では、定義の File と Line で表す
+// withProbeFrame は、先頭のフレームを観測した関数で表した新しい並びを返す。行の観測では、定義の File と Line で表す
 // （port.TraceSession.Events）。frames は空でない。
 func withProbeFrame(frames []domain.Frame, p domain.Probe) []domain.Frame {
 	out := slices.Clone(frames)
@@ -66,8 +66,8 @@ func withProbeFrame(frames []domain.Frame, p domain.Probe) []domain.Frame {
 	return out
 }
 
-// withInlinedCalls は、埋め込まれた箇所に付けた観測のとき、埋め込んだ側の段（入れ子なら内側から順に）を2段目
-// から足した新しい並びを返す。番地は呼び出し側の本体にあるので、その先はいちばん外の本体の呼び出し元。
+// withInlinedCalls は、埋め込まれた箇所に付けた観測のとき、埋め込んだ側のフレーム（入れ子なら内側から順に）を2番目のフレーム
+// から足した新しい並びを返す。アドレスは呼び出し側の本体にあるので、その先はいちばん外の本体の呼び出し元。
 func withInlinedCalls(frames []domain.Frame, in *binfo.InlinedSite, tree sourcepath.Tree) []domain.Frame {
 	if in == nil {
 		return frames

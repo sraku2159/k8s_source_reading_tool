@@ -20,7 +20,7 @@ const kcm = "kube-controller-manager";
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
 
 /**
- * 組み込みの1つから始まり、足す・外す・戻すを覚える偽の ProbeService。notApplied を返すようにもできる。extra は
+ * 組み込みの1つから始まり、足す・外す・戻すを覚えるフェイクの ProbeService。notApplied を返すようにもできる。extra は
  * 一覧の最後にいつも足す定義。
  */
 function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {

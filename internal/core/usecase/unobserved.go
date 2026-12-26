@@ -17,7 +17,7 @@ type NotObservedError struct {
 	Unplaced []domain.UnplacedProbe
 	// Missing は、読む項目がバイナリにないので取り出さない値。
 	Missing []domain.MissingValue
-	// Other は、ほかに反映できなかったものの誤り（取り付けの失敗など）。なければ nil。
+	// Other は、ほかに反映できなかったもののエラー（アタッチの失敗など）。なければ nil。
 	Other error
 	text  string
 }
@@ -36,7 +36,7 @@ func (e *NotObservedError) Unwrap() []error {
 	return []error{domain.ErrInvalidArgument}
 }
 
-// notObserved は、新しく外した値と定義 unread と、ほかの誤り other をまとめた誤りを返す。unread がなければ other を返す。
+// notObserved は、新しく外した値と定義 unread と、ほかのエラー other をまとめたエラーを返す。unread がなければ other を返す。
 // 純粋な関数。
 func notObserved(unread []unreadPart, other error) error {
 	if len(unread) == 0 {
@@ -45,7 +45,7 @@ func notObserved(unread []unreadPart, other error) error {
 	return newNotObservedError(unread, other)
 }
 
-// newNotObservedError は、外した値と定義 unread と、ほかの誤り other から誤りを作る。domain.ErrInvalidArgument は Unwrap で
+// newNotObservedError は、外した値と定義 unread と、ほかのエラー other からエラーを作る。domain.ErrInvalidArgument は Unwrap で
 // 返し、文には足さない。追跡の方式の理由（domain.UnplacedProbe.Detail）の末尾にもう入っていることがあり、重なるため。
 func newNotObservedError(unread []unreadPart, other error) *NotObservedError {
 	e := &NotObservedError{Other: other}
@@ -100,7 +100,7 @@ type unreadPart struct {
 	missing   *domain.MissingValue
 }
 
-// same は、p が、前に知らせた k と同じものか。同じ誤りのままでも、定義を直して置き直したら、まだ観測できないことを知らせる
+// same は、p が、前に知らせた k と同じものか。同じエラーのままでも、定義を直して置き直したら、まだ観測できないことを知らせる
 // ために、違うものとみなす。
 func (p unreadPart) same(k unreadPart) bool {
 	return p.text == k.text && (p.unplaced == nil || k.unplaced == nil || reflect.DeepEqual(p.unplaced.Probe, k.unplaced.Probe))

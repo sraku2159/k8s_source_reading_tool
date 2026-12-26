@@ -62,7 +62,7 @@ type targetsFunc func() []usecase.Target
 
 func (f targetsFunc) Targets() []usecase.Target { return f() }
 
-// KeepNodes は、動いているコンポーネントがあるあいだだけ、知らせのたびに Node をそろえ、結果が変わったときだけ
+// KeepNodes は、動いているコンポーネントがあるあいだだけ、通知のたびに Node をそろえ、結果が変わったときだけ
 // 知らせる。
 func TestKeepNodes(t *testing.T) {
 	nodes := nodesfake.New()
@@ -162,7 +162,7 @@ func TestKeepNodesSyncsPodsAfterNode(t *testing.T) {
 		})
 	}()
 	// round は、そろえる回を1回進め、続けて何もしない回を1回進める（何もしない回が始まれば、前の回の Sync は終わっている）。
-	// 戻ったときには KeepNodes は次の知らせを待っているので、偽の実装の失敗を安全に変えられる。
+	// 戻ったときには KeepNodes は次の通知を待っているので、フェイク実装の失敗を安全に変えられる。
 	round := func() {
 		for _, running := range []bool{true, false} {
 			ticks <- time.Time{}

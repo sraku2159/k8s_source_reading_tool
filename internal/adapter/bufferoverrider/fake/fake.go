@@ -1,4 +1,4 @@
-// Package fake は port.BufferOverrider の偽の実装。渡された中身を覚えておく。
+// Package fake は port.BufferOverrider のフェイク実装。渡された中身を覚えておく。
 package fake
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Overrider は port.BufferOverrider の偽の実装。
+// Overrider は port.BufferOverrider のフェイク実装。
 type Overrider struct {
 	mu       sync.Mutex
 	contents map[string][]byte

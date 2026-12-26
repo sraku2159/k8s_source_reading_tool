@@ -49,15 +49,15 @@ type ClusterConfig struct {
 	// Now は、Status が返す状態の時刻を返す。nil なら time.Now。
 	Now func() time.Time
 	// ReadFile は、取り出したソースのファイル（GoVersions のファイル）を読む。os.ReadFile と同じく、ないファイルには
-	// fs.ErrNotExist を包んだ誤りを返す。
+	// fs.ErrNotExist を包んだエラーを返す。
 	ReadFile func(name string) ([]byte, error)
-	// Edits は、読む画面でソースを書き換えた版の置き場（docs/decisions/0029-source-edit-versions.md）。nil なら
-	// 書き換えた版でビルドし直せない（RebuildEdited は domain.ErrNotReady を返す）。
+	// Edits は、読む画面でソースを書き換えたバージョンの保存先（docs/decisions/0029-source-edit-versions.md）。nil なら
+	// 書き換えのバージョンでビルドし直せない（RebuildEdited は domain.ErrNotReady を返す）。
 	Edits port.SourceEdits
 	// BeforeRun は、コンポーネントのプロセスを作ったあと、最初の命令を動かす前に呼ぶ（docs/decisions/0037-hold-at-start.md）。
-	// 起動してすぐ終わるコンポーネントにも間に合うよう、ここで追跡とデバッガを取り付ける。戻るまで動かさない。呼ぶときには
-	// Targets がもう l.Target を返すが、WatchTargets への知らせは戻ったあとに送る（取り付ける順序を、呼ばれた側だけで
-	// 決められるように）。取り付けの失敗は、呼ばれた側が知らせる（起動は続ける）。起動の操作の途中で呼ぶので、Cluster の
+	// 起動してすぐ終わるコンポーネントにも間に合うよう、ここで追跡とデバッガをアタッチする。戻るまで動かさない。呼ぶときには
+	// Targets がもう l.Target を返すが、WatchTargets への通知は戻ったあとに送る（アタッチする順序を、呼ばれた側だけで
+	// 決められるように）。アタッチの失敗は、呼ばれた側が知らせる（起動は続ける）。起動の操作の途中で呼ぶので、Cluster の
 	// 操作を呼ばない。nil なら、待たせずに起動する。
 	BeforeRun func(ctx context.Context, l Launch)
 	// LastStarted は、前のバックエンドが SaveLastStarted で残した、最後の起動の内容（LastStarted の始めの値）。なければゼロ値。
@@ -67,7 +67,7 @@ type ClusterConfig struct {
 	// SaveLastStarted は、最後の起動の内容を、バックエンドを作り直したあとも読めるように残す。起動したあとも、ビルドし直しと
 	// 起動し直しのたびに呼ぶ。nil なら残さない。残せなくても起動は続け、StepRememberStart の失敗を配信する。
 	SaveLastStarted func(LastStart) error
-	// WriteFile は、書き換えた版をビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
+	// WriteFile は、書き換えのバージョンをビルドに重ねる go build -overlay の JSON を書く。書く先のディレクトリがなければ
 	// 作る。
 	WriteFile func(name string, data []byte) error
 }
@@ -220,13 +220,13 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 // 指定には domain.ErrNotFound を返す。使うコンポーネントがすべてコンポーネントごとに指定され、ほかのソースの
 // 依存元でもないソースは用意せず、返すものにも入れない。コンポーネントごとに用意したソースは Sources で返す。
 //
-// デフォルトが依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、その版を参照先にする。
+// デフォルトが依存に従う規則（domain.DependencyRule）なら、依存元のソースコードから依存の情報を読み、そのバージョンを参照先にする。
 // 指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと比べた結果を
 // domain.DependencyEvidence に残す（読めなくても Start は続ける）。定義にないソースの指定には domain.ErrNotFound を、
 // 指定もデフォルトもないソースには domain.ErrInvalidArgument を返す。
 //
 // ソースコードは、作業ツリーの指定（SourceSpec.WorkingTree）なら作業ツリーをそのまま使い、それ以外はコミットの
-// ファイルを取り出して使う。Go の版は、ソースごとに .go-version（なければ go.mod）から決める。
+// ファイルを取り出して使う。Go のバージョンは、ソースごとに .go-version（なければ go.mod）から決める。
 // ビルドの計画はコンポーネントの定義の Builder で作る。前に成功したビルドと、計画（domain.BuildPlan.ID）も設定値も
 // 同じになるコンポーネントは、ビルドを省いて前のビルドの結果を使う。設定値は、参照先を変えても、コンポーネントごとに最後に
 // Rebuild で渡したもの（なければデフォルト）を使う。バイナリが受け取らない値で起動に失敗しても、知らせずに外すことはしない。
@@ -340,7 +340,7 @@ func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
 // （要件の「各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠を UI で確認できます」）。
 // すべてのコンポーネントのビルドに成功した Start で全体を置き換え、そのあとの Rebuild と RebuildEdited は、
-// ビルドに成功したときにそのコンポーネントの行だけを置き換える（RebuildEdited の行は、重ねた版を
+// ビルドに成功したときにそのコンポーネントの行だけを置き換える（RebuildEdited の行は、重ねたバージョンを
 // Build.Edit に持つ）。まだ Start が成功していなければ空を返す。操作の途中でも待たずに答える。
 func (c *Cluster) Sources() []ComponentSource {
 	return c.state.allSources()
@@ -371,7 +371,7 @@ func cloneSources(list []ComponentSource) []ComponentSource {
 
 // Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す
 // （記録の対象。TargetSource を満たす）。Start と Rebuild で起動したプロセスを加え、止める手順を始めたものと、
-// 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡の取り付けが失敗して分かる）。
+// 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡のアタッチが失敗して分かる）。
 // 操作の途中でも待たずに答える。
 func (c *Cluster) Targets() []Target {
 	return c.state.targets()
@@ -379,13 +379,13 @@ func (c *Cluster) Targets() []Target {
 
 // WatchTargets は TargetWatcher を満たす。Targets が返すものが変わりうるとき（Start と Rebuild でプロセスを
 // 加えたとき、止める手順を始めたときと再起動に失敗したときに外したとき、ソースの一覧を変えたとき）に知らせる。
-// 知らせは、Targets がもう新しい値を返すようになってから送る。知らせを受け取る側が遅れても待たず、
-// 受け取っていない知らせは1つにまとめる（受け取ったら Targets を読み直す）。ctx が終わると閉じる。
+// 通知は、Targets がもう新しい値を返すようになってから送る。通知を受け取る側が遅れても待たず、
+// 受け取っていない通知は1つにまとめる（受け取ったら Targets を読み直す）。ctx が終わると閉じる。
 func (c *Cluster) WatchTargets(ctx context.Context) <-chan struct{} {
 	return c.state.watch(ctx)
 }
 
-// clonePrepared は、list を、指す先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
+// clonePrepared は、list を、ポインタの先の DependencyEvidence まで複製して返す。返したものを呼び出し側が書き換えても、
 // Cluster が持つものは変わらない。
 func clonePrepared(list []domain.PreparedSource) []domain.PreparedSource {
 	out := slices.Clone(list)
@@ -453,7 +453,7 @@ func (c *Cluster) buildTarget(ctx context.Context, def domain.ComponentDefinitio
 
 // buildOrReuse は、def を src からビルドする。前に成功したビルドと計画も設定値も同じで、そのビルドがまだ最後のビルドなら、
 // ビルドを省いて前のビルドの結果を使う。計画の Binary（ビルドの出力）が残っているかは見ない。起動するのは
-// BuildRunner が自分の置き場に複製したもので、成功したビルドの複製は次に成功するまで残る（port.BuildRunner.Build の
+// BuildRunner が自分のディレクトリに複製したもので、成功したビルドの複製は次に成功するまで残る（port.BuildRunner.Build の
 // doc）。ビルドの出力は、別の Box の中にあって、ここからは見えないこともある。
 func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefinition, src domain.BuildSource, settings domain.Settings) error {
 	name := def.Name
@@ -500,7 +500,7 @@ func (c *Cluster) LastBuilt(name domain.ComponentName) (domain.BuildSource, bool
 // ソースコードは、最後に Start で用意した、そのコンポーネントのソースのもの（コンポーネントごとに指定していれば、その
 // 参照先のもの）。作業ツリーなら、解決し直して
 // 今の作業ツリーの中身でビルドする（手元の変更を取り込む）。そのとき、定義に依存の規則があれば、依存の情報との
-// 比較もやり直す。それ以外は、Start で取り出したコミットのまま。書き換えた版は重ねない（前に RebuildEdited で
+// 比較もやり直す。それ以外は、Start で取り出したコミットのまま。書き換えのバージョンは重ねない（前に RebuildEdited で
 // 重ねていても、元のソースに戻る）。
 // settings は、以降の Start でもこのコンポーネントに使う。まだ Start でビルドしていなければ domain.ErrNotReady、
 // 知らない名前には domain.ErrNotFound を返す。ビルドに失敗したら再起動せず（前のプロセスは動き続ける）、
@@ -509,16 +509,16 @@ func (c *Cluster) Rebuild(ctx context.Context, name domain.ComponentName, settin
 	return c.rebuild(ctx, name, settings, "")
 }
 
-// RebuildEdited は、Rebuild と同じく1つのコンポーネントだけをビルドし直して再起動するが、ソースに書き換えた版
-// edit を重ねる（docs/decisions/0029-source-edit-versions.md）。版のファイルを <WorkDir>/edits/<版の ID>/files に
-// 書き出し、go build -overlay の JSON を <WorkDir>/edits/<版の ID>/overlay.json に置いてビルドに渡す。
-// 版は、そのコンポーネントのソースの参照先と、Start で解決したコミット（作業ツリーなら、解決し直した今の HEAD）
+// RebuildEdited は、Rebuild と同じく1つのコンポーネントだけをビルドし直して再起動するが、ソースに書き換えのバージョン
+// edit を重ねる（docs/decisions/0029-source-edit-versions.md）。バージョンのファイルを <WorkDir>/edits/<バージョンの ID>/files に
+// 書き出し、go build -overlay の JSON を <WorkDir>/edits/<バージョンの ID>/overlay.json に置いてビルドに渡す。
+// バージョンは、そのコンポーネントのソースの参照先と、Start で解決したコミット（作業ツリーなら、解決し直した今の HEAD）
 // のものでなければならない（違えば domain.ErrInvalidArgument）。作業ツリーなら、今の作業ツリーの中身に重ねる。
-// 版にあるファイルは、作業ツリーでコミットしていない変更があっても、版の中身に置き換わる。
-// Sources のそのコンポーネントの行は、Build.Edit に版を持つ。同じソースのほかのコンポーネントと、以降の Rebuild
-// には重ねない。Start もソースを用意し直すので、版を重ねずにビルドする（フェーズ1。版を覚えておいて重ね直すのは
-// ゴールが版を持つようになってから）。
-// edit が空なら domain.ErrInvalidArgument を、Edits がなければ domain.ErrNotReady を、知らない版には
+// バージョンにあるファイルは、作業ツリーでコミットしていない変更があっても、バージョンの中身に置き換わる。
+// Sources のそのコンポーネントの行は、Build.Edit にバージョンを持つ。同じソースのほかのコンポーネントと、以降の Rebuild
+// には重ねない。Start もソースを用意し直すので、バージョンを重ねずにビルドする（フェーズ1。バージョンを覚えておいて重ね直すのは
+// ゴールがバージョンを持つようになってから）。
+// edit が空なら domain.ErrInvalidArgument を、Edits がなければ domain.ErrNotReady を、知らないバージョンには
 // domain.ErrNotFound を返す。ほかは Rebuild と同じ。
 func (c *Cluster) RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
 	if edit == "" {
@@ -530,7 +530,7 @@ func (c *Cluster) RebuildEdited(ctx context.Context, name domain.ComponentName, 
 	return c.rebuild(ctx, name, settings, edit)
 }
 
-// rebuild は Rebuild と RebuildEdited の中身。edit が空なら版を重ねない。
+// rebuild は Rebuild と RebuildEdited の中身。edit が空ならバージョンを重ねない。
 func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
@@ -557,8 +557,8 @@ func (c *Cluster) rebuild(ctx context.Context, name domain.ComponentName, settin
 			return domain.Process{}, err
 		}
 	}
-	// used は、このビルドに使うソース。版を重ねるときだけ ps と違う。c.built には重ねていない ps を覚える
-	// （同じソースのほかのコンポーネントと、以降の Rebuild に版を持ち込まない）。
+	// used は、このビルドに使うソース。バージョンを重ねるときだけ ps と違う。c.built には重ねていない ps を覚える
+	// （同じソースのほかのコンポーネントと、以降の Rebuild にバージョンを持ち込まない）。
 	used := ps
 	if edit != "" {
 		if used, err = c.withEdit(ctx, ps, edit); err != nil {
@@ -589,13 +589,13 @@ func (c *Cluster) notBuilt(op string, name domain.ComponentName) error {
 	return fmt.Errorf("%s %s: the cluster has not been built yet: %w", op, name, domain.ErrNotReady)
 }
 
-// withEdit は、ps に版 id を重ねたソースを返す。版のファイルを書き出し、go build -overlay の JSON を置く。
+// withEdit は、ps にバージョン id を重ねたソースを返す。バージョンのファイルを書き出し、go build -overlay の JSON を置く。
 func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id domain.EditVersionID) (domain.PreparedSource, error) {
 	v, err := c.edits.Get(ctx, id)
 	if err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
 	}
-	// id はディレクトリの名前に使う。返った版が中身から作った ID と一致すれば、id は中身のハッシュ
+	// id はディレクトリの名前に使う。返ったバージョンが中身から作った ID と一致すれば、id は中身のハッシュ
 	// （16進数の文字だけ）なので、WorkDir の外を指さない。
 	if err := v.Validate(); err != nil {
 		return domain.PreparedSource{}, fmt.Errorf("edit %s: %w", id, err)
@@ -690,7 +690,7 @@ func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, a
 }
 
 // checkBinary は、ビルドし直さずに起動したプロセス p が、前に起動したプロセスと同じバイナリかを確かめる。違えば、覚えているソースと
-// 違うビルドなので、違うソースの行で追跡しないように止めて、誤りを返す。追跡の対象にする前に呼ぶ。
+// 違うビルドなので、違うソースの行で追跡しないように止めて、エラーを返す。追跡の対象にする前に呼ぶ。
 func (c *Cluster) checkBinary(ctx context.Context, p domain.Process) error {
 	before, known := c.state.process(p.Component)
 	if !known || p.BinaryPath == before.BinaryPath {
@@ -788,8 +788,8 @@ type Launch struct {
 const abandonTimeout = 10 * time.Second
 
 // launch は、止まっている name を起動して準備ができるまで待ち、追跡の対象にする。beforeRun があれば、最初の命令の前で
-// 待たせて起動し、追跡の対象にして beforeRun を呼んでから動かす。準備ができる前に終わったら、対象から外して誤りを返す。
-// again は Launch.Again で、前と違うバイナリが起動したら、動かさずに誤りを返す（checkBinary）。
+// 待たせて起動し、追跡の対象にして beforeRun を呼んでから動かす。準備ができる前に終わったら、対象から外してエラーを返す。
+// again は Launch.Again で、前と違うバイナリが起動したら、動かさずにエラーを返す（checkBinary）。
 func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again bool) (domain.Process, error) {
 	if c.beforeRun == nil {
 		p, err := c.processes.Start(ctx, name)
@@ -840,7 +840,7 @@ func (c *Cluster) abandon(ctx context.Context, name domain.ComponentName) {
 	if st, err := c.processes.State(ctx, name); err != nil || st != domain.StateInitializing {
 		return
 	}
-	// 操作の誤りは呼び出し元が返す。ここで止められなくても、待つ上限で動き出すので、誤りは重ねない。
+	// 操作のエラーは呼び出し元が返す。ここで止められなくても、待つ上限で動き出すので、エラーは重ねない。
 	_ = c.processes.Stop(ctx, name)
 }
 
@@ -851,7 +851,7 @@ func (c *Cluster) removesLease(def domain.ComponentDefinition) bool {
 
 // removeLease は、def のコンポーネントを起動する前に Lease を消す（removesLease でなければ何もしない）。
 // 消せなくても起動は続ける（新しいプロセスが古い Lease の期限が切れるまで待つだけ）。消せなかったことは、
-// 手順（StepRemoveLease）の失敗として UI に配信する。誤りを返すのは、その配信に失敗したときだけ。
+// 手順（StepRemoveLease）の失敗として UI に配信する。エラーを返すのは、その配信に失敗したときだけ。
 func (c *Cluster) removeLease(ctx context.Context, def domain.ComponentDefinition) error {
 	if !c.removesLease(def) {
 		return nil
@@ -907,7 +907,7 @@ func (c *Cluster) Stop(ctx context.Context) error {
 
 // stopAll は、order の逆の順にすべての Stop を呼ぶ。止まっているコンポーネントの Stop は何もしない
 // （port.ProcessSupervisor.Stop）ので、状態を見て飛ばすことはしない。止め終えられないコンポーネントがあっても、ほかの Stop も呼び、
-// 誤りをまとめて返す（1つのために、残りが動いたまま操作だけが終わらないように）。
+// エラーをまとめて返す（1つのために、残りが動いたまま操作だけが終わらないように）。
 func (c *Cluster) stopAll(ctx context.Context, order []domain.ComponentName) error {
 	var errs []error
 	for _, name := range slices.Backward(order) {

@@ -10,7 +10,7 @@ import (
 // NetObserverFixture は NetObserver の契約テストの入力。
 type NetObserverFixture struct {
 	Observer port.NetObserver
-	// Component は取り付けるコンポーネント。
+	// Component はアタッチするコンポーネント。
 	Component domain.ComponentName
 	// Missing は存在しないコンポーネント。
 	Missing domain.ComponentName

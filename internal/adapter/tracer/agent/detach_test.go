@@ -13,7 +13,7 @@ import (
 
 var errBox = errors.New("connection refused")
 
-// brokenBox は、イベントの流れを閉じず、取り付けを外すのに失敗するエージェント。openErr があれば、イベントの流れも開けない。
+// brokenBox は、イベントのストリームを閉じず、デタッチに失敗するエージェント。openErr があれば、イベントのストリームも開けない。
 type brokenBox struct {
 	boxagent.API
 	openErr  error
@@ -41,7 +41,7 @@ func attach(t *testing.T, b *brokenBox) (port.TraceSession, error) {
 	return agent.New(map[domain.ComponentName]boxagent.API{"etcd": b}).Attach(t.Context(), domain.Process{Component: "etcd", PID: 1})
 }
 
-// 取り付けを外すのに失敗したら、流れが閉じるのを待たずに Events を閉じ、誤りをそのまま返す（コンポーネントの名前は付けない）。2回目は何もしない。
+// デタッチに失敗したら、ストリームが閉じるのを待たずに Events を閉じ、エラーをそのまま返す（コンポーネントの名前は付けない）。2回目は何もしない。
 func TestDetachFailure(t *testing.T) {
 	b := &brokenBox{}
 	s, err := attach(t, b)
@@ -62,7 +62,7 @@ func TestDetachFailure(t *testing.T) {
 	}
 }
 
-// 流れを開けなければ、取り付けを外してから、開けなかった誤りを返す。
+// ストリームを開けなければ、デタッチしてから、開けなかったエラーを返す。
 func TestAttachWithoutStream(t *testing.T) {
 	b := &brokenBox{openErr: errors.New("no stream")}
 	if _, got := attach(t, b); got != error(domain.ComponentError{Component: "etcd", Err: b.openErr}) {

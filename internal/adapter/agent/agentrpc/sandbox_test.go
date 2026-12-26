@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 )
 
-// 通信をはさんでも、偽の実装と同じテストを通る（誤りの種類も戻る）。mTLS は NewServer のテストで確かめているので、
+// 通信をはさんでも、フェイク実装と同じテストを通る（エラーの種類も戻る）。mTLS は NewServer のテストで確かめているので、
 // ここでは TLS なしのサーバーに置く。
 func TestSandboxOverConnect(t *testing.T) {
 	agenttest.RunSandboxAPI(t, func(t *testing.T) agent.SandboxAPI {

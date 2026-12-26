@@ -1,7 +1,7 @@
 //go:build delve_v1_26 || delve_v1_27 || delve_old
 
-// 本物の Delve で動かす契約テスト。通常の go test では動かさない。Delve の版ごとに build tag を1つ選んで動かす
-// （docs/decisions/0005 の「決めたこと」の3）。対象は testdata/target を、版の表で選ばれる Go でビルドする。
+// 本物の Delve で動かす契約テスト。通常の go test では動かさない。Delve のバージョンごとに build tag を1つ選んで動かす
+// （docs/decisions/0005 の「決めたこと」の3）。対象は testdata/target を、バージョンの表で選ばれる Go でビルドする。
 //
 //	GOTOOLCHAIN=go1.27.4 go install github.com/go-delve/delve/cmd/dlv@v1.27.2
 //	KAIDOKU_DLV=$(go env GOPATH)/bin/dlv go test -tags delve_v1_27 -count=1 -v ./internal/adapter/delve/
@@ -11,9 +11,9 @@
 //
 // それより古い Delve は contract-old.sh でまとめて動かす。
 //
-// KAIDOKU_DLV を省くと PATH の dlv を使う。テストは dlv の版が build tag の版と同じかを確かめる。
-// Go の版の自動取得（GOTOOLCHAIN）で対象のビルドに使う Go を取るので、初回はネットワークが要る。
-// ptrace で取り付けるので、Linux では ptrace が許されている必要がある（/proc/sys/kernel/yama/ptrace_scope が 0、
+// KAIDOKU_DLV を省くと PATH の dlv を使う。テストは dlv のバージョンが build tag のバージョンと同じかを確かめる。
+// Go のバージョンの自動取得（GOTOOLCHAIN）で対象のビルドに使う Go を取るので、初回はネットワークが要る。
+// ptrace でアタッチするので、Linux では ptrace が許されている必要がある（/proc/sys/kernel/yama/ptrace_scope が 0、
 // または dlv を同じユーザーの root で動かす）。
 package delve_test
 
@@ -113,7 +113,7 @@ func targetGoRoot() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// dlvPath は、KAIDOKU_DLV か PATH の dlv を返し、版が testDelveVersion かを確かめる。
+// dlvPath は、KAIDOKU_DLV か PATH の dlv を返し、バージョンが testDelveVersion かを確かめる。
 func dlvPath(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("KAIDOKU_DLV")
@@ -226,7 +226,7 @@ func probe() domain.Probe {
 // targetFile は testdata/target/main.go のリポジトリからの相対パス。
 const targetFile = "internal/adapter/delve/testdata/target/main.go"
 
-// lineMarker は、testdata/target/main.go の handle の中で、行の観測を置く行に付けた印。
+// lineMarker は、testdata/target/main.go の handle の中で、行の観測を置く行に付けた目印。
 const lineMarker = "// probe:line"
 
 // markedLine は、testdata/target/main.go で marker を含む最初の行の番号を返す。
@@ -286,7 +286,7 @@ func TestContract(t *testing.T) {
 	})
 }
 
-// 契約に加えて、Delve の版の選び方、イベントの中身、取り外したあとも対象が動き続けること、
+// 契約に加えて、Delve のバージョンの選び方、イベントの中身、取り外したあとも対象が動き続けること、
 // ソケットのディレクトリの権限と片付けを確かめる。
 func TestDelveSession(t *testing.T) {
 	tg := startTarget(t)
@@ -358,12 +358,12 @@ func TestDelveSession(t *testing.T) {
 }
 
 // returnValuesUnreadable は、戻る命令で止まったときに、この Delve が引数と戻り値を読めないかを表す。v1.7.3 と、
-// Go 1.14 の対象での v1.5.0 は、戻る命令の番地の行が分からず、変数がまだ宣言されていないとみなす。Tracer の戻りの観測だけに関わり、ブレークポイントとコアダンプには
+// Go 1.14 の対象での v1.5.0 は、戻る命令のアドレスの行が分からず、変数がまだ宣言されていないとみなす。Tracer の戻りの観測だけに関わり、ブレークポイントとコアダンプには
 // 関わらない（止めずに記録するのは eBPF）。
 var returnValuesUnreadable = testDelveVersion == "v1.7.3" || strings.HasPrefix(testGoToolchain, "go1.14.")
 
-// 行と戻りの観測の中身（行で見えるローカル変数、名前のある戻り値）と、置けない位置を誤りにすること。
-// 誤りのあとも、観測する箇所を置き直せば観測を続けられる。
+// 行と戻りの観測の中身（行で見えるローカル変数、名前のある戻り値）と、置けない位置をエラーにすること。
+// エラーのあとも、観測する箇所を置き直せば観測を続けられる。
 func TestDelveLineAndReturn(t *testing.T) {
 	tg := startTarget(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -467,7 +467,7 @@ func expectNoEvent(t *testing.T, events <-chan domain.TracerEvent) {
 	}
 }
 
-// 取り付けている最中に対象が終わると Events が閉じ、SetProbes は失敗し、Detach は片付けだけをして成功する。
+// アタッチしている最中に対象が終わると Events が閉じ、SetProbes は失敗し、Detach は片付けだけをして成功する。
 func TestDelveTargetExits(t *testing.T) {
 	tg := startTarget(t)
 	parent := t.TempDir()

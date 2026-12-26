@@ -63,7 +63,7 @@ func wantSANs(t *testing.T, r domain.CertificateRequest, dns, ips []string) {
 	}
 }
 
-// 既定の設定（1つのマシン）では、ひな形にした引数と証明書が、127.0.0.1 を直に書いていたときと同じになる。
+// デフォルトの設定（1つのマシン）では、ひな形にした引数と証明書が、127.0.0.1 を直に書いていたときと同じになる。
 // 変えた行（etcd の待ち受けとつなぎ先、kube-apiserver の etcd と待ち受けと知らせるアドレス、制御ループの待ち受け、
 // サーバーの証明書の SAN）をすべて確かめる。
 func TestBuiltinDefaultsKeepTheLoopbackAddresses(t *testing.T) {
@@ -82,7 +82,7 @@ func TestBuiltinDefaultsKeepTheLoopbackAddresses(t *testing.T) {
 	}
 }
 
-// コンポーネントを箱に分けた設定では、つなぎ先と証明書の SAN が箱の名前になり、待ち受けがすべてのアドレスになる。
+// コンポーネントをコンテナに分けた設定では、つなぎ先と証明書の SAN がコンテナの名前になり、待ち受けがすべてのアドレスになる。
 func TestBuiltinInBoxesUsesTheBoxNames(t *testing.T) {
 	cfg := process.Config{
 		Dir: "/work",

@@ -13,9 +13,9 @@ type sectionDecode string
 // （https://github.com/golang/go/blob/go1.27.4/src/debug/elf/file.go の Section.Open）。
 const decodePlain sectionDecode = "plain"
 
-// findSection は、DWARF の節 name（.debug_ で始まる名前）の中身を、namings の名前の付け方の順に read で探して返す。
-// read は、名前の節の中身と、その名前の節があるかを返す。どの名前の節もなければ nil と nil を返す。見つかった節が
-// 読めないときは誤りを返す（ほかの名前は探さない）。.debug_ で始まらない名前は、そのまま1回だけ探す。
+// findSection は、DWARF のセクション name（.debug_ で始まる名前）の中身を、namings の名前の付け方の順に read で探して返す。
+// read は、名前のセクションの中身と、その名前のセクションがあるかを返す。どの名前のセクションもなければ nil と nil を返す。見つかったセクションが
+// 読めないときはエラーを返す（ほかの名前は探さない）。.debug_ で始まらない名前は、そのまま1回だけ探す。
 func findSection(namings []sectionNaming, name string, read func(string) ([]byte, bool, error)) ([]byte, error) {
 	rest, ok := strings.CutPrefix(name, ".debug_")
 	if !ok {

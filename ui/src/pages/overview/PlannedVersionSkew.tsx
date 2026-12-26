@@ -9,7 +9,7 @@ import { VersionSkewAlert } from "./VersionSkewAlert";
 export const typingDelayMs = 300;
 
 /**
- * 入力したバージョンで起動したときの組み合わせが、公式の範囲に入るかの知らせ。version は全体、pins はコンポーネントごとの
+ * 入力したバージョンで起動したときの組み合わせが、公式の範囲に入るかの通知。version は全体、pins はコンポーネントごとの
  * バージョン。コンポーネントごとの指定がなければ、すべて同じバージョンなので調べない。
  */
 export function PlannedVersionSkew({ version, pins }: { version: string; pins: ComponentPins }) {

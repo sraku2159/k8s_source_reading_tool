@@ -57,7 +57,7 @@ export function TraceComparePage() {
   );
 }
 
-/** 比べる2つのトレースのうち、読めなかった方の知らせ。 */
+/** 比べる2つのトレースのうち、読めなかった方の通知。 */
 function SideFailure({ side, failure }: { side: "A" | "B"; failure: FailureNotice }) {
   return <FailureAlert failure={{ ...failure, text: `トレース ${side}: ${failure.text}` }} />;
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 偽の実装を組み合わせたユースケースのテストは internal/usecasetest にある。
+// フェイク実装を組み合わせたユースケースのテストは internal/usecasetest にある。
 // ここでは、port の実装に頼らない部分だけを確かめる。
 
 func TestNewClusterRejectsIncompleteConfig(t *testing.T) {
@@ -43,7 +43,7 @@ func TestSourceDirStaysInsideWorkDir(t *testing.T) {
 	}
 }
 
-// readGoVersion は、渡された読み方で dir の表のファイルを読む。ないファイルは空とみなし、ほかの読み誤りは
+// readGoVersion は、渡された読み方で dir の表のファイルを読む。ないファイルは空とみなし、ほかの読みエラーは
 // そのまま返す。
 func TestReadGoVersion(t *testing.T) {
 	const dir = "/work/source/etcd/0123abcd"

@@ -30,7 +30,7 @@ export const removalKindNames: Record<Removal["kind"], string> = {
   "build-cache": "ビルドのキャッシュ",
 };
 
-/** 消したあとの知らせ。何を消したかと、空いた大きさ（消す前に数えたもの）を書く。 */
+/** 消したあとの通知。何を消したかと、空いた大きさ（消す前に数えたもの）を書く。 */
 export function describeRemoved(plan: RemovalPlan): string {
   const names = plan.items.flatMap(({ version, removal }) =>
     removal ? [`${version.source} ${diskVersionName(version)} の${removalKindNames[removal.kind]}`] : [],

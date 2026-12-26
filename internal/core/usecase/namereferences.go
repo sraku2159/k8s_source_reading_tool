@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// ReferenceFinder は、component の参照先で、位置 pos（版を重ねてビルドしていれば版の中身の行）にある識別子を参照して
+// ReferenceFinder は、component の参照先で、位置 pos（バージョンを重ねてビルドしていればバージョンの中身の行）にある識別子を参照して
 // いる箇所を返す。*SourceView が満たす。
 type ReferenceFinder interface {
 	References(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error)
@@ -38,8 +38,8 @@ type InformerLocator func(ctx context.Context, src domain.ResolvedSource, typeFi
 //   - feature gate: 名前の const を参照している箇所（Enabled(features.X) で調べている箇所など）。
 //   - 起動オプション: 値を入れる変数（`fs.IntVar(&o.X, "name", ...)` の o.X）を参照している箇所。
 //
-// どれも、そのコンポーネントを最後にビルドした参照先で探す。テストのファイルと、偽の実装やテストの補助のパッケージ、
-// 探し始めた定義のファイル自身は除く。位置は、書き換えた版を重ねてビルドしていれば版の中身の行にする。
+// どれも、そのコンポーネントを最後にビルドした参照先で探す。テストのファイルと、フェイク実装やテストの補助のパッケージ、
+// 探し始めた定義のファイル自身は除く。位置は、書き換えのバージョンを重ねてビルドしていればバージョンの中身の行にする。
 type NameReferences struct {
 	sources SourceLister
 	browser port.SourceBrowser
@@ -55,7 +55,7 @@ type NameReferences struct {
 // NameReferencesOption は、NewNameReferences に渡す任意の設定。
 type NameReferencesOption func(*NameReferences)
 
-// WithNameReferencesEdits は、書き換えた版の置き場を渡す（SourceView の WithEdits と同じ置き場を渡す）。
+// WithNameReferencesEdits は、書き換えのバージョンの保存先を渡す（SourceView の WithEdits と同じ保存先を渡す）。
 func WithNameReferencesEdits(edits port.SourceEdits) NameReferencesOption {
 	return func(r *NameReferences) { r.edits = edits }
 }
@@ -191,7 +191,7 @@ func (r *NameReferences) Flag(ctx context.Context, component domain.ComponentNam
 	return References{Component: component}, nil
 }
 
-// searchState は、1回の問い合わせのあいだの、コンポーネントと最後のビルドと、版の行の対応。
+// searchState は、1回の問い合わせのあいだの、コンポーネントと最後のビルドと、バージョンの行の対応。
 type searchState struct {
 	component domain.ComponentName
 	build     domain.BuildSource
@@ -216,7 +216,7 @@ func (r *NameReferences) start(ctx context.Context, component domain.ComponentNa
 	}, nil
 }
 
-// content は、版を重ねた中身のファイル p を返す（版で書き換えていなければ参照先のコミットの中身）。
+// content は、バージョンを重ねた中身のファイル p を返す（バージョンで書き換えていなければ参照先のコミットの中身）。
 func (r *NameReferences) content(ctx context.Context, s searchState, p string) ([]byte, error) {
 	if f, ok := s.ver.File(p); ok {
 		return f.Content, nil
@@ -224,7 +224,7 @@ func (r *NameReferences) content(ctx context.Context, s searchState, p string) (
 	return r.browser.ReadFile(ctx, s.build.Resolved, p)
 }
 
-// search は、pos（版の中身の位置）を参照している箇所を探し、除く箇所を除いて、囲む関数を付けて返す。pos の行
+// search は、pos（バージョンの中身の位置）を参照している箇所を探し、除く箇所を除いて、囲む関数を付けて返す。pos の行
 // そのものは除く。excludePrefix が空でなければ、パスがそれで始まるファイルも除く。
 func (r *NameReferences) search(ctx context.Context, s searchState, pos domain.Position, excludePrefix string) (References, error) {
 	links, err := r.refs.References(ctx, s.component, pos)
@@ -383,7 +383,7 @@ func lastVariable(text string) (int, bool) {
 	return m[2] + strings.LastIndex(sel, ".") + 2, true
 }
 
-// IgnoredReferenceFile は、「関連」に出さないファイル（テストのファイル、偽の実装とテストの補助のパッケージ、
+// IgnoredReferenceFile は、「関連」に出さないファイル（テストのファイル、フェイク実装とテストの補助のパッケージ、
 // リポジトリの test/ の下）かどうかを返す。
 func IgnoredReferenceFile(p string) bool {
 	if strings.HasSuffix(p, "_test.go") || strings.HasPrefix(p, "test/") {
@@ -422,7 +422,7 @@ func funcRanges(content []byte) []funcRange {
 	return out
 }
 
-// funcName は、関数の名前。メソッドなら受け手の型を付ける（`(*DeploymentController).syncDeployment`）。
+// funcName は、関数の名前。メソッドならレシーバーの型を付ける（`(*DeploymentController).syncDeployment`）。
 func funcName(fd *ast.FuncDecl) string {
 	if fd.Recv == nil || len(fd.Recv.List) == 0 {
 		return fd.Name.Name

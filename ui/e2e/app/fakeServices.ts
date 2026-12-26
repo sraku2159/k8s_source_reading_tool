@@ -1,4 +1,4 @@
-// ブラウザのテストで使う、覚えておく偽のバックエンド。ページを開いているあいだ、足した・外したものを覚え、
+// ブラウザのテストで使う、覚えておくフェイクのバックエンド。ページを開いているあいだ、足した・外したものを覚え、
 // 一覧に返す。値は固定で、テスト（e2e/tests）はこの値を前提に確かめる。ページを読み込み直すと最初に戻る。
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -59,7 +59,7 @@ const ms = (n: number) => ({ seconds: BigInt(Math.trunc(n / 1000)), nanos: (n % 
 /** マニフェストの metadata.name（字下げした name: の最初のもの）。 */
 const manifestName = (manifest: string) => /^\s+name:\s*(\S+)/m.exec(manifest)?.[1] ?? "";
 
-/** 覚えておく偽のバックエンドを作る。 */
+/** 覚えておくフェイクのバックエンドを作る。 */
 export function fakeServices(): FakeServices {
   const probes = builtinProbes();
   let added: ListedProbeInit[] = [];

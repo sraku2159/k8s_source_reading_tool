@@ -141,7 +141,7 @@ func TestOpenViewsReopenAndCloseSnapshot(t *testing.T) {
 	if err := goroutines(ctx, o, keyA); err != nil {
 		t.Fatal(err)
 	}
-	r.views[0].Close(ctx) // 箱のエージェントが閉じた
+	r.views[0].Close(ctx) // コンテナのエージェントが閉じた
 	if err := goroutines(ctx, o, keyA); err != nil {
 		t.Fatalf("after the dump was closed = %v, want reopened", err)
 	}

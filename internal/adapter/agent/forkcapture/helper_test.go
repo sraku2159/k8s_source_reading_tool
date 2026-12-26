@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// ヘルパーを起動できなければ、誤りと、nil の ForkSession を返す（中身が nil の *HelperSession を入れない）。
+// ヘルパーを起動できなければ、エラーと、nil の ForkSession を返す（中身が nil の *HelperSession を入れない）。
 func TestFromHelperReturnsNilSessionOnError(t *testing.T) {
 	f := forkcapture.FromHelper(&forksnap.Helper{Path: filepath.Join(t.TempDir(), "no-such-helper")})
 	s, err := f.Fork(t.Context(), domain.Process{Component: "kube-controller-manager", PID: 1, BinaryPath: "/bin/true"})
