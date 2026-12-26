@@ -90,14 +90,14 @@ const placeReasons: Readonly<Record<string, string>> = {
     "この行に当たるコードが、動いているバイナリにありません。空行やコメント、宣言だけの行には置けないので、処理を書いた行に置いてください",
 };
 
-/** 置けなかった理由 reason の文（文の終わりの「。」は付けない）。知らない理由なら、元の誤りを見てもらう文を返す。 */
+/** 置けなかった理由 reason の文（文の終わりの「。」は付けない）。知らない理由なら、元のエラーを見てもらう文を返す。 */
 export function placeReasonText(reason: string): string {
   return Object.hasOwn(placeReasons, reason) ? placeReasons[reason] : seeOriginal;
 }
 
 /**
  * ブレークポイントの状態の表示を返す。state が空（状態を返さない古いバックエンド）なら undefined。
- * 準備中は、コンポーネントが起動したときに置くこと、失敗は置けなかった理由を説明に出す。失敗の元の誤り（bp.error）は含めない。
+ * 準備中は、コンポーネントが起動したときに置くこと、失敗は置けなかった理由を説明に出す。失敗の元のエラー（bp.error）は含めない。
  */
 export function breakpointStateView(bp: Breakpoint): BreakpointStateView | undefined {
   switch (bp.state) {
@@ -187,7 +187,7 @@ export function describeBreakpointError(action: string, err: unknown): FailureNo
   return failureNotice(action, err, codeDescriptions);
 }
 
-/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの知らせ。元の誤りは、開いたときだけ見せる。 */
+/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの知らせ。元のエラーは、開いたときだけ見せる。 */
 export function describeBreakpointFailure(action: string, err: unknown): FailureNotice {
   const kind = domainErrorKind(err);
   if (kind === "component-not-running") {

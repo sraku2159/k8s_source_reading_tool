@@ -33,7 +33,7 @@ export function ChangeNoteAlert({ note, label, lead }: { note: ChangeNote; label
         ) : null}
         {note.otherFailure ? (
           <Text size="sm">
-            記録しているプロセスに、変更を伝えられませんでした。変更は、次の記録から効きます。原因は、元の誤りで見られます。
+            記録しているプロセスに、変更を伝えられませんでした。変更は、次の記録から反映されます。原因は「元のエラーを見る」で確かめられます。
           </Text>
         ) : null}
         <ErrorDetail text={note.detail} />

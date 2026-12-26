@@ -26,7 +26,7 @@ export function ProgressStatus({ progress, states }: { progress: ClusterProgress
       </Group>
       {progress.status !== "failed" ? null : gone ? (
         <Text size="sm" role="status">
-          止め終えられなかった {wasStuck.join("、")} は、そのあと止まりました。クラスタを停止し直すか、起動し直せます。
+          停止が完了しなかった {wasStuck.join("、")} は、そのあと止まりました。クラスタを停止し直すか、起動し直せます。
         </Text>
       ) : (
         <Alert color="danger" aria-label="手順の失敗">

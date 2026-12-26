@@ -43,14 +43,14 @@ describe("describeFailure", () => {
   it("asks to see the original error for a code without an explanation", () => {
     const err = new ConnectError("slow down", Code.ResourceExhausted);
     expect(describeFailure("送信", err)).toEqual({
-      text: "送信に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "送信に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[resource_exhausted] slow down",
     });
   });
 
   it("treats an error that is not a ConnectError as unknown", () => {
     expect(describeFailure("種類の一覧の取得", new Error("boom"))).toEqual({
-      text: "種類の一覧の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "種類の一覧の取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[unknown] boom",
     });
   });

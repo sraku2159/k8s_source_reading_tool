@@ -449,7 +449,7 @@ test("[199] 置けなかったブレークポイントの理由を出し、外�
   // 元の英語の文は、開いたときだけ見せる。
   const original = placed(page).getByRole("note").locator("pre");
   await expect(original).toBeHidden();
-  await placed(page).getByRole("note").getByText("元の誤りを見る").click();
+  await placed(page).getByRole("note").locator("summary").click();
   await expect(original).toContainText("could not find function");
   await placed(page)
     .getByRole("button", { name: / を外す$/ })

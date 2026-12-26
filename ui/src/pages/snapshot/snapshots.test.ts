@@ -45,7 +45,7 @@ describe("describeSnapshotError", () => {
 
   it("asks to see the original error for other errors", () => {
     expect(describeSnapshotError("削除", new ConnectError("boom", Code.Internal))).toEqual({
-      text: "削除に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "削除に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });

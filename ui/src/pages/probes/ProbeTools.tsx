@@ -452,7 +452,7 @@ function AddForm({
           </Button>
         </Group>
         {inputError ? (
-          <Alert color="danger" aria-label="定義の誤り">
+          <Alert color="danger" aria-label="定義のエラー">
             {inputError}
           </Alert>
         ) : null}

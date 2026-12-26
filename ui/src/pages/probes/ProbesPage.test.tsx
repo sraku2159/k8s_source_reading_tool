@@ -183,8 +183,8 @@ describe("ProbesPage", () => {
     expect(note.textContent).toContain(
       "変更は受け付けましたが、記録の途中のトレースに反映できなかったものがあります。",
     );
-    expect(note.textContent).toContain("変更は、次の記録から効きます。");
-    expect(within(note).getByText("元の誤りを見る").closest("details")?.textContent).toContain("agent unreachable");
+    expect(note.textContent).toContain("変更は、次の記録から反映されます。");
+    expect(within(note).getByText("元のエラーを見る").closest("details")?.textContent).toContain("agent unreachable");
     expect(fake.set[0]).toMatchObject({ id: "kcm-deployment-sync", return: true });
   });
 
@@ -218,7 +218,7 @@ describe("ProbesPage", () => {
     fireEvent.change(field(form, "ID"), { target: { value: "p" } });
     fireEvent.change(field(form, "関数"), { target: { value: "pkg.Bad" } });
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
-    expect(within(form).getByRole("alert", { name: "定義の誤り" }).textContent).toBe(
+    expect(within(form).getByRole("alert", { name: "定義のエラー" }).textContent).toBe(
       "ステップの種類を入れてください（例: controller-sync）",
     );
     expect(fake.set).toEqual([]);
@@ -226,7 +226,7 @@ describe("ProbesPage", () => {
     fireEvent.change(field(form, "ステップの種類"), { target: { value: "s" } });
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
     expect((await screen.findByRole("alert", { name: "操作の失敗" })).textContent).toBe(
-      '観測する箇所の追加に失敗しました。定義が正しくありません。元の誤りを見る[invalid_argument] probe "p": bad symbol',
+      '観測する箇所の追加に失敗しました。定義が正しくありません。元のエラーを見る[invalid_argument] probe "p": bad symbol',
     );
   });
 

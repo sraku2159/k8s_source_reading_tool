@@ -185,7 +185,7 @@ describe("FrameVariables", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "item を開く" }));
     expect((await screen.findByRole("alert", { name: "item の読み込みの失敗" })).textContent).toBe(
-      "中身を読めませんでした。元の誤りを見る[internal] boom",
+      "中身を読めませんでした。元のエラーを見る[internal] boom",
     );
   });
 });

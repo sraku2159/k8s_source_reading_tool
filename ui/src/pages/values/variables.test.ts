@@ -314,7 +314,7 @@ describe("rowFacts", () => {
       ["名前", "err"],
       ["値", path],
       ["型", "k8s.io/api/core/v1.Name"],
-      ["置き場所", "スタック（番地 0xc000）"],
+      ["置き場所", "スタック（アドレス 0xc000）"],
     ]);
   });
 
@@ -461,10 +461,10 @@ describe("describePlace", () => {
     [
       "both spaces",
       { space: "stack", address: "0xc000123450", pointsTo: "heap" },
-      "スタック（番地 0xc000123450）、指す先はヒープ",
+      "スタック（アドレス 0xc000123450）、ポインタの先はヒープ",
     ],
-    ["a register", { space: "register", pointsTo: "bss" }, "レジスタ、指す先はBSS"],
-    ["only the target", { pointsTo: "text" }, "指す先はコード"],
+    ["a register", { space: "register", pointsTo: "bss" }, "レジスタ、ポインタの先はBSS"],
+    ["only the target", { pointsTo: "text" }, "ポインタの先はコード"],
   ] as const)("describes %s", (_, place, want) => {
     expect(describePlace(place)).toBe(want);
   });

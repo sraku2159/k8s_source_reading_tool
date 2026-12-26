@@ -15,7 +15,7 @@ export async function openFinishedTrace(page: Page, traceId: string): Promise<vo
 export const componentSelect = (scope: Locator) => scope.getByRole("combobox", { name: "コンポーネント", exact: true });
 
 /**
- * scope（フォームかダイアログ）の、ブレークポイントの位置の入力。名前は全体で比べる。読めない位置を書くと「位置の指定の誤り」も
+ * scope（フォームかダイアログ）の、ブレークポイントの位置の入力。名前は全体で比べる。読めない位置を書くと「位置の指定のエラー」も
  * 出るので、部分一致では2つに当たる。
  */
 export const locationInput = (scope: Locator) => scope.getByRole("textbox", { name: "位置", exact: true });

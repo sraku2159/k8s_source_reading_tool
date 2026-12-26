@@ -6,7 +6,7 @@ import { ErrorDetail } from "../../ui/ErrorDetail";
 import { describeUnfinishedStop, unfinishedStops } from "./unfinishedStops";
 
 /**
- * 止め終えられないコンポーネントと、ほかのコンポーネントがどうなったかと、次にすること。クラスタの停止と起動は、止め終えられないものが
+ * 停止が完了しないコンポーネントと、ほかのコンポーネントがどうなったかと、次にすること。クラスタの停止と起動は、止め終えられないものが
  * あると失敗するので、クラスタの操作のすぐ下に出す。すべて止め終えられていれば何も出さない。
  */
 export function UnfinishedStopsNotice({ states }: { states: readonly ComponentState[] }) {
@@ -15,7 +15,7 @@ export function UnfinishedStopsNotice({ states }: { states: readonly ComponentSt
     return null;
   }
   return (
-    <Alert color="warning" title="止め終えられないコンポーネントがあります">
+    <Alert color="warning" title="停止が完了しないコンポーネントがあります">
       <Stack gap="xs">
         <Text size="sm">次のコンポーネントは、強制終了しましたが、プロセスがまだ残っています。</Text>
         <List size="sm" spacing={4}>
@@ -35,7 +35,7 @@ export function UnfinishedStopsNotice({ states }: { states: readonly ComponentSt
             : `ほかに、${running.join("、")} が動いています。`}
         </Text>
         <Text size="sm">
-          取り付いているのは、このツールが動かしたものではないので、このツールからは終わらせません。デバッガが終わると、コンポーネントはひとりでに止まります。そのあとで、クラスタを停止し直すか、起動し直せます。
+          アタッチしているプロセスは、このツールが動かしたものではないので、このツールからは終わらせません。デバッガが終わると、コンポーネントは自動で止まります。そのあとで、クラスタを停止し直すか、起動し直せます。
         </Text>
       </Stack>
     </Alert>

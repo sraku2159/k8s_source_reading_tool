@@ -33,7 +33,7 @@ export function describeFailure({ exitCode, reason }: Pick<ProcessFailure, "exit
   return {
     heading: "プロセスが失敗しています",
     detail:
-      "理由と終了コードは残っていません。このツールのバックエンドを起動し直したあとや、エージェントとの接続が切れていたあいだの失敗では、失敗したときの知らせを受け取れません。",
+      "理由と終了コードは残っていません。このツールのバックエンドを起動し直したあとや、エージェントとの接続が切れていたあいだの失敗では、失敗したときの通知を受け取れません。",
   };
 }
 
@@ -111,7 +111,7 @@ export function describeKind(name: string, kind: FailureKind): { label: string; 
     case "undetermined":
       return {
         label: "失敗の種類を1つに決められません",
-        note: `このツールが、このバージョンの準備ができたかの確かめ方に対応していないことも、${name} が準備を終えられなかったこともあります。下のログで確かめられます。`,
+        note: `このバージョンで準備ができたかを確かめる方法に、このツールが対応していないか、${name} が準備を終えられなかった可能性があります。どちらかは、下のログで確かめられます。`,
       };
     case "unknown":
       return { label: "失敗の種類は分かりません", note: "判断に使う終了コードと理由が残っていません。" };

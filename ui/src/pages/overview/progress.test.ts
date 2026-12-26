@@ -20,13 +20,13 @@ describe("describeProgressFailure", () => {
       /^クラスタの起動に失敗しました。ソースを取り出すリポジトリ（GitHub など）につながらないか、断られました。/,
     );
     expect(describeProgressFailure(p({ step: "stop", target: "etcd", errorKind: "unfinished-stop" }))).toMatch(
-      /^etcd の停止に失敗しました。止め終えられないコンポーネントがあります。/,
+      /^etcd の停止に失敗しました。停止が完了しないコンポーネントがあります。/,
     );
   });
 
   it("points to the original error otherwise", () => {
     expect(describeProgressFailure(p({ step: "build", target: "etcd" }))).toBe(
-      "etcd のビルドに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      "etcd のビルドに失敗しました。原因は「元のエラーを見る」で確かめてください。",
     );
   });
 });

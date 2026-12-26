@@ -46,7 +46,7 @@ export interface RecordChoice {
 
 /** 終わったビルドし直しの結果に、失敗の原因の出し方を足したもの。 */
 export interface RebuildResult extends RebuildStatus {
-  /** 失敗の原因を読める所。失敗していないか、元の誤りのほかに手がかりがなければ undefined。 */
+  /** 失敗の原因を読める所。失敗していないか、元のエラーのほかに手がかりがなければ undefined。 */
   cause?: RebuildCause;
 }
 

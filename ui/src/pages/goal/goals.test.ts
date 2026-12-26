@@ -111,9 +111,9 @@ describe("goals", () => {
     expect(describeFailure({ ...f, reason: "line-not-in-binary" })).toMatch(
       /^kube-apiserver の main.go:10: この行に当たるコードが、動いているバイナリにありません/,
     );
-    expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 原因は「元の誤りを見る」で確かめてください");
+    expect(describeFailure(f)).toBe("kube-apiserver の main.go:10: 原因は「元のエラーを見る」で確かめてください");
     expect(describeFailure(create(GoalBreakpointFailureSchema, { message: "attach failed" }))).toBe(
-      "原因は「元の誤りを見る」で確かめてください",
+      "原因は「元のエラーを見る」で確かめてください",
     );
   });
 });

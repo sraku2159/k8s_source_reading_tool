@@ -135,10 +135,10 @@ describe("describeLogError", () => {
     [{ ...error, code: Code.NotFound, reason: undefined, retrying: false }, "etcd は定義にないコンポーネントです。"],
     [
       { ...error, code: Code.InvalidArgument, reason: undefined, retrying: false },
-      "ログを読めませんでした。原因は「元の誤りを見る」で確かめてください。",
+      "ログを読めませんでした。原因は「元のエラーを見る」で確かめてください。",
     ],
-    [error, "ログの流れが切れました。バックエンドにつながりません。つなぎ直しています。"],
-    [{ ...error, reason: undefined }, "ログの流れが切れました。つなぎ直しています。"],
+    [error, "ログのストリームが切れました。バックエンドにつながりません。つなぎ直しています。"],
+    [{ ...error, reason: undefined }, "ログのストリームが切れました。つなぎ直しています。"],
   ])("describes %j", (error, want) => {
     expect(describeLogError("etcd", error)).toEqual({ text: want, detail: "[unavailable] gone" });
   });

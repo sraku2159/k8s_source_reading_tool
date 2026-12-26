@@ -71,7 +71,7 @@ export function ScaleForm({
             </Button>
           </Group>
           {error ? (
-            <Alert color="danger" aria-label="scale の誤り">
+            <Alert color="danger" aria-label="scale のエラー">
               {error}
             </Alert>
           ) : null}

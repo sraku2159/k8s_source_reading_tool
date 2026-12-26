@@ -1,19 +1,19 @@
 import { lastRun } from "./causeLines";
 
-/** Go のコンパイルの誤り1つ。place はファイルと行（<ファイル>:<行>:<列>）。 */
+/** Go のコンパイルエラー1つ。place はファイルと行（<ファイル>:<行>:<列>）。 */
 export interface CompileError {
   place: string;
   message: string;
 }
 
-/** go build が書くコンパイルの誤りの行。例: pkg/controller/deployment/sync.go:42:5: undefined: x */
+/** go build が書くコンパイルエラーの行。例: pkg/controller/deployment/sync.go:42:5: undefined: x */
 const errorLine = /^\s*(\S+\.go:\d+(?::\d+)?): (.+)$/;
 
 /** 誤りの続きの行（have (...) と want (...) など）。タブで始まる。 */
 const continued = /^\t+\S/;
 
 /**
- * ビルドのログ lines のうち、最後のビルドのコンパイルの誤りを、ログの順に返す。make を使うビルドは、失敗すると呼び出しの経路を
+ * ビルドのログ lines のうち、最後のビルドのコンパイルエラーを、ログの順に返す。make を使うビルドは、失敗すると呼び出しの経路を
  * 最後に何行も書くので、ログの終わりの数行だけでは、どのファイルのどの行が誤りかが分からない。
  */
 export function compileErrors(lines: readonly { text: string }[]): CompileError[] {

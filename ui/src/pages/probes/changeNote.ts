@@ -9,7 +9,7 @@ export interface ChangeNote {
   missing: MissingValueItem[];
   /** 定義と値のほかに、反映できなかったものがあるか（取り付けの失敗など）。 */
   otherFailure: boolean;
-  /** 元の誤りの文。 */
+  /** 元のエラーの文。 */
   detail: string;
 }
 
@@ -18,7 +18,7 @@ export function changeNote(change: ProbeChange | undefined): ChangeNote | undefi
   if (!change || change.notApplied === "") {
     return undefined;
   }
-  // 1つの定義の元の誤りは、まとめた元の誤り（detail）に入っているので、定義ごとには出さない。
+  // 1つの定義の元のエラーは、まとめた元のエラー（detail）に入っているので、定義ごとには出さない。
   const unplaced = change.unplaced.map((p) => ({ ...unplacedItem(p), detail: "" }));
   const missing = missingValueItems(change.missingValues);
   return {

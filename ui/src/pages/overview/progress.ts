@@ -38,14 +38,14 @@ export function describeProgress(p: ClusterProgress): string {
 /** 直し方を書ける失敗の理由（ClusterProgress.error_kind。usecase.FailureKind の値ごと）。 */
 const reasons: Record<string, string> = {
   "unfinished-stop":
-    "止め終えられないコンポーネントがあります。どれかと直し方は、上の「止め終えられないコンポーネントがあります」に出ます",
+    "停止が完了しないコンポーネントがあります。どれかと直し方は、上の「停止が完了しないコンポーネントがあります」に出ます",
   "source-unreachable":
     "ソースを取り出すリポジトリ（GitHub など）につながらないか、断られました。手元にあるバージョンなら、つながらなくても起動できます",
   "not-found":
     "指定した参照先（タグ、ブランチ、コミット）か、そのリポジトリが見つかりません。バージョンの書き方を確かめてください",
 };
 
-/** 失敗した手順 p を、使う人に向けた文にする。元の誤り（p.error）は別に出す（ErrorDetail）。 */
+/** 失敗した手順 p を、使う人に向けた文にする。元のエラー（p.error）は別に出す（ErrorDetail）。 */
 export function describeProgressFailure(p: Pick<ClusterProgress, "step" | "target" | "errorKind">): string {
   const of = p.target ? `${p.target} の` : "";
   // 参照先が見つからないと言えるのは、ソースを用意する手順だけ。操作全体の失敗には、その手順の種類がそのまま届く。

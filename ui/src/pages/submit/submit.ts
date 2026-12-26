@@ -34,7 +34,7 @@ export const operations: readonly OperationChoice[] = [
     value: "apply",
     label: "apply",
     done: "apply を送りました",
-    note: "Server-Side Apply で、--force-conflicts を付けて送ります。コントローラや kubectl など、ほかの持ち主が管理しているフィールドも上書きします。",
+    note: "Server-Side Apply で、--force-conflicts を付けて送ります。コントローラや kubectl など、ほかのフィールドマネージャーが管理しているフィールドも上書きします。",
   },
 ];
 
@@ -81,7 +81,7 @@ const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",
   // 前の失敗した送信の記録を、待っても終えられなかったとき（docs/decisions/0020-submit-when-recording-fails.md）。
   [Code.Aborted]: "前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください",
-  [Code.Internal]: "バックエンドで誤りが起きました",
+  [Code.Internal]: "バックエンドでエラーが起きました",
 };
 
 /** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
@@ -96,7 +96,7 @@ export function describeFailure(action: string, err: unknown): FailureNotice {
 const failedRecordingNotes: Readonly<Record<string, string>> = {
   ended: "は終えました。次に送るオブジェクトは、新しい記録に入ります。",
   incomplete:
-    "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。次に送るオブジェクトは、新しい記録に入ります。",
+    "は終えましたが、終えるときにエラーが起きたので、トレースがそろっていないことがあります。次に送るオブジェクトは、新しい記録に入ります。",
   continuing:
     "は続いています。時間切れなどで、オブジェクトが作られたかどうか分からないためです。このあとの処理も、このトレースに入ります。すぐに次を送るときは、先に「記録を止める」を押してください。",
   ending: "を終えようとしましたが、まだ終わっていません。終わってから、次のオブジェクトを送ってください。",
@@ -124,7 +124,7 @@ const recordingReasonLabels: Record<RecordingFailureReason, string> = {
   [RecordingFailureReason.UNSPECIFIED]: "理由が分かりません",
   [RecordingFailureReason.TRACEFS_MISSING]:
     "コンポーネントのコンテナに tracefs がありません（/sys/kernel/tracing がマウントされていません）",
-  [RecordingFailureReason.PERMISSION_DENIED]: "eBPF の読み込みか uprobe の取り付けを権限で断られました",
+  [RecordingFailureReason.PERMISSION_DENIED]: "eBPF の読み込みか uprobe のアタッチを、権限が足りずに断られました",
   [RecordingFailureReason.AGENT_UNREACHABLE]: "コンポーネントのコンテナのエージェントにつながりません",
   [RecordingFailureReason.OTHER]: "そのほかの理由です",
 };

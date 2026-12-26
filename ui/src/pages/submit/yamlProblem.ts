@@ -28,4 +28,4 @@ export const yamlProblems: Readonly<Record<ErrorCode, string>> = {
 };
 
 /** 文書としては読めたのに、値にできなかったときの説明（指す先のない別名など）。 */
-export const unresolvedProblem = "別名（*名前）の指す先がないか、値にできない書き方があります";
+export const unresolvedProblem = "別名（*名前）に対応するアンカーがないか、値にできない書き方があります";

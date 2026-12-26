@@ -47,7 +47,7 @@ export function describeSkew(r: VersionSkew): string {
   return `${pair}${distance}公式の範囲${allowed === 0 ? "では、" : "は、"}${range}`;
 }
 
-/** 比べられない組み合わせを、分からない理由を添えて説明する。元の誤りは分けて返す。 */
+/** 比べられない組み合わせを、分からない理由を添えて説明する。元のエラーは分けて返す。 */
 export function describeUnknownSkew(r: VersionSkew): FailureNotice {
   const reasons = [
     [r.component, r.componentVersion],

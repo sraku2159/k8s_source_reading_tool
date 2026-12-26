@@ -15,14 +15,14 @@ export function collectErrors(page: Page): string[] {
 }
 
 /**
- * notice（失敗の知らせ）が、元の誤り（英語）を閉じたまま出し、「元の誤りを見る」を押すと original を読めることを確かめる（#1036）。
+ * notice（失敗の知らせ）が、元のエラー（英語）を閉じたまま出し、「元のエラーを見る」を押すと original を読めることを確かめる（#1036）。
  * 見えている文には、英語の文（空白で区切った英単語が4つ以上続く所）がないことも確かめる。
  */
 export async function expectOriginalOnOpen(notice: Locator, original: string | RegExp): Promise<void> {
   const text = notice.locator("details pre");
   await expect(text).toBeHidden();
   expect(await notice.innerText(), "見えている文に英語の文がない").not.toMatch(/[a-z]+(?: [a-z]+){3,}/i);
-  // 説明の文にも「元の誤りを見る」と書いてあることがあるので、文字ではなく、開く所の要素（summary）で探す。
+  // 説明の文にも「元のエラーを見る」と書いてあることがあるので、文字ではなく、開く所の要素（summary）で探す。
   await notice.locator("summary").click();
   await expect(text).toBeVisible();
   await expect(text).toContainText(original);

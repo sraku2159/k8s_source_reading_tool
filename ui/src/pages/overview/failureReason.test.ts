@@ -8,7 +8,7 @@ it.each([
   ["start: not ready within 1m30s: context deadline exceeded", "1分30秒待っても、準備ができませんでした。"],
   ["start: not ready: context canceled", "準備ができるのを待っている途中で、起動を取りやめました。"],
   ["exited: signal: killed", "シグナル（killed）を受け取って終わりました。"],
-  ["start: fork/exec /bin/etcd: permission denied", "プロセスを起動する途中で誤りが起きました。"],
+  ["start: fork/exec /bin/etcd: permission denied", "プロセスを起動する途中でエラーが起きました。"],
 ])("explains %j and keeps the original", (reason, text) => {
   expect(describeFailureReason({ reason })).toEqual({ text, detail: reason });
 });

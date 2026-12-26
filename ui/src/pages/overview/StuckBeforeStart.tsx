@@ -3,7 +3,7 @@ import type { ComponentState } from "../../gen/ui/v1/ui_pb";
 import { describeUnfinishedStop, unfinishedStops } from "./unfinishedStops";
 
 /**
- * 起動の前の確認に出す、止め終えられないコンポーネント。起動は、ビルドのあとで前のプロセスをすべて止めるので、残っていると
+ * 起動の前の確認に出す、停止が完了しないコンポーネント。起動は、ビルドのあとで前のプロセスをすべて止めるので、残っていると
  * そこで失敗し、ほかのコンポーネントは止まったままになる（usecase.Cluster.Start）。そのあいだにデバッガが終わることもあるので、起動は
  * 止めない。なければ何も出さない。
  */
@@ -13,7 +13,7 @@ export function StuckBeforeStart({ states }: { states: readonly ComponentState[]
     return null;
   }
   return (
-    <Alert color="warning" title="止め終えられないコンポーネントがあります">
+    <Alert color="warning" title="停止が完了しないコンポーネントがあります">
       <Stack gap="xs">
         <Text size="sm">
           起動すると、ビルドしたあとに前のプロセスをすべて止めます。次のコンポーネントが残っていると、そこで起動に失敗し、ほかのコンポーネントも止まったままになります。

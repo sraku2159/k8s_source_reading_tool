@@ -32,7 +32,7 @@ export default defineConfig([
         {
           property: "rawMessage",
           message:
-            "バックエンドの誤りの文は英語です。画面には failureNotice などの日本語の理由を出し、元の文は originalError で detail に入れてください。",
+            "バックエンドのエラーの文は英語です。画面には failureNotice などの日本語の理由を出し、元の文は originalError で detail に入れてください。",
         },
       ],
     },

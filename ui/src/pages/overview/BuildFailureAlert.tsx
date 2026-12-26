@@ -19,7 +19,7 @@ import { CompileErrorList } from "./CompileErrorList";
 import { compileErrors } from "./compileErrors";
 import { FailureText } from "../../ui/FailureAlert";
 
-/** コンパイルの誤りが見つからないときに出す、ビルドのログの最後の行の数。 */
+/** コンパイルエラーが見つからないときに出す、ビルドのログの最後の行の数。 */
 const lastLines = 8;
 
 /**
@@ -46,7 +46,7 @@ export function BuildFailureAlert({ name, state }: { name: string; state: Compon
 }
 
 /**
- * 最後のビルドのログから、失敗の原因を出す。コンパイルの誤りがあればそれだけを、なければログの最後の数行を出す（#971）。
+ * 最後のビルドのログから、失敗の原因を出す。コンパイルエラーがあればそれだけを、なければログの最後の数行を出す（#971）。
  */
 export function BuildLogCause({ name }: { name: string }) {
   const logs = useLogs(name, "build");

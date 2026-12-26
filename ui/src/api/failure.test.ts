@@ -25,7 +25,7 @@ describe("failureNotice", () => {
 
   it("asks to see the original error for a code without a reason", () => {
     expect(failureNotice("取得", new ConnectError("boom", Code.Internal), reasons)).toEqual({
-      text: "取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });
@@ -35,7 +35,7 @@ describe("failureNotice", () => {
     const withKind = (message: string, kind: string) =>
       new ConnectError(message, Code.FailedPrecondition, { [domainErrorHeader]: kind });
     expect(failureNotice("観測する箇所の変更", withKind("attach: x", "tracefs-missing"), page)).toEqual({
-      text: "観測する箇所の変更に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません。",
+      text: "観測する箇所の変更に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を始められません。",
       detail: "[failed_precondition] attach: x",
     });
     expect(failureNotice("停止", withKind("trace t1", "trace-finished"), page)).toEqual({
@@ -65,7 +65,7 @@ describe("failureNotice", () => {
 
   it("explains permission_denied as the tracing permission", () => {
     expect(failureNotice("取得", new ConnectError("load: tracing is not permitted", Code.PermissionDenied))).toEqual({
-      text: "取得に失敗しました。権限が足りず、eBPF の読み込みか uprobe の取り付けを断られました。",
+      text: "取得に失敗しました。権限が足りず、eBPF の読み込みか uprobe のアタッチを断られました。",
       detail: "[permission_denied] load: tracing is not permitted",
     });
   });
@@ -86,7 +86,7 @@ describe("failureNotice", () => {
 
   it("treats a thrown value that is not a ConnectError as unknown", () => {
     expect(failureNotice("取得", new Error("network down"), reasons)).toEqual({
-      text: "取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[unknown] network down",
     });
   });
@@ -120,15 +120,15 @@ describe("noticeOf", () => {
     const notice = { text: "設定値を読めません。", detail: "[internal] boom" };
     expect(noticeOf("ビルドし直し", new FailureError(notice))).toBe(notice);
     expect(noticeOf("ビルドし直し", new ConnectError("busy", Code.Internal)).text).toBe(
-      "ビルドし直しに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      "ビルドし直しに失敗しました。原因は「元のエラーを見る」で確かめてください。",
     );
   });
 });
 
 describe("unexplainedNotice", () => {
-  it("元の誤りがあるときだけ、元の誤りを見てもらう文を続ける", () => {
+  it("元のエラーがあるときだけ、元のエラーを見てもらう文を続ける", () => {
     expect(unexplainedNotice("測定に失敗しました", "watch timed out")).toEqual({
-      text: "測定に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "測定に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "watch timed out",
     });
     expect(unexplainedNotice("測定に失敗しました", "")).toEqual({ text: "測定に失敗しました。", detail: "" });
@@ -136,12 +136,12 @@ describe("unexplainedNotice", () => {
 });
 
 describe("readNotice", () => {
-  it("読めなかったものと理由を書き、理由が分からなければ元の誤りを見てもらう", () => {
+  it("読めなかったものと理由を書き、理由が分からなければ元のエラーを見てもらう", () => {
     expect(readNotice("状態", new ConnectError("down", Code.Unavailable)).text).toBe(
       "状態を読めませんでした。バックエンドにつながりません。",
     );
     expect(readNotice("状態", new ConnectError("disk full", Code.Internal))).toEqual({
-      text: "状態を読めませんでした。原因は「元の誤りを見る」で確かめてください。",
+      text: "状態を読めませんでした。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] disk full",
     });
   });

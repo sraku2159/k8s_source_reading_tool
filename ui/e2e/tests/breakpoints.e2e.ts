@@ -46,5 +46,5 @@ test("正しくない位置は送る前に知らせる", async ({ page }) => {
   await expect(form.getByRole("option", { name: "etcd" })).toBeAttached();
   await form.getByRole("textbox").fill("main.go:0");
   await form.getByRole("button", { name: "置く" }).click();
-  await expect(page.getByRole("alert", { name: "位置の指定の誤り" })).toHaveText("行は1以上にしてください");
+  await expect(page.getByRole("alert", { name: "位置の指定のエラー" })).toHaveText("行は1以上にしてください");
 });

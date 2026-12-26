@@ -103,25 +103,25 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、誤�
   const errors = collectErrors(page);
   const note = testName("broken");
   await editSyncDeployment(page, request, "check9NoSuchFunction()", note);
-  // 書き換えた画面に、もとのファイルの名前と行で、コンパイルの誤りが出る。
+  // 書き換えた画面に、もとのファイルの名前と行で、コンパイルエラーが出る。
   const wrong = /pkg\/controller\/deployment\/deployment_controller\.go:\d+:\d+\s*undefined: check9NoSuchFunction/;
   await expect(readCenter(page).getByRole("alert", { name: "ビルドし直しの失敗" })).toContainText(
     "ビルドに失敗しました。起動はし直していません。",
     { timeout: rebuildTimeoutMs },
   );
-  await expect(readCenter(page).getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(readCenter(page).getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
 
   // コンポーネントのページと、全体図のパネルにも、ログを開かなくても出る。状態は「失敗」のまま、動いていることも書く。
   await page.goto(`/components/${kcm}`);
   const failure = page.getByRole("alert", { name: "ビルドの失敗" });
   await expect(failure).toContainText("前のビルドのプロセスが動き続けています");
-  await expect(failure.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(failure.getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
   await expect(page.getByLabel("状態", { exact: true })).toHaveText("失敗（前のビルドで動作中）");
   await openOverview(page);
   await page.goto(`/?component=${kcm}`);
   const panel = page.getByRole("dialog", { name: kcm });
   const inPanel = panel.getByRole("alert", { name: "ビルドの失敗" });
-  await expect(inPanel.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(inPanel.getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
   await panel.getByRole("link", { name: "ビルドのログを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/components/${kcm}/logs\\?kind=build$`));
   const log = page.getByRole("list", { name: "ログの行" });

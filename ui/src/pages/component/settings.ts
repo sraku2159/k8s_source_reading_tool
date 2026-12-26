@@ -197,7 +197,7 @@ export type RebuildCause = "build" | "start" | "stop";
 
 /**
  * 失敗した手順 step と、コンポーネントの今の状態 state から、原因をどこで読めるかを返す。状態に失敗が残っていなければ undefined
- * （ビルドの前の用意や、起動の前の後片付けで失敗したときなど。元の誤りだけが手がかりになる）。
+ * （ビルドの前の用意や、起動の前の後片付けで失敗したときなど。元のエラーだけが手がかりになる）。
  */
 export function rebuildCause(
   step: RebuildStep | undefined,

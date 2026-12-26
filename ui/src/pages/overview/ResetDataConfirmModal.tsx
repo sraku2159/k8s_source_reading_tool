@@ -42,9 +42,9 @@ function Confirm({ running, stuck, operation, resetting, failure, onReset, onClo
       </Text>
       <OperationNotice gate={gate} action="データを消せません" />
       {operation !== "" ? null : stuck.length > 0 ? (
-        <Alert color="warning" title="止め終えられないコンポーネントがあるので、まだ消せません">
+        <Alert color="warning" title="停止が完了しないコンポーネントがあるので、まだ消せません">
           {stuck.join("、")}{" "}
-          のプロセスが残っています。取り付いているもの（デバッガなど）を終わらせると止まります。理由は、全体図の「止め終えられないコンポーネントがあります」に出ます。
+          のプロセスが残っています。アタッチしているプロセス（デバッガなど）を終わらせると止まります。理由は、全体図の「停止が完了しないコンポーネントがあります」に出ます。
         </Alert>
       ) : running.length > 0 ? (
         <Alert color="neutral" title="クラスタが動いているので、まだ消せません">

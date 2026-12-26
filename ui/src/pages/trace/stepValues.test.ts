@@ -74,7 +74,7 @@ describe("stepValuesErrorState", () => {
     expect(stepValuesErrorState(new ConnectError("disk", Code.Internal))).toEqual({
       state: "failed",
       failure: {
-        text: "変数の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+        text: "変数の取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
         detail: "[internal] disk",
       },
     });

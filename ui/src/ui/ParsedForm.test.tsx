@@ -16,7 +16,7 @@ function NumberForm({ send, disabled = false }: { send: (n: number) => Promise<b
     <ParsedForm
       form={form}
       name="数を送る"
-      input={{ label: "数", placeholder: "例: 3", errorName: "数の誤り" }}
+      input={{ label: "数", placeholder: "例: 3", errorName: "数のエラー" }}
       submit={{ label: "送る", icon: actionIcons.placeBreakpoint, disabled }}
       footer={<p>下の知らせ</p>}
     >
@@ -51,7 +51,7 @@ describe("ParsedForm", () => {
     show(send);
     type("三");
     submit();
-    expect(screen.getByRole("alert", { name: "数の誤り" }).textContent).toBe("数で書いてください");
+    expect(screen.getByRole("alert", { name: "数のエラー" }).textContent).toBe("数で書いてください");
     expect(send).not.toHaveBeenCalled();
     type("3");
     await act(async () => submit());

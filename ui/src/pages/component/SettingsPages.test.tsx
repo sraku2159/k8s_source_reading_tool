@@ -303,7 +303,7 @@ describe("ComponentSettingsPage", () => {
     act(() => server.feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 1" }));
     const failure = await screen.findByLabelText("ビルドし直しの失敗");
     expect(failure.textContent).toContain("ビルドし直しに失敗しました。");
-    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit status 1");
+    expect(within(failure).getByText("元のエラーを見る").closest("details")?.textContent).toContain("exit status 1");
     await vi.waitFor(() => expect(server.reads).toBe(2));
     expect((screen.getByRole("textbox", { name: "--address の値" }) as HTMLInputElement).value).toBe("bad");
   });
@@ -381,7 +381,7 @@ describe("ComponentSettingsPage", () => {
     renderAt(routes, "/components/kube-apiserver", server.transport);
     fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
     expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください。元の誤りを見る[aborted] busy",
+      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください。元のエラーを見る[aborted] busy",
     );
   });
 
@@ -483,9 +483,9 @@ describe("FeatureGatesPage", () => {
       }),
     );
     const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
-    expect(alert.textContent).toContain("kube-apiserver の起動を記録できませんでした。元の誤りを見るno tracefs");
+    expect(alert.textContent).toContain("kube-apiserver の起動を記録できませんでした。元のエラーを見るno tracefs");
     act(() => server.feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
-    await vi.waitFor(() => expect(alert.textContent).toContain("元の誤りを見るno probes"));
+    await vi.waitFor(() => expect(alert.textContent).toContain("元のエラーを見るno probes"));
     fireEvent.click(button);
     await vi.waitFor(() => expect(screen.queryByRole("alert", { name: "起動を記録できませんでした" })).toBeNull());
   });

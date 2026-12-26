@@ -5,7 +5,7 @@ import { useReloadable } from "../../api/loadable";
 import type { ListReleasesResponse } from "../../gen/ui/v1/release_pb";
 
 /**
- * 正式リリースの一覧。list は、最後に読めた一覧（まだ読めていなければ undefined）、failure は、最後の読み込みが失敗したときの元の誤り、
+ * 正式リリースの一覧。list は、最後に読めた一覧（まだ読めていなければ undefined）、failure は、最後の読み込みが失敗したときの元のエラー、
  * checking は、いま読んでいること、check は、GitHub に確かめ直すこと。
  */
 export interface Releases {

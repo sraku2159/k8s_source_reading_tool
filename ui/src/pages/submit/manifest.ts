@@ -26,7 +26,7 @@ const sendableErrors: readonly string[] = ["DUPLICATE_KEY", "MULTIPLE_DOCS"];
 /** フォームでの1つの変更。path の値を value にするか、path を消す。 */
 export type ManifestEdit = { kind: "set"; path: FieldPath; value: JsonValue } | { kind: "delete"; path: FieldPath };
 
-/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）元の誤りの文（英語）。 */
+/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）元のエラーの文（英語）。 */
 export type ManifestUpdate = { ok: true; text: string } | { ok: false; message: string };
 
 /** YAML の書き方のうち、変更のあとも元の YAML に合わせるもの。 */

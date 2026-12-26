@@ -66,7 +66,7 @@ function summarize(adjustments: readonly ArgAdjustment[]): string {
   return env > 0 ? `${changed}環境変数を ${env} 個渡しました。` : changed;
 }
 
-/** 調べられずに変えなかったものと、したこと、原因、開くと見られる元の誤り。 */
+/** 調べられずに変えなかったものと、したこと、原因、開くと見られる元のエラー。 */
 function Undecided({ group: { action, args, reason, detail } }: { group: UndecidedGroup }) {
   return (
     <Stack gap={2} role="group" aria-label="調べられなかったもの">

@@ -357,7 +357,7 @@ describe("ReadSource", () => {
       }),
     );
     act(() => feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 2" }));
-    const errors = await screen.findByRole("list", { name: "コンパイルの誤り" });
+    const errors = await screen.findByRole("list", { name: "コンパイルエラー" });
     expect(errors.textContent).toBe(`${path}:42:5 undefined: x`);
   });
 

@@ -16,7 +16,7 @@ export function parseLogKind(value: string | null): LogKind {
 export const maxLogLines = 5000;
 
 /**
- * ログの流れを読めなかったこと。reason は理由（failureReason。分からなければ undefined）、detail は元の誤りの文、retrying は、
+ * ログの流れを読めなかったこと。reason は理由（failureReason。分からなければ undefined）、detail は元のエラーの文、retrying は、
  * つなぎ直すかどうか。
  */
 export interface LogStreamError {
@@ -120,7 +120,7 @@ export function describeLogError(component: string, error: LogStreamError): Fail
     return { text: `${component} は定義にないコンポーネントです。`, detail: error.detail };
   }
   const text = error.retrying
-    ? `ログの流れが切れました。${error.reason === undefined ? "" : `${error.reason}。`}つなぎ直しています。`
+    ? `ログのストリームが切れました。${error.reason === undefined ? "" : `${error.reason}。`}つなぎ直しています。`
     : `ログを読めませんでした。${error.reason ?? seeOriginal}。`;
   return { text, detail: error.detail };
 }

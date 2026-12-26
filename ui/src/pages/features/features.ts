@@ -43,7 +43,7 @@ const featureInfos: Readonly<Record<string, FeatureInfo>> = {
     about: "定義に書いた起動オプションを渡して起動します。",
     to: (c) => componentPagePath(c, "logs"),
   },
-  ready: { label: "準備の確認", about: "起動したあと、準備ができたかを URL に聞きます。" },
+  ready: { label: "準備の確認", about: "起動したあと、準備ができたかを、URL にアクセスして確かめます。" },
   probes: {
     label: "観測する箇所",
     about: "トレースのために、関数の入口や行で値を記録します。",
@@ -92,11 +92,11 @@ export function featureStateInfo(status: Pick<FeatureStatusLike, "state" | "miss
 /** 事実の種類ごとの呼び方。key は事実の名前の「:」の前、subject は後ろ。 */
 const factNames: Readonly<Record<string, (subject: string) => string>> = {
   flag: (s) => `起動オプション ${s}`,
-  help: () => "--help の答え",
+  help: () => "--help の出力",
   "flag-default": (s) => `起動オプション ${s} のデフォルトの値`,
   go: () => "ビルドに使った Go のバージョン",
   "dwarf-type": (s) => `デバッグ情報の型 ${s}`,
-  "dwarf-field": (s) => `デバッグ情報の項目 ${s}`,
+  "dwarf-field": (s) => `デバッグ情報のフィールド ${s}`,
   api: (s) => `クラスタの API ${s}`,
   openapi: (s) =>
     s === "swagger.json" ? "クラスタの OpenAPI v2（/swagger.json）" : `クラスタの OpenAPI ${s}（/openapi/${s}）`,
@@ -241,5 +241,5 @@ export interface DefinitionErrorLike {
 
 /** 外の定義の誤りの場所。分かる所だけをつなぐ（例: sources/a.yaml の sources[0].nme）。 */
 export function definitionErrorPlace({ kind, file, field }: Omit<DefinitionErrorLike, "reason">): string {
-  return [file || kind, field].filter((s) => s !== "").join(" の ") || "置き場";
+  return [file || kind, field].filter((s) => s !== "").join(" の ") || "定義のディレクトリ";
 }
