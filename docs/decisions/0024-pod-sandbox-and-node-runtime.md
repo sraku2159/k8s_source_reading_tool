@@ -28,7 +28,7 @@
 | Linux のカーネル | uprobe と BTF（eBPF の追跡）、CAP_BPF と CAP_PERFMON、書き込めるホストの tracefs（6.16 以降で CAP_SYS_ADMIN なしに uprobe を付ける道）、コアダンプ。Service のアクセスを見るなら `CONFIG_NETFILTER_BPF_LINK`（6.4 以降） | いいえ。必要な機能を持つカーネルならよい。OrbStack のカーネル 7.2 の不具合（実験 0023）は、uprobe の名前を重ねない回避で、ほかのカーネルでも害はない |
 | CPU の種類 | Apple Silicon では arm64。ビルドも追跡も arm64 で確かめた（実験 0019） | いいえ |
 | ネットワーク | コンテナ同士は内側のネットワークで、コンテナの名前でつなぐ。外に出すのは UI のポートだけで、Mac の 127.0.0.1 に出す。Mac の kubectl も localhost でつなぐ | いいえ。docker 互換のランタイムの機能 |
-| イメージと置き場 | リポジトリの Dockerfile でイメージを作り、docker の volume にソースとビルドを置く | いいえ |
+| イメージとボリューム | リポジトリの Dockerfile でイメージを作り、docker の volume にソースとビルドを置く | いいえ |
 | 構成の定義 | `Provider` の値に `orbstack` を使うのはテストだけ。OrbStack のマシンの提供者（`internal/adapter/environment/orbstack`）は 2026-12-14 に消した | いいえ |
 
 フェーズ1のコードは OrbStack の固有の機能を使っていない。依存しているのは「docker 互換の CLI」と「必要な機能を持つ Linux のカーネル」の2つで、要件と記録の文章が OrbStack を名指ししているだけである。
@@ -80,14 +80,14 @@
 ### 案2: Lima の VM を Node にする（Mac は Apple の Virtualization framework、Linux は QEMU）
 
 - 内容: Environment の実装として Lima の提供者を足し、Node の Box を VM にする。コントロールプレーンはコンテナのまま。Mac でコンテナのランタイムに Colima（Lima の上の docker）を選べば、ツールを Lima にそろえられる。
-- 利点: OrbStack に頼らない。Ubuntu などの普通のカーネルを選べ、カーネルの版を自分で決められる。Mac と Linux の両方で動く。OSS。
+- 利点: OrbStack に頼らない。Ubuntu などの普通のカーネルを選べ、カーネルのバージョンを自分で決められる。Mac と Linux の両方で動く。OSS。
 - 欠点: VM の起動とディスクの用意に時間がかかる。コンテナの内側のネットワークと VM をつなぐ必要がある（kubelet → kube-apiserver、kube-apiserver → kubelet、バックエンド → エージェント）。
 - 手間: 大きい。提供者の実装、ネットワークのつなぎ方、VM の中のエージェントの起動。
 
 ### 案3: OrbStack の Linux マシンを Node にする
 
 - 利点: 起動が速く、OrbStack のコンテナと同じネットワークに置きやすい。
-- 欠点: Mac と OrbStack に縛られる。カーネルは OrbStack のもので、版を選べない（実験 0023 の不具合のような件を待つしかない）。
+- 欠点: Mac と OrbStack に縛られる。カーネルは OrbStack のもので、バージョンを選べない（実験 0023 の不具合のような件を待つしかない）。
 - 手間: 中くらい（2026-12-14 に消した実装を一から作る）。
 
 ### 案4: Linux のホストで、Node をホストのプロセスとして動かす

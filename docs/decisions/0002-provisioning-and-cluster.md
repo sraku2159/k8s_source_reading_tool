@@ -7,7 +7,7 @@
 
 1. 実行環境の用意（Mac の側）と、クラスタの操作（マシンの中）を、ユースケースとしてどう分けるか
 2. ソースコードの取得を、どこで何が行うか
-3. Go をどう入れ、参照先ごとに違う Go の版をどう選んでビルドに使うか
+3. Go をどう入れ、参照先ごとに違う Go のバージョンをどう選んでビルドに使うか
 4. ビルドの状態（ビルド中、失敗）を、全体図にどう出すか
 5. コンポーネントごとのソースコードと参照先の決め方（指定、依存に従う）を、どう定義し、どこで解決するか
 6. ビルドの方法（Kubernetes の `make`、etcd のビルドなど）を、どこに置くか
@@ -15,34 +15,34 @@
 ## 前提と制約
 
 - バックエンドは実行環境の Linux マシンの中で動かし、Mac には UI のポートだけを出す。Environment の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることとした（[0001 の「決めたこと」の5](0001-tech-stack.md#決めたこと)）。
-- Kubernetes のビルドに使う Go の版は参照先に合わせる必要があり、実行環境の用意の定義でも mise を使って参照先ごとに入れるとした（[0001 の「決めたこと」の3](0001-tech-stack.md#決めたこと)）。
+- Kubernetes のビルドに使う Go のバージョンは参照先に合わせる必要があり、実行環境の用意の定義でも mise を使って参照先ごとに入れるとした（[0001 の「決めたこと」の3](0001-tech-stack.md#決めたこと)）。
 - 要件の「[クラスタの起動と設定](../requirements.md#クラスタの起動と設定)」は次のものを求める。
   - 参照先（リポジトリ、ブランチ、タグ、コミット）を変えて起動する。
   - 手元のソースコードを書き換えたときも、同じようにビルドし直して動かす。
   - 実行環境を選ぶと、1つの定義から自動で用意する。用意する内容には、環境の作成、Go やデバッガなどのツールの導入、各コンポーネントのソースコードの取得を含む。
   - コンポーネントごとに、ソースコードの取得元、参照先の決め方、ビルドの方法を持つ。etcd は etcd のリポジトリのソースコードからビルドする（#45 で要件に足した）。
-  - 参照先の決め方は「指定」と「依存に従う」から設定で選ぶ。依存に従うときは、依存元の参照先を変えると追従し、版が変わったコンポーネントだけをビルドし直す。etcd の既定は、Kubernetes の参照先の `build/dependencies.yaml` の etcd の版から、etcd のタグを参照先にする。
-  - 使っている参照先と、その根拠を UI で確認できる。「指定」で依存の情報と違う版を使っているときは、その違いを表示する。
+  - 参照先の決め方は「指定」と「依存に従う」から設定で選ぶ。依存に従うときは、依存元の参照先を変えると追従し、バージョンが変わったコンポーネントだけをビルドし直す。etcd のデフォルトは、Kubernetes の参照先の `build/dependencies.yaml` の etcd のバージョンから、etcd のタグを参照先にする。
+  - 使っている参照先と、その根拠を UI で確認できる。「指定」で依存の情報と違うバージョンを使っているときは、その違いを表示する。
   - 拡張の一覧に、ビルドの方法の追加と、参照先の決め方の追加（依存の情報の読み方）がある（[実装方針](../requirements.md#実装方針)）。
-  - 実行環境を偽の実装に差し替えて、環境の用意とクラスタの起動の手順をテストする。
+  - 実行環境をフェイク実装に差し替えて、環境の用意とクラスタの起動の手順をテストする。
 - 要件の「[クラスタの状態の俯瞰の受入条件](../requirements.md#クラスタの状態の俯瞰の受入条件)」は次のものを求める。
   - 全体図で、各コンポーネントの状態が、ビルド中、初期化中、起動中、シャットダウン中と変わる様子をリアルタイムで表示する。
   - ビルドが失敗する変更を入れてビルドすると、そのコンポーネントを「失敗」と表示し、失敗の原因（ビルドのログ）を詳細ページで確認できる。
 - 手元のリポジトリの内容をそのまま使う（`CLAUDE.md` の「構造の決まり」）。
-- etcd の配布版のバイナリは `GO_LDFLAGS="-s -w"` でビルドされ（[scripts/build-binary.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build-binary.sh?plain=1#L85)）、デバッグ情報がない。etcd のビルドは `go build` に常に `-trimpath` を付ける（[scripts/build_lib.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build_lib.sh?plain=1#L32-L36)）。etcd もビルドに使う Go の版を [.go-version](https://github.com/etcd-io/etcd/blob/v3.6.0/.go-version) に書く。
-- Kubernetes は、サーバーとして動かす etcd の版を [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L82) に書く（v1.36.0 では 3.6.8）。
-- Kubernetes は、ビルドに使う Go の版をリポジトリの直下の `.go-version` に書く。v1.36.0 では [1.26.2](https://github.com/kubernetes/kubernetes/blob/v1.36.0/.go-version?plain=1#L1) で、`go.mod` の `go` の行は [1.26.0](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L9) になっている。
-- ビルドのスクリプトは、`GO_VERSION` の既定値を `.go-version` から読み（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527)）、`GOTOOLCHAIN=go<版>` にする（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L553)）。
+- etcd の配布版のバイナリは `GO_LDFLAGS="-s -w"` でビルドされ（[scripts/build-binary.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build-binary.sh?plain=1#L85)）、デバッグ情報がない。etcd のビルドは `go build` に常に `-trimpath` を付ける（[scripts/build_lib.sh](https://github.com/etcd-io/etcd/blob/v3.6.0/scripts/build_lib.sh?plain=1#L32-L36)）。etcd もビルドに使う Go のバージョンを [.go-version](https://github.com/etcd-io/etcd/blob/v3.6.0/.go-version) に書く。
+- Kubernetes は、サーバーとして動かす etcd のバージョンを [build/dependencies.yaml](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/dependencies.yaml?plain=1#L66-L82) に書く（v1.36.0 では 3.6.8）。
+- Kubernetes は、ビルドに使う Go のバージョンをリポジトリの直下の `.go-version` に書く。v1.36.0 では [1.26.2](https://github.com/kubernetes/kubernetes/blob/v1.36.0/.go-version?plain=1#L1) で、`go.mod` の `go` の行は [1.26.0](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L9) になっている。
+- ビルドのスクリプトは、`GO_VERSION` のデフォルト値を `.go-version` から読み（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L527)）、`GOTOOLCHAIN=go<バージョン>` にする（[hack/lib/golang.sh](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L553)）。
 - `go.mod` の `go` と `toolchain` の行の意味は、Go の仕様で決まっている（[Go Toolchains](https://go.dev/doc/toolchain)、[go.mod reference](https://go.dev/ref/mod)）。
-  - 版は 1.21 < 1.21rc1 < 1.21rc2 < 1.21.0 < 1.21.1 の順に並ぶ。1.20 以前では 1.20rc1 < 1.20 < 1.20.1 になる。
-  - `toolchain default` は、既定の toolchain を使うという意味で、版を指定しない。
-  - 標準でない toolchain の名前は `go<版>-<接尾辞>` の形で、版の部分で比べる。
+  - バージョンは 1.21 < 1.21rc1 < 1.21rc2 < 1.21.0 < 1.21.1 の順に並ぶ。1.20 以前では 1.20rc1 < 1.20 < 1.20.1 になる。
+  - `toolchain default` は、デフォルトの toolchain を使うという意味で、バージョンを指定しない。
+  - 標準でない toolchain の名前は `go<バージョン>-<接尾辞>` の形で、バージョンの部分で比べる。
   - 行の後ろに `//` のコメントを書ける。
 - mise のコマンドの振る舞い
-  - `mise install` は指定した版を入れるだけで、設定は変えない（[mise install](https://mise.jdx.dev/cli/install.html)）。入れただけでは、PATH には載らない。
-  - `mise use --global` は、版を入れたうえで全体の設定に書く（[mise use](https://mise.jdx.dev/cli/use.html)）。どのディレクトリからでもその版を使えるのは、mise がツールを PATH に載せているときに限る。
-  - mise がツールを PATH に載せる方法は、`mise activate`、shims のディレクトリを PATH に入れること、`mise exec` のどれかである（[Shims](https://mise.jdx.dev/dev-tools/shims.html)）。設定に書くだけでは PATH に載らない。この記録では、バックエンドを `mise exec --` 越しに起動して（`BackendSpec.Start`、`ProvisionDefinition.Validate` が確かめる）、バックエンドとその子プロセス（ComponentSupervisor が起動する Delve など）が全体の設定の版を PATH で使えるようにする。
-  - `mise exec <ツール>@<版> -- <コマンド>` は、足りない版を先に入れてから実行する（[mise exec](https://mise.jdx.dev/cli/exec.html)）。
+  - `mise install` は指定したバージョンを入れるだけで、設定は変えない（[mise install](https://mise.jdx.dev/cli/install.html)）。入れただけでは、PATH には載らない。
+  - `mise use --global` は、バージョンを入れたうえで全体の設定に書く（[mise use](https://mise.jdx.dev/cli/use.html)）。どのディレクトリからでもそのバージョンを使えるのは、mise がツールを PATH に載せているときに限る。
+  - mise がツールを PATH に載せる方法は、`mise activate`、shims のディレクトリを PATH に入れること、`mise exec` のどれかである（[Shims](https://mise.jdx.dev/dev-tools/shims.html)）。設定に書くだけでは PATH に載らない。この記録では、バックエンドを `mise exec --` 越しに起動して（`BackendSpec.Start`、`ProvisionDefinition.Validate` が確かめる）、バックエンドとその子プロセス（ComponentSupervisor が起動する Delve など）が全体の設定のバージョンを PATH で使えるようにする。
+  - `mise exec <ツール>@<バージョン> -- <コマンド>` は、足りないバージョンを先に入れてから実行する（[mise exec](https://mise.jdx.dev/cli/exec.html)）。
   - go バックエンドのツール（`go:github.com/go-delve/delve/cmd/dlv` など）は、`go install` でビルドして入れる。そのとき、設定にある Go を使う（[Go Backend](https://mise.jdx.dev/dev-tools/backends/go.html)）。そのため、Delve を入れる前に Go を入れる必要がある。
 
 ## 案
@@ -53,7 +53,7 @@
 
 - 内容: `Cluster` が Environment、SourceRepository、ComponentCatalog、ComponentSupervisor をすべて持つ。1つのプロセスで、マシンの作成、ツールの導入、ソースコードの取り出し、ビルド、起動を順に行う。#22 の最初の実装がこの形だった。
 - 要件を満たすか:
-  - 偽の実装を使ったテストは通る。
+  - フェイク実装を使ったテストは通る。
   - [0001 の5](0001-tech-stack.md#決めたこと) とは成り立たない。マシンを作る処理はマシンの外で、取り出しとビルドはマシンの中で行う必要があるからである。
   - バックエンドの起動と、UI のポートを開ける手順がない。
 - 実装と保守の手間: 小さい。ただし、組み立てるときに、どのプロセスでどの手順を呼ぶかが決まらない。
@@ -71,17 +71,17 @@
 - 要件を満たすか:
   - [0001 の5](0001-tech-stack.md#決めたこと) と同じ形になる。
   - どの実行環境でも、`ProvisionDefinition` 1つで用意できる。
-  - 偽の実行環境で `Provisioner` を、偽の実装で `Cluster` を、それぞれテストできる。
+  - フェイクの実行環境で `Provisioner` を、フェイク実装で `Cluster` を、それぞれテストできる。
 - 実装と保守の手間:
   - ユースケースが2つになる。
   - `ProvisionDefinition.Source`（最初に起動する参照先）をマシンの中のバックエンドへ渡す方法（設定のファイル、起動の引数など）は、組み立ての Issue で決める。
 
 #### 案C: バックエンドを Mac で動かし、マシンの中の操作をすべて Environment.Exec で行う
 
-- 内容: ユースケースは1つのまま、ビルド、プロセスの管理、Delve の取り付けを、すべて `Environment.Exec` 越しに行う。
+- 内容: ユースケースは1つのまま、ビルド、プロセスの管理、Delve のアタッチを、すべて `Environment.Exec` 越しに行う。
 - 要件を満たすか:
   - [0001 の5](0001-tech-stack.md#決めたこと) を覆す。
-  - プロセスの管理と Delve の取り付けを同じマシンで行うという 0001 の理由（Mac には UI のポートだけを出す）を失う。
+  - プロセスの管理と Delve のアタッチを同じマシンで行うという 0001 の理由（Mac には UI のポートだけを出す）を失う。
 - 実装と保守の手間:
   - 大きい。ComponentSupervisor と追跡の実装が Environment に依存する。
   - 長く動くプロセスの管理を、終わるまで待つ `Exec` で表しにくい。
@@ -109,14 +109,14 @@
   - 要件の「用意する内容（… ソースコードの取得）は1つの定義にまとめ」と、受入条件の「ツールの導入とソースコードの取得が済んだうえでクラスタが起動する」は、次の形で満たす。定義には、ソースの名前ごとの参照先の指定として `ProvisionDefinition.Sources` が残る。マシンの中のバックエンドは、その参照先で `Cluster.Start` を呼び、`Cluster.Start` がビルドと起動の前に SourceRepository で取り出す。取得を行う場所は Mac の側からマシンの中へ移るが、1つの定義から、利用者の手を介さずに取り出す点は変わらない。
 - 実装と保守の手間: SourceRepository の実装が、取り出し済みのディレクトリと作業ツリーを扱う。契約テストで確かめる。
 
-### Go の導入と版
+### Go の導入とバージョン
 
-Go は2つの用途で使う。1つは、Delve など go バックエンドのツールをビルドして入れること（ツールの導入に使う Go）。もう1つは、参照先の Kubernetes や etcd をビルドすること（ビルドに使う Go）。前者はマシンを用意するときに1つあればよく、後者は参照先ごとに版が変わる。
+Go は2つの用途で使う。1つは、Delve など go バックエンドのツールをビルドして入れること（ツールの導入に使う Go）。もう1つは、参照先の Kubernetes や etcd をビルドすること（ビルドに使う Go）。前者はマシンを用意するときに1つあればよく、後者は参照先ごとにバージョンが変わる。
 
 #### 案A: ProvisionDefinition の Tools に Go を1つ書き、両方に使う
 
-- 内容: マシンを用意するときに、Go の版を1つ決めて `mise use --global` で入れ、ツールの導入にも Kubernetes のビルドにも使う。
-- 要件を満たすか: Kubernetes のビルドに使う版が1つに固定され、参照先を変えても変わらない。[0001 の3](0001-tech-stack.md#決めたこと) と合わない。
+- 内容: マシンを用意するときに、Go のバージョンを1つ決めて `mise use --global` で入れ、ツールの導入にも Kubernetes のビルドにも使う。
+- 要件を満たすか: Kubernetes のビルドに使うバージョンが1つに固定され、参照先を変えても変わらない。[0001 の3](0001-tech-stack.md#決めたこと) と合わない。
 - 実装と保守の手間: 小さい。
 
 #### 案B: ツールの導入に使う Go と、ビルドに使う Go を分ける
@@ -124,26 +124,26 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
 - 内容:
   - ツールの導入に使う Go:
     - `ProvisionDefinition.Tools` に、Delve など go バックエンドのツールより前に書く（`domain.ToolGo`）。
-    - `Provisioner` が、ほかのツールと同じく `mise use --global <名前>@<版>` で入れる。全体の設定に書くので、そのあとの go バックエンドのツールの導入で、この Go が使われる。
+    - `Provisioner` が、ほかのツールと同じく `mise use --global <名前>@<バージョン>` で入れる。全体の設定に書くので、そのあとの go バックエンドのツールの導入で、この Go が使われる。
     - 順番は `ProvisionDefinition.Validate` が確かめ、合わない定義ではマシンを作る前に断る。
   - ビルドに使う Go:
     - `Cluster` が、ソースごとに、取り出したディレクトリ（または作業ツリー）の `.go-version` を読む。なければ Kubernetes の `build/build-image/cross/VERSION`（v1.26.0 などの古いバージョン。#797）、それもなければ `go.mod` の `go` と `toolchain` の行のうち新しいバージョンを使う。`go.mod` にもなければ、etcd の `Makefile` の `GO_VERSION`、`.travis.yml` の `go` の順に読む。arm64 用の公式の配布がない Go（1.8.5 より前）は、1.8.7 に置き換える（#906）。決め方は `domain.GoVersionRules`（読むファイルと置き換えの表は `internal/adapter/sourceversion` の `goversion.yaml`。バージョンの比べ方と `toolchain default` の扱いは Go の仕様に合わせる）。
-    - 読んだ版を `BuildSource.GoVersion` に入れる。版が読めなければ、`go-version` の手順の失敗として UI に知らせ、ビルドしない。
-    - ビルドの方法（`port.Builder`。下の「ビルドの方法」を参照）が、その版の Go を使うコマンドを組み立てる（例: `mise exec go@<版> -- make WHAT=cmd/<名前> DBG=1`。`mise exec` は足りない版を先に入れる）。ComponentSupervisor はそのコマンドを実行する。全体の設定は変えないので、ツールの導入に使う Go とぶつからない。
+    - 読んだバージョンを `BuildSource.GoVersion` に入れる。バージョンが読めなければ、`go-version` の手順の失敗として UI に知らせ、ビルドしない。
+    - ビルドの方法（`port.Builder`。下の「ビルドの方法」を参照）が、そのバージョンの Go を使うコマンドを組み立てる（例: `mise exec go@<バージョン> -- make WHAT=cmd/<名前> DBG=1`。`mise exec` は足りないバージョンを先に入れる）。ComponentSupervisor はそのコマンドを実行する。全体の設定は変えないので、ツールの導入に使う Go とぶつからない。
 - 要件を満たすか:
   - 要件の「Go … などのツールの導入」は、2つの Go をあわせて満たす。ツールの導入に使う Go は用意の定義から、ビルドに使う Go は参照先から入れ、どちらも利用者が手で入れる必要はない。
-  - 参照先ごとに版が変わる。
-  - 版がビルドの記録に残るので、UI に出せ、Delve の版を Go に合わせるときにも使える（[0001 の8](0001-tech-stack.md#決めたこと)）。
+  - 参照先ごとにバージョンが変わる。
+  - バージョンがビルドの記録に残るので、UI に出せ、Delve のバージョンを Go に合わせるときにも使える（[0001 の8](0001-tech-stack.md#決めたこと)）。
 - 実装と保守の手間:
-  - `.go-version` と `go.mod` を読む処理と、版の形の検査と比べ方が要る（表のテストで確かめる）。
+  - `.go-version` と `go.mod` を読む処理と、バージョンの形の検査と比べ方が要る（表のテストで確かめる）。
   - Go が2か所から入るので、どちらがどの用途かを定義と port の doc に書いておく必要がある。
 
 #### 案C: Kubernetes のビルドの仕組みに任せる
 
-- 内容: `hack/lib/golang.sh` は `.go-version` の版を `GOTOOLCHAIN` に入れる。そのため、Go の toolchain の切り替えに対応した Go（1.21 以降）が1つあれば、`make` が版を合わせる（[Go Toolchains](https://go.dev/doc/toolchain)）。
+- 内容: `hack/lib/golang.sh` は `.go-version` のバージョンを `GOTOOLCHAIN` に入れる。そのため、Go の toolchain の切り替えに対応した Go（1.21 以降）が1つあれば、`make` がバージョンを合わせる（[Go Toolchains](https://go.dev/doc/toolchain)）。
 - 要件を満たすか:
-  - 版を合わせることはできる。
-  - 版がユースケースから見えず、UI に出せない。
+  - バージョンを合わせることはできる。
+  - バージョンがユースケースから見えず、UI に出せない。
   - `.go-version` を持たない古い参照先は扱えない。
 - 実装と保守の手間: 追加の仕組みがいらない。案B と組み合わせることもできる（ComponentSupervisor が `GO_VERSION` を渡すなど）。
 
@@ -186,24 +186,24 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
 #### 案B: ソースに名前を付けて定義し、コンポーネントはソースの名前を指す
 
 - 内容:
-  - `domain.SourceDefinition` に、ソースの名前（例: kubernetes、etcd）と、参照先の決め方の既定を持たせる。既定は次のどれか。
-    - 指定（`Default`）: 既定の参照先。
-    - 依存に従う（`Follow`、`domain.DependencyRule`）: 依存元のソース（`From`）、依存の情報の読み方（`Reader`）、依存の情報の中の名前（`Name`）、取得元（`Location`）、版の前に付けてタグにする文字（`RefPrefix`、etcd では `v`）。
+  - `domain.SourceDefinition` に、ソースの名前（例: kubernetes、etcd）と、参照先の決め方のデフォルトを持たせる。デフォルトは次のどれか。
+    - 指定（`Default`）: デフォルトの参照先。
+    - 依存に従う（`Follow`、`domain.DependencyRule`）: 依存元のソース（`From`）、依存の情報の読み方（`Reader`）、依存の情報の中の名前（`Name`）、取得元（`Location`）、バージョンの前に付けてタグにする文字（`RefPrefix`、etcd では `v`）。
     - どちらもない: 起動するときに参照先を指定する必要がある。
   - `ComponentDefinition` は、使うソースの名前（`Source`）とビルドの方法（`Builder`）を持つ。kube-apiserver などは kubernetes を、etcd は etcd を指す。
   - ソースの定義は `ComponentCatalog.Sources` が返す。`domain.ValidateSources` が、名前の重なり、コンポーネントが指すソースと依存元が定義済みであること、依存の循環がないことを確かめる。
-  - `Cluster.Start` は、ソースの名前ごとの参照先の指定（`domain.SourcePins` の `Sources`）を受け取る。指定のあるソースは「指定」、ないソースは定義の既定に従う。`SourcePins.Components` に指定のあるコンポーネントは、そのコンポーネントだけを、同じソースの別の参照先からビルドする（[0036](0036-dynamic-capabilities.md)、#839）。
-  - `Cluster` は、依存元が先になる順（`domain.SourceOrder`）にソースを解決する。依存に従うソースは、依存元を取り出したディレクトリから、依存の情報の読み方（`port.DependencyReader`）で版を読み、`RefPrefix` を付けた参照先を `SourceRepository` で解決する。
-  - 解決の結果は `domain.PreparedSource` にまとめる。`Cluster.Sources` は、コンポーネントごとに、最後に成功したビルドのソースを返す。`Rebuild` は、ビルドに成功したときに、そのコンポーネントの行だけを置き換える（同じソースを使うほかのコンポーネントは、前のビルドで動き続けるため）。依存に従ったときは、読んだ版と、依存の情報の場所（ファイルと行）を根拠として持つ。指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと違えば `Differs` を立てる。比べるのはコミットなので、タグとコミットのハッシュのように書き方が違っても、同じコミットなら違いにしない。作業ツリーを指定したソースを `Rebuild` で解決し直したときは、比較もやり直す。
+  - `Cluster.Start` は、ソースの名前ごとの参照先の指定（`domain.SourcePins` の `Sources`）を受け取る。指定のあるソースは「指定」、ないソースは定義のデフォルトに従う。`SourcePins.Components` に指定のあるコンポーネントは、そのコンポーネントだけを、同じソースの別の参照先からビルドする（[0036](0036-dynamic-capabilities.md)、#839）。
+  - `Cluster` は、依存元が先になる順（`domain.SourceOrder`）にソースを解決する。依存に従うソースは、依存元を取り出したディレクトリから、依存の情報の読み方（`port.DependencyReader`）でバージョンを読み、`RefPrefix` を付けた参照先を `SourceRepository` で解決する。
+  - 解決の結果は `domain.PreparedSource` にまとめる。`Cluster.Sources` は、コンポーネントごとに、最後に成功したビルドのソースを返す。`Rebuild` は、ビルドに成功したときに、そのコンポーネントの行だけを置き換える（同じソースを使うほかのコンポーネントは、前のビルドで動き続けるため）。依存に従ったときは、読んだバージョンと、依存の情報の場所（ファイルと行）を根拠として持つ。指定したソースでも、定義に依存の規則があれば依存の情報を読み、依存に従ったときのコミットと違えば `Differs` を立てる。比べるのはコミットなので、タグとコミットのハッシュのように書き方が違っても、同じコミットなら違いにしない。作業ツリーを指定したソースを `Rebuild` で解決し直したときは、比較もやり直す。
   - 取り出すディレクトリは `<WorkDir>/source/<ソースの名前>/<コミット>` にする。
-  - `Start` は、前に成功したビルドと同じビルドの計画（同じコミット、Go の版、コマンド）になるコンポーネントのビルドを省き、前のビルドの結果を使う。作業ツリーのソースは中身が変わりうるので、省かない。`Fetch` は取り出し済みのディレクトリの生成物を残すとは限らないので、計画のバイナリが残っていないときも省かない。
+  - `Start` は、前に成功したビルドと同じビルドの計画（同じコミット、Go のバージョン、コマンド）になるコンポーネントのビルドを省き、前のビルドの結果を使う。作業ツリーのソースは中身が変わりうるので、省かない。`Fetch` は取り出し済みのディレクトリの生成物を残すとは限らないので、計画のバイナリが残っていないときも省かない。
 - 要件を満たすか:
-  - 「Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する」行は、etcd が v1.37.0 の依存の情報に従い、版が変わらなければビルドを省くことで満たす。
+  - 「Kubernetes の参照先を v1.36.0 から v1.37.0 に変えて起動する」行は、etcd が v1.37.0 の依存の情報に従い、バージョンが変わらなければビルドを省くことで満たす。
   - 「etcd の参照先の決め方を『指定』にし、別のタグを書いて起動する」行は、`Differs` で違いを示す。
   - フェーズ2のコンテナランタイムや自前の拡張 API サーバーも、ソースの定義を1つ足せば同じ形で扱える。依存の情報の読み方は拡張点にするので、`go.mod` の require など別の読み方も足せる。
 - 実装と保守の手間:
   - `ComponentCatalog` に `Sources` が増える。ソースの解決の順と根拠の記録が `Cluster` に増える。
-  - 依存の情報の読み方の拡張点（`port.DependencyReader`）が増え、契約テストと偽の実装をそろえる。本物の実装（`build/dependencies.yaml`）は別の Issue にする。
+  - 依存の情報の読み方の拡張点（`port.DependencyReader`）が増え、契約テストとフェイク実装をそろえる。本物の実装（`build/dependencies.yaml`）は別の Issue にする。
 
 ### ビルドの方法
 
@@ -216,13 +216,13 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
 #### 案B: ビルドの方法を拡張点（port.Builder）にし、計画を ComponentSupervisor に渡す
 
 - 内容:
-  - `port.Builder` の `Plan` が、ソース（`BuildSource`）とビルドの対象（`ComponentDefinition.BuildTarget`）から、ビルドの計画（`domain.BuildPlan`: 実行するコマンド、できるバイナリのパス）を返す。コマンドは、ソースの Go の版を使い、デバッガで追える形でビルドするものにする。`Plan` はコマンドを組み立てるだけで、実行しない。
+  - `port.Builder` の `Plan` が、ソース（`BuildSource`）とビルドの対象（`ComponentDefinition.BuildTarget`）から、ビルドの計画（`domain.BuildPlan`: 実行するコマンド、できるバイナリのパス）を返す。コマンドは、ソースの Go のバージョンを使い、デバッガで追える形でビルドするものにする。`Plan` はコマンドを組み立てるだけで、実行しない。
   - `Cluster` は、コンポーネントの定義の `Builder` の名前で `port.Builder` を選んで計画を作り、`ComponentSupervisor.Build` に計画を渡す。ComponentSupervisor は計画のコマンドを実行し、計画のバイナリを起動に使う。
   - 本物の実装は、Kubernetes の `make WHAT=<対象> DBG=1` と etcd のビルドの2つを、それぞれ別の Issue にする。etcd のビルドの方法は、要件の「実装の前に確かめること」の「etcd をデバッガで追える形でビルドする方法」で比べてから選ぶ。
 - 要件を満たすか:
   - 別のリポジトリにある試験用のコンポーネントを、定義とビルドの方法の実装を足すだけで追加できる（拡張性の受入条件）。
   - ビルドの計画がビルドの記録に残るので、同じ計画のビルドを省く判断にも使える。
-- 実装と保守の手間: 拡張点が1つ増える。契約テストで確かめられるのは、コマンドの形（ソースのディレクトリで実行すること、Go の版を使うこと、バイナリのパスがソースのディレクトリの中の絶対パスであること）までで、ビルドが通るかは本物の実装の受入テストで確かめる。
+- 実装と保守の手間: 拡張点が1つ増える。契約テストで確かめられるのは、コマンドの形（ソースのディレクトリで実行すること、Go のバージョンを使うこと、バイナリのパスがソースのディレクトリの中の絶対パスであること）までで、ビルドが通るかは本物の実装の受入テストで確かめる。
 
 ## 推す案
 
@@ -240,12 +240,12 @@ Go は2つの用途で使う。1つは、Delve など go バックエンドの�
 - 5の「`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる」から「ソースコードの取得」を外す。ソースコードの取得は、マシンの中のバックエンドが `SourceRepository` で行う。
 - 3の全体を、次の文に置き換える。
 
-  > 3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。実行環境のマシンでも mise を使い、Go を2つの用途で入れる。ツールの導入に使う Go は、実行環境の用意の定義に Delve など go バックエンドのツールより前に書き、ほかのツールと同じく `mise use --global` で入れる。バックエンドは `mise exec --` 越しに起動し、バックエンドとその子プロセスは、こうして入れた版を PATH で使う。コンポーネントのビルドに使う Go は、ソースごとに参照先の `.go-version`（なければ `go.mod` の `go` と `toolchain` の行のうち新しい版）に合わせ、ビルドの方法（`port.Builder`）が `mise exec go@<版>` でビルドするコマンドを組み立てる。
+  > 3. 開発と CI のツールのバージョンは [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js のバージョンを書き、CI でも同じファイルから入れる。実行環境のマシンでも mise を使い、Go を2つの用途で入れる。ツールの導入に使う Go は、実行環境の用意の定義に Delve など go バックエンドのツールより前に書き、ほかのツールと同じく `mise use --global` で入れる。バックエンドは `mise exec --` 越しに起動し、バックエンドとその子プロセスは、こうして入れたバージョンを PATH で使う。コンポーネントのビルドに使う Go は、ソースごとに参照先の `.go-version`（なければ `go.mod` の `go` と `toolchain` の行のうち新しいバージョン）に合わせ、ビルドの方法（`port.Builder`）が `mise exec go@<バージョン>` でビルドするコマンドを組み立てる。
 
 ## 決めたこと
 
 「[推す案](#推す案)」の1から6をすべて採用する（#41 で相談）。[0001 の「決めたこと」](0001-tech-stack.md#決めたこと) の5と3は、「推す案」に書いた形で置き換える。
 
-Delve を `ProvisionDefinition.Tools` に書いてマシン全体で1つの版を使う扱いは、[0005 の「決めたこと」](0005-rebuild-tool-versions-delve.md#決めたこと)の2で置き換えた。Delve は、ビルドに使う Go と同じく、追う対象の Go の版から版を決める。
+Delve を `ProvisionDefinition.Tools` に書いてマシン全体で1つのバージョンを使う扱いは、[0005 の「決めたこと」](0005-rebuild-tool-versions-delve.md#決めたこと)の2で置き換えた。Delve は、ビルドに使う Go と同じく、追う対象の Go のバージョンからバージョンを決める。
 
 あわせて、拡張点の interface は1つの責務にとどめる方針にした。拡張性を保つために interface が小さく数多く増えることはよしとする（`CLAUDE.md` の「構造の決まり」）。

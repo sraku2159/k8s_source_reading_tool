@@ -16,7 +16,7 @@
 
 ## 測り方
 
-`target` の `handle` を、2つの goroutine から1秒あたり決まった回数ずつ（goroutine ごとに 2.5 万〜7.5 万回）、5秒呼ぶ。1つの goroutine から待たずに呼び続ける条件も足した。`handle` の入口に Tracer を付け、DetailFull（指す先を深く写す）で記録する。受け取る側は待たずに読み続ける。
+`target` の `handle` を、2つの goroutine から1秒あたり決まった回数ずつ（goroutine ごとに 2.5 万〜7.5 万回）、5秒呼ぶ。1つの goroutine から待たずに呼び続ける条件も足した。`handle` の入口に Tracer を付け、DetailFull（ポインタの先をディープコピーする）で記録する。受け取る側は待たずに読み続ける。
 
 - 回数: カーネルのプログラムが動いた回数（`/proc/self/fdinfo` の `run_cnt`）、受け取ったイベント、`Lost` で知らされた数。どの条件でも「受け取った数＋捨てた数＝動いた回数」だった。
 - 時間の使い方: 待たずに呼び続ける条件で、テストのプロセスの CPU のプロファイルを取り、`session.run` の goroutine の下を見た。
@@ -70,28 +70,28 @@ ring buffer を読む goroutine と、記録をイベントに直す goroutine �
 
 ## 直したこと
 
-- `internal/adapter/tracer/ebpf` の `session.run` を、ring buffer を読む `read` と、イベントに直して送る `decode` の2つの goroutine に分けた。`read` は最大 1024 件か 1MB のかたまりにまとめて渡し、`decode` はかたまりを `Config.DecodeWorkers` 個（既定は CPU の半分、少なくとも1つ）の goroutine で並べて直し、記録の順に送る。イベントの順（`port.TraceSession.Events` の決まり）は変わらない。
+- `internal/adapter/tracer/ebpf` の `session.run` を、ring buffer を読む `read` と、イベントに直して送る `decode` の2つの goroutine に分けた。`read` は最大 1024 件か 1MB のかたまりにまとめて渡し、`decode` はかたまりを `Config.DecodeWorkers` 個（デフォルトは CPU の半分、少なくとも1つ）の goroutine で並べて直し、記録の順に送る。イベントの順（`port.TraceSession.Events` の決まり）は変わらない。
 - カーネルが捨てた数は、分ける前と同じく記録を1件読むごとに見て、捨てた位置に `Lost` のイベントを流す。
 - 渡して待たせておけるかたまりは 4 つまで。`decode` が遅れて溜まりきると、`read` は待ち、ring buffer が空かずにカーネルが捨てる（捨てた数は知らせる）。Go の側で溜める記録のデータは、読んでいる途中と直している途中を含めて 6MB ほどまで増える。
 - `binfo.(*Binary).PCToFrame` に錠を足した。`debug/gosym` の行の表は、引いた文字列を map に覚えるので、並行に引けない。
 
 値の読み解きの割り当てを減らした（#730）。値の Text の形は変えていない（`expr` の `TestValueText` で確かめる）。
 
-- 構造体と、スライスや配列の要素の並びの Text を、欄ごとに文字列をつないでから `strings.Join` するのをやめ、`strings.Builder` で一度に書く。
-- 名前で種類の分からない構造体の種類を決めるとき（`shapeKind`）、欄の名前をつないだ文字列を作らずに並びを比べる。
-- 写した文字列が1つなら、つなぎ直さずにそのまま使う（`joined`）。深く写した先の結果は、1件ずつではなくまとめて取る（`kids`）。
-- 記録の文字列（`uprobe.Record.Frame.Strings`）は、写さずに ring buffer から写した記録のバイトを指す。並べる長さは、並んだいちばん大きい番号までにする（それまでは上限の 48 個ぶんを毎回取っていた）。
+- 構造体と、スライスや配列の要素の並びの Text を、フィールドごとに文字列をつないでから `strings.Join` するのをやめ、`strings.Builder` で一度に書く。
+- 名前で種類の分からない構造体の種類を決めるとき（`shapeKind`）、フィールドの名前をつないだ文字列を作らずに並びを比べる。
+- コピーした文字列が1つなら、つなぎ直さずにそのまま使う（`joined`）。ディープコピーした先の結果は、1件ずつではなくまとめて取る（`kids`）。
+- 記録の文字列（`uprobe.Record.Frame.Strings`）は、コピーせずに ring buffer からコピーした記録のバイトを指す。並べる長さは、並んだいちばん大きい番号までにする（それまでは上限の 48 個ぶんを毎回取っていた）。
 
 ## 確かめていないこと
 
 - 実際のクラスタ（kube-controller-manager、etcd など）での効き目。
 - Mac（OrbStack、Apple Silicon）と arm64。
-- 受け取る側（エージェントからバックエンドへの流れ）が遅いときに、Go のチャネルで捨てる数。
+- 受け取る側（エージェントからバックエンドへのストリーム）が遅いときに、Go のチャネルで捨てる数。
 - 並べる goroutine が、対象のコンポーネントの CPU をどれだけ奪うか。
 
 ## 提案
 
 決めたことではない。
 
-1. ring buffer を大きくする（ユーザー空間で `ebpf.CollectionSpec` の `events` の `MaxEntries` を読み込みの前に変えれば、カーネルのプログラムは変えずに済む）。取り付けるプロセスごとにロックされたメモリが増える（16MB→64MB なら 48MB 増、4 つのコンポーネントで 192MB 増）。続けて溜まる量を超える呼ばれ方では、捨てる時期が遅れるだけ。
+1. ring buffer を大きくする（ユーザー空間で `ebpf.CollectionSpec` の `events` の `MaxEntries` を読み込みの前に変えれば、カーネルのプログラムは変えずに済む）。アタッチするプロセスごとにロックされたメモリが増える（16MB→64MB なら 48MB 増、4 つのコンポーネントで 192MB 増）。続けて溜まる量を超える呼ばれ方では、捨てる時期が遅れるだけ。
 2. 条件をカーネルで評価して、条件に合わない記録を ring buffer に入れない（0008 の案B）。カーネル側でやることは最低限という方針と合わないので、試していない。

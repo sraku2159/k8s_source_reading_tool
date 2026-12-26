@@ -4,7 +4,7 @@
 - 状態: 試した（2026-12-13）。原因はカーネルの不具合だった。このツールの側は tracefs の uprobe の名前を重ならないものにして避けた。回避のあと、Mac で送信しても VM は落ちなかった。
 - 試した環境: macOS（Apple Silicon）、OrbStack の Linux の VM（カーネル `7.2.12-orbstack-00394-gbecdd6130068`、arm64）。kaidoku-dev は main の `080fdfb`（起きたとき）と `61bb04f`（#366 のあと）。再現と回避のあとの確認は本人が Mac で行った。
 
-手順、カーネルのログ、修正の入った版の調べ方は [experiments/tracefs-uprobe-panic](../../experiments/tracefs-uprobe-panic/README.md) にある。値は同じディレクトリの results/ から読み直せる。
+手順、カーネルのログ、修正の入ったバージョンの調べ方は [experiments/tracefs-uprobe-panic](../../experiments/tracefs-uprobe-panic/README.md) にある。値は同じディレクトリの results/ から読み直せる。
 
 ## 比べる基準
 

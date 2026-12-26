@@ -14,8 +14,8 @@
 - 置いた観測箇所ごとに、取り出した値（`Extracted`）が空でないか。
 - 値が正しいかを、値を取り出した式とは別の観測と突き合わせる（README の「結論と根拠の決まり」）。
   - Deployment の名前が、送った要求の名前と一致するか。
-  - ReplicaSet の持ち主（`kcm-replicaset-created` の `ownerUID`）が、作った Deployment の uid（`kcm-deployment-add-event` の `uid`）のどれかか。
-  - Pod の持ち主（`kcm-replicaset-pod-add-event` の `ownerUID`）が、作った ReplicaSet の uid（`kcm-replicaset-created` の `uid`）のどれかか。
+  - ReplicaSet の所有者（`kcm-replicaset-created` の `ownerUID`）が、作った Deployment の uid（`kcm-deployment-add-event` の `uid`）のどれかか。
+  - Pod の所有者（`kcm-replicaset-pod-add-event` の `ownerUID`）が、作った ReplicaSet の uid（`kcm-replicaset-created` の `uid`）のどれかか。
   - Pod を作る呼び出し（`kcm-create-pods`）の数が、作った Deployment の数 × replicas（3）か。
 - 解析が壊れたものを見分けること（記録を壊すと、上の数が減ること）。
 
@@ -46,13 +46,13 @@
 値の突き合わせ（`summary.json` の `checks`）:
 
 - Deployment の名前: `kcm-deployment-add-event` の名前の集合（19 個）は、作成に成功した Deployment の名前の集合と一致した。
-- ReplicaSet の持ち主: 19 件中 19 件が、作った Deployment の uid のどれかだった。
-- Pod の持ち主: 114 件中 114 件が、作った ReplicaSet の uid のどれかだった。
+- ReplicaSet の所有者: 19 件中 19 件が、作った Deployment の uid のどれかだった。
+- Pod の所有者: 114 件中 114 件が、作った ReplicaSet の uid のどれかだった。
 - Pod を作る呼び出し: 57 件で、19 × 3 と一致した。
 
 `kcm-workqueue-touch` は 1 件だけだった。Touch はキューに同じキーがあって時刻だけ変える経路で、この負荷ではほとんど通らない。値は読めている。
 
-解析が壊れたものを見分けること: `mutate.sh` で ReplicaSet の持ち主を3件、Pod の持ち主を3件ほかの値に変え、Deployment の名前を1件空にすると、`replicaset_owner_is_a_deployment` が 16、`pod_owner_is_a_replicaset` が 111 に減り、`empty_or_missing_values` に 1 件が出た（`detected`）。
+解析が壊れたものを見分けること: `mutate.sh` で ReplicaSet の所有者を3件、Pod の所有者を3件ほかの値に変え、Deployment の名前を1件空にすると、`replicaset_owner_is_a_deployment` が 16、`pod_owner_is_a_replicaset` が 111 に減り、`empty_or_missing_values` に 1 件が出た（`detected`）。
 
 ## 選んだ案と理由
 
@@ -61,5 +61,5 @@
 確かめていないこと:
 
 - 本物の Delve で置くこと。追跡の主が eBPF になったので確かめない。
-- v1.37.0 と etcd v3.7.0。手間に見合うかで決める、という #112 の条件どおり、今回はしていない。行の定義は版ごとに持ち、v1.37.0 の行は `sourcecheck` で静的に確かめてある。
+- v1.37.0 と etcd v3.7.0。手間に見合うかで決める、という #112 の条件どおり、今回はしていない。行の定義はバージョンごとに持ち、v1.37.0 の行は `sourcecheck` で静的に確かめてある。
 - -trimpath ありのビルド（#112 が名指ししたのは -trimpath なしで、パスの末尾で行が決まること）。

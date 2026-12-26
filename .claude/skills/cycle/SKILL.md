@@ -59,7 +59,7 @@ Issue の「対応する受入条件」の行を、自動テストにする。UI
 
 ## 5. 実装する
 
-CLAUDE.md の「構造の決まり」に従う。変えるのは Issue の「触る範囲」だけにする。interface を変える必要が出たら、偽の実装で進め、interface の変更を `interface` ラベルの新しい Issue にする。
+CLAUDE.md の「構造の決まり」に従う。変えるのは Issue の「触る範囲」だけにする。interface を変える必要が出たら、フェイク実装で進め、interface の変更を `interface` ラベルの新しい Issue にする。
 
 ## 6. 検証する
 
