@@ -1,6 +1,6 @@
 import type { ErrorCode } from "yaml";
 
-/** YAML の誤りの種類（yaml の ErrorCode）ごとの、直す所の説明。画面では「（3行目の近く: …）」のように続ける。 */
+/** YAML の誤りの種類（yaml の ErrorCode）ごとの、直す所の説明。画面では「3行目の近く: …。」のように続ける。 */
 export const yamlProblems: Readonly<Record<ErrorCode, string>> = {
   ALIAS_PROPS: "別名（*名前）に、アンカーかタグが付いています",
   BAD_ALIAS: "別名（*名前）の書き方が正しくありません",

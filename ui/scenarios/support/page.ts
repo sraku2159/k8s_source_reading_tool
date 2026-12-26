@@ -22,7 +22,8 @@ export async function expectOriginalOnOpen(notice: Locator, original: string | R
   const text = notice.locator("details pre");
   await expect(text).toBeHidden();
   expect(await notice.innerText(), "見えている文に英語の文がない").not.toMatch(/[a-z]+(?: [a-z]+){3,}/i);
-  await notice.getByText("元の誤りを見る").click();
+  // 説明の文にも「元の誤りを見る」と書いてあることがあるので、文字ではなく、開く所の要素（summary）で探す。
+  await notice.locator("summary").click();
   await expect(text).toBeVisible();
   await expect(text).toContainText(original);
 }
