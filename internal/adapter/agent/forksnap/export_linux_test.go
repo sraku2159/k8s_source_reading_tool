@@ -26,6 +26,13 @@ func SetAfterHold(f func()) (restore func()) {
 	return func() { afterHold = prev }
 }
 
+// SetAfterNotify はテストのために、当たりを知らせた直後に呼ぶ関数を置く。返す関数で元に戻す。
+func SetAfterNotify(f func()) (restore func()) {
+	prev := afterNotify
+	afterNotify = f
+	return func() { afterNotify = prev }
+}
+
 // SetBeforeDetach はテストのために、外すスレッドを止めた直後に呼ぶ関数を置く。返す関数で元に戻す。
 func SetBeforeDetach(f func(pid, tid int)) (restore func()) {
 	prev := beforeDetach

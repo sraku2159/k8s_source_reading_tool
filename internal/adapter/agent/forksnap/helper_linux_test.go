@@ -31,6 +31,7 @@ const (
 	helperReal    = "real"
 	helperFakeEnd = "fake-exit" // int3 を書くと知らせ、ack を受けたら何もせずに異常終了する
 	helperDieHold = "die-hold"  // 当たったスレッドのシグナルをブロックした直後に、SIGKILL で終わる
+	helperStall   = "stall"     // 当たりを知らせた直後に、何もしなくなる
 )
 
 func runTestHelper(mode string) int {
@@ -42,6 +43,9 @@ func runTestHelper(mode string) int {
 		err = fakeExit()
 	case helperDieHold:
 		forksnap.SetAfterHold(func() { _ = unix.Kill(os.Getpid(), unix.SIGKILL) })
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
+	case helperStall:
+		forksnap.SetAfterNotify(func() { time.Sleep(time.Minute) })
 		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
 	default:
 		err = fmt.Errorf("unknown helper mode %q", mode)
@@ -269,28 +273,33 @@ func TestHelperKilledWhileHoldingSignals(t *testing.T) {
 	waitFor(t, "no thread to keep the signals blocked", func() bool { return blockingThreads(pid) <= before })
 }
 
-// スナップショットを取り終えたあとにヘルパーが落ちても、対象は動き続ける。
+// スナップショットを取り終えたあとにヘルパーが落ちても、対象は動き続ける。当たりを知らせた直後に落ちても同じ（#1042）。落ちる時機は
+// 決まらないので、知らせた直後のまま進まないヘルパーでも確かめる。
 func TestHelperKilledAfterSnapshot(t *testing.T) {
-	bin := binaries["optimized"]
-	tg := startTarget(t, bin)
-	pid := tg.cmd.Process.Pid
-	ctx := context.Background()
-	before := blockingThreads(pid)
-	s, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
-	if err != nil {
-		t.Fatal(err)
+	for _, mode := range []string{helperReal, helperStall} {
+		t.Run(mode, func(t *testing.T) {
+			bin := binaries["optimized"]
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			ctx := context.Background()
+			before := blockingThreads(pid)
+			s, err := testHelper(mode).Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
+				t.Fatal(err)
+			}
+			release(collectHelper(t, s, 1)[0].Child)
+			if err := unix.Kill(forksnap.HelperPID(s), unix.SIGKILL); err != nil {
+				t.Fatal(err)
+			}
+			<-s.Done()
+			last := readInt(t, pid, tg.last)
+			waitFor(t, "the target to call handle again", func() bool { return readInt(t, pid, tg.last) > last })
+			waitFor(t, "no thread to keep the signals blocked", func() bool { return blockingThreads(pid) <= before })
+		})
 	}
-	if err := s.SetFunctions(ctx, handleTarget(1)); err != nil {
-		t.Fatal(err)
-	}
-	release(collectHelper(t, s, 1)[0].Child)
-	if err := unix.Kill(forksnap.HelperPID(s), unix.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
-	<-s.Done()
-	last := readInt(t, pid, tg.last)
-	waitFor(t, "the target to call handle again", func() bool { return readInt(t, pid, tg.last) > last })
-	waitFor(t, "no thread to keep the signals blocked", func() bool { return blockingThreads(pid) <= before })
 }
 
 // blockingThreads は、プロセス pid の動いているスレッドのうち、シグナルをブロックしているものの数を返す。Go のランタイムには、
