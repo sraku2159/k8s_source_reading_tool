@@ -154,6 +154,9 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 			if want := []domain.TraceSummary{want.Summarize()}; !reflect.DeepEqual(list, want) {
 				t.Errorf("%s: List = %+v, want %+v", name, list, want)
 			}
+			if len(list) != 1 || !list[0].StartFailed {
+				t.Errorf("%s: List = %+v, want one summary of a failed start", name, list)
+			}
 		}
 	})
 

@@ -9,8 +9,8 @@ export type JsonObject = { [key: string]: JsonValue };
 export type FieldPath = readonly (string | number)[];
 
 /**
- * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の problem は直す所の説明、message は yaml の誤りの文（英語）、line は誤りの
- * ある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
+ * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の problem は直す所の説明、message は yaml のエラーの文（英語。該当する YAML の行が
+ * 続く）、line はエラーのある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
  */
 export type ManifestRead =
   | { state: "ok"; value: JsonObject }
@@ -57,7 +57,7 @@ export function readManifest(text: string): ManifestRead {
     return {
       state: "invalid",
       problem: yamlProblems[error.code],
-      message: error.message.split("\n")[0],
+      message: error.message.trimEnd(),
       line: error.linePos?.[0].line,
       sendable: sendableErrors.includes(error.code),
     };
@@ -89,7 +89,7 @@ export function readManifest(text: string): ManifestRead {
 export function updateManifest(text: string, edit: ManifestEdit): ManifestUpdate {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
-    return { ok: false, message: doc.errors[0].message.split("\n")[0] };
+    return { ok: false, message: doc.errors[0].message.trimEnd() };
   }
   try {
     applyEdit(doc, edit);

@@ -154,6 +154,14 @@ describe("readManifest", () => {
     });
   }
 
+  it("keeps the YAML lines after the error, so that the message does not end with a colon", () => {
+    const text = "a: 1\na: 2\n";
+    const r = readManifest(text);
+    expect(r.state === "invalid" && r.message).toMatch(/column 1:\n\na: 1\na: 2\n\^$/);
+    const u = updateManifest(text, { kind: "delete", path: ["a"] });
+    expect(!u.ok && u.message).toMatch(/\^$/);
+  });
+
   it("says the root is not an object for a scalar or a list", () => {
     expect(readManifest("just text\n")).toEqual({ state: "not-object" });
     expect(readManifest("- a\n- b\n")).toEqual({ state: "not-object" });

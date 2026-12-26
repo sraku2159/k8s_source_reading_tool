@@ -52,6 +52,16 @@ describe("TraceListPage", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/new"));
   });
 
+  it("tells a trace of a failed start from a finished one", async () => {
+    open("/traces", {
+      listTraces: () => ({
+        traces: [{ id: "start", object: { gvk: {} }, startup: ["etcd"], finished: true, startFailed: true }],
+      }),
+    });
+    const list = await screen.findByRole("list", { name: "トレース" });
+    expect(within(list).getByLabelText("記録の状態").textContent).toBe("起動に失敗");
+  });
+
   it("filters by the kind in the URL and can show every trace again", async () => {
     const requests: ListTracesRequest[] = [];
     const { router } = open("/traces?kind=Deployment", {
@@ -414,6 +424,7 @@ describe("TracePage of a start", () => {
     open("/traces/t1", { getTrace: () => ({ trace: failedStart }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(screen.getByText("クラスタの起動の記録（コンポーネント 3 個）", { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^起動に失敗 /);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("起動に失敗しました");
     expect(alert.textContent).toContain("起動の途中で誤りが起きました");

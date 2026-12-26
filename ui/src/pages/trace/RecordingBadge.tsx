@@ -5,13 +5,18 @@ import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
 
 /**
- * トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。submit-failed は、記録を終えたが、
- * 記録を始めた送信が失敗したこと。
+ * トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。submit-failed と start-failed は、
+ * 記録は終わったが、記録を始めた送信か、記録した起動の操作が失敗したこと。
  */
-export type RecordingState = "recording" | "finished" | "interrupted" | "submit-failed";
+export type RecordingState = "recording" | "finished" | "interrupted" | "submit-failed" | "start-failed";
 
 /** 記録の状態を決めるのに使う項目。トレースの結果（Result）は失敗の理由を、一覧の要約（TraceSummary）は失敗したかだけを持つ。 */
-type Outcome = Pick<Result, "interrupted"> & { submitFailure?: Partial<SubmitFailure>; submitFailed?: boolean };
+type Outcome = Pick<Result, "interrupted"> & {
+  submitFailure?: Partial<SubmitFailure>;
+  submitFailed?: boolean;
+  startError?: string;
+  startFailed?: boolean;
+};
 
 /** 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。 */
 export function recordingStateOf(result: Outcome | undefined): RecordingState {
@@ -21,7 +26,10 @@ export function recordingStateOf(result: Outcome | undefined): RecordingState {
   if (result.interrupted) {
     return "interrupted";
   }
-  return result.submitFailure || result.submitFailed ? "submit-failed" : "finished";
+  if (result.submitFailure || result.submitFailed) {
+    return "submit-failed";
+  }
+  return result.startError || result.startFailed ? "start-failed" : "finished";
 }
 
 const looks = {
@@ -29,6 +37,7 @@ const looks = {
   finished: { label: "完了", color: "success", icon: <Glyph icon={badgeIcons.done} size="small" /> },
   interrupted: { label: "途中で終了", color: "warning", icon: <Glyph icon={badgeIcons.interrupted} size="small" /> },
   "submit-failed": { label: "送信に失敗", color: "danger", icon: <Glyph icon={badgeIcons.lost} size="small" /> },
+  "start-failed": { label: "起動に失敗", color: "danger", icon: <Glyph icon={badgeIcons.lost} size="small" /> },
 } as const;
 
 /**
