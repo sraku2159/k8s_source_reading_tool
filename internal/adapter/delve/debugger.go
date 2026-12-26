@@ -2,7 +2,9 @@ package delve
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,14 +35,14 @@ var debugLoadConfig = api.LoadConfig{FollowPointers: true, MaxVariableRecurse: 1
 // Debugger は port.Debugger の Delve の実装。
 type Debugger struct {
 	cfg Config
-	// shifts は、関数の名前で置いたブレークポイントの番地の直し方（probeShifts）。
-	shifts shiftSource
+	// movers は、ブレークポイントの番地の直し方（moverOf）。
+	movers moverSource
 }
 
 var _ port.Debugger = (*Debugger)(nil)
 
 // NewDebugger は Debugger を返す。cfg.EventBuffer は使わない。
-func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, shifts: probeShifts} }
+func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, movers: moverOf} }
 
 // Attach は port.Debugger を満たす。対象の Go の版に合う版の dlv を取り付ける。
 // ptrace で取り付けるので、同じプロセスに Tracer と同時には取り付けられない。
@@ -52,7 +54,7 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 	s := &debugSession{
 		srv:         srv,
 		process:     p,
-		shifts:      d.shifts,
+		movers:      d.movers,
 		tree:        srv.sourceTree(),
 		stopped:     make(chan domain.StopEvent, stopBuffer),
 		ops:         make(chan *debugOp, 1),
@@ -84,7 +86,7 @@ type debugOp struct {
 type debugSession struct {
 	srv     *server
 	process domain.Process
-	shifts  shiftSource
+	movers  moverSource
 	tree    sourcepath.Tree
 	stopped chan domain.StopEvent
 
@@ -113,30 +115,32 @@ type debugSession struct {
 
 // SetBreakpoint は port.DebugSession を満たす。Location は Function を優先し、なければ File と Line を使う。
 // File はリポジトリからの相対パス（domain.Frame.File と同じ）でも、デバッグ情報の絶対パスでもよい。
-// Function で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（probeentry.go）。
+// eBPF の入口の uprobe と重なる番地と、中断のあとにやり直す命令の列の先頭には置かず、置き直す（probeentry.go）。
 // ctx が先に終わったとき、run が受け取る前なら取り下げ、受け取ったあとならブレークポイントはそのまま置かれる。
 func (s *debugSession) SetBreakpoint(ctx context.Context, loc domain.Location) (domain.Breakpoint, error) {
 	req := &api.Breakpoint{FunctionName: loc.Function}
-	shift := shiftFunc(keepAddrs)
 	switch {
 	case loc.Function != "":
-		var err error
-		if shift, err = s.shifts(s.process, loc.Function); err != nil {
-			return domain.Breakpoint{}, err
-		}
 	case loc.File != "" && loc.Line > 0:
 		req.File, req.Line = s.tree.Abs(loc.File), loc.Line
 	default:
 		return domain.Breakpoint{}, fmt.Errorf("delve: breakpoint location %+v: %w", loc, domain.ErrInvalidArgument)
 	}
+	// バイナリを読むのは時間がかかりうるので、対象を止める前にする。
+	mover, err := s.movers(s.process)
+	if err != nil {
+		return domain.Breakpoint{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var id int
-	err := s.call(ctx, func() error {
+	err = s.call(ctx, func() error {
+		// call が先に戻っても、この関数は動いていることがあるので、ここで閉じる。呼ばれなければ、ファイルは GC が閉じる。
+		defer mover.close()
 		if loc.Function != "" {
 			req.FunctionName = s.srv.functionName(loc.Function)
 		}
-		bp, err := s.create(req, shift)
+		bp, err := s.create(req, mover)
 		if err != nil {
 			return fmt.Errorf("delve: set breakpoint at %+v: %w", loc, placeError(err))
 		}
@@ -181,19 +185,22 @@ type unplacedError struct{ reason, err error }
 func (e *unplacedError) Error() string   { return strings.TrimSpace(e.err.Error()) }
 func (e *unplacedError) Unwrap() []error { return []error{e.reason, e.err} }
 
-// create は req のブレークポイントを置き、置いた番地を shift が変えたら、外して変えた番地に置き直す。run の goroutine で
+// create は req のブレークポイントを置き、置いた番地を mover が変えたら、外して変えた番地に置き直す。run の goroutine で
 // 呼ぶ（対象が止まっているあいだ）。
-func (s *debugSession) create(req *api.Breakpoint, shift shiftFunc) (*api.Breakpoint, error) {
+func (s *debugSession) create(req *api.Breakpoint, mover addrMover) (*api.Breakpoint, error) {
 	bp, err := s.srv.client.CreateBreakpoint(req)
 	if err != nil {
 		return nil, err
 	}
-	addrs, changed := shift(bp.Addrs)
-	if !changed {
+	addrs, moveErr := mover.move(bp.Addrs, req.FunctionName != "")
+	if moveErr == nil && slices.Equal(addrs, bp.Addrs) {
 		return bp, nil
 	}
 	if _, err := s.srv.client.ClearBreakpoint(bp.ID); err != nil {
-		return nil, fmt.Errorf("clear %d to move it off the entry probes: %w", bp.ID, err)
+		return nil, errors.Join(moveErr, fmt.Errorf("clear %d to move it: %w", bp.ID, err))
+	}
+	if moveErr != nil {
+		return nil, moveErr
 	}
 	return s.srv.client.CreateBreakpoint(&api.Breakpoint{Addrs: addrs})
 }

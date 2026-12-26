@@ -339,13 +339,13 @@ test("作成したオブジェクトを削除する", async ({ page, request }) 
   expect((trace.steps ?? []).some((s) => mentions(s, `/deployments/default/${name}`))).toBe(true);
   await result.getByRole("link", { name: "この種類のトレースを見る" }).click();
   const item = page
-    .getByRole("list", { name: "トレース" })
+    .getByRole("list", { name: "トレース", exact: true })
     .getByRole("listitem")
     .filter({ hasText: `apps/v1 Deployment default/${name} の削除` });
   await expect(item).toBeVisible();
   await item.getByRole("link", { name: `apps/v1 Deployment default/${name}` }).click();
   await expect(page.getByRole("heading", { name: `トレース ${summary.id}` })).toBeVisible();
   await expect(page.getByLabel("記録の状態")).toContainText("完了");
-  await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "ステップ", exact: true }).getByRole("listitem").first()).toBeVisible();
   expect(errors).toEqual([]);
 });

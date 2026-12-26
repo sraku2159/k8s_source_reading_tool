@@ -129,7 +129,7 @@ test("replicas: 3 の Deployment を送信する", async ({ page, request }) => 
   // 画面: 1つのトレースとして、これらのステップが並ぶ（関連付けられなかった処理は最後に分けて出す）。
   await page.goto(`/traces/${encodeURIComponent(id)}`);
   await expect(page.getByLabel("記録の状態")).toContainText("完了");
-  const list = page.getByRole("list", { name: "ステップ" });
+  const list = page.getByRole("list", { name: "ステップ", exact: true });
   const unmatched = page.getByRole("region", { name: "関連付けられなかった処理" });
   const shown = list.getByRole("listitem", { name: /^ステップ \d+$/ });
   const shownUnmatched = unmatched.getByRole("listitem", { name: /^ステップ \d+$/ });
@@ -168,6 +168,7 @@ test("Deployment を送信して、etcd での保存のステップを開く", a
   const links = page.getByRole("region", { name: "関連付け" });
   const fromWrite = links.getByRole("listitem", {
     name: `前のステップ ステップ ${stepNumber(trace, (write as StepJson).id)}`,
+    exact: true, // 「ステップ 1」が「ステップ 12」に当たらないように
   });
   await expect(fromWrite).toContainText("kube-apiserver");
   await expect(fromWrite).toContainText("etcd-key-revision");
@@ -274,7 +275,7 @@ async function expectLinkBasis(page: Page, trace: TraceJson, link: LinkJson): Pr
   await page.goto(`/traces/${encodeURIComponent(trace.id)}/steps/${encodeURIComponent(link.to)}`);
   const region = page.getByRole("region", { name: "関連付け" });
   const item = region
-    .getByRole("listitem", { name: `前のステップ ステップ ${stepNumber(trace, link.from)}` })
+    .getByRole("listitem", { name: `前のステップ ステップ ${stepNumber(trace, link.from)}`, exact: true })
     .filter({ hasText: `（ルール ${link.rule ?? ""}）` })
     .first();
   const basis = item.getByRole("list", { name: "根拠" });
@@ -387,7 +388,7 @@ test("kubectl apply で Deployment を送信する", async ({ page, request }) =
   // そのためリースの更新などが入って数が違うと出るなら、それがこの行の未実装の部分。
   await page.goto(`/traces/${encodeURIComponent(traceId as string)}`);
   await expect(page.getByLabel("記録の状態")).toContainText("完了");
-  await expect(page.getByRole("list", { name: "ステップ" }).getByRole("listitem").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "ステップ", exact: true }).getByRole("listitem").first()).toBeVisible();
   await expectSameShape(page, request, uiTrace, traceId as string);
   expect(errors).toEqual([]);
 });

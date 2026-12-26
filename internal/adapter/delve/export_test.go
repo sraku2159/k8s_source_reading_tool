@@ -2,16 +2,19 @@ package delve
 
 import "github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 
-// WithProbeShifts は、関数の名前で置いたブレークポイントの番地の直し方を shifts に替えた Debugger を返す。d は変えない。
+// WithMove は、ブレークポイントの番地の直し方を move に替えた Debugger を返す。d は変えない。
 // amd64 では eBPF の入口の uprobe と番地が重ならず置き直しが起きないので、テストで置き直しの道を通すために使う。
-func (d *Debugger) WithProbeShifts(shifts func(domain.Process, string) (func([]uint64) ([]uint64, bool), error)) *Debugger {
+func (d *Debugger) WithMove(move func(addrs []uint64) ([]uint64, error)) *Debugger {
 	c := *d
-	c.shifts = func(p domain.Process, fn string) (shiftFunc, error) {
-		f, err := shifts(p, fn)
-		return f, err
-	}
+	c.movers = func(domain.Process) (addrMover, error) { return testMover(move), nil }
 	return &c
 }
+
+// testMover は、関数を addrMover にする。
+type testMover func(addrs []uint64) ([]uint64, error)
+
+func (m testMover) move(addrs []uint64, _ bool) ([]uint64, error) { return m(addrs) }
+func (testMover) close()                                          {}
 
 // GoMinor は goMinor。
 var GoMinor = goMinor

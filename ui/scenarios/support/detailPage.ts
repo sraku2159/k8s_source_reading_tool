@@ -1,5 +1,5 @@
 // 詳しい記録、スナップショット、ブレークポイント、観測する箇所のページを操作する部品。05-detail と 14-detail-more で使う。
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { traceUrl } from "./detail";
 
 /** トレースを開き、記録が完了した表示になるまで待つ。 */
@@ -8,16 +8,28 @@ export async function openFinishedTrace(page: Page, traceId: string): Promise<vo
   await expect(page.getByLabel("記録の状態")).toHaveText(/^完了/, { timeout: 5 * 60_000 });
 }
 
+/**
+ * scope（フォームかダイアログ）の、コンポーネントを選ぶ入力。名前は部分一致でなく全体で比べる。選んだコンポーネントが動いていないと、
+ * 「動いていないコンポーネントの案内」も同じフォームに出るので、部分一致では2つに当たる。
+ */
+export const componentSelect = (scope: Locator) => scope.getByRole("combobox", { name: "コンポーネント", exact: true });
+
+/**
+ * scope（フォームかダイアログ）の、ブレークポイントの位置の入力。名前は全体で比べる。読めない位置を書くと「位置の指定の誤り」も
+ * 出るので、部分一致では2つに当たる。
+ */
+export const locationInput = (scope: Locator) => scope.getByRole("textbox", { name: "位置", exact: true });
+
 /** ブレークポイントのページで、component の location（関数の名前）にブレークポイントを置く。 */
 export async function setBreakpoint(page: Page, component: string, location: string): Promise<void> {
   await page.goto("/breakpoints");
   // 置くフォームはモーダルの中にある（#526）。
   await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-  const select = form.getByLabel("コンポーネント");
+  const select = componentSelect(form);
   await expect(select.locator("option", { hasText: component })).toHaveCount(1);
   await select.selectOption(component);
-  await form.getByLabel("位置").fill(location);
+  await locationInput(form).fill(location);
   await form.getByRole("button", { name: "置く" }).click();
   await expect(page.getByRole("alert", { name: "操作の失敗" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "置いたブレークポイント" })).toContainText(location);

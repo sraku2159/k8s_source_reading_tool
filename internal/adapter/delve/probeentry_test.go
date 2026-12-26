@@ -3,75 +3,141 @@ package delve
 import (
 	"debug/dwarf"
 	"debug/elf"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
-func TestShiftAddrs(t *testing.T) {
-	shifts := map[uint64]uint64{0x1010: 0x1014, 0x2010: 0x2014}
-	for _, tc := range []struct {
-		name    string
-		addrs   []uint64
-		bias    uint64
-		want    []uint64
-		changed bool
-	}{
-		{"重なる番地を次の命令に", []uint64{0x1010}, 0, []uint64{0x1014}, true},
-		{"重ならない番地はそのまま", []uint64{0x1016}, 0, []uint64{0x1016}, false},
-		{"本体ごとに直す", []uint64{0x1010, 0x2016, 0x2010}, 0, []uint64{0x1014, 0x2016, 0x2014}, true},
-		{"実行中の番地で比べる", []uint64{0x7f0000001010}, 0x7f0000000000, []uint64{0x7f0000001014}, true},
-		{"空", nil, 0, nil, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			in := slices.Clone(tc.addrs)
-			got, changed := shiftAddrs(tc.addrs, shifts, tc.bias)
-			if !slices.Equal(got, tc.want) || changed != tc.changed {
-				t.Errorf("shiftAddrs(%#x) = %#x, %v; want %#x, %v", tc.addrs, got, changed, tc.want, tc.changed)
-			}
-			if !slices.Equal(tc.addrs, in) {
-				t.Errorf("shiftAddrs changed its input: %#x", tc.addrs)
-			}
-		})
-	}
-}
-
-// Delve が関数の名前で置く番地（prologue_end）を直したあと、eBPF の入口の uprobe の番地と重ならないことを、
-// amd64 と arm64、最適化したビルドと -N -l のビルドで確かめる。arm64 では prologue_end が uprobe の番地と同じになる
-// ので、置き直すことも確かめる（Issue #531）。
-func TestEntryShiftsAvoidPrologueEnd(t *testing.T) {
+// Delve が関数の名前で置く番地（prologue_end）と行で置く番地を直したあと、eBPF の入口の uprobe の番地とも、中断のあとにやり直す
+// 命令の列の先頭とも重ならず、スタックの確かめより前にもならないことを、amd64 と arm64、最適化したビルドと -N -l のビルドで確かめる。
+func TestStopAddr(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
-	const fn = "main.(*controller).sync"
+	const small, far = "main.(*controller).sync", "main.far" // far は、arm64 でフレームを作る所がやり直しの列になる
 	for _, arch := range []string{"amd64", "arm64"} {
 		for _, optimized := range []bool{true, false} {
-			name := arch + "/optimized"
-			if !optimized {
-				name = arch + "/N-l"
-			}
-			t.Run(name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/optimized=%v", arch, optimized), func(t *testing.T) {
 				path := buildPrologue(t, arch, optimized)
-				shifts, err := entryShifts(path, fn)
+				bin, err := binfo.Open(path)
 				if err != nil {
 					t.Fatal(err)
 				}
-				pe := prologueEnd(t, path, fn)
-				got, changed := shiftAddrs([]uint64{pe}, shifts, 0)
-				for entry, next := range shifts {
-					if got[0] == entry {
-						t.Errorf("breakpoint %#x is on the entry probe %#x (next %#x)", got[0], entry, next)
+				defer bin.Close()
+				type place struct {
+					name  string
+					fn    string
+					addr  uint64
+					named bool
+				}
+				places := []place{
+					{"関数の名前（Issue #531）", small, prologueEnd(t, path, small), true},
+					{"関数の名前、大きいフレーム", far, prologueEnd(t, path, far), true},
+					{"関数を書いた行、大きいフレーム", far, prologueEnd(t, path, far), false},
+					{"関数の名前、関数の先頭", far, only(t, bin, far).Entry, true},
+					{"関数を書いた行、関数の先頭", far, only(t, bin, far).Entry, false},
+				}
+				if !optimized { // 最適化すると、この行の命令はなくなる
+					file, line := markedSource(t, bin, "testdata/prologue/main.go", "// far:line")
+					addr, err := bin.LineAddr(only(t, bin, far), file, line)
+					if err != nil {
+						t.Fatal(err)
+					}
+					places = append(places, place{"大きいフレームの向こうを読む行", far, addr, false})
+				}
+				for _, tc := range places {
+					got, err := stopAddr(bin, tc.addr, tc.named)
+					if err != nil {
+						t.Fatalf("%s: %v", tc.name, err)
+					}
+					f := only(t, bin, tc.fn)
+					if once, err := bin.OnceAddr(f, got); err != nil || once != got {
+						t.Errorf("%s: %#x starts a sequence that is restarted (its last instruction is %#x, %v)", tc.name, got, once, err)
+					}
+					if entry, err := bin.EntryAfterStackCheck(f); err != nil || entry == got {
+						t.Errorf("%s: %#x is on the entry probe (%#x, %v)", tc.name, got, entry, err)
+					}
+					if after := afterStackCheck(t, bin, f); got < after {
+						t.Errorf("%s: %#x is before the end of the stack check (%#x)", tc.name, got, after)
+					}
+					if want := arch == "arm64" || tc.addr == f.Entry; (got != tc.addr) != want {
+						t.Errorf("%s: moved from %#x to %#x, want moved = %v", tc.name, tc.addr, got, want)
 					}
 				}
-				if arch == "arm64" && !changed {
-					t.Errorf("prologue_end %#x was not moved; entry probes %#x", pe, shifts)
-				}
-				t.Logf("prologue_end %#x, entry probes %#x, breakpoint %#x", pe, shifts, got[0])
 			})
 		}
 	}
+}
+
+// 関数の中にない番地は変えない。複数の番地は、実行中の番地とリンクしたときの番地の差を挟んで、1つずつ直す。
+func TestBinaryMover(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not installed")
+	}
+	const fn, bias = "main.(*controller).sync", 0x7f0000000000
+	path := buildPrologue(t, "arm64", false)
+	bin, err := binfo.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := binaryMover{bin: bin, bias: bias}
+	defer m.close()
+	pe := prologueEnd(t, path, fn)
+	in := []uint64{pe + bias, 0x10 + bias}
+	got, err := m.move(in, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []uint64{pe + 4 + bias, 0x10 + bias}; !slices.Equal(got, want) {
+		t.Errorf("move(%#x) = %#x, want %#x", in, got, want)
+	}
+	if in[0] != pe+bias {
+		t.Errorf("move changed its input: %#x", in)
+	}
+}
+
+// afterStackCheck は、関数 f のスタックの確かめのあとの、eBPF の入口の uprobe の番地を返す。確かめがなければテストを落とす。
+func afterStackCheck(t *testing.T, bin *binfo.Binary, f *binfo.Func) uint64 {
+	t.Helper()
+	after, err := bin.EntryAfterStackCheck(f)
+	if err != nil || after == f.Entry {
+		t.Fatalf("EntryAfterStackCheck(%s) = %#x, %v; want an address after the entry %#x", f.Name, after, err, f.Entry)
+	}
+	return after
+}
+
+// only は、バイナリに1つだけある関数 fn の本体を返す。
+func only(t *testing.T, bin *binfo.Binary, fn string) *binfo.Func {
+	t.Helper()
+	fs, err := bin.Funcs(fn)
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("Funcs(%s) = %v, %v; want one", fn, fs, err)
+	}
+	return fs[0]
+}
+
+// markedSource は、バイナリのデバッグ情報にあるソース name の絶対パスと、marker を含む行の番号を返す。
+func markedSource(t *testing.T, bin *binfo.Binary, name, marker string) (string, int) {
+	t.Helper()
+	files := bin.SourceFiles(name)
+	if len(files) != 1 {
+		t.Fatalf("SourceFiles(%s) = %v, want one", name, files)
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _, found := strings.Cut(string(data), marker)
+	if !found {
+		t.Fatalf("%s has no %q", name, marker)
+	}
+	return files[0], strings.Count(before, "\n") + 1
 }
 
 // buildPrologue は testdata/prologue を GOARCH=arch でビルドしたバイナリのパスを返す。

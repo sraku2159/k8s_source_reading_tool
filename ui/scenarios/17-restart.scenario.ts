@@ -6,7 +6,7 @@ import { call, clusterStatus, traces } from "./support/api";
 import { ensureClusterRunning, stopCluster, waitRunning } from "./support/cluster";
 import { clickClusterButton, flagLoadedCell, flagRow, openSettings, waitAllState } from "./support/component";
 import { stoppedComponents, tryCall, waitNoRecording } from "./support/detail";
-import { snapshotItem } from "./support/detailPage";
+import { componentSelect, snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox, readGoal } from "./support/goals";
 import { kubectl } from "./support/kubectl";
@@ -66,7 +66,7 @@ test("[37][212][223][69][35][36][40][149] 停止しているあいだの案内�
   await page.goto("/breakpoints");
   await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
-  await form.getByLabel("コンポーネント").selectOption(kcm);
+  await componentSelect(form).selectOption(kcm);
   await expect(form.getByRole("note", { name: "動いていないコンポーネントの案内" })).toContainText(kcm);
 
   // 設定値の表は読めるが、起動時に読んだ値はない。

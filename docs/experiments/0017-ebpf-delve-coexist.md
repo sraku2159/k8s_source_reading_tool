@@ -85,6 +85,19 @@ eBPF は `main.handle` の入口、行（`-N -l` では2つめの文、最適化
 
 推測: Mac で止まらなかったのは、この番地の重なりで、上の結果の「同じ番地では uprobe が取り、Delve は止まらない」が起きたため。この推測は、置き直した版を Mac で動かして確かめる（05-detail:270 の再実行）。それまで、arm64 で止まるようになったとは言えない。`TestEntryShiftsAvoidPrologueEnd` は番地が重ならないことを見るだけで、止まることの根拠にはならない（規則の入力と同じ DWARF の値で確かめているため）。
 
-Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。置き直した番地で止まることは、x86_64 の開発環境で、置き直しを強めたテスト（`TestDelveDebuggerMovesFunctionBreakpoint`）で確かめた。行で置くブレークポイントは、これまでどおり案A のまま。
+Delve のアダプタで、関数の名前で置いた番地が eBPF の入口の uprobe と同じなら、次の命令に置き直す（`internal/adapter/delve/probeentry.go`）。置き直した番地で止まることは、x86_64 の開発環境で、置き直しを強めたテスト（`TestDelveDebuggerMovesFunctionBreakpoint`）で確かめた。行で置くブレークポイントは、このときは案A のままにした（2026-12-25 の追記で、フレームを作る所では置き直すようにした）。
 
 05-detail:306（etcd の Txn）が Mac でも通ったのは、Txn が絶えず呼ばれ、送信で記録が始まって uprobe が付く前に止まったためと見ている（推測）。
+
+## 追記: 中断のあとにやり直す命令の列には、最後の命令に置く（2026-12-25）
+
+コードを読んで見つけたこと: arm64 では、1命令に収まらない位置を読み書きする行は、数命令の列になり、途中で中断した goroutine は列の先頭からやり直す（0007 の 2026-12-25 の追記）。Delve は、行でも関数の名前でも、列の先頭の命令に置く。止まったあとに続きを実行するとき、Delve はその1命令だけを進め、そのあいだに届いたシグナルを、列の途中で渡す（Delve v1.27.2 `pkg/proc/native/threads_hardware_singlestep_linux.go` の `singleStep` と、`threads_linux.go` の `resume`）。goroutine が先頭に戻ると、同じ呼び出しでもう一度止まりうる。
+
+**Mac では再現しなかった（2026-12-26）。** 直す前のコードと直したあとのコードで `TestInterruptedGoroutineStopsOnce`（GC を続けて動かしながら300回呼ぶ）を3回ずつ流し、どちらも300回だけ止まった（results/ に記録なし）。起きるとは確かめられておらず、下の直しが効いたとも言えない。eBPF の観測では、同じ仕組みの二重の記録が実際に起きた（0007）ので、置く番地の選び方をそろえておく。
+
+- ブレークポイントも、eBPF の観測と同じ `binfo.OnceAddr` で、列の最後の命令に置く。途中の命令は R27 にだけ書くので、見える値は変わらない。フレームの大きい関数では、それが eBPF の入口の uprobe と同じ番地になるので、その次の命令に置く（`internal/adapter/delve/probeentry.go` の `stopAddr`）。
+- 行で置くブレークポイントも、置く前にバイナリを読む。関数の名前で置くときと同じだけ時間がかかる。対象を止める前に読む。
+- 行で置いたブレークポイントが、フレームを作る所（関数を書いた行など）で入口の uprobe と重なるときも、次の命令に置き直す。観測する箇所と同じ行に置いたときは、これまでどおり案A で知らせる。
+- 確かめ方: `TestInterruptedGoroutineStopsOnce`（本物の Delve、arm64）と `TestStopAddr`（arm64 向けにビルドしたバイナリの番地）。
+- 続けて見つけたこと: Delve v1.5.0（Go 1.12.17 でビルドした対象、arm64）では、`TestInterruptedGoroutineStopsOnce` の関数の名前のほうが、300回の呼び出しで7232回止まった（CI の実行、results/ に記録なし）。Go 1.14 までの arm64 のコンパイラは prologue_end を書かない（`src/cmd/internal/obj/arm64/obj7.go`）。Delve は命令の並びからスタックの確かめの終わりを探すが、フレームが 4KiB を超える関数の並びに合わず、関数の先頭に置く。確かめで中断した goroutine は関数の先頭からやり直すので、そのたびに止まる。Kubernetes のバージョンでは、Go 1.14 以前でビルドする v1.18 以前が当たる。番地が確かめより前なら、確かめのあとまで進めてから置く。
+- 退けた案: 続きを実行した直後に同じ所で止まったら、知らせずに動かす。ループや再帰で本当に2回通った処理と見分けられない。

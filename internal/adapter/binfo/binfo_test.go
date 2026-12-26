@@ -153,6 +153,22 @@ func TestInsnAfter(t *testing.T) {
 	}
 }
 
+func TestFuncAt(t *testing.T) {
+	bin := open(t, testtarget.Build{})
+	f := one(t, bin, "main.handle")
+	for _, pc := range []uint64{f.Entry, f.Entry + 4, f.End - 1} {
+		if got, ok := bin.FuncAt(pc); !ok || got != f {
+			t.Errorf("FuncAt(%#x) = %+v, %v; want %s", pc, got, ok, f.Name)
+		}
+	}
+	if got, ok := bin.FuncAt(f.End); ok && got == f {
+		t.Errorf("FuncAt(%#x) = %s, want another function", f.End, got.Name)
+	}
+	if got, ok := bin.FuncAt(0); ok {
+		t.Errorf("FuncAt(0) = %s, want none", got.Name)
+	}
+}
+
 func TestSyscallInsn(t *testing.T) {
 	for _, b := range testtarget.Builds() {
 		t.Run(b.String(), func(t *testing.T) {

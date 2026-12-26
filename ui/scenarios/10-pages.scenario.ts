@@ -35,7 +35,7 @@ test.afterAll(() => {
   cleanupKubeconfig();
 });
 
-const menu = (page: Page) => page.getByRole("navigation", { name: "ページ" });
+const menu = (page: Page) => page.getByRole("navigation", { name: "ページ", exact: true });
 const goalBar = (page: Page) => page.getByRole("navigation", { name: "ゴール" });
 
 /** 操作の一覧を開き、query で絞って、名前が label の操作を選ぶ。 */
