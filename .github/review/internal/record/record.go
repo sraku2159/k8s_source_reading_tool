@@ -52,7 +52,7 @@ type Finding struct {
 	File  string `json:"file"`
 	Check string `json:"check"`
 	Shown bool   `json:"shown"`
-	// Grounded は、根拠に写した行が、渡したファイルにあるか。
+	// Grounded は、根拠にコピーした行が、渡したファイルにあるか。
 	Grounded bool   `json:"grounded"`
 	Detail   Detail `json:"detail,omitzero"`
 }
@@ -73,11 +73,11 @@ const (
 	Pending     = "テストを待っている"
 	Unconfirmed = "未確認"
 	Ungrounded  = "根拠の行がない"
-	Quoted      = "文の写しを確認" // 決まりか合わなくなった文と、差分の行の両方が、写しのとおりにある
+	Quoted      = "文の写しを確認" // 決まりか合わなくなった文と、差分の行の両方が、コピーのとおりにある
 )
 
 // Settle は、番号を振り、出す指摘を決めた結果を返す。テストが落ちたものはすべて出す。テストで確かめられなかった
-// ものは、視点ごとに1件だけ「未確認」として出す。文の写しで確かめたものは、2件まで出す。通ったもの、コンパイルできない
+// ものは、視点ごとに1件だけ「未確認」として出す。文の引用で確かめたものは、2件まで出す。通ったもの、コンパイルできない
 // もの、根拠の行がないものは記録だけにする。
 func Settle(r Review) Review {
 	r.Runs = slices.Clone(r.Runs)
@@ -112,7 +112,7 @@ const mark = "<!-- review-record "
 const (
 	maxComment = 60_000
 	maxText    = 2_000
-	maxQuoted  = 2 // 文の写しで確かめた指摘を、1つの視点から出す数
+	maxQuoted  = 2 // 文の引用で確かめた指摘を、1つの視点から出す数
 	maxNotes   = 5 // 機械の検査が見つけた違反を出す数
 )
 

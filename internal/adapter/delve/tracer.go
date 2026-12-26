@@ -50,7 +50,7 @@ var _ port.Tracer = (*Tracer)(nil)
 // NewTracer は Tracer を返す。
 func NewTracer(cfg Config) *Tracer { return &Tracer{cfg: cfg} }
 
-// Attach は port.Tracer を満たす。対象の Go のバージョンに合うバージョンの dlv をアタッチする。
+// Attach は port.Tracer を満たす。対象の Go のバージョンに対応する dlv をアタッチする。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	srv, err := startServer(ctx, t.cfg, p)
 	if err != nil {

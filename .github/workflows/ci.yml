@@ -1,4 +1,4 @@
-# CLAUDE.md の「検証」と同じコマンド（mise.toml のタスク）を動かす。ツールの版は mise.toml から入れるので、手元と同じ版になる。
+# CLAUDE.md の「検証」と同じコマンド（mise.toml のタスク）を動かす。ツールのバージョンは mise.toml から入れるので、手元と同じバージョンになる。
 #
 # Actions の分数を減らすため、変えたものに合わせて動かすものを絞る（ブランチ保護の必須のチェックは pr-body だけ
 # なので、このワークフローが動かなくてもマージは止まらない）:
@@ -59,7 +59,7 @@ jobs:
           { echo "go=$go"; echo "ui=$ui"; echo "review=$review"; } >> "$GITHUB_OUTPUT"
           echo "Go: $go、UI: $ui、レビューの道具: $review"
 
-      - name: mise.toml の版のツールを入れる
+      - name: mise.toml のバージョンのツールを入れる
         uses: jdx/mise-action@v5
 
       # .proto の生成の検査が UI のプラグインを使うので、いつも入れる。

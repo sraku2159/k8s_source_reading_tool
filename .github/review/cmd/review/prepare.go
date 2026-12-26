@@ -245,7 +245,7 @@ func export(ctx context.Context, repo, dir string) error {
 	})
 }
 
-// output は、cmd の標準出力を返す。失敗したら、標準エラーを誤りに入れる。
+// output は、cmd の標準出力を返す。失敗したら、標準エラーをエラーに入れる。
 func output(cmd *exec.Cmd) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

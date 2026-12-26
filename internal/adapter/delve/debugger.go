@@ -44,7 +44,7 @@ var _ port.Debugger = (*Debugger)(nil)
 // NewDebugger は Debugger を返す。cfg.EventBuffer は使わない。
 func NewDebugger(cfg Config) *Debugger { return &Debugger{cfg: cfg, movers: moverOf} }
 
-// Attach は port.Debugger を満たす。対象の Go のバージョンに合うバージョンの dlv をアタッチする。
+// Attach は port.Debugger を満たす。対象の Go のバージョンに対応する dlv をアタッチする。
 // ptrace でアタッチするので、同じプロセスに Tracer と同時にはアタッチできない。
 func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
 	srv, err := startServer(ctx, d.cfg, p)

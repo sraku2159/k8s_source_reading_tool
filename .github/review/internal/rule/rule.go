@@ -156,7 +156,7 @@ func strayTS(name, src string, touched func(from, to int) bool) []Note {
 var interfaceStart = regexp.MustCompile(`^type \w+ interface \{`)
 
 // mixedInterface は、中心のパッケージに interface を足す変更と、その実装のパッケージを足す変更が、1つの PR に入っていれば返す
-// （CLAUDE.md の「構造の決まり」）。偽の実装は、archtest が同じ PR に求めるので数えない。いまある実装を合わせるだけの変更も数えない。
+// （CLAUDE.md の「構造の決まり」）。フェイク実装は、archtest が同じ PR に求めるので数えない。いまある実装を合わせるだけの変更も数えない。
 func mixedInterface(src string, files []diff.File) []Note {
 	added := map[string]bool{}
 	for _, f := range files {

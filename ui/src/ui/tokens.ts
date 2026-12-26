@@ -105,7 +105,7 @@ export type MotionTokens = {
   glow: string;
   /** 記録中の点が1回明滅する時間。 */
   recordingPulse: string;
-  /** 点が線を1回ストリームきる時間。 */
+  /** 点が線を1回流れきる時間。 */
   flowDot: string;
 };
 

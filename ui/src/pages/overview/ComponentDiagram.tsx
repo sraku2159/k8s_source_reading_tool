@@ -138,7 +138,7 @@ function VersionBadge({ name, pinned, outside }: { name: string; pinned?: string
 
 /**
  * 最後の起動で、このツールがしたこと。起動オプションを変えたら、本来の動きと違うことがあるので警告の色で出す。環境変数を渡した
- * だけなら、動かすマシンの都合で要るものなので灰色で出す（docs/decisions/0036-dynamic-capabilities.md の「ストリーム」）。両方なら
+ * だけなら、動かすマシンの都合で要るものなので灰色で出す（docs/decisions/0036-dynamic-capabilities.md の「流れ」）。両方なら
  * 起動オプションのほうを出し、環境変数の数は title に添える。
  */
 function LaunchBadge({ name, changes: { options, env } }: { name: string; changes: LaunchChanges }) {

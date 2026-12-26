@@ -19,8 +19,8 @@ const (
 	// boxDir は、コンテナの中だけの作業用のディレクトリ（コンポーネントのデータ、証明書、スナップショット、バックエンドの
 	// kubeconfig）。コンポーネントとバックエンドのコンテナでは、コンテナごとのデータボリュームを当てる（0014 の追記）。
 	boxDir = "/var/lib/kaidoku"
-	// delveDir は Delve のディレクトリ（docs/decisions/0015-delve-in-shared-volume.md）。共有ボリュームの中に置き、
-	// ビルドのコンテナが入れ、コンポーネントのコンテナが読む。
+	// delveDir は、Delve を入れるディレクトリ（docs/decisions/0015-delve-in-shared-volume.md）。コンテナが共有する
+	// ボリュームの中にある。ビルドのコンテナが書き込み、コンポーネントのコンテナが読む。
 	delveDir = sharedDir + "/tools/delve"
 	// definitionsDir は、up -definitions のディレクトリを見せるパス。
 	definitionsDir = "/etc/kaidoku/definitions"

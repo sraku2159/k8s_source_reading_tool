@@ -292,9 +292,9 @@ func (c *compiler) followSlice(x val) (addr, size leafRef, err error) {
 // 参照先の型の大きさだけコピーする（どちらの型かは記録してから分かるので、両方をコピーする）。
 //
 // 型の記述子はバイナリの読み出し専用の部分にあり、プロセスが触っていないページはメモリに載っていないことがある。
-// カーネルは載っていないページを読めない（bpf_probe_read_user はページを読み込まない）。記述子の大きさが
-// 読めなければ、data ワードが指す先を次の 4 KiB の境目までコピー（BytesToBoundary）、ユーザー空間が DWARF の型の
-// 大きさで切る（#686）。
+// カーネルは載っていないページを読めない（bpf_probe_read_user はページを読み込まない）。型の記述子から
+// 大きさを読めなければ、data ワードが指すアドレスから次の 4 KiB の境界までをコピーし（BytesToBoundary）、ユーザー空間が
+// DWARF の型の大きさで切る（#686）。
 func (c *compiler) planIface(vp *varPlan, x val) error {
 	typ, err := c.word(x, 0, 8)
 	if err == nil && kindOf(x.t) == kIface && !typ.none {

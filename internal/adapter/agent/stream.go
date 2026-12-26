@@ -53,8 +53,9 @@ func (s *Stream[T]) Detached() bool {
 	return s.detached
 }
 
-// Detach はエージェントにデタッチさせ、そのエラーをそのまま返す。外したあとに残ったものは、読み手が読み切るまで流し、
-// それから Events を閉じる。外すのに失敗したら、残ったものを待たずに閉じる。2回目以降は何もしない。
+// Detach はエージェントにデタッチさせ、返ってきたエラーをそのまま返す。デタッチしたあとは、残っているイベントを受信側が
+// 読み終えるまで送り、それから Events を閉じる。デタッチに失敗したら、残っているイベントを待たずに閉じる。2回目以降の
+// 呼び出しでは何もしない。
 func (s *Stream[T]) Detach(ctx context.Context) error {
 	if s.detach == nil {
 		return fmt.Errorf("agent: stream is not open: %w", domain.ErrNotReady)

@@ -254,7 +254,7 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		"--label", labelSet + "=" + set.Name,
 		"--label", labelBox + "=" + b.Name,
 		// エージェント（PID 1）が異常で終わったときだけ、Docker がコンテナを起動し直す。止めたときや、Docker や Mac を
-		// 起動し直したときは起き上がらない（docs/decisions/0018-box-restart.md）。
+		// 起動し直したときは、自動で再起動しない（docs/decisions/0018-box-restart.md）。
 		"--restart", "on-failure",
 	}
 	if b.CPUs > 0 {

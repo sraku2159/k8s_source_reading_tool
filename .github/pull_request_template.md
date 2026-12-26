@@ -12,7 +12,7 @@
 
 ## リスク
 
-<!-- 低: ドキュメント、テストだけ、偽の実装だけ。中: 実装の追加や変更。高: 中心のパッケージの interface、.github/、.claude/、CLAUDE.md、REVIEW.md、docs/requirements.md。どれに当たるかと理由 -->
+<!-- 低: ドキュメント、テストだけ、フェイク実装だけ。中: 実装の追加や変更。高: 中心のパッケージの interface、.github/、.claude/、CLAUDE.md、REVIEW.md、docs/requirements.md。どれに当たるかと理由 -->
 
 ## 取り消し方法
 

@@ -17,8 +17,9 @@ const breakpointsCloseTimeout = 10 * time.Second
 // （バックエンドのコンテナで使う、エージェント越しの実装）を使い、nil なら -use で debugger を選んだときだけ登録から選ぶ。
 // どちらもなければ組み立てず nil を返す（UI の一覧は空、ほかの操作は failed_precondition になる）。
 // アタッチするプロセスは cluster の起動の結果から選ぶ。観測する箇所の定義 probes（記録と同じもの。使う人が足した定義も含む）を渡し、行で置いた
-// ブレークポイントが観測する箇所と重なるかを確かめる（重なると止まらないので UI で知らせる）。lines は、書き換えのバージョンを
-// 重ねてビルドしたプロセスで、観測する箇所の行をバージョンの行に移して比べる（nil なら移さない）。
+// ブレークポイントが観測する箇所と重なるかを確かめる（重なると止まらないので UI で知らせる）。
+// 観測する箇所の行番号は、書き換える前のソースのものなので、書き換えてビルドしたプロセスではずれる。lines は、比べる前に、
+// その行番号を書き換えたあとのソースの行番号に直す（nil なら直さない）。
 func newBreakpoints(env Env, opts options, cluster usecase.TargetSource, probes port.ProbeCatalog, lines *usecase.EditedProbeLines, events port.EventPublisher, log *slog.Logger) (*usecase.Breakpoints, error) {
 	debugger := opts.debugger
 	if debugger == nil {

@@ -40,7 +40,7 @@ export function findLaunchChoice(value: string) {
   return launchChoices.find((c) => c.value === value);
 }
 
-/** 渡し方を選べるか。コンポーネントごとにバージョンを変えたときだけ選べる（docs/decisions/0036-dynamic-capabilities.md の「ストリーム」）。 */
+/** 渡し方を選べるか。コンポーネントごとにバージョンを変えたときだけ選べる（docs/decisions/0036-dynamic-capabilities.md の「流れ」）。 */
 export function canChooseLaunch(pins: ComponentPins): boolean {
   return Object.keys(writtenPins(pins)).length > 0;
 }

@@ -121,7 +121,7 @@ func uiChanged(f diff.File) bool {
 	return added.String() != removed.String()
 }
 
-// Reviewable は、name がレビューする Go のコードかを返す。テスト、生成したコード、実験、偽の実装は除く。
+// Reviewable は、name がレビューする Go のコードかを返す。テスト、生成したコード、実験、フェイク実装は除く。
 func Reviewable(name string) bool {
 	in := func(dir string) bool { return strings.Contains("/"+path.Dir(name)+"/", "/"+dir+"/") }
 	return strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") && !strings.HasSuffix(name, ".pb.go") &&
@@ -150,14 +150,14 @@ func uiCode(l string) string {
 }
 
 // Prompt は、視点の指示 own と報告の形 common をつなぎ、<DIR> を dir に、<TEST> を視点が書くテストの種類にした文を返す。
-// Claims は、テストでなく文の写しで確かめるので、報告の形も own に書いてある。
+// Claims は、テストでなく文の引用で確かめるので、報告の形も own に書いてある。
 func (l Lens) Prompt(own, common, dir string) string {
 	if l == Claims {
 		common = ""
 	}
 	test := " Go のテスト"
 	if l == UI {
-		// 準備の誤りで落ちたテストと区別するため、通るテストも書かせる（sandbox の classifyUI）。
+		// 準備のエラーで落ちたテストと区別するため、通るテストも書かせる（sandbox の classifyUI）。
 		test = " vitest のテスト（.test.tsx。準備が正しいことを確かめて通る it と、落ちる it を1つずつ）"
 	}
 	return strings.NewReplacer("<DIR>", dir, "<TEST>", test).Replace(own + common)

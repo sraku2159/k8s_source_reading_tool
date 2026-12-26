@@ -59,7 +59,7 @@ func TestRunUIInContainer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 作業ツリーの ui を、そのまま写す（node_modules は写さない）。
+	// 作業ツリーの ui を、そのままコピーする（node_modules はコピーしない）。
 	if out, err := exec.Command("sh", "-c", `tar -C ../../../.. --exclude=node_modules -cf - ui | tar -C "$1" -xf - && chmod -R a+rX "$1"`, "sh", work).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

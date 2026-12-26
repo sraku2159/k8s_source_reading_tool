@@ -29,7 +29,7 @@ const described: Record<string, string> = {
 const describeStep = (s: Step) => described[s.probe] ?? "";
 
 /**
- * Deployment（replicas 3）を作ったときの、組み込みの観測する箇所で取れるストリームを短くしたもの。Pod の3つの作成は、
+ * Deployment（replicas 3）を作ったときの、組み込みの観測する箇所で取れる処理の流れを短くしたもの。Pod の3つの作成は、
  * kube-apiserver と etcd のあいだで入り混じる。
  */
 const deployment = trace(
@@ -92,7 +92,7 @@ const deployment = trace(
 
 /**
  * Deployment（replicas 3）を作ってから、ReplicaSet と Deployment の状態を書き戻すまでの長いトレース。Pod ごとの
- * 「作成 → etcd → スケジュール → バインド → etcd」を、gap 個のイベントずつずらして入り混ぜる。gap がこのストリームの長さ
+ * 「作成 → etcd → スケジュール → バインド → etcd」を、gap 個のイベントずつずらして入り混ぜる。gap がこの流れの長さ
  * （11）なら、Pod は1つずつ順に進む。
  */
 function longDeployment(gap: number) {
