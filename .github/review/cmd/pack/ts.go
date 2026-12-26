@@ -256,10 +256,10 @@ func packUI(src string, changed map[string][]int, out *sheet) error {
 		}
 	}
 	hook := func(d *decl) bool { return hookName.MatchString(d.name) }
-	add("API の型", apis)
-	ix.addTests(touched, out)
 	add("使っている hook", slices.DeleteFunc(slices.Clone(others), func(d *decl) bool { return !hook(d) }))
 	add("使う側", ix.usersOf(touched))
+	add("API の型", apis)
+	ix.addTests(touched, out)
 	add("使っているもの", slices.DeleteFunc(slices.Clone(others), hook))
 	direct := len(apis)
 	collect(slices.Concat(others, apis))

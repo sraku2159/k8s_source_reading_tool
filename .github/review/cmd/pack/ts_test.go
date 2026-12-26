@@ -1,9 +1,6 @@
 package main
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"testing"
@@ -52,13 +49,7 @@ export default function Extra() {
 }
 
 func TestPackUI(t *testing.T) {
-	dir := t.TempDir()
-	for name, body := range screen {
-		p := filepath.Join(dir, name)
-		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o755), os.WriteFile(p, []byte(body), 0o644)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir := tree(t, screen)
 	titles := regexp.MustCompile(`(?m)^### (.*)$`)
 	pack := func(limit int, changed map[string][]int) []string {
 		out := &sheet{lang: "tsx", limit: limit, seen: map[string]bool{}}
@@ -72,10 +63,10 @@ func TestPackUI(t *testing.T) {
 		return got
 	}
 	want := []string{
-		"テストの見本 ui/src/pages/Page.test.tsx:1",
-		"テストの見本 ui/src/pages/look.test.ts:1",
 		"使っている hook ui/src/state/useState.ts:4 useState",
 		"使う側 ui/src/pages/Page.tsx:3 Page",
+		"テストの見本 ui/src/pages/Page.test.tsx:1",
+		"テストの見本 ui/src/pages/look.test.ts:1",
 		"使っているもの ui/src/pages/look.ts:1 Look",
 		"使っているもの ui/src/pages/Panel.tsx:13 helper",
 		"API の型 ui/src/gen/ui_pb.ts:2 State",

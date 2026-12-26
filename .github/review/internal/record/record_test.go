@@ -37,7 +37,7 @@ func TestSettle(t *testing.T) {
 
 func TestCommentRoundTrip(t *testing.T) {
 	r := review(found("再現", true), found("通った", true))
-	c := Comment(r)
+	c := Comment(r, 0)
 	got, ok := Decode(c)
 	if !ok || got.Commit != "abc" || len(got.Runs[0].Findings) != 2 || !got.Runs[0].Findings[0].Shown {
 		t.Fatalf("記録を読み戻せません: %+v", got)
@@ -58,7 +58,7 @@ func TestCommentFitsInLimit(t *testing.T) {
 	f := found("再現", true)
 	f.Detail.Test = strings.Repeat("x", 12_000)
 	f.Detail.When, f.Detail.Result, f.Detail.Evidence = strings.Repeat("あ", 9_000), strings.Repeat("あ", 9_000), "`x`"
-	c := Comment(review(f, f, f, f, f, f))
+	c := Comment(review(f, f, f, f, f, f), 0)
 	if n := len([]rune(c)); n > 65_536 {
 		t.Errorf("コメントが %d 文字です", n)
 	}
@@ -76,7 +76,7 @@ func TestCommentQuotedAndNotes(t *testing.T) {
 	for i := range 7 {
 		r.Notes = append(r.Notes, rule.Note{At: fmt.Sprintf("a.go:%d", i), Text: "x <!--"})
 	}
-	c := Comment(r)
+	c := Comment(r, 0)
 	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "2個のファイルは一部しか", "| 1件 |"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("%q がありません:\n%s", want, c)
@@ -121,7 +121,7 @@ func TestHeadline(t *testing.T) {
 		{"失敗", failed, "レビューは終わっていません"},
 		{"視点なし", Review{Commit: "abc"}, "レビューしていません"},
 	} {
-		c := Comment(tt.r)
+		c := Comment(tt.r, 0)
 		if !strings.Contains(c, tt.want) || tt.name != "指摘なし" && strings.Contains(c, "指摘なし") {
 			t.Errorf("%s:\n%s", tt.name, c)
 		}

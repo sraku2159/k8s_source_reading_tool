@@ -160,7 +160,7 @@ func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string, om
 		run.Error = c.redact(err.Error())
 		return run
 	}
-	texts := []string{read(filepath.Join(work, l.Diff())), read(filepath.Join(work, l.ID+".md"))}
+	texts := []string{read(filepath.Join(work, l.Diff())), read(filepath.Join(work, l.ID+".md")), read(filepath.Join(work, impactFile(l)))}
 	for _, f := range run.Given {
 		texts = append(texts, read(filepath.Join(work, "src", f)))
 	}

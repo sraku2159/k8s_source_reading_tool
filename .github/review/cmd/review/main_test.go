@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/lens"
 	"kaidoku-review/internal/record"
 )
@@ -163,6 +164,12 @@ func TestPrepareAndAskUI(t *testing.T) {
 			t.Errorf("%s:\n%s", name, s)
 		}
 	}
+	// 影響範囲は、ほかのファイルも含む、全部の差分から集める。
+	for _, name := range []string{"impact-failure.md", "impact-ui.md"} {
+		if s := read(filepath.Join(work, name)); !strings.Contains(s, "+++ b/"+pkgFile) || !strings.Contains(s, "+++ b/"+test) {
+			t.Errorf("%s:\n%s", name, s)
+		}
+	}
 	program(t, "claude", `grep -q "vitest のテスト" && x=u || x=g
 echo "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"[{\\\"when\\\":\\\"$x\\\",\\\"result\\\":\\\"r\\\"}]\"}"`+"\n")
 	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
@@ -256,7 +263,7 @@ func TestPrepareOmits(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := read(filepath.Join(work, "func.diff"))
-	if !strings.Contains(d, "+++ b/"+pkgFile) || len(d) > limits[lens.Failure].diff {
+	if !strings.Contains(d, "+++ b/"+pkgFile) || !strings.Contains(d, "+++ b/internal/aa/aa.go") || !strings.HasSuffix(d, "ファイル: internal/aa/aa.go\n") || len(d) > limits[lens.Failure].diff {
 		t.Errorf("差分は %d バイト:\n%.300s", len(d), d)
 	}
 	program(t, "claude", `echo '{"type":"result","subtype":"success","result":"[]"}'`+"\n")
@@ -265,6 +272,32 @@ func TestPrepareOmits(t *testing.T) {
 	}
 	if r, err := record.Unpack(out("review")); err != nil || r.Runs[0].Omitted != 1 {
 		t.Errorf("review = %+v, %v", r, err)
+	}
+}
+
+// 変えた行は全部のファイルから入れ、残りで、関係の深いファイルから、変えた関数の全体に替える。
+func TestFit(t *testing.T) {
+	part := func(name string, n int, line string) diff.File {
+		text := "diff --git a/" + name + " b/" + name + "\n--- a/" + name + "\n+++ b/" + name + "\n@@ -1 +1 @@\n" + strings.Repeat(" まわりの行\n", n) + "+" + line + "\n"
+		return diff.Parse(text)[0]
+	}
+	lines := []diff.File{part("a/a.go", 0, "x := 1"), part("b/b.go", 0, "defer f.Close()")}
+	whole := []diff.File{part("a/a.go", 50, "x := 1"), part("b/b.go", 50, "defer f.Close()")}
+	got, omitted := fit(lens.Failure, whole, lines, len(lines[0].Text)+len(whole[1].Text))
+	if got != lines[0].Text+whole[1].Text || len(omitted) != 0 {
+		t.Errorf("omitted = %q\n%s", omitted, got)
+	}
+	for limit := 100; limit < 400; limit++ {
+		if got, _ := fit(lens.Failure, whole, lines, limit); len(got) > limit {
+			t.Fatalf("上限 %d を %d バイト超えています:\n%s", limit, len(got)-limit, got)
+		}
+	}
+}
+
+func TestOmittedNote(t *testing.T) {
+	names := slices.Repeat([]string{"a.go"}, maxOmitted+2)
+	if got := omittedNote(names); strings.Count(got, "a.go") != maxOmitted || !strings.HasSuffix(got, "、ほか 2 個\n") {
+		t.Errorf("omittedNote = %q", got)
 	}
 }
 
@@ -290,7 +323,7 @@ func (g *fakeGitHub) call(method, path string, in any) ([]byte, error) {
 }
 
 func botComment(pr string, r record.Review) map[string]any {
-	return map[string]any{"body": record.Comment(record.Settle(r)), "issue_url": "https://x/issues/" + pr, "user": map[string]string{"login": bot}}
+	return map[string]any{"body": record.Comment(record.Settle(r), 0), "issue_url": "https://x/issues/" + pr, "user": map[string]string{"login": bot}}
 }
 
 func TestPublish(t *testing.T) {
@@ -305,6 +338,27 @@ func TestPublish(t *testing.T) {
 	}
 	if !strings.Contains(g.sent["repos/o/r/issues/5/comments"], "指摘 1件") || len(g.sent) != 1 {
 		t.Errorf("送ったもの = %v", g.sent)
+	}
+	// 見直しの Issue は、開いているあいだだけ、コメントに番号を書く。
+	for state, want := range map[string]bool{"open": true, "closed": false} {
+		g = &fakeGitHub{sent: map[string]string{}, get: map[string]any{"repos/o/r/issues?": []map[string]any{{"number": 12, "state": state, "body": record.TuningMark}}}}
+		if err := publish(g.call, "o/r", "5", "abc", packed); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(g.sent["repos/o/r/issues/5/comments"], "見直しの Issue #12"); got != want {
+			t.Errorf("見直しの Issue が %s のとき、番号を書いた = %v", state, got)
+		}
+	}
+	// 見直しの Issue を読めなくても、レビューの結果は書く。
+	g = &fakeGitHub{sent: map[string]string{}}
+	broken := func(method, path string, in any) ([]byte, error) {
+		if method == "GET" {
+			return nil, errors.New("読めない")
+		}
+		return g.call(method, path, in)
+	}
+	if err := publish(broken, "o/r", "5", "abc", packed); err != nil || !strings.Contains(g.sent["repos/o/r/issues/5/comments"], "指摘 1件") {
+		t.Errorf("送ったもの = %v, %v", g.sent, err)
 	}
 	// 結果が届かなければ、終わっていないと書き、失敗にする。
 	g = &fakeGitHub{sent: map[string]string{}}
@@ -346,11 +400,15 @@ func TestTune(t *testing.T) {
 		{"開き直したあとのレビューに指摘がない", map[string]any{comments: []any{botComment("7", record.Review{Commit: "def"}), person("7", "OWNER", mistakes), botComment("7", r)}}, "誤りが 4 件"},
 		{"開き直したあとのレビューへの結果", map[string]any{comments: []any{person("7", "OWNER", mistakes), botComment("7", record.Review{Commit: "def"}), botComment("7", r)}}, ""},
 		{"書き込めない人の結果", map[string]any{comments: []any{person("7", "NONE", mistakes), botComment("7", r)}}, ""},
-		{"偽の記録", map[string]any{comments: []any{person("7", "OWNER", mistakes), person("7", "NONE", record.Comment(record.Settle(r)))}}, ""},
+		{"偽の記録", map[string]any{comments: []any{person("7", "OWNER", mistakes), person("7", "NONE", record.Comment(record.Settle(r), 0))}}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			g := &fakeGitHub{get: tt.get, sent: map[string]string{}}
-			if err := tune(g.call, "o/r"); err != nil {
+			last, err := lastTuning(g.call, "o/r")
+			if err == nil {
+				err = tune(g.call, "o/r", last)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 			body, made := g.sent["repos/o/r/issues"]
