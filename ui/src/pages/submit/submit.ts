@@ -75,7 +75,7 @@ export function sortKinds(kinds: readonly ObjectKind[]): ObjectKind[] {
 
 /** Connect のエラーの種類ごとの説明。ここにない種類は、種類の名前と文だけを出す。 */
 const codeDescriptions: FailureReasons = {
-  [Code.InvalidArgument]: "マニフェストに誤りがあるか、kube-apiserver が受け付けませんでした",
+  [Code.InvalidArgument]: "マニフェストが正しくないか、kube-apiserver が受け付けませんでした",
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",

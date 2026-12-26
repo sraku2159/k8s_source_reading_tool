@@ -21,7 +21,7 @@ import { deleteDeployments, firstStepOf, submitAndWait, waitNoRecording } from "
 import { components } from "./support/env";
 import { GoalBox, openGoalPage, submitForGoal } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
-import { collectErrors, openOverview, testName } from "./support/page";
+import { collectErrors, openOverview, testName, uniqueSuffix } from "./support/page";
 
 const kcm = "kube-controller-manager";
 const goals = new GoalBox();
@@ -102,9 +102,13 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、エ�
   test.setTimeout(3 * rebuildTimeoutMs);
   const errors = collectErrors(page);
   const note = testName("broken");
-  await editSyncDeployment(page, request, "check9NoSuchFunction()", note);
+  // バージョンの ID は中身から決まるので、同じ中身を残すと、前に流したときのバージョンとメモがそのまま使われる。
+  const missingFunction = `check9NoSuchFunction${uniqueSuffix()}`;
+  await editSyncDeployment(page, request, `${missingFunction}()`, note);
   // 書き換えた画面に、もとのファイルの名前と行で、コンパイルエラーが出る。
-  const wrong = /pkg\/controller\/deployment\/deployment_controller\.go:\d+:\d+\s*undefined: check9NoSuchFunction/;
+  const wrong = new RegExp(
+    `pkg/controller/deployment/deployment_controller\\.go:\\d+:\\d+\\s*undefined: ${missingFunction}`,
+  );
   await expect(readCenter(page).getByRole("alert", { name: "ビルドし直しの失敗" })).toContainText(
     "ビルドに失敗しました。起動はし直していません。",
     { timeout: rebuildTimeoutMs },
@@ -125,7 +129,7 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、エ�
   await panel.getByRole("link", { name: "ビルドのログを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/components/${kcm}/logs\\?kind=build$`));
   const log = page.getByRole("list", { name: "ログの行" });
-  await expect(log).toContainText("undefined: check9NoSuchFunction");
+  await expect(log).toContainText(`undefined: ${missingFunction}`);
   await expect(log).not.toContainText("/files/0.go:");
 
   // 前のビルドのプロセスが動き続けるので、送って記録できる。

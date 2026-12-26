@@ -89,11 +89,11 @@ export function goalVersions(
 
 const authorLabels: Record<SourceEditAuthor, string> = {
   [SourceEditAuthor.UNSPECIFIED]: "",
-  [SourceEditAuthor.HUMAN]: "人",
-  [SourceEditAuthor.AGENT]: "エージェント",
+  [SourceEditAuthor.HUMAN]: "読む画面で",
+  [SourceEditAuthor.AGENT]: "エージェントが",
 };
 
-/** バージョンを作ったのが人かエージェントかの表示名。分からなければ空。 */
+/** バージョンをどこで、またはだれが作ったかの、「作成」の前に置く文。人が作るのは読む画面だけ（domain.EditByHuman）。分からなければ空。 */
 export function authorLabel(author: SourceEditAuthor): string {
   return authorLabels[author] ?? "";
 }

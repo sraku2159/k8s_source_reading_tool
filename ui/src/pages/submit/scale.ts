@@ -46,7 +46,7 @@ export function scalePatch(manifest: string, replicas: number): ScalePatch {
   }
   const read = readManifest(manifest);
   if (read.state !== "ok") {
-    return { ok: false, message: "マニフェストを読めません。YAML の誤りを直してください。" };
+    return { ok: false, message: "マニフェストを読めません。YAML のエラーを直してください。" };
   }
   const m = read.value;
   const metadata: JsonObject =

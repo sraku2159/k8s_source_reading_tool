@@ -22,7 +22,7 @@ import (
 )
 
 // startAgent は、フェイク実装で `kaidoku-dev agent` を動かし、バックエンドの証明書でつないだクライアントを返す。
-// テストの終わりに止め、runAgent が誤りなく終わることを確かめる。
+// テストの終わりに止め、runAgent がエラーなしで終わることを確かめる。
 func startAgent(t *testing.T, extra ...string) *agentrpc.Client {
 	t.Helper()
 	url, backend := startAgentAt(t, extra...)

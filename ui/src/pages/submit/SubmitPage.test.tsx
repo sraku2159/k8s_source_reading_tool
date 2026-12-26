@@ -202,7 +202,7 @@ describe("SubmitPage", () => {
 
     fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata: {name: web\n" } });
     expect(nextButton().disabled).toBe(true);
-    expect(reason()?.textContent).toContain("YAML の書き方に誤りがあるので、送れません");
+    expect(reason()?.textContent).toContain("YAML の書き方が正しくないので、送れません");
     expect(reason()?.textContent).toContain("元のエラーを見る");
     // 手順の見出しを押しても、送る手順へは進めない。
     fireEvent.click(screen.getByRole("button", { name: /送る/ }));

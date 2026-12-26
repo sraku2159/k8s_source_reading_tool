@@ -18,7 +18,7 @@ export function VersionCard({ edit, children }: { edit: SourceEdit; children?: R
           </Text>
           <Text size="sm" c="dimmed">
             {formatDateTime(edit.createdAt)}
-            {author ? ` に${author}が作成` : ""}
+            {author ? ` に${author}作成` : ""}
           </Text>
         </Group>
         {edit.note ? (

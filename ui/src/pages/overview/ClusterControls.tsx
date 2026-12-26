@@ -14,6 +14,7 @@ import { LaunchMode, type ClusterProgress, type ComponentState } from "../../gen
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
 import {
+  describeEmptyVersion,
   describePlannedVersion,
   kubernetesSource,
   lastStartedVersion,
@@ -190,7 +191,7 @@ export function ClusterControls({
         </Title>
         <VersionInput
           label="Kubernetes のバージョン"
-          description={`正式リリースの一覧から選ぶか、起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。${needsVersion ? "最後に起動したバージョンが分からないので、空のままでは起動できません。" : "空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。"}etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。`}
+          description={`正式リリースの一覧から選ぶか、起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。${describeEmptyVersion({ needsVersion, started })}etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。`}
           placeholder={
             loading
               ? "最後に起動したバージョンを読み込み中"

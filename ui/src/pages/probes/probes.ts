@@ -165,6 +165,15 @@ export function describePoint(d: ProbeDefinition, unplaced = false): string {
   }
 }
 
+/**
+ * 関数の名前のあとに続ける、観測する位置の文（例: 「 の入口」、「、pkg/a.go の 42 行目」）。行の位置は「の」を含むので、「の」では
+ * つながない。
+ */
+export function pointAfterFunction(d: ProbeDefinition, unplaced = false): string {
+  const point = describePoint(d, unplaced);
+  return pointOf(d) === "line" ? `、${point}` : ` の${point}`;
+}
+
 /** 定義を、今のビルドのソースに置けなかったか。 */
 export function isUnplaced(p: ListedProbe): boolean {
   return p.unplaced !== UnplacedReason.UNSPECIFIED;

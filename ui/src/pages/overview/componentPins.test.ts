@@ -45,7 +45,7 @@ describe("pinPlaceholder", () => {
       row("kube-apiserver", { name: "kubernetes" }),
     ];
     expect(pinPlaceholder("etcd", sources)).toBe("空なら Kubernetes のバージョンに合わせる（最後の起動では v3.6.8）");
-    expect(pinPlaceholder("kube-apiserver", sources)).toBe("空なら全体のバージョンに合わせる");
-    expect(pinPlaceholder("etcd", [])).toBe("空なら全体のバージョンに合わせる");
+    expect(pinPlaceholder("kube-apiserver", sources)).toBe("空なら Kubernetes のバージョンに合わせる");
+    expect(pinPlaceholder("etcd", [])).toBe("空なら Kubernetes のバージョンに合わせる");
   });
 });

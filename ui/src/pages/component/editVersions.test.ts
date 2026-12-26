@@ -61,8 +61,8 @@ describe("groupVersions", () => {
 
 describe("authorLabel", () => {
   it.each([
-    [SourceEditAuthor.HUMAN, "人"],
-    [SourceEditAuthor.AGENT, "エージェント"],
+    [SourceEditAuthor.HUMAN, "読む画面で"],
+    [SourceEditAuthor.AGENT, "エージェントが"],
     [SourceEditAuthor.UNSPECIFIED, ""],
   ])("names %s", (author, want) => {
     expect(authorLabel(author)).toBe(want);

@@ -103,7 +103,7 @@ test("[111] YAML を読めないあいだはフォームに理由を出し、直
   const next = page.getByRole("button", { name: "次へ", exact: true });
   const reason = page.getByRole("note", { name: "次へ進めない理由" });
   await expect(next).toBeDisabled();
-  await expect(reason).toContainText("YAML の書き方に誤りがあるので、送れません");
+  await expect(reason).toContainText("YAML の書き方が正しくないので、送れません");
   await expectOriginalOnOpen(reason, "at line");
 
   await replaceEditorLine(page, /^\s*replicas:/, "replicas: 4");

@@ -195,7 +195,7 @@ test("[31][32][34][51] コンポーネントごとに変えると、範囲から
     await align.click();
   }
   await expect(region.getByLabel("別のバージョンにするコンポーネント")).toHaveText(
-    "すべて全体のバージョンで起動します。",
+    "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。",
   );
   await region.getByRole("button", { name: "コンポーネントごとに変える" }).click();
   const older = olderMinor(last, 2);

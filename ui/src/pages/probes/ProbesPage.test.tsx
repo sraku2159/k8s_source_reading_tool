@@ -153,7 +153,7 @@ describe("ProbesPage", () => {
     const item = await screen.findByRole("listitem", { name: "my-line" });
     expect(item.textContent).toContain("Deployment を sync する。");
     expect(item.textContent).toContain("（足したもの）");
-    expect(item.textContent).toContain("pkg/controller/deployment/sync.go の 42 行目");
+    expect(item.textContent).toContain("syncDeployment、pkg/controller/deployment/sync.go の 42 行目");
     expect(field(form, "ID")).toHaveProperty("value", "");
   });
 

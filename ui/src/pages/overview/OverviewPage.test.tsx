@@ -100,7 +100,7 @@ async function openResetConfirm() {
   return within(await screen.findByRole("dialog", { name: "データを初期化する前の確認" }));
 }
 
-/** 全体のバージョンを入れる。前に起動したバージョンが分からないときは、入れるまで起動できない。 */
+/** Kubernetes のバージョンを入れる。前に起動したバージョンが分からないときは、入れるまで起動できない。 */
 async function typeVersion(version: string) {
   fireEvent.change(await screen.findByRole("combobox", { name: "Kubernetes のバージョン" }), {
     target: { value: version },
@@ -1108,7 +1108,7 @@ describe("OverviewPage cluster controls", () => {
     const startCluster = vi.fn<(req: StartClusterRequest) => object>(() => ({}));
     open({ startCluster });
     expect((await screen.findByLabelText("別のバージョンにするコンポーネント")).textContent).toBe(
-      "すべて全体のバージョンで起動します。",
+      "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。",
     );
     const toggle = screen.getByRole("button", { name: "コンポーネントごとに変える" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -1395,7 +1395,11 @@ describe("OverviewPage cluster controls", () => {
     it("leaves it out when the components can be read", async () => {
       open({ listSources });
       await screen.findByLabelText("etcd の状態");
-      await vi.waitFor(async () => expect((await planned()).textContent).toBe("すべて全体のバージョンで起動します。"));
+      await vi.waitFor(async () =>
+        expect((await planned()).textContent).toBe(
+          "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。",
+        ),
+      );
       expect(screen.queryByLabelText("確かめていない指定")).toBeNull();
     });
 
@@ -1410,7 +1414,9 @@ describe("OverviewPage cluster controls", () => {
       expect(note.textContent).toContain("コンポーネントの一覧を読めなかったため");
       expect((await planned()).textContent).toBe("old-proxy は v1.35.0 を指定しています（最後の起動と同じ）。");
       fireEvent.click(screen.getByRole("button", { name: "全部そろえる" }));
-      expect((await planned()).textContent).toBe("すべて全体のバージョンで起動します。");
+      expect((await planned()).textContent).toBe(
+        "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。",
+      );
       expect(screen.queryByLabelText("確かめていない指定")).toBeNull();
     });
 

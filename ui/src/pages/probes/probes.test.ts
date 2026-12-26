@@ -11,6 +11,7 @@ import {
   formFromDefinition,
   isUnplaced,
   parseProbeForm,
+  pointAfterFunction,
   pointOf,
   probeKey,
   probeLabels,
@@ -108,6 +109,12 @@ describe("definitions in the list", () => {
     expect(describePoint(line)).toBe("pkg/a.go の 42 行目");
     expect(describePoint(create(ProbeDefinitionSchema, { return: true }))).toBe("戻り");
     expect(describePoint(create(ProbeDefinitionSchema, {}))).toBe("入口");
+  });
+
+  it("joins the point to the function name", () => {
+    expect(pointAfterFunction(line)).toBe("、pkg/a.go の 42 行目");
+    expect(pointAfterFunction(create(ProbeDefinitionSchema, { return: true }))).toBe(" の戻り");
+    expect(pointAfterFunction(create(ProbeDefinitionSchema, {}))).toBe(" の入口");
   });
 
   it("round-trips a definition through the form", () => {

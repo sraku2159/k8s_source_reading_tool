@@ -67,7 +67,7 @@ export function yamlStepBlock(kindChosen: boolean, manifest: string): StepBlock 
       return read.sendable
         ? undefined
         : {
-            reason: `YAML の書き方に誤りがあるので、送れません。${read.line === undefined ? "" : `${read.line}行目の近くを`}直すと、次へ進めます。`,
+            reason: `YAML の書き方が正しくないので、送れません。${read.line === undefined ? "" : `${read.line}行目の近くを`}直すと、次へ進めます。`,
             detail: read.message,
           };
   }

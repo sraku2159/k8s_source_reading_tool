@@ -142,7 +142,7 @@ test("[235] 設定で参照先を別のリポジトリ、ブランチ、タグ�
   await expect(shown.commit).toContainText(fork.commit);
   await submitAndWait(request, newName("fork"));
 
-  // 指定を消して起動すると、全体のバージョンに戻る。
+  // 指定を消して起動すると、Kubernetes のバージョンに戻る。
   await startOnly(page, request, kcm, "");
   expect((await listSources(request)).get(kcm)?.build?.resolved?.commit).toBe(before.get(kcm)?.build?.resolved?.commit);
 
