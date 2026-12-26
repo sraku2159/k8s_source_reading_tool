@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
+import { Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
@@ -31,6 +31,8 @@ import { currentContent, discardUnsaved, hasUnsaved, savedAs, startEdit, withDra
 import { RebuildFailure } from "./RebuildFailure";
 import { SourceView } from "./SourceView";
 import { useSaveAndRebuild } from "./useSaveAndRebuild";
+import { FailureAlert, FailureText } from "../../ui/FailureAlert";
+import type { FailureNotice } from "../../api/failure";
 
 /** 読む画面の真ん中のソースが受け取るもの。 */
 export interface ReadSourceProps {
@@ -112,7 +114,7 @@ export function SourceAt({ component, location, ...rest }: SourceAtProps) {
     case "loading":
       return <Loading>ソースコードを読んでいます。</Loading>;
     case "failed":
-      return <Alert color="danger">{page.message}</Alert>;
+      return <FailureAlert failure={page.failure} />;
     case "outside":
       return <Text size="sm">{outsideRepositoryNote}</Text>;
     case "loaded":
@@ -202,8 +204,8 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         </Text>
       ) : null}
       {tokensNote ? (
-        <Text size="xs" c="dimmed">
-          {tokensNote}
+        <Text component="div" size="xs" c="dimmed">
+          <FailureText failure={tokensNote} />
         </Text>
       ) : null}
       {unsaved ? (
@@ -245,7 +247,6 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         sending={save.rebuild.sending}
         notice={save.rebuild.notice}
         error={save.rebuild.error}
-        errorDetail={save.rebuild.errorDetail}
         cause={save.rebuild.cause}
         component={component}
       />
@@ -297,24 +298,22 @@ const changedNote =
   "書き換えた中身はまだバージョンに残していません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
 
 interface EditProgressProps {
-  saveError?: string;
+  saveError?: FailureNotice;
   sending: boolean;
   notice?: string;
-  error?: string;
-  /** error の元の誤り（英語）。 */
-  errorDetail?: string;
+  error?: FailureNotice;
   cause?: RebuildCause;
   /** ビルドし直したコンポーネント。 */
   component: string;
 }
 
 /** 版を残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは知らせを出す。 */
-function EditProgress({ saveError, sending, notice, error, errorDetail, cause, component }: EditProgressProps) {
+function EditProgress({ saveError, sending, notice, error, cause, component }: EditProgressProps) {
   if (saveError) {
-    return <Alert color="danger">{saveError}</Alert>;
+    return <FailureAlert failure={saveError} />;
   }
   if (error) {
-    return <RebuildFailure component={component} error={error} detail={errorDetail} cause={cause} />;
+    return <RebuildFailure component={component} failure={error} cause={cause} />;
   }
   if (sending) {
     return <Text size="sm">ビルドし直しを頼んでいます。</Text>;

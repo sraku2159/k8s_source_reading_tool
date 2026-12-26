@@ -1,17 +1,17 @@
 import { useRef, useState } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { FailureError, noticeOf, type FailureNotice } from "../../api/failure";
 import { findState } from "../../cluster/componentState";
 import { useRunningOperation } from "../../cluster/useRunningOperation";
 import { useComponentStates } from "../../cluster/useComponentStates";
 import { useUnrecorded, type Unrecorded } from "../../cluster/useUnrecorded";
 import {
   currentEdit,
-  currentEditErrorMessage,
+  currentEditNotice,
   failedRebuildStep,
   rebuildCause,
   rebuildEnd,
-  rebuildErrorMessage,
+  rebuildNotice,
   rebuildFailureText,
   type RebuildCause,
   type RebuildStep,
@@ -29,10 +29,8 @@ export interface RebuildStatus {
   waiting: boolean;
   /** 最後の結果の知らせ（画面に出す文）。 */
   notice?: string;
-  /** 最後の失敗（画面に出す文）。 */
-  error?: string;
-  /** 最後の失敗の、バックエンドの元の誤り（英語）。 */
-  errorDetail?: string;
+  /** 最後の失敗の知らせ。 */
+  error?: FailureNotice;
   /** 最後の失敗が、始めたあとのビルドか起動の失敗なら、その手順。 */
   failedStep?: RebuildStep;
 }
@@ -97,18 +95,18 @@ export function useRebuild(component: string): Rebuild {
         ? Promise.resolve(edit)
         : cluster.getStatus({}).then(
             (res) => currentEdit(res.components, component),
-            (err: unknown) => Promise.reject(new Error(currentEditErrorMessage(err))),
+            (err: unknown) => Promise.reject(new FailureError(currentEditNotice(err))),
           );
-    // 失敗は、どちらも画面に出す文を持つ Error にして、最後にまとめて出す。
+    // 失敗は、どちらも画面に出す知らせを持つ FailureError にして、最後にまとめて出す。
     layered
       .then((e) =>
         cluster.rebuildComponent({ component, settings, edit: e, record }).then(
           // 応答より先に終わりのイベントが届いていたら（sending が終わっていたら）、その結果を残す。
           () => setStatus((prev) => (prev.sending ? { sending: false, waiting: true, notice: startedNotice } : prev)),
-          (err: unknown) => Promise.reject(new Error(rebuildErrorMessage(err, { withEdit: e !== "", record }))),
+          (err: unknown) => Promise.reject(new FailureError(rebuildNotice(err, { withEdit: e !== "", record }))),
         ),
       )
-      .catch((err: unknown) => setStatus({ sending: false, waiting: false, error: errorText(err) }))
+      .catch((err: unknown) => setStatus({ sending: false, waiting: false, error: noticeOf("ビルドし直し", err) }))
       .finally(reloadOperation);
   };
   useEvents("cluster-progress", (p) => {
@@ -130,8 +128,7 @@ export function useRebuild(component: string): Rebuild {
         : {
             sending: false,
             waiting: false,
-            error: rebuildFailureText(failed),
-            errorDetail: end.error,
+            error: { text: rebuildFailureText(failed), detail: end.error },
             failedStep: failed,
           };
     });

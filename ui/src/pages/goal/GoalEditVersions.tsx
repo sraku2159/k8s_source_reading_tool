@@ -3,7 +3,7 @@ import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { readNotice } from "../../api/failure";
 import { useFetched } from "../../api/loadable";
 import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
@@ -12,7 +12,9 @@ import { type ComponentVersions, editedComponents, goalVersions } from "../compo
 import { Loading } from "../../ui/Loading";
 import { VersionCard, VersionTraces } from "../component/VersionCard";
 import { goalTraceRows } from "./goals";
-import { ReadFailure } from "../../ui/ReadFailure";
+import { FailureAlert } from "../../ui/FailureAlert";
+
+const listFailure = (err: unknown) => readNotice("バージョンの一覧", err);
 
 /**
  * ゴールに結んだトレース traceIds で動いた書き換えの版（docs/decisions/0029-source-edit-versions.md の案3）。トレースの
@@ -50,7 +52,7 @@ function VersionsSection({ traceIds }: { traceIds: readonly string[] }) {
     },
     [traces, sourceEdits, key],
   );
-  const loaded = useFetched(key, fetch, errorText);
+  const loaded = useFetched(key, fetch, listFailure);
   return (
     <Stack component="section" aria-labelledby="goal-versions-heading" gap="xs">
       <Title order={2} size="h4" id="goal-versions-heading">
@@ -59,7 +61,7 @@ function VersionsSection({ traceIds }: { traceIds: readonly string[] }) {
       {loaded.state === "loading" ? (
         <Loading>バージョンの一覧を取得中</Loading>
       ) : loaded.state === "failed" ? (
-        <ReadFailure what="バージョンの一覧" detail={loaded.message} />
+        <FailureAlert failure={loaded.failure} />
       ) : (
         <ComponentVersionList components={loaded.components} />
       )}

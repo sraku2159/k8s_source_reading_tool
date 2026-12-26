@@ -3,13 +3,16 @@ import { useApi } from "../../api/ApiProvider";
 import { describeSourceError } from "./source";
 import { useSourceTrace } from "./sourceTrace";
 import { decodeSourceTokens, type SourceTokenSpan } from "./sourceTokens";
+import { plainNotice, type FailureNotice } from "../../api/failure";
 
 /**
  * ファイルの語の種類を引いている状態。loaded の spans が空なら、色分けができない（gopls が語を返さない実装のとき）。
  * gopls は読み込みが終わるまで答えないので、loading のまま数分かかることがある。
  */
 export type SourceTokensState =
-  { state: "loading" } | { state: "failed"; message: string } | { state: "loaded"; spans: readonly SourceTokenSpan[] };
+  | { state: "loading" }
+  | { state: "failed"; failure: FailureNotice }
+  | { state: "loaded"; spans: readonly SourceTokenSpan[] };
 
 /**
  * component の path（リポジトリからの相対パス、OpenSourceResponse.path）の語の種類を引く。edit は開いたバージョン
@@ -37,7 +40,7 @@ export function useSourceTokens(component: string, path: string, edit: string, b
         if (!controller.signal.aborted) {
           setResult({
             key,
-            state: { state: "failed", message: describeSourceError("変数や関数の色分けの読み込み", err) },
+            state: { state: "failed", failure: describeSourceError("変数や関数の色分けの読み込み", err) },
           });
         }
       },
@@ -45,7 +48,7 @@ export function useSourceTokens(component: string, path: string, edit: string, b
     return () => controller.abort();
   }, [sources, component, path, traceId, key, blocked]);
   if (blocked !== undefined) {
-    return { state: "failed", message: blocked };
+    return { state: "failed", failure: plainNotice(blocked) };
   }
   return result?.key === key ? result.state : { state: "loading" };
 }
@@ -54,13 +57,15 @@ export function useSourceTokens(component: string, path: string, edit: string, b
  * 色分けの状態を知らせる短い文。色が付いていれば undefined（知らせない）。読み込み中は、待てば変数や関数に色が
  * 付くことを伝える。
  */
-export function sourceTokensNote(state: SourceTokensState): string | undefined {
+export function sourceTokensNote(state: SourceTokensState): FailureNotice | undefined {
   switch (state.state) {
     case "loading":
-      return "変数や関数の色分けを待っています。gopls が参照先のソースを読み込み終えるまで、数分かかることがあります。";
+      return plainNotice(
+        "変数や関数の色分けを待っています。gopls が参照先のソースを読み込み終えるまで、数分かかることがあります。",
+      );
     case "failed":
-      return `変数や関数の色分けを出せません。${state.message}`;
+      return { ...state.failure, text: `変数や関数の色分けを出せません。${state.failure.text}` };
     case "loaded":
-      return state.spans.length === 0 ? "このファイルでは変数や関数を色分けできません。" : undefined;
+      return state.spans.length === 0 ? plainNotice("このファイルでは変数や関数を色分けできません。") : undefined;
   }
 }

@@ -1,6 +1,7 @@
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Box, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { errorText } from "../../api/failure";
+import { noticeOf, type FailureNotice } from "../../api/failure";
 import type { FrameValues, Value } from "../../gen/common/v1/common_pb";
 import { omissionNote } from "../trace/stepValues";
 import { ExpandToggle } from "./ExpandToggle";
@@ -16,6 +17,7 @@ import {
   type VariableRow,
 } from "./variables";
 import "./variables.css";
+import { FailureText } from "../../ui/FailureAlert";
 
 /**
  * まだ読んでいない値の中身（Value.ref）を読む関数。失敗したときは、表示する文を message に持つ Error で reject する。
@@ -82,7 +84,7 @@ const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0 };
 /** 子の並びの字下げ。どの値の中かを分かるようにする。深く開いても値の幅が残るよう、開くボタンの幅より狭くする。 */
 const nestedListStyle: CSSProperties = { ...listStyle, paddingLeft: "var(--kd-var-nest)" };
 
-type Loading = { state: "idle" } | { state: "loading" } | { state: "failed"; message: string };
+type Loading = { state: "idle" } | { state: "loading" } | { state: "failed"; failure: FailureNotice };
 
 /**
  * 変数の1行と、開いたときの子の並び。子の値（構造体のフィールド、ポインタの先など）があれば、開閉のボタンで1つ下だけを開く。
@@ -105,7 +107,7 @@ function VariableItem({ value, name, path, controls, load }: RowsProps & { value
         update((view) => withLoaded(view, path, v));
         setLoading({ state: "idle" });
       },
-      (err: unknown) => setLoading({ state: "failed", message: errorText(err) }),
+      (err: unknown) => setLoading({ state: "failed", failure: noticeOf("中身の読み込み", err) }),
     );
   };
   return (
@@ -119,8 +121,15 @@ function VariableItem({ value, name, path, controls, load }: RowsProps & { value
         onDescribe={() => update((v) => toggleDescribed(v, path))}
       />
       {loading.state === "failed" ? (
-        <Text size="xs" c="danger" role="alert" aria-label={`${name} の読み込みの失敗`} pl="var(--kd-var-indent)">
-          {loading.message}
+        <Text
+          component="div"
+          size="xs"
+          c="danger"
+          role="alert"
+          aria-label={`${name} の読み込みの失敗`}
+          pl="var(--kd-var-indent)"
+        >
+          <FailureText failure={loading.failure} />
         </Text>
       ) : null}
       {open ? (
@@ -220,11 +229,12 @@ function VariableDetail({ id, name, facts }: { id: string; name: string; facts: 
   return (
     <Paper id={id} role="note" aria-label={`${name} の説明`} withBorder px="xs" py={4} radius="sm" style={detailStyle}>
       {facts.map((f) => (
-        <Text key={f.label} size="xs" style={{ overflowWrap: "anywhere" }}>
+        <Text component="div" key={f.label} size="xs" style={{ overflowWrap: "anywhere" }}>
           <Text span inherit c="dimmed">
             {f.label}
           </Text>{" "}
           {f.value}
+          <ErrorDetail text={f.detail ?? ""} />
         </Text>
       ))}
     </Paper>

@@ -730,7 +730,12 @@ describe("OverviewPage diagram", () => {
         throw new ConnectError("catalog is broken", Code.Internal);
       },
     });
-    expect((await screen.findByText(/コンポーネントを読めませんでした/)).textContent).toContain("catalog is broken");
+    const alert = await screen.findByText(/コンポーネントの一覧を読めませんでした/);
+    expect(
+      within(alert)
+        .getByText(/catalog is broken/)
+        .closest("details")?.open,
+    ).toBe(false);
   });
 });
 
@@ -1584,7 +1589,7 @@ describe("OverviewPage cluster controls", () => {
     fireEvent.click(button);
     const failure = await dialog.findByRole("alert");
     expect(failure.textContent).toContain("データの初期化の開始に失敗しました。原因は「元の誤りを見る」");
-    expect(within(failure).getByText("disk full")).toBeTruthy();
+    expect(within(failure).getByText("[internal] disk full")).toBeTruthy();
     fail = false;
     await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);

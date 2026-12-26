@@ -21,6 +21,7 @@ const stepLabels: Record<string, string> = {
   "remove-lease": "前のプロセスのロックの削除",
   "prepare-nodes": "Node の用意",
   "remember-start": "起動の内容の保存",
+  record: "起動の記録",
 };
 
 /** 手順か、操作（対象のない進み具合。start はクラスタの起動）の表示名。 */

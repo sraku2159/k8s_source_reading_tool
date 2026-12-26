@@ -216,7 +216,7 @@ describe("BreakpointPage", () => {
     expect(alert.textContent).toContain(
       "ブレークポイントを置くことに失敗しました。この関数が、動いているバイナリにありません。",
     );
-    const detail = within(alert).getByText(original).closest("details");
+    const detail = within(alert).getByText(`[not_found] ${original}`).closest("details");
     expect(detail?.open).toBe(false);
   });
 

@@ -7,7 +7,7 @@ import { BuildFailureAlert } from "./overview/BuildFailureAlert";
 import { ProcessFailureAlert } from "./overview/ProcessFailureAlert";
 import { UnfinishedStopAlert } from "./overview/UnfinishedStopAlert";
 import { stateColor } from "./overview/stateColor";
-import { ReadFailure } from "../ui/ReadFailure";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /** コンポーネントの詳細。今の状態と、子のページ（設定値、feature gate、参照先など）への移動を出し、子のページを表示する。 */
 export function ComponentPage() {
@@ -36,7 +36,7 @@ export function ComponentPage() {
         />
       ) : null}
       <UnfinishedStopAlert state={state} />
-      {error ? <ReadFailure what="状態" detail={error} /> : null}
+      <FailureAlert failure={error} />
       <SubPageTabs />
       <Outlet />
     </Stack>

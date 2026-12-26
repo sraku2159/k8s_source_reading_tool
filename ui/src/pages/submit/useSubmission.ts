@@ -1,8 +1,8 @@
-import { ConnectError } from "@connectrpc/connect";
 import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { RecordingStartFailure, SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
 import { describeFailure, failedRecording, recordingFailures, type FailedRecording, type Operation } from "./submit";
+import { originalError, type FailureNotice } from "../../api/failure";
 
 /** 送ったもの。記録を始められなかったとき、同じものを記録なしで送り直すために覚えておく。 */
 export type SubmittedManifest = { operation: Operation; manifest: string };
@@ -13,10 +13,10 @@ export type Submission =
   | { state: "submitting" }
   | { state: "done"; operation: Operation; withoutRecording: boolean; result: SubmitObjectResponse }
   // recording は、この送信のために始めた記録。
-  | { state: "failed"; message: string; recording?: FailedRecording }
+  | { state: "failed"; failure: FailureNotice; recording?: FailedRecording }
   // 記録を始められなかったので送らなかった（docs/decisions/0020-submit-when-recording-fails.md の案3）。
-  // message はバックエンドの誤りの文そのまま。
-  | { state: "notRecorded"; failures: RecordingStartFailure[]; message: string; submitted: SubmittedManifest };
+  // detail はバックエンドの誤りの文そのまま。
+  | { state: "notRecorded"; failures: RecordingStartFailure[]; detail: string; submitted: SubmittedManifest };
 
 /**
  * マニフェストを SubmitObject で送信する。送信の状態と、送信を始める submit を返す。デフォルトでは、記録を始められないと
@@ -41,7 +41,7 @@ export function useSubmission(goalId = "") {
 function failed(err: unknown, submitted: SubmittedManifest): Submission {
   const failures = recordingFailures(err);
   if (failures.length > 0) {
-    return { state: "notRecorded", failures, message: ConnectError.from(err).rawMessage, submitted };
+    return { state: "notRecorded", failures, detail: originalError(err), submitted };
   }
-  return { state: "failed", message: describeFailure("送信", err), recording: failedRecording(err) };
+  return { state: "failed", failure: describeFailure("送信", err), recording: failedRecording(err) };
 }

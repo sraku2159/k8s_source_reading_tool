@@ -31,7 +31,7 @@ export function useNameLookup<R, F>(
         const lookup: PendingLookup =
           err instanceof ConnectError && err.code === Code.NotFound
             ? { state: "notBuilt", component }
-            : { state: "failed", message: describeFailure(what, err) };
+            : { state: "failed", failure: describeFailure(what, err) };
         setState({ key, lookup });
       },
     );

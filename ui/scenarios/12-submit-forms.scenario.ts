@@ -1,7 +1,7 @@
 // 送信のページのうち、02-submit.scenario.ts にない操作を、本物の kaidoku-dev で確かめる。フォームでの構造の変更、読めない YAML、
 // scale を使えない種類、記録を途中で止めること、横の説明のパネル。名前の頭の [番号] は、画面と操作の一覧の番号。
 import { expect, test, type Page } from "@playwright/test";
-import { collectErrors, testName } from "./support/page";
+import { collectErrors, expectOriginalOnOpen, testName } from "./support/page";
 import {
   chooseOperation,
   deleteDeployments,
@@ -96,15 +96,15 @@ test("[111] YAML を読めないあいだはフォームに知らせを出し、
   // 「{」だけだと、エディタが「}」を自動で足して読める YAML（replicas: {}）になる。1行に「:」が2つあると、読めない。
   await replaceEditorLine(page, /^\s*replicas:\s*\d+$/, "replicas: 3: 4");
   await expect(notice).toBeVisible();
-  await expect(notice).toContainText("YAML を直すと同期します");
+  await expect(notice).toContainText(/\d+行目の近く: .+YAML を直すと同期します/);
+  await expectOriginalOnOpen(notice, "at line");
   await expect(formField(page, "metadata.name")).toHaveCount(0);
   // 読めない YAML は送れないので、「次へ」を押せなくして理由を出す。
   const next = page.getByRole("button", { name: "次へ", exact: true });
   const reason = page.getByRole("note", { name: "次へ進めない理由" });
   await expect(next).toBeDisabled();
   await expect(reason).toContainText("YAML の書き方に誤りがあるので、送れません");
-  await reason.getByText("元の誤りを見る").click();
-  await expect(reason.locator("pre")).toContainText("at line");
+  await expectOriginalOnOpen(reason, "at line");
 
   await replaceEditorLine(page, /^\s*replicas:/, "replicas: 4");
   await expect(notice).toHaveCount(0);

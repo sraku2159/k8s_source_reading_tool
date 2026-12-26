@@ -125,7 +125,7 @@ func taggedVersion(spec domain.SourceSpec) (domain.ComponentVersion, bool) {
 }
 
 // selectedVersion は、起動で選んだ参照先 s のバージョン。リリースのタグでなければ、取り出したソースから読む。読めなければ、
-// 理由を Unknown に書く。error を返すのは ctx が終わったときだけ。
+// 理由を Unknown に、元の誤りを UnknownDetail に書く。error を返すのは ctx が終わったときだけ。
 func (v *SkewView) selectedVersion(ctx context.Context, s ComponentSource) (domain.ComponentVersion, error) {
 	src := s.Source.Build.Resolved
 	source := cmp.Or(src.WorkTree, src.Commit)
@@ -141,10 +141,10 @@ func (v *SkewView) selectedVersion(ctx context.Context, s ComponentSource) (doma
 	switch state, detail := facts.State(domain.FactKubeVersion); state {
 	case domain.FactPresent:
 		if out.Version, err = domain.ParseKubeVersion(detail); err != nil {
-			out.Unknown = versionNotInSource + ": " + err.Error()
+			out.Unknown, out.UnknownDetail = versionNotInSource, err.Error()
 		}
 	case domain.FactUnknown:
-		out.Unknown = versionNotInSource + ": " + detail
+		out.Unknown, out.UnknownDetail = versionNotInSource, detail
 	default:
 		out.Unknown = versionNotInSource
 	}

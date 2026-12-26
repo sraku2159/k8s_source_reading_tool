@@ -9,6 +9,7 @@ describe("describeProgress", () => {
   it.each([
     [{ step: "reset-data", target: "kube-proxy", status: "succeeded" }, "データの初期化（kube-proxy）: 完了"],
     [{ step: "start", status: "succeeded" }, "クラスタの起動: 完了"],
+    [{ step: "record", target: "etcd", status: "failed" }, "起動の記録（etcd）: 失敗"],
     [{ step: "new-step", target: "etcd", status: "paused" }, "new-step（etcd）: paused"],
   ])("%j is %s", (init, want) => expect(describeProgress(p(init))).toBe(want));
 });

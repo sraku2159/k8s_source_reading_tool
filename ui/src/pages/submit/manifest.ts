@@ -1,5 +1,6 @@
 import { isCollection, isMap, isScalar, isSeq, parseDocument, visit, type Document } from "yaml";
 import type { JsonValue } from "./schema";
+import { unresolvedProblem, yamlProblems } from "./yamlProblem";
 
 /** JSON のオブジェクト。 */
 export type JsonObject = { [key: string]: JsonValue };
@@ -8,12 +9,12 @@ export type JsonObject = { [key: string]: JsonValue };
 export type FieldPath = readonly (string | number)[];
 
 /**
- * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の message は yaml の誤りの文（英語）、line は誤りの
+ * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の problem は直す所の説明、message は yaml の誤りの文（英語）、line は誤りの
  * ある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
  */
 export type ManifestRead =
   | { state: "ok"; value: JsonObject }
-  | { state: "invalid"; message: string; line: number | undefined; sendable: boolean }
+  | { state: "invalid"; problem: string; message: string; line: number | undefined; sendable: boolean }
   | { state: "not-object" };
 
 /**
@@ -25,7 +26,7 @@ const sendableErrors: readonly string[] = ["DUPLICATE_KEY", "MULTIPLE_DOCS"];
 /** フォームでの1つの変更。path の値を value にするか、path を消す。 */
 export type ManifestEdit = { kind: "set"; path: FieldPath; value: JsonValue } | { kind: "delete"; path: FieldPath };
 
-/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）その理由。 */
+/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）元の誤りの文（英語）。 */
 export type ManifestUpdate = { ok: true; text: string } | { ok: false; message: string };
 
 /** YAML の書き方のうち、変更のあとも元の YAML に合わせるもの。 */
@@ -55,6 +56,7 @@ export function readManifest(text: string): ManifestRead {
     const error = doc.errors.find((e) => !sendableErrors.includes(e.code)) ?? doc.errors[0];
     return {
       state: "invalid",
+      problem: yamlProblems[error.code],
       message: error.message.split("\n")[0],
       line: error.linePos?.[0].line,
       sendable: sendableErrors.includes(error.code),
@@ -65,7 +67,13 @@ export function readManifest(text: string): ManifestRead {
     value = doc.toJS();
   } catch (e) {
     // 指す先のない別名（*名前）は、値にするときに初めて分かる。
-    return { state: "invalid", message: e instanceof Error ? e.message : String(e), line: undefined, sendable: false };
+    return {
+      state: "invalid",
+      problem: unresolvedProblem,
+      message: e instanceof Error ? e.message : String(e),
+      line: undefined,
+      sendable: false,
+    };
   }
   if (value === null || value === undefined) {
     return { state: "ok", value: {} };

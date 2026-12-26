@@ -9,6 +9,7 @@ import {
   type FrameValues,
   type Value,
 } from "../../gen/common/v1/common_pb";
+import { FailureError } from "../../api/failure";
 import { UiProvider } from "../../ui/UiProvider";
 import { useStackViews } from "./useStackViews";
 import { FrameVariables, VariableLine, type LoadValue } from "./ValueTree";
@@ -116,7 +117,9 @@ describe("FrameVariables", () => {
     const err = screen.getByLabelText("err");
     expect(err.textContent).toBe("err error 読めません");
     fireEvent.click(within(err).getByRole("button"));
-    expect(within(err).getByRole("note").textContent).toContain("読めない理由 optimized away");
+    const note = within(err).getByRole("note");
+    expect(note.textContent).toContain("読めない理由 このときの値を読み取れませんでした");
+    expect(within(note).getByText("optimized away").closest("details")?.open).toBe(false);
   });
 
   // #974: 行の下に重ねて出すと、下の行が隠れる。
@@ -177,10 +180,12 @@ describe("FrameVariables", () => {
   });
 
   it("says why the content could not be read", async () => {
-    renderVariables(() => Promise.reject(new Error("中身を読めませんでした（空の応答）")));
+    renderVariables(() =>
+      Promise.reject(new FailureError({ text: "中身を読めませんでした。", detail: "[internal] boom" })),
+    );
     fireEvent.click(screen.getByRole("button", { name: "item を開く" }));
     expect((await screen.findByRole("alert", { name: "item の読み込みの失敗" })).textContent).toBe(
-      "中身を読めませんでした（空の応答）",
+      "中身を読めませんでした。元の誤りを見る[internal] boom",
     );
   });
 });

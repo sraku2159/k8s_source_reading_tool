@@ -52,7 +52,7 @@ function Confirm({ running, stuck, operation, resetting, failure, onReset, onClo
           が動いています。先に「クラスタを停止」を押してください。すぐに起動し直すなら、「クラスタを起動」の確認で「消して起動」を選ぶと、止めてから消して、起動します。
         </Alert>
       ) : null}
-      <ActionError message={failure} />
+      <ActionError failure={failure} />
       <Group gap="xs" justify="flex-end">
         {/* 元に戻せないので、開いてすぐ Enter を押しても消えないように、はじめは消さないほうを選んでおく。 */}
         <Button data-autofocus variant="default" disabled={resetting} onClick={onClose}>

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Glyph } from "../../ui/Glyph";
@@ -7,6 +7,7 @@ import { SourcePane } from "../source/SourcePane";
 import { codeSearch, dirCrumbs, joinPath, normalizePath, parentDir, parseLine, repositoryRoot } from "./code";
 import { Loading } from "../../ui/Loading";
 import { useSourceDir } from "./useSourceDir";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * コンポーネントのソースコード（要件の「コンポーネントのソースコードを一覧から開く」）。最後にビルドした参照先の
@@ -58,7 +59,7 @@ function DirListing({ component, dir, openFile }: { component: string; dir: stri
     case "loading":
       return <Loading>ディレクトリを読んでいます。</Loading>;
     case "failed":
-      return <Alert color="danger">{listing.message}</Alert>;
+      return <FailureAlert failure={listing.failure} />;
     case "loaded":
       if (listing.entries.length === 0) {
         return <Text size="sm">このディレクトリは空です。</Text>;

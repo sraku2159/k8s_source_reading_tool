@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import type { ClusterClient } from "../../api/client";
 import { sleep } from "../../api/sleep";
 import type { LogKind, LogStreamEvent } from "./logLines";
+import { failureReason, originalError } from "../../api/failure";
 
 /** 流れが切れてから開き直すまでの最初の待ち。続けて切れるたびに2倍にし、maxRetryDelayMs で止める。 */
 export const defaultRetryDelayMs = 1_000;
@@ -51,7 +52,10 @@ export async function* watchLogStream(
       }
       const e = ConnectError.from(err);
       const retrying = !permanentCodes.has(e.code);
-      yield { type: "failed", error: { code: e.code, message: e.rawMessage, retrying } };
+      yield {
+        type: "failed",
+        error: { code: e.code, reason: failureReason(err), detail: originalError(err), retrying },
+      };
       if (!retrying) {
         return;
       }

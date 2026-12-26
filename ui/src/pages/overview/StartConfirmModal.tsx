@@ -110,7 +110,7 @@ function Confirm({
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
       {record ? <Text size="sm">起動を最初から記録します。記録は「トレース」の一覧に入ります。</Text> : null}
       <OperationNotice gate={gate} action="クラスタを起動できません" />
-      <ActionError message={failure} />
+      <ActionError failure={failure} />
       <Group gap="xs" justify="flex-end">
         <Button variant="default" disabled={starting} onClick={onClose}>
           起動しない
@@ -156,7 +156,7 @@ function Preview({ input, notRestored, resetSettings, onResetSettingsChange, ...
       return (
         <Alert color="neutral">
           何が起きるかを調べられませんでした。データと変えた起動オプションを残したまま、起動することはできます。
-          <ErrorDetail text={value.message} />
+          <ErrorDetail text={value.failure.detail} />
         </Alert>
       );
     case "loaded":

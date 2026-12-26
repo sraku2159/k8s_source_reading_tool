@@ -165,7 +165,7 @@ describe("DefinitionsSection", () => {
         files: [],
         replaced: [],
         added: [],
-        errors: [{ kind: "delve", file: "delve/b.yaml", field: "delve[0].nme", reason: "知らない項目です" }],
+        errors: [{ kind: "delve", file: "delve/b.yaml", field: "delve[0].nme", reason: "unknown field" }],
       },
     ],
     unused: [],
@@ -177,9 +177,10 @@ describe("DefinitionsSection", () => {
     expect(table.getByText("sha256:0123456789ab")).toBeTruthy();
     expect(table.getByText("etcd（置き換え）、mine（追加）")).toBeTruthy();
     expect(table.getByText("同梱（外の定義に誤り）")).toBeTruthy();
-    expect(screen.getByRole("alert", { name: "誤りのある種類は、同梱の定義を使っています" }).textContent).toContain(
-      "delve/b.yaml の delve[0].nme: 知らない項目です",
-    );
+    const errors = within(screen.getByRole("alert", { name: "誤りのある種類は、同梱の定義を使っています" }));
+    expect(errors.getByText(/次のファイルを読めないか、中身に誤りがあります/)).toBeTruthy();
+    expect(errors.getByText("delve/b.yaml の delve[0].nme")).toBeTruthy();
+    expect(errors.getByText("unknown field").closest("details")?.open).toBe(false);
   });
 
   it("reloads when the button is pressed", () => {

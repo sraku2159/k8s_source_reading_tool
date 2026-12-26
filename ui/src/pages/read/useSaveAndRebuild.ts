@@ -3,7 +3,8 @@ import { useApi } from "../../api/ApiProvider";
 import { SourceEditAuthor } from "../../gen/ui/v1/ui_pb";
 import { lastBuildSettings } from "../component/lastBuildSettings";
 import { useRebuild, type RebuildResult, type RecordChoice } from "../component/useRebuild";
-import { saveEditErrorMessage } from "./sourceEdit";
+import { saveEditNotice } from "./sourceEdit";
+import { FailureError, noticeOf, type FailureNotice } from "../../api/failure";
 
 /** 版を残す中身。 */
 export interface EditToSave {
@@ -19,8 +20,8 @@ export interface EditToSave {
 export interface SaveAndRebuild {
   /** 設定値を読むか、版を残している最中か。 */
   saving: boolean;
-  /** 設定値を読むか、版を残すのに失敗したとき（画面に出す文）。 */
-  saveError?: string;
+  /** 設定値を読むか、版を残すのに失敗したときの知らせ。 */
+  saveError?: FailureNotice;
   /** ビルドし直しの進み具合。 */
   rebuild: RebuildResult;
   /** 起動を最初から記録するかの選択と、記録できなかった知らせ。 */
@@ -41,7 +42,7 @@ export function useSaveAndRebuild(component: string, path: string): SaveAndRebui
   const { cluster, sourceEdits } = useApi();
   const { rebuild, record, setRecord, unrecorded, operation, ...rebuildStatus } = useRebuild(component);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string>();
+  const [saveError, setSaveError] = useState<FailureNotice>();
 
   const saveAndRebuild = async ({ base, content, note }: EditToSave, onSaved: (id: string) => void) => {
     setSaving(true);
@@ -50,11 +51,11 @@ export function useSaveAndRebuild(component: string, path: string): SaveAndRebui
       const settings = await lastBuildSettings(cluster, component);
       const { id } = await sourceEdits
         .saveSourceEdit({ component, base, path, content, author: SourceEditAuthor.HUMAN, note })
-        .catch((err: unknown) => Promise.reject(new Error(saveEditErrorMessage(err))));
+        .catch((err: unknown) => Promise.reject(new FailureError(saveEditNotice(err))));
       onSaved(id);
       rebuild(settings, id);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(noticeOf("バージョンを残してビルドし直すこと", err));
     } finally {
       setSaving(false);
     }

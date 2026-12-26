@@ -2,9 +2,11 @@ import { Alert, Badge, Button, Code, Group, List, Stack, Table, Text, Title } fr
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { formatDateTime } from "../../api/timestamp";
 import { ActionError } from "../../ui/ActionError";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { definitionErrorPlace, type DefinitionErrorLike } from "./features";
+import type { FailureNotice } from "../../api/failure";
 
 /** 1つの種類の外の定義（api/ui/v1 の DefinitionKindReport）。 */
 export interface DefinitionKindLike {
@@ -35,7 +37,7 @@ export function DefinitionsSection({
 }: {
   report: DefinitionReportLike;
   reloading: boolean;
-  error?: string;
+  error?: FailureNotice;
   reloaded?: { at: Date; text: string };
   onReload: () => void;
 }) {
@@ -70,7 +72,7 @@ export function DefinitionsSection({
           </Text>
         </Stack>
       </Group>
-      <ActionError message={error} />
+      <ActionError failure={error} />
       {reloaded ? (
         <Text size="sm" role="status" style={{ overflowWrap: "anywhere" }}>
           <time>{formatDateTime(timestampFromDate(reloaded.at))}</time> に定義を読み直しました。{reloaded.text}
@@ -78,11 +80,18 @@ export function DefinitionsSection({
       ) : null}
       {errors.length > 0 ? (
         <Alert color="danger" title="誤りのある種類は、同梱の定義を使っています">
+          <Text size="sm">
+            次のファイルを読めないか、中身に誤りがあります。直してから「定義を読み直す」を押すと使います。
+          </Text>
           <DefinitionErrors errors={errors} />
         </Alert>
       ) : null}
       {report.unused.length > 0 ? (
         <Alert color="warning" title="どの種類にも当たらないので、使っていないもの">
+          <Text size="sm">
+            定義のファイルは、種類の名前のディレクトリ（例: <Code>sources/</Code>
+            ）の直下に置くと読みます。種類の名前は、下の表にあります。
+          </Text>
           <DefinitionErrors errors={report.unused} />
         </Alert>
       ) : null}
@@ -110,7 +119,8 @@ function DefinitionErrors({ errors }: { errors: readonly DefinitionErrorLike[] }
     <List size="sm">
       {errors.map((e) => (
         <List.Item key={`${definitionErrorPlace(e)} ${e.reason}`} style={{ overflowWrap: "anywhere" }}>
-          <Code>{definitionErrorPlace(e)}</Code>: {e.reason}
+          <Code>{definitionErrorPlace(e)}</Code>
+          <ErrorDetail text={e.reason} />
         </List.Item>
       ))}
     </List>

@@ -23,9 +23,9 @@ import {
   pruneEdits,
   rebuildEnd,
   currentEdit,
-  rebuildErrorMessage,
+  rebuildNotice,
   rebuildFailureText,
-  settingsErrorMessage,
+  settingsNotice,
 } from "./settings";
 
 const res = create(GetComponentSettingsResponseSchema, {
@@ -157,45 +157,56 @@ describe("rebuildEnd", () => {
 
 describe("error messages", () => {
   it("explains a component not built yet, an unknown component and other errors", () => {
-    expect(settingsErrorMessage(new ConnectError("not built", Code.FailedPrecondition), "etcd")).toBe(
-      "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。",
-    );
-    expect(settingsErrorMessage(new ConnectError("no", Code.NotFound), "foo")).toBe(
-      "設定値の取得に失敗しました。foo は定義にないコンポーネントです（not_found）: no",
-    );
-    expect(settingsErrorMessage(new Error("boom"), "etcd")).toBe("設定値の取得に失敗しました（unknown）: boom");
+    expect(settingsNotice(new ConnectError("not built", Code.FailedPrecondition), "etcd")).toEqual({
+      text: "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。",
+      detail: "",
+    });
+    expect(settingsNotice(new ConnectError("no", Code.NotFound), "foo")).toEqual({
+      text: "設定値の取得に失敗しました。foo は定義にないコンポーネントです。",
+      detail: "[not_found] no",
+    });
+    expect(settingsNotice(new Error("boom"), "etcd")).toEqual({
+      text: "設定値の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[unknown] boom",
+    });
     expect(
-      settingsErrorMessage(
+      settingsNotice(
         new ConnectError("attach", Code.FailedPrecondition, { [domainErrorHeader]: "tracefs-missing" }),
         "etcd",
       ),
-    ).toBe(
-      "設定値の取得に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: attach",
-    );
+    ).toEqual({
+      text: "設定値の取得に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません。",
+      detail: "[failed_precondition] attach",
+    });
   });
 
   it("explains another operation in progress", () => {
-    expect(rebuildErrorMessage(new ConnectError("busy", Code.Aborted))).toBe(
-      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください（aborted）: busy",
-    );
-    expect(rebuildErrorMessage(new ConnectError("boom", Code.Internal))).toBe(
-      "ビルドし直しに失敗しました（internal）: boom",
-    );
+    expect(rebuildNotice(new ConnectError("busy", Code.Aborted))).toEqual({
+      text: "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください。",
+      detail: "[aborted] busy",
+    });
+    expect(rebuildNotice(new ConnectError("boom", Code.Internal))).toEqual({
+      text: "ビルドし直しに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[internal] boom",
+    });
   });
 
   it("explains failed_precondition differently when an edit is layered on the build", () => {
-    expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), { withEdit: true })).toBe(
-      "ビルドし直しに失敗しました。まだビルドしていないか、書き換えのバージョンを置く場所がありません（failed_precondition）: no store",
-    );
+    expect(rebuildNotice(new ConnectError("no store", Code.FailedPrecondition), { withEdit: true })).toEqual({
+      text: "ビルドし直しに失敗しました。まだビルドしていないか、書き換えのバージョンを置く場所がありません。",
+      detail: "[failed_precondition] no store",
+    });
   });
 
   it("explains why the start cannot be recorded", () => {
-    expect(rebuildErrorMessage(new ConnectError("no tracer", Code.FailedPrecondition), { record: true })).toBe(
-      "ビルドし直しに失敗しました。まだビルドしていないか、トレースを記録する準備がありません（failed_precondition）: no tracer",
-    );
-    expect(rebuildErrorMessage(new ConnectError("t1", Code.AlreadyExists), { record: true })).toBe(
-      "ビルドし直しに失敗しました。別のトレースを記録しています。その記録を終えるか、「起動を最初から記録する」を外してから、もう一度ビルドしてください（already_exists）: t1",
-    );
+    expect(rebuildNotice(new ConnectError("no tracer", Code.FailedPrecondition), { record: true })).toEqual({
+      text: "ビルドし直しに失敗しました。まだビルドしていないか、トレースを記録する準備がありません。",
+      detail: "[failed_precondition] no tracer",
+    });
+    expect(rebuildNotice(new ConnectError("t1", Code.AlreadyExists), { record: true })).toEqual({
+      text: "ビルドし直しに失敗しました。別のトレースを記録しています。その記録を終えるか、「起動を最初から記録する」を外してから、もう一度ビルドしてください。",
+      detail: "[already_exists] t1",
+    });
   });
 });
 

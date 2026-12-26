@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Loadable } from "../../api/loadable";
 import { EmptyState } from "../../ui/EmptyState";
@@ -7,6 +7,7 @@ import { actionIcons } from "../../ui/icons";
 import { Loading } from "../../ui/Loading";
 import { FeatureDetails } from "./FeatureDetails";
 import { FeatureMatrix, type MatrixRow } from "./FeatureMatrix";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** 詳しく出す行。component の行がなければ（URL の名前の間違いなど）、先頭の行。 */
 export function selectedRow(rows: readonly MatrixRow[], component: string): MatrixRow | undefined {
@@ -68,7 +69,7 @@ function FeatureList({ list, component, onSelect }: ListProps) {
     case "loading":
       return <Loading>使える機能を調べています</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded": {
       const row = selectedRow(list.rows, component);
       if (row === undefined) {

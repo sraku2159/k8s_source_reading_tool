@@ -10,6 +10,7 @@ import { describeFailure, describeKind, failureKind } from "./processFailure";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { optionErrors } from "./refusedOptions";
 import { describeFailureReason } from "./failureReason";
+import { FailureText } from "../../ui/FailureAlert";
 
 /** 失敗と一緒に出す、最後のログの行の数と、原因と見られる行の数。 */
 const lastLines = 8;
@@ -100,7 +101,11 @@ function LastLog({ name, logs, shown }: { name: string; logs: LogsState; shown: 
       <Text size="sm" fw={600}>
         最後のログ（新しい {lastLines} 行まで）
       </Text>
-      {logs.error ? <Text size="sm">{describeLogError(name, logs.error)}</Text> : null}
+      {logs.error ? (
+        <Text component="div" size="sm">
+          <FailureText failure={describeLogError(name, logs.error)} />
+        </Text>
+      ) : null}
       {shown.length > 0 ? (
         <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {shown.map((line) => line.text).join("\n")}

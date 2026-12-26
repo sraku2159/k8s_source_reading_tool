@@ -3,6 +3,7 @@ import { useApi } from "../../api/ApiProvider";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError } from "./source";
 import { useSourceTrace } from "./sourceTrace";
+import { plainNotice, type FailureNotice } from "../../api/failure";
 
 /** 選んだ識別子。line は行番号、column は識別子の頭の、行の頭からのバイトの位置（どちらも 1 から）。 */
 export interface SourceSelection {
@@ -24,7 +25,7 @@ const navigationWords: Record<NavigationKind, { action: string; noun: string }> 
 export type Navigation =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "failed"; message: string }
+  | { state: "failed"; failure: FailureNotice }
   | { state: "loaded"; title: string; links: SourceLink[] };
 
 /**
@@ -44,7 +45,7 @@ export function useSourceNavigation(
 
   const find = (kind: NavigationKind, sel: SourceSelection) => {
     if (blocked !== undefined) {
-      setNav({ state: "failed", message: blocked });
+      setNav({ state: "failed", failure: plainNotice(blocked) });
       return;
     }
     const position = { path, line: BigInt(sel.line), column: BigInt(sel.column) };
@@ -65,7 +66,7 @@ export function useSourceNavigation(
         }
         setNav({ state: "loaded", title: `${sel.name} の${noun}`, links });
       },
-      (err: unknown) => setNav({ state: "failed", message: describeSourceError(action, err) }),
+      (err: unknown) => setNav({ state: "failed", failure: describeSourceError(action, err) }),
     );
   };
 

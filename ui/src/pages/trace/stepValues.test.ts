@@ -73,7 +73,10 @@ describe("stepValuesErrorState", () => {
     expect(stepValuesErrorState(new ConnectError("no values", Code.NotFound))).toEqual({ state: "none" });
     expect(stepValuesErrorState(new ConnectError("disk", Code.Internal))).toEqual({
       state: "failed",
-      message: "変数の取得に失敗しました（internal）: disk",
+      failure: {
+        text: "変数の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+        detail: "[internal] disk",
+      },
     });
   });
 });

@@ -9,6 +9,7 @@ import { DumpGoroutines } from "./dump/DumpGoroutines";
 import { formatDuration } from "../api/duration";
 import { shortFunction } from "../api/functionName";
 import { formatDateTime } from "../api/timestamp";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショットの中を見るページ。取った瞬間の goroutine を並べ、その関数を呼んだ
@@ -34,7 +35,7 @@ export function CaptureDumpPage() {
       <Stack component="section" gap="md">
         {header}
         {list.state === "loading" ? <Loading>スナップショットの情報を取得中</Loading> : null}
-        {list.state === "failed" ? <Alert color="danger">{list.message}</Alert> : null}
+        {list.state === "failed" ? <FailureAlert failure={list.failure} /> : null}
       </Stack>
     );
   }

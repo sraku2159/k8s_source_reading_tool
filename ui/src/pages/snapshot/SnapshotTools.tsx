@@ -1,4 +1,4 @@
-import { Alert, Anchor, Code, Group, Paper, Stack, Table, Text } from "@mantine/core";
+import { Anchor, Code, Group, Paper, Stack, Table, Text } from "@mantine/core";
 import { Link } from "react-router";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
@@ -13,6 +13,7 @@ import { RemoveButton } from "../../ui/RemoveButton";
 import { TakeSnapshot } from "./TakeSnapshot";
 import { useSnapshots } from "./useSnapshots";
 import { formatDateTime } from "../../api/timestamp";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * スナップショット（すべてのコンポーネントの同じ瞬間のコアダンプ）を取り、一覧し、消す部品。スナップショットのページと、
@@ -36,11 +37,7 @@ export function SnapshotTools({ goalId = "" }: { goalId?: string }) {
           <TakeSnapshot onDone={reload} goalId={goalId} />
         </Stack>
       </Paper>
-      {removeError ? (
-        <Alert color="danger" aria-label="削除の失敗">
-          {removeError}
-        </Alert>
-      ) : null}
+      <FailureAlert failure={removeError} label="削除の失敗" />
       <SnapshotListView list={list} onRemove={remove} forGoal={goalId !== ""} />
       <CaptureList goalId={goalId} />
     </Stack>
@@ -60,7 +57,7 @@ function SnapshotListView({
     case "loading":
       return <Loading>スナップショットの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.snapshots.length === 0 && forGoal) {
         return <EmptyState>このゴールで取ったスナップショットはまだありません。</EmptyState>;

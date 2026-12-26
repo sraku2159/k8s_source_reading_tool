@@ -3,7 +3,7 @@ import type { FailureNotice } from "./failure";
 
 /** 読み込む値の状態。読めたら値の項目を state と並べて持つ（例: { state: "loaded", probes: [...] }）。 */
 export type Loadable<T extends object> =
-  { state: "loading" } | { state: "failed"; message: string } | ({ state: "loaded" } & T);
+  { state: "loading" } | { state: "failed"; failure: FailureNotice } | ({ state: "loaded" } & T);
 
 /**
  * fetch を始め、結果を Loadable にして set に渡す。返す関数で取り消し、取り消したあとの結果は捨てる。
@@ -11,7 +11,7 @@ export type Loadable<T extends object> =
  */
 function startLoad<T extends object>(
   fetch: (signal: AbortSignal) => Promise<T>,
-  failure: (err: unknown) => string,
+  failure: (err: unknown) => FailureNotice,
   set: (value: Loadable<T>) => void,
 ): () => void {
   const controller = new AbortController();
@@ -23,7 +23,7 @@ function startLoad<T extends object>(
     },
     (err: unknown) => {
       if (!controller.signal.aborted) {
-        set({ state: "failed", message: failure(err) });
+        set({ state: "failed", failure: failure(err) });
       }
     },
   );
@@ -37,7 +37,7 @@ function startLoad<T extends object>(
 export function useFetched<T extends object>(
   key: string,
   fetch: (signal: AbortSignal) => Promise<T>,
-  failure: (err: unknown) => string,
+  failure: (err: unknown) => FailureNotice,
 ): Loadable<T> {
   const [fetched, setFetched] = useState<{ key: string; value: Loadable<T> }>();
   const describe = useEffectEvent(failure);
@@ -52,7 +52,7 @@ export function useFetched<T extends object>(
  */
 export function useReloadable<T extends object>(
   fetch: (signal: AbortSignal) => Promise<T>,
-  failure: (err: unknown) => string,
+  failure: (err: unknown) => FailureNotice,
 ): { value: Loadable<T>; reload: () => void } {
   const [value, setValue] = useState<Loadable<T>>({ state: "loading" });
   const [tick, setTick] = useState(0);
@@ -67,13 +67,10 @@ export type ActionResult<R> = { ok: true; value: R } | { ok: false };
 
 /**
  * 一覧を変える操作の走らせ方。act は、前の失敗の文を消してから run を行い、成否にかかわらず after（ふつうは一覧の
- * 読み直し）を呼ぶ。失敗したら describe(action, err) の文（元の誤りを分けて見せるなら FailureNotice）を error に出す。
+ * 読み直し）を呼ぶ。失敗したら describe(action, err) の知らせを error に出す。
  */
-export function useAction<F extends string | FailureNotice>(
-  describe: (action: string, err: unknown) => F,
-  after: () => void,
-) {
-  const [error, setError] = useState<F>();
+export function useAction(describe: (action: string, err: unknown) => FailureNotice, after: () => void) {
+  const [error, setError] = useState<FailureNotice>();
   const act = <R>(action: string, run: () => Promise<R>): Promise<ActionResult<R>> => {
     setError(undefined);
     return run().then(
@@ -82,8 +79,7 @@ export function useAction<F extends string | FailureNotice>(
         return { ok: true, value };
       },
       (err: unknown): ActionResult<R> => {
-        const failure = describe(action, err);
-        setError(() => failure);
+        setError(describe(action, err));
         after();
         return { ok: false };
       },

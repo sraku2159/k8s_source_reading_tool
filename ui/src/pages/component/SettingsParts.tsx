@@ -14,6 +14,7 @@ import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
 import { RecordRebuild } from "./RecordRebuild";
 import type { RebuildCause } from "./settings";
 import type { Rebuild } from "./useRebuild";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 設定値を読めたら children に渡して表示し、読めていなければ取得中か読めなかった理由を出す。読めたあとで
@@ -26,7 +27,7 @@ export function SettingsLoad({
   settings: ComponentSettings;
   children: (res: GetComponentSettingsResponse) => ReactNode;
 }) {
-  const alert = settings.error ? <Alert color="danger">{settings.error}</Alert> : null;
+  const alert = settings.error ? <FailureAlert failure={settings.error} /> : null;
   if (!settings.res) {
     return alert ?? <Loading>設定値を取得中</Loading>;
   }
@@ -99,9 +100,9 @@ export function RebuildControls({
         ) : null}
         {rebuild.error ? (
           <Alert color="danger" aria-label="ビルドし直しの失敗">
-            {rebuild.error}
+            {rebuild.error.text}
             {rebuild.cause ? causePlaces[rebuild.cause] : null}
-            <ErrorDetail text={rebuild.errorDetail ?? ""} />
+            <ErrorDetail text={rebuild.error.detail} />
           </Alert>
         ) : null}
         <UnrecordedAlert unrecorded={rebuild.unrecorded} />

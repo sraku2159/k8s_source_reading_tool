@@ -35,6 +35,7 @@ import { useCurrentGoal } from "./goal/CurrentGoal";
 import { useGoal, type SaveState } from "./goal/useGoal";
 import { readUrl } from "./read/readView";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開いただけでは、ブレークポイントと観測する箇所を
@@ -55,7 +56,7 @@ function GoalView({ id }: { id: string }) {
     case "loading":
       return <Loading>ゴールを取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{goal.message}</Alert>;
+      return <FailureAlert failure={goal.failure} />;
     case "loaded":
       return (
         <SidePanelLayout
@@ -201,7 +202,7 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
               </Text>
             ) : null}
           </Group>
-          {save.state === "failed" ? <Alert color="danger">{save.message}</Alert> : null}
+          {save.state === "failed" ? <FailureAlert failure={save.failure} /> : null}
           {save.state === "conflict" ? <ConflictNotice onReload={onReload} /> : null}
         </Stack>
       </fieldset>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApi, useDropped, useEvents } from "../api/ApiProvider";
-import { errorText } from "../api/failure";
+import { readNotice, type FailureNotice } from "../api/failure";
 import type { ComponentState } from "../gen/ui/v1/ui_pb";
 import { applyState } from "./componentState";
 
 /** コンポーネントの状態の一覧と、読めなかったときの誤り。 */
 export interface ComponentStates {
   states: ComponentState[];
-  error?: string;
+  error?: FailureNotice;
 }
 
 /**
@@ -24,7 +24,7 @@ export function useComponentStates(): ComponentStates {
         (res) => setResult((prev) => ({ states: res.components.reduce(applyState, prev.states) })),
         (err: unknown) => {
           if (!signal?.aborted) {
-            setResult((prev) => ({ ...prev, error: errorText(err) }));
+            setResult((prev) => ({ ...prev, error: readNotice("状態", err) }));
           }
         },
       ),

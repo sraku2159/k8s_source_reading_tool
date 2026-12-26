@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
 import { describeSnapshotError } from "./snapshots";
+import { plainNotice, type FailureNotice } from "../../api/failure";
 
 /** スナップショットを取る操作の状態。taken は取れたもので、traceId はマークを足したトレース（記録していなければ空）。 */
 export type TakeState =
   | { state: "idle" }
   | { state: "taking" }
   | { state: "taken"; snapshot: Snapshot; traceId: string }
-  | { state: "failed"; message: string };
+  | { state: "failed"; failure: FailureNotice };
 
 /**
  * TakeSnapshot を呼ぶ。goalId があれば、取ったスナップショットをそのゴールに足す。取れたら（失敗しても）onDone を呼ぶ
@@ -26,13 +27,13 @@ export function useTakeSnapshot(onDone?: () => void, goalId = "") {
         } else {
           setTake({
             state: "failed",
-            message: "スナップショットの取得に失敗しました: 応答にスナップショットがありません",
+            failure: plainNotice("スナップショットの取得に失敗しました。応答にスナップショットがありません。"),
           });
         }
         onDone?.();
       },
       (err: unknown) => {
-        setTake({ state: "failed", message: describeSnapshotError("スナップショットの取得", err) });
+        setTake({ state: "failed", failure: describeSnapshotError("スナップショットの取得", err) });
         onDone?.();
       },
     );

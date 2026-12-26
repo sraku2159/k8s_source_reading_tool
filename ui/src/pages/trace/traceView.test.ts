@@ -172,12 +172,14 @@ describe("describeLoss", () => {
 
 describe("formatting", () => {
   it("says when the trace is not found", () => {
-    expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toBe(
-      "取得に失敗しました。トレースが見つかりません（not_found）: t1",
-    );
-    expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toBe(
-      "取得に失敗しました（internal）: boom",
-    );
+    expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toEqual({
+      text: "取得に失敗しました。トレースが見つかりません。",
+      detail: "[not_found] t1",
+    });
+    expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toEqual({
+      text: "取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[internal] boom",
+    });
   });
 });
 

@@ -10,10 +10,11 @@ import {
   reduceStops,
   type Stops,
 } from "./breakpoints";
+import type { FailureNotice } from "../../api/failure";
 
 /** 置いたブレークポイントの一覧の状態。 */
 export type BreakpointList =
-  { state: "loading" } | { state: "failed"; message: string } | { state: "loaded"; breakpoints: Breakpoint[] };
+  { state: "loading" } | { state: "failed"; failure: FailureNotice } | { state: "loaded"; breakpoints: Breakpoint[] };
 
 /**
  * ブレークポイントの一覧と、止まっているコンポーネント。開いたときに ListBreakpoints で読み、止まったことと
@@ -40,7 +41,7 @@ export function useBreakpoints() {
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          setList({ state: "failed", message: describeBreakpointError("ブレークポイントの一覧の取得", err) });
+          setList({ state: "failed", failure: describeBreakpointError("ブレークポイントの一覧の取得", err) });
         }
       },
     );

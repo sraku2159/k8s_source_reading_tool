@@ -180,7 +180,7 @@ describe("TraceComparePage", () => {
   it("shows which trace could not be read", async () => {
     open("/traces/compare?a=r2&b=missing", { getTrace });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレース B: トレースの取得に失敗しました。トレースが見つかりません（not_found）: trace missing not found",
+      "トレース B: トレースの取得に失敗しました。トレースが見つかりません。元の誤りを見る[not_found] trace missing not found",
     );
   });
 });

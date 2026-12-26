@@ -1,4 +1,4 @@
-import { Alert, Anchor, Box, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Anchor, Box, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -51,6 +51,7 @@ import { framePlace } from "../api/sourceFile";
 import { usePageGoal } from "../ui/PageGoal";
 import { StackFrames } from "./values/StackFrames";
 import { useStackViews, type StackViews } from "./values/useStackViews";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
@@ -79,7 +80,7 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{trace.message}</Alert>;
+      return <FailureAlert failure={trace.failure} />;
     case "loaded": {
       const view = buildStepView(trace.trace, stepId);
       if (!view) {

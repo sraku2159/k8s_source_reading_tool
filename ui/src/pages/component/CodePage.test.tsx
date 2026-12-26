@@ -99,7 +99,7 @@ describe("CodePage", () => {
   it("says when a directory is missing or the component is not built", async () => {
     open("/components/kube-controller-manager/code?dir=nope", fakeSources().service);
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "ディレクトリの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです（not_found）: nope: not found",
+      "ディレクトリの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです。元の誤りを見る[not_found] nope: not found",
     );
   });
 });

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Access, CorrelationKey } from "../../gen/trace/v1/trace_pb";
@@ -7,6 +7,7 @@ import { describeBasis, type StepLinkView, type StepView } from "./stepView";
 import { formatClock } from "../../api/timestamp";
 import { stepNumber } from "./stepNumber";
 import { describeAccessSource, describeAccessTarget, describeStep } from "./traceView";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** ステップのページと読む画面で使う部品。 */
 
@@ -136,7 +137,7 @@ export function ValuesNote({ values }: { values: StepValuesState }) {
         </Text>
       );
     case "failed":
-      return <Alert color="danger">{values.message}</Alert>;
+      return <FailureAlert failure={values.failure} />;
     case "loaded":
       return null;
   }

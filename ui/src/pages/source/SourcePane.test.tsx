@@ -301,7 +301,7 @@ describe("SourcePane", () => {
     );
     const region = await screen.findByRole("region", { name: "5 行目について" });
     expect((await within(region).findByRole("alert")).textContent).toBe(
-      "この行を変更した PR の読み込みに失敗しました（internal）: github: no token",
+      "この行を変更した PR の読み込みに失敗しました。原因は「元の誤りを見る」で確かめてください。元の誤りを見る[internal] github: no token",
     );
     expect((await within(region).findByRole("list", { name: "この行で判定している feature gate" })).textContent).toBe(
       "SidecarContainers: デフォルトは有効（GA、デフォルト値に固定）",
@@ -322,7 +322,7 @@ describe("SourcePane", () => {
     expect(await screen.findByText("Get の定義は、参照先のリポジトリの中に見つかりませんでした。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "実装の検索に失敗しました（internal）: gopls is not installed",
+      "実装の検索に失敗しました。原因は「元の誤りを見る」で確かめてください。元の誤りを見る[internal] gopls is not installed",
     );
   });
 
@@ -364,7 +364,7 @@ describe("SourcePane", () => {
     );
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
-        "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです（not_found）: kube-controller-manager has not been built",
+        "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです。元の誤りを見る[not_found] kube-controller-manager has not been built",
       ),
     );
   });
@@ -424,6 +424,11 @@ describe("SourcePane colors", () => {
         },
       }).service,
     );
-    expect(await screen.findByText(/変数や関数の色分けを出せません。.*gopls is not installed/)).toBeTruthy();
+    const note = await screen.findByText(/変数や関数の色分けを出せません。/);
+    expect(
+      within(note)
+        .getByText(/gopls is not installed/)
+        .closest("details")?.open,
+    ).toBe(false);
   });
 });

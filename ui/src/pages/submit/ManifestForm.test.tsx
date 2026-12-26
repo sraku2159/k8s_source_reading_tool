@@ -122,7 +122,16 @@ describe("ManifestForm", () => {
     render(<Harness initial={deployment} />);
     const broken = deployment.replace("replicas: 3", "replicas: [3");
     setYaml(broken);
-    expect(screen.getByRole("status").textContent).toMatch(/^YAML を読めないので、フォームと同期できません/);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toMatch(
+      /^YAML を読めないので、フォームと同期できません。\d+行目の近く: .+YAML を直すと同期します。/,
+    );
+    // 元の誤り（英語）は、開くまで見せない。
+    expect(
+      within(status)
+        .getByText(/at line/)
+        .closest("details")?.open,
+    ).toBe(false);
     expect(screen.queryByLabelText("spec.replicas")).toBeNull();
     expect(yaml()).toBe(broken);
 

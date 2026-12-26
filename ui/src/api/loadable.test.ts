@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useAction, useFetched, useReloadable } from "./loadable";
 
-const failure = (err: unknown) => `失敗: ${String(err)}`;
+const failure = (err: unknown) => ({ text: "失敗", detail: String(err) });
 
 describe("useReloadable", () => {
   it("読めたら値を state と並べて出す", async () => {
@@ -12,10 +12,12 @@ describe("useReloadable", () => {
     await waitFor(() => expect(result.current.value).toEqual({ state: "loaded", items: [1, 2] }));
   });
 
-  it("失敗したら failure の文を出す", async () => {
+  it("失敗したら failure の知らせを出す", async () => {
     const fetch = () => Promise.reject(new Error("x"));
     const { result } = renderHook(() => useReloadable(fetch, failure));
-    await waitFor(() => expect(result.current.value).toEqual({ state: "failed", message: "失敗: Error: x" }));
+    await waitFor(() =>
+      expect(result.current.value).toEqual({ state: "failed", failure: { text: "失敗", detail: "Error: x" } }),
+    );
   });
 
   it("reload で読み直し、読み直すあいだは前の値を出したままにする", async () => {
@@ -56,14 +58,14 @@ describe("useFetched", () => {
     const fetch = vi.fn(() => Promise.resolve({ ok: true }));
     const { result, rerender } = renderHook(({ f }) => useFetched("a", fetch, f), { initialProps: { f: failure } });
     await waitFor(() => expect(result.current.state).toBe("loaded"));
-    rerender({ f: (err: unknown) => String(err) });
+    rerender({ f: (err: unknown) => ({ text: "別の文", detail: String(err) }) });
     await act(async () => {});
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("useAction", () => {
-  const describeAction = (action: string, err: unknown) => `${action}: ${String(err)}`;
+  const describeAction = (action: string, err: unknown) => ({ text: action, detail: String(err) });
 
   it("成功したら値を返し、after を呼び、error は空のまま", async () => {
     const after = vi.fn();
@@ -77,7 +79,7 @@ describe("useAction", () => {
     expect(result.current.error).toBeUndefined();
   });
 
-  it("失敗したら error に文を出し、after も呼ぶ。次の操作で文を消す", async () => {
+  it("失敗したら error に知らせを出し、after も呼ぶ。次の操作で文を消す", async () => {
     const after = vi.fn();
     const { result } = renderHook(() => useAction(describeAction, after));
     let got: unknown;
@@ -86,7 +88,7 @@ describe("useAction", () => {
     });
     expect(got).toEqual({ ok: false });
     expect(after).toHaveBeenCalledTimes(1);
-    expect(result.current.error).toBe("削除: Error: y");
+    expect(result.current.error).toEqual({ text: "削除", detail: "Error: y" });
     await act(async () => {
       await result.current.act("追加", () => Promise.resolve(1));
     });

@@ -5,7 +5,7 @@ import { call, submit, traces } from "./support/api";
 import { snapshotWhileSubmitting, traceUrl, tryCall } from "./support/detail";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
-import { collectErrors, testName } from "./support/page";
+import { collectErrors, expectOriginalOnOpen, testName } from "./support/page";
 import { deleteDeployments } from "./support/submit";
 import { getTrace, recording, waitForTraceOf, waitIdle } from "./support/trace";
 
@@ -222,8 +222,8 @@ test("[158] 断られた送信のトレースで、失敗したと分かる", as
   await page.goto(traceUrl(found?.id ?? ""));
   await expect(page.getByRole("heading", { name: `トレース ${found?.id}` })).toBeVisible();
   const alert = page.getByRole("alert").filter({ hasText: "この送信に失敗しました" });
-  await expect(alert).toContainText("selector");
   await expect(alert).toContainText("断られたので、オブジェクトは作られていません");
+  await expectOriginalOnOpen(alert, "selector");
   // 一覧でも、成功した送信のトレースと見分けられる。
   const badge = page.getByLabel("記録の状態");
   await expect(badge).toContainText("送信に失敗");

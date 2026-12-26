@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import type { Loss, Step } from "../../gen/trace/v1/trace_pb";
 import { RepetitionSchema, type Repetition, type Trace } from "../../gen/ui/v1/ui_pb";
 import { toNanos } from "./traceView";
+import type { FailureNotice } from "../../api/failure";
 
 /** items の後ろに、incoming のうち ID がまだないものを、届いた順に足した新しい配列を返す。 */
 function mergeById<T extends { id: string }>(items: readonly T[], incoming: readonly T[]): T[] {
@@ -90,13 +91,13 @@ export type TraceState =
    * 届いたステップと捨てた数の知らせ。
    */
   | { state: "loading"; pending: readonly Step[]; pendingLosses: readonly Loss[] }
-  | { state: "failed"; message: string }
-  /** reloadError は、取り直しに失敗したときの文（前に読んだトレースは出したままにする）。 */
-  | { state: "loaded"; trace: Trace; reloadError?: string };
+  | { state: "failed"; failure: FailureNotice }
+  /** reloadError は、取り直しに失敗したときの知らせ（前に読んだトレースは出したままにする）。 */
+  | { state: "loaded"; trace: Trace; reloadError?: FailureNotice };
 
 export type TraceAction =
   | { type: "fetched"; trace: Trace }
-  | { type: "fetchFailed"; message: string }
+  | { type: "fetchFailed"; failure: FailureNotice }
   /** 記録の途中のトレースにステップが加わった（trace-step のイベント）。 */
   | { type: "stepAdded"; step: Step }
   /** 記録の途中のトレースに捨てた数の知らせが加わった（trace-loss のイベント）。 */
@@ -121,8 +122,8 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
     }
     case "fetchFailed":
       return state.state === "loaded"
-        ? { ...state, reloadError: action.message }
-        : { state: "failed", message: action.message };
+        ? { ...state, reloadError: action.failure }
+        : { state: "failed", failure: action.failure };
     case "stepAdded":
       return withIncoming(
         state,

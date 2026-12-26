@@ -16,8 +16,11 @@ import { DisclosureGlyph, Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { childSchema, initialValue, missingFields, pathLabel } from "./fields";
 import { FieldInput } from "./FieldInput";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { readManifest, updateManifest, type FieldPath, type JsonObject, type ManifestEdit } from "./manifest";
 import type { JsonSchema, JsonValue } from "./schema";
+import { unexplainedNotice } from "../../api/failure";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** フォームが受け取るもの。YAML のエディタと同じ YAML を受け取り、編集のたびに onChange で新しい YAML を返す。 */
 export interface ManifestFormProps {
@@ -53,7 +56,9 @@ export function ManifestForm({ label, value, onChange, schema }: ManifestFormPro
         </Title>
         {read.state === "invalid" ? (
           <Alert color="warning" role="status">
-            YAML を読めないので、フォームと同期できません。YAML を直すと同期します（{read.message}）
+            YAML を読めないので、フォームと同期できません。{read.line === undefined ? null : `${read.line}行目の近く: `}
+            {read.problem}。YAML を直すと同期します。
+            <ErrorDetail text={read.message} />
           </Alert>
         ) : null}
         {read.state === "not-object" ? (
@@ -62,7 +67,7 @@ export function ManifestForm({ label, value, onChange, schema }: ManifestFormPro
           </Alert>
         ) : null}
         {failure?.text === value ? (
-          <Alert color="danger">フォームの変更を YAML に反映できませんでした: {failure.message}</Alert>
+          <FailureAlert failure={unexplainedNotice("フォームの変更を YAML に反映できませんでした", failure.message)} />
         ) : null}
         {read.state === "ok" ? (
           // フィールドが多いと縦に長くなるので、枠の中で送る。

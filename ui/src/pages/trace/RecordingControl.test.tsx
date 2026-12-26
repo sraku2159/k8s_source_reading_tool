@@ -133,7 +133,7 @@ describe("RecordingControl", () => {
     });
     fireEvent.click(await within(control).findByRole("button", { name: "記録を始める" }));
     expect((await within(control).findByRole("alert")).textContent).toBe(
-      "記録の開始に失敗しました。動いているコンポーネントがないので、記録を始められません（failed_precondition）: no running component",
+      "記録の開始に失敗しました。動いているコンポーネントがないので、記録を始められません。元の誤りを見る[failed_precondition] no running component",
     );
     expect(within(control).getByRole("button", { name: "記録を始める" })).toBeTruthy();
   });
@@ -146,7 +146,7 @@ describe("RecordingControl", () => {
     });
     fireEvent.click(await within(control).findByRole("button", { name: "記録を始める" }));
     expect((await within(control).findByRole("alert")).textContent).toBe(
-      "記録の開始に失敗しました。バックエンドにつながりません（unavailable）: backend is down",
+      "記録の開始に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] backend is down",
     );
   });
 

@@ -35,6 +35,7 @@ import { initialFrame, withFrame } from "../values/stackView";
 import { StackFrames } from "../values/StackFrames";
 import { useStackViews, type StackViews } from "../values/useStackViews";
 import type { StopCodeControls } from "./stopCode";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * ブレークポイントを置いて使う部品。ブレークポイントのページと、読む画面とゴールのページの横のパネルの「ブレークポイント」タブで使う。
@@ -63,10 +64,10 @@ export function BreakpointTools({ code, views }: { code?: StopCodeControls; view
           止めたいコンポーネントと位置を選んで置きます。処理がそこを通るとコンポーネントが止まり、スタックと変数を見られます。止まっているあいだ、そのコンポーネントは応答しません。
         </Text>
         <SetForm onSet={(component, location) => closeWhenDone(set(component, location), close)} />
-        <ActionError message={actionError} />
+        <ActionError failure={actionError} />
       </AppModal>
       {/* モーダルを開いているあいだは、失敗をモーダルの中に出す。 */}
-      {adding ? null : <ActionError message={actionError} />}
+      {adding ? null : <ActionError failure={actionError} />}
       <StopsSection
         stops={sortedStops(stops)}
         breakpoints={breakpoints}
@@ -205,7 +206,7 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
           </Button>
         </Group>
         {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
-        {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
+        {stack.state === "failed" ? <FailureAlert failure={stack.failure} /> : null}
         {stack.state === "loaded" && stack.running ? (
           <EmptyState kind="reason">
             {stop.component} はスタックを読む前に動き出したので、この止まりのスタックと値は読めませんでした
@@ -243,7 +244,7 @@ function BreakpointListView({
     case "loading":
       return <Loading>ブレークポイントの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.breakpoints.length === 0) {
         return <EmptyState>ブレークポイントはまだありません</EmptyState>;

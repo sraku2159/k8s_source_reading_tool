@@ -2,7 +2,7 @@ import { Alert, Anchor, Button, Code, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { noticeOf, type FailureNotice } from "../../api/failure";
 import { keepsRunning } from "../../cluster/componentState";
 import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import type { ComponentState } from "../../gen/ui/v1/ui_pb";
@@ -17,6 +17,7 @@ import { useRebuild } from "../component/useRebuild";
 import { lastRun } from "./causeLines";
 import { CompileErrorList } from "./CompileErrorList";
 import { compileErrors } from "./compileErrors";
+import { FailureText } from "../../ui/FailureAlert";
 
 /** コンパイルの誤りが見つからないときに出す、ビルドのログの最後の行の数。 */
 const lastLines = 8;
@@ -53,7 +54,11 @@ export function BuildLogCause({ name }: { name: string }) {
   const shown = lastRun(logs.lines).slice(-lastLines);
   return (
     <>
-      {logs.error ? <Text size="sm">{describeLogError(name, logs.error)}</Text> : null}
+      {logs.error ? (
+        <Text component="div" size="sm">
+          <FailureText failure={describeLogError(name, logs.error)} />
+        </Text>
+      ) : null}
       {errors.length > 0 ? (
         <CompileErrorList errors={errors} />
       ) : shown.length > 0 ? (
@@ -77,13 +82,13 @@ export function BuildLogCause({ name }: { name: string }) {
 /** 動いているビルドと同じソースと設定値でビルドし直し、失敗の表示を消す操作と、その説明。 */
 function BackToLastBuild({ name }: { name: string }) {
   const { cluster } = useApi();
-  const { rebuild, sending, waiting, operation, error, errorDetail } = useRebuild(name);
-  const [settingsError, setSettingsError] = useState<string>();
+  const { rebuild, sending, waiting, operation, error } = useRebuild(name);
+  const [settingsError, setSettingsError] = useState<FailureNotice>();
   const back = () => {
     setSettingsError(undefined);
     lastBuildSettings(cluster, name).then(
       (settings) => rebuild(settings),
-      (err: unknown) => setSettingsError(errorText(err)),
+      (err: unknown) => setSettingsError(noticeOf("設定値の取得", err)),
     );
   };
   const failure = settingsError ?? error;
@@ -104,10 +109,9 @@ function BackToLastBuild({ name }: { name: string }) {
       </Button>
       <RunningOperationNote operation={operation} blocked="前のビルドに戻せません" />
       {failure ? (
-        <>
-          <Text size="sm">{failure}</Text>
-          <ErrorDetail text={settingsError ? "" : (errorDetail ?? "")} />
-        </>
+        <Text component="div" size="sm">
+          <FailureText failure={failure} />
+        </Text>
       ) : null}
     </Stack>
   );

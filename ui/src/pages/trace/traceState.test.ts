@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { plainNotice } from "../../api/failure";
 import { LossSchema, StepSchema, type Step } from "../../gen/trace/v1/trace_pb";
 import { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import {
@@ -109,13 +110,13 @@ describe("traceReducer", () => {
   });
 
   it("fails on the first fetch, but keeps the trace when a reload fails", () => {
-    expect(traceReducer(initialTraceState, { type: "fetchFailed", message: "x" })).toEqual({
+    expect(traceReducer(initialTraceState, { type: "fetchFailed", failure: plainNotice("x") })).toEqual({
       state: "failed",
-      message: "x",
+      failure: plainNotice("x"),
     });
     const loaded = traceReducer(initialTraceState, { type: "fetched", trace: trace(step("a")) });
-    const got = traceReducer(loaded, { type: "fetchFailed", message: "y" });
-    expect(got.state === "loaded" && [ids(got.trace.steps), got.reloadError]).toEqual([["a"], "y"]);
+    const got = traceReducer(loaded, { type: "fetchFailed", failure: plainNotice("y") });
+    expect(got.state === "loaded" && [ids(got.trace.steps), got.reloadError]).toEqual([["a"], plainNotice("y")]);
   });
 });
 

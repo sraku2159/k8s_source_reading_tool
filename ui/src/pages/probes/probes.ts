@@ -2,7 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { ProbeDefinitionSchema, UnplacedReason, type ListedProbe, type ProbeDefinition } from "../../gen/ui/v1/ui_pb";
 import { parseFunctionName } from "../detailed/detailed";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** 関数のどこを観測するか（domain.ProbePoint と同じ）。 */
 export type ProbePoint = "entry" | "return" | "line";
@@ -304,8 +304,8 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** 操作 action（例: 観測する箇所の追加）に失敗したときの文。 */
-export function describeProbeError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeProbeError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }
 
 /** component の観測する箇所のページのリンク先。 */

@@ -2,7 +2,6 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ObjectKindSchema, RecordingFailureReason, RecordingStartFailureSchema } from "../../gen/ui/v1/ui_pb";
-import { codeName } from "../../api/failure";
 import {
   describeFailure,
   describeRecordingFailure,
@@ -32,38 +31,28 @@ describe("kindKey and kindLabel", () => {
   });
 });
 
-describe("codeName", () => {
-  const cases: [Code, string][] = [
-    [Code.NotFound, "not_found"],
-    [Code.AlreadyExists, "already_exists"],
-    [Code.InvalidArgument, "invalid_argument"],
-    [Code.FailedPrecondition, "failed_precondition"],
-    [Code.Internal, "internal"],
-  ];
-  for (const [code, want] of cases) {
-    it(`names ${want}`, () => {
-      expect(codeName(code)).toBe(want);
-    });
-  }
-});
-
 describe("describeFailure", () => {
   it("explains a known code and keeps the message from the backend", () => {
     const err = new ConnectError('pods "web" already exists', Code.AlreadyExists);
-    expect(describeFailure("送信", err)).toBe(
-      '送信に失敗しました。同じ名前のオブジェクトがすでにあります（already_exists）: pods "web" already exists',
-    );
+    expect(describeFailure("送信", err)).toEqual({
+      text: "送信に失敗しました。同じ名前のオブジェクトがすでにあります。",
+      detail: '[already_exists] pods "web" already exists',
+    });
   });
 
-  it("shows only the code name for a code without an explanation", () => {
+  it("asks to see the original error for a code without an explanation", () => {
     const err = new ConnectError("slow down", Code.ResourceExhausted);
-    expect(describeFailure("送信", err)).toBe("送信に失敗しました（resource_exhausted）: slow down");
+    expect(describeFailure("送信", err)).toEqual({
+      text: "送信に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[resource_exhausted] slow down",
+    });
   });
 
   it("treats an error that is not a ConnectError as unknown", () => {
-    expect(describeFailure("種類の一覧の取得", new Error("boom"))).toBe(
-      "種類の一覧の取得に失敗しました（unknown）: boom",
-    );
+    expect(describeFailure("種類の一覧の取得", new Error("boom"))).toEqual({
+      text: "種類の一覧の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[unknown] boom",
+    });
   });
 });
 

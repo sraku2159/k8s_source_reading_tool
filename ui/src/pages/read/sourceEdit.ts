@@ -1,6 +1,6 @@
 // 読む画面でソースを書き換えるときの、画面を持たない部分。
 import { Code } from "@connectrpc/connect";
-import { failureMessage } from "../../api/failure";
+import { failureNotice, type FailureNotice } from "../../api/failure";
 
 /**
  * 1つのファイルの書き換え。版を残すたびに base と saved が進む（本人の決まり「変更ごとに版を残す」）。
@@ -48,8 +48,8 @@ export function savedAs(session: EditSession, id: string, content: string): Edit
 }
 
 /** 版を残すのに失敗したときに画面に出す文。 */
-export function saveEditErrorMessage(err: unknown): string {
-  return failureMessage("バージョンを残すの", err, {
+export function saveEditNotice(err: unknown): FailureNotice {
+  return failureNotice("バージョンを残すの", err, {
     [Code.NotFound]: "まだビルドしていないか、もとにしたバージョンが見つかりません",
   });
 }

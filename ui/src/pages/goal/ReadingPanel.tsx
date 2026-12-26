@@ -8,7 +8,8 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { ChangeNoteAlert } from "../probes/ChangeNoteAlert";
 import { useCurrentGoal, type ReadResult } from "./CurrentGoal";
-import { describeFailure, describeUnsavedProbes, leaveEffect } from "./goals";
+import { describeFailure, describeGoalError, describeUnsavedProbes, leaveEffect } from "./goals";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * ゴールのページで、このゴールを読んでいるか（ブレークポイントと観測する箇所がこのゴールのものか）と、読み始める操作、やめる操作
@@ -23,7 +24,7 @@ export function ReadingPanel({ goal }: { goal: Goal }) {
     return null;
   }
   if (current.state === "failed") {
-    return <Alert color="danger">{current.message}</Alert>;
+    return <FailureAlert failure={current.failure} />;
   }
   const start = (discard: boolean) => void read(goal.id, discard).then(setResult);
   if (current.goal?.id === goal.id) {
@@ -87,11 +88,12 @@ export function ReadingPanel({ goal }: { goal: Goal }) {
           この起動のしかたではブレークポイントを使えないので、替えていません。ゴールの中身は書き換えて保存できます。
         </Alert>
       ) : null}
-      {result?.state === "failed" ? <Alert color="danger">{result.message}</Alert> : null}
+      {result?.state === "failed" ? <FailureAlert failure={result.failure} /> : null}
     </Stack>
   );
 }
 
+const savedCountFailure = (err: unknown) => describeGoalError("ゴールの取得", err);
 const savedCount = (goal: Goal) => ` ${goal.breakpoints.length} 件`;
 
 /**
@@ -104,7 +106,7 @@ function SavedCountNow({ id }: { id: string }) {
     (signal: AbortSignal) => goals.getGoal({ id }, { signal }).then((res) => ({ goal: res.goal })),
     [goals, id],
   );
-  const now = useFetched(id, fetch, String);
+  const now = useFetched(id, fetch, savedCountFailure);
   return now.state === "loaded" && now.goal ? savedCount(now.goal) : "もの";
 }
 

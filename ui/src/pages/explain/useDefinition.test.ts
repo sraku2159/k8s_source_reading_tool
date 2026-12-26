@@ -23,6 +23,8 @@ describe("useDefinition", () => {
   it("shows why the lookup failed for other errors", async () => {
     const result = lookup("profiling", () => Promise.reject(new ConnectError("boom", Code.Internal)));
     await waitFor(() => expect(result.current.state).toBe("failed"));
-    expect(result.current).toMatchObject({ message: expect.stringContaining("定義の場所の取得") });
+    expect(result.current).toMatchObject({
+      failure: { text: expect.stringContaining("定義の場所の取得"), detail: "[internal] boom" },
+    });
   });
 });

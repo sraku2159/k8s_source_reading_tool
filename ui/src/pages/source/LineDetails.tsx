@@ -1,4 +1,4 @@
-import { Alert, Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
@@ -6,6 +6,7 @@ import { Loading } from "../../ui/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、ステージ、KEP）と、
@@ -49,7 +50,7 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
     case "loading":
       return <Loading>この行の feature gate を調べています。</Loading>;
     case "failed":
-      return <Alert color="danger">{part.message}</Alert>;
+      return <FailureAlert failure={part.failure} />;
     case "loaded":
       if (part.value.length === 0) {
         return null;
@@ -77,7 +78,7 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
     case "loading":
       return <Loading>この行を変更した PR を調べています。</Loading>;
     case "failed":
-      return <Alert color="danger">{part.message}</Alert>;
+      return <FailureAlert failure={part.failure} />;
     case "loaded": {
       const { pullRequests, docs, kepsSkipped } = part.value;
       return (

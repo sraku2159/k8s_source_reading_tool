@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
@@ -9,6 +9,7 @@ import { Loading } from "../ui/Loading";
 import { goalUrl, isValidTitle, subgoalProgress } from "./goal/goals";
 import { useGoals } from "./goal/useGoals";
 import { formatDateTime } from "../api/timestamp";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * ゴールの一覧（docs/decisions/0023-goal-driven-reading.md の1）。確かめたいことを書いてゴールを立てると、そのゴールの
@@ -22,7 +23,7 @@ export function GoalListPage() {
         ゴール
       </Title>
       <NewGoal create={create} />
-      {actionError ? <Alert color="danger">{actionError}</Alert> : null}
+      <FailureAlert failure={actionError} />
       <GoalListView list={list} />
     </Stack>
   );
@@ -70,7 +71,7 @@ function GoalListView({ list }: { list: ReturnType<typeof useGoals>["list"] }) {
     case "loading":
       return <Loading>ゴールを取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.goals.length === 0) {
         return <EmptyState>ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</EmptyState>;

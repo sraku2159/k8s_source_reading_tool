@@ -97,6 +97,8 @@ type ComponentVersion struct {
 	// Version は Kubernetes のバージョン。分からなければゼロ値で、理由を Unknown に書く。
 	Version KubeVersion
 	Unknown string
+	// UnknownDetail は、Unknown の元の誤りの文。なければ空。
+	UnknownDetail string
 }
 
 // SkewState は、組み合わせが範囲に入るか。

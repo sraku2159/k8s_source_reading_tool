@@ -1,6 +1,6 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
-import { failureMessage } from "../../api/failure";
+import { failureNotice, type FailureNotice } from "../../api/failure";
 import type { Access, CorrelationKey, Loss, Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { isStartup } from "./startup";
@@ -158,8 +158,8 @@ export function formatNumbers(rows: readonly StepRow[]): string {
 }
 
 /** トレースを読めなかったときの文。 */
-export function describeTraceError(action: string, err: unknown): string {
-  return failureMessage(action, err, { [Code.NotFound]: "トレースが見つかりません" });
+export function describeTraceError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, { [Code.NotFound]: "トレースが見つかりません" });
 }
 
 /** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットのマーク。 */

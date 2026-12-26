@@ -27,23 +27,26 @@ describe("snapshotsUrl", () => {
 describe("describeSnapshotError", () => {
   it("explains when the cluster was not started in boxes", () => {
     const err = new ConnectError("snapshots are not configured", Code.FailedPrecondition);
-    expect(describeSnapshotError("スナップショットの取得", err)).toBe(
-      "スナップショットの取得に失敗しました。コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます（failed_precondition）: snapshots are not configured",
-    );
+    expect(describeSnapshotError("スナップショットの取得", err)).toEqual({
+      text: "スナップショットの取得に失敗しました。コンポーネントごとのコンテナを使って起動していないか、動いているコンポーネントがありません。スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます。",
+      detail: "[failed_precondition] snapshots are not configured",
+    });
   });
 
   it("tells to remove the breakpoints when the debugger cannot dump", () => {
     const err = new ConnectError("dump etcd: a debugger is attached", Code.FailedPrecondition, {
       [domainErrorHeader]: "debugger-attached",
     });
-    const text = describeSnapshotError("スナップショットの取得", err);
+    const { text, detail } = describeSnapshotError("スナップショットの取得", err);
     expect(text).toContain("ブレークポイントをすべて外してから、取り直してください");
     expect(text).not.toContain("コンテナを使って起動していない");
+    expect(detail).toBe("[failed_precondition] dump etcd: a debugger is attached");
   });
 
-  it("shows only the code and the message for other errors", () => {
-    expect(describeSnapshotError("削除", new ConnectError("boom", Code.Internal))).toBe(
-      "削除に失敗しました（internal）: boom",
-    );
+  it("asks to see the original error for other errors", () => {
+    expect(describeSnapshotError("削除", new ConnectError("boom", Code.Internal))).toEqual({
+      text: "削除に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[internal] boom",
+    });
   });
 });

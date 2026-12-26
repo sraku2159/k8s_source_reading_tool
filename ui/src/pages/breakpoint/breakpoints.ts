@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import {
   BreakpointLocationSchema,
   type Breakpoint,
@@ -7,10 +7,10 @@ import {
   type BreakpointStopped,
 } from "../../gen/ui/v1/ui_pb";
 import {
-  domainErrorKind,
-  failureMessage,
-  failureNotice,
   seeOriginal,
+  domainErrorKind,
+  originalError,
+  failureNotice,
   type FailureNotice,
   type FailureReasons,
 } from "../../api/failure";
@@ -183,8 +183,8 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** ブレークポイントやスタックを読むこと action（例: スタックの取得）に失敗したときの文。 */
-export function describeBreakpointError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeBreakpointError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }
 
 /** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの知らせ。元の誤りは、開いたときだけ見せる。 */
@@ -194,7 +194,7 @@ export function describeBreakpointFailure(action: string, err: unknown): Failure
     return { text: `${action}に失敗しました。${notRunningReason}`, detail: "" };
   }
   if (kind !== undefined && Object.hasOwn(placeReasons, kind)) {
-    return { text: `${action}に失敗しました。${placeReasons[kind]}。`, detail: ConnectError.from(err).rawMessage };
+    return { text: `${action}に失敗しました。${placeReasons[kind]}。`, detail: originalError(err) };
   }
   return failureNotice(action, err, codeDescriptions);
 }

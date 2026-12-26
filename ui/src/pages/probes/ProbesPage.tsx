@@ -3,12 +3,13 @@ import { Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useApi } from "../../api/ApiProvider";
-import { failureMessage } from "../../api/failure";
+import { failureNotice } from "../../api/failure";
 import { useFetched } from "../../api/loadable";
 import { Loading } from "../../ui/Loading";
 import { parseLine } from "../component/code";
 import { emptyProbeForm, type ProbeForm } from "./probes";
 import { ProbeTools } from "./ProbeTools";
+import { FailureText } from "../../ui/FailureAlert";
 
 /**
  * コンポーネントの観測する箇所のページ（#399）。中身は読む画面の横のパネルの「観測する箇所」タブと同じ部品（ProbeTools）。
@@ -56,13 +57,17 @@ function LineProbeTools({ component, file, line }: { component: string; file: st
   };
   return (
     <>
-      {found.state === "failed" ? <Text size="sm">{found.message}</Text> : null}
+      {found.state === "failed" ? (
+        <Text component="div" size="sm">
+          <FailureText failure={found.failure} />
+        </Text>
+      ) : null}
       <ProbeTools component={component} initial={initial} />
     </>
   );
 }
 
 const functionFailure = (err: unknown) =>
-  failureMessage("行を含む関数の読み取り", err, {
+  failureNotice("行を含む関数の読み取り", err, {
     [Code.NotFound]: "この行を含む関数が分からないので、関数の名前を入れてください",
   });

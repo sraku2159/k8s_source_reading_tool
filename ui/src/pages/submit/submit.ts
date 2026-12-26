@@ -5,7 +5,7 @@ import {
   type ObjectKind,
   type RecordingStartFailure,
 } from "../../gen/ui/v1/ui_pb";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import { readManifest } from "./manifest";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
@@ -85,8 +85,8 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
-export function describeFailure(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeFailure(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }
 
 /**

@@ -4,11 +4,12 @@ import { useApi } from "../../api/ApiProvider";
 import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError, splitLines } from "./source";
 import { traceSourceMissingNote, useSourceTrace } from "./sourceTrace";
+import type { FailureNotice } from "../../api/failure";
 
 /** 開いたソースコードの状態。outside はリポジトリの外のファイル。 */
 export type SourcePageState =
   | { state: "loading" }
-  | { state: "failed"; message: string }
+  | { state: "failed"; failure: FailureNotice }
   | { state: "outside" }
   | { state: "loaded"; page: OpenSourceResponse; lines: string[] };
 
@@ -33,9 +34,9 @@ export function useSourcePage(component: string, file: string, line: number): So
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          const note =
-            traceId !== "" && ConnectError.from(err).code === Code.NotFound ? ` ${traceSourceMissingNote}` : "";
-          setState({ state: "failed", message: describeSourceError("ソースコードの読み込み", err) + note });
+          const note = traceId !== "" && ConnectError.from(err).code === Code.NotFound ? traceSourceMissingNote : "";
+          const failure = describeSourceError("ソースコードの読み込み", err);
+          setState({ state: "failed", failure: { ...failure, text: failure.text + note } });
         }
       },
     );

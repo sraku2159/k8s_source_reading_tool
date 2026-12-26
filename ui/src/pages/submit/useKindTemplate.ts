@@ -4,12 +4,13 @@ import { useApi } from "../../api/ApiProvider";
 import { FieldSchemaSchema, type ObjectKind } from "../../gen/ui/v1/ui_pb";
 import { toJsonSchema, type JsonSchema } from "./schema";
 import { describeFailure } from "./submit";
+import type { FailureNotice } from "../../api/failure";
 
 /** 選んだ種類のテンプレートとスキーマを読んだ結果。 */
 export type KindTemplate =
   | { state: "none" }
   | { state: "loading" }
-  | { state: "error"; message: string }
+  | { state: "error"; failure: FailureNotice }
   | { state: "loaded"; schema: JsonSchema };
 
 /**
@@ -37,7 +38,7 @@ export function useKindTemplate(onTemplate: (template: string) => void) {
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          setTemplate({ state: "error", message: describeFailure("テンプレートの取得", err) });
+          setTemplate({ state: "error", failure: describeFailure("テンプレートの取得", err) });
         }
       },
     );

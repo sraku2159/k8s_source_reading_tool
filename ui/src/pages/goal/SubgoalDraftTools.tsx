@@ -18,6 +18,7 @@ import type { SubgoalEdit } from "./goals";
 import { makeStepRange } from "./stepRange";
 import { moveRange, newestTrace, rangeChoices, type SubgoalDraft } from "./subgoalDrafts";
 import { useSubgoalDraft } from "./useSubgoalDraft";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * サブゴールの下書き（docs/decisions/0023-goal-driven-reading.md の 1）。ゴールに結んだトレースから1つを選び（一番新しく
@@ -79,7 +80,7 @@ function DraftFromTraces({
     return <Loading>トレースの一覧を読んでいます</Loading>;
   }
   if (list.state === "failed") {
-    return <Alert color="danger">{list.message}</Alert>;
+    return <FailureAlert failure={list.failure} />;
   }
   if (list.traces.length === 0) {
     return <EmptyState kind="reason">このゴールに結んだトレースは、一覧に残っていません。</EmptyState>;
@@ -148,7 +149,7 @@ function DraftList({
     return <Loading>下書きを作っています</Loading>;
   }
   if (result.state === "failed") {
-    return <Alert color="danger">{result.message}</Alert>;
+    return <FailureAlert failure={result.failure} />;
   }
   if (result.drafts.length === 0) {
     return <EmptyState kind="reason">このトレースには、下書きにできる処理がありません。</EmptyState>;

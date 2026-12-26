@@ -14380,6 +14380,8 @@ type ComponentVersion struct {
 	Version string `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
 	// unknown_reason は、バージョンが分からない理由。分かっていれば空。
 	UnknownReason string `protobuf:"bytes,2,opt,name=unknown_reason,json=unknownReason,proto3" json:"unknown_reason,omitempty"`
+	// unknown_detail は、unknown_reason の元の誤りの文（英語）。なければ空。
+	UnknownDetail string `protobuf:"bytes,3,opt,name=unknown_detail,json=unknownDetail,proto3" json:"unknown_detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14424,6 +14426,13 @@ func (x *ComponentVersion) GetVersion() string {
 func (x *ComponentVersion) GetUnknownReason() string {
 	if x != nil {
 		return x.UnknownReason
+	}
+	return ""
+}
+
+func (x *ComponentVersion) GetUnknownDetail() string {
+	if x != nil {
+		return x.UnknownDetail
 	}
 	return ""
 }
@@ -16555,10 +16564,11 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x11reference_version\x18\x04 \x01(\v2\x1f.kaidoku.ui.v1.ComponentVersionR\x10referenceVersion\x12\x14\n" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x1b\n" +
 	"\tmax_newer\x18\x06 \x01(\x05R\bmaxNewer\x12\x1b\n" +
-	"\tmax_older\x18\a \x01(\x05R\bmaxOlder\"S\n" +
+	"\tmax_older\x18\a \x01(\x05R\bmaxOlder\"z\n" +
 	"\x10ComponentVersion\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
-	"\x0eunknown_reason\x18\x02 \x01(\tR\runknownReason\"\x17\n" +
+	"\x0eunknown_reason\x18\x02 \x01(\tR\runknownReason\x12%\n" +
+	"\x0eunknown_detail\x18\x03 \x01(\tR\runknownDetail\"\x17\n" +
 	"\x15GetDefinitionsRequest\"Q\n" +
 	"\x16GetDefinitionsResponse\x127\n" +
 	"\x06report\x18\x01 \x01(\v2\x1f.kaidoku.ui.v1.DefinitionReportR\x06report\"\x1a\n" +

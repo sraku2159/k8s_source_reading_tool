@@ -4,6 +4,7 @@ import { ErrorDetail } from "../../ui/ErrorDetail";
 import { componentPagePath } from "../component/componentPageLinks";
 import type { RebuildCause } from "../component/settings";
 import { BuildLogCause } from "../overview/BuildFailureAlert";
+import type { FailureNotice } from "../../api/failure";
 
 /**
  * 書き換えたソースでのビルドし直しの失敗。cause は原因を読める所。ビルドの失敗なら、書き換えた画面で直せるように、
@@ -12,21 +13,19 @@ import { BuildLogCause } from "../overview/BuildFailureAlert";
  */
 export function RebuildFailure({
   component,
-  error,
-  detail = "",
+  failure,
   cause,
 }: {
   component: string;
-  error: string;
-  detail?: string;
+  failure: FailureNotice;
   cause?: RebuildCause;
 }) {
   return (
     <Alert color="danger" aria-label="ビルドし直しの失敗">
       <Stack gap="xs">
-        <span>{error}</span>
+        <span>{failure.text}</span>
         {cause === "build" ? <BuildLogCause name={component} /> : null}
-        <ErrorDetail text={detail} />
+        <ErrorDetail text={failure.detail} />
         <Anchor component={Link} to={componentPagePath(component, ".")} size="sm">
           {cause === "start" || cause === "stop"
             ? `${component} を起動し直せなかった原因を見る`

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Code, Group, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Code, Group, Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
@@ -9,6 +9,7 @@ import { Loading } from "../../ui/Loading";
 import { operationLabel, traceLabel, traceUrl } from "../trace/traceList";
 import { formatDateTime } from "../../api/timestamp";
 import { describeGoalError, goalTraceRows } from "./goals";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 const listFailure = (err: unknown) => describeGoalError("トレースの一覧の取得", err);
 
@@ -44,7 +45,7 @@ function TraceRows({ traceIds }: { traceIds: readonly string[] }) {
     case "loading":
       return <Loading>トレースの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       return (
         <Stack component="ol" aria-label="このゴールのトレース" gap={4} m={0} p={0} style={{ listStyle: "none" }}>

@@ -139,7 +139,9 @@ describe("LogsPage", () => {
         },
       }),
     );
-    expect((await screen.findByRole("alert")).textContent).toBe("nope は定義にないコンポーネントです。");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "nope は定義にないコンポーネントです。元の誤りを見る[not_found] component nope: not found",
+    );
   });
 });
 

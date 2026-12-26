@@ -208,9 +208,10 @@ describe("definitions in the list", () => {
 
 describe("messages and links", () => {
   it("describes a failed action", () => {
-    expect(describeProbeError("観測する箇所の追加", new ConnectError("bad symbol", Code.InvalidArgument))).toBe(
-      "観測する箇所の追加に失敗しました。定義が正しくありません（invalid_argument）: bad symbol",
-    );
+    expect(describeProbeError("観測する箇所の追加", new ConnectError("bad symbol", Code.InvalidArgument))).toEqual({
+      text: "観測する箇所の追加に失敗しました。定義が正しくありません。",
+      detail: "[invalid_argument] bad symbol",
+    });
   });
 
   it("links to the page with a line filled in", () => {

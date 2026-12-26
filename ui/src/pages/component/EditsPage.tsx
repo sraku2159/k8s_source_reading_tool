@@ -3,14 +3,16 @@ import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { useCallback, useState } from "react";
 import { useParams } from "react-router";
 import { useApi, useEvents } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { readNotice } from "../../api/failure";
 import { type Loadable, useReloadable } from "../../api/loadable";
 import type { SourceEdit } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { groupVersions, type VersionGroups } from "./editVersions";
 import { Loading } from "../../ui/Loading";
 import { VersionCard, VersionTraces } from "./VersionCard";
-import { ReadFailure } from "../../ui/ReadFailure";
+import { FailureAlert } from "../../ui/FailureAlert";
+
+const listFailure = (err: unknown) => readNotice("バージョンの一覧", err);
 
 /** 版の一覧を読んだ結果。まだビルドしていないコンポーネントは groups を持たない。 */
 type EditsState = Loadable<{ groups?: VersionGroups }>;
@@ -36,7 +38,7 @@ function useEditVersions(component: string): EditsState {
     },
     [sourceEdits, traces, component],
   );
-  const { value, reload } = useReloadable(fetch, errorText);
+  const { value, reload } = useReloadable(fetch, listFailure);
   useEvents("cluster-progress", (p) => {
     if (p.status === "succeeded" || p.status === "failed") {
       reload();
@@ -56,7 +58,7 @@ export function EditsPage() {
     case "loading":
       return <Loading>バージョンの一覧を取得中</Loading>;
     case "failed":
-      return <ReadFailure what="バージョンの一覧" detail={loaded.message} />;
+      return <FailureAlert failure={loaded.failure} />;
     case "loaded":
       return loaded.groups ? (
         <EditsView groups={loaded.groups} />

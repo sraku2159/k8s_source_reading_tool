@@ -1,5 +1,5 @@
 import { Code } from "@connectrpc/connect";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** ソースコードの1行の、識別子とそれ以外の部分。column は識別子の頭の、行の頭からのバイトの位置（1 から）。 */
 export type SourceToken = { kind: "text"; text: string } | { kind: "ident"; text: string; column: number };
@@ -80,8 +80,8 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** 操作 action（例: ソースコードの読み込み）に失敗したときの文。 */
-export function describeSourceError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeSourceError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }
 
 /** コミットのハッシュの短い形（頭の 12 文字）。 */

@@ -39,22 +39,6 @@ function reasonFor(e: ConnectError, reasons: FailureReasons): string | undefined
   return known ?? reasons[e.code] ?? commonReasons[e.code];
 }
 
-/** Connect の誤りの種類の名前（例: Code.AlreadyExists は already_exists）。 */
-export function codeName(code: Code): string {
-  return Code[code].replace(/(?<!^)([A-Z])/g, "_$1").toLowerCase();
-}
-
-/**
- * 操作 action（例: 送信）に失敗したときの文。誤りに domainReasons、reasons、commonReasons の順に理由があれば添え、種類の名前と
- * バックエンドの文を含める（例: 送信に失敗しました。同じ名前のオブジェクトがすでにあります（already_exists）: ...）。
- */
-export function failureMessage(action: string, err: unknown, reasons: FailureReasons = {}): string {
-  const e = ConnectError.from(err);
-  const reason = reasonFor(e, reasons);
-  const head = reason ? `${action}に失敗しました。${reason}` : `${action}に失敗しました`;
-  return `${head}（${codeName(e.code)}）: ${e.rawMessage}`;
-}
-
 /** 失敗の知らせ。text は使う人に向けた文、detail は元の誤りの文（英語）で、開いたときだけ見せる（ErrorDetail）。なければ空。 */
 export interface FailureNotice {
   text: string;
@@ -64,15 +48,64 @@ export interface FailureNotice {
 /** 理由の分からない失敗で、元の誤りを見てもらう文。元の誤り（ErrorDetail）と一緒に出す。 */
 export const seeOriginal = "原因は「元の誤りを見る」で確かめてください";
 
-/**
- * failureMessage と同じ理由を選び、バックエンドの文を分けて返す。理由が分からなければ、元の誤りを見てもらう文にする。
- */
-export function failureNotice(action: string, err: unknown, reasons: FailureReasons = {}): FailureNotice {
-  const e = ConnectError.from(err);
-  return { text: `${action}に失敗しました。${reasonFor(e, reasons) ?? seeOriginal}。`, detail: e.rawMessage };
+/** text だけの知らせ。元の誤りがないか、text がすべてを伝えているときに使う。 */
+export function plainNotice(text: string): FailureNotice {
+  return { text, detail: "" };
 }
 
-/** 誤りを、そのまま画面に出す文にする（Error ならその文、ほかは文字列にしたもの）。 */
-export function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+/** 日本語の理由が分からない失敗の知らせ。text（例: 起動に失敗しました）に、元の誤り detail を見てもらう文を続ける。detail が空なら
+ * 続けない。 */
+export function unexplainedNotice(text: string, detail: string): FailureNotice {
+  return detail === "" ? plainNotice(`${text}。`) : { text: `${text}。${seeOriginal}。`, detail };
+}
+
+/**
+ * 誤りの理由。誤りに domainReasons、reasons、commonReasons の順に理由があれば、それを返す。なければ undefined。
+ */
+export function failureReason(err: unknown, reasons: FailureReasons = {}): string | undefined {
+  return isUnreachable(err) ? commonReasons[Code.Unavailable] : reasonFor(ConnectError.from(err), reasons);
+}
+
+/** 元の誤りの文。Connect の誤りなら、種類の名前を頭に付ける（例: [not_found] no such trace）。 */
+export function originalError(err: unknown): string {
+  return ConnectError.from(err).message;
+}
+
+/**
+ * 操作 action（例: 送信）に失敗したときの知らせ。理由（failureReason）が分からなければ、元の誤りを見てもらう文にする。
+ * 例: 「送信に失敗しました。同じ名前のオブジェクトがすでにあります。」
+ */
+export function failureNotice(action: string, err: unknown, reasons: FailureReasons = {}): FailureNotice {
+  const reason = failureReason(err, reasons) ?? seeOriginal;
+  return { text: `${action}に失敗しました。${reason}。`, detail: originalError(err) };
+}
+
+/** what（例: バージョンの一覧）を読めなかったときの知らせ。 */
+export function readNotice(what: string, err: unknown): FailureNotice {
+  const reason = failureReason(err) ?? seeOriginal;
+  return { text: `${what}を読めませんでした。${reason}。`, detail: originalError(err) };
+}
+
+/** 画面に出す知らせを決めてある誤り。知らせを出す所まで、Promise の失敗として運ぶときに投げる。 */
+export class FailureError extends Error {
+  readonly notice: FailureNotice;
+
+  constructor(notice: FailureNotice) {
+    super(notice.text);
+    this.name = "FailureError";
+    this.notice = notice;
+  }
+}
+
+/** 操作 action の失敗 err の知らせ。FailureError なら、運んできた知らせをそのまま返す。 */
+export function noticeOf(action: string, err: unknown): FailureNotice {
+  return err instanceof FailureError ? err.notice : failureNotice(action, err);
+}
+
+/**
+ * バックエンドが動いていないなどで、応答を受け取れなかったか。ブラウザの fetch は、つながらないと TypeError で失敗し、
+ * connect-web はそれを unknown の ConnectError で包む。包まれていない TypeError は画面のコードの誤りなので、含めない。
+ */
+function isUnreachable(err: unknown): boolean {
+  return err instanceof ConnectError && err.code === Code.Unknown && err.cause instanceof TypeError;
 }

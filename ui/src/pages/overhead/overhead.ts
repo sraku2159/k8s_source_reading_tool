@@ -1,7 +1,7 @@
 import type { Duration } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { durationMs, formatMs } from "../../api/duration";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import {
   OverheadMeasurementState,
   type GetOverheadMeasurementResponse,
@@ -18,7 +18,7 @@ export const maxRuns = 100;
  * 失敗のとき traceId は、記録を始める前に失敗したなら空。
  */
 export type MeasurementStatus =
-  | { state: "unknown"; message?: string }
+  | { state: "unknown"; failure?: FailureNotice }
   | { state: "idle" }
   | { state: "running"; name: string; runs: number }
   | { state: "succeeded"; name: string; runs: number; traceId: string }
@@ -57,13 +57,13 @@ const startReasons: FailureReasons = {
 };
 
 /** オーバーヘッドの測定を始められなかったときの文。 */
-export function describeStartFailure(err: unknown): string {
-  return failureMessage("オーバーヘッドの測定の開始", err, startReasons);
+export function describeStartFailure(err: unknown): FailureNotice {
+  return failureNotice("オーバーヘッドの測定の開始", err, startReasons);
 }
 
 /** 測定の状態を読めなかったときの文。 */
-export function describeReadFailure(err: unknown): string {
-  return failureMessage("オーバーヘッドの測定の状態の取得", err);
+export function describeReadFailure(err: unknown): FailureNotice {
+  return failureNotice("オーバーヘッドの測定の状態の取得", err);
 }
 
 /** 差（追跡したとき − 追跡しないとき）の表示。増えたときは + を付ける（例: +120 ミリ秒）。 */

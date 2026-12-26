@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
@@ -14,6 +14,7 @@ import { NavigationResult, SelectedIdentifier } from "./SourceNavigation";
 import { useSourcePage } from "./useSourcePage";
 import { useSourceNavigation, type SourceSelection } from "./useSourceNavigation";
 import { sourceTokensNote, useSourceTokens } from "./useSourceTokens";
+import { FailureAlert, FailureText } from "../../ui/FailureAlert";
 
 /** 開いている位置。file はフレームのファイル（ビルドするコンテナの中の絶対パスでもよい）か、リポジトリからの相対パス。 */
 interface SourceLocation {
@@ -68,7 +69,7 @@ function SourceAt({
     case "loading":
       return <Loading>ソースコードを読んでいます。</Loading>;
     case "failed":
-      return <Alert color="danger">{page.message}</Alert>;
+      return <FailureAlert failure={page.failure} />;
     case "outside":
       return <Text size="sm">{outsideRepositoryNote}</Text>;
     case "loaded":
@@ -103,8 +104,8 @@ function SourceBody({
     <>
       <SourceHeading component={component} page={page} />
       {tokensNote ? (
-        <Text size="xs" c="dimmed">
-          {tokensNote}
+        <Text component="div" size="xs" c="dimmed">
+          <FailureText failure={tokensNote} />
         </Text>
       ) : null}
       {range.first > 1 ? (
