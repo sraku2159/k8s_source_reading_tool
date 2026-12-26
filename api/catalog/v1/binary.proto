@@ -1,7 +1,7 @@
 // Go のバイナリのデバッグ情報の読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#833）。
 //
 // internal/adapter/binfo は、組み込みの読み方を YAML のファイル（binary.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の
-// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;
@@ -49,7 +49,7 @@ message GoroutineRegister {
 message RuntimeField {
   // name が ID。使う側のコードが引く名前で、次の3つを必ず書く。
   //   itab-type（itab の中の、中身の型の記述子へのポインタ）、type-size（型の記述子の中の、値の大きさ）、
-  //   pointer-elem（ポインタの型の記述子の中の、指す先の型の記述子へのポインタ）
+  //   pointer-elem（ポインタの型の記述子の中の、参照先の型の記述子へのポインタ）
   string name = 1;
   // names は、型と項目の名前の候補。書いた順に探し、バイナリの DWARF に最初に見つかったものを使う。
   repeated RuntimeFieldName names = 2;

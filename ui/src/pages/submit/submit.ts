@@ -43,7 +43,7 @@ export function kindKey(k: Pick<ObjectKind, "group" | "version" | "kind">): stri
   return `${k.group}/${k.version}/${k.kind}`;
 }
 
-/** 種類の表示名（例: apps/v1 Deployment）。core グループは版だけを出す（例: v1 Pod）。 */
+/** 種類の表示名（例: apps/v1 Deployment）。core グループはバージョンだけを出す（例: v1 Pod）。 */
 export function kindLabel(k: Pick<ObjectKind, "group" | "version" | "kind">): string {
   const apiVersion = k.group === "" ? k.version : `${k.group}/${k.version}`;
   return `${apiVersion} ${k.kind}`;
@@ -73,9 +73,9 @@ export function sortKinds(kinds: readonly ObjectKind[]): ObjectKind[] {
   return kinds.toSorted((a, b) => kindLabel(a).localeCompare(kindLabel(b)));
 }
 
-/** Connect の誤りの種類ごとの説明。ここにない種類は、種類の名前と文だけを出す。 */
+/** Connect のエラーの種類ごとの説明。ここにない種類は、種類の名前と文だけを出す。 */
 const codeDescriptions: FailureReasons = {
-  [Code.InvalidArgument]: "マニフェストに誤りがあるか、kube-apiserver が受け付けませんでした",
+  [Code.InvalidArgument]: "マニフェストが正しくないか、kube-apiserver が受け付けませんでした",
   [Code.AlreadyExists]: "同じ名前のオブジェクトがすでにあります",
   [Code.NotFound]: "対象が見つかりません",
   [Code.FailedPrecondition]: "クラスタの準備ができていません。クラスタを起動してから試してください",
@@ -84,13 +84,13 @@ const codeDescriptions: FailureReasons = {
   [Code.Internal]: "バックエンドでエラーが起きました",
 };
 
-/** 操作 action（例: 送信）に失敗したときの文。Connect の誤りの種類と、バックエンドの文を含める。 */
+/** 操作 action（例: 送信）に失敗したときの文。Connect のエラーの種類と、バックエンドの文を含める。 */
 export function describeFailure(action: string, err: unknown): FailureNotice {
   return failureNotice(action, err, codeDescriptions);
 }
 
 /**
- * 失敗した送信のために始めた記録が、どうなったかの説明。キーは、画面の API が誤りのメタデータで運ぶ状態
+ * 失敗した送信のために始めた記録が、どうなったかの説明。キーは、画面の API がエラーのメタデータで運ぶ状態
  * （internal/adapter/httpapi/submissions.go の recordingState）。トレースへのリンクのあとに続ける。
  */
 const failedRecordingNotes: Readonly<Record<string, string>> = {
@@ -108,7 +108,7 @@ export interface FailedRecording {
   note: string;
 }
 
-/** 送信の誤り err が運ぶ、その送信のために始めた記録。なければ undefined。 */
+/** 送信のエラー err が運ぶ、その送信のために始めた記録。なければ undefined。 */
 export function failedRecording(err: unknown): FailedRecording | undefined {
   const { metadata } = ConnectError.from(err);
   const traceId = metadata.get("Kaidoku-Failed-Recording");
@@ -130,7 +130,7 @@ const recordingReasonLabels: Record<RecordingFailureReason, string> = {
 };
 
 /**
- * 送信の誤り err が、記録を始められなかったために送らなかったものなら、その理由を返す。そうでなければ空の配列を返す。
+ * 送信のエラー err が、記録を始められなかったために送らなかったものなら、その理由を返す。そうでなければ空の配列を返す。
  * バックエンドは、記録を始められなかったとき failed_precondition に RecordingStartFailure を詳細として付ける。
  */
 export function recordingFailures(err: unknown): RecordingStartFailure[] {

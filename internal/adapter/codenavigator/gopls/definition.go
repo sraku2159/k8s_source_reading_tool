@@ -60,7 +60,7 @@ const (
 )
 
 // Builtin は、組み込みの定義（gopls.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
-// 誤りなので（テストで確かめる）、そのときは panic する。
+// エラーなので（テストで確かめる）、そのときは panic する。
 func Builtin() Definition {
 	d, err := LoadDefinition(builtinYAML)
 	if err != nil {
@@ -69,14 +69,14 @@ func Builtin() Definition {
 	return d
 }
 
-// Kind は、この定義を外のファイル（置き場の gopls/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// Kind は、この定義を外のファイル（ディレクトリの gopls/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
 // 「外部注入」）。
 func Kind() definitions.Kind[Definition] {
 	return definitions.Whole("gopls", Builtin, LoadDefinition)
 }
 
 // LoadDefinition は、GoplsDefinition を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、知らない
-// 事実、参照先の外を指すパスは誤りにする。
+// 事実、参照先の外を指すパスはエラーにする。
 func LoadDefinition(b []byte) (Definition, error) {
 	var p catalogv1.GoplsDefinition
 	if err := catalogpb.Unmarshal(b, &p); err != nil {
@@ -109,7 +109,7 @@ func (d Definition) AcceptsGo(version string) bool {
 
 // validate は、定義の形を確かめる。
 func (d Definition) validate() error {
-	// Go のバージョンの形は、条件の値の検査と同じに確かめる。先頭の go は、CompareGoVersions が読めないので誤りにする。
+	// Go のバージョンの形は、条件の値の検査と同じに確かめる。先頭の go は、CompareGoVersions が読めないのでエラーにする。
 	oldest := domain.Condition{Fact: "go", Op: domain.OpGoAtLeast, Value: d.OldestGo}
 	if oldest.Validate() != nil || strings.HasPrefix(d.OldestGo, "go") {
 		return fmt.Errorf("oldestGo: %q is not a Go version: %w", d.OldestGo, domain.ErrInvalidArgument)

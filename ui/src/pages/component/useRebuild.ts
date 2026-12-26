@@ -18,7 +18,7 @@ import {
   type SettingsInput,
 } from "./settings";
 
-/** ビルドし直しを始めたときの知らせ。 */
+/** ビルドし直しを始めたときの通知。 */
 const startedNotice = "ビルドし直しを始めました。進み具合は上の状態に出ます。";
 
 /** ビルドし直しの進み具合。 */
@@ -27,20 +27,20 @@ export interface RebuildStatus {
   sending: boolean;
   /** 始めたビルドし直しが、まだ終わっていないか。 */
   waiting: boolean;
-  /** 最後の結果の知らせ（画面に出す文）。 */
+  /** 最後の結果の通知（画面に出す文）。 */
   notice?: string;
-  /** 最後の失敗の知らせ。 */
+  /** 最後の失敗の通知。 */
   error?: FailureNotice;
   /** 最後の失敗が、始めたあとのビルドか起動の失敗なら、その手順。 */
   failedStep?: RebuildStep;
 }
 
-/** ビルドし直したコンポーネントの起動を、最初から記録するかの選択と、記録できなかった知らせ。 */
+/** ビルドし直したコンポーネントの起動を、最初から記録するかの選択と、記録できなかった通知。 */
 export interface RecordChoice {
   /** 次のビルドし直しで、起動を最初から記録するか。 */
   record: boolean;
   setRecord: (record: boolean) => void;
-  /** 最後のビルドし直しで、起動を記録できなかったことの知らせ。 */
+  /** 最後のビルドし直しで、起動を記録できなかったことの通知。 */
   unrecorded: readonly Unrecorded[];
 }
 
@@ -52,13 +52,13 @@ export interface RebuildResult extends RebuildStatus {
 
 /** ビルドし直しの進み具合と、ビルドし直す操作。 */
 export interface Rebuild extends RebuildResult, RecordChoice {
-  /** 今重ねている書き換えの版の ID（component-state のイベントで更新する）。重ねていなければ空。 */
+  /** 今重ねている書き換えのバージョンの ID（component-state のイベントで更新する）。重ねていなければ空。 */
   edit: string;
   /** 進行中のクラスタの操作の名前（なければ空）。進行中はビルドし直せない（頼んでもバックエンドが断る）。 */
   operation: string;
   /**
-   * settings でビルドし直す。edit は重ねる書き換えの版の ID で、空なら重ねない。渡さなければ、今重ねている版を
-   * 押したときに GetStatus で読み、その版を重ねたままにする（RebuildComponent は前の版を引き継がないため）。
+   * settings でビルドし直す。edit は重ねる書き換えのバージョンの ID で、空なら重ねない。渡さなければ、今重ねているバージョンを
+   * 押したときに GetStatus で読み、そのバージョンを重ねたままにする（RebuildComponent は前のバージョンを引き継がないため）。
    */
   rebuild: (settings: SettingsInput, edit?: string) => void;
 }
@@ -72,7 +72,7 @@ export function useRebuild(component: string): Rebuild {
   const [status, setStatus] = useState<RebuildStatus>({ sending: false, waiting: false });
   const { states } = useComponentStates();
   const { operation, reload: reloadOperation } = useRunningOperation();
-  // 終わりの知らせを受け取れなかった（バックエンドの再起動など）とき、押せないままにならないように、進行中の操作がなくなったら待つのを
+  // 終わりの通知を受け取れなかった（バックエンドの再起動など）とき、押せないままにならないように、進行中の操作がなくなったら待つのを
   // やめる。
   const [lastOperation, setLastOperation] = useState(operation);
   if (operation !== lastOperation) {
@@ -81,7 +81,7 @@ export function useRebuild(component: string): Rebuild {
       setStatus({ ...status, waiting: false });
     }
   }
-  // いまのビルドし直しで失敗した手順。終わりの知らせ（rebuild）は、どの手順で失敗したかを持たないので、先に届くものを覚える。
+  // いまのビルドし直しで失敗した手順。終わりの通知（rebuild）は、どの手順で失敗したかを持たないので、先に届くものを覚える。
   const failedStep = useRef<RebuildStep>(undefined);
   const [record, setRecord] = useState(false);
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
@@ -97,7 +97,7 @@ export function useRebuild(component: string): Rebuild {
             (res) => currentEdit(res.components, component),
             (err: unknown) => Promise.reject(new FailureError(currentEditNotice(err))),
           );
-    // 失敗は、どちらも画面に出す知らせを持つ FailureError にして、最後にまとめて出す。
+    // 失敗は、どちらも画面に出す通知を持つ FailureError にして、最後にまとめて出す。
     layered
       .then((e) =>
         cluster.rebuildComponent({ component, settings, edit: e, record }).then(
@@ -140,7 +140,7 @@ export function useRebuild(component: string): Rebuild {
     operation,
     record,
     setRecord,
-    // 起動するのはこのコンポーネントだけなので、対象のない知らせも、このコンポーネントのものとして出す。
+    // 起動するのはこのコンポーネントだけなので、対象のない通知も、このコンポーネントのものとして出す。
     unrecorded: unrecorded.map((u) => ({ target: u.target || component, error: u.error })),
     rebuild,
   };

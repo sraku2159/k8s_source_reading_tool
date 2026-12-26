@@ -14,7 +14,7 @@ import (
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
-// stubLogs は port.LogSource の偽物。Logs を呼ぶと、それまでの行（past）を流してから、push した行を流す。
+// stubLogs は port.LogSource のフェイク。Logs を呼ぶと、それまでの行（past）を流してから、push した行を流す。
 // 知らない名前には domain.ErrNotFound を返す。
 type stubLogs struct {
 	mu    sync.Mutex
@@ -60,7 +60,7 @@ func (s *stubLogs) Logs(ctx context.Context, name domain.ComponentName, kind dom
 	return ch, nil
 }
 
-// push は、開いている流れに行を足す。流れがなければ、それまでの行に足す。
+// push は、開いているストリームに行を足す。ストリームがなければ、それまでの行に足す。
 func (s *stubLogs) push(name domain.ComponentName, kind domain.LogKind, texts ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,7 +75,7 @@ func (s *stubLogs) push(name domain.ComponentName, kind domain.LogKind, texts ..
 	}
 }
 
-// end は、開いている流れを閉じる（ログの元が終わったとき）。
+// end は、開いているストリームを閉じる（ログの元が終わったとき）。
 func (s *stubLogs) end(name domain.ComponentName, kind domain.LogKind) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,7 +86,7 @@ func (s *stubLogs) end(name domain.ComponentName, kind domain.LogKind) {
 	}
 }
 
-// opened は、name と kind の流れが開いているかどうか。
+// opened は、name と kind のストリームが開いているかどうか。
 func (s *stubLogs) opened(name domain.ComponentName, kind domain.LogKind) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -94,7 +94,7 @@ func (s *stubLogs) opened(name domain.ComponentName, kind domain.LogKind) bool {
 	return ok
 }
 
-// readLines は、流れから応答を読み、空でない応答の行の文字を want 行そろうまで集める。空の応答の数も返す。
+// readLines は、ストリームから応答を読み、空でない応答の行の文字を want 行そろうまで集める。空の応答の数も返す。
 func readLines(t *testing.T, stream *connect.ServerStreamForClient[uiv1.WatchLogsResponse], want int) (texts []string, empty int) {
 	t.Helper()
 	for len(texts) < want {
@@ -139,7 +139,7 @@ func TestWatchLogsSendsPastThenNewLines(t *testing.T) {
 	}
 }
 
-// 何も増えないあいだも、空の応答を一定の間隔で送り、閉じたら流れを終える。閉じると元の流れも閉じる。
+// 何も増えないあいだも、空の応答を一定の間隔で送り、閉じたらストリームを終える。閉じると元のストリームも閉じる。
 func TestWatchLogsHeartbeatAndEnd(t *testing.T) {
 	f := newFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -173,7 +173,7 @@ func TestWatchLogsHeartbeatAndEnd(t *testing.T) {
 		t.Errorf("lines before the end = %q, want [last]", texts)
 	}
 
-	// 利用者が流れを閉じると、元の流れも閉じる。
+	// 利用者がストリームを閉じると、元のストリームも閉じる。
 	stream2, err := f.clusterClient().WatchLogs(ctx, connect.NewRequest(&uiv1.WatchLogsRequest{Component: "etcd", Kind: "run"}))
 	if err != nil {
 		t.Fatal(err)

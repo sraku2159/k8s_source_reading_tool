@@ -21,7 +21,7 @@ type TraceStoreFixture struct {
 }
 
 // RunTraceStore は TraceStore の契約テスト。
-// 要件の「トレースの保存先を偽の実装に差し替えて、トレースを保存してから開き直す」行を確かめる。
+// 要件の「トレースの保存先をフェイク実装に差し替えて、トレースを保存してから開き直す」行を確かめる。
 func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture) {
 	t.Run("SaveAndReopen", func(t *testing.T) {
 		f := newFixture(t)
@@ -283,7 +283,7 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		losses := sampleLosses()
 		must(t, f.Store.AppendStep(ctx, id, steps[0], values[0]), "AppendStep")
 		must(t, f.Store.AppendLoss(ctx, id, losses[0]), "AppendLoss")
-		// 捨てた数の知らせは、ステップやアクセスとは別々に足した順を保つ。
+		// 捨てた数の通知は、ステップやアクセスとは別々に足した順を保つ。
 		must(t, f.Store.AppendAccess(ctx, id, accesses[0]), "AppendAccess")
 		must(t, f.Store.AppendStep(ctx, id, steps[1], values[1]), "AppendStep")
 		must(t, f.Store.AppendLoss(ctx, id, losses[1]), "AppendLoss")
@@ -501,7 +501,7 @@ func sampleSteps() ([]domain.Step, []domain.StepValues) {
 			Keys:  []domain.CorrelationKey{{Kind: domain.KeyWorkqueueKey, Value: "default/sample-0"}},
 		},
 	}
-	// 値の空間と番地（docs/experiments/0027-memory-space.md）も保存して読み出せる。
+	// 値の空間とアドレス（docs/experiments/0027-memory-space.md）も保存して読み出せる。
 	values := []domain.StepValues{
 		{Frames: []domain.FrameValues{{Args: []domain.Value{{Name: "scope", Type: "*handlers.RequestScope", Text: "0xc000123456", Ref: "ref-1", Space: domain.SpaceRegister, PointsTo: domain.SpaceHeap}}}}},
 		{Frames: []domain.FrameValues{
@@ -544,7 +544,7 @@ func sampleResult(steps []domain.Step) domain.TraceResult {
 }
 
 // sampleLosses は、ステップ（sampleSteps）ともアクセス（sampleAccesses）とも重ならない ID の、2つの捨てた数の
-// 知らせを返す。2つ目は時刻の古いものにして、足した順に返すことを確かめる。
+// 通知を返す。2つ目は時刻の古いものにして、足した順に返すことを確かめる。
 func sampleLosses() []domain.TraceLoss {
 	return []domain.TraceLoss{
 		{ID: "lost-1", Lost: domain.LostEvents{Component: "kube-apiserver", Time: sampleTime(2), Count: 7}},

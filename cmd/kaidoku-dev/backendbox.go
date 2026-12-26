@@ -32,31 +32,31 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// backendBoxCommand は、バックエンドの箱でバックエンドとその箱のエージェントを1つのプロセスで動かすサブコマンドの名前
+// backendBoxCommand は、バックエンドのコンテナでバックエンドとそのコンテナのエージェントを1つのプロセスで動かすサブコマンドの名前
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の2と3）。
 const backendBoxCommand = "backend-box"
 
-// backendBoxOptions は、バックエンドの箱の起動のときの設定。
+// backendBoxOptions は、バックエンドのコンテナの起動のときの設定。
 type backendBoxOptions struct {
-	// listen はこの箱のエージェントの API、ui は UI と API を待ち受けるアドレス。ui は箱の中では localhost に
-	// 限らない（箱の提供者が、Mac の localhost だけに出す）。
+	// listen はこのコンテナのエージェントの API、ui は UI と API を待ち受けるアドレス。ui はコンテナの中では localhost に
+	// 限らない（実行環境の提供者が、Mac の localhost だけに出す）。
 	listen      string
 	ui          string
 	credentials string
 	workDir     string
 	// kubeDir は、バックエンドがクラスタに接続する admin の証明書と kubeconfig を、置かれた認証局で作る
-	// ディレクトリ（backendkubeconfig.go）。認証局の鍵をコピーするので、箱の中だけの置き場にし、共有の置き場に置かない。
+	// ディレクトリ（backendkubeconfig.go）。認証局の鍵をコピーするので、コンテナの中だけのディレクトリにし、共有ボリュームに置かない。
 	kubeDir string
-	// agentPort は、ほかの箱のエージェントが待ち受けるポート。componentBoxes はコンポーネントの名前から、それを
-	// 置いた箱の名前へ。buildBox はビルドの箱の名前。どれも内側のネットワークで箱の名前で引く。
+	// agentPort は、ほかのコンテナのエージェントが待ち受けるポート。componentBoxes はコンポーネントの名前から、それを
+	// 置いたコンテナの名前へ。buildBox はビルドのコンテナの名前。どれも内側のネットワークでコンテナの名前で引く。
 	agentPort      int
 	componentBoxes map[domain.ComponentName]string
 	buildBox       string
-	// nodeBox は、模擬する Node の箱の名前（pod-network の権限を持つ箱）。空でなければ、その箱のエージェントに
+	// nodeBox は、模擬する Node のコンテナの名前（pod-network の権限を持つコンテナ）。空でなければ、そのコンテナのエージェントに
 	// Pod のサンドボックスを作らせて、Node に割り当てられた Pod を動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
 	nodeBox string
 	use     map[string]string
-	// definitions は、外の定義の置き場（options.definitions）。
+	// definitions は、外の定義のディレクトリ（options.definitions）。
 	definitions string
 }
 
@@ -64,13 +64,13 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	opts := backendBoxOptions{use: map[string]string{}, componentBoxes: map[domain.ComponentName]string{}}
 	fs := flag.NewFlagSet("kaidoku-dev "+backendBoxCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&opts.listen, "listen", ":7070", "この箱のエージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
-	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（箱の提供者が Mac の localhost だけに出す）")
-	fs.StringVar(&opts.credentials, "credentials", "", "箱の証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
-	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有の置き場。デフォルトはユーザーのキャッシュのディレクトリの下）")
-	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（箱の中だけの置き場。共有の置き場と -workdir の外）")
-	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかの箱のエージェントが待ち受けるポート")
-	fs.Func("component-box", "<コンポーネント>=<箱の名前>: コンポーネントを置いた箱（必須、複数回指定できる）", func(s string) error {
+	fs.StringVar(&opts.listen, "listen", ":7070", "このコンテナのエージェントの API を待ち受けるアドレス（構成の内側のネットワーク）")
+	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（実行環境の提供者が Mac の localhost だけに出す）")
+	fs.StringVar(&opts.credentials, "credentials", "", "コンテナの証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
+	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有ボリュームの中。デフォルトはユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（コンテナの中だけのディレクトリ。共有ボリュームと -workdir の外）")
+	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかのコンテナのエージェントが待ち受けるポート")
+	fs.Func("component-box", "<コンポーネント>=<コンテナの名前>: コンポーネントを置いたコンテナ（必須、複数回指定できる）", func(s string) error {
 		name, box, ok := strings.Cut(s, "=")
 		if !ok || name == "" || box == "" {
 			return fmt.Errorf("want <component>=<box>, got %q", s)
@@ -78,8 +78,8 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		opts.componentBoxes[domain.ComponentName(name)] = box
 		return nil
 	})
-	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドの箱の名前（必須）")
-	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node の箱の名前。指定すると、その箱で Node に割り当てられた Pod を動かす")
+	fs.StringVar(&opts.buildBox, "build-box", "", "ビルドのコンテナの名前（必須）")
+	fs.StringVar(&opts.nodeBox, "node-box", "", "模擬する Node のコンテナの名前。指定すると、そのコンテナで Node に割り当てられた Pod を動かす")
 	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
@@ -123,13 +123,13 @@ func within(dir, parent string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// dialAgent は、箱の名前から、その箱のエージェントのクライアントを作る。
+// dialAgent は、コンテナの名前から、そのコンテナのエージェントのクライアントを作る。
 type dialAgent func(box string) (agent.API, error)
 
-// dialSandboxes は、箱の名前から、その箱のエージェントの Pod のサンドボックスの操作のクライアントを作る。
+// dialSandboxes は、コンテナの名前から、そのコンテナのエージェントの Pod のサンドボックスの操作のクライアントを作る。
 type dialSandboxes func(box string) (agent.SandboxAPI, error)
 
-// agentDialer は、creds のバックエンドのクライアントの証明書で、箱の名前を確かめて addr(box) のエージェントにつなぐ。
+// agentDialer は、creds のバックエンドのクライアントの証明書で、コンテナの名前を確かめて addr(box) のエージェントにつなぐ。
 func agentDialer(creds domain.AgentCredentials, addr func(box string) string) dialAgent {
 	return func(box string) (agent.API, error) {
 		cfg, err := agentClientConfig(creds, addr, box)
@@ -140,7 +140,7 @@ func agentDialer(creds domain.AgentCredentials, addr func(box string) string) di
 	}
 }
 
-// sandboxDialer は、agentDialer と同じつなぎ方で、箱のエージェントのサンドボックスの操作につなぐ。
+// sandboxDialer は、agentDialer と同じつなぎ方で、コンテナのエージェントのサンドボックスの操作につなぐ。
 func sandboxDialer(creds domain.AgentCredentials, addr func(box string) string) dialSandboxes {
 	return func(box string) (agent.SandboxAPI, error) {
 		cfg, err := agentClientConfig(creds, addr, box)
@@ -151,7 +151,7 @@ func sandboxDialer(creds domain.AgentCredentials, addr func(box string) string) 
 	}
 }
 
-// agentClientConfig は、creds のバックエンドのクライアントの証明書で、箱の名前を確かめて addr(box) につなぐ設定を返す。
+// agentClientConfig は、creds のバックエンドのクライアントの証明書で、コンテナの名前を確かめて addr(box) につなぐ設定を返す。
 func agentClientConfig(creds domain.AgentCredentials, addr func(box string) string, box string) (agentrpc.ClientConfig, error) {
 	tlsConfig, err := agentrpc.ClientTLSConfig(creds, box)
 	if err != nil {
@@ -161,9 +161,9 @@ func agentClientConfig(creds domain.AgentCredentials, addr func(box string) stri
 	return agentrpc.ClientConfig{HTTPClient: &http.Client{Transport: transport}, BaseURL: "https://" + addr(box)}, nil
 }
 
-// nodeAgents は、agents のうち、模擬する Node の箱（nodeBox）に置いたコンポーネントのエージェントだけを返す。Service への
-// アクセスの観測は、kube-proxy が規則を書く Node の箱の network namespace でだけ取り付ける（0030）。ほかの箱の
-// コンポーネントは観測の取り付ける先がない（記録は domain.ErrNotFound として飛ばす）。nodeBox が空なら空を返す。
+// nodeAgents は、agents のうち、模擬する Node のコンテナ（nodeBox）に置いたコンポーネントのエージェントだけを返す。Service への
+// アクセスの観測は、kube-proxy が規則を書く Node のコンテナの network namespace でだけアタッチする（0030）。ほかのコンテナの
+// コンポーネントは観測のアタッチする先がない（記録は domain.ErrNotFound として飛ばす）。nodeBox が空なら空を返す。
 func nodeAgents(agents map[domain.ComponentName]agent.API, componentBoxes map[domain.ComponentName]string, nodeBox string) map[domain.ComponentName]agent.API {
 	out := map[domain.ComponentName]agent.API{}
 	if nodeBox == "" {
@@ -177,9 +177,9 @@ func nodeAgents(agents map[domain.ComponentName]agent.API, componentBoxes map[do
 	return out
 }
 
-// boxesRuntime は、componentBoxes の箱のエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
-// ComponentRuntime を作る。同じ箱には1つのクライアントでつなぐ。あわせて、コンポーネントの名前から、それを置いた
-// 箱のエージェントのクライアントを返す（追跡の方式 tracer/agent、スナップショットの snapshots/agent、詳しく記録する関数のスナップショットの captures/agent に渡す）。
+// boxesRuntime は、componentBoxes のコンテナのエージェントに起動などを、buildBox のエージェントにビルドを振り分ける
+// ComponentRuntime を作る。同じコンテナには1つのクライアントでつなぐ。あわせて、コンポーネントの名前から、それを置いた
+// コンテナのエージェントのクライアントを返す（追跡の方式 tracer/agent、スナップショットの snapshots/agent、詳しく記録する関数のスナップショットの captures/agent に渡す）。
 func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string, buildBox string) (*agentruntime.Runtime, map[domain.ComponentName]agent.API, error) {
 	byBox := map[string][]domain.ComponentName{}
 	for _, c := range slices.Sorted(maps.Keys(componentBoxes)) {
@@ -220,8 +220,8 @@ func boxesRuntime(dial dialAgent, componentBoxes map[domain.ComponentName]string
 	return runtime, agents, nil
 }
 
-// runBackendBox は、ctx が終わるまで、UI と API と、この箱のエージェントの API（コンポーネントを置かない）を
-// 受け付ける。コンポーネントのビルドと起動は、ほかの箱のエージェント越しに行う。
+// runBackendBox は、ctx が終わるまで、UI と API と、このコンテナのエージェントの API（コンポーネントを置かない）を
+// 受け付ける。コンポーネントのビルドと起動は、ほかのコンテナのエージェント越しに行う。
 func runBackendBox(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	opts, err := parseBackendBoxOptions(args, stderr)
 	if err != nil {
@@ -238,11 +238,11 @@ func runBackendBox(ctx context.Context, args []string, stdout, stderr io.Writer)
 	return serveBackendBox(ctx, opts, creds, agentDialer(creds, addr), sandboxDialer(creds, addr), stdout, stderr)
 }
 
-// agentsWaitTimeout は、起動のときに、ほかの箱のエージェントが応えるまで待つ上限。箱は同時に作るので、
-// バックエンドの箱が先に動き出すことがある。
+// agentsWaitTimeout は、起動のときに、ほかのコンテナのエージェントが応えるまで待つ上限。コンテナは同時に作るので、
+// バックエンドのコンテナが先に動き出すことがある。
 const agentsWaitTimeout = 2 * time.Minute
 
-// waitForAgents は、すべてのコンポーネントの状態を、それを置いた箱のエージェントから読めるまで待つ。
+// waitForAgents は、すべてのコンポーネントの状態を、それを置いたコンテナのエージェントから読めるまで待つ。
 func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, components []domain.ComponentName, timeout, interval time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -262,7 +262,7 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 	return nil
 }
 
-// releaseTimeout は、前のバックエンドが残した取り付けを外すのを待つ上限。Delve を外せずに強制終了するときの時間より長くする。
+// releaseTimeout は、前のバックエンドが残したデタッチの完了を待つ上限。Delve を外せずに強制終了するときの時間より長くする。
 const releaseTimeout = 20 * time.Second
 
 // releaseLeftovers は、前のバックエンドが付けたまま残したもの（ブレークポイントの Delve、記録の観測など）を、すべてのエージェントに
@@ -286,7 +286,7 @@ func backendKubeconfig(ctx context.Context, opts backendBoxOptions, placed map[s
 	return issueBackendKubeconfig(ctx, catalog, opts.componentBoxes, placed, opts.kubeDir)
 }
 
-// serveBackendBox は runBackendBox の本体。dial で、ほかの箱のエージェントにつなぐ。
+// serveBackendBox は runBackendBox の本体。dial で、ほかのコンテナのエージェントにつなぐ。
 func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.AgentCredentials, dial dialAgent, dialSandbox dialSandboxes, stdout, stderr io.Writer) (err error) {
 	runtime, agents, err := boxesRuntime(dial, opts.componentBoxes, opts.buildBox)
 	if err != nil {
@@ -322,7 +322,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 			ui.Close()
 		}
 	}()
-	// 追跡は、コンポーネントを置いた箱のエージェントが、箱の中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
+	// 追跡は、コンポーネントを置いたコンテナのエージェントが、コンテナの中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
 	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
 	if err != nil {
@@ -342,7 +342,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	return serveBackendAndAgent(ctx, cancel, a, ui, srv, agentLn, log)
 }
 
-// nodePods は、nodeBox の箱のエージェントのサンドボックスで、模擬する Node に割り当てられた Pod を動かす実装を返す。
+// nodePods は、nodeBox のコンテナのエージェントのサンドボックスで、模擬する Node に割り当てられた Pod を動かす実装を返す。
 // nodeBox が空なら nil（Pod は動かさない）。nodeIP は Pod の status.hostIP に書く。
 func nodePods(nodeBox, nodeIP string, dial dialSandboxes, kubeconfig string) (port.PodSimulator, error) {
 	if nodeBox == "" {
@@ -383,7 +383,7 @@ func nodeOfBox(ctx context.Context, r hostResolver, nodeBox string) (simulatedNo
 	return simulatedNode{}, fmt.Errorf("address of box %q: no IPv4 address in %v", nodeBox, addrs)
 }
 
-// serveBackendAndAgent は、UI と API のサーバー（ui）と箱のエージェントのサーバー（agentLn）を動かす。どちらかが
+// serveBackendAndAgent は、UI と API のサーバー（ui）とコンテナのエージェントのサーバー（agentLn）を動かす。どちらかが
 // 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。
 func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app, ui net.Listener, srv *http.Server, agentLn net.Listener, log *slog.Logger) error {
 	errc := make(chan error, 2)
@@ -405,7 +405,7 @@ func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app
 	return err
 }
 
-// listenOwnAgent は、バックエンドの箱のエージェント（コンポーネントを持たない）のサーバーを作り、addr で待ち受ける。
+// listenOwnAgent は、バックエンドのコンテナのエージェント（コンポーネントを持たない）のサーバーを作り、addr で待ち受ける。
 // サーバーの要求の文脈は ctx にする。
 func listenOwnAgent(ctx context.Context, creds domain.AgentCredentials, addr string) (*http.Server, net.Listener, error) {
 	own, err := agent.New(agent.Config{})

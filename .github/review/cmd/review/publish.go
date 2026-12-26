@@ -33,7 +33,7 @@ func gh(method, path string, in any) ([]byte, error) {
 // bot は、GITHUB_TOKEN で書いたコメントの書き手。
 const bot = "github-actions[bot]"
 
-// publish は、結果を PR のコメントに書く。レビューが最後まで動いていなければ、書いたうえで誤りを返す。
+// publish は、結果を PR のコメントに書く。レビューが最後まで動いていなければ、書いたうえでエラーを返す。
 func publish(call api, repo, pr, commit, packed string) error {
 	r, err := record.Unpack(packed)
 	if err != nil {

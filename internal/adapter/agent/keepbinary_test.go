@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// ハードリンクを張れないときは複製し、持ち主だけが読める権限にする。
+// ハードリンクを張れないときは複製し、所有者だけが読める権限にする。
 func TestKeepBinaryCopiesWhenItCannotLink(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "etcd")
 	if err := os.WriteFile(src, []byte("binary"), 0o755); err != nil {

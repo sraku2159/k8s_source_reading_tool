@@ -92,7 +92,7 @@ func TestBeforeRunIsCalledWhileHeld(t *testing.T) {
 }
 
 // TestComponentThatExitsAtOnce は、起動してすぐ終わるコンポーネントも、動かす前に BeforeRun に渡り、そのあと追跡の対象から
-// 外れることと、起動が誤りを返すことを確かめる。
+// 外れることと、起動がエラーを返すことを確かめる。
 func TestComponentThatExitsAtOnce(t *testing.T) {
 	b := newBeforeRuns(t)
 	h, ctx := b.h, testContext(t)
@@ -114,7 +114,7 @@ func TestComponentThatExitsAtOnce(t *testing.T) {
 }
 
 // TestWatchersHearAfterBeforeRun は、起動したプロセスを、BeforeRun が戻ってから WatchTargets に知らせることを確かめる。
-// 知らせを受けてデバッガを取り付ける Breakpoints が、BeforeRun の追跡より先に取り付けないようにするため
+// 通知を受けてデバッガをアタッチする Breakpoints が、BeforeRun の追跡より先にアタッチしないようにするため
 // （docs/experiments/0017-ebpf-delve-coexist.md）。
 func TestWatchersHearAfterBeforeRun(t *testing.T) {
 	ctx := testContext(t)
@@ -128,7 +128,7 @@ func TestWatchersHearAfterBeforeRun(t *testing.T) {
 		}
 	}
 	h := newHarness(t,
-		// Lease は、前のプロセスを止めてから新しいプロセスを作るまでのあいだに消す。止めたときの知らせをここで読み捨てる。
+		// Lease は、前のプロセスを止めてから新しいプロセスを作るまでのあいだに消す。止めたときの通知をここで読み捨てる。
 		withLeases(leaseFunc(func() { drain() })),
 		withBeforeRun(func(context.Context, usecase.Launch) {
 			if drain() {

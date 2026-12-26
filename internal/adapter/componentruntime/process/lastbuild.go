@@ -17,8 +17,8 @@ import (
 // 下に置くと、古い複製の片付けで消える）。
 const lastBuildFile = "last-build.json"
 
-// lastBuild は、最後に成功したビルドの記録。エージェントを起動し直しても（同じ置き場で New し直しても）、前の
-// ビルドの複製で起動でき、LastBuild が前の成功を返すように、置き場に残す（#385）。
+// lastBuild は、最後に成功したビルドの記録。エージェントを起動し直しても（同じディレクトリで New し直しても）、前の
+// ビルドの複製で起動でき、LastBuild が前の成功を返すように、ディレクトリに残す（#385）。
 // このパッケージの中だけで読み書きするファイルで、ほかの言語の実装と共有する約束ではない。
 type lastBuild struct {
 	// Binary は、成功したビルドの複製の絶対パス（<Dir>/<コンポーネント>/builds/build-*/<バイナリ>）。
@@ -45,7 +45,7 @@ func encodeLastBuild(binary string, settings domain.Settings, at time.Time) ([]b
 }
 
 // decodeLastBuild は、ファイルの中身 data を記録として読む。複製のパスが builds（そのコンポーネントの複製を
-// 置くディレクトリ）のすぐ下のディレクトリの中のファイルでなければ断る（記録が書き換えられても、置き場の外の
+// 置くディレクトリ）のすぐ下のディレクトリの中のファイルでなければ断る（記録が書き換えられても、ディレクトリの外の
 // ファイルを起動しないため）。
 func decodeLastBuild(data []byte, builds string) (lastBuild, error) {
 	var b lastBuild

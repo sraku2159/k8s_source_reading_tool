@@ -1,5 +1,5 @@
-// Package loadbias は、プロセスがバイナリを読み込んだ番地と、バイナリの番地（リンクしたときの番地）の差を求める。
-// eBPF の追跡と Delve のアダプタが、デバッグ情報の番地を実行中の番地に直すのに使う。
+// Package loadbias は、プロセスがバイナリを読み込んだアドレスと、バイナリのアドレス（リンクしたときのアドレス）の差を求める。
+// eBPF の追跡と Delve のアダプタが、デバッグ情報のアドレスを実行中のアドレスに直すのに使う。
 package loadbias
 
 import (
@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// Of は、プロセス pid がバイナリ path を読み込んだ番地と、バイナリの番地の差を返す。位置に依存しないビルド（PIE）で
-// なければ 0。PIE なら、/proc/<pid>/maps でファイルの先頭を写した番地から求める。
+// Of は、プロセス pid がバイナリ path を読み込んだアドレスと、バイナリのアドレスの差を返す。位置に依存しないビルド（PIE）で
+// なければ 0。PIE なら、/proc/<pid>/maps でファイルの先頭をコピーしたアドレスから求める。
 func Of(pid int, path string) (uint64, error) {
 	f, err := elf.Open(path)
 	if err != nil {
@@ -49,8 +49,8 @@ func FirstLoad(progs []*elf.Prog) *elf.Prog {
 	return nil
 }
 
-// FromMaps は、/proc/<pid>/maps の中身 maps から、ファイル exe の最初の PT_LOAD（first）を写した行を探し、
-// 読み込んだ番地とバイナリの番地の差を返す。見つからなければ false。
+// FromMaps は、/proc/<pid>/maps の中身 maps から、ファイル exe の最初の PT_LOAD（first）をコピーした行を探し、
+// 読み込んだアドレスとバイナリのアドレスの差を返す。見つからなければ false。
 func FromMaps(maps, exe string, first *elf.Prog) (uint64, bool) {
 	align := first.Align - 1
 	for _, line := range strings.Split(maps, "\n") {

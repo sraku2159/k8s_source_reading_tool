@@ -10,10 +10,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// registry は、エージェントの中に持つもの（追跡、デバッガ、スナップショットを取る仕組みの取り付け）を、
+// registry は、エージェントの中に持つもの（追跡、デバッガ、スナップショットを取る仕組みのアタッチ）を、
 // 推測できない ID で引く表。ネットワークを越えて指すために ID を振る。自分の鍵で守り、ほかの状態の鍵とは分ける。
 type registry[ID ~string, E any] struct {
-	// kind は、知らない ID の誤りに書く名前（"trace" など）。
+	// kind は、知らない ID のエラーに書く名前（"trace" など）。
 	kind string
 
 	mu      sync.Mutex

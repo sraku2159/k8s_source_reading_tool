@@ -81,7 +81,7 @@ func TestNewRejectsRelativeRoot(t *testing.T) {
 	}
 }
 
-// 同じ中身のファイルは版をまたいで1つだけ置き、Delete はほかの版が使う中身を残す。
+// 同じ中身のファイルはバージョンをまたいで1つだけ置き、Delete はほかのバージョンが使う中身を残す。
 func TestBlobsAreSharedAndCollected(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
@@ -148,7 +148,7 @@ func TestRejectsUnknownFormatVersion(t *testing.T) {
 	}
 }
 
-// 版の情報の source がディレクトリの名前と違えば読まず、Delete もほかの参照先のファイルに触らない。
+// バージョンの情報の source がディレクトリの名前と違えば読まず、Delete もほかの参照先のファイルに触らない。
 func TestRejectsVersionWhoseSourceDiffersFromItsDirectory(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
@@ -185,7 +185,7 @@ func TestRejectsSourceNamesThatAreNotDirectories(t *testing.T) {
 	}
 }
 
-// 同じ root を指す別の Store が同時に残しても、どの版も読め、seq は重ならない。
+// 同じ root を指す別の Store が同時に残しても、どのバージョンも読め、seq は重ならない。
 func TestConcurrentStoresOnOneRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "edits")
 	var stores [4]*Store

@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 追跡は、定義のある対象にだけ取り付ける。接続の観測は、定義がなくても、あとで起動するものも、コンポーネントごとに1つ取り付ける。
+// 追跡は、定義のある対象にだけアタッチする。接続の観測は、定義がなくても、あとで起動するものも、コンポーネントごとに1つアタッチする。
 func TestPlanRecording(t *testing.T) {
 	target := func(c domain.ComponentName, pid int) Target {
 		return Target{Process: domain.Process{Component: c, PID: pid}}

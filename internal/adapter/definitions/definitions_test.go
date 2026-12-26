@@ -106,7 +106,7 @@ func TestWithoutExternalDefinitions(t *testing.T) {
 	}
 }
 
-// 誤りが1つでもあれば、その種類は同梱の定義だけにし、どのファイルのどの項目が誤りかを返す。
+// エラーが1つでもあれば、その種類は同梱の定義だけにし、どのファイルのどの項目がエラーかを返す。
 func TestErrorsKeepTheBuiltinDefinitions(t *testing.T) {
 	good := map[string]string{"tables/0.yaml": entry("b", "external")}
 	outside := filepath.Join(write(t, t.TempDir(), map[string]string{"secret.yaml": entry("a", "outside")}), "secret.yaml")

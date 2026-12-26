@@ -7,7 +7,7 @@ import { failureNotice, type FailureNotice, type FailureReasons } from "../../ap
 /** 関数のどこを観測するか（domain.ProbePoint と同じ）。 */
 export type ProbePoint = "entry" | "return" | "line";
 
-/** 観測する箇所を足すフォームの入力。line は入力欄の文字列のまま持つ。 */
+/** 観測する箇所を足すフォームの入力。line は入力フィールドの文字列のまま持つ。 */
 export interface ProbeForm {
   id: string;
   function: string;
@@ -165,6 +165,15 @@ export function describePoint(d: ProbeDefinition, unplaced = false): string {
   }
 }
 
+/**
+ * 関数の名前のあとに続ける、観測する位置の文（例: 「 の入口」、「、pkg/a.go の 42 行目」）。行の位置は「の」を含むので、「の」では
+ * つながない。
+ */
+export function pointAfterFunction(d: ProbeDefinition, unplaced = false): string {
+  const point = describePoint(d, unplaced);
+  return pointOf(d) === "line" ? `、${point}` : ` の${point}`;
+}
+
 /** 定義を、今のビルドのソースに置けなかったか。 */
 export function isUnplaced(p: ListedProbe): boolean {
   return p.unplaced !== UnplacedReason.UNSPECIFIED;
@@ -268,8 +277,8 @@ export function removedMessage(p: ListedProbe): string {
 }
 
 /**
- * 一覧の定義をフォームに入れて直せるか。書き換えた版にない行の定義（not_in_edit）は行が 0 なので、フォームに入れても
- * 送れない。直すには、版のソースで行を選んで足し直す。
+ * 一覧の定義をフォームに入れて直せるか。書き換えのバージョンにない行の定義（not_in_edit）は行が 0 なので、フォームに入れても
+ * 送れない。直すには、バージョンのソースで行を選んで足し直す。
  */
 export function canEditProbe(p: ListedProbe): boolean {
   return !p.notInEdit;
@@ -295,7 +304,7 @@ export const whenEffectiveNote =
 export const linePinNote =
   "行を観測する定義は、今のビルドのコミットと結びつけて持ちます。ビルドのコミットが変わると、その定義は使いません。";
 
-/** 操作の誤りの種類ごとの説明。 */
+/** 操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "このコンポーネントはまだビルドしていないか、この起動のしかたでは観測する箇所を変えられません",

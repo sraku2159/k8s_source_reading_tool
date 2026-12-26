@@ -15,9 +15,9 @@ var (
 	ErrTraceFinished = errors.New("trace already finished")
 	// ErrInvalidPath は、リポジトリの外を指すパスなど、受け付けないパスを表す。
 	ErrInvalidPath = errors.New("invalid path")
-	// ErrInvalidArgument は、空の名前や版など、パス以外の受け付けない入力を表す。
+	// ErrInvalidArgument は、空の名前やバージョンなど、パス以外の受け付けない入力を表す。
 	ErrInvalidArgument = errors.New("invalid argument")
-	// ErrNotReady は、前提の操作（環境の作成、ビルド、取り付けなど）が済んでいないことを表す。
+	// ErrNotReady は、前提の操作（環境の作成、ビルド、アタッチしなど）が済んでいないことを表す。
 	ErrNotReady = errors.New("not ready")
 	// ErrComponentNotRunning は、コンポーネントのプロセスが動いていないことを表す。ErrNotReady の1つで、errors.Is で
 	// ErrNotReady とも一致する。
@@ -35,18 +35,18 @@ var (
 	// リポジトリや参照先がないと分かったときは ErrNotFound にする。
 	ErrSourceUnreachable = errors.New("the source repository is unreachable")
 	// ErrUnfinishedStop は、強制終了したプロセスがまだ残っていて、コンポーネントを止め終えられないことを表す（ほかのデバッガが
-	// 取り付いているときなど）。
+	// アタッチしているときなど）。
 	ErrUnfinishedStop = errors.New("the process has not gone away yet")
 	// ErrConflict は、読んだあとでほかの書き換えが先に入ったため、書き換えなかったことを表す（楽観ロック）。
 	ErrConflict = errors.New("conflict")
 )
 
-// 追跡を取り付けられなかった理由を表すエラー（docs/decisions/0020-submit-when-recording-fails.md）。port.Tracer の実装は、
+// 追跡をアタッチできなかった理由を表すエラー（docs/decisions/0020-submit-when-recording-fails.md）。port.Tracer の実装は、
 // 理由が分かるときにこれらを包んで返す。
 var (
 	// ErrTracefsMissing は、追跡に使う tracefs がない（マウントされていない）ことを表す。
 	ErrTracefsMissing = errors.New("tracefs is missing")
-	// ErrTracingPermission は、eBPF の読み込みや uprobe の取り付けを権限で断られたことを表す。
+	// ErrTracingPermission は、eBPF の読み込みや uprobe のアタッチを権限で断られたことを表す。
 	ErrTracingPermission = errors.New("tracing is not permitted")
 	// ErrAgentUnreachable は、コンポーネントの Box のエージェントにつながらないことを表す。
 	ErrAgentUnreachable = errors.New("agent is unreachable")

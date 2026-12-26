@@ -14,7 +14,7 @@ import (
 // TracerFixture は Tracer の契約テストの入力。
 type TracerFixture struct {
 	Tracer port.Tracer
-	// Target は取り付けるプロセス。
+	// Target はアタッチするプロセス。
 	Target domain.Process
 	// Probe は、Trigger を呼ぶと Target で1回発火する観測する箇所。関数の入口を観測する。
 	Probe domain.Probe
@@ -96,7 +96,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		s, err := f.Tracer.Attach(ctx, f.Target)
 		must(t, err, "Attach")
 		t.Cleanup(func() { _ = s.Detach(ctx) })
-		// Detail を上げることは、取り付けたまま定義を置き換えればできる。置き換えた後の観測から効く。
+		// Detail を上げることは、アタッチしたまま定義を置き換えればできる。置き換えた後の観測から効く。
 		for _, detail := range []domain.DetailLevel{domain.DetailStep, domain.DetailFull} {
 			p := f.Probe
 			p.Detail = detail
@@ -201,7 +201,7 @@ func RunTracer(t *testing.T, newFixture func(t *testing.T) TracerFixture) {
 		if e := receiveEvent(t, s.Events(), WaitTimeout, "event for the valid probe"); e.Probe != f.Probe.ID {
 			t.Errorf("event for %q, want %q", e.Probe, f.Probe.ID)
 		}
-		// 誤りを直して置き直せば、すべて観測できる。
+		// エラーを直して置き直せば、すべて観測できる。
 		mustSetProbes(t, s, []domain.Probe{f.Probe}, "SetProbes after fixing")
 	})
 
@@ -469,7 +469,7 @@ func drain[T any](ch <-chan T, f func(T)) {
 }
 
 // receiveEvent は、追跡のチャネルから1つ受け取り、それが決まり（domain.TracerEvent.Validate）を満たす観測した
-// イベントであることを確かめて返す。捨てた数の知らせが届いたら、テストを止める（溢れさせていないので）。
+// イベントであることを確かめて返す。捨てた数の通知が届いたら、テストを止める（溢れさせていないので）。
 func receiveEvent(t *testing.T, ch <-chan domain.TracerEvent, timeout time.Duration, what string) domain.Event {
 	t.Helper()
 	e := receive(t, ch, timeout, what)

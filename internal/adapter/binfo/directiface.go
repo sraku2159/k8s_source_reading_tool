@@ -23,7 +23,7 @@ func (b *Binary) directBits() []descriptorBit {
 	return out
 }
 
-// directCache は、型の記述子の番地から、DirectInterface の答えを覚える。ゼロ値で使える。
+// directCache は、型の記述子のアドレスから、DirectInterface の応答を覚える。ゼロ値で使える。
 type directCache struct {
 	mu    sync.Mutex
 	known map[uint64]bool
@@ -45,7 +45,7 @@ func (c *directCache) put(addr uint64, direct bool) {
 	c.known[addr] = direct
 }
 
-// DirectInterface は、型の記述子（runtime._type）の番地 addr の型が、interface の data に値を直接置く型かを返す。
+// DirectInterface は、型の記述子（runtime._type）のアドレス addr の型が、interface の data に値を直接置く型かを返す。
 // どの型をそう置くかはコンパイラが決め、Go のバージョンで違うので、バイナリの中の記述子から読む。記述子を読めないか、どのビットを
 // 見るか分からなければ ok が false。並行に呼んでよい。
 func (b *Binary) DirectInterface(addr uint64) (direct, ok bool) {

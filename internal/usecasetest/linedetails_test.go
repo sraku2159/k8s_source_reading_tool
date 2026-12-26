@@ -52,8 +52,8 @@ func newLineDetailsHarness(t *testing.T) *lineDetailsHarness {
 	return h
 }
 
-// TestLineDetailsInfo は、拡張性の受入条件の「周辺情報の取得元を偽の実装に差し替えて、ソースコードの行を選ぶ」
-// （偽の取得元が返した PR と KEP が表示される）を確かめる。参照先は、そのコンポーネントの最後のビルドのもの。
+// TestLineDetailsInfo は、拡張性の受入条件の「周辺情報の取得元をフェイク実装に差し替えて、ソースコードの行を選ぶ」
+// （フェイクの取得元が返した PR と KEP が表示される）を確かめる。参照先は、そのコンポーネントの最後のビルドのもの。
 func TestLineDetailsInfo(t *testing.T) {
 	h := newLineDetailsHarness(t)
 	want := domain.LineInfo{PullRequests: []domain.PullRequest{{

@@ -15,8 +15,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 箱に分けたとき（-host kube-apiserver=<箱>）だけ、kubeconfig の server を kube-apiserver の箱にする。
-// 1つのマシン（-host なし）では空にして、process の既定（https://localhost:6443）のままにする。
+// コンテナに分けたとき（-host kube-apiserver=<コンテナ>）だけ、kubeconfig の server を kube-apiserver のコンテナにする。
+// 1つのマシン（-host なし）では空にして、process のデフォルト（https://localhost:6443）のままにする。
 func TestAPIServerURL(t *testing.T) {
 	for name, tc := range map[string]struct {
 		hosts map[domain.ComponentName]string
@@ -35,7 +35,7 @@ func TestAPIServerURL(t *testing.T) {
 }
 
 // kubeconfig の server のポートは、kube-apiserver の定義が待ち受けるポート（--secure-port）と同じで、準備の確認は
-// 箱の中から 127.0.0.1 の同じポートに行く。
+// コンテナの中から 127.0.0.1 の同じポートに行く。
 func TestAPIServerURLMatchesTheDefinition(t *testing.T) {
 	var def domain.ComponentDefinition
 	for _, d := range componentbuiltin.ControlPlane() {
@@ -59,8 +59,8 @@ func TestAPIServerURLMatchesTheDefinition(t *testing.T) {
 	}
 }
 
-// 箱のエージェントの Env から作った設定は、箱に置いたコンポーネントだけを受け持ち、kube-controller-manager と
-// kube-scheduler の kubeconfig が kube-apiserver の箱を向く。-host のない Env では今までどおり localhost を向き、
+// コンテナのエージェントの Env から作った設定は、コンテナに置いたコンポーネントだけを受け持ち、kube-controller-manager と
+// kube-scheduler の kubeconfig が kube-apiserver のコンテナを向く。-host のない Env では今までどおり localhost を向き、
 // すべてのコンポーネントを受け持つ。
 func TestProcessConfig(t *testing.T) {
 	hosts := map[domain.ComponentName]string{

@@ -30,11 +30,11 @@ type ListedProbe struct {
 	Removed bool
 	// Replaces は、足した定義が、同じ ID の組み込みの定義の代わりになっていること（組み込みのほうは一覧に出さない）。
 	Replaces bool
-	// Inactive は、行を観測する足した定義で、書いたときのソースの版（コミット）が今の参照先と違うこと。行は版で
-	// 変わるので、違う版では使わない（port.ProbeCatalog の決まりと同じ）。
+	// Inactive は、行を観測する足した定義で、書いたときのソースのバージョン（コミット）が今の参照先と違うこと。行はバージョンで
+	// 変わるので、違うバージョンでは使わない（port.ProbeCatalog の決まりと同じ）。
 	Inactive bool
-	// NotInEdit は、行を観測する定義で、ビルドに重ねた書き換えの版がその行を書き換えたか消したこと。版の中身に
-	// 対応する行がないので、Probe.Line は 0 にする（ProbeEditor.List だけが付ける）。その版の記録には使わない。
+	// NotInEdit は、行を観測する定義で、ビルドに重ねた書き換えのバージョンがその行を書き換えたか消したこと。バージョンの中身に
+	// 対応する行がないので、Probe.Line は 0 にする（ProbeEditor.List だけが付ける）。そのバージョンの記録には使わない。
 	NotInEdit bool
 	// Missing は、外した組み込みの定義の ID が、今の組み込みの定義にないこと（ツールを新しくしてなくなった ID。ゴールに残した
 	// 外した ID で起きる。docs/decisions/0031-goal-store.md の案2）。記録には効かない。Probe は ID と Component だけを持ち、
@@ -72,7 +72,7 @@ func NewProbeOverrides(base port.ProbeCatalog) *ProbeOverrides {
 }
 
 // ProbesFor は、base の定義から外したものと足した定義で置き換えたものを除き、足した定義をその後ろに足して返す
-// （port.ProbeCatalog）。行を観測する足した定義は、書いたときの版と src の版が同じときだけ返す。
+// （port.ProbeCatalog）。行を観測する足した定義は、書いたときのバージョンと src のバージョンが同じときだけ返す。
 func (o *ProbeOverrides) ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error) {
 	base, err := o.base.ProbesFor(ctx, component, src)
 	if err != nil {
@@ -112,7 +112,7 @@ func (o *ProbeOverrides) Check(ctx context.Context, p domain.Probe, src domain.R
 }
 
 // List は、src でのコンポーネントの観測する箇所を、組み込み（base の順。外したものも Removed で出す）、src に置けなかった
-// 組み込み（base の UnplacedFor の順。Unplaced で出す）、足した定義（ID の順。今の版で使わない行の定義も Inactive で
+// 組み込み（base の UnplacedFor の順。Unplaced で出す）、足した定義（ID の順。今のバージョンで使わない行の定義も Inactive で
 // 出す）、組み込みにない外した ID（ID の順。Missing で出す）の順に返す。同じ ID の足した定義で置き換えた組み込みは、
 // 置けなかったものも出さない。
 func (o *ProbeOverrides) List(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]ListedProbe, error) {
@@ -128,8 +128,8 @@ func (o *ProbeOverrides) List(ctx context.Context, component domain.ComponentNam
 }
 
 // Set は、定義を足す。同じコンポーネントで同じ ID の足した定義があれば置き換える。p が domain.Probe.Validate を
-// 満たさなければ domain.ErrInvalidArgument を包んで返す。行を観測する定義は src の版（コミット）で書いたものとして
-// 持ち、その版のときだけ使う。src.Commit が空なら domain.ErrInvalidArgument を返す。
+// 満たさなければ domain.ErrInvalidArgument を包んで返す。行を観測する定義は src のバージョン（コミット）で書いたものとして
+// 持ち、そのバージョンのときだけ使う。src.Commit が空なら domain.ErrInvalidArgument を返す。
 func (o *ProbeOverrides) Set(_ context.Context, p domain.Probe, src domain.ResolvedSource) error {
 	if err := p.Validate(); err != nil {
 		return err
@@ -243,7 +243,7 @@ func newProbeRef(component domain.ComponentName, id domain.ProbeID) (probeRef, e
 	return probeRef{component, id}, nil
 }
 
-// addedProbe は、使う人が足した定義。commit は、行を観測する定義のときだけ、書いたときのソースの版。
+// addedProbe は、使う人が足した定義。commit は、行を観測する定義のときだけ、書いたときのソースのバージョン。
 type addedProbe struct {
 	probe  domain.Probe
 	commit string
@@ -251,7 +251,7 @@ type addedProbe struct {
 
 func (a addedProbe) ref() probeRef { return probeRef{a.probe.Component, a.probe.ID} }
 
-// activeFor は、src の版でこの定義を使うか。
+// activeFor は、src のバージョンでこの定義を使うか。
 func (a addedProbe) activeFor(src domain.ResolvedSource) bool {
 	return a.commit == "" || a.commit == src.Commit
 }

@@ -1,7 +1,7 @@
 // 参照先のビルドに使う Go のバージョンの読み方の定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 //
 // sourceversion は、組み込みの定義を YAML のファイル（goversion.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の JSON の
-// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。意味は
+// 形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。意味は
 // internal/core/domain/goversionfiles.go の GoVersionRules と同じ。
 syntax = "proto3";
 

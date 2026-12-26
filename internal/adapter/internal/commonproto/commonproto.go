@@ -31,7 +31,7 @@ func TimeFromProto(t *timestamppb.Timestamp) time.Time {
 	return t.AsTime()
 }
 
-// CloneMap は m の写しを返す。nil は nil のまま。
+// CloneMap は m のコピーを返す。nil は nil のまま。
 func CloneMap[K comparable, V any](m map[K]V) map[K]V {
 	if m == nil {
 		return nil
@@ -158,7 +158,7 @@ var spaces = map[domain.Space]commonv1.Space{
 // （空間は値の付け足しの情報なので、分からなければ分からないとして値は残す。決まりは domain.Value.CheckSpaces が確かめる）。
 func SpaceToProto(s domain.Space) commonv1.Space { return spaces[s] }
 
-// SpaceFromProto は SpaceToProto の逆。SPACE_UNSPECIFIED と知らない番号（新しい版の記録）は SpaceUnknown にする。
+// SpaceFromProto は SpaceToProto の逆。SPACE_UNSPECIFIED と知らない番号（新しいバージョンの記録）は SpaceUnknown にする。
 func SpaceFromProto(p commonv1.Space) domain.Space {
 	return keyOf(spaces, p)
 }

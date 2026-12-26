@@ -59,7 +59,7 @@ type SandboxClient struct {
 
 var _ agent.SandboxAPI = (*SandboxClient)(nil)
 
-// NewSandboxClient は cfg の SandboxClient を返す。cfg.HeartbeatTimeout は使わない（流れを持たないため）。
+// NewSandboxClient は cfg の SandboxClient を返す。cfg.HeartbeatTimeout は使わない（ストリームを持たないため）。
 func NewSandboxClient(cfg ClientConfig) (*SandboxClient, error) {
 	if cfg.HTTPClient == nil || cfg.BaseURL == "" {
 		return nil, fmt.Errorf("sandbox client: no HTTP client or base URL: %w", domain.ErrInvalidArgument)
@@ -140,7 +140,7 @@ func sandboxToProto(sb agent.Sandbox) *agentv1.Sandbox {
 	return &agentv1.Sandbox{Spec: sandboxSpecToProto(sb.Spec), Ip: sb.IP.String()}
 }
 
-// sandboxFromProto は、m を agent.Sandbox に戻す。IP が読めなければ誤りを返す。
+// sandboxFromProto は、m を agent.Sandbox に戻す。IP が読めなければエラーを返す。
 func sandboxFromProto(m *agentv1.Sandbox) (agent.Sandbox, error) {
 	spec, err := sandboxSpecFromProto(m.GetSpec())
 	if err != nil {

@@ -145,7 +145,7 @@ func TestSyncGivesContainerPortsToSandbox(t *testing.T) {
 	}
 }
 
-// サンドボックスを作れなかった Pod があっても、ほかの Pod は動かし、誤りを返す。
+// サンドボックスを作れなかった Pod があっても、ほかの Pod は動かし、エラーを返す。
 func TestSyncContinuesPastFailingPod(t *testing.T) {
 	ctx := context.Background()
 	srv := newPodAPIServer(t)

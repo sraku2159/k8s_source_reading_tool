@@ -21,7 +21,7 @@ import (
 //     静かな時間が来ずに記録が終わらない。それでもトレースが際限なく大きくならないよう 2 分で打ち切る。
 //     kubectl で送るときは、記録を始めてから手で送るまでの時間もここに含まれる。
 //   - DefaultRestartGrace: リーダーを失って終わったコンポーネントは、終わったのを見分けて（ログはふつう終わる前に届く）、
-//     準備ができるまで起動するので、新しいプロセスに取り付け直す（Restarted）までに十数秒かかることがある。
+//     準備ができるまで起動するので、新しいプロセスにアタッチし直す（Restarted）までに十数秒かかることがある。
 //     そのあいだ記録を終えないよう 30 秒待つ。
 const (
 	DefaultQuietPeriod  = 10 * time.Second
@@ -43,8 +43,8 @@ const (
 	StopQuiet StopReason = "quiet"
 	// StopMaxDuration は、記録が上限の時間に達したこと。
 	StopMaxDuration StopReason = "max-duration"
-	// StopTargetsEnded は、どの取り付けのイベントも終わり（プロセスが終わったなど）、起動し直したプロセスへの
-	// 取り付け（Tracing.Restarted）を待つ時間のうちに来なかったこと。
+	// StopTargetsEnded は、どのアタッチのイベントも終わり（プロセスが終わったなど）、起動し直したプロセスへの
+	// アタッチ（Tracing.Restarted）を待つ時間のうちに来なかったこと。
 	StopTargetsEnded StopReason = "targets-ended"
 )
 
@@ -62,7 +62,7 @@ type EndedRecording struct {
 	ID     domain.TraceID
 	Reason StopReason
 	At     time.Time
-	// Err は、記録を終えるときの誤り。nil でなければ、トレースがそろっていないことがある。
+	// Err は、記録を終えるときのエラー。nil でなければ、トレースがそろっていないことがある。
 	Err error
 }
 
@@ -81,10 +81,10 @@ type TargetSource interface {
 }
 
 // TargetWatcher は、記録の対象（TargetSource.Targets）が変わりうることを知らせる。*Cluster が満たす。
-// 起動し直したプロセスに、ブレークポイントや追跡を取り付け直すのに使う（#342、#124）。
+// 起動し直したプロセスに、ブレークポイントや追跡をアタッチし直すのに使う（#342、#124）。
 type TargetWatcher interface {
-	// WatchTargets は、記録の対象が変わりうるたびに知らせるチャネルを返す。知らせを受けたときには、Targets は
-	// もう新しい値を返す。受け取っていない知らせは1つにまとめる。ctx が終わると閉じる。
+	// WatchTargets は、記録の対象が変わりうるたびに知らせるチャネルを返す。通知を受けたときには、Targets は
+	// もう新しい値を返す。受け取っていない通知は1つにまとめる。ctx が終わると閉じる。
 	WatchTargets(ctx context.Context) <-chan struct{}
 }
 
@@ -96,7 +96,7 @@ type TracingConfig struct {
 	QuietPeriod time.Duration
 	// MaxDuration は、記録を始めてから終えるまでの上限の時間。0 なら DefaultMaxDuration。
 	MaxDuration time.Duration
-	// RestartGrace は、どの取り付けのイベントも終わったあと、起動し直したプロセスへの取り付け（Restarted）を
+	// RestartGrace は、どのアタッチのイベントも終わったあと、起動し直したプロセスへのアタッチ（Restarted）を
 	// 待つ時間。待つあいだは静かな時間を測らない。0 なら DefaultRestartGrace。
 	RestartGrace time.Duration
 	// Pauses は、コンポーネントがブレークポイントで止まっていた時間。止まっていた時間は、上の3つの時間に数えない。nil なら、
@@ -111,8 +111,8 @@ type TracingConfig struct {
 
 // Tracing は、記録を一度に1つだけ持ち、始めて終えるユースケース（要件の「データの追跡とソースコードリーディング」）。
 // 送信を待たずに始められるので、kubectl など UI 以外から送ったデータも記録できる。記録は Stop で終えるほか、
-// 最初のステップのあと静かな時間が続いたとき、上限の時間に達したとき、どの取り付けのイベントも終わって
-// RestartGrace のうちに取り付け直されなかったときに自動で終える。静かな時間は最初のステップから測る（送信の前に始めた記録を、
+// 最初のステップのあと静かな時間が続いたとき、上限の時間に達したとき、どのアタッチのイベントも終わって
+// RestartGrace のうちにアタッチし直されなかったときに自動で終える。静かな時間は最初のステップから測る（送信の前に始めた記録を、
 // 送るまでに終えないため）。コンポーネントがブレークポイントで止まっているあいだは、自動では終えない
 // （docs/decisions/0038-recording-while-paused.md）。
 type Tracing struct {
@@ -125,7 +125,7 @@ type Tracing struct {
 	onStop   func(StopResult)
 	now      func() time.Time
 
-	// mu は cur と last を守る。Start は取り付けのあいだも持つ（記録を2つ始めないため）。
+	// mu は cur と last を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
 	cur *activeRecording
 	// last は、最後に終わった記録。まだなければ nil。
@@ -144,18 +144,18 @@ type startupRecording struct {
 	rec *activeRecording
 }
 
-// stopRule は、記録を自動で終えない条件。ゼロ値なら、静かな時間、上限の時間、どの取り付けのイベントも終わったときに終える。
+// stopRule は、記録を自動で終えない条件。ゼロ値なら、静かな時間、上限の時間、どのアタッチのイベントも終わったときに終える。
 type stopRule struct {
 	// held なら、静かな時間と上限の時間では終えない（StartHeld）。
 	held bool
-	// startup なら、起動の操作の記録（RecordStart）。どの取り付けのイベントも終わっても、操作が終わるまで終えない。
+	// startup なら、起動の操作の記録（RecordStart）。どのアタッチのイベントも終わっても、操作が終わるまで終えない。
 	startup bool
 }
 
 // activeRecording は記録の途中のもの。終えるのは watch だけ。
 type activeRecording struct {
 	rec *Recording
-	// object と startup は、記録を始めたときの見出しの写し（domain.TraceHeader の Object と Startup）。始めたあとは変えない。
+	// object と startup は、記録を始めたときの見出しのコピー（domain.TraceHeader の Object と Startup）。始めたあとは変えない。
 	object  domain.SubmittedObject
 	startup []domain.ComponentName
 	// stop は、終える求めの理由。容量1で、最初の求めだけが入る。
@@ -195,7 +195,7 @@ func NewTracing(cfg TracingConfig) (*Tracing, error) {
 	return t, nil
 }
 
-// Start は、今の記録の対象（TargetSource.Targets）に追跡を取り付けて、header でトレースを作り、記録を始める。
+// Start は、今の記録の対象（TargetSource.Targets）に追跡をアタッチして、header でトレースを作り、記録を始める。
 // header.StartedAt が空なら今の時刻にする。送信を待たずに始めるときは header.Object を空にしてよい。
 //
 // すでに記録の途中なら domain.ErrAlreadyExists、記録の対象がなければ（クラスタを起動していないなど）
@@ -206,7 +206,7 @@ func (t *Tracing) Start(ctx context.Context, header domain.TraceHeader) (domain.
 }
 
 // StartHeld は Start と同じく記録を始めるが、静かな時間（QuietPeriod）と上限の時間（MaxDuration）では終えず、
-// Stop を呼ぶまで続ける。どの取り付けのイベントも終わったとき（RestartGrace のうちに取り付け直されなかったとき）は
+// Stop を呼ぶまで続ける。どのアタッチのイベントも終わったとき（RestartGrace のうちにアタッチし直されなかったとき）は
 // Start と同じく終える。呼ぶ側が送信を何度も繰り返し、そのあいだの記録を自分で終える追跡の重さの測定
 // （OverheadMeter、#396）のためのもの。デフォルトの15組は上限の時間より長くかかる。
 func (t *Tracing) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
@@ -233,7 +233,7 @@ func (t *Tracing) start(ctx context.Context, header domain.TraceHeader, held boo
 	return a.rec.ID(), nil
 }
 
-// begin は、targets に追跡を取り付けて記録を始める（all は Recorder.start の all）。t.mu を持って、
+// begin は、targets に追跡をアタッチして記録を始める（all は Recorder.start の all）。t.mu を持って、
 // 記録していないときに呼ぶ。
 func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets, all []Target, rule stopRule) (*activeRecording, error) {
 	if header.StartedAt.IsZero() {
@@ -254,18 +254,18 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 
 // RecordStart は、コンポーネントを起動する操作 run（Cluster.Start など）を最初から記録する
 // （docs/decisions/0037-hold-at-start.md）。run が最初のコンポーネントを動かす前（Starting）に記録を始め、続くコンポーネントにも
-// 動かす前に取り付けて、run が終わったら、成功でも失敗でも記録を終える。起動してすぐ終わるコンポーネントの、終わるまでの
+// 動かす前にアタッチして、run が終わったら、成功でも失敗でも記録を終える。起動してすぐ終わるコンポーネントの、終わるまでの
 // ステップも残る。記録のあいだは、静かな時間と上限の時間では終えない（StartHeld と同じ）。すぐ終わったコンポーネントを run が
-// 待っているあいだに記録が終わると、失敗の理由を残せないので、どの取り付けのイベントも終わっても、run が終わるまで続ける。
+// 待っているあいだに記録が終わると、失敗の理由を残せないので、どのアタッチのイベントも終わっても、run が終わるまで続ける。
 //
 // トレースの見出しには、run が起動するコンポーネント（domain.TraceHeader.Startup）を書く。送信したデータはないので、関係する処理に
 // 絞らない。run が失敗したら、その理由を domain.TraceResult.StartError に残す。
 //
 // plan は、トレースの見出し（StartedAt が空なら記録を始めた時刻にする）と、run が起動するすべてのコンポーネントを返す
-// （プロセスはまだないので Process.Component だけでよい）。接続の観測を最初からすべてに取り付け、置けなかった定義を見出しに
+// （プロセスはまだないので Process.Component だけでよい）。接続の観測を最初からすべてにアタッチし、置けなかった定義を見出しに
 // 書くのに使う。見出しの参照先は run がソースを用意したあとで決まるので、記録を始めるときに呼ぶ。
 //
-// run の誤りをそのまま返す。記録できなかったことは起動の失敗ではないので、手順（StepRecord）の失敗として UI に知らせる。
+// run のエラーをそのまま返す。記録できなかったことは起動の失敗ではないので、手順（StepRecord）の失敗として UI に知らせる。
 // すでに記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。run がまだ何も動かしていないあいだ（ソースの取得と
 // ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントだけで取る
 // （Recorder.Start と同じく、始めたときのプロセスだけ）。
@@ -326,9 +326,9 @@ func (t *Tracing) LastEnded() (EndedRecording, bool) {
 }
 
 // Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。マークを足し、
-// 新しいプロセス（target）に追跡を取り付け直して、その後のイベントも同じトレースに足す。記録していなければ
-// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。マークと取り付けは、片方に失敗しても
-// もう片方を試し、両方の誤りを返す。
+// 新しいプロセス（target）に追跡をアタッチし直して、その後のイベントも同じトレースに足す。記録していなければ
+// 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。マークとアタッチは、片方に失敗しても
+// もう片方を試し、両方のエラーを返す。
 func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
 	t.mu.Lock()
 	a := t.cur
@@ -348,12 +348,12 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 	)
 }
 
-// Starting は、起動するコンポーネントが動き出す前に、記録の途中なら追跡を取り付ける（ClusterConfig.BeforeRun から
-// 呼ぶ）。起動の操作を記録するとき（RecordStart）は、最初のコンポーネントで記録を始め、続くコンポーネントにも取り付ける。
-// 取り付けられなければ、手順（StepRecord）の失敗として UI にも知らせる。ほかの記録の途中なら、取り付けるのは、同じビルドと
+// Starting は、起動するコンポーネントが動き出す前に、記録の途中なら追跡をアタッチする（ClusterConfig.BeforeRun から
+// 呼ぶ）。起動の操作を記録するとき（RecordStart）は、最初のコンポーネントで記録を始め、続くコンポーネントにもアタッチする。
+// アタッチできなければ、手順（StepRecord）の失敗として UI にも知らせる。ほかの記録の途中なら、アタッチするのは、同じビルドと
 // 設定値で起動し直すとき（Launch.Again）だけ。ビルドし直したプロセスを足すと、トレースの見出しの参照先、設定値、書き換えが、
-// ステップと合わなくなる。記録していなければ何もしない。取り付けている途中に記録が終わったら nil を返す。あとで Restarted が
-// 同じプロセスを伝えても、二重には取り付けない（Recording.Attach）。
+// ステップと合わなくなる。記録していなければ何もしない。アタッチしている途中に記録が終わったら nil を返す。あとで Restarted が
+// 同じプロセスを伝えても、二重にはアタッチしない（Recording.Attach）。
 func (t *Tracing) Starting(ctx context.Context, l Launch) error {
 	a, recordingStart, err := t.recordingFor(ctx, l)
 	if err == nil && a != nil {
@@ -372,13 +372,13 @@ func (t *Tracing) recordFailed(ctx context.Context, component domain.ComponentNa
 	if t.recorder.events == nil {
 		return
 	}
-	// 配信できなくても起動は続ける。誤りは Starting の呼び出し側もログに残す。
+	// 配信できなくても起動は続ける。エラーは Starting の呼び出し側もログに残す。
 	_ = publish(ctx, t.recorder.events, domain.UIEventClusterProgress,
 		FailedProgress(StepRecord, string(component), err))
 }
 
-// recordingFor は、l のプロセスを取り付ける記録を返す。取り付ける記録がなければ nil を返す。recordingStart は、起動の操作の
-// 記録（RecordStart）のためか。その記録をまだ始めていなければ、l のプロセスに取り付けて始める。
+// recordingFor は、l のプロセスをアタッチする記録を返す。アタッチする記録がなければ nil を返す。recordingStart は、起動の操作の
+// 記録（RecordStart）のためか。その記録をまだ始めていなければ、l のプロセスにアタッチして始める。
 func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecording, recordingStart bool, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

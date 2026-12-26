@@ -11,7 +11,7 @@ import (
 )
 
 // SkewView は、コンポーネントのバージョンの組み合わせが、公式の version skew policy の範囲に入るかを調べる
-// （docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。調べるだけで、起動は止めない。比べるのは
+// （docs/decisions/0036-dynamic-capabilities.md の「skew の通知」、#841）。調べるだけで、起動は止めない。比べるのは
 // domain.SkewPolicy で、ここはコンポーネントごとのバージョンを集める。
 type SkewView struct {
 	cfg SkewViewConfig
@@ -27,7 +27,7 @@ type SkewViewConfig struct {
 	Policy func() domain.SkewPolicy
 }
 
-// NewSkewView は SkewView を返す。入力に欠けか誤りがあれば error を返す。
+// NewSkewView は SkewView を返す。入力に欠けかエラーがあれば error を返す。
 func NewSkewView(cfg SkewViewConfig) (*SkewView, error) {
 	if cfg.Selected == nil || cfg.Catalog == nil || cfg.Sources == nil || cfg.Facts == nil || cfg.Policy == nil {
 		return nil, errors.New("skew view: Selected, Catalog, Sources, Facts and Policy are required")
@@ -125,7 +125,7 @@ func taggedVersion(spec domain.SourceSpec) (domain.ComponentVersion, bool) {
 }
 
 // selectedVersion は、起動で選んだ参照先 s のバージョン。リリースのタグでなければ、取り出したソースから読む。読めなければ、
-// 理由を Unknown に、元の誤りを UnknownDetail に書く。error を返すのは ctx が終わったときだけ。
+// 理由を Unknown に、元のエラーを UnknownDetail に書く。error を返すのは ctx が終わったときだけ。
 func (v *SkewView) selectedVersion(ctx context.Context, s ComponentSource) (domain.ComponentVersion, error) {
 	src := s.Source.Build.Resolved
 	source := cmp.Or(src.WorkTree, src.Commit)

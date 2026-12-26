@@ -18,7 +18,7 @@ const deletingPrefix = ".deleting-"
 // Delete は port.TraceStore を満たす。書き込みのロックを取ってから、ディレクトリを隠しの名前に rename して一覧と
 // Get から外し、そのあとで中身を消す。ロックを待っていた書き込みは、ロックを取ったあとでトレースがないことに気づき
 // domain.ErrNotFound を返す（lockForWrite）。rename のあとで中身を消しきれなかったときも、トレースは消えたものとして
-// nil を返す。残った隠しのディレクトリは、次に New したときに消す（removeLeftovers）。どの版のトレースも消せる。
+// nil を返す。残った隠しのディレクトリは、次に New したときに消す（removeLeftovers）。どのバージョンのトレースも消せる。
 func (s *Store) Delete(ctx context.Context, id domain.TraceID) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -58,7 +58,7 @@ func (s *Store) hidden(id domain.TraceID) (string, error) {
 }
 
 // removeLeftovers は、Delete が消しきれなかった隠しのディレクトリを消す。消せなくてもトレースの読み書きには
-// 響かないので、誤りは返さない（次の New でまた試す）。
+// 響かないので、エラーは返さない（次の New でまた試す）。
 func removeLeftovers(root string) {
 	dirs, err := filepath.Glob(filepath.Join(root, deletingPrefix+"*"))
 	if err != nil {

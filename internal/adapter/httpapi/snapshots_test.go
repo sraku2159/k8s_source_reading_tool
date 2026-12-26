@@ -241,7 +241,7 @@ func (v countingView) Close(ctx context.Context) error {
 	return v.SnapshotView.Close(ctx)
 }
 
-// snapshotWithDump は、kube-apiserver の goroutine を2つ写したスナップショットを取り、その ID を返す。
+// snapshotWithDump は、kube-apiserver の goroutine を2つコピーしたスナップショットを取り、その ID を返す。
 func snapshotWithDump(t *testing.T) (*snapshotfake.Snapshots, domain.SnapshotID) {
 	t.Helper()
 	apiserver := domain.Process{Component: "kube-apiserver", PID: 20}
@@ -337,7 +337,7 @@ func TestSnapshotDumpContents(t *testing.T) {
 	}
 }
 
-// ダンプを指す項目が欠けていれば invalid_argument、ダンプを開く口がなければ failed_precondition。
+// ダンプを指す項目が欠けていれば invalid_argument、ダンプを開く操作が組み立てられていなければ failed_precondition。
 func TestSnapshotDumpContentsInvalid(t *testing.T) {
 	_, id := snapshotWithDump(t)
 	ctx := t.Context()

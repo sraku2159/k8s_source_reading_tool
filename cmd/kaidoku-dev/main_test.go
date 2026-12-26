@@ -38,7 +38,7 @@ func (w testWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// useFakes は、選んで使う拡張点をすべて偽の実装にする -use。
+// useFakes は、選んで使う拡張点をすべてフェイク実装にする -use。
 func useFakes() map[string]string {
 	return map[string]string{
 		"sourcefetcher":        Fake,
@@ -91,7 +91,7 @@ func startAppWith(t *testing.T, opts options) string {
 	return "http://" + a.address
 }
 
-// 偽の実装だけでも組み立てられ、UI と API が答える。
+// フェイク実装だけでも組み立てられ、UI と API が答える。
 func TestAppWithFakes(t *testing.T) {
 	expectControlPlane(t, startApp(t, useFakes()), len(catalogfake.ControlPlane()))
 }
@@ -138,7 +138,7 @@ func expectControlPlane(t *testing.T, base string, want int) {
 	}
 }
 
-// 起動ボタン（StartCluster）の結果は、cluster-progress のイベントで同じ流れに届く。
+// 起動ボタン（StartCluster）の結果は、cluster-progress のイベントで同じストリームに届く。
 func TestStartReportsProgressOverEventStream(t *testing.T) {
 	base := startApp(t, useFakes())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -179,7 +179,7 @@ func TestListensOnLocalhostOnly(t *testing.T) {
 	}
 }
 
-// 実装を足す形のテスト: 登録だけで選べ、偽の実装以外が1つならそれが既定になる。
+// 実装を足す形のテスト: 登録だけで選べ、フェイク実装以外が1つならそれがデフォルトになる。
 func TestRegistrySelection(t *testing.T) {
 	r := newRegistry[port.Builder]("selection-test")
 	env := Env{}
@@ -223,7 +223,7 @@ func TestUseFlag(t *testing.T) {
 	}
 }
 
-// 追跡の方式は、偽の実装と Delve と（Linux では）eBPF が登録される。作るだけでは dlv も eBPF も動かさない。
+// 追跡の方式は、フェイク実装と Delve と（Linux では）eBPF が登録される。作るだけでは dlv も eBPF も動かさない。
 // Linux では本物の実装が2つになるので、指定がなければ選べない（-use tracer=<名前> を求める）。
 func TestTracerRegistry(t *testing.T) {
 	want := []string{"delve", Fake}
@@ -251,7 +251,7 @@ func TestTracerRegistry(t *testing.T) {
 	}
 }
 
-// デバッガは、偽の実装と Delve が登録され、指定がなければ Delve を選ぶ（作るだけでは dlv を動かさない）。
+// デバッガは、フェイク実装と Delve が登録され、指定がなければ Delve を選ぶ（作るだけでは dlv を動かさない）。
 func TestDebuggerRegistry(t *testing.T) {
 	if got := debuggers.Names(); !slices.Equal(got, []string{"delve", Fake}) {
 		t.Errorf("debuggers = %v, want [delve fake]", got)
@@ -268,8 +268,8 @@ func TestDebuggerRegistry(t *testing.T) {
 	}
 }
 
-// 関連付けのルールは、偽の実装と組み込みのルールが登録され、指定がなければ組み込みのルールの組を選ぶ。
-// ダンプの取り方は、偽の実装と、Linux では gcore が登録される（箱のエージェントが -use dumper= で選ぶ）。
+// 関連付けのルールは、フェイク実装と組み込みのルールが登録され、指定がなければ組み込みのルールの組を選ぶ。
+// ダンプの取り方は、フェイク実装と、Linux では gcore が登録される（コンテナのエージェントが -use dumper= で選ぶ）。
 func TestDumperRegistry(t *testing.T) {
 	want := []string{Fake}
 	if runtime.GOOS == "linux" {
@@ -283,7 +283,7 @@ func TestDumperRegistry(t *testing.T) {
 	}
 }
 
-// ダンプの開き方は dlv core が登録される（箱のエージェントが -use dumpopener= で選ぶ）。作るだけでは dlv を動かさない。
+// ダンプの開き方は dlv core が登録される（コンテナのエージェントが -use dumpopener= で選ぶ）。作るだけでは dlv を動かさない。
 func TestDumpOpenerRegistry(t *testing.T) {
 	if got := dumpOpeners.Names(); !slices.Equal(got, []string{"delve"}) {
 		t.Errorf("dumpOpeners = %v, want [delve]", got)
@@ -314,7 +314,7 @@ func TestCorrelationRuleRegistry(t *testing.T) {
 	}
 }
 
-// 観測する箇所の定義は、偽の実装と組み込みの定義が登録され、指定がなければ組み込みの定義を選ぶ。
+// 観測する箇所の定義は、フェイク実装と組み込みの定義が登録され、指定がなければ組み込みの定義を選ぶ。
 func TestProbeCatalogRegistry(t *testing.T) {
 	if got := probeCatalogs.Names(); !slices.Equal(got, []string{probebuiltin.Name, Fake}) {
 		t.Errorf("probe catalogs = %v, want [%s %s]", got, probebuiltin.Name, Fake)
@@ -331,7 +331,7 @@ func TestProbeCatalogRegistry(t *testing.T) {
 	}
 }
 
-// 周辺情報の取得元は、偽の実装と git が登録され、指定がなければ git を選ぶ（作るだけでは git も通信も動かさない）。
+// 周辺情報の取得元は、フェイク実装と git が登録され、指定がなければ git を選ぶ（作るだけでは git も通信も動かさない）。
 // トークンがあってもなくても作れる。
 func TestLineInfoSourceRegistry(t *testing.T) {
 	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, gitlineinfo.Name}) {
@@ -352,7 +352,7 @@ func TestLineInfoSourceRegistry(t *testing.T) {
 	}
 }
 
-// オブジェクトの種類と送信と変更の受け取りは、偽の実装と client-go が登録され、指定がなければ client-go を選ぶ
+// オブジェクトの種類と送信と変更の受け取りは、フェイク実装と client-go が登録され、指定がなければ client-go を選ぶ
 // （作るだけではクラスタに接続しない）。
 func TestObjectRegistries(t *testing.T) {
 	if got := objectTypeSources.Names(); !slices.Equal(got, []string{Fake, kubetypes.Name}) {
@@ -424,7 +424,7 @@ func TestObjectRegistries(t *testing.T) {
 	}
 }
 
-// 定義へのジャンプは、偽の実装と gopls が登録され、指定がなければ gopls を選ぶ（作るだけでは gopls を動かさない）。
+// 定義へのジャンプは、フェイク実装と gopls が登録され、指定がなければ gopls を選ぶ（作るだけでは gopls を動かさない）。
 func TestCodeNavigatorRegistry(t *testing.T) {
 	if got := codeNavigators.Names(); !slices.Equal(got, []string{Fake, "gopls"}) {
 		t.Errorf("codeNavigators = %v, want [fake gopls]", got)
@@ -433,7 +433,7 @@ func TestCodeNavigatorRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 参照先の Go の版が分からない作業ツリーでは作らない（gopls に渡す Go がない）。版があるときは
+	// 参照先の Go のバージョンが分からない作業ツリーでは作らない（gopls に渡す Go がない）。バージョンがあるときは
 	// register_codenavigator_gopls_test.go で確かめる。
 	if _, err := newNavigator(t.TempDir()); err == nil || !strings.Contains(err.Error(), "Go version") {
 		t.Errorf("default code navigator without a Go version: err = %v", err)

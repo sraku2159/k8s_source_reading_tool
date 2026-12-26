@@ -6,7 +6,7 @@ import type { SubmittedObject } from "../../gen/trace/v1/trace_pb";
 import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
 /**
- * 記録の停止の誤りの種類ごとの理由。deadline_exceeded は、バックエンドが記録を終えるのを待つあいだに時間が切れたことで、
+ * 記録の停止のエラーの種類ごとの理由。deadline_exceeded は、バックエンドが記録を終えるのを待つあいだに時間が切れたことで、
  * 記録はそのあとも終わる（usecase の Tracing.Stop）。
  */
 const stopReasons: FailureReasons = {
@@ -14,8 +14,8 @@ const stopReasons: FailureReasons = {
 };
 
 /**
- * 記録の開始の誤りの種類ごとの理由。failed_precondition は、追跡するプロセスがないこと（domain.ErrNotReady）。
- * tracefs がないときも failed_precondition だが、それは誤りのメタデータで見分ける（failure.ts の domainReasons）。
+ * 記録の開始のエラーの種類ごとの理由。failed_precondition は、追跡するプロセスがないこと（domain.ErrNotReady）。
+ * tracefs がないときも failed_precondition だが、それはエラーのメタデータで見分ける（failure.ts の domainReasons）。
  */
 const startReasons: FailureReasons = {
   [Code.FailedPrecondition]: "動いているコンポーネントがないので、記録を始められません",
@@ -23,7 +23,7 @@ const startReasons: FailureReasons = {
 };
 
 /**
- * 記録の開始（StartRecording）の誤りを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
+ * 記録の開始（StartRecording）のエラーを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
  * 出せばよいので失敗とせず、undefined を返す。
  */
 export function startFailureNotice(err: unknown): FailureNotice | undefined {
@@ -34,7 +34,7 @@ export function startFailureNotice(err: unknown): FailureNotice | undefined {
 }
 
 /**
- * 記録の停止（StopRecording）の誤りを、画面に出す文にする。止める前に記録が終わっていたとき（not_found）は、
+ * 記録の停止（StopRecording）のエラーを、画面に出す文にする。止める前に記録が終わっていたとき（not_found）は、
  * 止まっているので失敗とせず、undefined を返す。
  */
 export function stopFailureNotice(err: unknown): FailureNotice | undefined {
@@ -150,7 +150,7 @@ export function useRecording({ active = true, once = false, intervalMs = 2000 }:
     };
   }, [active, once, intervalMs, read, tick]);
 
-  /** request を送り、誤りを failure で文にして返す（失敗でなければ undefined）。応答を待つあいだは pending にし、終わったら読み直す。 */
+  /** request を送り、エラーを failure で文にして返す（失敗でなければ undefined）。応答を待つあいだは pending にし、終わったら読み直す。 */
   const send = (request: () => Promise<unknown>, failure: (err: unknown) => FailureNotice | undefined) => {
     setStartError(undefined);
     setStopError(undefined);

@@ -11,8 +11,8 @@ import (
 // ProbeCatalog は観測する箇所の定義の集まり。
 type ProbeCatalog interface {
 	// ProbesFor は、参照先でのコンポーネントの観測する箇所を返す。定義がなければ空を返す。
-	// 返す定義は domain.Probe.ValidatePoint と domain.Probe.ValidateExprs を満たす。行は参照先の版で変わるので、行を観測する定義は
-	// 参照先の版ごとに選び、知らない版では行を推測しない（その定義を返さない）。
+	// 返す定義は domain.Probe.ValidatePoint と domain.Probe.ValidateExprs を満たす。行は参照先のバージョンで変わるので、行を観測する定義は
+	// 参照先のバージョンごとに選び、知らないバージョンでは行を推測しない（その定義を返さない）。
 	ProbesFor(ctx context.Context, component domain.ComponentName, src domain.ResolvedSource) ([]domain.Probe, error)
 	// UnplacedFor は、参照先でのコンポーネントの定義のうち、参照先のソースに置けなかったので ProbesFor が返さないものを、
 	// 理由と一緒に返す（#786）。返す定義の ID は、同じ参照先の ProbesFor の ID と重ならない。理由は
@@ -44,7 +44,7 @@ type CorrelationRule interface {
 	Merges(obs []domain.Observation) []domain.ObservationGroup
 	// Select は、Link で結べた候補（links）から、残す関連付けを選ぶ。記録全体を見て決める規則（同じプロセスの中で
 	// 直後の処理だけに結ぶ、同じ goroutine の次のイベントだけに結ぶ、ほかの観測がないときだけ結ぶ、など）はここで表す。
-	//   - obs は観測した順に並んだ、ルールに渡す観測（Merges と同じ。捨てたイベントの知らせを除く）。
+	//   - obs は観測した順に並んだ、ルールに渡す観測（Merges と同じ。捨てたイベントの通知を除く）。
 	//   - links は、obs のうち Keys が共通する観測の組を Link で判定し、結べたものすべて。From、To は obs の
 	//     添字で、From、To の順に並ぶ。
 	//   - 返すのは links の部分集合。要素の From、To、Basis を変えない。すべて残すなら links をそのまま返す。
@@ -59,7 +59,7 @@ type ObjectIdentifier interface {
 	// 返す値の空の項目は「分からない」を表す。
 	Objects(e domain.Event) []domain.ObjectRef
 	// Created は、イベントがオブジェクトを作ったところを表すなら、作ったオブジェクトと true を返す。そうでなければ
-	// false を返す。捨てたイベントの知らせには false を返す。送信したオブジェクトが分からない記録（kubectl で送った
+	// false を返す。捨てたイベントの通知には false を返す。送信したオブジェクトが分からない記録（kubectl で送った
 	// 記録）で、絞る起点を決めるのに使う（0016 の「記録の最初に作られたオブジェクト」）。
 	Created(e domain.Event) (domain.ObjectRef, bool)
 }

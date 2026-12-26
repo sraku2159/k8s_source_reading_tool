@@ -22,7 +22,7 @@ type reloadNothing struct{}
 
 func (reloadNothing) ReloadProbes(context.Context) error { return nil }
 
-// どのゴールにも残していない観測する箇所の変更があると、OpenGoal は外れる分を誤りの詳細に付けて failed_precondition を返し、
+// どのゴールにも残していない観測する箇所の変更があると、OpenGoal は外れる分をエラーの詳細に付けて failed_precondition を返し、
 // discard_unsaved_probes なら外して開く（docs/decisions/0031-goal-store.md の「観測する箇所をゴールごとに持つ形」）。
 func TestGoalServiceOpenGoalWithUnsavedProbes(t *testing.T) {
 	kcm := domain.Process{Component: "kube-controller-manager", PID: 10}

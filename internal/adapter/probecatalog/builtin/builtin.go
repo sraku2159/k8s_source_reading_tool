@@ -3,7 +3,7 @@
 //
 // 定義は Go のコードではなく、api/catalog/v1/probe.proto の ProbeCatalog を YAML で書いたファイル（probes.yaml）で持ち、
 // //go:embed で組み込む（docs/decisions/0012-portable-formats.md の移す順番の4、#331）。どの実験のどの案から選んだか、
-// 行をどの版で確かめたかは probes.yaml に書く。
+// 行をどのバージョンで確かめたかは probes.yaml に書く。
 //
 // 定義は、参照先（domain.ResolvedSource）のコミットのソースを SourceFiles（port.SourceBrowser の ReadFile と ListDir）で
 // 読んで確かめ、置けるものだけを返す（#783、#786）。バージョンによっては、関数や処理そのものがない（消えた、名前が
@@ -289,7 +289,7 @@ func place(ctx context.Context, r *sourceReader, d definition) placement {
 	return best
 }
 
-// progress は、置けなかった誤り err が、どこまで確かめたあとのものか。関数がない、関数はあるが行がない、それより先の順に
+// progress は、置けなかったエラー err が、どこまで確かめたあとのものか。関数がない、関数はあるが行がない、それより先の順に
 // 大きい。純粋な関数。
 func progress(err error) int {
 	switch {
@@ -349,7 +349,7 @@ func placeLine(ctx context.Context, r *sourceReader, d definition) placement {
 	return checkVariables(d, p, f.visibleAtLine(fd, n))
 }
 
-// checkVariables は、d の式が読む変数がすべて visible にあれば p を置ける結果に、なければ見えない変数の誤りにする。
+// checkVariables は、d の式が読む変数がすべて visible にあれば p を置ける結果に、なければ見えない変数のエラーにする。
 func checkVariables(d definition, p domain.Probe, visible []string) placement {
 	missing, err := missingVariables(d.exprs(), visible)
 	if err != nil {
@@ -367,7 +367,7 @@ func failed(d definition, err error) placement {
 	return placement{def: d, err: fmt.Errorf("probe %q: %w", d.probe.ID, err), lasting: !errors.As(err, &u)}
 }
 
-// unplacedOf は、定義を確かめたときの誤り err を、置けなかった理由に直す。純粋な関数。
+// unplacedOf は、定義を確かめたときのエラー err を、置けなかった理由に直す。純粋な関数。
 func unplacedOf(d definition, err error) domain.UnplacedProbe {
 	var amb ambiguousError
 	var vars variableError
@@ -408,7 +408,7 @@ func (c *Catalog) remember(key placedKey, pl placement) {
 	c.placed[key] = pl
 }
 
-// unreadableError は、参照先のファイルかディレクトリを、ないと分かったのではなく読めなかった誤り。
+// unreadableError は、参照先のファイルかディレクトリを、ないと分かったのではなく読めなかったエラー。
 type unreadableError struct{ err error }
 
 func (e unreadableError) Error() string { return e.err.Error() }
@@ -434,7 +434,7 @@ func newSourceReader(files SourceFiles, src domain.ResolvedSource) *sourceReader
 	return &sourceReader{files: files, src: src, read: map[string]parsedOrErr{}, dirs: map[string][]string{}}
 }
 
-// readErr は、読んだときの誤りを、ないこと（domain.ErrNotFound）と読めなかったこと（unreadableError）に分ける。
+// readErr は、読んだときのエラーを、ないこと（domain.ErrNotFound）と読めなかったこと（unreadableError）に分ける。
 func readErr(what string, err error) error {
 	if errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("%s: %w", what, err)
@@ -570,7 +570,7 @@ func (r *sourceReader) checkField(ctx context.Context, q requirement) error {
 	return nil
 }
 
-// copyProbe は、呼び出し側が書き換えても定義が変わらないように、Extract まで写す。
+// copyProbe は、呼び出し側が書き換えても定義が変わらないように、Extract までコピーする。
 func copyProbe(p domain.Probe) domain.Probe {
 	p.Extract = slices.Clone(p.Extract)
 	return p

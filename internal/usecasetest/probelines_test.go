@@ -40,7 +40,7 @@ var (
 	}
 )
 
-// editedTarget は、plFile を plEdited に書き換えた版を置き場に残し、その版を重ねてビルドした kube-controller-manager
+// editedTarget は、plFile を plEdited に書き換えのバージョンを保存先に残し、そのバージョンを重ねてビルドした kube-controller-manager
 // の Target と、行を移す EditedProbeLines を返す。
 func editedTarget(t *testing.T) (usecase.Target, *usecase.EditedProbeLines) {
 	t.Helper()
@@ -63,8 +63,8 @@ func editedTarget(t *testing.T) (usecase.Target, *usecase.EditedProbeLines) {
 	return usecase.Target{Process: plKCM, Source: src, Edit: id}, lines
 }
 
-// TestRecordMovesProbeLinesToTheEditedVersion は、書き換えた版を重ねてビルドしたプロセスで、行の観測をコミットの
-// 行から版の中身の行に移して付け、版で書き換えた行の観測は付けないことを確かめる。
+// TestRecordMovesProbeLinesToTheEditedVersion は、書き換えのバージョンを重ねてビルドしたプロセスで、行の観測をコミットの
+// 行からバージョンの中身の行に移して付け、バージョンで書き換えた行の観測は付けないことを確かめる。
 func TestRecordMovesProbeLinesToTheEditedVersion(t *testing.T) {
 	ctx := t.Context()
 	target, lines := editedTarget(t)
@@ -74,7 +74,7 @@ func TestRecordMovesProbeLinesToTheEditedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 版のバイナリは版の中身の行で動く: a() は5行目、c() は6行目。コミットの4行目と5行目は通らない。
+	// バージョンのバイナリはバージョンの中身の行で動く: a() は5行目、c() は6行目。コミットの4行目と5行目は通らない。
 	tracer.Run(plKCM, tracerfake.Call{Function: plFunc, Goroutine: 1, Lines: []tracerfake.Line{
 		{File: plFile, Line: 5}, {File: plFile, Line: 6}, {File: plOther, Line: 7},
 	}})
@@ -97,7 +97,7 @@ func TestRecordMovesProbeLinesToTheEditedVersion(t *testing.T) {
 }
 
 // TestRecordWithoutEditedLinesKeepsCommitLines は、EditedLines を渡さなければ、これまでどおりコミットの行で付けることを
-// 確かめる（版で行がずれたファイルでは違う行に付く）。
+// 確かめる（バージョンで行がずれたファイルでは違う行に付く）。
 func TestRecordWithoutEditedLinesKeepsCommitLines(t *testing.T) {
 	ctx := t.Context()
 	target, _ := editedTarget(t)
@@ -117,7 +117,7 @@ func TestRecordWithoutEditedLinesKeepsCommitLines(t *testing.T) {
 	}
 }
 
-// TestRecordFailsWhenTheEditCannotBeRead は、版を置き場から読めないとき、違う行に観測を付けずに記録を始めないことを
+// TestRecordFailsWhenTheEditCannotBeRead は、バージョンを保存先から読めないとき、違う行に観測を付けずに記録を始めないことを
 // 確かめる。
 func TestRecordFailsWhenTheEditCannotBeRead(t *testing.T) {
 	target, lines := editedTarget(t)
@@ -128,8 +128,8 @@ func TestRecordFailsWhenTheEditCannotBeRead(t *testing.T) {
 	}
 }
 
-// TestBreakpointsOverlapInTheEditedVersion は、書き換えた版を重ねてビルドしたプロセスで、ブレークポイントの行（版の
-// 中身の行）と観測する箇所の行を、版の中身の行で比べることを確かめる。
+// TestBreakpointsOverlapInTheEditedVersion は、書き換えのバージョンを重ねてビルドしたプロセスで、ブレークポイントの行（バージョンの
+// 中身の行）と観測する箇所の行を、バージョンの中身の行で比べることを確かめる。
 func TestBreakpointsOverlapInTheEditedVersion(t *testing.T) {
 	ctx := t.Context()
 	target, lines := editedTarget(t)
@@ -147,8 +147,8 @@ func TestBreakpointsOverlapInTheEditedVersion(t *testing.T) {
 		line int
 		want []domain.ProbeID
 	}{
-		{5, []domain.ProbeID{"line-a"}}, // コミットの4行目の観測が、版では5行目にある
-		{4, nil},                        // 版の4行目は func sync() の行
+		{5, []domain.ProbeID{"line-a"}}, // コミットの4行目の観測が、バージョンでは5行目にある
+		{4, nil},                        // バージョンの4行目は func sync() の行
 		{6, nil},                        // c() の行。b() の観測は外れる
 	} {
 		info, err := b.Set(ctx, kcm, domain.Location{File: plFile, Line: c.line})
@@ -166,9 +166,9 @@ type noReload struct{}
 
 func (noReload) ReloadProbes(context.Context) error { return nil }
 
-// TestProbeEditorTakesLinesOfTheEditedVersion は、書き換えた版を重ねてビルドしたコンポーネントで、読む画面（版の中身の
-// 行）から足した行の観測を、コミットの行に戻して持ち、記録では同じ版の中身の行に付けることを確かめる。一覧も
-// 版の中身の行で返す。
+// TestProbeEditorTakesLinesOfTheEditedVersion は、書き換えのバージョンを重ねてビルドしたコンポーネントで、読む画面（バージョンの中身の
+// 行）から足した行の観測を、コミットの行に戻して持ち、記録では同じバージョンの中身の行に付けることを確かめる。一覧も
+// バージョンの中身の行で返す。
 func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	ctx := t.Context()
 	target, lines := editedTarget(t)
@@ -178,12 +178,12 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	build := domain.BuildSource{Resolved: target.Source, Edit: target.Edit}
-	// 版の7行目（}）。コミットでは6行目。
+	// バージョンの7行目（}）。コミットでは6行目。
 	added := domain.Probe{ID: "added-close", Component: kcm, Function: plFunc, File: plFile, Line: 7, Detail: domain.DetailStep, StepKind: "added-close"}
 	if err := editor.Set(ctx, added, build); err != nil {
 		t.Fatal(err)
 	}
-	// 版で書き換えた行（c()）と足した行（コメント）には足せない。
+	// バージョンで書き換えた行（c()）と足した行（コメント）には足せない。
 	for _, line := range []int{6, 3} {
 		p := added
 		p.ID, p.Line = domain.ProbeID("rewritten-"+string(rune('0'+line))), line
@@ -200,7 +200,7 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 	for _, l := range listed {
 		got = append(got, string(l.Probe.ID)+":"+strconv.Itoa(l.Probe.Line)+":"+strconv.FormatBool(l.NotInEdit))
 	}
-	// line-b は版で書き換えた行にあるので、行を 0 にし、NotInEdit を付けて返す。
+	// line-b はバージョンで書き換えた行にあるので、行を 0 にし、NotInEdit を付けて返す。
 	if want := []string{"line-a:5:false", "line-b:0:true", "added-close:7:false"}; !slices.Equal(got, want) {
 		t.Errorf("List = %q, want %q (lines of the edited version)", got, want)
 	}
@@ -212,7 +212,7 @@ func TestProbeEditorTakesLinesOfTheEditedVersion(t *testing.T) {
 			}
 		}
 	}
-	// 版を重ねずにビルドしたときは、コミットの行で返す。
+	// バージョンを重ねずにビルドしたときは、コミットの行で返す。
 	listed, err = editor.List(ctx, kcm, domain.BuildSource{Resolved: target.Source})
 	if err != nil {
 		t.Fatal(err)

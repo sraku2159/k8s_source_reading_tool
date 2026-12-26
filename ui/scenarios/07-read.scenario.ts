@@ -2,7 +2,7 @@
 // kube-controller-manager の syncDeployment のステップを読む画面で開いて、今のフレームのソースと変数、横のパネルの
 // 「定義」タブ（定義は gopls が返す）、メニューの開閉、長い行の折り返し、画面の色の切り替えを見る。
 // 行は参照先 v1.36.0 の kube-controller-manager のソースで選ぶ（06-source.scenario.ts と同じファイル）。
-// 画面の操作の部品は、偽のバックエンドで回すテストと同じもの（e2e/tests/readScreen.ts）を使う。
+// 画面の操作の部品は、フェイクのバックエンドで回すテストと同じもの（e2e/tests/readScreen.ts）を使う。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import {
   backgroundLightness,
@@ -137,7 +137,7 @@ test("読む画面で Cmd か Ctrl を押しながら定義を開き、前へ、
   const center = readCenter(page);
   const side = definitionSource(page);
 
-  // 受け手の型 DeploymentController の定義を開く。横のパネルが「定義」タブに切り替わり、真ん中はそのまま。
+  // レシーバーの型 DeploymentController の定義を開く。横のパネルが「定義」タブに切り替わり、真ん中はそのまま。
   await clickIdentifier(center, syncDeploymentSignature, "DeploymentController", { definition: true });
   await expect(sideTab(page, "定義")).toHaveAttribute("aria-selected", "true");
   await expect(editorLines(side)).toContainText(typeDeclaration, { timeout: goplsTimeoutMs });
@@ -181,7 +181,7 @@ test("読む画面でメニューを畳み、長い行の折り返しと画面�
   await expect(nav).toHaveAttribute("data-rail", "true");
 
   // 長い行を折り返すようにする（v1.36.0 のこのあたりに画面の幅より長い行があるとは限らないので、切り替えと
-  // 覚えることだけを見る。折り返した見た目は偽のバックエンドのテストで見る）。
+  // 覚えることだけを見る。折り返した見た目はフェイクのバックエンドのテストで見る）。
   const wrap = () => readCenter(page).getByRole("switch", { name: "長い行を折り返す" });
   await expect(wrap()).not.toBeChecked();
   await wrap().click();

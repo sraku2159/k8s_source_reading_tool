@@ -1,41 +1,41 @@
-// 読む画面でソースを書き換えた版の保存形式（docs/decisions/0029-source-edit-versions.md、0012-portable-formats.md）。
+// 読む画面でソースを書き換えたバージョンの保存形式（docs/decisions/0029-source-edit-versions.md、0012-portable-formats.md）。
 //
 // sourceedits/file は、参照先ごとのディレクトリに、次のファイルで保存する。
 //
-//   versions/<版の ID>.json  Version を protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。
-//                            版を残すときに1回だけ書き、書き換えない
+//   versions/<バージョンの ID>.json  Version を protobuf の JSON の形（protojson、項目の名前は lowerCamel）で書く。
+//                            バージョンを残すときに1回だけ書き、書き換えない
 //   blobs/<sha256>           書き換えたファイルの中身そのもの。名前は中身の SHA-256 の16進数。
-//                            同じ中身のファイルは、いくつの版にあっても1つだけ置く
+//                            同じ中身のファイルは、いくつのバージョンにあっても1つだけ置く
 syntax = "proto3";
 
 package kaidoku.sourceedit.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// Version は versions/<版の ID>.json の中身（domain.EditVersion から中身を除いたもの）。
+// Version は versions/<バージョンの ID>.json の中身（domain.EditVersion から中身を除いたもの）。
 message Version {
   // format は形式の名前で、いつも "kaidoku-dev/source-edit"。
   string format = 1;
-  // version は形式の版で、この定義では 1。読む側は、知らない版を読まずに誤りにする。
+  // version は形式のバージョンで、この定義では 1。読む側は、知らないバージョンを読まずにエラーにする。
   int32 version = 2;
-  // id は版の ID（domain.NewEditVersionID）。ファイルの名前と同じ。
+  // id はバージョンの ID（domain.NewEditVersionID）。ファイルの名前と同じ。
   string id = 3;
-  // source は参照先の名前。この版を置いたディレクトリの名前と同じ。
+  // source は参照先の名前。このバージョンを置いたディレクトリの名前と同じ。
   string source = 4;
   // commit は、書き換える前のソースのコミット。
   string commit = 5;
-  // parent は、この版のもとにした版の ID。最初の版では空。
+  // parent は、このバージョンのもとにしたバージョンの ID。最初のバージョンでは空。
   string parent = 6;
   repeated File files = 7;
   Author author = 8;
   string note = 9;
-  // created_at は版を残した時刻。
+  // created_at はバージョンを残した時刻。
   google.protobuf.Timestamp created_at = 10;
-  // seq は、同じ参照先の中で版を残した順の番号。created_at が同じ版を並べるのに使う。
+  // seq は、同じ参照先の中でバージョンを残した順の番号。created_at が同じバージョンを並べるのに使う。
   int64 seq = 11;
 }
 
-// File は、版の中の書き換えたファイル1つ。中身は blobs/<sha256> に置く。
+// File は、バージョンの中の書き換えたファイル1つ。中身は blobs/<sha256> に置く。
 message File {
   // path はリポジトリの中のパス（domain.CleanRepoPath を通したもの）。
   string path = 1;
@@ -45,7 +45,7 @@ message File {
   int64 size = 3;
 }
 
-// Author は、版を作ったのが人かエージェントか（domain.EditAuthorKind）。
+// Author は、バージョンを作ったのが人かエージェントか（domain.EditAuthorKind）。
 enum Author {
   AUTHOR_UNSPECIFIED = 0;
   AUTHOR_HUMAN = 1;

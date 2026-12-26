@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 関連付けのルールの要の部分に変異を入れ、テストが落ちることを確かめてから元に戻す（docs/experiments/README.md の決まり）。
-# 落ちなかった変異があれば終了コード 1 で終わる。組み込みのルールは rules.yaml を go:embed で組み込むので、YAML に変異を入れて go test を走らせる。使い方: ./mutate.sh（Go はリポジトリの mise.toml の版）
+# 落ちなかった変異があれば終了コード 1 で終わる。組み込みのルールは rules.yaml を go:embed で組み込むので、YAML に変異を入れて go test を走らせる。使い方: ./mutate.sh（Go はリポジトリの mise.toml のバージョン）
 # RUN=<正規表現> を渡すと、その名前のテストだけで確かめる（例: RUN=TestRecord で実機の記録のテストだけ）。
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -39,8 +39,8 @@ mutate "続きの行を通っても積み直しに結ぶ（UnlessNext を見な�
 mutate "途中の段階を観測していても前後を直接結ぶ（UnlessObserved を見ない）" rule.go 'if slices.ContainsFunc(edge.UnlessObserved, func(p domain.ProbeID) bool { return observed[p] }) {' 'if false {'
 mutate "作成を、前で最も近い sync ではなく後で最も近い作成に絞る（Latest を見ない）" rule.go $'case edge.Latest:\n\t\t\tm.latest = true' $'case edge.Latest:\n\t\t\tm.nearest = true'
 mutate "前で最も近い sync ではなく最も遠い sync に結ぶ" rule.go 'return tx.After(ty)' 'return tx.Before(ty)'
-mutate "持ち主のキーを引かない（Via を見ない）" rule.go 'if edge.Via != nil && !r.via(events, from, to, *edge.Via) {' 'if false {'
-mutate "持ち主を UID で選ばない" rule.go 'if e.Extracted[v.Match] != want {' 'if false {'
+mutate "所有者のキーを引かない（Via を見ない）" rule.go 'if edge.Via != nil && !r.via(events, from, to, *edge.Via) {' 'if false {'
+mutate "所有者を UID で選ばない" rule.go 'if e.Extracted[v.Match] != want {' 'if false {'
 mutate "値の区切りを端ごとに変えない（Sep を見ない）" rule.go 'sep := ep.Sep' 'sep := ""'
 mutate "Pod 以外の書き込みも sync に結ぶ" rules.yaml $'  - name: kcm-owner-uid\n    kind: uid\n    require: {resource: "pods"}\n' $'  - name: kcm-owner-uid\n    kind: uid\n'
 mutate "Touch した追加を積み直しにも結ぶ" rules.yaml ', unlessNext: [kcm-workqueue-touch]' ''

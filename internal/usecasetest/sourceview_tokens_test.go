@@ -24,7 +24,7 @@ var commitMainTokens = []domain.SourceToken{
 	tokenAt(4, 10, 3, domain.SourceTokenFunction),
 }
 
-// TestSourceViewTokensOfTheCommit は、書き換えた版を重ねていないコンポーネントの語を、そのまま返すことを確かめる
+// TestSourceViewTokensOfTheCommit は、書き換えのバージョンを重ねていないコンポーネントの語を、そのまま返すことを確かめる
 // （docs/decisions/0034-source-token-colors.md）。
 func TestSourceViewTokensOfTheCommit(t *testing.T) {
 	edits := sourceeditsfake.New()
@@ -55,7 +55,7 @@ func TestSourceViewTokensOfTheCommit(t *testing.T) {
 }
 
 // TestSourceViewTokensMovedToTheEditedVersion は、CodeNavigator が port.BufferOverrider を満たさないとき、
-// コミットの中身の語を、版の中身の行に移すことを確かめる。版で足した行の語はなく、版で足したファイルは空を返す。
+// コミットの中身の語を、バージョンの中身の行に移すことを確かめる。バージョンで足した行の語はなく、バージョンで足したファイルは空を返す。
 func TestSourceViewTokensMovedToTheEditedVersion(t *testing.T) {
 	edits := sourceeditsfake.New()
 	view, _ := editedView(t, edits, editedSetup{edits: edits, navigators: func(string) (port.CodeNavigator, error) {
@@ -86,7 +86,7 @@ func TestSourceViewTokensMovedToTheEditedVersion(t *testing.T) {
 	}
 }
 
-// TestSourceViewTokensWithOverrides は、CodeNavigator が port.BufferOverrider も満たすとき、版の中身を読ませてから
+// TestSourceViewTokensWithOverrides は、CodeNavigator が port.BufferOverrider も満たすとき、バージョンの中身を読ませてから
 // 聞き、語をそのまま返すことを確かめる。
 func TestSourceViewTokensWithOverrides(t *testing.T) {
 	edits := sourceeditsfake.New()

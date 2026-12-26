@@ -19,7 +19,7 @@ func TestResubscribeSkipsReplayedLogs(t *testing.T) {
 	type lines = []domain.LogLine
 	for _, c := range []struct {
 		name         string
-		first, again lines // つなぎ直す前に流した行と、つなぎ直したあとの流れ
+		first, again lines // つなぎ直す前に流した行と、つなぎ直したあとのストリーム
 		want         lines // つなぎ直したあとに届く行
 	}{
 		{

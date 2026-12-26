@@ -7,8 +7,8 @@ import (
 	agentv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/agent/v1"
 )
 
-// netEventToProto は、接続の観測を変換する。domain.NetEvent.Validate を満たさないものは誤りにする（NetSession は
-// 満たすものだけを流す決まりなので、ここに来るのは実装の誤り）。
+// netEventToProto は、接続の観測を変換する。domain.NetEvent.Validate を満たさないものはエラーにする（NetSession は
+// 満たすものだけを流す決まりなので、ここに来るのは実装のバグ）。
 func netEventToProto(e domain.NetEvent) (*agentv1.NetEvent, error) {
 	if err := e.Validate(); err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func netEventToProto(e domain.NetEvent) (*agentv1.NetEvent, error) {
 	return &agentv1.NetEvent{Kind: &agentv1.NetEvent_Lost{Lost: lostToProto(*e.Lost)}}, nil
 }
 
-// netEventFromProto は netEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）は誤りにする。
+// netEventFromProto は netEventToProto の逆。どちらも持たないメッセージ（知らない種類を含む）はエラーにする。
 func netEventFromProto(p *agentv1.NetEvent) (domain.NetEvent, error) {
 	switch k := p.GetKind().(type) {
 	case *agentv1.NetEvent_Access:

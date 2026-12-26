@@ -9,7 +9,7 @@ import (
 )
 
 // startAttachments は、コンポーネントの最初の命令を動かす前に、記録の途中の追跡と、覚えてあるブレークポイントを
-// 取り付ける（usecase.ClusterConfig.BeforeRun、docs/decisions/0037-hold-at-start.md）。記録もブレークポイントも Cluster を
+// アタッチする（usecase.ClusterConfig.BeforeRun、docs/decisions/0037-hold-at-start.md）。記録もブレークポイントも Cluster を
 // 使って組み立てるので、Cluster を作るときは空で渡し、組み立てたあと、操作を受け付ける前に set で入れる。
 type startAttachments struct {
 	tracing     *usecase.Tracing
@@ -17,7 +17,7 @@ type startAttachments struct {
 	log         *slog.Logger
 }
 
-// set は、取り付けるものを入れる。組み立てていないもの（nil）は取り付けない。
+// set は、アタッチするものを入れる。組み立てていないもの（nil）はアタッチしない。
 func (a *startAttachments) set(recording httpapi.Recording, breakpoints *usecase.Breakpoints, log *slog.Logger) {
 	if r, ok := recording.(recordingControl); ok {
 		a.tracing = r.tracing
@@ -25,8 +25,8 @@ func (a *startAttachments) set(recording httpapi.Recording, breakpoints *usecase
 	a.breakpoints, a.log = breakpoints, log
 }
 
-// beforeRun は、l のプロセスに取り付けて戻る。失敗しても起動は続けるので、記録に残すだけにする（置けなかったブレークポイントは、
-// Breakpoints が画面にも知らせる）。同じ番地に両方を置くときに記録が欠けないよう、追跡を先に取り付ける
+// beforeRun は、l のプロセスにアタッチして戻る。失敗しても起動は続けるので、記録に残すだけにする（置けなかったブレークポイントは、
+// Breakpoints が画面にも知らせる）。同じアドレスに両方を置くときに記録が欠けないよう、追跡を先にアタッチする
 // （docs/experiments/0017-ebpf-delve-coexist.md）。
 func (a *startAttachments) beforeRun(ctx context.Context, l usecase.Launch) {
 	if a.tracing != nil {

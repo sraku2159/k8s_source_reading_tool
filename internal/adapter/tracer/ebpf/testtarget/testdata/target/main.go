@@ -62,7 +62,7 @@ var kept *ownerID
 //go:noinline
 func keep(p *ownerID) { kept = p }
 
-// label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側の番地を確かめる）。
+// label は最適化したビルドで handle に埋め込まれる（インライン化された関数の呼び出し側のアドレスを確かめる）。
 func label(o *owner) string {
 	return "owner=" + ownerName(o) // probe:nested
 }
@@ -96,7 +96,7 @@ func handle(r *request) (total int) {
 }
 
 // describe は interface の引数を持つ（フレームの値で、interface の中身の型と値を読むのを確かめる）。body は
-// ポインタの形の型（中身の欄がポインタそのもの）、st は値を指す型の中身を入れて呼ぶ。
+// ポインタの形の型（data ワードがポインタそのもの）、st は値を指す型の中身を入れて呼ぶ。
 //
 //go:noinline
 func describe(body any, err error, st any) string {

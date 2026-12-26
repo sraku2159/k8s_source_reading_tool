@@ -8,7 +8,7 @@ import (
 	goalv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/goal/v1"
 )
 
-// toProto は、ゴールを保存形式に写す。seq は最後に書いた順の番号。
+// toProto は、ゴールを保存形式に変換する。seq は最後に書いた順の番号。
 func toProto(g domain.Goal, seq int64) *goalv1.Goal {
 	m := &goalv1.Goal{
 		Format: formatName, Version: formatVersion,
@@ -70,7 +70,7 @@ func fromProto(m *goalv1.Goal) domain.Goal {
 	return g
 }
 
-// probesToProto は、ゴールで重ねる観測する箇所を保存形式に写す。何も重ねていなければ書かない。
+// probesToProto は、ゴールで重ねる観測する箇所を保存形式に変換する。何も重ねていなければ書かない。
 func probesToProto(p domain.GoalProbes) *goalv1.Probes {
 	if p.IsZero() {
 		return nil
@@ -122,7 +122,7 @@ func addedProbeFromProto(m *goalv1.AddedProbe) domain.AddedProbe {
 	return domain.AddedProbe{Probe: p, Commit: m.GetCommit()}
 }
 
-// stepRangeToProto は、サブゴールのステップの範囲を保存形式に写す。範囲がなければ書かない。
+// stepRangeToProto は、サブゴールのステップの範囲を保存形式に変換する。範囲がなければ書かない。
 func stepRangeToProto(r domain.StepRange) *goalv1.StepRange {
 	if r.IsZero() {
 		return nil

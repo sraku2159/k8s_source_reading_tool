@@ -46,7 +46,7 @@ func TestFinishInterrupted(t *testing.T) {
 			tracer.Run(kcmProcess, tracerfake.Call{Function: fnLeaseRenew, Goroutine: 5})
 		}
 		tracer.Run(kcmProcess, endpointRules("default/web:http", 100))
-		// アクセスはステップと別の流れで届くので、どちらの記録でも最後のステップのあとに届くようにする。
+		// アクセスはステップと別のストリームで届くので、どちらの記録でも最後のステップのあとに届くようにする。
 		waitSteps(t, store, recording.ID(), 13)
 		net.Connect(kcm, serviceFlow())
 		tr, err := recording.Stop(ctx)

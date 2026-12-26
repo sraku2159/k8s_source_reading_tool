@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 残りは、コンポーネントごとに残しているスナップショット（残したバイナリは、同じビルドなら1回）を引き、そのコンポーネントの取り付けの数で割る。
+// 残りは、コンポーネントごとに残しているスナップショット（残したバイナリは、同じビルドなら1回）を引き、そのコンポーネントのアタッチの数で割る。
 func TestCaptureBudgets(t *testing.T) {
 	fn := []domain.DetailedFunction{{Component: "a", Function: "p.f"}}
 	targets := []captureTarget{

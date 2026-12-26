@@ -1,4 +1,4 @@
-// Package fake は port.PodSimulator の偽の実装。kube-apiserver と Node のエージェントにつながず、Pod と
+// Package fake は port.PodSimulator のフェイク実装。kube-apiserver と Node のエージェントにつながず、Pod と
 // サンドボックスの状態を手元に持つ。
 package fake
 
@@ -34,7 +34,7 @@ type pod struct {
 	status    Status
 }
 
-// Simulator は port.PodSimulator の偽の実装。
+// Simulator は port.PodSimulator のフェイク実装。
 type Simulator struct {
 	mu        sync.Mutex
 	pods      map[string]*pod
@@ -55,7 +55,7 @@ func New() *Simulator {
 	}
 }
 
-// Sync は port.PodSimulator を満たす。Fail で誤りを決めていれば、何も変えずにそれを返す。
+// Sync は port.PodSimulator を満たす。Fail でエラーを決めていれば、何も変えずにそれを返す。
 func (s *Simulator) Sync(context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

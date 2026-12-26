@@ -18,7 +18,7 @@ import (
 )
 
 // runtimeDefinition は、フェーズ1の組み合わせ（単一のトポロジー、コンポーネントごとのコンテナ）の定義を返す。
-// バックエンドとビルドもコンテナに置き、ビルドの出力を共有の置き場で渡す。etcd だけは、提供者を混ぜる構成を
+// バックエンドとビルドもコンテナに置き、ビルドの出力を共有ボリュームで渡す。etcd だけは、提供者を混ぜる構成を
 // 確かめるために vmProvider を指定できる（空なら同じ提供者）。
 func runtimeDefinition(vmProvider string) domain.RuntimeDefinition {
 	container := func(name string, w domain.Workload, perms ...domain.Permission) domain.Box {
@@ -48,7 +48,7 @@ func runtimeDefinition(vmProvider string) domain.RuntimeDefinition {
 		Network:   "kaidoku",
 		AgentPort: 7070,
 		UIPort:    8080,
-		// etcd は指定せず、定義の既定（kubernetes の依存の情報に従う）にする。
+		// etcd は指定せず、定義のデフォルト（kubernetes の依存の情報に従う）にする。
 		Sources: map[domain.SourceName]domain.SourceSpec{sourcecatalogfake.SourceKubernetes: {Location: upstream, Ref: "v1.36.0"}},
 	}
 }
@@ -87,8 +87,8 @@ func newProvisioning(t *testing.T, envs map[string]port.Environment) *provisioni
 	return p
 }
 
-// TestProvisionWithFakeEnvironmentThenStartCluster は、要件の「実行環境を偽の実装に差し替えて、テストを動かす」行を
-// 確かめる。Mac の側で、偽の箱の提供者にコンポーネントごとの箱を作り、エージェントのつなぎ先と UI のアドレスを得る。
+// TestProvisionWithFakeEnvironmentThenStartCluster は、要件の「実行環境をフェイク実装に差し替えて、テストを動かす」行を
+// 確かめる。Mac の側で、フェイクの実行環境の提供者にコンポーネントごとのコンテナを作り、エージェントのつなぎ先と UI のアドレスを得る。
 // そのあと、バックエンドにあたる Cluster が、定義の参照先でクラスタを起動する。
 func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	env := environmentfake.New()
@@ -126,7 +126,7 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	h.expectBuiltFrom(commit136, "1.26.2")
 	h.expectEtcdBuiltFrom(commitEtcd368, "1.24.13")
 
-	// 作った箱を削除し、同じ定義から作り直す（要件の「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」）。
+	// 作ったコンテナを削除し、同じ定義から作り直す（要件の「作ったコンテナと保存したデータを削除し、同じ定義から作り直す」）。
 	if err := p.provisioner.Destroy(ctx, def, domain.DestroyWithData); err != nil {
 		t.Fatalf("Destroy: %v", err)
 	}
@@ -142,9 +142,9 @@ func TestProvisionWithFakeEnvironmentThenStartCluster(t *testing.T) {
 	}
 }
 
-// expectCredentials は、def のすべての箱のエージェントに、同じ認証局の証明書が置かれ、バックエンドの箱だけが
+// expectCredentials は、def のすべてのコンテナのエージェントに、同じ認証局の証明書が置かれ、バックエンドのコンテナだけが
 // クライアントの証明書を持つことを確かめる（docs/decisions/0010-agent-api.md の「決めたこと」の2と3）。
-// コンポーネントとバックエンドの箱だけが、Kubernetes の認証局のファイルを持つことも確かめる（0014）。
+// コンポーネントとバックエンドのコンテナだけが、Kubernetes の認証局のファイルを持つことも確かめる（0014）。
 func expectCredentials(t *testing.T, env *environmentfake.Environment, def domain.RuntimeDefinition) {
 	t.Helper()
 	var ca []byte
@@ -192,7 +192,7 @@ func TestProvisionIssuesNewCredentialsEveryTime(t *testing.T) {
 	expectCredentials(t, env, def)
 }
 
-// 証明書を発行できなければ、箱を作らない。
+// 証明書を発行できなければ、コンテナを作らない。
 func TestProvisionStopsWhenCredentialsFail(t *testing.T) {
 	env := environmentfake.New()
 	issuer := credentialfake.New()
@@ -215,7 +215,7 @@ func TestProvisionStopsWhenCredentialsFail(t *testing.T) {
 	}
 }
 
-// Kubernetes の認証局のファイルを得られないか、ファイルの名前がディレクトリを含めば、箱を作らない（0014）。
+// Kubernetes の認証局のファイルを得られないか、ファイルの名前がディレクトリを含めば、コンテナを作らない（0014）。
 func TestProvisionStopsWhenKubernetesCredentialsFail(t *testing.T) {
 	failing := kubernetesfake.New(nil)
 	failing.FailWith(errors.New("no entropy"))
@@ -242,7 +242,7 @@ func TestProvisionStopsWhenKubernetesCredentialsFail(t *testing.T) {
 	}
 }
 
-// 1つの構成で複数の提供者を使える。箱は提供者ごとに渡り、つなぎ先はまとめて返る。
+// 1つの構成で複数の提供者を使える。コンテナは提供者ごとに渡り、つなぎ先はまとめて返る。
 func TestProvisionWithMixedProviders(t *testing.T) {
 	containers, machines := environmentfake.New(), environmentfake.New()
 	p := newProvisioning(t, map[string]port.Environment{"containers": containers, "machines": machines})
@@ -268,7 +268,7 @@ func TestProvisionWithMixedProviders(t *testing.T) {
 	}
 }
 
-// 定義が受け付けられないか、組み立てていない提供者の箱があれば、何も作らない。
+// 定義が受け付けられないか、組み立てていない提供者のコンテナがあれば、何も作らない。
 func TestProvisionRejectsBeforeCreating(t *testing.T) {
 	for name, def := range map[string]domain.RuntimeDefinition{
 		"multiple instances": func() domain.RuntimeDefinition {
@@ -294,7 +294,7 @@ func TestProvisionRejectsBeforeCreating(t *testing.T) {
 	}
 }
 
-// 提供者が失敗したら、そこで止めて失敗を知らせ、残りの提供者の箱を作らない。
+// 提供者が失敗したら、そこで止めて失敗を知らせ、残りの提供者のコンテナを作らない。
 func TestProvisionStopsWhenProviderFails(t *testing.T) {
 	containers, machines := environmentfake.New(), environmentfake.New()
 	containers.FailCreate(errors.New("image not found"))

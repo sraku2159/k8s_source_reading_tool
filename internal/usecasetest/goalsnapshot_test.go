@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// failingGoalUpdates は、ゴールを書き換えると err を返す置き場。
+// failingGoalUpdates は、ゴールを書き換えると err を返す保存先。
 type failingGoalUpdates struct {
 	port.GoalStore
 	err error
@@ -84,7 +84,7 @@ func (g goalSnapshots) listIDs(t *testing.T, goal domain.GoalID) []domain.Snapsh
 }
 
 // ゴールを指定して取ると、そのゴールに足され、そのゴールで一覧するとそのゴールのものだけが新しい順に出る。
-// ゴールに足しても版は変わらず、古い中身で UpdateGoal してもスナップショットは消えない。
+// ゴールに足してもバージョンは変わらず、古い中身で UpdateGoal してもスナップショットは消えない。
 func TestSnapshotsOfGoal(t *testing.T) {
 	g := newGoalSnapshots(t, goalstorefake.New())
 	ctx := t.Context()
@@ -110,7 +110,7 @@ func TestSnapshotsOfGoal(t *testing.T) {
 		t.Errorf("snapshots of the cluster = %v, want all 4", got)
 	}
 
-	// 取る前に読んだ版と中身で保存しても（スナップショットを持たない中身）、競合にならず、スナップショットは残る。
+	// 取る前に読んだバージョンと中身で保存しても（スナップショットを持たない中身）、競合にならず、スナップショットは残る。
 	read.Note = "メモ"
 	if err := g.goals.Update(ctx, a, base, usecase.GoalChange{Goal: read}); err != nil {
 		t.Fatalf("Update with the revision read before taking snapshots = %v, want nil", err)
@@ -145,7 +145,7 @@ func TestDeleteSnapshotForgetsItInGoals(t *testing.T) {
 	}
 }
 
-// ゴールを指定して取れないときは、ダンプを取る前に誤りを返す。取ったあとでゴールに足せなければ、スナップショットとともに誤りを返す。
+// ゴールを指定して取れないときは、ダンプを取る前にエラーを返す。取ったあとでゴールに足せなければ、スナップショットとともにエラーを返す。
 func TestTakeSnapshotForGoalErrors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("unknown goal", func(t *testing.T) {

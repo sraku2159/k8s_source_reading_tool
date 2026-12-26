@@ -49,7 +49,7 @@ func (u usage) buildGo(goVersion string) string {
 	return goVersion
 }
 
-// Builtin は、組み込みの定義（delve.yaml）を返す。組み込みの定義が読めないのはプログラムの誤りなので（テストで確かめる）、
+// Builtin は、組み込みの定義（delve.yaml）を返す。組み込みの定義が読めないのはプログラムのバグなので（テストで確かめる）、
 // そのときは panic する。
 func Builtin() Definition {
 	d, err := LoadDefinition(builtinYAML)
@@ -59,7 +59,7 @@ func Builtin() Definition {
 	return d
 }
 
-// Kind は、この定義を外のファイル（置き場の delve/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// Kind は、この定義を外のファイル（ディレクトリの delve/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
 // 「外部注入」）。
 func Kind() definitions.Kind[Definition] {
 	return definitions.Whole("delve", Builtin, LoadDefinition)

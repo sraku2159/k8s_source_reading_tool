@@ -14,7 +14,7 @@ import (
 )
 
 // PublishStep は、記録の途中のトレースに足したステップを trace-step と current-position の順に配信する。
-// PublishLoss は、捨てた数の知らせを trace-loss で配信する。位置を持たないので、current-position は配信しない。
+// PublishLoss は、捨てた数の通知を trace-loss で配信する。位置を持たないので、current-position は配信しない。
 func TestPublishStepAndLoss(t *testing.T) {
 	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	observed := domain.Step{ID: "s1", Probe: "txn", Component: "etcd", Function: "Txn", Time: at,

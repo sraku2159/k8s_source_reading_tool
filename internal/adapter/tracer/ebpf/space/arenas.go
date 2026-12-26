@@ -6,7 +6,7 @@ import (
 	"sync"
 )
 
-// HeapArenas は、ヒープのアリーナの表の引き方（binfo.HeapArenas と同じ形。L1 は実行時の番地）。
+// HeapArenas は、ヒープのアリーナの表の引き方（binfo.HeapArenas と同じ形。L1 は実行時のアドレス）。
 type HeapArenas struct {
 	L1        uint64
 	Base      uint64
@@ -23,7 +23,7 @@ type MemArenas struct {
 	h   HeapArenas
 
 	mu    sync.Mutex
-	l2    uint64 // L2 の表の番地。0 ならまだ読んでいない（表はヒープを最初に取るときに作られる）
+	l2    uint64 // L2 の表のアドレス。0 ならまだ読んでいない（表はヒープを最初に取るときに作られる）
 	known map[uint64]bool
 }
 

@@ -40,7 +40,7 @@ type CodeNavigatorFactory func(root string) (port.CodeNavigator, error)
 type SourceView struct {
 	sources SourceLister
 	browser port.SourceBrowser
-	// edits は書き換えた版の置き場。nil なら版を重ねない（WithEdits）。
+	// edits は書き換えのバージョンの保存先。nil ならバージョンを重ねない（WithEdits）。
 	edits port.SourceEdits
 	// pool は、At で作った SourceView と共有する。
 	pool *navigatorPool
@@ -66,13 +66,13 @@ type navigatorEntry struct {
 	uses  int
 	stale bool
 
-	// overrider は、nav が port.BufferOverrider を満たすときの nav。nil なら、nav に版の中身を読ませない。
+	// overrider は、nav が port.BufferOverrider を満たすときの nav。nil なら、nav にバージョンの中身を読ませない。
 	overrider port.BufferOverrider
-	// contentMu は、nav にいま読ませている版を守る。同じ版の問い合わせは読み込みで、版を切り替える問い合わせは
-	// 書き込みで、問い合わせが終わるまで持つ。同じ作業ツリーを違う版でビルドしたコンポーネントの問い合わせが
+	// contentMu は、nav にいま読ませているバージョンを守る。同じバージョンの問い合わせは読み込みで、バージョンを切り替える問い合わせは
+	// 書き込みで、問い合わせが終わるまで持つ。同じ作業ツリーを違うバージョンでビルドしたコンポーネントの問い合わせが
 	// 交互に来たときだけ、切り替えのたびに待つ。
 	contentMu sync.RWMutex
-	// edit は nav に読ませている版（空なら作業ツリーのまま）、applied はそのとき渡しているファイル。
+	// edit は nav に読ませているバージョン（空なら作業ツリーのまま）、applied はそのとき渡しているファイル。
 	// known は、edit と applied が nav の中身と合っていること。切り替えに失敗すると false にし、次の問い合わせで
 	// 渡し直す。
 	edit    domain.EditVersionID
@@ -92,10 +92,10 @@ type SourceRequest struct {
 type SourcePage struct {
 	Component domain.ComponentName
 	// Path はリポジトリからの相対パス。Line と組にして、Definition と Implementations の位置にそのまま使える
-	// （Edited のときも、版の中身の行のまま渡せばよい）。
+	// （Edited のときも、バージョンの中身の行のまま渡せばよい）。
 	Path string
 	Line int
-	// Content はファイルの中身。Edited が false なら参照先のコミット（Commit）の中身、true なら版の中身。
+	// Content はファイルの中身。Edited が false なら参照先のコミット（Commit）の中身、true ならバージョンの中身。
 	Content []byte
 	Commit  string
 	// Permalink は Line の行の permalink。参照先に permalink を作れるリモートがなければ空。
@@ -103,15 +103,15 @@ type SourcePage struct {
 	// Dirty は、ビルドした作業ツリーにコミットしていない変更があったこと。true のとき、ビルドしたソースの
 	// 行番号（フレームの Line）は、Content と Permalink の行とずれうる。
 	Dirty bool
-	// Edit は、コンポーネントのビルドに重ねた書き換えの版（BuildSource.Edit）。重ねていなければ空。
-	// Edited は、このファイルをその版で書き換えたこと。true のとき、Content は版の中身（ビルドしたソースと同じで、
+	// Edit は、コンポーネントのビルドに重ねた書き換えのバージョン（BuildSource.Edit）。重ねていなければ空。
+	// Edited は、このファイルをそのバージョンで書き換えたこと。true のとき、Content はバージョンの中身（ビルドしたソースと同じで、
 	// フレームの Line と行が合う）で、Permalink は Line を書き換えの前の行に戻して作る（戻せない、足した行なら空）。
-	// WithEdits を渡していない SourceView は版を読めないので、Edit が空でなくても Edited は false で、Content は
-	// コミットの中身のまま。そのとき、版で書き換えたファイルでは、フレームの Line と Content の行がずれうる。
+	// WithEdits を渡していない SourceView はバージョンを読めないので、Edit が空でなくても Edited は false で、Content は
+	// コミットの中身のまま。そのとき、バージョンで書き換えたファイルでは、フレームの Line と Content の行がずれうる。
 	Edit   domain.EditVersionID
 	Edited bool
-	// Original は、Edited のときだけ、版を重ねない参照先のファイルの中身（Edited が false のときに Content に入る
-	// ものと同じ）。版で足したファイルなら空。Content と並べて、書き換えた行を示すのに使う。Edited が false なら nil。
+	// Original は、Edited のときだけ、バージョンを重ねない参照先のファイルの中身（Edited が false のときに Content に入る
+	// ものと同じ）。バージョンで足したファイルなら空。Content と並べて、書き換えた行を示すのに使う。Edited が false なら nil。
 	Original []byte
 }
 
@@ -124,8 +124,8 @@ type SourceLink struct {
 // SourceViewOption は、NewSourceView に渡す任意の設定。
 type SourceViewOption func(*SourceView)
 
-// WithEdits は、書き換えた版の置き場を渡す。渡すと、書き換えた版を重ねてビルドしたコンポーネントのファイルを、
-// 版の中身で開く（docs/decisions/0029-source-edit-versions.md）。
+// WithEdits は、書き換えのバージョンの保存先を渡す。渡すと、書き換えのバージョンを重ねてビルドしたコンポーネントのファイルを、
+// バージョンの中身で開く（docs/decisions/0029-source-edit-versions.md）。
 func WithEdits(edits port.SourceEdits) SourceViewOption {
 	return func(v *SourceView) { v.edits = edits }
 }
@@ -151,10 +151,10 @@ func (v *SourceView) At(sources SourceLister) *SourceView {
 	return &at
 }
 
-// Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えた版を
-// 重ねていて、版がそのファイルを書き換えていれば、版の中身で開く（WithEdits を渡したときだけ）。
+// Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えのバージョンを
+// 重ねていて、バージョンがそのファイルを書き換えていれば、バージョンの中身で開く（WithEdits を渡したときだけ）。
 // まだビルドしていないコンポーネントは domain.ErrNotFound、リポジトリの外のファイルは ErrOutsideRepository、
-// パスの形が正しくなければ domain.ErrInvalidPath を返す。重ねた版が置き場にもうなければ domain.ErrNotFound を返す。
+// パスの形が正しくなければ domain.ErrInvalidPath を返す。重ねたバージョンが保存先にもうなければ domain.ErrNotFound を返す。
 func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, error) {
 	if req.Line < 1 {
 		return SourcePage{}, fmt.Errorf("source view: line %d: %w", req.Line, domain.ErrInvalidArgument)
@@ -175,7 +175,7 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	line, hasLine := req.Line, true
 	edited, ok := ver.File(p)
 	if ok {
-		// フレームの Line は版の中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
+		// フレームの Line はバージョンの中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
 		if original, err = originalContent(ctx, v.browser, build.Resolved, p); err != nil {
 			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 		}
@@ -221,11 +221,11 @@ func (v *SourceView) ListDir(ctx context.Context, component domain.ComponentName
 }
 
 // Definition は、component の参照先で pos（SourcePage.Path と行と列）の識別子の定義の位置を返す。
-// リポジトリの外の定義は含めない。ビルドに書き換えた版を重ねていれば（WithEdits を渡したときだけ）、pos と返す位置の
-// 行は Open で開く中身（版の中身）の行。CodeNavigator が port.BufferOverrider を満たせば、版の中身を読ませて
-// そのまま聞くので、版で書き換えた行や足した行、足したファイルからも辿れ、その中の位置も返す。そのとき、
-// コミットの行に戻せない位置の permalink は空。満たさなければ、版の中身の行をコミットの行に戻して聞くので、
-// 版で書き換えた行や足した行の pos には何も返さず、版で消した行の位置は返さない。Implementations と Callers も同じ。
+// リポジトリの外の定義は含めない。ビルドに書き換えのバージョンを重ねていれば（WithEdits を渡したときだけ）、pos と返す位置の
+// 行は Open で開く中身（バージョンの中身）の行。CodeNavigator が port.BufferOverrider を満たせば、バージョンの中身を読ませて
+// そのまま聞くので、バージョンで書き換えた行や足した行、足したファイルからも辿れ、その中の位置も返す。そのとき、
+// コミットの行に戻せない位置の permalink は空。満たさなければ、バージョンの中身の行をコミットの行に戻して聞くので、
+// バージョンで書き換えた行や足した行の pos には何も返さず、バージョンで消した行の位置は返さない。Implementations と Callers も同じ。
 func (v *SourceView) Definition(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Definition)
 }
@@ -242,10 +242,10 @@ func (v *SourceView) Callers(ctx context.Context, component domain.ComponentName
 }
 
 // Tokens は、component の参照先のファイル file（リポジトリからの相対パス）の語を、種類ごとに分けて返す。画面で語ごとに
-// 色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は Open で開く中身（版で書き換えたファイルなら
-// 版の中身）の行。CodeNavigator が port.TokenClassifier を満たさなければ、空を返す（画面は色分けをしない）。
-// CodeNavigator が port.BufferOverrider も満たせば、版の中身を読ませてそのまま聞く。満たさなければコミットの中身で
-// 聞き、語の行を版の中身の行に移す（版で書き換えた行と足した行の語は返さない）。
+// 色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は Open で開く中身（バージョンで書き換えたファイルなら
+// バージョンの中身）の行。CodeNavigator が port.TokenClassifier を満たさなければ、空を返す（画面は色分けをしない）。
+// CodeNavigator が port.BufferOverrider も満たせば、バージョンの中身を読ませてそのまま聞く。満たさなければコミットの中身で
+// 聞き、語の行をバージョンの中身の行に移す（バージョンで書き換えた行と足した行の語は返さない）。
 func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName, file string) ([]domain.SourceToken, error) {
 	build, err := v.build(component)
 	if err != nil {
@@ -284,7 +284,7 @@ func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName,
 	tokens, err := classifier.Tokens(ctx, p)
 	switch {
 	case edited && errors.Is(err, domain.ErrNotFound):
-		// 版で足したファイルは、コミットの作業ツリーにないので、色分けをしない。
+		// バージョンで足したファイルは、コミットの作業ツリーにないので、色分けをしない。
 		return []domain.SourceToken{}, nil
 	case err != nil:
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
@@ -298,7 +298,7 @@ func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName,
 	return forwardTokens(lm, tokens), nil
 }
 
-// forwardTokens は、コミットの中身の語 tokens を、版の中身の行に移す。版で書き換えた行と消した行の語は落とす。
+// forwardTokens は、コミットの中身の語 tokens を、バージョンの中身の行に移す。バージョンで書き換えた行と消した行の語は落とす。
 // LineMap.Forward は行の順を変えないので、結果も位置の順に並ぶ。
 func forwardTokens(lm domain.LineMap, tokens []domain.SourceToken) []domain.SourceToken {
 	out := make([]domain.SourceToken, 0, len(tokens))
@@ -413,8 +413,8 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	if e.overrider != nil {
 		return v.navigateVersion(ctx, component, e, ver, &lines, build.Resolved, pos, query)
 	}
-	// 問い合わせはコミットの作業ツリーで答えるので、版の中身の行をコミットの行に戻して聞く。
-	// 戻せない行（版で書き換えた行、足した行）は、元のソースに対応する識別子がないので、何も返さない。
+	// 問い合わせはコミットの作業ツリーで答えるので、バージョンの中身の行をコミットの行に戻して聞く。
+	// 戻せない行（バージョンで書き換えた行、足した行）は、元のソースに対応する識別子がないので、何も返さない。
 	line, ok, err := lines.backward(ctx, p, pos.Line)
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
@@ -428,7 +428,7 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	}
 	links := make([]SourceLink, 0, len(found))
 	for _, f := range found {
-		// 返す位置は、Open で開く中身（版で書き換えたファイルなら版の中身）の行にする。版で消した行は落とす。
+		// 返す位置は、Open で開く中身（バージョンで書き換えたファイルならバージョンの中身）の行にする。バージョンで消した行は落とす。
 		// permalink はコミットの行で作る。
 		moved, ok, err := lines.forward(ctx, f.File, f.Line)
 		if err != nil {
@@ -447,8 +447,8 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	return links, nil
 }
 
-// navigateVersion は、e の CodeNavigator に ver の中身を読ませ、pos（版の中身の行）のまま聞く。返る位置も版の
-// 中身の行。permalink はコミットの行で作るので、コミットの行に戻せない位置（版で書き換えた行、足した行、
+// navigateVersion は、e の CodeNavigator に ver の中身を読ませ、pos（バージョンの中身の行）のまま聞く。返る位置もバージョンの
+// 中身の行。permalink はコミットの行で作るので、コミットの行に戻せない位置（バージョンで書き換えた行、足した行、
 // 足したファイル）では空にする。
 func (v *SourceView) navigateVersion(ctx context.Context, component domain.ComponentName, e *navigatorEntry,
 	ver domain.EditVersion, lines *editedLineMaps, src domain.ResolvedSource, pos domain.Position,
@@ -480,7 +480,7 @@ func (v *SourceView) navigateVersion(ctx context.Context, component domain.Compo
 }
 
 // use は、e の CodeNavigator に ver の中身を読ませた状態にし、問い合わせが終わったら呼ぶ関数を返す。
-// 読ませている版が ver と同じなら読み込みのロックだけを持つ。違えば書き込みのロックを持って切り替える。
+// 読ませているバージョンが ver と同じなら読み込みのロックだけを持つ。違えば書き込みのロックを持って切り替える。
 func (e *navigatorEntry) use(ctx context.Context, ver domain.EditVersion) (func(), error) {
 	e.contentMu.RLock()
 	if e.known && e.edit == ver.ID {

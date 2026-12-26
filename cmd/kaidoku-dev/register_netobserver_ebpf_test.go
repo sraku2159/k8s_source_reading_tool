@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// -use netobserver=ebpf で eBPF の実装を選べ、箱に置いたコンポーネントにだけ取り付ける（作るだけではカーネルに
+// -use netobserver=ebpf で eBPF の実装を選べ、コンテナに置いたコンポーネントにだけアタッチする（作るだけではカーネルに
 // 何も読み込まない）。
 func TestNetObserverEBPF(t *testing.T) {
 	o, err := netObservers.Select(Env{Components: []domain.ComponentName{"kube-proxy"}}, map[string]string{"netobserver": "ebpf"})

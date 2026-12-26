@@ -16,7 +16,7 @@ const (
 	listenTCPLocalhost listenKind = "tcp-localhost"
 )
 
-// listeningPrefix は、dlv が待ち受けを始めたときに出す行の、番地より前の部分
+// listeningPrefix は、dlv が待ち受けを始めたときに出す行の、アドレスより前の部分
 // （https://github.com/go-delve/delve/blob/v1.21.0/pkg/logflags/logflags.go の WriteAPIListeningMessage）。
 const listeningPrefix = "API server listening at: "
 
@@ -28,8 +28,8 @@ func (k listenKind) args(sock string) []string {
 	return []string{"--listen=unix:" + sock}
 }
 
-// address は、つなぐ先のネットワークと番地を返す。output は dlv の出力で、listenTCPLocalhost のときは、そこに出た番地を
-// 使う。まだ出ていないか、ループバックの番地でなければ false を返す。
+// address は、つなぐ先のネットワークとアドレスを返す。output は dlv の出力で、listenTCPLocalhost のときは、そこに出たアドレスを
+// 使う。まだ出ていないか、ループバックのアドレスでなければ false を返す。
 func (k listenKind) address(sock, output string) (network, addr string, ok bool) {
 	if k != listenTCPLocalhost {
 		return "unix", sock, true

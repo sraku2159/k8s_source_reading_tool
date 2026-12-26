@@ -149,7 +149,7 @@ func TestObservation(t *testing.T) {
 	if empty.Component() != "" || !empty.Time().IsZero() {
 		t.Errorf("empty observation: Component, Time = %q, %v; want zero values", empty.Component(), empty.Time())
 	}
-	// 作った後に元の値を変えても、観測は変わらない（値を写して持つ）。
+	// 作った後に元の値を変えても、観測は変わらない（値をコピーして持つ）。
 	e := domain.Event{Component: "a"}
 	o := domain.ObservedEvent(e)
 	e.Component = "b"

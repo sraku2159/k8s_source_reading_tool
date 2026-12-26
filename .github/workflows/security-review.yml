@@ -7,7 +7,7 @@ name: Security Review
 on:
   pull_request:
     types: [opened, ready_for_review, reopened]
-    # ドキュメントと偽の実装だけの PR では動かさない（トークンの消費を減らすため）。
+    # ドキュメントとフェイク実装だけの PR では動かさない（トークンの消費を減らすため）。
     paths-ignore:
       - "docs/**"
       - "**/*.md"
@@ -35,8 +35,8 @@ jobs:
           fetch-depth: 0
 
       # スキルは origin/HEAD との差分を取る。CI の checkout には origin/HEAD がないので、PR のベースブランチを指させる。
-      # レビューされる PR 自身がレビューの指示を変えられないよう、スキルはベースブランチの版を使う（REVIEW.md と同じ考え方）。
-      # ベースブランチの版にするのは SKILL.md だけで、ワークフロー、CLAUDE.md、.claude/ のほかのファイルは PR の版が読まれる。
+      # レビューされる PR 自身がレビューの指示を変えられないよう、スキルはベースブランチのバージョンを使う（REVIEW.md と同じ考え方）。
+      # ベースブランチのバージョンにするのは SKILL.md だけで、ワークフロー、CLAUDE.md、.claude/ のほかのファイルは PR のバージョンが読まれる。
       # 同じリポジトリに push できる人からの悪意のある変更は、これでは防げない（ワークフロー自体を書き換えられる）。
       # フォークからの PR には secrets が渡らないので、このジョブは動かない。
       # 作業ツリーの .claude/skills を書き換えると PR の差分が見えなくなるので、ユーザーのスキルの置き場所に別の名前で置く。
@@ -51,10 +51,10 @@ jobs:
           if git show "origin/${BASE_REF}:.claude/skills/pr-security-review/SKILL.md" > "$skill_dir/SKILL.md"; then
             echo "ベースブランチのスキルを使います。"
           else
-            # ベースブランチにスキルがない（スキルのない古いブランチへの PR など）ときだけ、PR の版を使う。
+            # ベースブランチにスキルがない（スキルのない古いブランチへの PR など）ときだけ、PR のバージョンを使う。
             # スキルを足す PR 自身は、ワークフローも変えているので、claude-code-action の検証
-            # （ワークフローがデフォルトブランチの版と同じであること）で Claude の処理が飛ばされる。
-            echo "::warning::ベースブランチにスキルがないので、PR の版を使います。"
+            # （ワークフローがデフォルトブランチのバージョンと同じであること）で Claude の処理が飛ばされる。
+            echo "::warning::ベースブランチにスキルがないので、PR のバージョンを使います。"
             cp .claude/skills/pr-security-review/SKILL.md "$skill_dir/SKILL.md"
           fi
 

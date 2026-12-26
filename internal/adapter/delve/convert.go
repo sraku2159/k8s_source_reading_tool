@@ -36,7 +36,7 @@ func convertValues(vs []api.Variable, ref refFunc) []domain.Value {
 	return out
 }
 
-// convertValue は Delve の値を domain.Value にする。中身は LoadConfig で読んだ深さまで。
+// convertValue は Delve の値を domain.Value にする。中身は LoadConfig で読んだ範囲まで。
 // ref が nil でなければ、読みきれなかった値に Ref を付ける。Tracer はあとから開く手段を持たないので nil を渡す。
 func convertValue(v *api.Variable, ref refFunc) domain.Value {
 	if v.Unreadable != "" {
@@ -57,7 +57,7 @@ func convertValue(v *api.Variable, ref refFunc) domain.Value {
 // loadMoreExpr は、v が読みきれていないとき、続きを読む式を返す。読みきれていないことの見分け方と式は、
 // Delve の Client HowTo の「Looking into variables」に従う
 // （https://github.com/go-delve/delve/blob/v1.27.2/Documentation/api/ClientHowto.md#looking-into-variables）。
-// 式はアドレスで値を指すので、どのフレームのスコープでも評価できる。対象が動くと指す先が変わりうるので、
+// 式はアドレスで値を指すので、どのフレームのスコープでも評価できる。対象が動くとポインタの先が変わりうるので、
 // 止まっているあいだだけ使う。
 func loadMoreExpr(v *api.Variable) (string, bool) {
 	if v.Addr == 0 || v.Unreadable != "" {

@@ -27,7 +27,7 @@ import (
 //	         c のスナップショットが1つも残っていなければ、どのコンポーネントかを問わず新しいもの CaptureSizeWindow 個で
 //	         出す（ほかのコンポーネントの実物で代える）。1つも残っていなければ分からない（その関数は U と E に入れない）
 //	N_f    = 関数 f に指定した「スナップショットを取る回数」（domain.DetailedFunction.CaptureLimit）
-//	P(c)   = 次の記録で取り付ける c のプロセスの数。回数は取り付け（プロセス）ごとに数えるので掛ける
+//	P(c)   = 次の記録でアタッチする c のプロセスの数。回数はアタッチ（プロセス）ごとに数えるので掛ける
 //	K_f    = 1回の記録で f の入口に当たった回数（取ったマークと、当たったが取らなかったマークの和）。N_f × P(c_f) を超えた分は数えない
 //	E[K_f] = 過去の記録での K_f の平均。次の記録のゴールに結んだトレースに f の記録があれば、それだけで数える
 //
@@ -147,9 +147,9 @@ type CaptureHits map[domain.DetailedFunctionKey]int
 
 // CaptureSpaceInput は EstimateCaptureSpace の入力。
 type CaptureSpaceInput struct {
-	// Functions は、詳しく記録する関数。Processes にないコンポーネントの関数は、次の記録で取り付けないので見積もらない。
+	// Functions は、詳しく記録する関数。Processes にないコンポーネントの関数は、次の記録でアタッチしないので見積もらない。
 	Functions []domain.DetailedFunction
-	// Processes は、次の記録で取り付けるコンポーネントごとのプロセスの数（P(c)）。
+	// Processes は、次の記録でアタッチするコンポーネントごとのプロセスの数（P(c)）。
 	Processes map[domain.ComponentName]int
 	// Stored は、いま残しているスナップショット（port.CaptureStore.List の順、At の古いものから）。
 	Stored []domain.Capture
@@ -350,7 +350,7 @@ type CaptureSpaceConfig struct {
 	Goals *Goals
 	// Detailed は、詳しく記録する関数の一覧。要る。
 	Detailed DetailedFunctionLister
-	// Budget は、コンポーネントのコンテナごとの上限（バイト）。0 なら DefaultCaptureBudget。負は誤り。
+	// Budget は、コンポーネントのコンテナごとの上限（バイト）。0 なら DefaultCaptureBudget。負はエラー。
 	// Recorder の CaptureBudget と同じ値にする。
 	Budget int64
 	// Now は、消した記録の時刻にする今の時刻。nil なら time.Now。
@@ -397,7 +397,7 @@ func NewCaptureSpace(cfg CaptureSpaceConfig) (*CaptureSpace, error) {
 
 // CaptureSpaceRequest は、次の記録の内容。
 type CaptureSpaceRequest struct {
-	// Processes は、次の記録で取り付けるプロセス。
+	// Processes は、次の記録でアタッチするプロセス。
 	Processes []domain.Process
 	// Goal は次の記録を結ぶゴール。空ならゴールなし（E[K_f] を過去の記録全体で数える）。
 	Goal domain.GoalID
@@ -468,7 +468,7 @@ func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (Evic
 // recordDeletions は、消したスナップショット deleted のマークを持つトレースに、reason で消した記録を足し、足せなかった
 // スナップショットと理由を返す。トレースは、スナップショットの時刻を含む完了したトレース（captureOwnerCandidates）の
 // マークから探す。マークを持つトレースが見つからない（トレースを消した、記録の外で取った）ものは、足す先がないので
-// 誤りにしない。
+// エラーにしない。
 func (s *CaptureSpace) recordDeletions(ctx context.Context, deleted []domain.Capture, reason domain.CaptureDeletionReason) map[domain.CaptureID]error {
 	if len(deleted) == 0 {
 		return nil
@@ -670,7 +670,7 @@ func (s *CaptureSpace) history(ctx context.Context, goal domain.GoalID) ([]Captu
 }
 
 // traceHits は、トレース t で、関数ごとに入口に当たった回数（取ったマークと、入口に当たったが取らなかったマークの和）を
-// 返す。取り付けられなかった関数（goroutine のない取らなかったマークだけ）は入れない（当たったかどうか分からないため）。
+// 返す。アタッチできなかった関数（goroutine のない取らなかったマークだけ）は入れない（当たったかどうか分からないため）。
 func traceHits(t domain.Trace) CaptureHits {
 	out := CaptureHits{}
 	if t.Result == nil {
@@ -680,7 +680,7 @@ func traceHits(t domain.Trace) CaptureHits {
 		out[domain.DetailedFunctionKey{Component: m.Component, Function: m.Function}]++
 	}
 	for _, m := range t.Result.CaptureSkips {
-		if m.Goroutine != 0 { // goroutine のないマークは、取り付けられなかったこと（入口に当たったのではない）。
+		if m.Goroutine != 0 { // goroutine のないマークは、アタッチできなかったこと（入口に当たったのではない）。
 			out[domain.DetailedFunctionKey{Component: m.Component, Function: m.Function}]++
 		}
 	}

@@ -150,7 +150,7 @@ func list(root *os.Root, dir string) ([]domain.DirEntry, error) {
 	return out, nil
 }
 
-// notFound は、ファイルがない誤りを domain.ErrNotFound に直す。
+// notFound は、ファイルがないエラーを domain.ErrNotFound に直す。
 func notFound(err error) error {
 	// ENOTDIR は、途中のパスがディレクトリでなくファイルのとき。
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {

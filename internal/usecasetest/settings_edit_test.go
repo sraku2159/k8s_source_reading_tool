@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// settingsSourceList は usecase.SettingsSource の偽物。sourceList の行に、空の設定値を返す。
+// settingsSourceList は usecase.SettingsSource のフェイク。sourceList の行に、空の設定値を返す。
 type settingsSourceList struct{ *sourceList }
 
 func (settingsSourceList) ComponentSettings(domain.ComponentName) domain.Settings {
@@ -28,7 +28,7 @@ func (notRunning) LoadedSettings(context.Context, domain.ComponentName) (domain.
 	return domain.Settings{}, domain.ErrNotReady
 }
 
-// gateDefinitionsOnEditedVersion は、gatedFile を書き換えた版を重ねて kube-apiserver をビルドした状態で、設定のページの
+// gateDefinitionsOnEditedVersion は、gatedFile を書き換えたバージョンを重ねて kube-apiserver をビルドした状態で、設定のページの
 // feature gate の定義の位置を返す。withEdits が false なら WithSettingsEdits を渡さない。
 func gateDefinitionsOnEditedVersion(t *testing.T, edited string, withEdits bool) map[string]domain.Position {
 	t.Helper()
@@ -76,8 +76,8 @@ func gateDefinitionsOnEditedVersion(t *testing.T, edited string, withEdits bool)
 	return out
 }
 
-// TestComponentSettingsFeatureGateDefinitionsOnTheEditedVersion は、書き換えた版を重ねてビルドしたとき、設定のページの
-// feature gate の定義の位置を版の中身の行に移すことを確かめる（読む画面は版の中身でファイルを開くため。#534）。
+// TestComponentSettingsFeatureGateDefinitionsOnTheEditedVersion は、書き換えのバージョンを重ねてビルドしたとき、設定のページの
+// feature gate の定義の位置をバージョンの中身の行に移すことを確かめる（読む画面はバージョンの中身でファイルを開くため。#534）。
 func TestComponentSettingsFeatureGateDefinitionsOnTheEditedVersion(t *testing.T) {
 	got := gateDefinitionsOnEditedVersion(t, gatedEditedBody, true)
 	// gatedEditedBody は3行目を足したので、元の4行目は5行目になる。1行目は動かない。
@@ -92,10 +92,10 @@ func TestComponentSettingsFeatureGateDefinitionsOnTheEditedVersion(t *testing.T)
 	}
 }
 
-// TestComponentSettingsFeatureGateDefinitionOnARemovedLine は、版で消した行にある定義を、分からない（ゼロ値）にする
-// ことを確かめる（コミットの行のまま出すと、版の中身の別の行を指してしまうため）。
+// TestComponentSettingsFeatureGateDefinitionOnARemovedLine は、バージョンで消した行にある定義を、分からない（ゼロ値）にする
+// ことを確かめる（コミットの行のまま出すと、バージョンの中身の別の行を指してしまうため）。
 func TestComponentSettingsFeatureGateDefinitionOnARemovedLine(t *testing.T) {
-	// 元の4行目（PodLevelResources の行）を消した版。
+	// 元の4行目（PodLevelResources の行）を消したバージョン。
 	removed := "package pod\n\nfunc dropDisabled() {\n\t\treturn\n\t}\n}\n"
 	got := gateDefinitionsOnEditedVersion(t, removed, true)
 	if got["PodLevelResources"] != (domain.Position{}) {

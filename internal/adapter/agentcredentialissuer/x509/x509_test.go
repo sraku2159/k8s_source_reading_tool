@@ -76,7 +76,7 @@ func TestIssueReusesWhatIsInTheDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 認証局、箱3つ、バックエンドのクライアントの、証明書と鍵。
+	// 認証局、コンテナ3つ、バックエンドのクライアントの、証明書と鍵。
 	if len(entries) != 2*5 {
 		t.Errorf("%d files in %s, want 10", len(entries), sub)
 	}
@@ -126,7 +126,7 @@ func TestIssueRenewsBrokenFiles(t *testing.T) {
 	i := agentx509.New(agentx509.Config{Dir: dir})
 	first := issue(t, i, def)
 
-	// 箱1つの鍵を壊すと、その箱の証明書だけを作り直す。
+	// コンテナ1つの鍵を壊すと、そのコンテナの証明書だけを作り直す。
 	if err := os.WriteFile(filepath.Join(dir, def.Name, "box-etcd-0.key"), []byte("broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}

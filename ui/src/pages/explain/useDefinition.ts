@@ -2,7 +2,7 @@ import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { definitionFound, type DefinitionLookup } from "./explain";
 import { useNameLookup } from "./useNameLookup";
 
-/** 定義を調べる要求の答え（FindKindDefinition と FindFlagDefinition の答え）。 */
+/** 定義を調べる要求の答え（FindKindDefinition と FindFlagDefinition の応答）。 */
 export interface DefinitionAnswer {
   component: string;
   links: readonly SourceLink[];

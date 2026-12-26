@@ -14,7 +14,7 @@ import "google/protobuf/timestamp.proto";
 message Goal {
   // format は形式の名前で、いつも "kaidoku-dev/goal"。
   string format = 1;
-  // version は形式の版で、この定義では 1。読む側は、知らない版を読まずに誤りにする。
+  // version は形式のバージョンで、この定義では 1。読む側は、知らないバージョンを読まずにエラーにする。
   int32 version = 2;
   // id はゴールの ID。このファイルを置いたディレクトリの名前と同じ。
   string id = 3;
@@ -38,7 +38,7 @@ message Goal {
   // seq は、ゴールを最後に書いた順の番号。updated_at が同じゴールを並べるのに使う。
   int64 seq = 16;
   // probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
-  // 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なので版は 1 のまま。
+  // 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なのでバージョンは 1 のまま。
   Probes probes = 17;
 }
 
@@ -68,7 +68,7 @@ message AddedProbe {
   repeated ProbeExtraction extract = 9;
   string step_kind = 10;
   string description = 11;
-  // commit は、行を観測する定義を書いたときのソースの版。行を観測しない定義では書かない。
+  // commit は、行を観測する定義を書いたときのソースのバージョン。行を観測しない定義では書かない。
   string commit = 12;
 }
 

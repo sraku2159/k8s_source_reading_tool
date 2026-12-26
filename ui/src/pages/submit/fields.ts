@@ -53,7 +53,7 @@ export function inputKind(schema: JsonSchema | undefined, current: JsonValue): I
   }
 }
 
-/** 入力欄に出す文字。null は空にする。 */
+/** 入力フィールドに出す文字。null は空にする。 */
 export function formatInput(value: JsonValue): string {
   if (value === null) {
     return "";
@@ -69,7 +69,7 @@ function parseNumber(text: string, integer: boolean): number | undefined {
   return Number.isFinite(n) && (!integer || Number.isInteger(n)) ? n : undefined;
 }
 
-/** 入力欄の文字を、入力の仕方に合う値にする。合わなければ（数の欄に途中まで打った文字など）undefined。 */
+/** 入力フィールドの文字を、入力の仕方に合う値にする。合わなければ（数のフィールドに途中まで打った文字など）undefined。 */
 export function parseInput(kind: Exclude<InputKind, "enum" | "boolean">, text: string): JsonValue | undefined {
   switch (kind) {
     case "integer":

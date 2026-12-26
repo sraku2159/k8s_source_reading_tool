@@ -14,9 +14,9 @@
 #     ひな形の後ろに足す。kube-scheduler は設定ファイル（--config）の代わりに --kubeconfig で接続先を渡す。
 #   - kubelet を起動しないので、kube-apiserver の kubelet 向けのクライアントの証明書は付けない。
 #   - 待ち受けとつなぎ先のアドレスは、127.0.0.1 を直に書かずに process のひな形（{{bind}}、{{advertise}}、
-#     {{host:<コンポーネント>}}）で書き、コンポーネントを箱に分けても同じ定義を使えるようにする（#240）。
-#     既定の値はどれも 127.0.0.1 で、1つのマシンでは local-up-cluster.sh と同じアドレスになる。準備の確認
-#     （readyUrl）は、そのコンポーネントの箱の中から 127.0.0.1 で確かめる。
+#     {{host:<コンポーネント>}}）で書き、コンポーネントをコンテナに分けても同じ定義を使えるようにする（#240）。
+#     デフォルトの値はどれも 127.0.0.1 で、1つのマシンでは local-up-cluster.sh と同じアドレスになる。準備の確認
+#     （readyUrl）は、そのコンポーネントのコンテナの中から 127.0.0.1 で確かめる。
 #
 # etcd は local-up-cluster.sh と同じく http で待ち受ける。kube-controller-manager と kube-scheduler の待ち受けには
 # x509issuer の CA が署名した証明書を渡し、準備の確認（https の readyUrl）をその CA で確かめられるようにする。
@@ -24,7 +24,7 @@
 # 同じ名前の証明書（service-account）を複数のコンポーネントが頼むときは、同じ内容にする（x509issuer は内容の違う
 # 要求で書き直すので、先に起動したコンポーネントの鍵と合わなくなる。builtin_test.go で確かめる）。
 #
-# kube-controller-manager と kube-scheduler は、既定のとおり leader election に加わる（--leader-elect=true）。
+# kube-controller-manager と kube-scheduler は、デフォルトのとおり leader election に加わる（--leader-elect=true）。
 # leaderElection の lostLog は、リーダーを失って終わるときのログ（kube-controller-manager の v1.36 は
 # "leaderelection lost/stopped"、kube-scheduler は "Leaderelection lost"）をどちらも大文字と小文字を区別せずに
 # 見分けられる文にする（docs/experiments/0005-breakpoint-lease.md の「実機で試したあとに選んだ案」）。
@@ -37,9 +37,9 @@
 #
 # 共通の値:
 #   - etcd につなぐ URL は http://{{host:etcd}}:2379（hack/lib/etcd.sh の ETCD_HOST と ETCD_PORT）。
-#   - Service の範囲は 10.0.0.0/24（local-up-cluster.sh の SERVICE_CLUSTER_IP_RANGE の既定）。その最初の
+#   - Service の範囲は 10.0.0.0/24（local-up-cluster.sh の SERVICE_CLUSTER_IP_RANGE のデフォルト）。その最初の
 #     アドレス 10.0.0.1 は kubernetes の Service の ClusterIP になる。
-#   - kube-apiserver の https のポートは 6443（API_SECURE_PORT の既定。Go の KubeAPIServerSecurePort と同じ値に
+#   - kube-apiserver の https のポートは 6443（API_SECURE_PORT のデフォルト。Go の KubeAPIServerSecurePort と同じ値に
 #     する。builtin_test.go で確かめる）。
 components:
   - name: etcd
@@ -148,7 +148,7 @@ components:
     probeSet: kube-apiserver
 
   # kube-controller-manager と kube-scheduler は、kube-apiserver への接続と委譲の認証、認可に <name>.kubeconfig を使い、
-  # それぞれのポートで待ち受ける（local-up-cluster.sh と同じ）。クライアントの証明書の commonName は、RBAC の既定の
+  # それぞれのポートで待ち受ける（local-up-cluster.sh と同じ）。クライアントの証明書の commonName は、RBAC のデフォルトの
   # ロールが待つユーザー名（system:kube-controller-manager、system:kube-scheduler）にする。
   - name: kube-controller-manager
     source: kubernetes
@@ -257,13 +257,13 @@ components:
         leader-elect-renew-deadline: 3000s
         leader-elect-retry-period: 2s
 
-  # kube-proxy は、Node を模擬する箱で動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。local-up-cluster.sh
+  # kube-proxy は、Node を模擬するコンテナで動かす（docs/decisions/0024-pod-sandbox-and-node-runtime.md）。local-up-cluster.sh
   # は kube-proxy を設定ファイルで起動するが、ここでは同じ値を引数で渡す（kube-scheduler と同じく --kubeconfig で接続先を
   # 渡す）。規則の書き方（--proxy-mode）はデフォルト（iptables）のままにする。設定の画面で nftables に変えられ、観測する
   # 箇所はどちらのモードの関数にも置く（probecatalog/builtin の kube-proxy。docs/decisions/0030-service-access-events.md）。
-  # 箱の /proc/sys は書けないので、次の2つを
+  # コンテナの /proc/sys は書けないので、次の2つを
   # 変える（kind と同じ）。
-  #   - --conntrack-max-per-core=0: nf_conntrack_max はホストの値で、箱の中からは変えられない。
+  #   - --conntrack-max-per-core=0: nf_conntrack_max はホストの値で、コンテナの中からは変えられない。
   #   - --conntrack-tcp-timeout-established=0s と --conntrack-tcp-timeout-close-wait=0s: カーネルの値のまま使う
   #     （デフォルトの 24h と 1h に書き換えようとして、起動に失敗するため）。
   # route_localnet と ip_forward は、コンテナを作るときに 1 にする（pod-network の権限）。v1.12 までの kube-proxy は、値が
@@ -271,7 +271,7 @@ components:
   # このファイルだけは、エージェントが書けるようにする（cmd/kaidoku-dev の boxCommand の -writable-sysctl、#977）。
   # --hostname-override は模擬する Node の名前（nodesimulator/kubernetes の DefaultNodeName）、--cluster-cidr は Pod の
   # IP の範囲で、模擬する Node が Pod に配る範囲（cmd/kaidoku-dev の nodePodCIDR）を含む（cmd/kaidoku-dev のテストで
-  # 確かめる）。クライアントの証明書の commonName は、RBAC の既定のロール（system:node-proxier）が待つユーザー名にする。
+  # 確かめる）。クライアントの証明書の commonName は、RBAC のデフォルトのロール（system:node-proxier）が待つユーザー名にする。
   - name: kube-proxy
     source: kubernetes
     builder: kubernetes

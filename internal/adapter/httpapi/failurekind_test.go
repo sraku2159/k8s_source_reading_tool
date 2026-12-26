@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// 手順の失敗が運ぶ種類の名前は、画面の API の誤りが運ぶ名前と同じ。画面は、どちらも同じ名前で理由を選ぶ。
+// 手順の失敗が運ぶ種類の名前は、画面の API のエラーが運ぶ名前と同じ。画面は、どちらも同じ名前で理由を選ぶ。
 func TestProgressFailureKindsMatchTheErrorNames(t *testing.T) {
 	for _, err := range []error{domain.ErrUnfinishedStop, domain.ErrSourceUnreachable, domain.ErrNotFound} {
 		k, ok := connecterr.Classify(err)

@@ -1,4 +1,4 @@
-// Package fake は port.Capturer と port.CaptureStore の偽の実装。テストが Hit で「関数の入口に当たった」ことを起こし、
+// Package fake は port.Capturer と port.CaptureStore のフェイク実装。テストが Hit で「関数の入口に当たった」ことを起こし、
 // 計画と上限に合えばスナップショットを作る。スナップショットの中身は、テストが用意した goroutine と、当たった goroutine の入口のフレーム。
 package fake
 
@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Goroutine は、偽のプロセスの中の goroutine と、そのスタックと値。
+// Goroutine は、フェイクのプロセスの中の goroutine と、そのスタックと値。
 type Goroutine struct {
 	domain.Goroutine
 	Stack  []domain.Frame
@@ -23,7 +23,7 @@ type Goroutine struct {
 	Refs map[domain.ValueRef]domain.Value
 }
 
-// Process は、偽のプロセスと、その中にある関数と、スナップショットを取ったときに入る goroutine。
+// Process は、フェイクのプロセスと、その中にある関数と、スナップショットを取ったときに入る goroutine。
 type Process struct {
 	domain.Process
 	// Functions は、プロセスにある関数。SetPlan はこれにない関数を domain.ErrNotFound で断る。
@@ -33,10 +33,10 @@ type Process struct {
 	Goroutines []Goroutine
 }
 
-// eventBuffer は Events の容量。溢れたら取らずに捨てる（本物が受け手を待たないのと同じく、Hit を止めない）。
+// eventBuffer は Events の容量。溢れたら取らずに捨てる（本物が受信側を待たないのと同じく、Hit を止めない）。
 const eventBuffer = 256
 
-// Capturer は port.Captures（port.Capturer と port.CaptureStore）の偽の実装。
+// Capturer は port.Captures（port.Capturer と port.CaptureStore）のフェイク実装。
 type Capturer struct {
 	// DiskUsage は、1つのスナップショットの domain.Capture.DiskUsage。CapturePlan.MaxBytes を試すときに変える。
 	DiskUsage int64
@@ -56,7 +56,7 @@ type stored struct {
 	goroutines map[domain.GoroutineID]Goroutine
 }
 
-// New は processes に取り付けられる Capturer を返す。1つのスナップショットの DiskUsage は 1 MiB。
+// New は processes にアタッチできる Capturer を返す。1つのスナップショットの DiskUsage は 1 MiB。
 func New(processes ...Process) *Capturer {
 	c := &Capturer{DiskUsage: 1 << 20, processes: map[int]Process{}, sessions: map[int]*session{}, captures: map[domain.CaptureID]stored{}}
 	for _, p := range processes {
@@ -81,8 +81,8 @@ func (c *Capturer) Capture(_ context.Context, p domain.Process) (port.CaptureSes
 	return s, nil
 }
 
-// Hit は、p の goroutine g が function の入口に当たったことにする。取り付けていて、計画にあり、上限に達して
-// いなければスナップショットを取る。取り付けていなければ何もしない。
+// Hit は、p の goroutine g が function の入口に当たったことにする。アタッチしていて、計画にあり、上限に達して
+// いなければスナップショットを取る。アタッチしていなければ何もしない。
 func (c *Capturer) Hit(p domain.Process, function string, g domain.GoroutineID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -110,7 +110,7 @@ func (c *Capturer) setPaused(p domain.Process, paused bool) {
 	s.sendLocked(domain.CaptureEvent{Kind: kind, At: c.nowLocked()})
 }
 
-// Exit は、p が終わったことにする（取り付けを外し、Events を閉じる）。
+// Exit は、p が終わったことにする（デタッチし、Events を閉じる）。
 func (c *Capturer) Exit(p domain.Process) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -243,7 +243,7 @@ func (s *session) hitLocked(function string, g domain.GoroutineID) {
 		return
 	}
 	if len(s.events) == cap(s.events) {
-		return // 受け手が追いつかない。知らせる場所もないので捨てる。
+		return // 受信側の処理が追いつかない。知らせる場所もないので捨てる。
 	}
 	s.counts[function]++
 	s.used += s.c.DiskUsage

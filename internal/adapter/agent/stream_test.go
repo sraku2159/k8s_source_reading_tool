@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 取り付けたときの ctx が終わっても流し続け、Detach のあとに残ったものを読み切ってから Events を閉じる。
+// アタッチしたときの ctx が終わっても流し続け、Detach のあとに残ったものを読み切ってから Events を閉じる。
 func TestStreamOutlivesContextAndDrains(t *testing.T) {
 	in := make(chan int, 3)
 	ctx, cancel := context.WithCancel(t.Context())

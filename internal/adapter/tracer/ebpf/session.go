@@ -29,7 +29,7 @@ const pollInterval = 10 * time.Millisecond
 // session は port.TraceSession を満たす。
 //
 // ring buffer を読み、イベントを送るのは run の goroutine たちだけ（ring buffer を読む goroutine と、イベントに直して
-// 送る goroutine。run を見る）。SetProbes は番地ごとの読む手順を置き換えて uprobe を付け直すだけで、対象を
+// 送る goroutine。run を見る）。SetProbes はアドレスごとの読む手順を置き換えて uprobe を付け直すだけで、対象を
 // 止めない。記録は観測の番号（site の番号）で、置いた観測を引く。
 type session struct {
 	process domain.Process
@@ -47,7 +47,7 @@ type session struct {
 	// mu は SetProbes と Detach を1つずつにする。slots、links、next は mu を持って触る。
 	mu       sync.Mutex
 	detached bool
-	slots    map[uint64][]uint32 // 実行時の番地から、置いた観測の番号（idx の順）
+	slots    map[uint64][]uint32 // 実行時のアドレスから、置いた観測の番号（idx の順）
 	links    map[uint64]io.Closer
 	next     uint32
 
@@ -57,7 +57,7 @@ type session struct {
 	sites   map[uint32]site
 	prev    map[uint32]site
 
-	// out は、読み手の遅れで捨てた数を数えて Lost で知らせる送り手。decode の goroutine だけが触る。
+	// out は、読み手の遅れで捨てた数を数えて Lost で知らせる送信側。decode の goroutine だけが触る。
 	out *lossy.Sender[domain.TracerEvent]
 	// kernLost は、カーネルが ring buffer に書けずに数えた数のうち、捨てた数に足したもの。read の goroutine だけが触る。
 	kernLost uint64
@@ -68,27 +68,27 @@ type session struct {
 	done chan struct{} // run が終わると閉じる
 }
 
-// site は、1つの観測を1つの番地に置いたもの。戻りは RET の番地ごとに site になる。
+// site は、1つの観測を1つのアドレスに置いたもの。戻りは RET のアドレスごとに site になる。
 type site struct {
 	probe domain.Probe
 	prog  *expr.Program
-	// pushAt は、付けた番地の命令が push %rbp（amd64）なら true。そこでは、Linux の perf の修正（cfa7f3d2c526、
-	// 古い版にも取り込まれている）があれば、カーネルがスタックに戻り番地を足すので、二重に足さない。
+	// pushAt は、付けたアドレスの命令が push %rbp（amd64）なら true。そこでは、Linux の perf の修正（cfa7f3d2c526、
+	// 古いバージョンにも取り込まれている）があれば、カーネルがスタックに戻りアドレスを足すので、二重に足さない。
 	pushAt bool
-	// inlined は、関数が呼び出し側に埋め込まれた箇所に付けたときの、その箇所（スタックに呼び出し側の段を足す）。
+	// inlined は、関数が呼び出し側に埋め込まれた箇所に付けたときの、その箇所（スタックに呼び出し側のフレームを足す）。
 	inlined *binfo.InlinedSite
 }
 
-// planned は、置く前の site。addr はバイナリの番地。
+// planned は、置く前の site。addr はバイナリのアドレス。
 type planned struct {
 	addr  uint64
 	flags uint32
 	site  site
 }
 
-// SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。付ける番地と読む手順を決められない
+// SetProbes は port.TraceSession を満たす。ほかのコンポーネントの観測する箇所は無視する。付けるアドレスと読む手順を決められない
 // 定義は、どの理由でも外す（デバッグ情報の一部を読めないときも、ほかの定義は観測できるため）。付け直しに失敗したときは、
-// 観測する箇所を空にして誤りを返す。
+// 観測する箇所を空にしてエラーを返す。
 func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,7 +106,7 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domai
 	return rejected, nil
 }
 
-// lookupError は、関数が見つからない誤りを定義の誤りとして domain.ErrInvalidArgument も包む。
+// lookupError は、関数が見つからないエラーを定義のエラーとして domain.ErrInvalidArgument も包む。
 func (s *session) lookupError(p domain.Probe, err error) error {
 	if errors.Is(err, binfo.ErrNotFound) {
 		return domain.WithRejectCause(fmt.Errorf("ebpf: probe %q: %w (%w)", p.ID, err, domain.ErrInvalidArgument), domain.RejectFunctionMissing)
@@ -137,7 +137,7 @@ func (s *session) resolveFile(p domain.Probe) (string, error) {
 	}
 }
 
-// apply は、置いた観測をすべて外してから plan を置く。番地ごとに読む手順を先に置き、それから uprobe を付ける
+// apply は、置いた観測をすべて外してから plan を置く。アドレスごとに読む手順を先に置き、それから uprobe を付ける
 // （付けた直後の発火でも手順が見つかるように）。
 func (s *session) apply(plan []planned) error {
 	sites := make(map[uint32]site, len(plan))
@@ -150,7 +150,7 @@ func (s *session) apply(plan []planned) error {
 	return s.attach(plan)
 }
 
-// removeAll は、付けた uprobe と、番地ごとに置いた読む手順をすべて外し、引けるイベントの番号を sites に差し替える
+// removeAll は、付けた uprobe と、アドレスごとに置いた読む手順をすべて外し、引けるイベントの番号を sites に差し替える
 // （それまでのものは prev に残す）。外すのに失敗しても最後まで外し、最初のエラーを返す。
 func (s *session) removeAll(sites map[uint32]site) error {
 	var firstErr error
@@ -178,7 +178,7 @@ func (s *session) removeAll(sites map[uint32]site) error {
 	return nil
 }
 
-// setSteps は、plan の観測ごとに番号を振って sites に入れ、番地ごとの読む手順を置く。
+// setSteps は、plan の観測ごとに番号を振って sites に入れ、アドレスごとの読む手順を置く。
 func (s *session) setSteps(plan []planned, sites map[uint32]site) error {
 	for _, x := range plan {
 		ip := x.addr + s.bias
@@ -195,7 +195,7 @@ func (s *session) setSteps(plan []planned, sites map[uint32]site) error {
 	return nil
 }
 
-// attach は、plan の番地ごとに uprobe を1つ付ける。同じ番地に付いていれば付けない。
+// attach は、plan のアドレスごとに uprobe を1つ付ける。同じアドレスに付いていれば付けない。
 func (s *session) attach(plan []planned) error {
 	for _, x := range plan {
 		ip := x.addr + s.bias
@@ -238,7 +238,7 @@ func (s *session) Detach(ctx context.Context) error {
 	select {
 	case <-s.done:
 	case <-ctx.Done():
-		// run は ring buffer の残りを読み終えると終わる。待たずに閉じると、run の Read が誤りで戻る。
+		// run は ring buffer の残りを読み終えると終わる。待たずに閉じると、run の Read がエラーで戻る。
 		if firstErr == nil {
 			firstErr = ctx.Err()
 		}
@@ -246,7 +246,7 @@ func (s *session) Detach(ctx context.Context) error {
 	if err := s.objs.Close(); err != nil && firstErr == nil {
 		firstErr = fmt.Errorf("ebpf: close: %w", err)
 	}
-	_ = s.mem.Close() // 読むだけのファイルなので、閉じる誤りは取り外しの結果にしない
+	_ = s.mem.Close() // 読むだけのファイルなので、閉じるエラーは取り外しの結果にしない
 	<-s.done
 	s.bin.Close()
 	return firstErr

@@ -24,8 +24,8 @@ import (
 //
 // ヘルパーからエージェント（helperEvent）:
 //
-//	{"ready":{}}                                取り付けた
-//	{"fatal":{"kind":"not_found","message":…}}   取り付けられなかった（このあと終わる）
+//	{"ready":{}}                                アタッチした
+//	{"fatal":{"kind":"not_found","message":…}}   アタッチできなかった（このあと終わる）
 //	{"patches":{"id":1,"patches":[{"addr":"0x4b90ca","orig":"55"}]}}  int3 を書く前に、書く箇所を知らせる
 //	{"result":{"id":1,"error":null}}            set の結果
 //	{"hit":{"function":…,"tid":…,"goroutine":…,"child":…,"paused_ns":…,"at":…,"error":null}}
@@ -65,7 +65,7 @@ type patchesEvent struct {
 	Patches []wirePatch `json:"patches"`
 }
 
-// wirePatch は Patch。番地は 0x を付けた16進、元の機械語は16進の文字列。
+// wirePatch は Patch。アドレスは 0x を付けた16進、元の機械語は16進の文字列。
 type wirePatch struct {
 	Addr string `json:"addr"`
 	Orig string `json:"orig"`
@@ -86,13 +86,13 @@ type wireHit struct {
 	Error     *wireError `json:"error"`
 }
 
-// wireError は、プロセスをまたいで errors.Is で見分けられるよう、誤りの種類を添える。
+// wireError は、プロセスをまたいで errors.Is で見分けられるよう、エラーの種類を添える。
 type wireError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
 }
 
-// 誤りの種類。
+// エラーの種類。
 const (
 	kindNotFound        = "not_found"
 	kindInvalidArgument = "invalid_argument"
@@ -125,7 +125,7 @@ func errorKind(err error) string {
 	}
 }
 
-// fromWireError は、ヘルパーの誤りを、種類に合う誤りを包んだ誤りに戻す。nil なら nil。
+// fromWireError は、ヘルパーのエラーを、種類に合うエラーを包んだエラーに戻す。nil なら nil。
 func fromWireError(w *wireError) error {
 	if w == nil {
 		return nil

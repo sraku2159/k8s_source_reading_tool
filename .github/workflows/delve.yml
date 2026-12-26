@@ -1,7 +1,7 @@
-# 本物の Delve の契約テスト（Tracer、Debugger、CoreOpener）を、使う Delve の版ごとに動かす
+# 本物の Delve の契約テスト（Tracer、Debugger、CoreOpener）を、使う Delve のバージョンごとに動かす
 # （docs/decisions/0005 の「決めたこと」の3、Issue #384）。動かし方は contract_delve_test.go の先頭のコメントと同じ。
-# - v1.26.3: 対象を Go 1.24.13（etcd v3.6.8 の版）でビルドする。
-# - v1.27.2: 対象を版の表が選ぶ Go（kube-* の版の範囲）でビルドする。
+# - v1.26.3: 対象を Go 1.24.13（etcd v3.6.8 のバージョン）でビルドする。
+# - v1.27.2: 対象をバージョンの表が選ぶ Go（kube-* のバージョンの範囲）でビルドする。
 # - v1.25.0 以前（Issue #800）: contract-old.sh が、バージョンごとに dlv と対象をビルドして順に動かす。開発で使う Mac の
 #   コンテナと同じ arm64 のランナーで、1つのジョブにまとめる。
 #
@@ -58,7 +58,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: mise.toml の版のツールを入れる
+      - name: mise.toml のバージョンのツールを入れる
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
       - name: Delve ${{ matrix.delve }} を入れる
@@ -68,7 +68,7 @@ jobs:
           GOBIN="$RUNNER_TEMP/dlv" go install "github.com/go-delve/delve/cmd/dlv@$DELVE"
           "$RUNNER_TEMP/dlv/dlv" version
 
-      # dlv と gcore は、テストのプロセスが起動した対象（子孫ではない）に ptrace で取り付ける。Ubuntu の既定の
+      # dlv と gcore は、テストのプロセスが起動した対象（子孫ではない）に ptrace でアタッチする。Ubuntu のデフォルトの
       # kernel.yama.ptrace_scope=1 ではできないので 0 にする。gcore（gdb に含まれる）がなければ入れる。
       - name: ptrace を許し、gcore を用意する
         run: |
@@ -90,7 +90,7 @@ jobs:
             exit 1
           fi
           grep -q -e '--- PASS: TestCoreOpenerContract' "$log" || { echo "::error::CoreOpener の契約テストが動いていません。"; exit 1; }
-          grep -q -e '--- PASS: TestForkSnapshotOpensWithDelve' "$log" || { echo "::error::fork の写しを Delve で開くテストが動いていません。"; exit 1; }
+          grep -q -e '--- PASS: TestForkSnapshotOpensWithDelve' "$log" || { echo "::error::fork のコピーを Delve で開くテストが動いていません。"; exit 1; }
 
   # 古い Delve。バージョンごとのビルドとテストは contract-old.sh が行う。
   contract-old:

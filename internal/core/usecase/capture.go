@@ -24,8 +24,8 @@ type DetailedFunctionLister interface {
 	List() []domain.DetailedFunction
 }
 
-// captureRun は、1回の記録で取り付けたスナップショットの取り付け（port.CaptureSession）と、届いたマークを持つ。
-// スナップショットは記録の付け足しで、取り付けや計画に失敗しても記録は止めない（スナップショットを取らなかったマークを残す）。
+// captureRun は、1回の記録でアタッチしたスナップショットのアタッチ（port.CaptureSession）と、届いたマークを持つ。
+// スナップショットは記録の付け足しで、アタッチや計画に失敗しても記録は止めない（スナップショットを取らなかったマークを残す）。
 type captureRun struct {
 	sessions []port.CaptureSession
 	wg       sync.WaitGroup
@@ -58,7 +58,7 @@ func captureTargets(targets []Target, fns []domain.DetailedFunction) []captureTa
 	return out
 }
 
-// captureBudgets は、コンポーネントごとに、残しているスナップショットを引いた残りを、そのコンポーネントの取り付けの数で
+// captureBudgets は、コンポーネントごとに、残しているスナップショットを引いた残りを、そのコンポーネントのアタッチの数で
 // 割った値を返す。純粋な関数。
 func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int64) map[domain.ComponentName]int64 {
 	used := captureUsage(stored)
@@ -96,7 +96,7 @@ func capturePlan(fns []domain.DetailedFunction, maxBytes int64) domain.CapturePl
 	return plan
 }
 
-// startCaptures は、targets のうち詳しく記録する関数があるプロセスに取り付けてスナップショットを取る計画を渡す。
+// startCaptures は、targets のうち詳しく記録する関数があるプロセスにアタッチしてスナップショットを取る計画を渡す。
 // captures か detailed が nil なら何もしない。失敗は記録を止めず、関数ごとにスナップショットを取らなかったマークを残す。
 func (r *Recorder) startCaptures(ctx context.Context, targets []Target) *captureRun {
 	run := &captureRun{}
@@ -145,7 +145,7 @@ func (run *captureRun) skipAll(t captureTarget, at time.Time, reason domain.Capt
 	}
 }
 
-// follow は、s の知らせを読んでマークにする読み手を始める。
+// follow は、s の通知を読んでマークにする読み手を始める。
 func (run *captureRun) follow(s port.CaptureSession, component domain.ComponentName) {
 	run.sessions = append(run.sessions, s)
 	run.wg.Add(1)
@@ -173,7 +173,7 @@ func (run *captureRun) add(component domain.ComponentName, e domain.CaptureEvent
 	}
 }
 
-// close は、すべての取り付けを外し、残りの知らせを読み終える。外すのに失敗しても残りは外す。
+// close は、すべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外す。
 func (run *captureRun) close(ctx context.Context) error {
 	var errs []error
 	for _, s := range run.sessions {

@@ -74,7 +74,7 @@ func TestFirstAnswering(t *testing.T) {
 	}
 }
 
-// 古い kube-proxy のように /livez に 404、/healthz に 200 を返すサーバで、予備の URL の答えで準備ができたとみなす。
+// 古い kube-proxy のように /livez に 404、/healthz に 200 を返すサーバで、予備の URL の応答で準備ができたとみなす。
 func TestReadinessFallsBackOn404(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
@@ -101,7 +101,7 @@ func TestReadinessFallsBackOn404(t *testing.T) {
 	}
 }
 
-// 古い kube-apiserver のように、/readyz に匿名で問い合わせると 403、/healthz に 200 を返すサーバで、予備の URL の答えで
+// 古い kube-apiserver のように、/readyz に匿名で問い合わせると 403、/healthz に 200 を返すサーバで、予備の URL の応答で
 // 準備ができたとみなす。/healthz も 403 なら（新しい kube-apiserver の起動の途中）、準備はできていない。
 func TestReadinessFallsBackOn403(t *testing.T) {
 	healthz := http.StatusOK

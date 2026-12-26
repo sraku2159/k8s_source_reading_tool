@@ -14,12 +14,12 @@ import { FailureAlert } from "../../ui/FailureAlert";
 
 const listFailure = (err: unknown) => readNotice("バージョンの一覧", err);
 
-/** 版の一覧を読んだ結果。まだビルドしていないコンポーネントは groups を持たない。 */
+/** バージョンの一覧を読んだ結果。まだビルドしていないコンポーネントは groups を持たない。 */
 type EditsState = Loadable<{ groups?: VersionGroups }>;
 
 /**
- * component の版（ListSourceEdits）とトレースの一覧（ListTraces）を読み、版をトレースのあるなしで分ける。
- * 起動の手順が終わるたびに読み直す（ビルドし直すと版が増え、記録を終えるとトレースが増えるため）。
+ * component のバージョン（ListSourceEdits）とトレースの一覧（ListTraces）を読み、バージョンをトレースのあるなしで分ける。
+ * 起動の手順が終わるたびに読み直す（ビルドし直すとバージョンが増え、記録を終えるとトレースが増えるため）。
  */
 function useEditVersions(component: string): EditsState {
   const { sourceEdits, traces } = useApi();
@@ -48,8 +48,8 @@ function useEditVersions(component: string): EditsState {
 }
 
 /**
- * コンポーネントの書き換えの版の一覧（docs/decisions/0029-source-edit-versions.md の案3）。トレースを取った版を上に
- * 新しい順に出し、その版で取ったトレースへのリンクを添える。トレースを取っていない版は、件数を出してまとめて閉じておく。
+ * コンポーネントの書き換えのバージョンの一覧（docs/decisions/0029-source-edit-versions.md の案3）。トレースを取ったバージョンを上に
+ * 新しい順に出し、そのバージョンで取ったトレースへのリンクを添える。トレースを取っていないバージョンは、件数を出してまとめて閉じておく。
  */
 export function EditsPage() {
   const { component = "" } = useParams();
@@ -113,7 +113,7 @@ function TracedVersions({ versions }: { versions: VersionGroups["traced"] }) {
   );
 }
 
-/** トレースを取っていない版のまとまり。件数を見出しに出し、開くボタンで中を出す。 */
+/** トレースを取っていないバージョンのまとまり。件数を見出しに出し、開くボタンで中を出す。 */
 function UntracedVersions({ edits }: { edits: readonly SourceEdit[] }) {
   const [opened, setOpened] = useState(false);
   if (edits.length === 0) {

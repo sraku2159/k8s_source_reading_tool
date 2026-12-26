@@ -231,7 +231,7 @@ export function describeReload(before: DefinitionFilesLike, after: DefinitionFil
   return `${changed}${errors > 0 ? `使えない定義が ${errors} 件あります。理由は下に出ます。` : ""}`;
 }
 
-/** 外の定義の誤り（api/ui/v1 の DefinitionError）。 */
+/** 外の定義のエラー（api/ui/v1 の DefinitionError）。 */
 export interface DefinitionErrorLike {
   kind: string;
   file: string;
@@ -239,7 +239,7 @@ export interface DefinitionErrorLike {
   reason: string;
 }
 
-/** 外の定義の誤りの場所。分かる所だけをつなぐ（例: sources/a.yaml の sources[0].nme）。 */
+/** 外の定義のエラーの場所。分かる所だけをつなぐ（例: sources/a.yaml の sources[0].nme）。 */
 export function definitionErrorPlace({ kind, file, field }: Omit<DefinitionErrorLike, "reason">): string {
   return [file || kind, field].filter((s) => s !== "").join(" の ") || "定義のディレクトリ";
 }

@@ -43,7 +43,7 @@ func TestBackendBoxOptions(t *testing.T) {
 	if got, err := parseBackendBoxOptions(append(cloneArgs(base), "-node-box", "kube-proxy-0"), io.Discard); err != nil || got.nodeBox != "kube-proxy-0" {
 		t.Errorf("-node-box kube-proxy-0: node box %q, %v", got.nodeBox, err)
 	}
-	// admin の鍵と kubeconfig は、既定では箱の中だけの置き場に作る。
+	// admin の鍵と kubeconfig は、デフォルトではコンテナの中だけのディレクトリに作る。
 	if opts.kubeDir != "/var/lib/kaidoku/kube" {
 		t.Errorf("kube dir = %q, want /var/lib/kaidoku/kube", opts.kubeDir)
 	}
@@ -84,7 +84,7 @@ func serveBox(t *testing.T, api agent.API) (string, domain.AgentCredentials) {
 	return u.Host, backend
 }
 
-// バックエンドの箱の ComponentRuntime は、コンポーネントをそれを置いた箱のエージェント越しに動かし、同じ箱には
+// バックエンドのコンテナの ComponentRuntime は、コンポーネントをそれを置いたコンテナのエージェント越しに動かし、同じコンテナには
 // 1つのクライアントでつなぐ。
 func TestBoxesRuntimeReachesTheAgents(t *testing.T) {
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"}, runtimefake.Component{Name: "kube-apiserver"})
@@ -111,7 +111,7 @@ func TestBoxesRuntimeReachesTheAgents(t *testing.T) {
 	}
 }
 
-// エージェントは箱の名前を証明書で確かめるので、ほかの箱の名前ではつながらない。
+// エージェントはコンテナの名前を証明書で確かめるので、ほかのコンテナの名前ではつながらない。
 func TestBoxesRuntimeChecksTheBoxName(t *testing.T) {
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
 	api, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt})
@@ -179,7 +179,7 @@ func startBackendBox(t *testing.T, api agent.API, workDir string) (uiLine, agent
 	return uiLine, agentLine, backend
 }
 
-// controlPlaneRuntime は、controlPlane を動かす偽の実装を作る。
+// controlPlaneRuntime は、controlPlane を動かすフェイク実装を作る。
 func controlPlaneRuntime() *runtimefake.Runtime {
 	fakes := make([]runtimefake.Component, len(controlPlane))
 	for i, n := range controlPlane {
@@ -191,7 +191,7 @@ func controlPlaneRuntime() *runtimefake.Runtime {
 // バックエンドは、強制終了した前のバックエンドがブレークポイントで止めたまま残したコンポーネントを、始まるときに動き出させる。
 // コンポーネントは止めない。
 func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
-	// 偽のビルドと起動の実装は、最初のプロセスに PID 1001 を付ける。
+	// フェイクのビルドと起動の実装は、最初のプロセスに PID 1001 を付ける。
 	debugger := debuggerfake.New(domain.Process{Component: "etcd", PID: 1001})
 	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime(), Debugger: debugger})
 	if err != nil {
@@ -263,8 +263,8 @@ func TestServeBackendBoxFinishesInterruptedTraces(t *testing.T) {
 	}
 }
 
-// バックエンドの箱は、UI と API と、コンポーネントを置かないこの箱のエージェントの API を受け付け、コンポーネントは
-// それを置いた箱のエージェント越しに読む。
+// バックエンドのコンテナは、UI と API と、コンポーネントを置かないこのコンテナのエージェントの API を受け付け、コンポーネントは
+// それを置いたコンテナのエージェント越しに読む。
 func TestServeBackendBox(t *testing.T) {
 	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime()})
 	if err != nil {
@@ -274,13 +274,13 @@ func TestServeBackendBox(t *testing.T) {
 
 	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
 	expectControlPlane(t, base, len(catalogfake.ControlPlane()))
-	// 記録は、箱のエージェント越しの追跡の方式で組み立てる。起動する前は、動いているコンポーネントがないので断る。
+	// 記録は、コンテナのエージェント越しの追跡の方式で組み立てる。起動する前は、動いているコンポーネントがないので断る。
 	traces := uiv1connect.NewTraceServiceClient(http.DefaultClient, base+"/api")
 	if _, err := traces.StartRecording(t.Context(), connect.NewRequest(&uiv1.StartRecordingRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(err.Error(), "no running components") {
 		t.Errorf("StartRecording before start = %v, want failed_precondition with no running components", err)
 	}
-	// スナップショットも、箱のエージェント越しに組み立てる。起動する前は、止めるコンポーネントがないので断る。
+	// スナップショットも、コンテナのエージェント越しに組み立てる。起動する前は、止めるコンポーネントがないので断る。
 	snaps := uiv1connect.NewSnapshotServiceClient(http.DefaultClient, base+"/api")
 	if _, err := snaps.TakeSnapshot(t.Context(), connect.NewRequest(&uiv1.TakeSnapshotRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(err.Error(), "no running components") {
@@ -297,7 +297,7 @@ func TestServeBackendBox(t *testing.T) {
 	}
 }
 
-// ほかの箱のエージェントが応えるまで待ち、応えなければ上限で諦める。
+// ほかのコンテナのエージェントが応えるまで待ち、応えなければ上限で諦める。
 func TestWaitForAgents(t *testing.T) {
 	rt := runtimefake.New(runtimefake.Component{Name: "etcd"})
 	api, err := agent.New(agent.Config{Components: []domain.ComponentName{"etcd"}, Runtime: rt})
@@ -321,7 +321,7 @@ func TestWaitForAgents(t *testing.T) {
 	}
 }
 
-// 模擬する Node の箱がなければ Pod は動かさず、あればその箱のサンドボックスで動かす。
+// 模擬する Node のコンテナがなければ Pod は動かさず、あればそのコンテナのサンドボックスで動かす。
 func TestNodePods(t *testing.T) {
 	var dialed []string
 	dial := func(box string) (agent.SandboxAPI, error) {
@@ -377,8 +377,8 @@ func TestNodeOfBox(t *testing.T) {
 	}
 }
 
-// Service へのアクセスの観測は、模擬する Node の箱に置いたコンポーネントのエージェントにだけ取り付ける。Node の箱が
-// なければどこにも取り付けない。
+// Service へのアクセスの観測は、模擬する Node のコンテナに置いたコンポーネントのエージェントにだけアタッチする。Node のコンテナが
+// なければどこにもアタッチしない。
 func TestNodeAgents(t *testing.T) {
 	proxy, etcd := &agent.Agent{}, &agent.Agent{}
 	agents := map[domain.ComponentName]agent.API{"kube-proxy": proxy, "etcd": etcd}

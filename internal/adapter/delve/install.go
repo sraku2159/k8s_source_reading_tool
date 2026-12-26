@@ -18,13 +18,13 @@ import (
 // Package は、Delve の公開版の dlv のパッケージ（go install に渡す）。
 const Package = "github.com/go-delve/delve/cmd/dlv"
 
-// DirLauncher は、dir に版ごとに入れた dlv（<dir>/<版>/dlv）を動かす Launcher を返す
+// DirLauncher は、dir にバージョンごとに入れた dlv（<dir>/<バージョン>/dlv）を動かす Launcher を返す
 // （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の3）。dir は読むだけでよい。
 func DirLauncher(dir string) Launcher {
 	return func(version string) []string { return []string{InstalledPath(dir, version)} }
 }
 
-// InstalledPath は、dir に入れた版 version の dlv のパス。
+// InstalledPath は、dir に入れたバージョン version の dlv のパス。
 func InstalledPath(dir, version string) string {
 	return filepath.Join(dir, version, "dlv")
 }
@@ -45,17 +45,17 @@ func GoInstall(goVersion, version string) []string {
 
 // InstallerConfig は Installer の設定。
 type InstallerConfig struct {
-	// Dir は Delve の置き場の絶対パス。版ごとに <Dir>/<版>/dlv を置く。
+	// Dir は Delve のディレクトリの絶対パス。バージョンごとに <Dir>/<バージョン>/dlv を置く。
 	Dir string
 	// Command は、go install のコマンドを返す。nil なら GoInstall。
 	Command func(goVersion, version string) []string
-	// Definition は、使う Delve のバージョンの定義を返す。入れるたびに呼ぶ。nil なら Builtin。取り付ける側（Config.Definition）と
+	// Definition は、使う Delve のバージョンの定義を返す。入れるたびに呼ぶ。nil なら Builtin。アタッチする側（Config.Definition）と
 	// 同じ定義を返すようにする。
 	Definition func() Definition
 }
 
-// Installer は、ソースの Go の版に合う Delve を、その Go（定義の下限より古ければ下限の Go）でビルドして置き場に入れる
-// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。ビルドの箱で使う。
+// Installer は、ソースの Go のバージョンに合う Delve を、その Go（定義の下限より古ければ下限の Go）でビルドしてディレクトリに入れる
+// （docs/decisions/0015-delve-in-shared-volume.md の「決めたこと」の2）。ビルドのコンテナで使う。
 type Installer struct {
 	dir        string
 	command    func(goVersion, version string) []string
@@ -76,9 +76,9 @@ func NewInstaller(cfg InstallerConfig) (*Installer, error) {
 	return &Installer{dir: cfg.Dir, command: cfg.Command, definition: cfg.Definition}, nil
 }
 
-// Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve の版を、その Go（定義の下限より古ければ下限の Go）で go install し、
-// 置き場に入れて、入れた dlv のパスを返す。すでにあれば何もしない。go install の出力は out に書く。
-// 一時ディレクトリに入れてから名前を変えるので、途中で失敗しても置き場に半端なものは残らない。
+// Install は、goVersion（mise に渡す形）でビルドしたバイナリを追える Delve のバージョンを、その Go（定義の下限より古ければ下限の Go）で go install し、
+// ディレクトリに入れて、入れた dlv のパスを返す。すでにあれば何もしない。go install の出力は out に書く。
+// 一時ディレクトリに入れてから名前を変えるので、途中で失敗してもディレクトリに半端なものは残らない。
 func (i *Installer) Install(ctx context.Context, goVersion string, out io.Writer) (string, error) {
 	delve, err := i.definition().delveFor("go" + goVersion)
 	if err != nil {

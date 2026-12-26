@@ -30,8 +30,8 @@ type Config = kubeclient.Config
 
 // ObjectWatcher は port.ObjectWatcher の実装。
 //
-// discovery で、list と watch のできるリソースの種類を、group ごとに優先される版だけ選ぶ（同じオブジェクトの変更を
-// 版の数だけ受け取らないため）。namespace を指定したときは namespace のある種類だけ、空のときは namespace の
+// discovery で、list と watch のできるリソースの種類を、group ごとに優先されるバージョンだけ選ぶ（同じオブジェクトの変更を
+// バージョンの数だけ受け取らないため）。namespace を指定したときは namespace のある種類だけ、空のときは namespace の
 // ない種類も選ぶ。変更を記録するためのオブジェクト（core と events.k8s.io の Event）と、EndpointSlice と同じものを
 // 古い形で表す core の Endpoints（v1.33 から非推奨で、watch するたびに警告が出る）は除く。
 //
@@ -112,7 +112,7 @@ func startWatch(ctx context.Context, res dynamic.NamespaceableResourceInterface,
 	return client.Watch(ctx, metav1.ListOptions{ResourceVersion: list.GetResourceVersion()})
 }
 
-// forwardChanges は、events を ctx が終わるか events が閉じるか誤りが届くまで読み、オブジェクトの変更を out に送る。
+// forwardChanges は、events を ctx が終わるか events が閉じるかエラーが届くまで読み、オブジェクトの変更を out に送る。
 func forwardChanges(ctx context.Context, events <-chan watch.Event, out chan<- domain.ObjectChange, now func() time.Time) {
 	for {
 		select {
@@ -139,7 +139,7 @@ func forwardChanges(ctx context.Context, events <-chan watch.Event, out chan<- d
 	}
 }
 
-// objectRef は、オブジェクトの名前空間、名前、UID と、持ち主（controller）の UID を返す。
+// objectRef は、オブジェクトの名前空間、名前、UID と、所有者（controller）の UID を返す。
 func objectRef(obj metav1.Object) domain.ObjectRef {
 	ref := domain.ObjectRef{Namespace: obj.GetNamespace(), Name: obj.GetName(), UID: string(obj.GetUID())}
 	if owner := metav1.GetControllerOfNoCopy(obj); owner != nil {
@@ -154,12 +154,12 @@ var skippedResources = []schema.GroupResource{
 	{Resource: "events"}, {Group: "events.k8s.io", Resource: "events"}, {Resource: "endpoints"},
 }
 
-// preferredResources は、group ごとに優先される版のリソースの種類を返す（discovery.DiscoveryInterface の一部）。
+// preferredResources は、group ごとに優先されるバージョンのリソースの種類を返す（discovery.DiscoveryInterface の一部）。
 type preferredResources interface {
 	ServerPreferredResources() ([]*metav1.APIResourceList, error)
 }
 
-// watchableResources は、list と watch のできるリソースの種類を、group ごとに優先される版で返す。namespaced なら
+// watchableResources は、list と watch のできるリソースの種類を、group ごとに優先されるバージョンで返す。namespaced なら
 // namespace のある種類だけを返す。一部の group の discovery に失敗しても、取れた種類は返す。
 func watchableResources(dc preferredResources, namespaced bool) ([]schema.GroupVersionResource, error) {
 	lists, err := dc.ServerPreferredResources()

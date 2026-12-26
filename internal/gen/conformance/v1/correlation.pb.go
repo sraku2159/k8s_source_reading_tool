@@ -130,7 +130,7 @@ type ScenarioEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// id は場面の中で一意の名前。want_links と want_merges はこの名前で指す。
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// truth は、データを作る側が付けた「どの処理のイベントか」の印。ルールの入力ではない。空はどの処理でもない。
+	// truth は、データを作る側が付けた「どの処理のイベントか」のラベル。ルールの入力ではない。空はどの処理でもない。
 	Truth         string    `protobuf:"bytes,2,opt,name=truth,proto3" json:"truth,omitempty"`
 	Event         *v1.Event `protobuf:"bytes,3,opt,name=event,proto3" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields

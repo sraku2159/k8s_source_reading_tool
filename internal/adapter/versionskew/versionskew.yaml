@@ -1,5 +1,5 @@
 # コンポーネントのバージョンの組み合わせの、公式の範囲（api/catalog/v1/versionskew.proto の VersionSkewCatalog）。
-# https://kubernetes.io/releases/version-skew-policy/ の「Supported version skew」を写した。公式の docs の release-1.13（このページが
+# https://kubernetes.io/releases/version-skew-policy/ の「Supported version skew」をコピーした。公式の docs の release-1.13（このページが
 # できたとき）から v1.38（2026-12-24 の main）までを読み比べ、範囲が変わったのは kube-proxy だけだった。
 #
 # このツールが動かさない kubelet、kubectl、cloud-controller-manager と、1つしか動かさない kube-apiserver どうしの範囲は書いていない。

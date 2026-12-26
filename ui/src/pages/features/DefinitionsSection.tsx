@@ -17,7 +17,7 @@ export interface DefinitionKindLike {
   errors: readonly DefinitionErrorLike[];
 }
 
-/** 外の定義の置き場を読んだ結果（api/ui/v1 の DefinitionReport）。 */
+/** 外の定義のディレクトリを読んだ結果（api/ui/v1 の DefinitionReport）。 */
 export interface DefinitionReportLike {
   dir: string;
   kinds: readonly DefinitionKindLike[];
@@ -25,7 +25,7 @@ export interface DefinitionReportLike {
 }
 
 /**
- * 外から渡した定義の一覧と誤り、読み直すボタン。reloading は、読み直している途中か。reloaded は、最後に読み直した時刻と、前と
+ * 外から渡した定義の一覧とエラー、読み直すボタン。reloading は、読み直している途中か。reloaded は、最後に読み直した時刻と、前と
  * 何が変わったか。
  */
 export function DefinitionsSection({
@@ -79,9 +79,9 @@ export function DefinitionsSection({
         </Text>
       ) : null}
       {errors.length > 0 ? (
-        <Alert color="danger" title="誤りのある種類は、同梱の定義を使っています">
+        <Alert color="danger" title="エラーのある種類は、同梱の定義を使っています">
           <Text size="sm">
-            次のファイルを読めないか、中身に誤りがあります。直してから「定義を読み直す」を押すと使います。
+            次のファイルを読めないか、中身が正しくありません。直してから「定義を読み直す」を押すと使います。
           </Text>
           <DefinitionErrors errors={errors} />
         </Alert>
@@ -130,7 +130,7 @@ function DefinitionErrors({ errors }: { errors: readonly DefinitionErrorLike[] }
 /** 種類の、いま使っている定義の表示。 */
 function usedDefinitions(kind: DefinitionKindLike) {
   if (kind.errors.length > 0) {
-    return { label: "同梱（外の定義に誤り）", color: "danger" as const };
+    return { label: "同梱（外の定義にエラー）", color: "danger" as const };
   }
   return kind.files.length > 0
     ? { label: "同梱に外の定義を重ねたもの", color: "info" as const }

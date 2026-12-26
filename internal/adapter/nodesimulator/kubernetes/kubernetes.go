@@ -29,10 +29,10 @@ const Name = "kubernetes"
 // Config は、クラスタへの接続の設定。
 type Config = kubeclient.Config
 
-// DefaultNodeName は、模擬する Node の既定の名前。
+// DefaultNodeName は、模擬する Node のデフォルトの名前。
 const DefaultNodeName = "kaidoku-node-0"
 
-// nodeLeaseSeconds は、Node の Lease の期間（kubelet の既定と同じ40秒）。更新は usecase.KeepNodes が10秒ごとに行う。
+// nodeLeaseSeconds は、Node の Lease の期間（kubelet のデフォルトと同じ40秒）。更新は usecase.KeepNodes が10秒ごとに行う。
 const nodeLeaseSeconds int32 = 40
 
 var (
@@ -176,7 +176,7 @@ func (s *NodeSimulator) syncNode(ctx context.Context, cl *kubeclient.Clients, no
 
 // syncLease は、手元の Lease の renewTime を now にして PUT する。手元になければ読み、消えていれば作る。
 // 競合したら読み直して1回だけやり直す。クラスタに Lease を置けなければ（作るときに 404 が返る。Lease の API が
-// ないか、kube-node-lease 名前空間がない）、誤りにせず false を返す。この名前空間は、Lease で生存を確かめる
+// ないか、kube-node-lease 名前空間がない）、エラーにせず false を返す。この名前空間は、Lease で生存を確かめる
 // バージョンの kube-apiserver が、起動してすぐ自分で作る。
 func (s *NodeSimulator) syncLease(ctx context.Context, cl *kubeclient.Clients, now time.Time) (bool, error) {
 	leases := cl.Dynamic.Resource(leasesGVR).Namespace(corev1.NamespaceNodeLease)

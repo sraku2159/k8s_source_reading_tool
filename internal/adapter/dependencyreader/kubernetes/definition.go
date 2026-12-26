@@ -44,7 +44,7 @@ func Kind() definitions.Kind[[]File] {
 }
 
 // Files は、組み込みの読み方（dependencies.yaml）を、読む順に返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのは
-// プログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// プログラムのバグなので（テストで確かめる）、そのときは panic する。
 func Files() []File {
 	files, err := LoadFiles(dependenciesYAML)
 	if err != nil {
@@ -54,7 +54,7 @@ func Files() []File {
 }
 
 // LoadFiles は、DependencyCatalog を YAML か JSON（protojson）で書いたファイルの中身を、読み方に直す。知らない項目、知らない
-// 読み方、依存元のソースコードの外を指すパスは誤りにする。
+// 読み方、依存元のソースコードの外を指すパスはエラーにする。
 func LoadFiles(b []byte) ([]File, error) {
 	var c catalogv1.DependencyCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

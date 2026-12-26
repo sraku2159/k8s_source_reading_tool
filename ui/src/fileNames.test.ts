@@ -24,7 +24,7 @@ function caseCollisions(dir: string): string[][] {
 }
 
 describe("file names", () => {
-  // macOS の既定のファイルシステムは大文字と小文字を区別しないので、"./LineDetails" が lineDetails.ts を指してしまう。
+  // macOS のデフォルトのファイルシステムは大文字と小文字を区別しないので、"./LineDetails" が lineDetails.ts を指してしまう。
   it("has no two modules in a directory whose names differ only in case", () => {
     expect(caseCollisions(join(import.meta.dirname))).toEqual([]);
   });

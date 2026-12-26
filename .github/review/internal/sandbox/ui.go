@@ -35,7 +35,7 @@ func (r Runner) installArgs() []string {
 // uiReport は、コンテナの出力の中で、vitest の結果（JSON）が始まる行。
 const uiReport = "== review report"
 
-// uiArgs は、画面のテスト file を動かす引数を返す。vitest は型を見ないので、先に tsc で、このファイルの型の誤りを見る。
+// uiArgs は、画面のテスト file を動かす引数を返す。vitest は型を見ないので、先に tsc で、このファイルの型のエラーを見る。
 func (r Runner) uiArgs(container, file string) []string {
 	script := fmt.Sprintf(`cd /src/ui
 node node_modules/typescript/bin/tsc -p tsconfig.json --incremental false --noUnusedLocals false --noUnusedParameters false >/tmp/types.txt
@@ -62,8 +62,8 @@ type report struct {
 	} `json:"testResults"`
 }
 
-// expectation は、テストの期待と違ったときの誤り。これ以外の誤り（部品を包む Provider がない、偽の API の書き間違いなど）は、
-// テストの準備の誤りと区別できない。
+// expectation は、テストの期待と違ったときのエラー。これ以外のエラー（部品を包む Provider がない、フェイクの API の書き間違いなど）は、
+// テストの準備のエラーと区別できない。
 var expectation = regexp.MustCompile(`^(AssertionError|TestingLibraryElementError|Error: (expect\(|Unable to |Timed out in waitFor))`)
 
 // classifyUI は、終了コードと出力から結果を決める。画面のテストは準備を誤りやすいので、期待と違って落ちたテストのほかに、
@@ -96,7 +96,7 @@ func classifyUI(code int, out string) (Outcome, string) {
 	}
 	switch {
 	case other != "":
-		return NotRunnable, "期待との違いではない誤りで止まりました。" + tail(other, "")
+		return NotRunnable, "期待との違いではないエラーで止まりました。" + tail(other, "")
 	case len(failed) > 0 && passed == 0:
 		return NotRunnable, "通ったテストがなく、準備が正しいか分かりません。" + tail(strings.Join(failed, "\n"), "")
 	case len(failed) > 0:
@@ -108,7 +108,7 @@ func classifyUI(code int, out string) (Outcome, string) {
 	}
 }
 
-// head は、誤りの文から、呼び出しの履歴と、画面の全体の写し（Testing Library が付ける）を除く。
+// head は、エラーの文から、呼び出しの履歴と、画面の全体のコピー（Testing Library が付ける）を除く。
 func head(msg string) string {
 	for _, end := range []string{"\n    at ", "\nIgnored nodes:"} {
 		msg, _, _ = strings.Cut(msg, end)

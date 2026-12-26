@@ -27,7 +27,7 @@ const (
 
 var testSource = domain.ResolvedSource{Commit: testCommit, RemoteURL: "https://github.com/kubernetes/kubernetes"}
 
-// prNode は偽のサーバーが返す associatedPullRequests の1件。
+// prNode はフェイクのサーバーが返す associatedPullRequests の1件。
 type prNode struct {
 	Number   int     `json:"number"`
 	Title    string  `json:"title"`
@@ -43,7 +43,7 @@ type rangeData struct {
 	PRs        []prNode
 }
 
-// fakeGitHub は GitHub の GraphQL API の偽のサーバー。blame と enhancements の issue の題名に答える。
+// fakeGitHub は GitHub の GraphQL API のフェイクのサーバー。blame と enhancements の issue の題名に答える。
 type fakeGitHub struct {
 	mu       sync.Mutex
 	ranges   []rangeData
@@ -226,7 +226,7 @@ func TestForLineReturnsMergedPRWithKEPs(t *testing.T) {
 		MergedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		KEPs: []domain.KEP{
 			{Number: 3017, Title: "PDB unhealthy pod eviction policy", URL: "https://github.com/kubernetes/enhancements/issues/3017"},
-			// 4222 の issue は偽のサーバーにないので、題名なしで残る。
+			// 4222 の issue はフェイクのサーバーにないので、題名なしで残る。
 			{Number: 4222, URL: "https://github.com/kubernetes/enhancements/issues/4222"},
 		},
 	}}}

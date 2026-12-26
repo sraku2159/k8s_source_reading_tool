@@ -6,7 +6,7 @@ export function snapshotDumpUrl(snapshotId: string, component: string): string {
   return `/snapshots/${encodeURIComponent(snapshotId)}/${encodeURIComponent(component)}`;
 }
 
-/** ダンプの中を見る操作の誤りの種類ごとの説明。 */
+/** ダンプの中を見る操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません",

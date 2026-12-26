@@ -6,7 +6,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// ForTracer は、追跡が流すもの（domain.TracerEvent）を out に送る Sender を返す。捨てた数の知らせは、取り付けた
+// ForTracer は、追跡が流すもの（domain.TracerEvent）を out に送る Sender を返す。捨てた数の通知は、アタッチした
 // プロセスのコンポーネント component と、now で読んだ時刻で作る（port.TraceSession.Events の決まり）。
 func ForTracer(out chan domain.TracerEvent, component domain.ComponentName, now func() time.Time) *Sender[domain.TracerEvent] {
 	lostOf := func(n int) domain.TracerEvent {

@@ -13,11 +13,11 @@ import (
 // templateName は、作ったテンプレートの metadata.name。
 const templateName = "example"
 
-// maxTemplateDepth は、テンプレートに入れる必須のフィールドの深さの上限。
+// maxTemplateDepth は、テンプレートに入れる必須のフィールドの階層の数の上限。
 const maxTemplateDepth = 8
 
-// template は、フィールドの木からテンプレートを作る。apiVersion、kind、metadata（name と、namespace のある
-// 種類では namespace）に、根の必須のフィールドと spec を足す。値は既定値、選択肢の最初、型の空の値の順に選び、
+// template は、フィールドのツリーからテンプレートを作る。apiVersion、kind、metadata（name と、namespace のある
+// 種類では namespace）に、根の必須のフィールドと spec を足す。値はデフォルト値、選択肢の最初、型の空の値の順に選び、
 // object の中には必須のフィールドだけを入れる。status は入れない。
 func template(gvk domain.GroupVersionKind, sch domain.FieldSchema, namespaced bool) ([]byte, error) {
 	meta := map[string]any{"name": templateName}
@@ -70,7 +70,7 @@ func placeholder(f domain.FieldSchema, depth int) any {
 	}
 }
 
-// scalar は、既定値や選択肢の文字列（jsonText の形）を、型に合う値に戻す。
+// scalar は、デフォルト値や選択肢の文字列（jsonText の形）を、型に合う値に戻す。
 func scalar(typ, text string) any {
 	if typ == "string" || typ == "int-or-string" {
 		return text

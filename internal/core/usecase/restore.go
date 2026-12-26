@@ -77,7 +77,7 @@ type RestoreProblem struct {
 	// Component は、読み戻せなかったコンポーネント。RestoreUnreadable では空（何も読み戻していない）。
 	Component domain.ComponentName
 	Cause     RestoreCause
-	// Detail は、元の誤りの文。なければ空。
+	// Detail は、元のエラーの文。なければ空。
 	Detail string
 }
 
@@ -113,7 +113,7 @@ func (e *restoreError) problem(name domain.ComponentName) RestoreProblem {
 // 読み戻したプロセスは Targets に入り、WatchTargets で知らせる。Targets を見て動くもの（KeepNodes など）は、次に見たときから
 // 動き出す。
 //
-// エージェントが時間内に答えなければ、そのコンポーネントを読み戻せなかったことにする。誤りを返すのは、コンポーネントの定義を
+// エージェントが時間内に答えなければ、そのコンポーネントを読み戻せなかったことにする。エラーを返すのは、コンポーネントの定義を
 // 読めないときだけ。
 func (c *Cluster) Restore(ctx context.Context) error {
 	unlock, err := c.lock(ctx)
@@ -247,7 +247,7 @@ func (c *Cluster) checkRunning(ctx context.Context, name domain.ComponentName, w
 }
 
 // restoreSource は、記録のソース saved に、記録に残さないもの（取り出したディレクトリ、ビルドに使う Go、書き換えの JSON の場所）を
-// 補ったものを返す。取り出したファイルが手元になければ誤りを返す。
+// 補ったものを返す。取り出したファイルが手元になければエラーを返す。
 func (c *Cluster) restoreSource(def domain.ComponentDefinition, saved domain.PreparedSource) (domain.PreparedSource, error) {
 	src := saved.Build.Resolved
 	switch {

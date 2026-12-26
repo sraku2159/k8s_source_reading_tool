@@ -27,11 +27,11 @@ const (
 	WorkloadComponent WorkloadKind = "component"
 	// WorkloadBackend はバックエンド（UI と API を持ち、エージェントとだけ話す）。構成に1つだけ置く。
 	WorkloadBackend WorkloadKind = "backend"
-	// WorkloadBuild はビルド（ソースからコンポーネントをビルドし、共有の置き場にバイナリを置く）。構成に1つだけ置く。
+	// WorkloadBuild はビルド（ソースからコンポーネントをビルドし、共有ボリュームにバイナリを置く）。構成に1つだけ置く。
 	WorkloadBuild WorkloadKind = "build"
 )
 
-// Workload は Box に置くものの1つ。Box の中では、その Box のエージェントが起動、停止、追跡の取り付けを行う。
+// Workload は Box に置くものの1つ。Box の中では、その Box のエージェントが起動、停止、追跡のアタッチを行う。
 type Workload struct {
 	Kind WorkloadKind
 	// Component と Index は、Kind が WorkloadComponent のときのコンポーネントの名前とインスタンスの番号（0 から）。
@@ -79,7 +79,7 @@ const (
 	BoxMachine BoxKind = "machine"
 )
 
-// Permission は、Box の中のエージェントが追跡の取り付けや Pod の模擬に使う権限。用途で書き、Linux の権限（capability、
+// Permission は、Box の中のエージェントが追跡のアタッチや Pod の模擬に使う権限。用途で書き、Linux の権限（capability、
 // seccomp、マウント）への読み替えは Box の提供者の実装が行う（docs/decisions/0007-ebpf-main-tracing.md）。
 type Permission string
 
@@ -87,7 +87,7 @@ const (
 	// PermissionEBPF は eBPF（uprobe）で記録する権限。BPF と perf の権限（CAP_BPF、CAP_PERFMON など）と
 	// tracefs を含む。
 	PermissionEBPF Permission = "ebpf"
-	// PermissionPtrace は、Delve のブレークポイントとコアダンプのためにプロセスに取り付ける権限
+	// PermissionPtrace は、Delve のブレークポイントとコアダンプのためにプロセスにアタッチする権限
 	// （CAP_SYS_PTRACE と、それを妨げない seccomp の設定など）。
 	PermissionPtrace Permission = "ptrace"
 	// PermissionPodNetwork は、模擬する Node の Box の中に Pod のサンドボックス（network namespace、veth、経路）を作り、
@@ -105,7 +105,7 @@ func (p Permission) Valid() bool {
 	return false
 }
 
-// Mount は、共有の置き場を Box の中のパスに置くこと。1つの共有の置き場は、どの Box でも同じパスに置く。
+// Mount は、共有ボリュームを Box の中のパスに置くこと。1つの共有ボリュームは、どの Box でも同じパスに置く。
 type Mount struct {
 	// Volume は RuntimeDefinition.Volumes の名前。
 	Volume string
@@ -124,8 +124,8 @@ type Box struct {
 	Provider string
 	// Image は、Kind が BoxContainer のときのイメージ。エージェントと、置くものに要るものを含める。
 	Image string
-	// OS は、Kind が BoxMachine のときの OS の版（<ディストリビューション>:<版>、例: ubuntu:noble）。
-	// 版を固定する（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の4）。
+	// OS は、Kind が BoxMachine のときの OS のバージョン（<ディストリビューション>:<バージョン>、例: ubuntu:noble）。
+	// バージョンを固定する（docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の4）。
 	OS string
 	// CPUs と MemoryMiB は Box の上限。0 なら提供者のデフォルト。
 	CPUs      int
@@ -143,7 +143,7 @@ type Box struct {
 // Holds は、Box に w が置かれているかを返す。
 func (b Box) Holds(w Workload) bool { return slices.Contains(b.Workloads, w) }
 
-// Volume は共有の置き場（ビルドの出力、ソースなど）。
+// Volume は共有ボリューム（ビルドの出力、ソースなど）。
 type Volume struct {
 	Name string
 }
@@ -152,7 +152,7 @@ type Volume struct {
 // Mac の側の起動のコマンドが、Box の提供者ごとに Box を作り、エージェントへのつなぎ先と UI のアドレスを得る
 // （usecase.Provisioner）。ソースコードの取得、ビルド、起動は、バックエンドがエージェント越しに行う。
 type RuntimeDefinition struct {
-	// Name は構成の名前。提供者は、作る Box、共有の置き場、ネットワークの名前をこれで区切り、同じ Mac の
+	// Name は構成の名前。提供者は、作る Box、共有ボリューム、ネットワークの名前をこれで区切り、同じ Mac の
 	// ほかの構成と混ぜない。
 	Name      string
 	Topology  Topology
@@ -198,7 +198,7 @@ func (d RuntimeDefinition) validate() error {
 			return fmt.Errorf("component %q has %d instances, but only %d is supported for now", name, n, MaxReplicas)
 		}
 	}
-	// volumes は、共有の置き場の名前から、それを使う提供者へ（まだ使われていなければ空）。paths は、共有の置き場の
+	// volumes は、共有ボリュームの名前から、それを使う提供者へ（まだ使われていなければ空）。paths は、共有ボリュームの
 	// 名前から、それを置いた Box の中のパスへ。
 	volumes := map[string]string{}
 	paths := map[string]string{}
@@ -248,7 +248,7 @@ func (d RuntimeDefinition) validate() error {
 			case !ok:
 				return fmt.Errorf("box %q mounts unknown volume %q", b.Name, m.Volume)
 			case p != "" && p != b.Provider:
-				// 共有の置き場は1つの提供者の中で作る。提供者をまたいで共有する形は、要るときに決める。
+				// 共有ボリュームは1つの提供者の中で作る。提供者をまたいで共有する形は、要るときに決める。
 				return fmt.Errorf("volume %q is mounted by boxes of providers %q and %q", m.Volume, p, b.Provider)
 			}
 			volumes[m.Volume] = b.Provider
@@ -310,7 +310,7 @@ func (b Box) validate() error {
 	return nil
 }
 
-// BoxSet は、1つの Box の提供者に渡す、その提供者が作る Box の組と、それらが使う共有の置き場とネットワーク。
+// BoxSet は、1つの Box の提供者に渡す、その提供者が作る Box の組と、それらが使う共有ボリュームとネットワーク。
 type BoxSet struct {
 	// Name、Network、AgentPort は RuntimeDefinition のもの。
 	Name      string
@@ -331,10 +331,10 @@ type BoxSet struct {
 type DestroyScope int
 
 const (
-	// DestroyBoxes は、Box と内側のネットワークを消し、置き場（共有の置き場と Box ごとのデータの置き場）と中身を残す。
-	// 次に同じ構成を作ると、残した置き場をそのまま使う。
+	// DestroyBoxes は、Box と内側のネットワークを消し、ボリューム（共有ボリュームと Box ごとのデータボリューム）と中身を残す。
+	// 次に同じ構成を作ると、残したボリュームをそのまま使う。
 	DestroyBoxes DestroyScope = iota
-	// DestroyWithData は、置き場と中身（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す。
+	// DestroyWithData は、ボリュームと中身（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す。
 	DestroyWithData
 )
 

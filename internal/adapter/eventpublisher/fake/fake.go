@@ -1,4 +1,4 @@
-// Package fake は port.EventPublisher の偽の実装。ブラウザへは届けず、メモリの中で購読者に渡す。
+// Package fake は port.EventPublisher のフェイク実装。ブラウザへは届けず、メモリの中で購読者に渡す。
 package fake
 
 import (
@@ -13,7 +13,7 @@ import (
 
 const bufferSize = 4096
 
-// Publisher は port.EventPublisher の偽の実装。配信したイベントをすべて覚えておく。
+// Publisher は port.EventPublisher のフェイク実装。配信したイベントをすべて覚えておく。
 type Publisher struct {
 	mu     sync.Mutex
 	events []domain.UIEvent

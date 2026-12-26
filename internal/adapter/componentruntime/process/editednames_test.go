@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 書き換えたソースを重ねたビルドが失敗したとき、ログのコンパイルの誤りは、書き換えを置いたファイル（files/0.go）ではなく、
+// 書き換えたソースを重ねたビルドが失敗したとき、ログのコンパイルエラーは、書き換えを置いたファイル（files/0.go）ではなく、
 // もとのファイルの名前と行で出す。
 func TestBuildLogNamesTheEditedSource(t *testing.T) {
 	root := t.TempDir()

@@ -1,4 +1,4 @@
-// Package helpoutput は、port.FactSource の、ビルドしたバイナリの --help の答えをそのまま返す実装。コンポーネントの定義の
+// Package helpoutput は、port.FactSource の、ビルドしたバイナリの --help の出力をそのまま返す実装。コンポーネントの定義の
 // 環境変数（domain.ComponentDefinition.Env）を渡さずに実行し、環境変数がないと何も答えずに終わるバイナリを見分ける
 // （docs/decisions/0036-dynamic-capabilities.md の「環境変数」）。起動オプションを調べるのは flagdoc と flagprobe。
 package helpoutput
@@ -59,7 +59,7 @@ func (s Source) Facts(ctx context.Context, target domain.FactTarget, keys []doma
 	return factsOf(string(out.Stdout)+string(out.Stderr), keys), nil
 }
 
-// factsOf は、--help の答え output から、keys の事実を作る。FactHelpOutput のほかの名前の事実はないので、
+// factsOf は、--help の出力 output から、keys の事実を作る。FactHelpOutput のほかの名前の事実はないので、
 // 「なかった」にする。
 func factsOf(output string, keys []domain.FactKey) domain.Facts {
 	var facts domain.Facts

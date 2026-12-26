@@ -11,7 +11,7 @@ import {
 } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation, placeReasonText } from "../breakpoint/breakpoints";
-import { describePoint } from "../probes/probes";
+import { pointAfterFunction } from "../probes/probes";
 import { shortFunction } from "../../api/functionName";
 
 /** ゴールの一覧のページの URL。 */
@@ -100,7 +100,7 @@ export interface GoalEdits {
   subgoals: readonly SubgoalEdit[];
 }
 
-/** goal の書き換える項目。ゴールのページの欄の最初の中身。 */
+/** goal の書き換える項目。ゴールのページのフォームの最初の中身。 */
 export function editsOf(goal: Goal): GoalEdits {
   return {
     title: goal.title,
@@ -186,19 +186,12 @@ export function describeFailure(f: GoalBreakpointFailure): string {
  */
 export function describeUnsavedProbes(u: UnsavedProbes): string[] {
   return [
-    ...u.added.map(
-      (d) => `足した ${d.component} の ${d.id}（${shortFunction(d.function)} ${joinNo(describePoint(d))}）`,
-    ),
+    ...u.added.map((d) => `足した ${d.component} の ${d.id}（${shortFunction(d.function)}${pointAfterFunction(d)}）`),
     ...u.removed.map((r) => `外した ${r.component} の ${r.id}`),
   ];
 }
 
-/** joinNo は、「の」のあとに point を続ける。point がファイルのパス（英数字）で始まるときは間を空ける。 */
-function joinNo(point: string): string {
-  return /^[\x21-\x7e]/.test(point) ? `の ${point}` : `の${point}`;
-}
-
-/** ゴールの操作の誤りの種類ごとの説明。 */
+/** ゴールの操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]: "ゴールを残す場所がない起動のしかたです",
   [Code.NotFound]: "ゴールが見つかりません。すでに消えているかもしれません",

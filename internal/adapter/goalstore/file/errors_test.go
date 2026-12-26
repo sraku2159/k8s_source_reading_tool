@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// ロックと番号のファイルを扱えないときの誤りの文と、番号のファイルの中身。
+// ロックと番号のファイルを扱えないときのエラーの文と、番号のファイルの中身。
 func TestLockAndSeqFiles(t *testing.T) {
 	dir := t.TempDir()
 	seq := filepath.Join(dir, ".seq")

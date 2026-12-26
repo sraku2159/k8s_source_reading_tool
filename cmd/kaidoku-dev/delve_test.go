@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// -delve-dir は Env に届き、Delve はその置き場の dlv を動かす。指定がなければ mise exec のまま。
+// -delve-dir は Env に届き、Delve はそのディレクトリの dlv を動かす。指定がなければ mise exec のまま。
 func TestDelveDirReachesTheEnv(t *testing.T) {
 	opts, err := parseAgentOptions([]string{"-credentials", "/c", "-component", "etcd", "-delve-dir", "/srv/kaidoku/tools/delve"}, io.Discard)
 	if err != nil {
@@ -37,7 +37,7 @@ func TestDelveDirReachesTheEnv(t *testing.T) {
 	}
 }
 
-// Delve の置き場がなければ、ビルドのあとに何もしない。
+// Delve のディレクトリがなければ、ビルドのあとに何もしない。
 func TestInstallDelveWithoutADirectory(t *testing.T) {
 	f, err := installDelve(Env{})
 	if err != nil || f != nil {
@@ -48,7 +48,7 @@ func TestInstallDelveWithoutADirectory(t *testing.T) {
 	}
 }
 
-// ビルドのあとの手順は、外の定義の置き場を読み直してから Delve を選ぶ（ビルドのコンテナのエージェントは、ほかでは読み直さない）。
+// ビルドのあとの手順は、外の定義のディレクトリを読み直してから Delve を選ぶ（ビルドのコンテナのエージェントは、ほかでは読み直さない）。
 func TestInstallDelveRereadsTheDefinition(t *testing.T) {
 	bin, dir, tools := t.TempDir(), writeDefinitions(t, nil), t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte("#!/bin/sh\ntouch \"$GOBIN/dlv\"\n"), 0o755); err != nil {
@@ -78,7 +78,7 @@ func TestInstallDelveRereadsTheDefinition(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 取り付ける側も、同じ定義で同じ Delve を選ぶ。
+	// アタッチする側も、同じ定義で同じ Delve を選ぶ。
 	if got, err := cfg.Definition().VersionFor("go1.26.2"); err != nil || got != "v1.26.3" {
 		t.Errorf("VersionFor = %q, %v, want v1.26.3", got, err)
 	}

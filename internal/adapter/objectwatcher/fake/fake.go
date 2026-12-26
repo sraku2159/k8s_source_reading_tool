@@ -1,4 +1,4 @@
-// Package fake は port.ObjectWatcher の偽の実装。Change で渡した変更を、見ている人に流す。
+// Package fake は port.ObjectWatcher のフェイク実装。Change で渡した変更を、見ている人に流す。
 package fake
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Watcher は port.ObjectWatcher の偽の実装。
+// Watcher は port.ObjectWatcher のフェイク実装。
 type Watcher struct {
 	mu       sync.Mutex
 	watchers map[*watcher]struct{}

@@ -25,7 +25,7 @@ const DefaultMaxFreeze = 30 * time.Second
 // Dumper は、Box の中のプロセスを止め、コアダンプを取り、動かす（0011 の「決めたこと」の1、実験 0010 の SIGSTOP と
 // gcore）。
 type Dumper interface {
-	// Freeze は pids をすべて止める。1つでも止められなければ誤りを返す（止めた分は呼び出し側が Thaw で動かす）。
+	// Freeze は pids をすべて止める。1つでも止められなければエラーを返す（止めた分は呼び出し側が Thaw で動かす）。
 	Freeze(ctx context.Context, pids []int) error
 	// Dump は、止めている pid のコアダンプを core のファイルに書く。
 	Dump(ctx context.Context, pid int, core string) error
@@ -33,13 +33,13 @@ type Dumper interface {
 	Thaw(ctx context.Context, pids []int) error
 }
 
-// DumpHolder は、デバッガを付けたままコアダンプを取れる port.DebugSession（delve の取り付け）。ptrace は1つのプロセスに1つなので、
+// DumpHolder は、デバッガを付けたままコアダンプを取れる port.DebugSession（delve のアタッチ）。ptrace は1つのプロセスに1つなので、
 // デバッガを付けたプロセスには gcore（Dumper）が付かない。エージェントは、ブレークポイントを外さずに済むように、付けているデバッガに
 // 止めさせ、取らせる。
 type DumpHolder interface {
 	port.DebugSession
 	// HoldForDump は対象を止めたままにし、コアダンプを core に書く dump と、元に戻す release を返す。release のあと、動いていた
-	// 対象は動き、ブレークポイントで止まっていた対象は止まったままになる。止まった知らせ（Stopped）は出さない。
+	// 対象は動き、ブレークポイントで止まっていた対象は止まったままになる。止まった通知（Stopped）は出さない。
 	HoldForDump(ctx context.Context) (dump func(ctx context.Context, core string) error, release func(), err error)
 }
 
@@ -50,7 +50,7 @@ type DumpOpener interface {
 
 // SnapshotConfig は、Box の中のスナップショットの設定。
 type SnapshotConfig struct {
-	// Dir は、ダンプを置くディレクトリ（Box を作り直しても残るデータ置き場の中、絶対パス）。0700 で作る。
+	// Dir は、ダンプを置くディレクトリ（Box を作り直しても残るデータディレクトリの中、絶対パス）。0700 で作る。
 	// <Dir>/<スナップショットの ID>/<コンポーネント>.core と、ダンプを取ったときのバイナリの複製
 	// <コンポーネント>.bin と、目録 snapshot.json（snapshotlist.go）を置く。Dumper があれば必須。
 	Dir string
@@ -145,7 +145,7 @@ type debugHold struct {
 	release func()
 }
 
-// newSnapshots は snapshots を返す。onError は、使われないダンプを閉じるときの誤りを受け取る（nil なら捨てる）。
+// newSnapshots は snapshots を返す。onError は、使われないダンプを閉じるときのエラーを受け取る（nil なら捨てる）。
 func newSnapshots(cfg SnapshotConfig, onError func(error)) (*snapshots, error) {
 	if cfg.Dumper != nil && !filepath.IsAbs(cfg.Dir) {
 		return nil, fmt.Errorf("agent: snapshot directory %q is not an absolute path: %w", cfg.Dir, domain.ErrInvalidArgument)
@@ -361,7 +361,7 @@ func (s *snapshots) keepHold(f *freeze, pid int, h debugHold) bool {
 }
 
 // holdForSnapshot は、targets を止めている状態にし、同じプロセスのスナップショットを取る仕組みを止める。止めて
-// いれば domain.ErrAlreadyExists を返す。デバッガの付け外しと、スナップショットを取る仕組みの取り付けとは1つずつ行う。
+// いれば domain.ErrAlreadyExists を返す。デバッガの付け外しと、スナップショットを取る仕組みのアタッチとは1つずつ行う。
 func (a *Agent) holdForSnapshot(ctx context.Context, targets map[domain.ComponentName]domain.Process) (*freeze, error) {
 	s := a.snap
 	a.ptrace.Lock()
@@ -490,7 +490,7 @@ func keepBinary(link func(oldname, newname string) error, src, dst string) error
 	return copyFile(src, dst)
 }
 
-// copyFile は src を dst に、持ち主だけが読める権限で複製する。
+// copyFile は src を dst に、所有者だけが読める権限で複製する。
 func copyFile(src, dst string) (err error) {
 	in, err := os.Open(src)
 	if err != nil {

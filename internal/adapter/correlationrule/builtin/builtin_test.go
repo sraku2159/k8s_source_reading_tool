@@ -270,14 +270,14 @@ func TestContract(t *testing.T) {
 			Unlinked: []contract.ObservationPair{
 				{From: ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 1, "ownerUID", "d1"), To: ev(kcm, builtin.ProbeKCMWorkqueueAdd, 2, 2, "key", "default/web")},
 			},
-			// 持ち主のキーは、記録の中の持ち主のイベントから引く。持ち主のキーと違う Add には結ばない。
+			// 所有者のキーは、記録の中の所有者のイベントから引く。所有者のキーと違う Add には結ばない。
 			SelectObservations: []domain.Observation{
 				ev(kcm, builtin.ProbeKCMDeploymentSyncGot, 5, 1, "uid", "d1", "namespace", "default", "name", "web"),
 				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 2, "ownerUID", "d1"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 3, "key", "default/web"),
 				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 4, "ownerUID", "d1"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 5, "key", "default/db"),
-				// 持ち主のイベントは同じコンポーネントのものだけを使う。
+				// 所有者のイベントは同じコンポーネントのものだけを使う。
 				ev(scheduler, builtin.ProbeKCMDeploymentSyncGot, 5, 6, "uid", "d2", "namespace", "default", "name", "db"),
 				ev(kcm, builtin.ProbeKCMDeploymentRSAddEvent, 1, 7, "ownerUID", "d2"),
 				ev(kcm, builtin.ProbeKCMWorkqueueAdd, 1, 8, "key", "default/db"),

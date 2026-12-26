@@ -1,6 +1,6 @@
 # 組み込みの観測する箇所（api/catalog/v1/probe.proto の ProbeCatalog。#158、#331）。
 #
-# 読むときは YAML を JSON に直し、protojson で読む（項目の名前は lowerCamel、知らない項目は誤り）。
+# 読むときは YAML を JSON に直し、protojson で読む（項目の名前は lowerCamel、知らない項目はエラー）。
 #
 #   - kube-controller-manager: 0002 の案C（docs/experiments/0002-goroutine-correlation.md）の関数の入口の5か所と行の13か所。
 #   - kube-scheduler: 0003 の案B（docs/experiments/0003-scheduler-queue.md）の9つの関数。
@@ -104,7 +104,7 @@ probes:
     component: kube-controller-manager
     function: k8s.io/kubernetes/pkg/controller.RealPodControl.createPods
     stepKind: pod-create
-    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。作る Pod の ownerReferences には、持ち主（ReplicaSet など）が入る。"
+    description: "controller が Pod のテンプレートから Pod を作り、kube-apiserver に作成を送る。作る Pod の ownerReferences には、所有者（ReplicaSet など）が入る。"
     extract:
       - {name: namespace, expr: namespace}
       - {name: generateName, expr: pod.ObjectMeta.GenerateName}
@@ -440,7 +440,7 @@ probes:
   # （--proxy-mode）は設定の画面で選べるので、両方のモードの関数に置く。動くのは選んだモードの関数だけ。
   # 取り出す値の名前は、どちらのモードでも同じにする（関連付けのルールの service-access が読む）。
   # ClusterIP は net.IP（バイト列）で、式では文字列の表記にできないので、長さと、IPv4 の4バイト（4バイトの形なら
-  # 添字 0〜3、16バイトの形なら 12〜15。16バイトの形が IPv4 を写した形かを見るために 10 と 11 も）を数で取り出し、
+  # 添字 0〜3、16バイトの形なら 12〜15。16バイトの形が IPv4 を埋め込んだ形かを見るために 10 と 11 も）を数で取り出し、
   # ルールの側で「10.96.0.100」の表記にする。合わない形の添字は範囲の外で読めない値（空）になる。protocol は
   # v1.Protocol（"TCP" など）。
   # iptables: 同期のたびにすべての Service について呼ばれ、書き直さない Service では natRules が discardLineBuffer に
@@ -538,7 +538,7 @@ probes:
   # kube-apiserver: Pod の status の更新。Service へのアクセスの届いた先の IP を Pod につなぐ（ルールの pod-endpoint、
   # docs/decisions/0030-service-access-events.md）。Pod の IP は、Node の模擬（podsimulator）が status の merge patch で
   # 書く。status の更新はどれもこの関数を通る（kubernetes v1.36.0 pkg/registry/core/pod/strategy.go の
-  # podStatusStrategy）。IP は obj（更新したあとの Pod）から、名前、uid、持ち主は old（更新する前の Pod）から読む
+  # podStatusStrategy）。IP は obj（更新したあとの Pod）から、名前、uid、所有者は old（更新する前の Pod）から読む
   # （status の更新では、この関数が obj の ownerReferences を old のもので上書きするので、入口では old が確か）。
   # IP のない更新は観測しない。
   - id: apiserver-pod-status
@@ -623,7 +623,7 @@ probes:
     file: pkg/controller/deployment/deployment_controller.go
     anchor: {at: 'if rs.DeletionTimestamp != nil {'}
     stepKind: informer-add
-    description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。持ち主の Deployment のキーを workqueue に積む。"
+    description: "Deployment controller の informer が、ReplicaSet の追加のイベントを受け取る。所有者の Deployment のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: rs.ObjectMeta.UID}
       - {name: namespace, expr: rs.ObjectMeta.Namespace}
@@ -766,7 +766,7 @@ probes:
     file: pkg/controller/replicaset/replica_set.go
     anchor: {at: 'if pod.DeletionTimestamp != nil {'}
     stepKind: informer-add
-    description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。持ち主の ReplicaSet のキーを workqueue に積む。"
+    description: "ReplicaSet controller の informer が、Pod の追加のイベントを受け取る。所有者の ReplicaSet のキーを workqueue に積む。"
     extract:
       - {name: uid, expr: pod.ObjectMeta.UID}
       - {name: namespace, expr: pod.ObjectMeta.Namespace}

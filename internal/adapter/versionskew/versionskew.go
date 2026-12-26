@@ -1,5 +1,5 @@
 // Package versionskew は、コンポーネントのバージョンの組み合わせの公式の範囲（domain.SkewPolicy）の組み込みの定義を、同梱のファイル
-// （versionskew.yaml）で持つ（docs/decisions/0036-dynamic-capabilities.md の「skew の知らせ」、#841）。
+// （versionskew.yaml）で持つ（docs/decisions/0036-dynamic-capabilities.md の「skew の通知」、#841）。
 package versionskew
 
 import (
@@ -24,7 +24,7 @@ func Kind() definitions.Kind[domain.SkewPolicy] {
 }
 
 // Builtin は、組み込みの範囲（versionskew.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
-// 誤りなので（テストで確かめる）、そのときは panic する。
+// エラーなので（テストで確かめる）、そのときは panic する。
 func Builtin() domain.SkewPolicy {
 	p, err := Load(builtinYAML)
 	if err != nil {
@@ -34,7 +34,7 @@ func Builtin() domain.SkewPolicy {
 }
 
 // Load は、VersionSkewCatalog を YAML か JSON（protojson）で書いたファイルの中身を、範囲に直す。知らない項目と、
-// domain.SkewPolicy の Validate を通らないものは誤りにする。
+// domain.SkewPolicy の Validate を通らないものはエラーにする。
 func Load(b []byte) (domain.SkewPolicy, error) {
 	var c catalogv1.VersionSkewCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {

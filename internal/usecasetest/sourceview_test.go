@@ -26,7 +26,7 @@ const (
 	viewMainFile = "cmd/kube-apiserver/apiserver.go"
 )
 
-// sourceList は usecase.SourceLister の偽物。テストが行を差し替えられる。
+// sourceList は usecase.SourceLister のフェイク。テストが行を差し替えられる。
 type sourceList struct {
 	mu   sync.Mutex
 	rows []usecase.ComponentSource
@@ -141,7 +141,7 @@ func newSourceViewHarness(t *testing.T) *sourceViewHarness {
 }
 
 // TestSourceViewOpensFrameFile は、受入条件の「フレームを選ぶと、その行のファイルが表示される」と
-// 「permalink の行が表示中の行と一致する」を確かめる。箱の中の絶対パスと相対パスのどちらでも、ビルドした
+// 「permalink の行が表示中の行と一致する」を確かめる。コンテナの中の絶対パスと相対パスのどちらでも、ビルドした
 // 参照先のファイルを開く。
 func TestSourceViewOpensFrameFile(t *testing.T) {
 	h := newSourceViewHarness(t)

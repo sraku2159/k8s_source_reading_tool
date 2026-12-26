@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
-// 今動いている版は、記録を始めたときにトレースに入る版と同じ。クラスタを起動していなければ分からない。
+// 今動いているバージョンは、記録を始めたときにトレースに入るバージョンと同じ。クラスタを起動していなければ分からない。
 func TestRunningVersion(t *testing.T) {
 	if _, ok := runningVersion(nil); ok {
 		t.Errorf("runningVersion(nil) is known, want unknown")
@@ -75,7 +75,7 @@ func TestPrunePeriodically(t *testing.T) {
 		}
 	}
 	waitGone(first)
-	create(day.AddDate(0, 0, 2), "v3") // v2 のトレースが古い版になる
+	create(day.AddDate(0, 0, 2), "v3") // v2 のトレースが古いバージョンになる
 	list, err := traces.List(t.Context(), domain.TraceFilter{})
 	if err != nil || len(list) != 2 {
 		t.Fatalf("List = %v, %v", list, err)

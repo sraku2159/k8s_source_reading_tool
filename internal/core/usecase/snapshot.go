@@ -31,7 +31,7 @@ type SnapshottingConfig struct {
 
 // Snapshotting は、動いているすべてのコンポーネントの同じ瞬間のスナップショットを取り、記録の途中なら、
 // そのトレースにマークを足し、ゴールを指定されたらそのゴールに足すユースケース（docs/decisions/0007-ebpf-main-tracing.md の
-// 「決めたこと」の4、docs/decisions/0011-snapshot-storage.md の案「印1」、0031-goal-store.md の「スナップショットをゴールに結ぶ」）。
+// 「決めたこと」の4、docs/decisions/0011-snapshot-storage.md の案「マーク1」、0031-goal-store.md の「スナップショットをゴールに結ぶ」）。
 // スナップショットの一覧と削除は SnapshotCatalog が行う。
 type Snapshotting struct {
 	snapshots port.Snapshotter
@@ -69,11 +69,11 @@ var errNoGoals = fmt.Errorf("goals are not configured: %w", domain.ErrNotReady)
 
 // Take は、動いているすべてのコンポーネントのスナップショットを取る。goal が空でなければ、取ったスナップショットをそのゴールに足す。
 // 動いているコンポーネントがなければ domain.ErrNotReady を返す。goal を指定したのに Goals がないときは domain.ErrNotReady を、
-// 知らないゴールには domain.ErrNotFound を、スナップショットを取る前に返す。スナップショットを取れなければ、Snapshotter の誤りを
+// 知らないゴールには domain.ErrNotFound を、スナップショットを取る前に返す。スナップショットを取れなければ、Snapshotter のエラーを
 // 返す（スナップショットは残らない）。
 //
 // 記録の途中なら、そのトレースにマーク（ID と TakenAt）を足す。マークを足す前に記録が終わっていたら（domain.ErrTraceFinished）、
-// マークは足さずに成功とする。マークかゴールに足せなかったときは、取ったスナップショットとともに誤りを返す
+// マークは足さずに成功とする。マークかゴールに足せなかったときは、取ったスナップショットとともにエラーを返す
 // （スナップショットは目録に残るので、捨てずに返す。片方に足せなくても、もう片方には足す）。
 func (s *Snapshotting) Take(ctx context.Context, goal domain.GoalID) (TakenSnapshot, error) {
 	if err := s.checkGoal(ctx, goal); err != nil {
@@ -197,7 +197,7 @@ func snapshotsIn(list []domain.Snapshot, ids []domain.SnapshotID) []domain.Snaps
 }
 
 // Delete は、スナップショットのダンプを消して目録から除き（port.SnapshotStore.Delete）、持っているゴールからも外す。
-// 知らない ID には domain.ErrNotFound を返す。ダンプを消したあとでゴールを書き換えられなかったときは誤りを返す
+// 知らない ID には domain.ErrNotFound を返す。ダンプを消したあとでゴールを書き換えられなかったときはエラーを返す
 // （目録にないスナップショットは List に出ないので、ゴールに残った ID は画面に出ない）。
 func (c *SnapshotCatalog) Delete(ctx context.Context, id domain.SnapshotID) error {
 	if err := c.snapshots.Delete(ctx, id); err != nil {

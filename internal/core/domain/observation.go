@@ -38,8 +38,8 @@ type Value struct {
 	Unreadable string
 	// Space は、この値そのものが置かれているメモリの空間。分からなければ SpaceUnknown（古い記録もこれになる）。
 	Space Space
-	// Address は、この値そのものの番地。レジスタにあるとき（SpaceRegister）と分からないときは 0。
-	// 番地が分かっても空間を決められないときは、Space を SpaceUnknown にして Address だけ埋めてよい。
+	// Address は、この値そのもののアドレス。レジスタにあるとき（SpaceRegister）と分からないときは 0。
+	// アドレスが分かっても空間を決められないときは、Space を SpaceUnknown にして Address だけ埋めてよい。
 	Address uint64
 	// PointsTo は、ポインタ、スライス、文字列、マップ、チャネル、関数、インターフェースの値が指す先の空間。
 	// 指す値でないとき、nil のとき、分からないときは SpaceUnknown。
@@ -145,7 +145,7 @@ func (p Probe) Point() ProbePoint {
 
 // ValidatePoint は、観測する位置の決まりを確かめる。File と Line がそろっていないとき、File が
 // CleanRepoPath を通らないか整えた形でないとき、Line が1より小さいとき、行と戻りを同時に指すときに、
-// ErrInvalidArgument を包んだ誤りを返す。
+// ErrInvalidArgument を包んだエラーを返す。
 func (p Probe) ValidatePoint() error {
 	if p.File == "" && p.Line == 0 {
 		return nil
@@ -204,7 +204,7 @@ func (e Event) Carried(values map[string]string) Event {
 	return e
 }
 
-// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ。Count は1以上。
+// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の通知。Count は1以上。
 // 追跡（TracerEvent）と接続の観測（NetEvent）のどちらも、捨てた位置にこれを流す。
 type LostEvents struct {
 	Component ComponentName
@@ -221,7 +221,7 @@ func (l LostEvents) Validate() error {
 }
 
 // TracerEvent は、追跡（port.TraceSession）が流すもの（docs/decisions/0032-lost-events-sum-type.md）。観測した
-// イベント（Event）と捨てた数の知らせ（Lost）のどちらか1つだけを持つ和型。接続の観測の NetEvent と同じ形にする。
+// イベント（Event）と捨てた数の通知（Lost）のどちらか1つだけを持つ和型。接続の観測の NetEvent と同じ形にする。
 // 作るときは TracedEvent か TracerLost を使う。
 type TracerEvent struct {
 	Event *Event
@@ -231,7 +231,7 @@ type TracerEvent struct {
 // TracedEvent は、観測したイベントを持つ TracerEvent を作る。
 func TracedEvent(e Event) TracerEvent { return TracerEvent{Event: &e} }
 
-// TracerLost は、捨てた数の知らせを持つ TracerEvent を作る。
+// TracerLost は、捨てた数の通知を持つ TracerEvent を作る。
 func TracerLost(l LostEvents) TracerEvent { return TracerEvent{Lost: &l} }
 
 // Validate は、Event と Lost のどちらか1つだけを持ち、Lost の Count が1以上であることを確かめる。

@@ -67,7 +67,7 @@ func (c *FactCollector) Collect(ctx context.Context, target domain.FactTarget, k
 	return out, nil
 }
 
-// failedFacts は、keys をすべて、出どころの誤り err のために分からなかったことにした事実を返す。
+// failedFacts は、keys をすべて、出どころのエラー err のために分からなかったことにした事実を返す。
 func failedFacts(keys []domain.FactKey, err error) domain.Facts {
 	var f domain.Facts
 	for _, k := range keys {

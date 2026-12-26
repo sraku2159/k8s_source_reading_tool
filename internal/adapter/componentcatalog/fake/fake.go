@@ -1,4 +1,4 @@
-// Package fake は port.ComponentCatalog の偽の実装。渡された定義をそのまま返す。
+// Package fake は port.ComponentCatalog のフェイク実装。渡された定義をそのまま返す。
 package fake
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Catalog は port.ComponentCatalog の偽の実装。
+// Catalog は port.ComponentCatalog のフェイク実装。
 type Catalog struct {
 	defs []domain.ComponentDefinition
 }
@@ -27,7 +27,7 @@ func New(defs ...domain.ComponentDefinition) (*Catalog, error) {
 	return &Catalog{defs: slices.Clone(defs)}, nil
 }
 
-// Builder は、ControlPlane が使うビルドの方法の名前。組み立てる側が、偽の実装（builder/fake）をこの名前で渡す。
+// Builder は、ControlPlane が使うビルドの方法の名前。組み立てる側が、フェイク実装（builder/fake）をこの名前で渡す。
 const Builder = "fake"
 
 // ControlPlane は、フェーズ1のコントロールプレーンを模した定義を返す。テストの入力に使う。

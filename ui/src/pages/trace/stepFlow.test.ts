@@ -146,7 +146,7 @@ describe("callFlow", () => {
       "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).processNextWorkItem",
       "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment",
     ]);
-    // 深さは呼び出し元からの段の数。
+    // depth は呼び出し元から数えたフレームの数。
     const folded = blocks[2];
     expect(folded?.kind === "folded" ? folded.frames.map((f) => [f.depth, f.origin]) : []).toEqual([
       [2, "stdlib"],

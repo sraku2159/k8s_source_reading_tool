@@ -109,7 +109,7 @@ func (s goalService) LeaveGoal(ctx context.Context, _ *connect.Request[uiv1.Leav
 }
 
 // unsavedProbesError は、ゴールを開くと外れる観測する箇所の変更があるので開かなかったことを、failed_precondition の
-// Connect の誤りにし、外れる分（uiv1.UnsavedProbes）を誤りの詳細に付ける。
+// Connect のエラーにし、外れる分（uiv1.UnsavedProbes）をエラーの詳細に付ける。
 func unsavedProbesError(e *usecase.UnsavedProbesError) error {
 	ce := connect.NewError(connect.CodeFailedPrecondition, e)
 	detail := &uiv1.UnsavedProbes{
@@ -143,7 +143,7 @@ var _ uiv1connect.GoalServiceHandler = goalService{}
 
 var errNoGoals = fmt.Errorf("goal store is not configured: %w", domain.ErrNotReady)
 
-// ready は、ゴールの置き場がなければ failed_precondition を返す。
+// ready は、ゴールの保存先がなければ failed_precondition を返す。
 func (s goalService) ready() error {
 	if s.cfg.Store == nil {
 		return toConnectError(errNoGoals)
@@ -255,8 +255,8 @@ func goalChangeFromProto(g *uiv1.Goal) usecase.GoalChange {
 	}
 }
 
-// goalToProto は g を画面の API の形にし、読み手が UpdateGoal に添える版を入れる。ゴールの操作がない起動のしかたでは、
-// 版を入れない（UpdateGoal も failed_precondition を返すので、添える先がない）。
+// goalToProto は g を画面の API の形にし、読み手が UpdateGoal に添えるバージョンを入れる。ゴールの操作がない起動のしかたでは、
+// バージョンを入れない（UpdateGoal も failed_precondition を返すので、添える先がない）。
 func (s goalService) goalToProto(g domain.Goal) *uiv1.Goal {
 	m := goalToProto(g)
 	if s.cfg.Store != nil {

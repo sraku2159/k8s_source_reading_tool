@@ -106,7 +106,7 @@ func TestPrepareAndAsk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 環境変数をほかに渡していないことも、偽の claude の中で確かめる。
+	// 環境変数をほかに渡していないことも、フェイクの claude の中で確かめる。
 	t.Setenv("GH_TOKEN", "x")
 	ok := "cat > /dev/null\n[ -z \"$GH_TOKEN\" ] || exit 1\n[ \"$CLAUDE_CODE_OAUTH_TOKEN\" = s3cret ] || exit 1\n" +
 		`echo '{"type":"system","subtype":"init","model":"m1"}'` + "\ncat <<'EOF'\n" + string(line) + "\nEOF\n"
@@ -153,7 +153,7 @@ func TestPrepareAndAskUI(t *testing.T) {
 	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, change)
 	work := filepath.Join(t.TempDir(), "work")
 	out := outputs(t)
-	// 偽の pack は、渡された差分のファイルの名前を写す。
+	// フェイクの pack は、渡された差分のファイルの名前をコピーする。
 	pack := program(t, "pack", `echo "### 使う側 ui/src/b.tsx:1 B"; grep '^+++' "$2"`+"\n")
 	if err := prepare(t.Context(), repo, work, pack, "abc", ""); err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestPrepareWithoutLens(t *testing.T) {
 	}
 }
 
-// 文だけを変えた PR では、根拠の視点だけを動かし、決まりの文と差分の行の両方の写しがあるものだけを残す。機械の検査の結果も渡す。
+// 文だけを変えた PR では、根拠の視点だけを動かし、決まりの文と差分の行の両方のコピーがあるものだけを残す。機械の検査の結果も渡す。
 func TestPrepareAndAskClaims(t *testing.T) {
 	repo := newRepo(t, map[string]string{"go.mod": "module m\n", "docs/development/b.md": "起動は `newThing` が行うと書いてある。\n"},
 		map[string]string{"docs/a.md": "newThing はもう起動しないと決めた。\n[なくなった文書](c.md)\n"})

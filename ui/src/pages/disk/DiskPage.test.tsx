@@ -91,7 +91,7 @@ describe("removing versions", () => {
   const goal = { ...old, commit: "g0al", tags: ["v1.21.0"], keep: "goal-source" };
   const used = { ...old, commit: "us3d", tags: ["v1.36.0"], components: ["etcd"], keep: "in-use" };
 
-  /** 消した頼みを removals に覚え、頼まれたら一覧から除く偽の DiskService。 */
+  /** 消した頼みを removals に覚え、頼まれたら一覧から除くフェイクの DiskService。 */
   function fakeDisk(fail?: ConnectError) {
     let versions = [used, goal, old];
     const removals: string[] = [];

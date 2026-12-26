@@ -68,7 +68,7 @@ func TestCommentFitsInLimit(t *testing.T) {
 	}
 }
 
-// 文の写しで確かめた指摘は2件まで、機械の検査は5件まで出す。
+// 文の引用で確かめた指摘は2件まで、機械の検査は5件まで出す。
 func TestCommentQuotedAndNotes(t *testing.T) {
 	q := found(Quoted, true)
 	q.Detail.Rule = "`決まり`"

@@ -67,7 +67,7 @@ type UsagePage struct {
 }
 
 // NewUsageDocs は、参照先のバージョンを versions の返す読み方で決め、docs のページを format の返す読み方で直す UsageDocs を
-// 返す。どちらも docs を読むたびに呼ぶので、読み方が変わったら、次から新しい読み方を使う。入力に欠けか誤りがあれば error を返す。
+// 返す。どちらも docs を読むたびに呼ぶので、読み方が変わったら、次から新しい読み方を使う。入力に欠けかエラーがあれば error を返す。
 func NewUsageDocs(sources SourceLister, browser port.SourceBrowser, docs port.DocsSource, format func() domain.DocsFormat, versions func() domain.KubeVersionRules) (*UsageDocs, error) {
 	if sources == nil || browser == nil || docs == nil || format == nil || versions == nil {
 		return nil, errors.New("usage docs: sources, browser, docs, format and versions are required")

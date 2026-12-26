@@ -1,4 +1,4 @@
-// Package fake は port.LeaseRemover の偽の実装。leader election のロックを覚えておき、消されたかを試験から読めるようにする。
+// Package fake は port.LeaseRemover のフェイク実装。leader election のロックを覚えておき、消されたかを試験から読めるようにする。
 package fake
 
 import (
@@ -18,7 +18,7 @@ type lockKey struct {
 	ref      domain.LeaseRef
 }
 
-// Remover は port.LeaseRemover を満たす偽の実装。
+// Remover は port.LeaseRemover を満たすフェイク実装。
 type Remover struct {
 	mu      sync.Mutex
 	locks   map[lockKey]bool
@@ -29,7 +29,7 @@ type Remover struct {
 // New は、ロックを1つも持たない Remover を返す。
 func New() *Remover { return &Remover{locks: map[lockKey]bool{}} }
 
-// RemoveLease は port.LeaseRemover を満たす。FailWith で誤りを決めてあれば、それを返す。
+// RemoveLease は port.LeaseRemover を満たす。FailWith でエラーを決めてあれば、それを返す。
 func (r *Remover) RemoveLease(ctx context.Context, ref domain.LeaseRef) error {
 	if err := ctx.Err(); err != nil {
 		return err

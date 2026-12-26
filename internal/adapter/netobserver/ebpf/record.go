@@ -27,7 +27,7 @@ type rawRecord struct {
 	ReplyDport [2]byte
 }
 
-// decodeRecord は ring buffer の1件を読む。大きさが合わなければ誤りを返す。
+// decodeRecord は ring buffer の1件を読む。大きさが合わなければエラーを返す。
 func decodeRecord(b []byte) (rawRecord, error) {
 	if len(b) != recordSize {
 		return rawRecord{}, fmt.Errorf("netobserver ebpf: bad record size %d", len(b))

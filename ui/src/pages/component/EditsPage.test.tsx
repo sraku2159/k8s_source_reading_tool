@@ -42,7 +42,7 @@ describe("EditsPage", () => {
     const traced = await screen.findByRole("region", { name: "トレースを取ったバージョン" });
     const card = within(traced).getByRole("article", { name: "バージョン traced000000" });
     expect(card.textContent).toContain("ログを足した");
-    expect(card.textContent).toContain("に人が作成");
+    expect(card.textContent).toContain("に読む画面で作成");
     expect(within(card).getByRole("list", { name: "書き換えたファイル" }).textContent).toContain(
       "pkg/controller/deployment/deployment_controller.go",
     );

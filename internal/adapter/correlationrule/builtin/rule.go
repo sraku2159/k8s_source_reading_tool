@@ -21,7 +21,7 @@ import (
 // FieldGoroutine は、取り出した値の代わりに domain.Event.Goroutine を使うことを表す、Endpoint.Fields の名前。
 const FieldGoroutine = "$goroutine"
 
-// valueSep は、Endpoint.Fields が2つ以上のときに、値をつなぐ既定の区切り（例: etcd のキーと revision の `/registry/a@12`）。
+// valueSep は、Endpoint.Fields が2つ以上のときに、値をつなぐデフォルトの区切り（例: etcd のキーと revision の `/registry/a@12`）。
 const valueSep = "@"
 
 // Endpoint は、関連付けの片方の端。Probe のイベントから Fields の値を取り出して、キーの値にする。
@@ -53,7 +53,7 @@ type Edge struct {
 	Via *Via
 }
 
-// Via は、From が持つ値を、記録の中のほかのイベントを通して To の値と比べる決まり（持ち主の UID から、持ち主の
+// Via は、From が持つ値を、記録の中のほかのイベントを通して To の値と比べる決まり（所有者の UID から、所有者の
 // workqueue のキーを引く）。From の Field の値を Match に持つ、Lookup の端のイベントのどれかから作った値が、To の
 // 端の値と一致すれば結ぶ。そのようなイベントが記録になければ結ばない。
 type Via struct {

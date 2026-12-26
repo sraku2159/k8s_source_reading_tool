@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// builtBinary は、別の Runtime（ビルドの箱の役）で commit のソースをビルドし、計画の Binary のパスを返す。
+// builtBinary は、別の Runtime（ビルドのコンテナの役）で commit のソースをビルドし、計画の Binary のパスを返す。
 func builtBinary(t *testing.T, commit string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -31,7 +31,7 @@ func lastBuild(t *testing.T, r *process.Runtime) domain.BuildStatus {
 	return st
 }
 
-// ほかの箱がビルドしたバイナリを取り込むと、次の Start はその複製と settings で起動する。
+// ほかのコンテナがビルドしたバイナリを取り込むと、次の Start はその複製と settings で起動する。
 func TestInstallBuild(t *testing.T) {
 	ctx := testContext(t)
 	binary := builtBinary(t, "1111111111111111111111111111111111111111")
@@ -135,7 +135,7 @@ func hasLog(t *testing.T, r *process.Runtime, want string) bool {
 	}
 }
 
-// ほかの箱でのビルドの始まりと失敗を記録すると、止まっているあいだはプロセスの状態も Build と同じに変わり、
+// ほかのコンテナでのビルドの始まりと失敗を記録すると、止まっているあいだはプロセスの状態も Build と同じに変わり、
 // 失敗のあとの Start は前に取り込んだビルドで起動する。
 func TestMarkBuildWhileStopped(t *testing.T) {
 	ctx := testContext(t)

@@ -32,7 +32,7 @@ func removeLeftovers(dir string) error {
 	return errors.Join(errs...)
 }
 
-// leftovers は、置き場の中身 entries のうち、store と Open の途中で終わって残ったものの名前を返す（純粋な関数）。一時的な
+// leftovers は、ディレクトリの中身 entries のうち、store と Open の途中で終わって残ったものの名前を返す（純粋な関数）。一時的な
 // ディレクトリと、目録のないコアダンプとバイナリ（目録は最後に書く）と、名前を変える前の目録。
 func leftovers(entries []fs.DirEntry) []string {
 	recorded := map[string]bool{}

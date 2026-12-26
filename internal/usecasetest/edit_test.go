@@ -16,7 +16,7 @@ import (
 // editedKCM は、kube-controller-manager のソースコードを模したファイルを書き換えた中身。
 const editedKCM = "package app // kaidoku: edited in the reading screen\n"
 
-// saveKCMEdit は、kubernetes のソースの commit で kcmSource を editedKCM に書き換えた版を残し、その ID を返す。
+// saveKCMEdit は、kubernetes のソースの commit で kcmSource を editedKCM に書き換えのバージョンを残し、その ID を返す。
 func saveKCMEdit(t *testing.T, edits *sourceeditsfake.Edits, commit string) domain.EditVersionID {
 	t.Helper()
 	id, err := edits.Save(testContext(t), domain.EditVersion{
@@ -41,9 +41,9 @@ func (h *harness) processOf(name domain.ComponentName) domain.Process {
 	return domain.Process{}
 }
 
-// TestRebuildEditedOverlaysTheVersion は、書き換えた版を重ねてビルドし直すと、版を書き出したファイルを元の
-// ファイルに重ねる -overlay の JSON がビルドに渡り、Sources がその版を示すことを確かめる
-// （docs/decisions/0029-source-edit-versions.md）。版はそのコンポーネントにだけ重ね、Rebuild と Start では外れる。
+// TestRebuildEditedOverlaysTheVersion は、書き換えのバージョンを重ねてビルドし直すと、バージョンを書き出したファイルを元の
+// ファイルに重ねる -overlay の JSON がビルドに渡り、Sources がそのバージョンを示すことを確かめる
+// （docs/decisions/0029-source-edit-versions.md）。バージョンはそのコンポーネントにだけ重ね、Rebuild と Start では外れる。
 func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	edits := &sourceeditsfake.Edits{}
 	h := newHarness(t, withEdits(edits))
@@ -91,12 +91,12 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	if err := stopRelay(); err != nil {
 		t.Fatalf("relay: %v", err)
 	}
-	// 起動し直したことを知らせる最後の状態の変化は、版を載せる（全体図に版を出すため）。
+	// 起動し直したことを知らせる最後の状態の変化は、バージョンを載せる（全体図にバージョンを出すため）。
 	if last := lastComponentState(h, kcm); last.Edit != string(id) {
 		t.Errorf("the last component state of %q has edit %q, want %q", kcm, last.Edit, id)
 	}
 
-	// Sources は、kube-controller-manager の行にだけ版を示す。
+	// Sources は、kube-controller-manager の行にだけバージョンを示す。
 	for _, s := range h.cluster.Sources() {
 		want := domain.EditVersionID("")
 		if s.Component == kcm {
@@ -106,12 +106,12 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 			t.Errorf("Sources shows edit %q for %q, want %q", s.Source.Build.Edit, s.Component, want)
 		}
 	}
-	// Targets も、追跡するプロセスのビルドに重ねた版を示す（トレースの見出しに残すため）。
+	// Targets も、追跡するプロセスのビルドに重ねたバージョンを示す（トレースの見出しに残すため）。
 	expectTargetEdit(t, h, id)
-	// Status も示す（画面がビルドし直すときに今の版を引き継ぐため）。
+	// Status も示す（画面がビルドし直すときに今のバージョンを引き継ぐため）。
 	expectStatusEdit(t, h, id)
 
-	// Rebuild は版を重ねない。
+	// Rebuild はバージョンを重ねない。
 	stopRelay = h.relay(ctx)
 	if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{}); err != nil {
 		t.Fatalf("Rebuild: %v", err)
@@ -133,7 +133,7 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	expectTargetEdit(t, h, "")
 	expectStatusEdit(t, h, "")
 
-	// Start もソースを用意し直し、版を重ねずにビルドし直す。
+	// Start もソースを用意し直し、バージョンを重ねずにビルドし直す。
 	if _, err := h.cluster.RebuildEdited(ctx, kcm, domain.Settings{}, id); err != nil {
 		t.Fatalf("RebuildEdited again: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestRebuildEditedOverlaysTheVersion(t *testing.T) {
 	}
 }
 
-// TestRebuildEditedRejects は、書き換えた版でビルドし直せないときに、ビルドせず、前のプロセスと Sources を
+// TestRebuildEditedRejects は、書き換えのバージョンでビルドし直せないときに、ビルドせず、前のプロセスと Sources を
 // そのまま残すことを確かめる。
 func TestRebuildEditedRejects(t *testing.T) {
 	ctx := testContext(t)
@@ -218,8 +218,8 @@ func TestRebuildEditedRejects(t *testing.T) {
 	}
 }
 
-// TestRebuildEditedBuildFailureKeepsTheRunningProcess は、版を重ねたビルドに失敗したら、前のプロセスと Sources と
-// settings をそのまま残し、そのあとの Rebuild は版を重ねずにビルドすることを確かめる。知らないコンポーネントには
+// TestRebuildEditedBuildFailureKeepsTheRunningProcess は、バージョンを重ねたビルドに失敗したら、前のプロセスと Sources と
+// settings をそのまま残し、そのあとの Rebuild はバージョンを重ねずにビルドすることを確かめる。知らないコンポーネントには
 // domain.ErrNotFound を返す。
 func TestRebuildEditedBuildFailureKeepsTheRunningProcess(t *testing.T) {
 	edits := &sourceeditsfake.Edits{}
@@ -273,7 +273,7 @@ func lastComponentState(h *harness, name domain.ComponentName) usecase.Component
 	return last
 }
 
-// expectStatusEdit は、Status が kube-controller-manager の状態にだけ版 want を示すことを確かめる。
+// expectStatusEdit は、Status が kube-controller-manager の状態にだけバージョン want を示すことを確かめる。
 func expectStatusEdit(t *testing.T, h *harness, want domain.EditVersionID) {
 	t.Helper()
 	states, err := h.cluster.Status(t.Context())
@@ -295,7 +295,7 @@ func expectStatusEdit(t *testing.T, h *harness, want domain.EditVersionID) {
 	}
 }
 
-// expectTargetEdit は、Targets が kube-controller-manager のプロセスにだけ版 want を示すことを確かめる。
+// expectTargetEdit は、Targets が kube-controller-manager のプロセスにだけバージョン want を示すことを確かめる。
 func expectTargetEdit(t *testing.T, h *harness, want domain.EditVersionID) {
 	t.Helper()
 	found := false

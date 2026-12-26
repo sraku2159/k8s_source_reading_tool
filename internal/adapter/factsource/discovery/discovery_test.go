@@ -153,7 +153,7 @@ func TestFactsBadKeys(t *testing.T) {
 	}
 }
 
-// クラスタが動いていなければ、どの事実も調べられないので誤りにする。
+// クラスタが動いていなければ、どの事実も調べられないのでエラーにする。
 func TestFactsWithoutACluster(t *testing.T) {
 	keys := []domain.FactKey{"api:v1"}
 	stopped, srv := serverSource(t, http.NotFound)

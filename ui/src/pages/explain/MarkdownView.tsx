@@ -5,7 +5,7 @@ import { docLinkTarget, isWebLink, splitByName, type Block, type Inline } from "
 /**
  * 公式ドキュメントのページの本文（parseMarkdown の結果）を描く。どれも文字として描き、HTML としては読まない。docs の中の
  * ページへのリンクは押すと onOpenDoc を呼び、外のサイト（http と https）へのリンクは新しいタブで開く。そのほかのリンクは
- * 文字だけにする。name（探した名前）が出てくるところは印を付けて目立たせる。
+ * 文字だけにする。name（探した名前）が出てくるところは強調表示する。
  */
 export function MarkdownView({
   blocks,
@@ -152,7 +152,7 @@ function InlineView({
   });
 }
 
-/** name が出てくるところに印を付けた文字。 */
+/** name が出てくるところを強調表示した文字。 */
 export function Marked({ text, name }: { text: string; name: string }) {
   return splitByName(text, name).map((part, i) =>
     part.match ? (

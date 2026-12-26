@@ -64,8 +64,8 @@ func TestWatchableResources(t *testing.T) {
 	}
 }
 
-// TestForwardChanges は、watch のイベントを名前、UID、持ち主の UID と受け取った時刻にし、bookmark を飛ばし、
-// 誤りが届いたら止まることを確かめる。
+// TestForwardChanges は、watch のイベントを名前、UID、所有者の UID と受け取った時刻にし、bookmark を飛ばし、
+// エラーが届いたら止まることを確かめる。
 func TestForwardChanges(t *testing.T) {
 	at := time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)
 	pod := &unstructured.Unstructured{}

@@ -21,7 +21,7 @@ func init() {
 	})
 }
 
-// kubernetesConfig は、クラスタの admin の kubeconfig を指す。env.Kubeconfig があればそれ（バックエンドの箱が、
+// kubernetesConfig は、クラスタの admin の kubeconfig を指す。env.Kubeconfig があればそれ（バックエンドのコンテナが、
 // 置かれた認証局で作ったもの。backendkubeconfig.go）を指す。なければ、子プロセスで起動したクラスタのもので、
 // 証明書のディレクトリは register_componentruntime_process.go の Dir（<WorkDir>/components）の certs、
 // admin.kubeconfig は componentcatalog/builtin の kube-apiserver の定義が頼む証明書 admin から書き出される。

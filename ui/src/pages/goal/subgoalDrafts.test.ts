@@ -29,7 +29,7 @@ const described: Record<string, string> = {
 const describeStep = (s: Step) => described[s.probe] ?? "";
 
 /**
- * Deployment（replicas 3）を作ったときの、組み込みの観測する箇所で取れる流れを短くしたもの。Pod の3つの作成は、
+ * Deployment（replicas 3）を作ったときの、組み込みの観測する箇所で取れる処理の流れを短くしたもの。Pod の3つの作成は、
  * kube-apiserver と etcd のあいだで入り混じる。
  */
 const deployment = trace(

@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// plan は、観測する箇所 p を置く番地と、番地ごとの読む手順を決める。どこに付けるか（targets）を決めてから、
+// plan は、観測する箇所 p を置くアドレスと、アドレスごとの読む手順を決める。どこに付けるか（targets）を決めてから、
 // 付ける箇所ごとに読む手順を組む。
 func (s *session) plan(p domain.Probe) ([]planned, error) {
 	if err := p.ValidatePoint(); err != nil {
@@ -29,7 +29,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 	exprs := extractExprs(p)
 	var opts []expr.ValuesOption
 	if p.Detail == domain.DetailFull {
-		// 詳しく記録する関数の観測は、指す先を深く写す（#598、0009 の「追記: 詳しく記録する関数の値」）。
+		// 詳しく記録する関数の観測は、ポインタの先をディープコピーする（#598、0009 の「追記: 詳しく記録する関数の値」）。
 		opts = append(opts, expr.Deep())
 	}
 	out := make([]planned, 0, len(ts))
@@ -50,7 +50,7 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 	return out, nil
 }
 
-// planAll は、probes のうち対象のコンポーネントの定義を付ける番地と読む手順を決める。決められない定義と、同じ番地に付けられる数を
+// planAll は、probes のうち対象のコンポーネントの定義を付けるアドレスと読む手順を決める。決められない定義と、同じアドレスに付けられる数を
 // 超える定義は、理由と一緒に外す。
 func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []domain.RejectedProbe) {
 	perAddr := map[uint64]int{}
@@ -71,7 +71,7 @@ func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []dom
 	return plan, rejected
 }
 
-// reserve は、番地ごとの観測の数 perAddr に ps の分を足す。uprobe.MaxPerAddress を超える番地があれば、何も足さずに誤りを返す。
+// reserve は、アドレスごとの観測の数 perAddr に ps の分を足す。uprobe.MaxPerAddress を超えるアドレスがあれば、何も足さずにエラーを返す。
 func reserve(perAddr map[uint64]int, id domain.ProbeID, ps []planned) error {
 	added := map[uint64]int{}
 	for _, x := range ps {
@@ -86,7 +86,7 @@ func reserve(perAddr map[uint64]int, id domain.ProbeID, ps []planned) error {
 	return nil
 }
 
-// target は、1つの観測を付ける1つの番地と、そこで読める変数。
+// target は、1つの観測を付ける1つのアドレスと、そこで読める変数。
 type target struct {
 	addr    uint64
 	flags   uint32
@@ -95,7 +95,7 @@ type target struct {
 	inlined *binfo.InlinedSite
 }
 
-// targets は、観測の種類ごとに、p を付ける番地とそこで読める変数を決める。
+// targets は、観測の種類ごとに、p を付けるアドレスとそこで読める変数を決める。
 func (s *session) targets(p domain.Probe) ([]target, error) {
 	var inlined []binfo.InlinedSite
 	if p.Point() == domain.ProbeEntry {
@@ -116,7 +116,7 @@ func (s *session) targets(p domain.Probe) ([]target, error) {
 	}
 }
 
-// lineTargets は、行の観測を、関数（型引数のある関数では形の関数も）の中のその行の番地に付ける。
+// lineTargets は、行の観測を、関数（型引数のある関数では形の関数も）の中のその行のアドレスに付ける。
 func (s *session) lineTargets(p domain.Probe, fs []*binfo.Func) ([]target, error) {
 	file, err := s.resolveFile(p)
 	if err != nil {
@@ -135,7 +135,7 @@ func (s *session) lineTargets(p domain.Probe, fs []*binfo.Func) ([]target, error
 			continue
 		}
 		if err == nil {
-			// 中断した goroutine がやり直しても2回発火しない番地に付ける。
+			// 中断した goroutine がやり直しても2回発火しないアドレスに付ける。
 			addr, err = s.bin.OnceAddr(f, addr)
 		}
 		if err != nil {
@@ -154,7 +154,7 @@ func (s *session) lineTargets(p domain.Probe, fs []*binfo.Func) ([]target, error
 	return out, nil
 }
 
-// returnTargets は、戻りの観測を、関数の RET の番地ごとに付ける。
+// returnTargets は、戻りの観測を、関数の RET のアドレスごとに付ける。
 func (s *session) returnTargets(p domain.Probe, fs []*binfo.Func) ([]target, error) {
 	var out []target
 	for _, f := range fs {
@@ -204,13 +204,13 @@ func (s *session) entryTargets(p domain.Probe, fs []*binfo.Func, inlined []binfo
 		if err != nil {
 			return nil, fmt.Errorf("ebpf: probe %q: %s inlined at %#x: %w", p.ID, p.Function, in.PC, err)
 		}
-		// 呼び出しの命令はないので、戻り番地は読まない（スタックの2段目は呼び出し側の段を足す）。
+		// 呼び出しの命令はないので、戻りアドレスは読まない（スタックの2番目のフレームは呼び出し側のフレームを足す）。
 		out = append(out, target{addr: addr, vars: entryVars(vars), inlined: in})
 	}
 	return out, nil
 }
 
-// funcTarget は、関数 f の番地 addr（行の観測では line 行）に付ける箇所を、そこで読める変数とともに返す。
+// funcTarget は、関数 f のアドレス addr（行の観測では line 行）に付ける箇所を、そこで読める変数とともに返す。
 func (s *session) funcTarget(p domain.Probe, f *binfo.Func, addr uint64, line int, flags uint32) (target, error) {
 	vars, err := s.bin.Vars(f, addr)
 	if err != nil {
@@ -224,14 +224,14 @@ func (s *session) funcTarget(p domain.Probe, f *binfo.Func, addr uint64, line in
 	}
 	vars = settled(vars, at, src, literal)
 	if p.Point() == domain.ProbeLine {
-		// まだ代入していない変数を読む式は、定義の誤りとして断る。戻りでは、RET ごとに読める変数が違うので断らない
+		// まだ代入していない変数を読む式は、定義のエラーとして断る。戻りでは、RET ごとに読める変数が違うので断らない
 		// （途中の return でだけ値のない変数を読む定義も、そのまま観測する）。
 		vars = slices.DeleteFunc(vars, func(v binfo.Var) bool { return v.Unassigned })
 	}
 	return target{addr: addr, flags: flags, vars: vars}, nil
 }
 
-// momentOf は、番地 addr の観測で、関数のどこまで実行し終えているか。line は行の観測の行。
+// momentOf は、アドレス addr の観測で、関数のどこまで実行し終えているか。line は行の観測の行。
 func (s *session) momentOf(p domain.Probe, addr uint64, line int) moment {
 	if p.Point() == domain.ProbeReturn {
 		at, _ := s.bin.PCToFrame(addr)

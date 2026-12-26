@@ -67,7 +67,7 @@ func ServeWith(t testing.TB, api agent.API, cfg Config) *agentrpc.Client {
 	return Dial(t, url, backendCreds, cfg.HeartbeatTimeout)
 }
 
-// Start は srv を localhost の空いたポートで ServeTLS し、その URL を返す。テストの終わりに、開いた流れも含めて
+// Start は srv を localhost の空いたポートで ServeTLS し、その URL を返す。テストの終わりに、開いたストリームも含めて
 // すべての接続を閉じる。
 func Start(t testing.TB, srv *http.Server) string {
 	t.Helper()

@@ -18,7 +18,7 @@ type Value[D, V any] struct {
 	value V
 }
 
-// New は、current の返す一覧から build で作る Value を返す。最初の値をここで作り、作れなければその誤りを返す。equal は、
+// New は、current の返す一覧から build で作る Value を返す。最初の値をここで作り、作れなければそのエラーを返す。equal は、
 // 2つの定義が同じかを返す。current と build は、渡された一覧を書き換えない。
 func New[D, V any](current func() []D, equal func(a, b D) bool, build func([]D) (V, error)) (*Value[D, V], error) {
 	from := current()
@@ -29,7 +29,7 @@ func New[D, V any](current func() []D, equal func(a, b D) bool, build func([]D) 
 	return &Value[D, V]{current: current, equal: equal, build: build, from: from, value: value}, nil
 }
 
-// Get は、いまの一覧から作った値を返す。一覧が前と同じなら、前に作った値をそのまま返す。作り直せなければ誤りを返し、
+// Get は、いまの一覧から作った値を返す。一覧が前と同じなら、前に作った値をそのまま返す。作り直せなければエラーを返し、
 // 前の値は残す。
 func (v *Value[D, V]) Get() (V, error) {
 	from := v.current()

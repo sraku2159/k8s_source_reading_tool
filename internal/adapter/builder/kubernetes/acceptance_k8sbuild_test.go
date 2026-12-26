@@ -10,9 +10,9 @@
 //	    ./internal/adapter/builder/kubernetes/
 //
 // v1.6.0〜v1.14.0（下の tags）、v1.15.0、v1.20.15、v1.23.0、v1.24.0、v1.36.8 も同じ形の環境変数（K8S_SRC_V1_24_0 など）で足せる。v1.34 以前の make は rsync も要る。
-// 環境変数のないバージョンは skip する。K8S_BUILD_TARGET でビルドの対象を変えられる（既定は cmd/kube-apiserver）。
+// 環境変数のないバージョンは skip する。K8S_BUILD_TARGET でビルドの対象を変えられる（デフォルトは cmd/kube-apiserver）。
 // TestRebuildWhileRunning は、対象が kube-apiserver のときだけ動く。
-// mise がない環境では、計画のコマンドの `mise exec go@<版> --` を外し、GOTOOLCHAIN=go<版> で取った Go を PATH の先頭に置いて実行する。
+// mise がない環境では、計画のコマンドの `mise exec go@<バージョン> --` を外し、GOTOOLCHAIN=go<バージョン> で取った Go を PATH の先頭に置いて実行する。
 package kubernetes_test
 
 import (

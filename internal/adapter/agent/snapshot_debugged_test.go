@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// holdingDebugger は、付けたまま止めてダンプを取れるデバッガ（agent.DumpHolder の取り付けを返す）。
+// holdingDebugger は、付けたまま止めてダンプを取れるデバッガ（agent.DumpHolder のアタッチを返す）。
 type holdingDebugger struct {
 	port.Debugger
 	holdErr error
@@ -140,7 +140,7 @@ func TestSnapshotWithADebuggerThatCannotDump(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				f := debuggedFixture(t, time.Hour, tr, c.debugger)
 				ctx := t.Context()
-				// 2回目も同じ誤りになる（1回目のあとに、止めている状態を残さない）。
+				// 2回目も同じエラーになる（1回目のあとに、止めている状態を残さない）。
 				for range 2 {
 					err := f.api.FreezeForSnapshot(ctx, []domain.Process{f.p})
 					if err == nil || errors.Is(err, domain.ErrAlreadyExists) || c.want != nil && !errors.Is(err, c.want) {

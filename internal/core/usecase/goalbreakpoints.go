@@ -34,7 +34,7 @@ type GoalBreakpoints struct {
 type GoalBreakpointsConfig struct {
 	Goals       *Goals
 	Breakpoints *Breakpoints
-	// Probes は、記録に使う観測する箇所を変える口（任意）。渡さなければ、ゴールを開いても観測する箇所は変えない。
+	// Probes は、記録に使う観測する箇所を変える interface（任意）。渡さなければ、ゴールを開いても観測する箇所は変えない。
 	Probes *ProbeEditor
 }
 
@@ -73,9 +73,9 @@ type OpenedGoal struct {
 	// Breakpoints は、ゴールの場所のブレークポイント。ゴールの場所の順。動いていないコンポーネントの場所と、今置けなかった
 	// 場所も、覚えて入れる（Clear で外すと、ゴールからも外れる）。
 	Breakpoints []BreakpointInfo
-	// Failed は、今置けなかったゴールの場所と、その誤り。
+	// Failed は、今置けなかったゴールの場所と、そのエラー。
 	Failed []BreakpointPlaceError
-	// ProbesNotApplied は、観測する箇所をゴールのものに入れ替えたが、記録の途中のトレースに反映できなかった誤り
+	// ProbesNotApplied は、観測する箇所をゴールのものに入れ替えたが、記録の途中のトレースに反映できなかったエラー
 	// （ErrProbesNotApplied を包む）。入れ替えたものは次に記録を始めるときから効く（追跡の方式が断った定義は、直すまで観測しない）。反映できたか、記録の途中でなければ nil。
 	ProbesNotApplied error
 }
@@ -108,7 +108,7 @@ func (g *GoalBreakpoints) Open(ctx context.Context, id domain.GoalID, opts GoalO
 
 // Leave は、今のゴールをやめる。置いたブレークポイントを外し、Probes を渡していれば観測する箇所を組み込みのものに戻す。どちらも
 // ゴールには残したままなので、Open でまた置き直せる。今のゴールがなければ、何も外さずに nil を返す。記録の途中のトレースに
-// 反映できなければ、やめたうえで ErrProbesNotApplied を包む誤りを返す。
+// 反映できなければ、やめたうえで ErrProbesNotApplied を包むエラーを返す。
 func (g *GoalBreakpoints) Leave(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -135,7 +135,7 @@ func (g *GoalBreakpoints) checkUnsavedProbes(ctx context.Context, opts GoalOpenO
 	}
 	if g.current != "" {
 		if _, err := g.goals.Get(ctx, g.current); !errors.Is(err, domain.ErrNotFound) {
-			// 今のゴールがあれば、変更はそのゴールに残してある。読めない誤りは、ここでは確かめずに開く。
+			// 今のゴールがあれば、変更はそのゴールに残してある。読めないエラーは、ここでは確かめずに開く。
 			return nil
 		}
 	}
@@ -177,7 +177,7 @@ func (g *GoalBreakpoints) Current(ctx context.Context) (domain.Goal, bool, error
 
 // Set は、今のゴールがなければ Breakpoints.Set でブレークポイントを置く。今のゴールがあれば Breakpoints.Prepare で置き
 // （動いていないコンポーネントの場所は、覚えて準備中で返す）、その場所をゴールに足す（同じ場所が前からあれば足さない）。
-// ゴールを書き換えられなければ、置いたブレークポイントを外して誤りを返す。今のゴールが消されていたら、今のゴールを
+// ゴールを書き換えられなければ、置いたブレークポイントを外してエラーを返す。今のゴールが消されていたら、今のゴールを
 // なくして置くだけにする（動いていないコンポーネントの場所も、覚えたままにする）。
 func (g *GoalBreakpoints) Set(ctx context.Context, component domain.ComponentName, loc domain.Location) (BreakpointInfo, error) {
 	g.mu.Lock()
@@ -207,7 +207,7 @@ func (g *GoalBreakpoints) Set(ctx context.Context, component domain.ComponentNam
 }
 
 // Clear は Breakpoints.Clear でブレークポイントを外し、今のゴールがあれば、その場所をゴールから外す（同じ場所に
-// ほかのブレークポイントが残っていれば外さない）。ゴールを書き換えられなければ誤りを返す（ブレークポイントは外れたままで、
+// ほかのブレークポイントが残っていれば外さない）。ゴールを書き換えられなければエラーを返す（ブレークポイントは外れたままで、
 // ゴールを開き直すと、また置かれる）。今のゴールが消されていたら、今のゴールをなくして外すだけにする。
 func (g *GoalBreakpoints) Clear(ctx context.Context, id domain.BreakpointID) error {
 	g.mu.Lock()
@@ -243,7 +243,7 @@ func clearedPlace(before []BreakpointInfo, id domain.BreakpointID) (domain.GoalB
 	return place, remains
 }
 
-// forgetIfDeleted は、今のゴールが消されていた（domain.ErrNotFound）なら今のゴールをなくして nil を返し、ほかの誤りは
+// forgetIfDeleted は、今のゴールが消されていた（domain.ErrNotFound）なら今のゴールをなくして nil を返し、ほかのエラーは
 // そのまま返す（mu を持って呼ぶ）。
 func (g *GoalBreakpoints) forgetIfDeleted(err error) error {
 	if errors.Is(err, domain.ErrNotFound) {

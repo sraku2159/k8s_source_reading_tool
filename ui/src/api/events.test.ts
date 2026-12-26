@@ -22,13 +22,13 @@ const event = (id: string): WatchEventsResponse =>
 const dropped = (after: bigint, oldest: bigint): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "dropped", value: { after, oldest } } });
 
-/** 中断されるまで待つ（流れを開いたまま、何も送らない）。 */
+/** 中断されるまで待つ（ストリームを開いたまま、何も送らない）。 */
 const untilAborted = (ctx: HandlerContext) =>
   new Promise<void>((resolve) => ctx.signal.addEventListener("abort", () => resolve(), { once: true }));
 
 type Handler = (req: WatchEventsRequest, ctx: HandlerContext) => AsyncIterable<WatchEventsResponse>;
 
-/** handlers を呼ばれた順に使う偽のサーバーと、渡された after の記録を返す。 */
+/** handlers を呼ばれた順に使うフェイクのサーバーと、渡された after の記録を返す。 */
 function fakeServer(handlers: Handler[]) {
   const afters: string[] = [];
   const transport = createRouterTransport(({ service }) => {

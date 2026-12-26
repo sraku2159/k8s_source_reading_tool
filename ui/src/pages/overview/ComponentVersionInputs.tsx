@@ -85,7 +85,7 @@ export function ComponentVersionInputs({
 /** 別のバージョンにするコンポーネントの説明。mixed は describePins の結果。確かめていない指定は、起動するとは書かない。 */
 function describePlan(mixed: string | undefined, unchecked: boolean): string {
   if (mixed === undefined) {
-    return "すべて全体のバージョンで起動します。";
+    return "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。";
   }
   return unchecked ? `${mixed} を指定しています（最後の起動と同じ）。` : `${mixed} で起動します。`;
 }

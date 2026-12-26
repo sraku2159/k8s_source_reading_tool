@@ -17,7 +17,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// setProbesTracer は、取り付けた追跡の SetProbes に渡された観測する箇所の ID を、呼んだ順に覚える。failAfter が
+// setProbesTracer は、アタッチした追跡の SetProbes に渡された観測する箇所の ID を、呼んだ順に覚える。failAfter が
 // 0 より大きければ、その回数を超えた SetProbes を失敗させる。
 type setProbesTracer struct {
 	*tracerfake.Tracer
@@ -95,7 +95,7 @@ func TestReprobeAfterTheDebuggerRestoresInstructions(t *testing.T) {
 	expectCalls(t, tracer.taken(), "DetachDebug without probes")
 }
 
-// 置き直しの失敗は、外す操作の誤りにせず、OnError に渡す（外すことには成功している）。
+// 置き直しの失敗は、外す操作のエラーにせず、OnError に渡す（外すことには成功している）。
 func TestReprobeFailureGoesToOnError(t *testing.T) {
 	tracer := &setProbesTracer{Tracer: tracerfake.New(agenttest.Process), failAfter: 1}
 	var mu sync.Mutex

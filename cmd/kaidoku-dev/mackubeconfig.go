@@ -18,10 +18,10 @@ import (
 // kubeconfig は、Mac の kubectl から kaidoku-dev のクラスタに触れるための kubeconfig を書くコマンド（Issue #541）。
 // up が使う Kubernetes の認証局（-state の下。0014 の案A）で admin のクライアントの証明書を発行し、kube-apiserver
 // を Mac の localhost に出したポート（phase1Definition）を宛先にする。証明書と鍵と kubeconfig は
-// <state>/kubectl/<構成の名前>/ に持ち主だけが読める権限で置き、標準出力には kubeconfig のパスだけを書く。
+// <state>/kubectl/<構成の名前>/ に所有者だけが読める権限で置き、標準出力には kubeconfig のパスだけを書く。
 const kubeconfigCommand = "kubeconfig"
 
-// macKubeconfigOwner は、Mac で発行する admin の証明書の持ち主の名前（x509issuer に渡す）。
+// macKubeconfigOwner は、Mac で発行する admin の証明書の所有者の名前（x509issuer に渡す）。
 const macKubeconfigOwner domain.ComponentName = "mac-kubectl"
 
 func runKubeconfig(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -65,7 +65,7 @@ func writeMacKubeconfig(ctx context.Context, state string) (string, error) {
 // planMacKubeconfig は、kube-apiserver の定義 api が頼む admin のクライアントの証明書と、Mac から見た宛先
 // （https://127.0.0.1:<--secure-port>）を返す。def でそのポートを Mac の localhost に出していなければ断る。
 func planMacKubeconfig(def domain.RuntimeDefinition, api domain.ComponentDefinition) (adminKubeconfigPlan, error) {
-	// 箱の名前は宛先に使わないので、何でもよい。
+	// コンテナの名前は宛先に使わないので、何でもよい。
 	plan, ok, err := planAdminKubeconfig(api, "unused")
 	if err != nil {
 		return adminKubeconfigPlan{}, err
@@ -84,7 +84,7 @@ func planMacKubeconfig(def domain.RuntimeDefinition, api domain.ComponentDefinit
 	return plan, nil
 }
 
-// publishes は、def でコンポーネント name を置いた箱が port を Mac の localhost に出すかを返す。
+// publishes は、def でコンポーネント name を置いたコンテナが port を Mac の localhost に出すかを返す。
 func publishes(def domain.RuntimeDefinition, name domain.ComponentName, port int) bool {
 	for _, b := range def.Placement {
 		for _, w := range b.Workloads {

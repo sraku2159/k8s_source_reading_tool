@@ -25,7 +25,7 @@ const (
 // できないので、長さと IPv4 の4バイトを数で取り出す（4バイトの形なら添字 0〜3、16バイトの形なら 12〜15）。
 const (
 	FieldClusterIPLen = "clusterIPLen"
-	// FieldClusterIP10 と FieldClusterIP11 は、16バイトの形の ClusterIP の 10 と 11 の添字のバイト。IPv4 を写した形
+	// FieldClusterIP10 と FieldClusterIP11 は、16バイトの形の ClusterIP の 10 と 11 の添字のバイト。IPv4 を埋め込んだ形
 	// （::ffff:a.b.c.d）なら 255。
 	FieldClusterIP10 = "clusterIP10"
 	FieldClusterIP11 = "clusterIP11"
@@ -129,7 +129,7 @@ func writeKey(e domain.Event) (domain.CorrelationKey, bool) {
 }
 
 // clusterIPv4 は、取り出した ClusterIP の長さと4バイトから IPv4 のアドレスを作る。16バイトの形は、IPv4 を IPv6 に
-// 写した形（::ffff:a.b.c.d）のときだけ IPv4 とみなし、その印の 10 と 11 の添字のバイトが 255 かで見分ける（先頭の
+// 埋め込んだ形（::ffff:a.b.c.d）のときだけ IPv4 とみなし、その目印になる 10 と 11 の添字のバイトが 255 かで見分ける（先頭の
 // 10バイトは取り出す式の数に収まらないので見ない）。
 func clusterIPv4(x map[string]string) (netip.Addr, bool) {
 	n, err := strconv.Atoi(x[FieldClusterIPLen])

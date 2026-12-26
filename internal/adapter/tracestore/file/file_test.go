@@ -29,7 +29,7 @@ func newStore(t *testing.T, root string) *Store {
 	return s
 }
 
-// TestContract は、要件の「トレースの保存先を偽の実装に差し替えて、トレースを保存してから開き直す」行と
+// TestContract は、要件の「トレースの保存先をフェイク実装に差し替えて、トレースを保存してから開き直す」行と
 // 「拡張が必要なところごとに契約テストを実行する」行を、本物の実装で確かめる。
 func TestContract(t *testing.T) {
 	contract.RunTraceStore(t, func(t *testing.T) contract.TraceStoreFixture {
@@ -41,8 +41,8 @@ func TestContract(t *testing.T) {
 	})
 }
 
-// TestVersion4WithoutLateFiles は、restarts.jsonl と accesses.jsonl を足す前に作った版 4 のトレース（ファイルが
-// ない）を、起動し直した印とアクセスがないものとして読み、書き足せないことを確かめる。
+// TestVersion4WithoutLateFiles は、restarts.jsonl と accesses.jsonl を足す前に作ったバージョン 4 のトレース（ファイルが
+// ない）を、起動し直したマークとアクセスがないものとして読み、書き足せないことを確かめる。
 func TestVersion4WithoutLateFiles(t *testing.T) {
 	ctx := t.Context()
 	s := newStore(t, t.TempDir())
@@ -64,7 +64,7 @@ func TestVersion4WithoutLateFiles(t *testing.T) {
 	if err := s.AppendRestart(ctx, id, sampleRestarts()[0]); !errors.Is(err, domain.ErrTraceFinished) {
 		t.Errorf("AppendRestart to version 4 = %v, want ErrTraceFinished", err)
 	}
-	// 消した記録は、版 4 のトレースにも足せる（版 4 にも関数の入口のスナップショットのマークがあるため）。
+	// 消した記録は、バージョン 4 のトレースにも足せる（バージョン 4 にも関数の入口のスナップショットのマークがあるため）。
 	if got.CaptureDeletions != nil {
 		t.Errorf("CaptureDeletions of version 4 without the file = %+v, want none", got.CaptureDeletions)
 	}
@@ -75,7 +75,7 @@ func TestVersion4WithoutLateFiles(t *testing.T) {
 	}
 }
 
-// setFormatVersion は、meta.json の形式の版を version に書き換える。
+// setFormatVersion は、meta.json の形式のバージョンを version に書き換える。
 func setFormatVersion(t *testing.T, path string, version int) {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -165,12 +165,12 @@ func sampleTrace() (domain.TraceHeader, []domain.Step, []domain.StepValues, doma
 	return header, steps, values, result
 }
 
-// sampleMarks は、sampleTrace の1つ目のステップのあとに取ったスナップショットの印。
+// sampleMarks は、sampleTrace の1つ目のステップのあとに取ったスナップショットのマーク。
 func sampleMarks() []domain.SnapshotMark {
 	return []domain.SnapshotMark{{ID: "snap-0123456789abcdef", TakenAt: time.Date(2026, 12, 6, 10, 0, 0, 500_000_000, time.UTC)}}
 }
 
-// sampleRestarts は、sampleTrace の1つ目のステップのあとに起動し直した印。
+// sampleRestarts は、sampleTrace の1つ目のステップのあとに起動し直したマーク。
 func sampleRestarts() []domain.RestartMark {
 	return []domain.RestartMark{{
 		Component: "kube-controller-manager",
@@ -195,7 +195,7 @@ func sampleAccesses() []domain.TraceAccess {
 	}}
 }
 
-// sampleLosses は、sampleTrace の1つ目のステップのあとに届いた捨てた数の知らせ。
+// sampleLosses は、sampleTrace の1つ目のステップのあとに届いた捨てた数の通知。
 func sampleLosses() []domain.TraceLoss {
 	return []domain.TraceLoss{{
 		ID:   "l1",
@@ -257,7 +257,7 @@ func record(t *testing.T, s *Store) domain.TraceID {
 }
 
 // TestGoldenFormat は、保存の形式が変わっていないことを確かめる。domain の型を変えてこのテストが落ちたら、
-// formatVersion を上げてから -update で書き直す。testdata/golden の今の版のトレースを読めることも確かめる。
+// formatVersion を上げてから -update で書き直す。testdata/golden の今のバージョンのトレースを読めることも確かめる。
 func TestGoldenFormat(t *testing.T) {
 	const goldenID = "20261206T100000.000Z-000000000000"
 	golden := filepath.Join("testdata", "golden", goldenID)
@@ -304,7 +304,7 @@ func TestGoldenFormat(t *testing.T) {
 	}
 }
 
-// TestReadsVersion6 は、バージョン 6 のトレースを読めることを確かめる。testdata/v6 はバージョン 6 のときの testdata/golden の写しで、
+// TestReadsVersion6 は、バージョン 6 のトレースを読めることを確かめる。testdata/v6 はバージョン 6 のときの testdata/golden のコピーで、
 // Header にコンポーネントごとの参照先（sources）がない。
 func TestReadsVersion6(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
@@ -327,14 +327,14 @@ func TestReadsVersion6(t *testing.T) {
 	}
 }
 
-// TestReadsVersion5 は、版 5 のトレースを読めることを確かめる。testdata/v5 は版 5 のときの testdata/golden の写しで、
+// TestReadsVersion5 は、バージョン 5 のトレースを読めることを確かめる。testdata/v5 はバージョン 5 のときの testdata/golden のコピーで、
 // Header に置けなかった定義（unplaced）がない。
 func TestReadsVersion5(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v5"))
 	header, steps, values, result := sampleTrace()
 	header.Sources = nil  // バージョン 5 にはコンポーネントごとの参照先がない
-	header.Unplaced = nil // 版 5 には置けなかった定義がない
+	header.Unplaced = nil // バージョン 5 には置けなかった定義がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -351,15 +351,15 @@ func TestReadsVersion5(t *testing.T) {
 	}
 }
 
-// TestReadsVersion4 は、版 4 のトレースを読めることを確かめる。testdata/v4 は版 4 のときの testdata/golden の写しに、
-// 版 4 の書き方で捨てた数のステップ（steps.jsonl の lost、values.jsonl の空の値、result.json の uncorrelated）を
-// 1つ足したもの。捨てた数のステップは捨てた数の知らせに移り、関連付けられなかった処理から外れる（0032）。
+// TestReadsVersion4 は、バージョン 4 のトレースを読めることを確かめる。testdata/v4 はバージョン 4 のときの testdata/golden のコピーに、
+// バージョン 4 の書き方で捨てた数のステップ（steps.jsonl の lost、values.jsonl の空の値、result.json の uncorrelated）を
+// 1つ足したもの。捨てた数のステップは捨てた数の通知に移り、関連付けられなかった処理から外れる（0032）。
 func TestReadsVersion4(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v4"))
 	header, steps, values, result := sampleTrace()
 	header.Sources = nil  // バージョン 4 にはコンポーネントごとの参照先がない
-	header.Unplaced = nil // 版 4 には置けなかった定義がない
+	header.Unplaced = nil // バージョン 4 には置けなかった定義がない
 	got, err := r.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -379,13 +379,13 @@ func TestReadsVersion4(t *testing.T) {
 	}
 }
 
-// TestReadsVersion3 は、版 3 のトレース（domain の構造体をそのまま書いた形で、印がない版）を読めることを
-// 確かめる。testdata/v3 は版 3 のときの testdata/golden の写し。
+// TestReadsVersion3 は、バージョン 3 のトレース（domain の構造体をそのまま書いた形で、マークがないバージョン）を読めることを
+// 確かめる。testdata/v3 はバージョン 3 のときの testdata/golden のコピー。
 func TestReadsVersion3(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v3"))
 	header, steps, values, result := sampleTrace()
-	header.Edits = nil // 版 3 には書き換えの版がない
+	header.Edits = nil // バージョン 3 には書き換えのバージョンがない
 	header.Unplaced = nil
 	header.Sources = nil
 	got, err := r.Get(context.Background(), id)
@@ -408,7 +408,7 @@ func TestReadsVersion3(t *testing.T) {
 	}
 }
 
-// TestOlderVersionsAreReadOnly は、古い版のトレースに書き足そうとすると、版の違う行を混ぜずに
+// TestOlderVersionsAreReadOnly は、古いバージョンのトレースに書き足そうとすると、バージョンの違う行を混ぜずに
 // domain.ErrTraceFinished を返すことを確かめる。
 func TestOlderVersionsAreReadOnly(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
@@ -417,7 +417,7 @@ func TestOlderVersionsAreReadOnly(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, id), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{metaFile, stepsFile, valuesFile} { // result.json は写さず、記録の途中にする
+	for _, name := range []string{metaFile, stepsFile, valuesFile} { // result.json はコピーせず、記録の途中にする
 		data, err := os.ReadFile(filepath.Join(src, name))
 		if err != nil {
 			t.Fatal(err)
@@ -454,13 +454,13 @@ func TestOlderVersionsAreReadOnly(t *testing.T) {
 	}
 }
 
-// TestReadsVersion2 は、版 2 のトレース（読めなかった値の印がない版）を読めることを確かめる。版 2 には
-// Value.Unreadable がないので、すべての値を読めた値として読む。testdata/v2 は版 2 のときの testdata/golden の写し。
+// TestReadsVersion2 は、バージョン 2 のトレース（読めなかった値のフラグがないバージョン）を読めることを確かめる。バージョン 2 には
+// Value.Unreadable がないので、すべての値を読めた値として読む。testdata/v2 はバージョン 2 のときの testdata/golden のコピー。
 func TestReadsVersion2(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"
 	r := newStore(t, filepath.Join(mustAbs(t, "testdata"), "v2"))
 	header, steps, values, result := sampleTrace()
-	header.Edits = nil // 版 2 には書き換えの版がない
+	header.Edits = nil // バージョン 2 には書き換えのバージョンがない
 	header.Unplaced = nil
 	header.Sources = nil
 	got, err := r.Get(context.Background(), id)
@@ -676,7 +676,7 @@ func TestRejectsUnknownFormatVersion(t *testing.T) {
 	}
 }
 
-// TestOldValuesHaveUnknownSpaces は、空間の項目がない記録（版 2、版 3、空間を足す前の版 4 の testdata/v4）の
+// TestOldValuesHaveUnknownSpaces は、空間の項目がない記録（バージョン 2、バージョン 3、空間を足す前のバージョン 4 の testdata/v4）の
 // 値を、空間が分からない値として読むことを確かめる（#568 の受入条件）。
 func TestOldValuesHaveUnknownSpaces(t *testing.T) {
 	const id = "20261206T100000.000Z-000000000000"

@@ -28,8 +28,8 @@ const (
 )
 
 // KubeAPIServerSecurePort は、kube-apiserver が https で待ち受けるポート（local-up-cluster.sh の
-// API_SECURE_PORT の既定）。components.yaml の kube-apiserver の --secure-port と同じ値にする（テストで確かめる）。
-// 箱に分けたとき、ほかの箱のクライアントの kubeconfig は https://<kube-apiserver の箱>:<このポート> を向く。
+// API_SECURE_PORT のデフォルト）。components.yaml の kube-apiserver の --secure-port と同じ値にする（テストで確かめる）。
+// コンテナに分けたとき、ほかのコンテナのクライアントの kubeconfig は https://<kube-apiserver のコンテナ>:<このポート> を向く。
 const KubeAPIServerSecurePort = 6443
 
 // Catalog は port.ComponentCatalog の実装。

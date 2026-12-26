@@ -63,7 +63,7 @@ func TestRecordKeepsAccesses(t *testing.T) {
 	}
 }
 
-// 取り付ける先のないコンポーネント（domain.ErrNotFound）は飛ばし、記録は続ける。
+// アタッチする先のないコンポーネント（domain.ErrNotFound）は飛ばし、記録は続ける。
 func TestRecordSkipsComponentsWithoutNetObserver(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
@@ -84,8 +84,8 @@ func TestRecordSkipsComponentsWithoutNetObserver(t *testing.T) {
 	}
 }
 
-// 接続の観測は、関数の観測する箇所の定義がないコンポーネント（kube-proxy）にも取り付け、そのアクセスを残す
-// （#668）。追跡は定義のあるコンポーネントにだけ取り付ける。
+// 接続の観測は、関数の観測する箇所の定義がないコンポーネント（kube-proxy）にもアタッチし、そのアクセスを残す
+// （#668）。追跡は定義のあるコンポーネントにだけアタッチする。
 func TestRecordObservesNetWithoutProbes(t *testing.T) {
 	ctx := context.Background()
 	const proxy = domain.ComponentName("kube-proxy")
@@ -158,7 +158,7 @@ func TestRecordDoesNotReportWithoutNet(t *testing.T) {
 	}
 }
 
-// failingNet は、取り付けに失敗する接続の観測。
+// failingNet は、アタッチに失敗する接続の観測。
 type failingNet struct{}
 
 var errNetDown = errors.New("net observer is down")
@@ -167,7 +167,7 @@ func (failingNet) Attach(context.Context, domain.ComponentName) (port.NetSession
 	return nil, errNetDown
 }
 
-// 接続の観測の取り付けに失敗したら、追跡の取り付けを外し、トレースを作らずにエラーを返す。
+// 接続の観測のアタッチに失敗したら、追跡をデタッチし、トレースを作らずにエラーを返す。
 func TestRecordFailsWhenNetObserverFails(t *testing.T) {
 	ctx := context.Background()
 	store := storefake.New()
@@ -186,7 +186,7 @@ func TestRecordFailsWhenNetObserverFails(t *testing.T) {
 	}
 }
 
-// 関数の観測する箇所の定義がないコンポーネントでも、接続の観測の取り付けに失敗したら（domain.ErrNotFound 以外）、
+// 関数の観測する箇所の定義がないコンポーネントでも、接続の観測のアタッチに失敗したら（domain.ErrNotFound 以外）、
 // 記録を始めない（定義のあるコンポーネントと同じ決まり、#668）。
 func TestRecordFailsWhenNetObserverFailsWithoutProbes(t *testing.T) {
 	ctx := context.Background()
@@ -216,7 +216,7 @@ func (s gatedAccessStore) AppendAccess(ctx context.Context, id domain.TraceID, a
 	return s.Store.AppendAccess(ctx, id, a)
 }
 
-// 接続の観測が捨てた数の知らせは、その位置のトレースの捨てた数の知らせになる（黙って捨てない）。
+// 接続の観測が捨てた数の通知は、その位置のトレースの捨てた数の通知になる（黙って捨てない）。
 func TestRecordKeepsLostAccesses(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
@@ -230,7 +230,7 @@ func TestRecordKeepsLostAccesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 書き手を止めているあいだに、偽の実装が溜められる数より多く起こす。
+	// 書き手を止めているあいだに、フェイク実装が溜められる数より多く起こす。
 	for range netfake.BufferSize + 10 {
 		net.Connect(kcm, serviceFlow())
 	}

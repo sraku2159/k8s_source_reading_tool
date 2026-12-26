@@ -1,5 +1,5 @@
 // Package agent は、プロセスを置いた Box のエージェントにスナップショットを取らせる port.Captures の実装（バックエンドの側）。スナップショットは Box の
-// データ置き場に置かれ、開くのも Box の中（docs/decisions/0019-detailed-functions.md の案G、0011 と同じ置き方）。
+// データディレクトリに置かれ、開くのも Box の中（docs/decisions/0019-detailed-functions.md の案G、0011 と同じ置き方）。
 // domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
 // スナップショットの目録の正は Box にある。この実装は、一覧で見たスナップショットの ID からどの Box にあるかだけを覚え、知らない ID は Box に一覧を
@@ -18,7 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.OpenStream）。受け手が遅いときに
+// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.OpenStream）。受信側が遅いときに
 // 取らないのは Box の中の実装で、domain.CaptureBusy で知らせる。
 const bufferSize = 64
 
@@ -90,7 +90,7 @@ func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 	return out, nil
 }
 
-// box は、1つの Box のエージェントと、誤りを包むときに使うそのコンポーネント（名前の順で最初のもの）。
+// box は、1つの Box のエージェントと、エラーを包むときに使うそのコンポーネント（名前の順で最初のもの）。
 type box struct {
 	agent     Agent
 	component domain.ComponentName

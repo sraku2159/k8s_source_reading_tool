@@ -52,19 +52,19 @@ export function frameOrigin(frame: Pick<Frame, "function" | "file">): FrameOrigi
   return "main";
 }
 
-/** 関数の流れの1段。depth は呼び出しの深さ（いちばん外の呼び出し元が 0）。 */
+/** 関数の流れのフレーム1つ。depth は呼び出し元から数えたフレームの数（いちばん外の呼び出し元が 0）。 */
 export interface FlowFrame {
   frame: Frame;
   origin: FrameOrigin;
   depth: number;
 }
 
-/** 関数の流れの区切り。主要な関数は1段ずつ、続いた標準ライブラリと vendor の段は1つの折りたたみにまとめる。 */
+/** 関数の流れの区切り。主要な関数はフレーム1つずつ、続いた標準ライブラリと vendor のフレームは1つの折りたたみにまとめる。 */
 export type FlowBlock = { kind: "main"; frame: FlowFrame } | { kind: "folded"; frames: FlowFrame[] };
 
 /**
  * ステップのスタック（先頭が観測した関数、後ろほど呼び出し元）を、呼び出し元から順の関数の流れにする。
- * 主要な関数（main）は1段ずつの区切りにし、あいだに続いた標準ライブラリと vendor の段は1つの折りたたみにまとめる。
+ * 主要な関数（main）はフレーム1つずつの区切りにし、あいだに続いた標準ライブラリと vendor のフレームは1つの折りたたみにまとめる。
  */
 export function callFlow(stack: readonly Frame[]): FlowBlock[] {
   const blocks: FlowBlock[] = [];
@@ -82,7 +82,7 @@ export function callFlow(stack: readonly Frame[]): FlowBlock[] {
   return blocks;
 }
 
-/** 折りたたみに含まれる段の種類の説明（例: 標準ライブラリ 2、vendor 1）。 */
+/** 折りたたみに含まれるフレームの種類の説明（例: 標準ライブラリ 2、vendor 1）。 */
 export function describeFolded(frames: readonly FlowFrame[]): string {
   const count = (o: FrameOrigin) => frames.filter((f) => f.origin === o).length;
   const parts = [

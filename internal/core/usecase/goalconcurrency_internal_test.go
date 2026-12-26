@@ -27,7 +27,7 @@ func baseGoal() domain.Goal {
 	}
 }
 
-// 版は、UpdateGoal で書き換える項目だけで決まる。
+// バージョンは、UpdateGoal で書き換える項目だけで決まる。
 func TestContentRevision(t *testing.T) {
 	jst := time.FixedZone("JST", 9*60*60)
 	closed := time.Date(2026, 12, 20, 11, 0, 0, 0, time.UTC)
@@ -64,7 +64,7 @@ func TestContentRevision(t *testing.T) {
 			return g
 		}, false},
 		{"ステップのメモ", func(g domain.Goal) domain.Goal { g.StepNotes = nil; return g }, false},
-		// 長さを前に付けるので、項目の境目がずれた中身は別の版になる。
+		// 長さを前に付けるので、項目の境目がずれた中身は別のバージョンになる。
 		{"境目", func(g domain.Goal) domain.Goal { g.Title, g.Object = g.Title+g.Object, ""; return g }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,7 +101,7 @@ func TestCASGoalsMerge(t *testing.T) {
 		t.Errorf("Merge with the current revision: Note = %q, want %q", got.Note, proposed.Note)
 	}
 
-	stale := c.Revision(proposed) // 別のタブが保存する前に読んだ版のつもり
+	stale := c.Revision(proposed) // 別のタブが保存する前に読んだバージョンのつもり
 	if _, err := c.Merge(stale, current, proposed); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("Merge with a stale revision: got %v, want ErrConflict", err)
 	}

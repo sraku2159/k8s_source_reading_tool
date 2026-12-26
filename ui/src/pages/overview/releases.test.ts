@@ -60,7 +60,7 @@ describe("releases", () => {
     expect(releaseProblems([kubernetes, source({ source: "etcd", problem: "no route" })])).toEqual([
       { text: "etcd の一覧は出せません。バージョンを書けば、起動を試せます。", detail: "no route" },
     ]);
-    // 確かめられなかったときは、いつの一覧かを知らせのほうに書くので、「確かめました」とは書かない。
+    // 確かめられなかったときは、いつの一覧かを通知のほうに書くので、「確かめました」とは書かない。
     const checked = source({ source: "kubernetes", checkedAt: { seconds: 1n }, problem: "no route" });
     expect(describeReleaseList(checked, 24)).not.toContain("確かめました");
     expect(releaseProblems([checked])[0]?.text).toMatch(/^Kubernetes の一覧は、.* に確かめたものです。/);

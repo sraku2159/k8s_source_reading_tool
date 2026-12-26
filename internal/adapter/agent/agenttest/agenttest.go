@@ -1,4 +1,4 @@
-// Package agenttest は、エージェントを偽のビルドと起動の実装と組み合わせて立てる、テストの道具。
+// Package agenttest は、エージェントをフェイクのビルドと起動の実装と組み合わせて立てる、テストの道具。
 // バックエンドの側の実装（tracer/agent、debugger/agent）の契約テストが使う。
 package agenttest
 
@@ -15,8 +15,8 @@ import (
 // Component は、Start が起動するコンポーネント。
 const Component domain.ComponentName = "kube-controller-manager"
 
-// Process は、Start が起動するプロセス。偽のビルドと起動の実装は、最初のプロセスにこの PID を付ける。
-// 偽の Tracer、Debugger には、これを取り付けられるプロセスとして渡す。
+// Process は、Start が起動するプロセス。フェイクのビルドと起動の実装は、最初のプロセスにこの PID を付ける。
+// フェイクの Tracer、Debugger には、これをアタッチできるプロセスとして渡す。
 var Process = domain.Process{Component: Component, PID: 1001}
 
 // Start は、Component だけを置いた Box のエージェントを立て、Component をビルドして起動する。起動したプロセスを返す。
@@ -26,7 +26,7 @@ func Start(t *testing.T, tracer port.Tracer, debugger port.Debugger) (*agent.Age
 	return StartWith(t, fake.New(fake.Component{Name: Component}), tracer, debugger)
 }
 
-// StartWith は Start と同じことを、渡したビルドと起動の実装で行う。runtime は、偽の実装（fake.New に Component を
+// StartWith は Start と同じことを、渡したビルドと起動の実装で行う。runtime は、フェイク実装（fake.New に Component を
 // 渡したもの）をくるんだものにする。
 func StartWith(t *testing.T, runtime port.ComponentRuntime, tracer port.Tracer, debugger port.Debugger) (*agent.Agent, domain.Process) {
 	t.Helper()

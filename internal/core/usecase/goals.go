@@ -13,12 +13,12 @@ import (
 )
 
 // Goals は、ゴールを作り、読み、書き換え、消す（docs/decisions/0023-goal-driven-reading.md、0031-goal-store.md）。
-// ゴールを閉じた時刻はここで決める（ID と作った時刻、書き換えた時刻は置き場が決める）。
+// ゴールを閉じた時刻はここで決める（ID と作った時刻、書き換えた時刻は保存先が決める）。
 type Goals struct {
 	store       port.GoalStore
 	concurrency GoalConcurrency
 	now         func() time.Time
-	// mu は、Update で前のゴールを読み、版を比べて置き換えるまでを、ほかの書き換えと混ぜないようにする。
+	// mu は、Update で前のゴールを読み、バージョンを比べて置き換えるまでを、ほかの書き換えと混ぜないようにする。
 	mu sync.Mutex
 }
 
@@ -55,7 +55,7 @@ type GoalChange struct {
 }
 
 // Create はゴールを残し、その ID を返す。Closed なら今の時刻で閉じたゴールにする。
-// ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
+// ゴールが domain.Goal.Validate を満たさないときはそのエラー（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Create(ctx context.Context, c GoalChange) (domain.GoalID, error) {
 	g := c.Goal.Clone()
 	g.ClosedAt = closedAt(time.Time{}, c.Closed, s.now())
@@ -84,19 +84,19 @@ func (s *Goals) List(ctx context.Context) ([]domain.Goal, error) {
 	return gs, nil
 }
 
-// Revision は、g を読んだ読み手に渡す版を返す。Update にはこの版を添える。
+// Revision は、g を読んだ読み手に渡すバージョンを返す。Update にはこのバージョンを添える。
 func (s *Goals) Revision(g domain.Goal) GoalRevision {
 	return s.concurrency.Revision(g)
 }
 
-// Update は、base の版を読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
+// Update は、base のバージョンを読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
 // 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレース、観測する箇所は
 // c を使わず前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと
 // Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めると AddTrace が書き換える。観測する箇所も、今のゴールで
 // 足す・外すと書き換える。古い中身で置き換えて、置いた場所や目録、記録したトレース、記録に使う定義と食い違わないように）。
 // 知らない ID には domain.ErrNotFound を、
-// ゴールが domain.Goal.Validate を満たさないときはその誤り（domain.ErrInvalidArgument）を返す。
+// ゴールが domain.Goal.Validate を満たさないときはそのエラー（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -121,8 +121,8 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	return nil
 }
 
-// edit は、id のゴールを f が返したものに置き換える。Update と違い版を比べない。UpdateGoal では書き換えない項目
-// （ブレークポイントの場所、スナップショット、トレース、観測する箇所）を書き換えるのに使う。f には写したゴールを渡す。
+// edit は、id のゴールを f が返したものに置き換える。Update と違いバージョンを比べない。UpdateGoal では書き換えない項目
+// （ブレークポイントの場所、スナップショット、トレース、観測する箇所）を書き換えるのに使う。f にはコピーしたゴールを渡す。
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) edit(ctx context.Context, id domain.GoalID, f func(domain.Goal) domain.Goal) error {
 	s.mu.Lock()
@@ -137,7 +137,7 @@ func (s *Goals) edit(ctx context.Context, id domain.GoalID, f func(domain.Goal) 
 	return nil
 }
 
-// editBreakpoints は、id のゴールのブレークポイントの場所を f が返したものに置き換える（GoalBreakpoints が使う）。f には写した場所を
+// editBreakpoints は、id のゴールのブレークポイントの場所を f が返したものに置き換える（GoalBreakpoints が使う）。f にはコピーした場所を
 // 渡す。知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, f func([]domain.GoalBreakpoint) []domain.GoalBreakpoint) error {
 	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
@@ -146,7 +146,7 @@ func (s *Goals) editBreakpoints(ctx context.Context, id domain.GoalID, f func([]
 	})
 }
 
-// editProbes は、id のゴールの観測する箇所を p に置き換える（GoalProbeEditor が使う）。版（Revision）は変わらない。
+// editProbes は、id のゴールの観測する箇所を p に置き換える（GoalProbeEditor が使う）。バージョン（Revision）は変わらない。
 // 知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) editProbes(ctx context.Context, id domain.GoalID, p domain.GoalProbes) error {
 	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
@@ -164,9 +164,9 @@ func (s *Goals) addSnapshot(ctx context.Context, id domain.GoalID, snap domain.S
 	})
 }
 
-// AddTrace は、id のゴールにトレース trace を足す。ゴールを添えて記録を始めた口（送信と記録の開始）が、始めたトレースか
+// AddTrace は、id のゴールにトレース trace を足す。ゴールを添えて記録を始めた操作（送信と記録の開始）が、始めたトレースか
 // 記録の途中のトレースを足すのに使う（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。同じ ID が前から
-// あれば足さない。版（Revision）は変わらない。知らない ID には domain.ErrNotFound を返す。
+// あれば足さない。バージョン（Revision）は変わらない。知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error {
 	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
 		g.Traces = withID(g.Traces, trace)
@@ -175,7 +175,7 @@ func (s *Goals) AddTrace(ctx context.Context, id domain.GoalID, trace domain.Tra
 }
 
 // forgetSnapshot は、snap を持つすべてのゴールから snap を外す（SnapshotCatalog がスナップショットを消したあとに使う）。
-// 外す途中でほかに消されたゴールは飛ばす。書き換えられなかったゴールがあれば、ほかのゴールは書き換えたうえで、その誤りをまとめて返す。
+// 外す途中でほかに消されたゴールは飛ばす。書き換えられなかったゴールがあれば、ほかのゴールは書き換えたうえで、そのエラーをまとめて返す。
 func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -197,7 +197,7 @@ func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) erro
 	return errors.Join(errs...)
 }
 
-// withID は、ids の後ろに id を足したものを返す。id が前からあれば ids を写したものを返す。ids は書き換えない。
+// withID は、ids の後ろに id を足したものを返す。id が前からあれば ids をコピーしたものを返す。ids は書き換えない。
 func withID[ID comparable](ids []ID, id ID) []ID {
 	if slices.Contains(ids, id) {
 		return slices.Clone(ids)

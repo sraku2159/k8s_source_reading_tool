@@ -46,7 +46,7 @@ type ObservationLink struct {
 type TraceID string
 
 // StepID はトレースの中のステップの ID。記録するとき（usecase.Recorder）は、届いた順に s1、s2… と振る。アクセスと捨てた数の
-// 知らせも、同じ番号の並びを使う。画面はこの番号でステップを呼び、StepIDs のない StepRange を読むときの順にも使う。
+// 通知も、同じ番号の並びを使う。画面はこの番号でステップを呼び、StepIDs のない StepRange を読むときの順にも使う。
 type StepID string
 
 // SubmittedObject は、トレースのきっかけになった送信。
@@ -68,18 +68,18 @@ type TraceHeader struct {
 	// 保存形式のバージョン 6 までのトレースには残っていないので、nil になる。
 	Sources  map[ComponentName]ResolvedSource
 	Settings map[ComponentName]Settings
-	// Edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えの版（BuildSource.Edit、
-	// docs/decisions/0029-source-edit-versions.md）。版を重ねずにビルドしたコンポーネントは入れない。
+	// Edits は、コンポーネントの名前ごとの、ビルドに重ねた書き換えのバージョン（BuildSource.Edit、
+	// docs/decisions/0029-source-edit-versions.md）。バージョンを重ねずにビルドしたコンポーネントは入れない。
 	// 同じゴールを書き換えの前と後で動かしたトレースを見分けて比べるのに使う。
 	Edits map[ComponentName]EditVersionID
 	// Unplaced は、コンポーネントの名前ごとの、記録を始めたときに参照先のソースに置けなかったので観測しなかった組み込みの
 	// 定義、条件が読む項目がビルドしたバイナリにないので観測しなかった定義（FitProbes）、追跡の方式が断った定義
 	// （UnplacedRejected）と、その理由（#786）。置けなかった定義がないコンポーネントは入れない。トレースを見る人に、その
-	// バージョンで観測しなかった処理と、弱くなった関連付けを知らせるのに使う。記録を始めたあとに取り付けたプロセスの分は
+	// バージョンで観測しなかった処理と、弱くなった関連付けを知らせるのに使う。記録を始めたあとにアタッチしたプロセスの分は
 	// 入れない（TraceResult.Unplaced）。
 	Unplaced map[ComponentName][]UnplacedProbe
 	// MissingValues は、コンポーネントの名前ごとの、観測はするが、読む項目がビルドしたバイナリにないので取り出さなかった値と
-	// 理由。取り出さなかった値がないコンポーネントは入れない。Unplaced と同じく、記録の途中に取り付けたプロセスの分は
+	// 理由。取り出さなかった値がないコンポーネントは入れない。Unplaced と同じく、記録の途中にアタッチしたプロセスの分は
 	// 入れない。
 	MissingValues map[ComponentName][]MissingValue
 	// Startup は、コンポーネントの起動を最初から記録したトレース（docs/decisions/0037-hold-at-start.md）で、その操作で起動する
@@ -130,7 +130,7 @@ type TraceResult struct {
 	Links  []Link
 	Merges []MergeGroup
 	// Uncorrelated は「関連付けられなかった処理」に出すステップ。関連付けにもまとまりにも入らないステップを入れる。
-	// 捨てた数の知らせ（Trace.Losses）は入れない。送信したデータに関係する処理に絞ったときは、関係するが、
+	// 捨てた数の通知（Trace.Losses）は入れない。送信したデータに関係する処理に絞ったときは、関係するが、
 	// 送信したオブジェクトを起点にたどれなかったステップも入れる（観測する箇所を外して鎖が切れたときなど。
 	// その場合は関連付けやまとまりにも入っていることがある）。
 	Uncorrelated []StepID
@@ -151,7 +151,7 @@ type TraceResult struct {
 	// SubmitFailure は、記録を始めた送信が失敗したこと。成功したとき、送信で始めた記録でないとき、この項目を足す前に記録した
 	// トレースでは nil（#969）。
 	SubmitFailure *SubmitFailure
-	// Unplaced は、記録を始めたあとに取り付けた（起動の記録の続くコンポーネント、起動し直し）か定義を替えたことで、観測しない
+	// Unplaced は、記録を始めたあとにアタッチした（起動の記録の続くコンポーネント、起動し直し）か定義を替えたことで、観測しない
 	// 定義が TraceHeader.Unplaced から変わったコンポーネントの、観測しなかった定義と理由のすべて。途中で観測を始めた（直した）定義と
 	// 途中で外した定義も、その時刻（UnplacedProbe.Until）と一緒に残す。変わったコンポーネントがなければ nil。2026-12-23 より前に
 	// 記録したトレースは、最後に置いたときの観測しない定義だけを持つ（途中で直した定義は入れず、なくなれば空で入れる）。
@@ -180,7 +180,7 @@ type TraceOrigin struct {
 	Name      string
 }
 
-// SnapshotMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0011-snapshot-storage.md の案「印1」）。
+// SnapshotMark は、トレースを記録している途中に取ったスナップショットのマーク（docs/decisions/0011-snapshot-storage.md の案「マーク1」）。
 // ステップと同じ時間の軸に並べて表示する。ダンプの中身はスナップショットの目録（port.Snapshots）の側にあり、
 // トレースを人に渡したときにも、どこで瞬間を取ったかが分かるようにマークだけを持つ。
 type SnapshotMark struct {
@@ -215,7 +215,7 @@ type TraceAccess struct {
 	Access Access
 }
 
-// TraceLoss は、トレースの中の捨てた数の知らせ（LostEvents）。追跡の方式か接続の観測が、読み手の遅れで溜めきれずに
+// TraceLoss は、トレースの中の捨てた数の通知（LostEvents）。追跡の方式か接続の観測が、読み手の遅れで溜めきれずに
 // 捨てたイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
 // 持つ。ID はステップと同じ StepID の空間に置き、記録した位置を残す。関連付け、まとまり、TraceResult.Uncorrelated、
 // TraceResult.Unrelated からは指さない。ステップと同じ時間の軸に並べて表示する。
@@ -235,7 +235,7 @@ type Trace struct {
 	Restarts []RestartMark
 	// Accesses は、記録の途中に観測した Service へのアクセス。足した順に並べる。
 	Accesses []TraceAccess
-	// Losses は、記録の途中に届いた捨てた数の知らせ。足した順に並べる。
+	// Losses は、記録の途中に届いた捨てた数の通知。足した順に並べる。
 	Losses []TraceLoss
 	// CaptureDeletions は、Result.Captures のマークが指すスナップショットを消した記録。足した順に並べる。完了した
 	// あとにも足す。
@@ -256,16 +256,16 @@ type TraceSummary struct {
 	FinishedAt time.Time
 	StepCount  int
 	Finished   bool
-	// Interrupted は TraceResult.Interrupted の写し。Finished のときだけ true になる。
+	// Interrupted は TraceResult.Interrupted のコピー。Finished のときだけ true になる。
 	Interrupted bool
 	// SubmitFailed は、記録を始めた送信が失敗したか（TraceResult.SubmitFailure があるか）。Finished のときだけ true になる。
 	SubmitFailed bool
 	// StartFailed は、起動の記録で、起動の操作が失敗したか（TraceResult.StartError があるか）。Finished のときだけ true になる。
 	StartFailed bool
-	// Edits は TraceHeader.Edits の写し（docs/decisions/0029-source-edit-versions.md）。どの版で動いたトレースかを、
+	// Edits は TraceHeader.Edits のコピー（docs/decisions/0029-source-edit-versions.md）。どのバージョンで動いたトレースかを、
 	// ステップを読まずに一覧から引くのに使う。
 	Edits map[ComponentName]EditVersionID
-	// Startup は TraceHeader.Startup の写し。送信したオブジェクトのないトレースを、一覧で見分けるのに使う。
+	// Startup は TraceHeader.Startup のコピー。送信したオブジェクトのないトレースを、一覧で見分けるのに使う。
 	Startup []ComponentName
 }
 
@@ -339,10 +339,10 @@ func (t Trace) Summarize() TraceSummary {
 }
 
 // Validate は、トレースの関連付けがステップと矛盾しないかを確かめる。
-// ステップ、アクセス（Accesses）、捨てた数の知らせ（Losses）は同じ ID の空間に置くので、ID が重なれば誤りとする。
-// 関連付け、まとまり、Uncorrelated、Unrelated、Origin は、ステップとアクセスを指せ、捨てた数の知らせを指せない。
+// ステップ、アクセス（Accesses）、捨てた数の通知（Losses）は同じ ID の空間に置くので、ID が重なればエラーとする。
+// 関連付け、まとまり、Uncorrelated、Unrelated、Origin は、ステップとアクセスを指せ、捨てた数の通知を指せない。
 // 根拠のない関連付け、存在しないステップへの参照、2つ未満のステップのまとまり、Uncorrelated と Unrelated の両方に
-// 入ったステップも誤りとする。
+// 入ったステップもエラーとする。
 func (t Trace) Validate() error {
 	if t.Result == nil {
 		return nil
@@ -401,7 +401,7 @@ func (t Trace) Validate() error {
 	return nil
 }
 
-// idSpace は、関連付けから指せる ID（ステップとアクセス）と、捨てた数の知らせの ID を返す。ID が重なれば誤りを返す。
+// idSpace は、関連付けから指せる ID（ステップとアクセス）と、捨てた数の通知の ID を返す。ID が重なればエラーを返す。
 func (t Trace) idSpace() (ids, losses map[StepID]bool, err error) {
 	ids = make(map[StepID]bool, len(t.Steps)+len(t.Accesses))
 	for _, s := range t.Steps {

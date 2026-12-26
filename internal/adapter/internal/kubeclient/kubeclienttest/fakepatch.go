@@ -19,7 +19,7 @@ import (
 //   - CRD の形の Widget は strategic merge patch を受け付けず 415 を返す（v1.36.0
 //     staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/customresource_handler.go:327）。
 //   - apply（application/apply-patch+yaml）は fieldManager がなければ 422、対象がなければ作成する。
-//     フィールドの持ち主は覚えず、衝突も起こさない。
+//     フィールドの所有者は覚えず、衝突も起こさない。
 func (s *FakeAPIServer) patchObject(w http.ResponseWriter, r *http.Request, res fakeResource, ns, name string) {
 	contentType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 	raw, err := io.ReadAll(r.Body)
@@ -82,7 +82,7 @@ func (s *FakeAPIServer) patchObject(w http.ResponseWriter, r *http.Request, res 
 	WriteJSON(w, code, merged)
 }
 
-// StoredObject は、置いてあるオブジェクトの写しを返す（resource は configmaps のような名前、namespace のない種類では
+// StoredObject は、置いてあるオブジェクトのコピーを返す（resource は configmaps のような名前、namespace のない種類では
 // ns は空）。なければ nil。
 func (s *FakeAPIServer) StoredObject(resource, ns, name string) map[string]any {
 	s.mu.Lock()

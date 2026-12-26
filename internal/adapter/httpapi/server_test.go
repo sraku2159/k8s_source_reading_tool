@@ -53,7 +53,7 @@ type stubCluster struct {
 type rebuildCall struct {
 	name     domain.ComponentName
 	settings domain.Settings
-	// edit は RebuildEdited に渡した版。Rebuild なら空。
+	// edit は RebuildEdited に渡したバージョン。Rebuild なら空。
 	edit domain.EditVersionID
 }
 
@@ -114,7 +114,7 @@ func (c *stubCluster) rebuild(ctx context.Context, call rebuildCall) (domain.Pro
 	return domain.Process{Component: name, PID: 1}, nil
 }
 
-// stubSettings は httpapi.SettingsView の偽物。どの名前にも report と err を返す。
+// stubSettings は httpapi.SettingsView のフェイク。どの名前にも report と err を返す。
 type stubSettings struct {
 	report usecase.ComponentSettingsReport
 	err    error
@@ -143,7 +143,7 @@ func newFixture(t *testing.T) *fixture {
 	return newFixtureWith(t, nil)
 }
 
-// newFixtureWith は送信先を submitter に差し替えた fixture を返す。nil なら偽の送信先を使う。opts は、サーバーを作る
+// newFixtureWith は送信先を submitter に差し替えた fixture を返す。nil ならフェイクの送信先を使う。opts は、サーバーを作る
 // 前に設定を変える（記録の操作を足すときなど）。
 func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...func(*httpapi.Config)) *fixture {
 	t.Helper()
@@ -208,7 +208,7 @@ func newFixtureWith(t *testing.T, submitter coreport.ObjectSubmitter, opts ...fu
 	return f
 }
 
-// requiredConfig は、要る項目だけを偽の実装で埋めた設定を返す。
+// requiredConfig は、要る項目だけをフェイク実装で埋めた設定を返す。
 func requiredConfig(t *testing.T, components coreport.ComponentCatalog) httpapi.Config {
 	t.Helper()
 	events := eventrpc.New(eventrpc.Config{})
@@ -275,7 +275,7 @@ func (f *fixture) eventsClient() uiv1connect.EventServiceClient {
 
 const statusPath = httpapi.APIPrefix + "/" + uiv1connect.ClusterServiceName + "/GetStatus"
 
-// do は、Host と Origin を指定して、Connect のプロトコル（JSON）でリクエストを送る。空なら、その欄は送らない。
+// do は、Host と Origin を指定して、Connect のプロトコル（JSON）でリクエストを送る。空なら、そのヘッダーは送らない。
 func (f *fixture) do(t *testing.T, method, path, host, origin, body string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
@@ -324,7 +324,7 @@ func TestHostAndOriginAreChecked(t *testing.T) {
 			}
 		})
 	}
-	// 検査は状態を変える操作と、イベントの流れにも効く。
+	// 検査は状態を変える操作と、イベントのストリームにも効く。
 	for _, method := range []string{"StartCluster", "StopCluster", "ResetData"} {
 		path := httpapi.APIPrefix + "/" + uiv1connect.ClusterServiceName + "/" + method
 		if resp := f.do(t, http.MethodPost, path, "localhost:"+port, "https://evil.example", "{}"); resp.StatusCode != http.StatusForbidden {
@@ -624,7 +624,7 @@ func TestListSourcesDefaults(t *testing.T) {
 	}
 }
 
-// watch は、イベントの流れを開き、Heartbeat を除いたメッセージを順にチャネルに流す。
+// watch は、イベントのストリームを開き、Heartbeat を除いたメッセージを順にチャネルに流す。
 func watch(t *testing.T, client uiv1connect.EventServiceClient) <-chan *uiv1.WatchEventsResponse {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -633,7 +633,7 @@ func watch(t *testing.T, client uiv1connect.EventServiceClient) <-chan *uiv1.Wat
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 最初の Heartbeat が来たら、流れは始まっている。
+	// 最初の Heartbeat が来たら、ストリームは始まっている。
 	if !stream.Receive() {
 		t.Fatalf("watch: %v", stream.Err())
 	}

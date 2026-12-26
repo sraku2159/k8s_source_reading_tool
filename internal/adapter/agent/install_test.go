@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// コンポーネントの Box で使う componentruntime/process（と偽の実装）は、ビルドの Box でのビルドを記録できる。
+// コンポーネントの Box で使う componentruntime/process（とフェイク実装）は、ビルドの Box でのビルドを記録できる。
 var (
 	_ agent.BuildInstaller = (*process.Runtime)(nil)
 	_ agent.BuildInstaller = (*runtimefake.Runtime)(nil)
@@ -26,7 +26,7 @@ type installCall struct {
 	settings domain.Settings
 }
 
-// installingRuntime は、偽のビルドと起動の実装に、受けた InstallBuild、MarkBuildRunning、MarkBuildFailed を
+// installingRuntime は、フェイクのビルドと起動の実装に、受けた InstallBuild、MarkBuildRunning、MarkBuildFailed を
 // 記録する操作を足したもの。
 type installingRuntime struct {
 	port.ComponentRuntime

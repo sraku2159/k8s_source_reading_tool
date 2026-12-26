@@ -53,7 +53,7 @@ func newLaunchArgsHarness(t *testing.T) launchArgsHarness {
 	return launchArgsHarness{harness: newHarness(t, upstreamDefault(), withFacts(facts), withDefinitions(define)), accepted: accepted}
 }
 
-// state は、name の今の起動の引数の知らせを返す。
+// state は、name の今の起動の引数の通知を返す。
 func (h launchArgsHarness) state(name domain.ComponentName) *usecase.LaunchArgsEvent {
 	h.t.Helper()
 	list, err := h.cluster.Status(testContext(h.t))

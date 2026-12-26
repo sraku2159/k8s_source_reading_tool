@@ -25,13 +25,13 @@ type sharedParts struct {
 	featureGates port.FeatureGateSource
 	// probes は、観測する箇所の定義。組み込みに、使う人が UI で足した・外した定義を重ねる（#399）。記録とブレークポイントに使う。
 	probes *usecase.ProbeOverrides
-	// lines は、書き換えたバージョンでの、行の観測の移し先。書き換えたソースの置き場がなければ nil。
+	// lines は、書き換えたバージョンでの、行の観測の移し先。書き換えたソースの保存先がなければ nil。
 	lines *usecase.EditedProbeLines
 	// detailed は、詳しく記録する関数の一覧（#372）。UI で足した・外した一覧を、記録を始めるときに読んでスナップショットを取る。
 	detailed *usecase.DetailedFunctions
 }
 
-// newSharedParts は、登録された実装から sharedParts を選ぶ。edits は、書き換えたソースの置き場（clusterParts.edits）。
+// newSharedParts は、登録された実装から sharedParts を選ぶ。edits は、書き換えたソースの保存先（clusterParts.edits）。
 func newSharedParts(env Env, opts options, edits port.SourceEdits) (sharedParts, error) {
 	s := sharedParts{detailed: usecase.NewDetailedFunctions()}
 	var err error
@@ -157,7 +157,7 @@ func newClusterAPI(env Env, opts options, parts clusterParts, shared sharedParts
 		return httpapi.ClusterConfig{}, err
 	}
 	// 起動時に読み込んだ値は、選んだ runtime から読む。feature gate の定義の位置は、ソースコードの閲覧と同じ
-	// browser と置き場で、書き換えたバージョンの中身の行に移す。
+	// browser と保存先で、書き換えたバージョンの中身の行に移す。
 	settings, err := usecase.NewComponentSettingsView(parts.cluster, parts.catalog, flagDocs, shared.featureGates, parts.runtime, usecase.WithSettingsEdits(shared.browser, parts.edits))
 	if err != nil {
 		return httpapi.ClusterConfig{}, err

@@ -70,7 +70,7 @@ func TestOnlyOneVersionSkipsTheGoVersionCheck(t *testing.T) {
 	}
 }
 
-// Installer と、取り付ける側（Config）は、渡した定義の Delve を使う。
+// Installer と、アタッチする側（Config）は、渡した定義の Delve を使う。
 func TestDefinitionIsUsed(t *testing.T) {
 	d, err := LoadDefinition([]byte("versions: [" + validVersion + "]"))
 	if err != nil {
@@ -88,7 +88,7 @@ func TestDefinitionIsUsed(t *testing.T) {
 	if path, err := i.Install(context.Background(), "1.26.2", io.Discard); err != nil || path != filepath.Join(dir, "v9.9.9", "dlv") || asked != "v9.9.9" {
 		t.Errorf("Install = %q, %v (asked for %q), want Delve v9.9.9", path, err, asked)
 	}
-	// テストのプロセス自身に取り付けようとする。dlv の代わりに false を動かすので、取り付けは失敗する。
+	// テストのプロセス自身にアタッチしようとする。dlv の代わりに false を動かすので、アタッチは失敗する。
 	var launched string
 	tr := NewTracer(Config{Definition: func() Definition { return d }, SocketParent: t.TempDir(), Launcher: func(version string) []string {
 		launched = version

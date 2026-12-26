@@ -26,7 +26,7 @@ func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *
 	return clusterCaptureSpace{space: space, cluster: cluster, log: log}, nil
 }
 
-// clusterCaptureSpace は httpapi.CaptureSpace を満たす。次の記録で取り付けるプロセスを、記録を始めるときと同じく
+// clusterCaptureSpace は httpapi.CaptureSpace を満たす。次の記録でアタッチするプロセスを、記録を始めるときと同じく
 // Cluster.Targets から決める。
 type clusterCaptureSpace struct {
 	space   *usecase.CaptureSpace

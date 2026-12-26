@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 形の正しくない定義のファイルは、黙って捨てずに誤りにする。表の形の確かめは domain のテストにある。
+// 形の正しくない定義のファイルは、黙って捨てずにエラーにする。表の形の確かめは domain のテストにある。
 func TestLoadRejectsInvalidFiles(t *testing.T) {
 	loadGo := func(b string) error { _, err := sourceversion.LoadGoVersionRules([]byte(b)); return err }
 	loadKube := func(b string) error { _, err := sourceversion.LoadKubeVersionRules([]byte(b)); return err }

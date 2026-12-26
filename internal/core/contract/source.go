@@ -335,7 +335,7 @@ type DependencyReaderFixture struct {
 	Reader port.DependencyReader
 	// Dir は、依存の情報を置いた依存元のソースコードのディレクトリ（絶対パス）。テストごとに新しいものを返す。
 	Dir string
-	// Name は Dir の依存の情報にある名前、Version はその版。
+	// Name は Dir の依存の情報にある名前、Version はそのバージョン。
 	Name    string
 	Version string
 	// MissingName は Dir の依存の情報にない名前。

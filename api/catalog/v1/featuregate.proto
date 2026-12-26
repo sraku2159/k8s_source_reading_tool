@@ -1,7 +1,7 @@
 // feature gate の定義の置き場所（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#834）。
 //
 // featuregatesource/source は、組み込みの置き場所を YAML のファイル（layouts.yaml）で持つ。YAML は読むときに JSON に直し、
-// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;

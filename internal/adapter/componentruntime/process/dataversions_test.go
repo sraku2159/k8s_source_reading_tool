@@ -30,7 +30,7 @@ func expectHistory(t *testing.T, r *process.Runtime, want domain.DataHistory) {
 	}
 }
 
-// 記録はデータの隣に残り、エージェントを起動し直しても（同じ置き場で New し直しても）読める。
+// 記録はデータの隣に残り、エージェントを起動し直しても（同じディレクトリで New し直しても）読める。
 func TestDataVersionsSurviveARestartOfTheAgent(t *testing.T) {
 	dir := t.TempDir()
 	r := newRuntime(t, process.Config{Dir: dir}, definition(t, good))

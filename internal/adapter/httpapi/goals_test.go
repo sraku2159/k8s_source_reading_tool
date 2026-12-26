@@ -23,7 +23,7 @@ func (f *fixture) goalClient() uiv1connect.GoalServiceClient {
 	return uiv1connect.NewGoalServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
 
-// newGoalClient は、偽の置き場の上の usecase.Goals を持つ API の GoalService を返す。時刻はいつも now。
+// newGoalClient は、フェイクの保存先の上の usecase.Goals を持つ API の GoalService を返す。時刻はいつも now。
 func newGoalClient(t *testing.T, now time.Time) uiv1connect.GoalServiceClient {
 	t.Helper()
 	store := goalstorefake.New()
@@ -105,7 +105,7 @@ func TestGoalService(t *testing.T) {
 	if !proto.Equal(got.Msg.GetGoal(), closing) {
 		t.Errorf("GetGoal after closing = %v, want %v", got.Msg.GetGoal(), closing)
 	}
-	// 閉じる前に読んだ版で書き換えると（別のタブのつもり）、書き換えずに aborted を返す。
+	// 閉じる前に読んだバージョンで書き換えると（別のタブのつもり）、書き換えずに aborted を返す。
 	stale := proto.CloneOf(want)
 	stale.Note = "別のタブのメモ"
 	_, err = client.UpdateGoal(ctx, connect.NewRequest(&uiv1.UpdateGoalRequest{Goal: stale, Revision: read}))
@@ -121,7 +121,7 @@ func TestGoalService(t *testing.T) {
 	}
 }
 
-// 指定の誤りと、知らない ID は、その種類の code で返る。
+// 指定のエラーと、知らない ID は、その種類の code で返る。
 func TestGoalServiceErrors(t *testing.T) {
 	client := newGoalClient(t, time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC))
 	ctx := t.Context()
@@ -175,7 +175,7 @@ func TestGoalServiceErrors(t *testing.T) {
 	}
 }
 
-// ゴールの置き場がなければ、GoalService は failed_precondition を返す。
+// ゴールの保存先がなければ、GoalService は failed_precondition を返す。
 func TestGoalsNotConfigured(t *testing.T) {
 	client := newFixture(t).goalClient()
 	ctx := t.Context()
@@ -196,7 +196,7 @@ func TestGoalsNotConfigured(t *testing.T) {
 func TestGoalServiceOpenGoal(t *testing.T) {
 	kcm := domain.Process{Component: "kube-controller-manager", PID: 10}
 	breakpoints, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{
-		// etcd のプロセスはデバッガが知らないので、取り付けられない。
+		// etcd のプロセスはデバッガが知らないので、アタッチできない。
 		Debugger: debuggerfake.New(kcm), Targets: targets{{Process: kcm}, {Process: domain.Process{Component: "etcd", PID: 99}}}, Events: publisherfake.New(),
 	})
 	if err != nil {
@@ -238,7 +238,7 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	if got := opened.Msg.GetBreakpoints(); len(got) != 1 || got[0].GetComponent() != syncBP.GetComponent() || got[0].GetLocation().GetLine() != 42 {
 		t.Errorf("opened breakpoints = %v, want one at sync.go:42", got)
 	}
-	// 開いたゴールにも版が入り、画面はそれを UpdateGoal に添える。
+	// 開いたゴールにもバージョンが入り、画面はそれを UpdateGoal に添える。
 	if opened.Msg.GetGoal().GetId() != id || opened.Msg.GetGoal().GetRevision() == "" || len(opened.Msg.GetFailures()) != 0 {
 		t.Errorf("opened = %v, want goal %s with a revision and no failures", opened.Msg, id)
 	}

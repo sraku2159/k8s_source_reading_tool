@@ -84,7 +84,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 | 準備の確認 | 候補の URL を順に試し、404・403 か接続の拒否なら次へ（#795・#813・#909）。https のポートがないバージョンのために、http のポートの URL も候補に入れる | kube-controller-manager の 10257 は v1.12 から、それより前は 10252（ports.go）。kube-scheduler の 10259 は v1.13 から、前は 10251 | なし（候補の URL を足す） |
 | Leader election のロック | `--help` では決めない。クラスタにあるロックのオブジェクト（Lease と、leader election の annotation が付いた Endpoints・ConfigMap）を見て、あるものを消す（#802）。設定で `--leader-elect-resource-lock` を変えても、別のバージョンのロックがデータに残っていても、同じ処理で消せる。長く止める設定はロックの種類によらず効くので、いつも使える | デフォルトは v1.20 から leases、v1.17〜1.19 は endpointsleases（Endpoints と Lease の両方）、v1.16 以前は endpoints（defaults.go と、公式のバイナリの `--help`） | リーダーを失ったときのログの文は、候補として `components.yaml` に書く（v1.15 以前の kube-scheduler は `lost master`、#909） |
 | DWARF の読み方 | セクションの名前の表（#793）。埋め込みの項目は、短い名前（`ObjectMeta`）で見つからなければ、型の名前の末尾が合う埋め込みの項目を探す。`runtime.curg.parentGoid` は `runtime.g` にその項目があるときだけ使う。amd64 の goroutine の番号は、buildinfo の Go のバージョンで R14（1.17 から）か TLS かを選ぶ（buildinfo がない Go 1.12 以前は TLS） | Go 1.8 以前は埋め込みの項目の名前が型のパス全体（調査の §3）。parentGoid は Go 1.21 から | なし（読み方の表に足す） |
-| 観測の定義 | ソースとバイナリにある関数だけを使う（#819 の `variants` と `requires`）。関数の場所は決め打ちのパスでなく、レシーバーの型と関数の名前でバイナリの記号から探す（下の「関数の探し方」） | scheduleOne は v1.9 の plugin/pkg/scheduler から v1.10 の pkg/scheduler へ、受信側と名前はそのまま。workqueue は v1.4 の pkg/util/workqueue から v1.6 の staging の client-go へ | 名前が変わった関数（v1.36 の `ScheduleOne`）、なくなった処理（Deployment は v1.2 から）は候補として書く。etcd v2 の保存の関数の定義は別に作る |
+| 観測の定義 | ソースとバイナリにある関数だけを使う（#819 の `variants` と `requires`）。関数の場所は決め打ちのパスでなく、レシーバーの型と関数の名前でバイナリの記号から探す（下の「関数の探し方」） | scheduleOne は v1.9 の plugin/pkg/scheduler から v1.10 の pkg/scheduler へ、レシーバーと名前はそのまま。workqueue は v1.4 の pkg/util/workqueue から v1.6 の staging の client-go へ | 名前が変わった関数（v1.36 の `ScheduleOne`）、なくなった処理（Deployment は v1.2 から）は候補として書く。etcd v2 の保存の関数の定義は別に作る |
 | 送信と watch | discovery で使える API のグループとバージョンを読み、送るオブジェクトの種類を選ぶ。テンプレートと項目の説明は `/openapi/v3`、なければ `/openapi/v2`、それもなければ `/swagger.json`（v1.9 以前）から作る（#911）。discovery がないか、どの文書もない（404）なら、送信は使えないとして理由を出す | v1.0.0 は discovery が 404、list と作成と strategic merge patch は動く（調査の §1） | v0.2（v1beta1 の別の形）は client-go で送れない。送る仕組みを別に作るか、使えないままにする |
 | Delve | バイナリの Go のバージョンで、Delve の表から選ぶ（#800） | 各 Delve の compat.go | Delve の表は Delve のリリースの事実なので、データとして持ち続ける。公式の範囲より古い Go に使う v1.5.0 だけ、検査を外すことも表に書く（0005 の「決めたこと」の8） |
 | 定義を読む（gopls） | 参照先の Go と go.mod の有無で、gopls の動かし方（モジュールか GOPATH か）を選ぶ（#805） | v0.2・v1.0 は `GO111MODULE=off` と GOPATH で定義へ移動できた（調査の §1） | gopls の表（Go のバージョンと gopls のバージョン）はデータとして持つ |
@@ -137,7 +137,7 @@ Delve を localhost の TCP で待ち受けるか（ADR 0005 の例外）は、�
 ### 関数の探し方（同じ名前の別の関数に付けない）
 
 1. 定義に、レシーバーの型（例: `*Scheduler`）、関数の名前、パッケージの名前の末尾（例: `scheduler`）を書く。決め打ちの import のパスは書かない（書いてあれば、最初の候補として使う）。
-2. バイナリの記号から、`<任意のパス>.(<受信側>).<名前>` に合うものを集める。`k8s.io/kubernetes/vendor/` の付いたもの（v1.24 以前）も同じに扱う。
+2. バイナリの記号から、`<任意のパス>.(<レシーバー>).<名前>` に合うものを集める。`k8s.io/kubernetes/vendor/` の付いたもの（v1.24 以前）も同じに扱う。
 3. 候補ごとに、パッケージの名前の末尾、#819 の `requires`（構造体の項目）、#785 の関数の中のコードの並びを、参照先のソースで確かめる。
 4. ちょうど1つが残れば置く。0なら「見つからない」、2つ以上なら「候補が複数」と、候補の一覧を理由にして置かない。近いものに付けない。
 

@@ -9,7 +9,7 @@ package ebpf_test
 //
 // testdata/clockskew は、1行ごとに mark を呼んですぐ Service の宛先（DNAT のルールで書き換える）へつなぐ。mark の
 // 入口のイベントの時刻と、そのつなぎのアクセスの時刻の差を、呼んだ順に組にして出す。どちらの時刻もカーネルの
-// bpf_ktime_get_ns を、取り付けたときに求めた壁時計との差で直したものなので、差は「mark からつなぐまでの本当の
+// bpf_ktime_get_ns を、アタッチしたときに求めた壁時計との差で直したものなので、差は「mark からつなぐまでの本当の
 // 時間」と「2つの直しの差」の和になる。本当の時間は、プログラムが mark を呼ぶ直前からつなぎ終わるまでに測った
 // 時間（elapsed）より短いので、ずれがなければ 0 ≦ 差 ≦ elapsed になる。外れた回の数も出す。
 
@@ -121,7 +121,7 @@ func TestClockSkew(t *testing.T) {
 		len(sorted), sorted[0], q(0.5), q(0.99), sorted[len(sorted)-1], outside)
 }
 
-// next は、ch から pick が受け取るものを1つ待って返す。受け取らないもの（捨てた数の知らせ）は飛ばす。
+// next は、ch から pick が受け取るものを1つ待って返す。受け取らないもの（捨てた数の通知）は飛ばす。
 func next[T any](t *testing.T, ch <-chan T, pick func(T) (time.Time, bool)) time.Time {
 	t.Helper()
 	for {

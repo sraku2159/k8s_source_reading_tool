@@ -127,7 +127,7 @@ func (p *Provisioner) Provision(ctx context.Context, def domain.RuntimeDefinitio
 	return out, nil
 }
 
-// Destroy は、def の Box とネットワークを提供者ごとに削除する。scope が domain.DestroyWithData なら置き場（保存した
+// Destroy は、def の Box とネットワークを提供者ごとに削除する。scope が domain.DestroyWithData ならボリューム（保存した
 // データを含む）も削除する。ある提供者が失敗しても残りの提供者の削除を続け、失敗をまとめて返す。定義が Validate を
 // 通らないか、組み立てていない提供者の Box があれば、何も消さない。
 func (p *Provisioner) Destroy(ctx context.Context, def domain.RuntimeDefinition, scope domain.DestroyScope) error {

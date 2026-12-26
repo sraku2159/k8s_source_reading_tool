@@ -115,7 +115,7 @@ const navIconSize = 20;
 const isToneId = (v: string): v is ToneId => toneIds.some((id) => id === v);
 
 /**
- * 操作の一覧を開くボタンと、Cmd+K（Windows と Linux では Ctrl+K）。入力欄で文字を打っているときも開く。
+ * 操作の一覧を開くボタンと、Cmd+K（Windows と Linux では Ctrl+K）。入力フィールドで文字を打っているときも開く。
  * Monaco Editor の中では Monaco のキー操作が先に動くことがあるので、ボタンからも開けるようにする。
  */
 function CommandListLauncher({

@@ -21,8 +21,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// startAgent は、偽の実装で `kaidoku-dev agent` を動かし、バックエンドの証明書でつないだクライアントを返す。
-// テストの終わりに止め、runAgent が誤りなく終わることを確かめる。
+// startAgent は、フェイク実装で `kaidoku-dev agent` を動かし、バックエンドの証明書でつないだクライアントを返す。
+// テストの終わりに止め、runAgent がエラーなしで終わることを確かめる。
 func startAgent(t *testing.T, extra ...string) *agentrpc.Client {
 	t.Helper()
 	url, backend := startAgentAt(t, extra...)
@@ -76,7 +76,7 @@ func startAgentAt(t *testing.T, extra ...string) (string, domain.AgentCredential
 	return "https://" + addr, backend
 }
 
-// buildAndStart は、偽の実装の etcd をビルドして起動する。
+// buildAndStart は、フェイク実装の etcd をビルドして起動する。
 func buildAndStart(t *testing.T, c *agentrpc.Client) domain.Process {
 	t.Helper()
 	ctx := t.Context()
@@ -90,8 +90,8 @@ func buildAndStart(t *testing.T, c *agentrpc.Client) domain.Process {
 	return p
 }
 
-// エージェントのサブコマンドは、箱の証明書のファイルを読んで mTLS で待ち受け、置いたコンポーネントの操作を受け付ける。
-// 止めるときは、開いている流れがあっても終わる。
+// エージェントのサブコマンドは、コンテナの証明書のファイルを読んで mTLS で待ち受け、置いたコンポーネントの操作を受け付ける。
+// 止めるときは、開いているストリームがあっても終わる。
 func TestAgentCommand(t *testing.T) {
 	c := startAgent(t)
 	ctx := t.Context()
@@ -102,7 +102,7 @@ func TestAgentCommand(t *testing.T) {
 		t.Errorf("State of a component in another box: got %v, want ErrNotFound", err)
 	}
 	p := buildAndStart(t, c)
-	// 追跡は -use で選んでいないので、取り付けられない。
+	// 追跡は -use で選んでいないので、アタッチできない。
 	if _, err := c.AttachTrace(ctx, p); !errors.Is(err, domain.ErrNotReady) {
 		t.Errorf("AttachTrace without a tracer: got %v, want ErrNotReady", err)
 	}
@@ -111,7 +111,7 @@ func TestAgentCommand(t *testing.T) {
 	}
 }
 
-// -use で選んだ追跡に、取り付けが届く（登録の偽の Tracer はプロセスを知らないので ErrNotFound を返す。選んでいない
+// -use で選んだ追跡に、アタッチが届く（登録のフェイクの Tracer はプロセスを知らないので ErrNotFound を返す。選んでいない
 // ときの ErrNotReady ではない）。
 func TestAgentCommandWithTracer(t *testing.T) {
 	c := startAgent(t, "-use", "tracer="+Fake)
@@ -121,7 +121,7 @@ func TestAgentCommandWithTracer(t *testing.T) {
 	}
 }
 
-// -use で選んだダンプの取り方で、箱のプロセスを止めて動かせる。選ばなければ、スナップショットの操作は ErrNotReady。
+// -use で選んだダンプの取り方で、コンテナのプロセスを止めて動かせる。選ばなければ、スナップショットの操作は ErrNotReady。
 func TestAgentCommandWithSnapshots(t *testing.T) {
 	ctx := t.Context()
 	c := startAgent(t, "-use", "dumper="+Fake)
@@ -221,7 +221,7 @@ func TestAgentOptions(t *testing.T) {
 	}
 }
 
-// 箱の証明書がない、知らないコンポーネントを置く、では起動しない。
+// コンテナの証明書がない、知らないコンポーネントを置く、では起動しない。
 func TestAgentServerRefusesToStart(t *testing.T) {
 	box, _ := agentrpctest.Credentials(t)
 	creds := t.TempDir()

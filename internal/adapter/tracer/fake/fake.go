@@ -1,4 +1,4 @@
-// Package fake は port.Tracer の偽の実装。プロセスに取り付けず、テストが Run で関数の実行を起こす。
+// Package fake は port.Tracer のフェイク実装。プロセスにアタッチせず、テストが Run で関数の実行を起こす。
 package fake
 
 import (
@@ -14,11 +14,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は1つの取り付けで溜められるイベントの数。溢れた分は捨て、その数を Lost で知らせる
+// bufferSize は1つのアタッチで溜められるイベントの数。溢れた分は捨て、その数を Lost で知らせる
 // （port.TraceSession.Events の決まり）。
 const bufferSize = 4096
 
-// Call は、偽のプロセスの中での関数の1回の実行。
+// Call は、フェイクのプロセスの中での関数の1回の実行。
 type Call struct {
 	Function  string
 	Goroutine domain.GoroutineID
@@ -39,7 +39,7 @@ type Line struct {
 	Line int
 }
 
-// Tracer は port.Tracer の偽の実装。
+// Tracer は port.Tracer のフェイク実装。
 type Tracer struct {
 	mu        sync.Mutex
 	processes map[int]domain.Process
@@ -50,7 +50,7 @@ type Tracer struct {
 
 var _ port.Tracer = (*Tracer)(nil)
 
-// New は、processes に取り付けられる Tracer を返す。
+// New は、processes にアタッチできる Tracer を返す。
 func New(processes ...domain.Process) *Tracer {
 	t := &Tracer{processes: map[int]domain.Process{}, now: time.Now}
 	for _, p := range processes {
@@ -59,7 +59,7 @@ func New(processes ...domain.Process) *Tracer {
 	return t
 }
 
-// Reject は、これから取り付けるセッションの SetProbes に、定義 id を理由 reason で外させる（本物の追跡の方式が、バイナリと
+// Reject は、これからアタッチするセッションの SetProbes に、定義 id を理由 reason で外させる（本物の追跡の方式が、バイナリと
 // 合わない式を断るのと同じ）。
 func (t *Tracer) Reject(id domain.ProbeID, reason string) {
 	t.mu.Lock()
@@ -103,7 +103,7 @@ type session struct {
 	probes  []domain.Probe
 	events  chan domain.TracerEvent
 	closed  bool
-	// out は、溢れた分を捨てて数え、Lost で知らせる送り手。s.mu を持って使う。
+	// out は、溢れた分を捨てて数え、Lost で知らせる送信側。s.mu を持って使う。
 	out *lossy.Sender[domain.TracerEvent]
 }
 
@@ -193,7 +193,7 @@ func (s *session) event(probe domain.Probe, call Call, stack []domain.Frame, at 
 	}
 }
 
-// unopenable は、Ref を Children の中まで外した写しを返す。元の値は変えない。
+// unopenable は、Ref を Children の中まで外したコピーを返す。元の値は変えない。
 func unopenable(frames []domain.FrameValues) []domain.FrameValues {
 	if frames == nil {
 		return nil

@@ -2,7 +2,7 @@
 //
 // correlationrule/builtin は、組み込みのルールを CorrelationRuleSet の YAML のファイル（rules.yaml）で持つ。YAML は
 // 読むときに JSON に直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目が
-// あれば誤りにする。意味は internal/adapter/correlationrule/builtin/rule.go の Definition と同じ。
+// あればエラーにする。意味は internal/adapter/correlationrule/builtin/rule.go の Definition と同じ。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;

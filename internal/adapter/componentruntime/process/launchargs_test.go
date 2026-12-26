@@ -47,12 +47,12 @@ func TestLaunchArgs(t *testing.T) {
 			reqs: []domain.CertificateRequest{{Name: "serving", DNSNames: []string{"apiserver", "localhost"}, IPAddresses: []string{"10.0.0.2"}}},
 		},
 		{
-			name: "引数の知らない名前は誤り",
+			name: "引数の知らない名前はエラー",
 			def:  domain.ComponentDefinition{Args: []string{"{{nope}}"}},
 			err:  domain.ErrInvalidArgument,
 		},
 		{
-			name: "証明書の知らない名前も誤り",
+			name: "証明書の知らない名前もエラー",
 			def:  domain.ComponentDefinition{Certificates: []domain.CertificateRequest{{Name: "c", DNSNames: []string{"{{nope}}"}}}},
 			err:  domain.ErrInvalidArgument,
 		},

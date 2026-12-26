@@ -12,7 +12,7 @@ import (
 )
 
 // Start が DependsOn を確かめるのは、この Runtime が受け持つコンポーネント（Config.Components）への依存だけ。
-// 箱に分けたとき、ほかの箱に置いた依存の相手は、この Runtime では動いていなくても Start を止めない（#325）。
+// コンテナに分けたとき、ほかのコンテナに置いた依存の相手は、この Runtime では動いていなくても Start を止めない（#325）。
 // Components が空なら、今までどおり Catalog のすべてへの依存を確かめる。
 func TestStartChecksOnlyLocalDependencies(t *testing.T) {
 	for _, tc := range []struct {

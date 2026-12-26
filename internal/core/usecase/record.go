@@ -23,8 +23,8 @@ type RecorderConfig struct {
 	// ビルドに使った Go が古くて項目がなければ、その値だけを取り出さず、トレースの見出しに理由を残す
 	// （domain.TraceHeader.MissingValues）。nil なら調べず、項目のない定義は Tracer が断る。
 	Facts *FactCollector
-	// EditedLines は、書き換えた版を重ねてビルドしたプロセス（Target.Edit）で、行の観測を版の中身の行に移す。
-	// 版で書き換えた行と消した行の観測は付けない。nil なら移さない（版で行がずれたファイルでは違う行に付く）。
+	// EditedLines は、書き換えのバージョンを重ねてビルドしたプロセス（Target.Edit）で、行の観測をバージョンの中身の行に移す。
+	// バージョンで書き換えた行と消した行の観測は付けない。nil なら移さない（バージョンで行がずれたファイルでは違う行に付く）。
 	EditedLines *EditedProbeLines
 	// Rules は関連付けのルール。順に試し、Link の順もこの順にする。
 	Rules []port.CorrelationRule
@@ -36,17 +36,17 @@ type RecorderConfig struct {
 	// 続ける（UI は TraceService で読み直せる）。
 	Events port.EventPublisher
 	// Captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（docs/decisions/0019-detailed-functions.md の案G）。
-	// Captures か DetailedFunctions が nil ならスナップショットを取らない。スナップショットの取り付けや計画に失敗しても記録は止めない
+	// Captures か DetailedFunctions が nil ならスナップショットを取らない。スナップショットのアタッチや計画に失敗しても記録は止めない
 	// （TraceResult.CaptureSkips にスナップショットを取らなかったマークを残す）。
 	Captures port.Captures
 	// Net は、Service へのアクセスなど宛先が書き換わった接続を観測する実装（docs/decisions/0030-service-access-events.md）。
-	// nil なら観測しない。Start のときに、記録の対象（Start の targets）のコンポーネントすべてに取り付ける。関数の観測する
-	// 箇所の定義があるかとは関係なく取り付ける（#668）。取り付ける先のないコンポーネント（domain.ErrNotFound）は飛ばす。
+	// nil なら観測しない。Start のときに、記録の対象（Start の targets）のコンポーネントすべてにアタッチする。関数の観測する
+	// 箇所の定義があるかとは関係なくアタッチする（#668）。アタッチする先のないコンポーネント（domain.ErrNotFound）は飛ばす。
 	// どのコンポーネントにも付かなかったら OnError で知らせる。観測したアクセスは TraceStore.AppendAccess で足し、
 	// ステップと同じ ID の並びで関連付けのルールに渡す。
 	Net port.NetObserver
-	// OnError は、記録は続けるが知らせたい誤りを受け取る。いまは、Net があるのにどのコンポーネントにも接続の観測が
-	// 付かなかったとき（domain.ErrNotFound を包んだ誤り）に呼ぶ。nil なら捨てる。
+	// OnError は、記録は続けるが知らせたいエラーを受け取る。いまは、Net があるのにどのコンポーネントにも接続の観測が
+	// 付かなかったとき（domain.ErrNotFound を包んだエラー）に呼ぶ。nil なら捨てる。
 	OnError func(error)
 	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
 	DetailedFunctions DetailedFunctionLister
@@ -135,7 +135,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 }
 
 // probesFor は、t のプロセスに付ける観測する箇所の定義を Probes に入れて返す。ビルドしたバイナリにない項目を読む値は
-// 除く（fit）。ビルドに書き換えた版を重ねていれば、行の観測を版の中身の行に移し、版で書き換えた行と消した行の観測は除く
+// 除く（fit）。ビルドに書き換えのバージョンを重ねていれば、行の観測をバージョンの中身の行に移し、バージョンで書き換えた行と消した行の観測は除く
 // （EditedProbeLines）。
 func (r *Recorder) probesFor(ctx context.Context, t Target) (domain.FittedProbes, error) {
 	fitted, err := r.fit(ctx, t)
@@ -213,7 +213,7 @@ func (r *Recorder) withUnobserved(ctx context.Context, header domain.TraceHeader
 }
 
 // unobserved は、t のコンポーネントの観測しない定義を、参照先のソースに置けなかったもの、f で外したものの順に返す。前のものを
-// 引けなくても、後のものは誤りと一緒に返す。
+// 引けなくても、後のものはエラーと一緒に返す。
 func (r *Recorder) unobserved(ctx context.Context, t Target, f domain.FittedProbes) ([]domain.UnplacedProbe, error) {
 	us, err := r.probes.UnplacedFor(ctx, t.Process.Component, t.Source)
 	if err != nil {
@@ -223,7 +223,7 @@ func (r *Recorder) unobserved(ctx context.Context, t Target, f domain.FittedProb
 }
 
 // withDetailedFunctions は、probes のうち、component の詳しく記録する関数の中を観測する定義の Detail を
-// domain.DetailFull にした新しいスライスを返す。Tracer はその観測で値を深く写す（#598）。probes は書き換えない。
+// domain.DetailFull にした新しいスライスを返す。Tracer はその観測で値をディープコピーする（#598）。probes は書き換えない。
 // 純粋な関数。
 func withDetailedFunctions(probes []domain.Probe, component domain.ComponentName, detailed []domain.DetailedFunction) []domain.Probe {
 	keys := map[domain.DetailedFunctionKey]bool{}
@@ -244,7 +244,7 @@ func withDetailedFunctions(probes []domain.Probe, component domain.ComponentName
 type Target struct {
 	Process domain.Process
 	Source  domain.ResolvedSource
-	// Edit は、プロセスのビルドに重ねた書き換えの版（BuildSource.Edit）。重ねていなければ空。
+	// Edit は、プロセスのビルドに重ねた書き換えのバージョン（BuildSource.Edit）。重ねていなければ空。
 	Edit domain.EditVersionID
 }
 
@@ -255,7 +255,7 @@ type Recording struct {
 	object domain.SubmittedObject
 	// startup は、起動の記録（domain.TraceHeader.Startup）か。送信したデータに関係する処理に絞らない。
 	startup bool
-	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の知らせ）を書き手に
+	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の通知）を書き手に
 	// 渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan recorded
 
@@ -268,7 +268,7 @@ type Recording struct {
 	sessions []*boundSession
 	// roles は、観測する箇所ごとの、イベントの扱い（ステップの種類と、ステップにせず値を渡す相手）。
 	roles map[probeRef]probeRole
-	// unread は、コンポーネントごとの、最後に観測する箇所を置いたときに外した値と定義。Reload は、これにないものだけを誤りで
+	// unread は、コンポーネントごとの、最後に観測する箇所を置いたときに外した値と定義。Reload は、これにないものだけをエラーで
 	// 知らせる。
 	unread map[domain.ComponentName][]unreadPart
 	// declared は、トレースの見出しに書いた、観測しない定義。unplaced は、記録を始めたあとの Attach か Reload で置き直した
@@ -277,13 +277,13 @@ type Recording struct {
 	declared, unplaced map[domain.ComponentName][]domain.UnplacedProbe
 	// readers は、イベントを読み終えていない追跡のセッションの数。
 	readers int
-	// nets は、Start で取り付けた接続の観測。netReaders は、そのうち読み終えていないものの数。接続の観測は記録を
+	// nets は、Start でアタッチした接続の観測。netReaders は、そのうち読み終えていないものの数。接続の観測は記録を
 	// 続ける理由にしない（sessionCounts は追跡のセッションだけで決める）が、in を閉じるのは両方を読み終えてから。
 	nets       []port.NetSession
 	netReaders int
 	// sessionsChanged は、sessionCounts の結果が変わりうるたびに、空いていれば1つ送る。
 	sessionsChanged chan struct{}
-	// closed は、Stop を始めたこと。以降は Attach で取り付けない。inClosed は、in を閉じたこと。
+	// closed は、Stop を始めたこと。以降は Attach でアタッチしない。inClosed は、in を閉じたこと。
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
 	overhead *domain.Overhead
@@ -291,7 +291,7 @@ type Recording struct {
 	startError string
 	// submitFailure は、完了するときにトレースに入れる、送信の失敗（setSubmitFailure）。
 	submitFailure *domain.SubmitFailure
-	// captures は、Start で取り付けたスナップショットの取り付けと、届いたマーク。
+	// captures は、Start でアタッチしたスナップショットのアタッチと、届いたマーク。
 	captures *captureRun
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
@@ -299,7 +299,7 @@ type Recording struct {
 	// stepped は、書き手がステップを1つ保存するたびに、空いていれば1つ送る（Tracing が静かな時間を測るのに使う）。
 	stepped chan struct{}
 	// 下のフィールドは書き手だけが書く。done が閉じたあとは誰でも読める。observed と ids は同じ並び（ステップと
-	// アクセスを届いた順に並べる）。捨てた数の知らせも含め、どれも written で数える1つの ID の空間を共有する。
+	// アクセスを届いた順に並べる）。捨てた数の通知も含め、どれも written で数える1つの ID の空間を共有する。
 	observed []domain.Observation
 	ids      []domain.StepID
 	written  int
@@ -315,25 +315,25 @@ type Recording struct {
 // ID は記録しているトレースの ID。
 func (rec *Recording) ID() domain.TraceID { return rec.id }
 
-// Start は、targets のプロセスごとに観測する箇所を引いて追跡を取り付け、header でトレースを作って記録を始める。
+// Start は、targets のプロセスごとに観測する箇所を引いて追跡をアタッチし、header でトレースを作って記録を始める。
 // 届いたイベントは、届いた順にステップとしてすぐにトレースの保存先に足す（記録の途中でも TraceStore.Get で読める）。
-// 捨てた数の知らせ（domain.TracerEvent.Lost、domain.NetEvent.Lost）も、その位置にトレースの捨てた数の知らせとして足す。
+// 捨てた数の通知（domain.TracerEvent.Lost、domain.NetEvent.Lost）も、その位置にトレースの捨てた数の通知として足す。
 //
-// 観測する箇所の定義がないプロセスには追跡を取り付けない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
-// 追跡の方式が断った定義（式の誤りなど）は、それだけを外して記録を始め、理由と一緒に見出しに残す（TraceHeader.Unplaced）。
+// 観測する箇所の定義がないプロセスには追跡をアタッチしない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
+// 追跡の方式が断った定義（式のエラーなど）は、それだけを外して記録を始め、理由と一緒に見出しに残す（TraceHeader.Unplaced）。
 // どの定義も断られたら、起動の記録（TraceHeader.Startup）を除いて、理由を並べた domain.ErrInvalidArgument を返す。
-// 接続の観測（RecorderConfig.Net）は、定義があるかと関係なく targets のコンポーネントすべてに取り付ける。
-// 定義の取得、取り付け、観測する箇所の設定、トレースの作成のどれかに失敗したら、取り付けたものを外し、
+// 接続の観測（RecorderConfig.Net）は、定義があるかと関係なく targets のコンポーネントすべてにアタッチする。
+// 定義の取得、アタッチ、観測する箇所の設定、トレースの作成のどれかに失敗したら、アタッチしたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
-// トレースを作ったあと、詳しく記録する関数があるプロセスにスナップショットの取り付けをする（RecorderConfig.Captures）。
-// スナップショットは Start のときのプロセスにだけ取り付ける（記録の途中の Attach では取り付けない）。
+// トレースを作ったあと、詳しく記録する関数があるプロセスにスナップショットのアタッチをする（RecorderConfig.Captures）。
+// スナップショットは Start のときのプロセスにだけアタッチする（記録の途中の Attach ではアタッチしない）。
 // ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
 func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
 	return r.start(ctx, header, targets, targets)
 }
 
-// start は Start の中身。all は、記録のあいだに取り付けるすべてのコンポーネント（targets を含む。Tracing.RecordStart）。
-// 接続の観測をすべてに取り付け、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
+// start は Start の中身。all は、記録のあいだにアタッチするすべてのコンポーネント（targets を含む。Tracing.RecordStart）。
+// 接続の観測をすべてにアタッチし、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
 // ネットワークを見るので、まだ起動していないコンポーネントを含めてよい。
 func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets, all []Target) (*Recording, error) {
 	fitted := make([]domain.FittedProbes, len(targets))
@@ -384,15 +384,15 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	return rec, nil
 }
 
-// Attach は、記録の途中に target のプロセスへ追跡を取り付け、そのイベントも同じトレースに足す。記録の途中に
+// Attach は、記録の途中に target のプロセスへ追跡をアタッチし、そのイベントも同じトレースに足す。記録の途中に
 // 起動し直したコンポーネント（#124）の新しいプロセスを追い続けるのに使う。観測する箇所の定義がなければ何もしない。
 //
-// どのセッションのイベントも終わったあとでも、Stop を始めるまでは取り付ける（古いプロセスが終わってから
-// 新しいプロセスができるため）。Stop を始めたあとは取り付けず、domain.ErrTraceFinished を返す。定義の取得、
-// 取り付け、観測する箇所の設定に失敗したら、取り付けたものを外してエラーを返す（記録は続ける）。追跡の方式が断った定義は
+// どのセッションのイベントも終わったあとでも、Stop を始めるまではアタッチする（古いプロセスが終わってから
+// 新しいプロセスができるため）。Stop を始めたあとはアタッチせず、domain.ErrTraceFinished を返す。定義の取得、
+// アタッチ、観測する箇所の設定に失敗したら、アタッチしたものを外してエラーを返す（記録は続ける）。追跡の方式が断った定義は
 // それだけを外し、完了するときにトレースに残す（TraceResult.Unplaced）。
 // 同じプロセス（コンポーネントと PID）に、イベントの終わっていないセッションがもうあれば何もしない（Reload と
-// 起動し直しの知らせが重なっても、二重に取り付けない）。
+// 起動し直しの通知が重なっても、二重にアタッチしない）。
 func (rec *Recording) Attach(ctx context.Context, t Target) error {
 	rec.reloadMu.Lock()
 	defer rec.reloadMu.Unlock()
@@ -435,7 +435,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 	return unread, nil
 }
 
-// sessionCounts は、取り付けたセッションの数を返す。
+// sessionCounts は、アタッチしたセッションの数を返す。
 func (rec *Recording) sessionCounts() sessionCounts {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
@@ -461,8 +461,8 @@ func (rec *Recording) signalSessions() {
 }
 
 // Reload は、記録の途中に観測する箇所の定義が変わったとき（#399）、targets のプロセスごとに定義を引き直して反映する。
-// 取り付けているプロセスには SetProbes で置き換え（定義がなくなったら空にして観測をやめる）、取り付けていない
-// プロセスに定義ができたら Attach で取り付ける。プロセスは止めない。置き換えた定義は、その後に観測したイベントに
+// アタッチしているプロセスには SetProbes で置き換え（定義がなくなったら空にして観測をやめる）、アタッチしていない
+// プロセスに定義ができたら Attach でアタッチする。プロセスは止めない。置き換えた定義は、その後に観測したイベントに
 // だけ効く（port.TraceSession.SetProbes）。外した箇所の、置き換える前のイベントはステップとして残る。
 //
 // Stop を始めたあとは何もせず domain.ErrTraceFinished を返す。プロセスごとの失敗は、残りのプロセスを試してから
@@ -550,7 +550,7 @@ func setProbes(ctx context.Context, s port.TraceSession, f domain.FittedProbes) 
 	return f, nil
 }
 
-// live は、p に取り付けていて、イベントがまだ終わっていないセッションを返す。なければ nil。
+// live は、p にアタッチしていて、イベントがまだ終わっていないセッションを返す。なければ nil。
 func (rec *Recording) live(p domain.Process) *boundSession {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
@@ -563,7 +563,7 @@ func (rec *Recording) live(p domain.Process) *boundSession {
 }
 
 // MarkRestart は、記録の途中にコンポーネントを起動し直したマークをトレースに足す。完了したトレースには
-// domain.ErrTraceFinished を返す（TraceStore.AppendRestart の誤り）。
+// domain.ErrTraceFinished を返す（TraceStore.AppendRestart のエラー）。
 func (rec *Recording) MarkRestart(ctx context.Context, mark domain.RestartMark) error {
 	if err := rec.r.store.AppendRestart(ctx, rec.id, mark); err != nil {
 		return fmt.Errorf("mark restart of %s in trace %s: %w", mark.Component, rec.id, err)
@@ -581,7 +581,7 @@ func (rec *Recording) isClosed() bool {
 	return rec.closed
 }
 
-// boundSession は、取り付けたセッションと、その対象。ended は、セッションのイベントが終わったこと（rec.mu で守る）。
+// boundSession は、アタッチしたセッションと、その対象。ended は、セッションのイベントが終わったこと（rec.mu で守る）。
 type boundSession struct {
 	s      port.TraceSession
 	target Target
@@ -660,8 +660,8 @@ type probeRef struct {
 	probe     domain.ProbeID
 }
 
-// write は、届いたものを保存先に足す。イベントはステップに、アクセスはトレースのアクセスに、捨てた数の知らせは
-// トレースの捨てた数の知らせにする。ID は届いた順に、どれにも1つの並びで振る。保存に失敗したら、以降は保存せずに
+// write は、届いたものを保存先に足す。イベントはステップに、アクセスはトレースのアクセスに、捨てた数の通知は
+// トレースの捨てた数の通知にする。ID は届いた順に、どれにも1つの並びで振る。保存に失敗したら、以降は保存せずに
 // 読み捨てる（追跡の方式を詰まらせない）。失敗は Stop が返す。アクセスは静かな時間を測るときのステップに数えない
 // （送信と関係なく届きうるので）。ステップにしない観測（domain.Probe.CarryTo）のイベントは、保存せず、ID も振らずに、
 // 取り出した値を、渡す相手のイベントのために覚える。
@@ -726,7 +726,7 @@ func (rec *Recording) writeAccess(ctx context.Context, id domain.StepID, o domai
 	return nil
 }
 
-// writeLoss は、捨てた数の知らせを、トレースの捨てた数の知らせにして足す。観測ではないので、関連付けには渡さない。
+// writeLoss は、捨てた数の通知を、トレースの捨てた数の通知にして足す。観測ではないので、関連付けには渡さない。
 // 静かな時間を測るときは、ステップと同じく数える（追跡の方式が動いていることを表すので）。
 func (rec *Recording) writeLoss(ctx context.Context, id domain.StepID, l domain.LostEvents) error {
 	loss := domain.TraceLoss{ID: id, Lost: l}
@@ -754,8 +754,8 @@ func (rec *Recording) signalStepped() {
 	}
 }
 
-// recorded は、記録の書き手（write）に届くもの。観測（ステップになるイベントかアクセス）と、捨てた数の知らせの
-// どちらか1つだけを observed と lost に持つ。捨てた数の知らせは観測ではないので、関連付けのルールには渡さない。
+// recorded は、記録の書き手（write）に届くもの。観測（ステップになるイベントかアクセス）と、捨てた数の通知の
+// どちらか1つだけを observed と lost に持つ。捨てた数の通知は観測ではないので、関連付けのルールには渡さない。
 type recorded struct {
 	observed *domain.Observation
 	lost     *domain.LostEvents
@@ -767,7 +767,7 @@ func observedRecord(o domain.Observation) recorded { return recorded{observed: &
 func lostRecord(l domain.LostEvents) recorded      { return recorded{lost: &l} }
 
 // tracerRecord は、追跡が流したものを、書き手に渡すものにする。決まり（domain.TracerEvent.Validate）を満たさない
-// ものは、黙って捨てずに、取り付けたコンポーネント component の1件の知らせにする。
+// ものは、黙って捨てずに、アタッチしたコンポーネント component の1件の通知にする。
 func tracerRecord(e domain.TracerEvent, component domain.ComponentName) recorded {
 	switch {
 	case e.Validate() != nil:
@@ -779,7 +779,7 @@ func tracerRecord(e domain.TracerEvent, component domain.ComponentName) recorded
 }
 
 // netRecord は、接続の観測が流したものを、書き手に渡すものにする。決まり（domain.NetEvent.Validate）を満たさない
-// ものも、黙って捨てずに1件の知らせにする。
+// ものも、黙って捨てずに1件の通知にする。
 func netRecord(e domain.NetEvent) recorded {
 	switch {
 	case e.Validate() != nil:
@@ -928,7 +928,7 @@ func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []do
 	return result
 }
 
-// Stop は、すべての取り付けを外して残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
+// Stop は、すべてデタッチして残りのイベントを読み終え、ステップどうしの関連付けとまとまりを計算して
 // トレースを完了し、完了したトレースを返す。2回目以降は1回目と同じ結果を返す。RecorderConfig.Objects があれば、
 // 送信したデータに関係しないステップを TraceResult.Unrelated に記す（ステップは消さない）。起動の記録
 // （TraceHeader.Startup）では、送信したデータがないので記さない。
@@ -937,7 +937,7 @@ func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []do
 //
 // ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
 // 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
-// トレースを完了してから、取り外しのエラーを返す。スナップショットの取り付けも、追跡を外したあとに外し、届いたマークを
+// トレースを完了してから、取り外しのエラーを返す。スナップショットのアタッチも、追跡を外したあとに外し、届いたマークを
 // TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
 	rec.stopOnce.Do(func() { rec.trace, rec.stopErr = rec.stop(ctx) })

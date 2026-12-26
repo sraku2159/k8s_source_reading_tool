@@ -60,7 +60,7 @@ export function reduceDisplay(state: DisplayState, action: DisplayAction, option
 /**
  * time に起きたイベントが、now（ms）の時点で maxAgeMs より古いか。時刻のないイベントは古いとみなさない。
  *
- * ページを読み込むと、イベントの流れはバックエンドが覚えている最も古いイベントから届く（api/ui/v1 の
+ * ページを読み込むと、イベントのストリームはバックエンドが覚えている最も古いイベントから届く（api/ui/v1 の
  * WatchEventsRequest.after が空のとき）。その中の前の記録の位置で強調しないよう、強調を消すまでの長さより古い位置は
  * 捨てる。
  */

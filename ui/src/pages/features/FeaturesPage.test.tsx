@@ -7,7 +7,7 @@ import { renderAt } from "../../testing/routeContract";
 
 afterEach(cleanup);
 
-/** 外の定義を読み直すと、etcd のビルドが使えるようになる偽の FeatureService。lists は一覧を取った回数。 */
+/** 外の定義を読み直すと、etcd のビルドが使えるようになるフェイクの FeatureService。lists は一覧を取った回数。 */
 function fakeFeatures() {
   let reloaded = false;
   let lists = 0;

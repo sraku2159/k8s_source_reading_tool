@@ -24,7 +24,7 @@ const viewCloseTimeout = 10 * time.Second
 // ID で引く表。どの操作も使わないまま idle が過ぎたダンプは、閉じて表から外す。
 type openViews struct {
 	idle time.Duration
-	// onError は、使われないダンプを閉じるときの誤りを受け取る。
+	// onError は、使われないダンプを閉じるときのエラーを受け取る。
 	onError func(error)
 
 	mu    sync.Mutex
@@ -41,7 +41,7 @@ type openView struct {
 	timer *time.Timer
 }
 
-// newOpenViews は openViews を返す。idle が 0 以下なら DefaultViewIdle、onError が nil なら誤りを捨てる。
+// newOpenViews は openViews を返す。idle が 0 以下なら DefaultViewIdle、onError が nil ならエラーを捨てる。
 func newOpenViews(idle time.Duration, onError func(error)) *openViews {
 	if idle <= 0 {
 		idle = DefaultViewIdle

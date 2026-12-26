@@ -29,7 +29,7 @@ type Output struct {
 }
 
 // Run は、env の環境変数を足して binary --help を実行し、出力を返す。出力はパイプに向けるので、端末の幅で折り返さない。
-// 終了コードが 0 でなくても誤りにしない（解析できるかは呼ぶ側が決める）。シグナルで終わったときは、出力が途中までかもしれないので
+// 終了コードが 0 でなくてもエラーにしない（解析できるかは呼ぶ側が決める）。シグナルで終わったときは、出力が途中までかもしれないので
 // 返さない。読み取れない理由（時間切れ、実行できない、シグナルで終わった、出力が大きすぎる）は domain.UnknownError で付ける。
 func Run(ctx context.Context, binary string, env []string) (Output, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)

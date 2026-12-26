@@ -10,8 +10,8 @@ import (
 )
 
 // layoutCommand は、up が作るフェーズ1の構成の定義を JSON で書き出すサブコマンド。並べ方の型（layout.yaml）には
-// 箱の一覧を書かないので、組み立てた結果をこれで見る（docs/decisions/0017-runtime-layout-as-data.md の「決めたこと」の4）。
-// 箱もイメージも作らない。
+// コンテナの一覧を書かないので、組み立てた結果をこれで見る（docs/decisions/0017-runtime-layout-as-data.md の「決めたこと」の4）。
+// コンテナもイメージも作らない。
 const layoutCommand = "layout"
 
 // runLayout は、組み込みのコンポーネントと up が使うイメージの名前で組み立てた構成の定義を、stdout に JSON で書く。
@@ -20,7 +20,7 @@ func runLayout(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("kaidoku-dev "+layoutCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "使い方: kaidoku-dev %s\n\nup が作るフェーズ1の構成の定義（箱、置き場、ネットワーク、ポート）を JSON で書き出す。何も作らない。\n", layoutCommand)
+		fmt.Fprintf(fs.Output(), "使い方: kaidoku-dev %s\n\nup が作るフェーズ1の構成の定義（コンテナ、ボリューム、ネットワーク、ポート）を JSON で書き出す。何も作らない。\n", layoutCommand)
 	}
 	if err := fs.Parse(args); err != nil {
 		return err

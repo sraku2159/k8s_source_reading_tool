@@ -30,13 +30,13 @@ func serve(t *testing.T, p *eventrpc.Publisher) uiv1connect.EventServiceClient {
 	return uiv1connect.NewEventServiceClient(srv.Client(), srv.URL)
 }
 
-// watch は、after から流れを読み、届いたメッセージを順にチャネルに流す。流れが終わるか ctx が終わると閉じる。
+// watch は、after からストリームを読み、届いたメッセージを順にチャネルに流す。ストリームが終わるか ctx が終わると閉じる。
 func watch(ctx context.Context, client uiv1connect.EventServiceClient, after string) (<-chan *uiv1.WatchEventsResponse, error) {
 	stream, err := client.WatchEvents(ctx, connect.NewRequest(&uiv1.WatchEventsRequest{After: after}))
 	if err != nil {
 		return nil, err
 	}
-	// 最初のメッセージ（Heartbeat）か誤りが来るまで待ち、流れを始められたかを見分ける。
+	// 最初のメッセージ（Heartbeat）かエラーが来るまで待ち、ストリームを始められたかを見分ける。
 	if !stream.Receive() {
 		_ = stream.Close()
 		return nil, stream.Err()
@@ -155,7 +155,7 @@ func TestSlowSubscriberDoesNotBlockPublish(t *testing.T) {
 	}
 }
 
-// readKinds は、after から流れを読み、Heartbeat を除いた want 個のメッセージの種類を返す。
+// readKinds は、after からストリームを読み、Heartbeat を除いた want 個のメッセージの種類を返す。
 func readKinds(t *testing.T, client uiv1connect.EventServiceClient, after string, want int) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -228,7 +228,7 @@ func TestEventsDroppedWhenCursorIsTooOld(t *testing.T) {
 	if len(got) != 2 || got[0] != "dropped" || got[1] != string(domain.UIEventLog) {
 		t.Fatalf("got %v, want dropped and then log", got)
 	}
-	// 続きを指定しない新しい流れには、欠けたことを知らせない。
+	// 続きを指定しない新しいストリームには、欠けたことを知らせない。
 	if got := readKinds(t, client, "", 1); len(got) != 1 || got[0] != string(domain.UIEventLog) {
 		t.Errorf("fresh stream got %v first, want log", got)
 	}

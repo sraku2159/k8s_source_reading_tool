@@ -20,7 +20,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Gateway は、Pod の既定の経路の行き先。Node の側のすべての veth に置く。
+// Gateway は、Pod のデフォルトの経路の行き先。Node の側のすべての veth に置く。
 var Gateway = netip.MustParseAddr("169.254.1.1")
 
 // podInterface は、サンドボックスの中の veth の名前。
@@ -127,7 +127,7 @@ func hostInterface(uid string) string {
 	return fmt.Sprintf("kd%08x", h.Sum32())
 }
 
-// create は、spec のサンドボックスを ip で作る。途中で失敗したら、作った分を消してから誤りを返す。
+// create は、spec のサンドボックスを ip で作る。途中で失敗したら、作った分を消してからエラーを返す。
 func create(spec agent.SandboxSpec, ip netip.Addr) (_ *sandbox, err error) {
 	ns, err := newNamespace()
 	if err != nil {
@@ -164,7 +164,7 @@ func onLockedThread(fn func() (restored bool, err error)) error {
 	return <-done
 }
 
-// switchBack は、スレッドの namespace を orig に戻し、戻せたかと誤りを返す。
+// switchBack は、スレッドの namespace を orig に戻し、戻せたかとエラーを返す。
 func switchBack(orig netns.NsHandle, err error) (bool, error) {
 	if restoreErr := netns.Set(orig); restoreErr != nil {
 		return false, errors.Join(err, fmt.Errorf("restore network namespace: %w", restoreErr))

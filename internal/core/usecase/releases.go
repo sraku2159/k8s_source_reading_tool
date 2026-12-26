@@ -117,7 +117,7 @@ func (k *KnownReleases) checked() []ReleaseTags {
 type ReleaseListConfig struct {
 	Catalog port.ComponentCatalog
 	Sources port.SourceCatalog
-	// Known は、確かめた結果の置き場。
+	// Known は、確かめた結果の保存先。
 	Known *KnownReleases
 	// Tags は、リポジトリ location のタグを、リモートに聞いて返す。ほかのリポジトリの分と同時に呼ぶ。
 	Tags func(ctx context.Context, location string) ([]domain.SourceTag, error)
@@ -203,7 +203,7 @@ func builtFrom(name domain.SourceName, defs []domain.ComponentDefinition) []doma
 }
 
 // check は、locations のうち確かめ直すもの（releaseCheck.due）をリモートに確かめ、結果を覚えて残す。確かめ直すものがなければ、
-// ほかの確かめの途中でも待たない。確かめの失敗は、覚えるだけで誤りにしない。error を返すのは ctx が終わったときだけで、それまでに
+// ほかの確かめの途中でも待たない。確かめの失敗は、覚えるだけでエラーにしない。error を返すのは ctx が終わったときだけで、それまでに
 // 確かめられたものは残す。
 func (l *ReleaseList) check(ctx context.Context, locations []string, refresh bool) error {
 	asked := l.cfg.Now()

@@ -32,10 +32,10 @@ type StartPreviewConfig struct {
 	Sources port.SourceCatalog
 	Data    port.DataVersions
 	// LocalDependency は、依存元の参照先 from の依存の情報から、規則 rule の依存のバージョンを、手元にあるソースだけで読む。
-	// ネットワークは読まず、手元になければ誤りを返す。nil なら、前の起動で読んだものだけを使う。
+	// ネットワークは読まず、手元になければエラーを返す。nil なら、前の起動で読んだものだけを使う。
 	LocalDependency func(ctx context.Context, rule domain.DependencyRule, from domain.SourceSpec) (domain.DependencyVersion, error)
 	// LocalGo は、参照先 spec のビルドに使う Go を、手元にあるソースだけで決める。ネットワークは読まず、ソースが
-	// 手元になければ domain.ErrNotFound を、手元にあっても決められなければほかの誤りを返す。nil なら、Go はどれも決まらず、ソースが
+	// 手元になければ domain.ErrNotFound を、手元にあっても決められなければほかのエラーを返す。nil なら、Go はどれも決まらず、ソースが
 	// 手元にあるかも分からないとする。
 	LocalGo func(ctx context.Context, spec domain.SourceSpec) (domain.GoChoice, error)
 }

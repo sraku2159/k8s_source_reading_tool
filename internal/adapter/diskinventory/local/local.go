@@ -25,7 +25,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Dir は、置き場のディレクトリ1つ。
+// Dir は、ディレクトリ1つ。
 type Dir struct {
 	Kind domain.DiskKind
 	// Path は絶対パス。なければ飛ばす。
@@ -40,14 +40,14 @@ type Dir struct {
 type Config struct {
 	// Root は、大きさと空きを調べるディスクにあるディレクトリ（絶対パス）。
 	Root string
-	// Sources は、取り出したソースの置き場（絶対パス）。
+	// Sources は、取り出したソースのディレクトリ（絶対パス）。
 	Sources string
 	// BuildOutputs は、取り出したソースの直下で、ビルドの出力とキャッシュを置くディレクトリの名前。
 	BuildOutputs []string
-	// GitCache は、ソースの取得（sourcefetcher/git）に渡す git の履歴の置き場（絶対パス）。その中のクローン
+	// GitCache は、ソースの取得（sourcefetcher/git）に渡す git の履歴のディレクトリ（絶対パス）。その中のクローン
 	// （gitrepo.ClonesDir）からコミットのタグを読む。空ならタグを付けない。
 	GitCache string
-	// Dirs は、ソースのほかの置き場。
+	// Dirs は、ソースのほかのディレクトリ。
 	Dirs []Dir
 }
 
@@ -124,7 +124,7 @@ func (i *Inventory) Entries(ctx context.Context) ([]domain.DiskEntry, error) {
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
-		// ctx が終わったら、どの誤りも同じになるので1つだけにする。
+		// ctx が終わったら、どのエラーも同じになるので1つだけにする。
 		return nil, fmt.Errorf("disk inventory: %w", cmp.Or(ctx.Err(), err))
 	}
 	return out, nil
@@ -195,7 +195,7 @@ func (i *Inventory) versions(ctx context.Context) ([]target, error) {
 	return out, nil
 }
 
-// tags は、commit に付いたタグを、git の履歴の置き場にあるリポジトリから読む。/ を含むタグ（etcd の api/v3.6.8 など、
+// tags は、commit に付いたタグを、git の履歴のディレクトリにあるリポジトリから読む。/ を含むタグ（etcd の api/v3.6.8 など、
 // リポジトリの中のモジュールのもの）は除く。読めないリポジトリは飛ばす（タグは画面に出すだけなので、一覧は止めない）。
 func (i *Inventory) tags(ctx context.Context, commit string) ([]string, error) {
 	if i.cfg.GitCache == "" || !gitrepo.IsCommitHash(commit) {

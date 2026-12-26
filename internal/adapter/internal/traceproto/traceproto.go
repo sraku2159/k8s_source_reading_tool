@@ -1,5 +1,5 @@
 // Package traceproto は、api/trace/v1 のメッセージと domain のトレースの型を行き来する変換を持つ
-// （docs/decisions/0012-portable-formats.md）。トレースの保存形式（tracestore/file、版 4）と UI の API（httpapi）のように、
+// （docs/decisions/0012-portable-formats.md）。トレースの保存形式（tracestore/file、バージョン 4）と UI の API（httpapi）のように、
 // 同じメッセージを使うアダプターが共有する。アダプターどうしで import しないよう、ここに置く。
 //
 // どの変換も I/O を持たない純粋な関数で、往復で reflect.DeepEqual が成り立つように、ゼロ値と空の並びを nil に、
@@ -20,8 +20,8 @@ import (
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 )
 
-// ErrUnknownOperation は、送信の操作が作成、更新、削除、patch、apply のどれでもないこと。どの domain の誤りに当てるかは、使う側が決める
-// （保存形式では受け付けない入力、UI の API では保存先の中身の誤り）。
+// ErrUnknownOperation は、送信の操作が作成、更新、削除、patch、apply のどれでもないこと。どの domain のエラーに当てるかは、使う側が決める
+// （保存形式では受け付けない入力、UI の API では保存先の中身のエラー）。
 var ErrUnknownOperation = errors.New("unknown operation")
 
 var operations = map[domain.Operation]tracev1.Operation{
@@ -32,7 +32,7 @@ var operations = map[domain.Operation]tracev1.Operation{
 	domain.OperationApply:  tracev1.Operation_OPERATION_APPLY,
 }
 
-// OperationToProto は、空の操作を UNSPECIFIED にする。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+// OperationToProto は、空の操作を UNSPECIFIED にする。知らない操作なら ErrUnknownOperation を包んだエラーを返す。
 func OperationToProto(op domain.Operation) (tracev1.Operation, error) {
 	if op == "" {
 		return tracev1.Operation_OPERATION_UNSPECIFIED, nil
@@ -57,7 +57,7 @@ func OperationFromProto(p tracev1.Operation) (domain.Operation, error) {
 	return "", fmt.Errorf("%w %v", ErrUnknownOperation, p)
 }
 
-// HeaderToProto は、トレースの頭の情報を変換する。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+// HeaderToProto は、トレースの頭の情報を変換する。知らない操作なら ErrUnknownOperation を包んだエラーを返す。
 func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 	obj, err := SubmittedObjectToProto(h.Object)
 	if err != nil {
@@ -176,7 +176,7 @@ func sourcesFromProto(m map[string]*commonv1.ResolvedSource) map[domain.Componen
 	})
 }
 
-// EditsToProto は、コンポーネントの名前ごとの書き換えの版の ID を、名前から ID への map に変換する。空なら nil を返す。
+// EditsToProto は、コンポーネントの名前ごとの書き換えのバージョンの ID を、名前から ID への map に変換する。空なら nil を返す。
 func EditsToProto(edits map[domain.ComponentName]domain.EditVersionID) map[string]string {
 	return mapEntries(edits, func(name domain.ComponentName, id domain.EditVersionID) (string, string) {
 		return string(name), string(id)
@@ -204,7 +204,7 @@ func mapEntries[K1, K2 comparable, V1, V2 any](m map[K1]V1, f func(K1, V1) (K2, 
 	return out
 }
 
-// SubmittedObjectToProto は、送信したオブジェクトを変換する。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+// SubmittedObjectToProto は、送信したオブジェクトを変換する。知らない操作なら ErrUnknownOperation を包んだエラーを返す。
 func SubmittedObjectToProto(o domain.SubmittedObject) (*tracev1.SubmittedObject, error) {
 	op, err := OperationToProto(o.Operation)
 	if err != nil {
@@ -218,7 +218,7 @@ func SubmittedObjectToProto(o domain.SubmittedObject) (*tracev1.SubmittedObject,
 	}, nil
 }
 
-// HeaderFromProto は HeaderToProto の逆。知らない操作なら ErrUnknownOperation を包んだ誤りを返す。
+// HeaderFromProto は HeaderToProto の逆。知らない操作なら ErrUnknownOperation を包んだエラーを返す。
 func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 	obj, err := SubmittedObjectFromProto(p.GetObject())
 	if err != nil {
@@ -295,7 +295,7 @@ func StepToProto(s domain.Step) *tracev1.Step {
 	}
 }
 
-// StepFromProto は StepToProto の逆。版 4 までの捨てた数のステップ（lost）は読まない（StepLostFromProto で読む）。
+// StepFromProto は StepToProto の逆。バージョン 4 までの捨てた数のステップ（lost）は読まない（StepLostFromProto で読む）。
 func StepFromProto(p *tracev1.Step) domain.Step {
 	return domain.Step{
 		ID:        domain.StepID(p.GetId()),
@@ -311,10 +311,10 @@ func StepFromProto(p *tracev1.Step) domain.Step {
 	}
 }
 
-// StepLostFromProto は、版 4 までの捨てた数のステップ（lost が 0 より大きい Step）を、捨てた数の知らせにして返す。
+// StepLostFromProto は、バージョン 4 までの捨てた数のステップ（lost が 0 より大きい Step）を、捨てた数の通知にして返す。
 // 捨てた数のステップでなければ false を返す。
 func StepLostFromProto(p *tracev1.Step) (domain.TraceLoss, bool) {
-	// 版 4 までの記録を読むために、使わなくなった項目を読む。
+	// バージョン 4 までの記録を読むために、使わなくなった項目を読む。
 	n := p.GetLost()
 	if n <= 0 {
 		return domain.TraceLoss{}, false
@@ -325,7 +325,7 @@ func StepLostFromProto(p *tracev1.Step) (domain.TraceLoss, bool) {
 	}, true
 }
 
-// LossToProto は、トレースの中の捨てた数の知らせを変換する。
+// LossToProto は、トレースの中の捨てた数の通知を変換する。
 func LossToProto(l domain.TraceLoss) *tracev1.Loss {
 	return &tracev1.Loss{
 		Id:        string(l.ID),
@@ -347,7 +347,7 @@ func LossFromProto(p *tracev1.Loss) domain.TraceLoss {
 	}
 }
 
-// SnapshotMarkToProto は、スナップショットの印を変換する。
+// SnapshotMarkToProto は、スナップショットのマークを変換する。
 func SnapshotMarkToProto(m domain.SnapshotMark) *tracev1.SnapshotMark {
 	return &tracev1.SnapshotMark{Id: string(m.ID), TakenAt: commonproto.TimeToProto(m.TakenAt)}
 }
@@ -357,7 +357,7 @@ func SnapshotMarkFromProto(p *tracev1.SnapshotMark) domain.SnapshotMark {
 	return domain.SnapshotMark{ID: domain.SnapshotID(p.GetId()), TakenAt: commonproto.TimeFromProto(p.GetTakenAt())}
 }
 
-// RestartMarkToProto は、起動し直したことの印を変換する。
+// RestartMarkToProto は、起動し直したことのマークを変換する。
 func RestartMarkToProto(m domain.RestartMark) *tracev1.RestartMark {
 	return &tracev1.RestartMark{Component: string(m.Component), At: commonproto.TimeToProto(m.At), Reason: string(m.Reason)}
 }
@@ -421,7 +421,7 @@ func flowTupleFromProto(p *tracev1.FlowTuple) domain.FlowTuple {
 	return domain.FlowTuple{SrcIP: p.GetSrcIp(), SrcPort: int(p.GetSrcPort()), DstIP: p.GetDstIp(), DstPort: int(p.GetDstPort())}
 }
 
-// CaptureMarkToProto は、記録中に取った写しの印を変換する。
+// CaptureMarkToProto は、記録中に取ったコピーのマークを変換する。
 func CaptureMarkToProto(m domain.CaptureMark) *tracev1.CaptureMark {
 	return &tracev1.CaptureMark{
 		Capture: string(m.Capture), Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),
@@ -451,7 +451,7 @@ func CaptureDeletionFromProto(p *tracev1.CaptureDeletion) domain.CaptureDeletion
 	}
 }
 
-// CaptureSkipMarkToProto は、写さなかった印を変換する。
+// CaptureSkipMarkToProto は、コピーしなかったマークを変換する。
 func CaptureSkipMarkToProto(m domain.CaptureSkipMark) *tracev1.CaptureSkipMark {
 	return &tracev1.CaptureSkipMark{
 		Component: string(m.Component), Function: m.Function, Goroutine: int64(m.Goroutine),

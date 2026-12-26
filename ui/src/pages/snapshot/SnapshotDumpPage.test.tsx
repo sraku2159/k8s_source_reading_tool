@@ -19,7 +19,7 @@ const handler = {
 };
 const main = { function: "main.main", file: "cmd/kube-apiserver/apiserver.go", line: 33n };
 
-/** goroutine を2つ持つダンプの偽の SnapshotService。受けた要求を覚える。 */
+/** goroutine を2つ持つダンプのフェイクの SnapshotService。受けた要求を覚える。 */
 function fakeDump(overrides: Partial<FakeServices["snapshots"]> = {}) {
   const stacks: GetSnapshotStackRequest[] = [];
   const loads: LoadSnapshotValueRequest[] = [];

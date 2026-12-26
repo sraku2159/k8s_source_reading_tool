@@ -14,7 +14,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
 )
 
-// SourceEdits は、読む画面やエージェントがソースを書き換えた版を残し、返す（usecase.SourceEditor が満たす）。
+// SourceEdits は、読む画面やエージェントがソースを書き換えたバージョンを残し、返す（usecase.SourceEditor が満たす）。
 type SourceEdits interface {
 	Save(ctx context.Context, req usecase.EditRequest) (domain.EditVersionID, error)
 	List(ctx context.Context, component domain.ComponentName) ([]domain.EditVersion, error)
@@ -25,7 +25,7 @@ var _ SourceEdits = (*usecase.SourceEditor)(nil)
 
 // sourceEditService は SourceEditService の実装。
 type sourceEditService struct {
-	// edits は版の置き場。nil なら failed_precondition を返す。
+	// edits はバージョンの保存先。nil なら failed_precondition を返す。
 	edits SourceEdits
 }
 
@@ -33,7 +33,7 @@ var _ uiv1connect.SourceEditServiceHandler = sourceEditService{}
 
 var errNoSourceEdits = fmt.Errorf("source edits are not configured: %w", domain.ErrNotReady)
 
-// ready は、版の置き場がなければ failed_precondition を返す。
+// ready は、バージョンの保存先がなければ failed_precondition を返す。
 func (s sourceEditService) ready() error {
 	if s.edits == nil {
 		return toConnectError(errNoSourceEdits)

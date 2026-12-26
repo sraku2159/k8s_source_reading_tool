@@ -6,9 +6,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// FactSource は、参照先で使える機能を決めるための事実を調べる（拡張点: 事実の出どころの追加。
+// FactSource は、参照先で使える機能を決めるための事実を調べる（拡張点: 事実の取得元の追加。
 // docs/decisions/0036-dynamic-capabilities.md の案B）。--help、バイナリの DWARF、クラスタの discovery のように、
-// 出どころごとに実装を1つ作る。事実から候補を選ぶ処理（domain.SelectCandidate）は I/O を持たず、I/O はここだけが持つ。
+// 取得元ごとに実装を1つ作る。事実から候補を選ぶ処理（domain.SelectCandidate）は I/O を持たず、I/O はここだけが持つ。
 type FactSource interface {
 	// Kinds は、この実装が調べる事実の種類を返す。1つ以上で、重ならない。いつ呼んでも同じものを返す。
 	Kinds() []domain.FactKind

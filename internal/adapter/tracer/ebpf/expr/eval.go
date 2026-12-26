@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-// vtype は評価の木の値の型。
+// vtype は評価のツリーの値の型。
 type vtype uint8
 
 const (
@@ -20,7 +20,7 @@ func (t vtype) String() string {
 	return [...]string{"?", "integer", "boolean", "string", "nil", "pointer, slice or interface"}[t]
 }
 
-// node は評価の木の節。op が 0 なら葉で、konst なら k が定数、そうでなければ leaf が読む手順の結果の場所。
+// node は評価のツリーのノード。op が 0 なら葉で、konst なら k が定数、そうでなければ leaf が読む手順の結果の場所。
 type node struct {
 	op   token.Token
 	l, r *node
@@ -46,7 +46,7 @@ type value struct {
 // Eval は、読む手順の結果 f の上で、条件と取り出す式を評価する。条件を満たさないか、条件の値を読めないときは
 // match が false。取り出した値の文字列は 0008 の「取り出した値の文字列」の決まりに従う（文字列は引用符なし、
 // 整数は10進、真偽値は true か false、読めない値は空）。bias は、対象のプロセスが読み込まれた位置と、
-// バイナリの番地の差（位置に依存しないビルドでなければ 0）。
+// バイナリのアドレスの差（位置に依存しないビルドでなければ 0）。
 func (p *Program) Eval(f Frame, bias uint64) (match bool, extracted []string) {
 	if p.cond != nil {
 		v := p.cond.eval(f, bias)

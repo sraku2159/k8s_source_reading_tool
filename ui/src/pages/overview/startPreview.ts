@@ -158,7 +158,7 @@ export function dataRisk(data: readonly DataPreview[]): "older" | "newer" | "eit
   return changed.length > 0 ? "newer" : undefined;
 }
 
-/** 手元になく、起動のときに取り出すソースの知らせ。同じバージョンは1つにまとめる。どれも手元にあるか、分からなければ undefined。 */
+/** 手元になく、起動のときに取り出すソースの通知。同じバージョンは1つにまとめる。どれも手元にあるか、分からなければ undefined。 */
 export function describeNotLocal(components: readonly ComponentPreview[]): string | undefined {
   const refs = [...new Set(components.flatMap((c) => (c.notLocal && c.planned ? [refText(c.planned)] : [])))];
   return refs.length === 0

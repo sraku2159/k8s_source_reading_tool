@@ -1,5 +1,5 @@
 // Package agent は、コンポーネントの Box のエージェントにダンプを取らせ、ダンプを一覧する port.Snapshots の実装（バックエンドの
-// 側）。ダンプは Box のデータ置き場に置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。
+// 側）。ダンプは Box のデータディレクトリに置かれ、開くのも Box の中（docs/decisions/0011-snapshot-storage.md）。
 // domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 //
 // 目録の正は Box にある（取り終えたときに、ダンプの隣に残す）。一覧は、そのたびにすべての Box に聞いて組み立てるので、
@@ -83,7 +83,7 @@ func (s *Snapshots) boxes(processes []domain.Process) ([]*box, error) {
 }
 
 // Take は port.Snapshotter を満たす。すべての Box でプロセスを止めてから、それぞれのダンプを取り、すべての Box で動かす。
-// Box ごとの操作は同時に行う。1つでも失敗したら、取れたダンプを消して誤りを返す。
+// Box ごとの操作は同時に行う。1つでも失敗したら、取れたダンプを消してエラーを返す。
 func (s *Snapshots) Take(ctx context.Context, processes []domain.Process) (domain.Snapshot, error) {
 	boxes, err := s.boxes(processes)
 	if err != nil {
@@ -184,7 +184,7 @@ func deleteAll(ctx context.Context, boxes []*box, id domain.SnapshotID) error {
 	})
 }
 
-// eachBox は、Box ごとに fn を同時に呼び、すべて終わるのを待って、誤りをまとめて返す。
+// eachBox は、Box ごとに fn を同時に呼び、すべて終わるのを待って、エラーをまとめて返す。
 func eachBox(boxes []*box, fn func(i int, b *box) error) error {
 	errs := make([]error, len(boxes))
 	var wg sync.WaitGroup
@@ -216,7 +216,7 @@ func (s *Snapshots) allBoxes() []*box {
 	return out
 }
 
-// List は port.SnapshotStore を満たす。1つでも聞けない Box があれば、欠けた一覧を返さずに誤りを返す。スナップショットを
+// List は port.SnapshotStore を満たす。1つでも聞けない Box があれば、欠けた一覧を返さずにエラーを返す。スナップショットを
 // 取れない Box（domain.ErrNotReady）には何も残っていないので飛ばす。
 func (s *Snapshots) List(ctx context.Context) ([]domain.Snapshot, error) {
 	settled := s.settledCount()
@@ -302,7 +302,7 @@ func notFound(id domain.SnapshotID) error {
 	return fmt.Errorf("agent snapshots: snapshot %q: %w", id, domain.ErrNotFound)
 }
 
-// Delete は port.SnapshotStore を満たす。すべての Box から消す。消せない Box があれば誤りを返し、残った分は一覧に残る
+// Delete は port.SnapshotStore を満たす。すべての Box から消す。消せない Box があればエラーを返し、残った分は一覧に残る
 // （もう一度消せる）。
 func (s *Snapshots) Delete(ctx context.Context, id domain.SnapshotID) error {
 	boxes := s.allBoxes()

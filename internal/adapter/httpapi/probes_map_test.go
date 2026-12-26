@@ -10,7 +10,7 @@ import (
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 )
 
-// 一覧の1つの定義の状態を、それぞれ同じ名前の値に移す。書き換えた版にない行の定義は、行を 0 のまま not_in_edit にする。
+// 一覧の1つの定義の状態を、それぞれ同じ名前の値に移す。書き換えのバージョンにない行の定義は、行を 0 のまま not_in_edit にする。
 func TestListedProbeToProto(t *testing.T) {
 	p := domain.Probe{ID: "l", Component: "kcm", Function: "pkg.F", File: "pkg/a.go", StepKind: "s"}
 	cases := []struct {

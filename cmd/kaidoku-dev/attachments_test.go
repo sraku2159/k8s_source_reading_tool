@@ -26,11 +26,11 @@ func TestSelectIfUsed(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "指定がなければゼロ値で、既定の実装を選ばない", use: nil, want: ""},
+		{name: "指定がなければゼロ値で、デフォルトの実装を選ばない", use: nil, want: ""},
 		{name: "ほかの拡張点の指定は見ない", use: map[string]string{"tracer": "a"}, want: ""},
 		{name: "指定した実装を作る", use: map[string]string{"test-select-if-used": "a"}, want: "made a"},
-		{name: "作るのに失敗したら誤り", use: map[string]string{"test-select-if-used": "bad"}, wantErr: true},
-		{name: "知らない名前は誤り", use: map[string]string{"test-select-if-used": "nope"}, wantErr: true},
+		{name: "作るのに失敗したらエラー", use: map[string]string{"test-select-if-used": "bad"}, wantErr: true},
+		{name: "知らない名前はエラー", use: map[string]string{"test-select-if-used": "nope"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestSelectIfUsed(t *testing.T) {
 }
 
 func TestWithAttachments(t *testing.T) {
-	t.Run("指定がなければ取り付けの実装を入れない", func(t *testing.T) {
+	t.Run("指定がなければアタッチの実装を入れない", func(t *testing.T) {
 		cfg, err := withAttachments(agent.Config{Components: nil}, Env{Use: map[string]string{}}, agentOptions{snapshots: "/data/snapshots"})
 		if err != nil {
 			t.Fatal(err)
@@ -55,7 +55,7 @@ func TestWithAttachments(t *testing.T) {
 			t.Errorf("got %+v, want no attachments", cfg)
 		}
 	})
-	t.Run("指定した実装を入れ、ダンプがあればダンプの置き場も入れる", func(t *testing.T) {
+	t.Run("指定した実装を入れ、ダンプがあればダンプのディレクトリも入れる", func(t *testing.T) {
 		use := map[string]string{"tracer": Fake, "debugger": Fake, "dumper": Fake}
 		onError := func(error) {}
 		cfg, err := withAttachments(agent.Config{OnError: onError}, Env{Use: use}, agentOptions{snapshots: "/data/snapshots"})
@@ -75,7 +75,7 @@ func TestWithAttachments(t *testing.T) {
 			t.Error("OnError was dropped")
 		}
 	})
-	t.Run("選べなければ誤り", func(t *testing.T) {
+	t.Run("選べなければエラー", func(t *testing.T) {
 		if _, err := withAttachments(agent.Config{}, Env{Use: map[string]string{"debugger": "nope"}}, agentOptions{}); err == nil {
 			t.Error("got nil, want an error")
 		}
@@ -100,14 +100,14 @@ func TestNewCaptures(t *testing.T) {
 			t.Errorf("got %v, %v; want nil, nil", c, err)
 		}
 	})
-	t.Run("ダンプの取り方か開き方がなければ誤り", func(t *testing.T) {
+	t.Run("ダンプの取り方か開き方がなければエラー", func(t *testing.T) {
 		for _, snaps := range []agent.SnapshotConfig{{Opener: openerStub{}}, {Dumper: dumperfake.New()}} {
 			if _, err := newCaptures(forker, snaps, t.TempDir(), nil); !errors.Is(err, domain.ErrInvalidArgument) {
 				t.Errorf("snaps %+v: err = %v, want ErrInvalidArgument", snaps, err)
 			}
 		}
 	})
-	t.Run("そろっていれば置き場を作って組み立てる", func(t *testing.T) {
+	t.Run("そろっていればディレクトリを作って組み立てる", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "captures")
 		c, err := newCaptures(forker, full, dir, nil)
 		if err != nil {

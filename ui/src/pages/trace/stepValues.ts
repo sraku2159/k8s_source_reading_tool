@@ -15,7 +15,7 @@ export type StepValuesState =
   | { state: "loaded"; values: StepValues };
 
 /**
- * 関数の流れの深さ（いちばん外の呼び出し元が 0）を、スタックの添え字（先頭が観測した関数）にする。
+ * 関数の流れの depth（いちばん外の呼び出し元が 0）を、スタックの添え字（先頭が観測した関数）にする。
  * StepValues.frames はスタックと同じ順に並ぶ（domain.StepValues）。
  */
 export function stackIndex(depth: number, stackLength: number): number {

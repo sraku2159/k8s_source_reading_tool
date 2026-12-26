@@ -1,7 +1,7 @@
 // 使う Delve のバージョンの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#831）。
 //
 // internal/adapter/delve は、組み込みの定義を YAML のファイル（delve.yaml）で持つ。YAML は読むときに JSON に直し、protobuf の
-// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;

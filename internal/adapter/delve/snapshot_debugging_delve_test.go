@@ -21,7 +21,7 @@ import (
 // cannotDump は、試している Delve にコアダンプを取る操作（DumpStart、v1.6.1 から）がないか。
 var cannotDump = testDelveVersion == "v1.5.0"
 
-// コアダンプを取れない Delve では、スナップショットは「デバッガが付いている」という誤り（domain.ErrDebuggerAttached）で断る。
+// コアダンプを取れない Delve では、スナップショットは「デバッガが付いている」というエラー（domain.ErrDebuggerAttached）で断る。
 // 断っても、対象とブレークポイントは、取れたときと同じように使える。
 func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
@@ -59,7 +59,7 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 動いているあいだに取っても、止まった知らせは出ず、取ったあとは動き続ける。
+	// 動いているあいだに取っても、止まった通知は出ず、取ったあとは動き続ける。
 	if cannotDump {
 		refuseDump(ctx, t, a, "running", tg.process)
 	} else if _, ok := stackWith(ctx, t, takeAndOpen(ctx, t, a, "running", tg.process), probeFunction); ok {

@@ -14,6 +14,6 @@ type NodeSimulator interface {
 	// 更新か、Lease で確かめないバージョンでは Ready の lastHeartbeatTime）。
 	// 何度呼んでも同じ状態になる（データを初期化して Node が消えていれば作り直す）。
 	// 送信したデータの Pod には書き込まない（トレースが binding で終わるように）。
-	// kube-apiserver につながらないなどでそろえられなければ誤りを返す。
+	// kube-apiserver につながらないなどでそろえられなければエラーを返す。
 	Sync(ctx context.Context) error
 }

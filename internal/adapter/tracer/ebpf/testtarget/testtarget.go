@@ -1,9 +1,9 @@
 // Package testtarget は、eBPF の Tracer のテスト（binfo、expr、uprobe、Tracer）が観測する小さなプログラム
 // （testdata/target）をビルドする。テストだけが使う。
 //
-// テストを動かしている Go のほか、KAIDOKU_BINFO_GO_VERSIONS に挙げた版でもビルドする。
+// テストを動かしている Go のほか、KAIDOKU_BINFO_GO_VERSIONS に挙げたバージョンでもビルドする。
 // 例: KAIDOKU_BINFO_GO_VERSIONS=go1.24.13,go1.26.2 go test ./internal/adapter/tracer/ebpf/... ./internal/adapter/binfo/
-// （Go の版の自動取得を使うので、初回はネットワークが要る）。
+// （Go のバージョンの自動取得を使うので、初回はネットワークが要る）。
 package testtarget
 
 import (
@@ -139,7 +139,7 @@ func OldGoShadowedLine(t testing.TB) int {
 	return lineOf(t, oldGoSource(), "// probe:shadowed")
 }
 
-// Toolchains は、テストを動かしている Go（空の文字列）と、KAIDOKU_BINFO_GO_VERSIONS に挙げた版。
+// Toolchains は、テストを動かしている Go（空の文字列）と、KAIDOKU_BINFO_GO_VERSIONS に挙げたバージョン。
 func Toolchains() []string {
 	out := []string{""}
 	for _, v := range strings.Split(os.Getenv("KAIDOKU_BINFO_GO_VERSIONS"), ",") {

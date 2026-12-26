@@ -118,7 +118,7 @@ func TestListTraces(t *testing.T) {
 		Commit:    "bbb",
 		StartedAt: timestamppb.New(traceStart.Add(time.Minute)),
 		StepCount: 1,
-		// 書き換えの版を重ねたコンポーネントだけ、版の ID が出る。
+		// 書き換えのバージョンを重ねたコンポーネントだけ、バージョンの ID が出る。
 		Edits: map[string]string{"kube-controller-manager": "e1"},
 		// 起動の記録では、起動したコンポーネントの名前が出る。
 		Startup: []string{"etcd", "kube-apiserver"},
@@ -340,7 +340,7 @@ func TestTraceServiceErrors(t *testing.T) {
 			_, err := client.GetStepValues(ctx, connect.NewRequest(&uiv1.GetStepValuesRequest{TraceId: string(id), StepId: "s9"}))
 			return err
 		}, connect.CodeNotFound},
-		// 保存先が返した、送信の操作として知らない値は、UI の誤りではないので internal にする。
+		// 保存先が返した、送信の操作として知らない値は、UI のエラーではないので internal にする。
 		{"get trace with unknown operation", func(ctx context.Context) error {
 			_, err := client.GetTrace(ctx, connect.NewRequest(&uiv1.GetTraceRequest{Id: string(bad)}))
 			return err
@@ -359,7 +359,7 @@ func TestTraceServiceErrors(t *testing.T) {
 	}
 }
 
-// 記録の途中にコンポーネントを起動し直した印を、足した順に返す。
+// 記録の途中にコンポーネントを起動し直したマークを、足した順に返す。
 func TestGetTraceRestarts(t *testing.T) {
 	f := newFixture(t)
 	at := func(ms int) time.Time { return traceStart.Add(time.Duration(ms) * time.Millisecond) }

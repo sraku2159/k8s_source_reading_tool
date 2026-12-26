@@ -19,12 +19,12 @@ import (
 // 権限（domain.Permission）は、実装がその Box の種類の Linux の権限（capability、seccomp、tracefs のマウントなど）に
 // 読み替える。外に出すポートは UI（set.UIPort）と Box.HostPorts だけで、Mac の localhost だけに出す。
 type Environment interface {
-	// Create は set の Box、共有の置き場、内側のネットワークを作って起動し、つなぎ先を返す。すでに同じ定義で
-	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかの比べに含めない。各 Box には、
+	// Create は set の Box、共有ボリューム、内側のネットワークを作って起動し、つなぎ先を返す。すでに同じ定義で
+	// あれば作り直さず、止まっていれば起動する。set.Credentials は同じ定義かどうかを比べるときに含めない。各 Box には、
 	// set.Credentials のその Box の証明書と鍵を、その Box のエージェントだけが読めるファイルとして置き、前の起動の
 	// ものは置き換える（エージェントが起動のときに読むなら、置き換えたあとでエージェントを起動し直す）。
-	// イメージと共有の置き場には置かない。同じ名前の Box が別の定義で残っているか、Box のイメージが作ったあとで
-	// 新しくなっていれば、その Box だけを作り直す（置き場は残すので、置き場の中のデータは続けて使える）。Box を作り
+	// イメージと共有ボリュームには置かない。同じ名前の Box が別の定義で残っているか、Box のイメージが作ったあとで
+	// 新しくなっていれば、その Box だけを作り直す（ボリュームは残すので、ボリュームの中のデータは続けて使える）。Box を作り
 	// 直せない提供者（中のデータが Box と一緒に消える VM など）は、作り直さずに domain.ErrAlreadyExists を返す。
 	// 同じ名前のものがこの組の Box でなければ、何も変えずに domain.ErrAlreadyExists を返す。
 	// 作れない Box の種類や定義には domain.ErrInvalidArgument を返す。
@@ -32,8 +32,8 @@ type Environment interface {
 	// アドレスにする。Endpoints.HostPorts は set の Box の HostPorts をすべて含み、どれもループバックの同じ番号の
 	// ポートにする。
 	Create(ctx context.Context, set domain.BoxSet) (domain.Endpoints, error)
-	// Destroy は set の Box と内側のネットワークを削除する。scope が domain.DestroyWithData なら、置き場（保存した
-	// データを含む）も削除する。domain.DestroyBoxes なら置き場を残す。ないものは飛ばす。置き場を持たない提供者は
+	// Destroy は set の Box と内側のネットワークを削除する。scope が domain.DestroyWithData なら、ボリューム（保存した
+	// データを含む）も削除する。domain.DestroyBoxes ならボリュームを残す。ないものは飛ばす。ボリュームを持たない提供者は
 	// scope によらず Box ごと消す（Box の中のデータも消える）。
 	Destroy(ctx context.Context, set domain.BoxSet, scope domain.DestroyScope) error
 	// Status は set の Box ごとの状態を、Box の名前で引けるように返す。

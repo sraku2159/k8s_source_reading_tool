@@ -121,7 +121,7 @@ func setUpLoopback(ips ...string) error {
 	return netlink.LinkSetUp(lo)
 }
 
-// requireEBPF は、netfilter の BPF を取り付けられない環境ではテストを飛ばす。
+// requireEBPF は、netfilter の BPF をアタッチできない環境ではテストを飛ばす。
 func requireEBPF(t *testing.T, o *ebpf.Observer, c domain.ComponentName) {
 	t.Helper()
 	s, err := o.Attach(t.Context(), c)

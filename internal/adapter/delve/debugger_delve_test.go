@@ -106,7 +106,7 @@ func TestDelveDebuggerSession(t *testing.T) {
 	if _, _, err := s.Stack(ctx, 1<<40, 0); err == nil {
 		t.Error("Stack of an unknown goroutine succeeded")
 	}
-	// r.Meta.Owner は止まったときに読む深さより深いので、Ref を付けて返す。
+	// r.Meta.Owner は止まったときに読む範囲の外にあるので、Ref を付けて返す。
 	r := findValue(values[0].Args, "r")
 	owner := findPath(r, "Meta", "Owner")
 	if owner == nil || len(owner.Children) != 1 || owner.Children[0].Ref == "" {
@@ -148,7 +148,7 @@ func TestDelveDebuggerSession(t *testing.T) {
 	}
 }
 
-// 取り付けている最中に対象が終わると Stopped が閉じ、操作は失敗し、Detach は片付けだけをして成功する。
+// アタッチしている最中に対象が終わると Stopped が閉じ、操作は失敗し、Detach は片付けだけをして成功する。
 func TestDelveDebuggerTargetExits(t *testing.T) {
 	tg := startTarget(t)
 	parent := t.TempDir()
@@ -178,7 +178,7 @@ func TestDelveDebuggerTargetExits(t *testing.T) {
 	}
 }
 
-// 取り付けた直後や、続きを実行した直後に取り外しても、対象は動き続ける（#925。止めるために送った SIGTRAP が残ると落ちる）。
+// アタッチした直後や、続きを実行した直後に取り外しても、対象は動き続ける（#925。止めるために送った SIGTRAP が残ると落ちる）。
 // 呼んだ側の ctx が終わっていても同じ。
 func TestDelveDetachAtOnceKeepsTheTargetRunning(t *testing.T) {
 	canceled, cancel := context.WithCancel(context.Background())
@@ -250,7 +250,7 @@ func findPath(v *domain.Value, names ...string) *domain.Value {
 	return v
 }
 
-// 関数の名前で置いた番地を直すと（arm64 で eBPF の入口の uprobe と重なるとき。Issue #531）、外して直した番地に
+// 関数の名前で置いたアドレスを直すと（arm64 で eBPF の入口の uprobe と重なるとき。Issue #531）、外して直したアドレスに
 // 置き直し、そこで止まって、関数の名前、引数を読め、続きを実行できる。amd64 では重ならないので、直し方を替えて
 // prologue_end の次の命令に置き直させる。
 func TestDelveDebuggerMovesFunctionBreakpoint(t *testing.T) {
@@ -336,7 +336,7 @@ func (r targetRuntime) Stop(context.Context, domain.ComponentName) error {
 }
 
 // バックエンドが、ブレークポイントで止めたまま、外さずにいなくなったときの後始末。ReleaseAttachments で対象が動き出して、もう一度
-// 取り付けられる。止まったままの対象を止めるときは、先に Delve が外れる（付いたままだと、終わっても対象が残る）。
+// アタッチできる。止まったままの対象を止めるときは、先に Delve が外れる（付いたままだと、終わっても対象が残る）。
 func TestAgentReleasesAStoppedTarget(t *testing.T) {
 	tg := startTarget(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -380,7 +380,7 @@ func TestAgentReleasesAStoppedTarget(t *testing.T) {
 	}
 
 	pause("web-1")
-	// 外す前は、次の取り付けがぶつかる。誤りに、だれが付いているかが出る。
+	// 外す前は、次のアタッチがぶつかる。エラーに、だれが付いているかが出る。
 	if _, err := a.AttachDebug(ctx, tg.process); err == nil || !strings.Contains(err.Error(), "already attached") {
 		t.Errorf("a second AttachDebug = %v, want an error that names the attached process", err)
 	}

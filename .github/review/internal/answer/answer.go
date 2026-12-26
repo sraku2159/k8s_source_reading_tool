@@ -15,7 +15,7 @@ type Finding struct {
 	When      string `json:"when"`
 	Result    string `json:"result"`
 	Evidence  string `json:"evidence"`
-	Rule      string `json:"rule"` // 決まりか、合わなくなった文の写し（lens.Claims だけ）
+	Rule      string `json:"rule"` // 決まりか、合わなくなった文の引用（lens.Claims だけ）
 	Test      string `json:"test"`
 	WhyNoTest string `json:"why_no_test"`
 }
@@ -87,14 +87,14 @@ func (s *Stream) Add(line []byte) {
 	}
 }
 
-// Findings は、読み終えた返事から指摘を取り出す。最後まで動かなかったときと、返事を読めないときは誤りを返す
+// Findings は、読み終えた返事から指摘を取り出す。最後まで動かなかったときと、返事を読めないときはエラーを返す
 // （「指摘なし」と取り違えないため）。
 func (s *Stream) Findings() ([]Finding, error) {
 	if !s.done {
 		return nil, errors.New("最後まで動きませんでした")
 	}
 	if s.failed != "" {
-		return nil, fmt.Errorf("モデルが誤りで終わりました（%s）", s.failed)
+		return nil, fmt.Errorf("モデルがエラーで終わりました（%s）", s.failed)
 	}
 	return parse(s.text)
 }
@@ -131,12 +131,12 @@ func parse(text string) ([]Finding, error) {
 
 var span = regexp.MustCompile("`([^`]+)`")
 
-// Grounded は、根拠の文 evidence に写した行のどれかが、渡したファイルの中身 given にあるかを返す。空白の違いは見ない。
+// Grounded は、根拠の文 evidence にコピーした行のどれかが、渡したファイルの中身 given にあるかを返す。空白の違いは見ない。
 func Grounded(evidence string, given ...string) bool {
 	squeeze := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	all := squeeze(strings.Join(given, "\n"))
 	for _, m := range span.FindAllStringSubmatch(evidence, -1) {
-		// 短いものは、どこにでもある。パス:行だけのものは、行の写しではない。
+		// 短いものは、どこにでもある。パス:行だけのものは、行の引用ではない。
 		if q := squeeze(m[1]); len(q) >= 12 && !location.MatchString(q) && strings.Contains(all, q) {
 			return true
 		}

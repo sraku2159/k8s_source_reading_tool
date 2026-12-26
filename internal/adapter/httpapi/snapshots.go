@@ -77,7 +77,7 @@ func newSnapshotService(ctx context.Context, pending *sync.WaitGroup, cfg Snapsh
 var errNoSnapshots = fmt.Errorf("snapshots are not configured: %w", domain.ErrNotReady)
 
 // TakeSnapshot は uiv1connect.SnapshotServiceHandler を満たす。スナップショットを取れたがトレースにマークを足せなかったときと、
-// ゴールに足せなかったときは、誤りを返す（スナップショットは目録に残り、ListSnapshots で見える）。
+// ゴールに足せなかったときは、エラーを返す（スナップショットは目録に残り、ListSnapshots で見える）。
 func (s snapshotService) TakeSnapshot(ctx context.Context, req *connect.Request[uiv1.TakeSnapshotRequest]) (*connect.Response[uiv1.TakeSnapshotResponse], error) {
 	if s.snapshots == nil {
 		return nil, toConnectError(errNoSnapshots)

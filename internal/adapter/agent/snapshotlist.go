@@ -102,7 +102,7 @@ func (a *Agent) ListSnapshots(ctx context.Context) ([]StoredSnapshot, error) {
 	return out, nil
 }
 
-// readStoredSnapshot は、スナップショット id のディレクトリ dir を読む。目録が読めないことは誤りにせず、目録のないものとして
+// readStoredSnapshot は、スナップショット id のディレクトリ dir を読む。目録が読めないことはエラーにせず、目録のないものとして
 // 返す（ダンプは開けるので、隠さない）。
 func readStoredSnapshot(dir string, id domain.SnapshotID) (StoredSnapshot, error) {
 	at, err := os.Stat(dir)

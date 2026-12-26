@@ -61,6 +61,19 @@ export function lastStartedVersion(sources: readonly ComponentSource[]): string 
 }
 
 /**
+ * バージョンの入力を空にすると、どうなるかの説明。needsVersion は、最後に起動したバージョンが分からず、空のままでは起動できないこと。
+ * started は、最後に起動したバージョン（まだなければ空）で、書き換えるまで入力に入っている。
+ */
+export function describeEmptyVersion({ needsVersion, started }: { needsVersion: boolean; started: string }): string {
+  if (needsVersion) {
+    return "最後に起動したバージョンが分からないので、空のままでは起動できません。";
+  }
+  return started
+    ? "開いたときは、最後に起動したバージョンが入っています。空にすると、デフォルトのバージョンで起動します。"
+    : "空なら、デフォルトのバージョンで起動します。";
+}
+
+/**
  * 入力の version と pins で起動すると、どのバージョンになるかの説明。defaultVersion は、指定しなければ使うバージョン（分からなければ
  * 空）、latest は最新の正式リリース（分からなければ空）、started は、最後に起動したバージョン（まだなければ空）。
  */

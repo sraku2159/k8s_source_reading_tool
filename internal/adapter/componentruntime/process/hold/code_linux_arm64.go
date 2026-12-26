@@ -17,10 +17,10 @@ func setupMmap(r *unix.PtraceRegs, size, prot, flags uint64) {
 	r.Regs[0], r.Regs[1], r.Regs[2], r.Regs[3], r.Regs[4], r.Regs[5] = 0, size, prot, flags, ^uint64(0), 0
 }
 
-// waitCode は、番地 signal の 4 バイト（合図）が 0 でなくなるか、n 回眠るまで待ってから entry に飛ぶ命令を返す。
+// waitCode は、アドレス signal の 4 バイト（合図）が 0 でなくなるか、n 回眠るまで待ってから entry に飛ぶ命令を返す。
 // n 回眠って飛ぶときは、signal+4 の 4 バイトに 0 でない値を書く（Release が、先に動き出したことを知るため）。
 // 使うレジスタは、飛ぶのに使う x16（呼び出しのあいだに壊してよいと決まっているレジスタ）のほかは、exec の直後と同じ 0 に
-// 戻す。どの番地に置いても動く命令だけを使う。
+// 戻す。どのアドレスに置いても動く命令だけを使う。
 func waitCode(entry, signal uint64, n uint32) []byte {
 	const loop, out, literals = 4, 17, 24 // 下の並びでの位置（命令の数）
 	low, high := func(v uint32) uint32 { return (v & 0xffff) << 5 }, func(v uint32) uint32 { return (v >> 16) << 5 }

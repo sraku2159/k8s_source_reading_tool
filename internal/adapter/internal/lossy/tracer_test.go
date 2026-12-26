@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 追跡の送り手は、捨てた数の知らせを取り付けたコンポーネントと読んだ時刻で作り、Flush で取り出した知らせは
+// 追跡の送信側は、捨てた数の通知をアタッチしたコンポーネントと読んだ時刻で作り、Flush で取り出した通知は
 // その数ごと数え直す。
 func TestForTracer(t *testing.T) {
 	at := time.Unix(7, 0)
@@ -19,7 +19,7 @@ func TestForTracer(t *testing.T) {
 	}
 	<-out
 	<-out
-	s.Send(domain.TracedEvent(domain.Event{Probe: "p"})) // 先に「3 件」の知らせを送り、このイベントも入る
+	s.Send(domain.TracedEvent(domain.Event{Probe: "p"})) // 先に「3 件」の通知を送り、このイベントも入る
 	s.Send(domain.TracedEvent(domain.Event{Probe: "p"})) // 満杯で捨てる
 	s.Flush()                                            // 満杯なので先頭の「3 件」を取り出し、「4 件」にして送る
 	close(out)

@@ -1,4 +1,4 @@
-// Package fake は port.FlagDefinitionSource の偽の実装。参照先によらず、登録した起動オプションの位置を返す。
+// Package fake は port.FlagDefinitionSource のフェイク実装。参照先によらず、登録した起動オプションの位置を返す。
 package fake
 
 import (
@@ -16,7 +16,7 @@ type key struct {
 	name      string
 }
 
-// Source は port.FlagDefinitionSource の偽の実装。
+// Source は port.FlagDefinitionSource のフェイク実装。
 type Source struct {
 	mu    sync.Mutex
 	flags map[key][]domain.Position

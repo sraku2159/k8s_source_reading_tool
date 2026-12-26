@@ -49,7 +49,7 @@ func builtinKubeAPIServer(t *testing.T) domain.ComponentDefinition {
 	return domain.ComponentDefinition{}
 }
 
-// admin の証明書は、kube-apiserver の定義が頼むもの（system:masters）のまま作り、server は kube-apiserver の箱の
+// admin の証明書は、kube-apiserver の定義が頼むもの（system:masters）のまま作り、server は kube-apiserver のコンテナの
 // 名前と --secure-port にする。
 func TestPlanAdminKubeconfig(t *testing.T) {
 	plan, ok, err := planAdminKubeconfig(builtinKubeAPIServer(t), "kube-apiserver-0")
@@ -70,7 +70,7 @@ func TestPlanAdminKubeconfig(t *testing.T) {
 	}
 }
 
-// placedCA は、Mac の側と同じ x509issuer で作った認証局を、箱に置かれた形（ファイルの名前から中身）で返す。
+// placedCA は、Mac の側と同じ x509issuer で作った認証局を、コンテナに置かれた形（ファイルの名前から中身）で返す。
 func placedCA(t *testing.T) map[string][]byte {
 	t.Helper()
 	issuer, err := x509issuer.New(x509issuer.Config{})
@@ -92,8 +92,8 @@ func placedCA(t *testing.T) map[string][]byte {
 	return placed
 }
 
-// バックエンドの箱は、置かれた認証局で admin の証明書と kubeconfig を箱の中のディレクトリに作り、kubeconfig は
-// kube-apiserver の箱を指す。認証局は作り直さない。
+// バックエンドのコンテナは、置かれた認証局で admin の証明書と kubeconfig をコンテナの中のディレクトリに作り、kubeconfig は
+// kube-apiserver のコンテナを指す。認証局は作り直さない。
 func TestIssueBackendKubeconfig(t *testing.T) {
 	catalog, err := componentbuiltin.New(componentbuiltin.ControlPlane()...)
 	if err != nil {
@@ -167,7 +167,7 @@ func TestIssueBackendKubeconfig(t *testing.T) {
 			t.Errorf("%s: %v, %v, want mode 0600", name, info, err)
 		}
 	}
-	// 2度目の起動でも、同じ置き場で作り直せる。
+	// 2度目の起動でも、同じディレクトリで作り直せる。
 	if again, err := issueBackendKubeconfig(t.Context(), catalog, boxes, placed, dir); err != nil || again != path {
 		t.Errorf("second issue = %q, %v, want %q", again, err, path)
 	}
@@ -194,7 +194,7 @@ func TestIssueBackendKubeconfigRejectsMissingInputs(t *testing.T) {
 	}
 }
 
-// kube-apiserver の定義が admin を頼まなければ（偽のカタログ）、何も作らず、デフォルトの場所のままにする。
+// kube-apiserver の定義が admin を頼まなければ（フェイクのカタログ）、何も作らず、デフォルトの場所のままにする。
 func TestIssueBackendKubeconfigWithoutAdminRequest(t *testing.T) {
 	catalog, err := catalogfake.New(catalogfake.ControlPlane()...)
 	if err != nil {
@@ -220,7 +220,7 @@ func TestKubernetesConfig(t *testing.T) {
 	}
 }
 
-// バックエンドの箱の指定から、選んだカタログ（デフォルトは builtin）の kube-apiserver の定義で、-kube-dir に作る。
+// バックエンドのコンテナの指定から、選んだカタログ（デフォルトは builtin）の kube-apiserver の定義で、-kube-dir に作る。
 func TestBackendKubeconfigFromOptions(t *testing.T) {
 	kubeDir := filepath.Join(t.TempDir(), "kube")
 	opts, err := parseBackendBoxOptions([]string{

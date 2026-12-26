@@ -46,7 +46,7 @@ func TestRebuildThatCannotRestart(t *testing.T) {
 		breaks func(h *harness, cfg *usecase.ClusterConfig)
 		// state は、失敗したあとの kube-controller-manager のプロセスの状態。
 		state domain.ComponentState
-		// anyErr は、誤りが errDisk ではないこと（偽の実行環境が作る誤り）。
+		// anyErr は、エラーが errDisk ではないこと（フェイクの実行環境が作るエラー）。
 		anyErr bool
 	}{
 		{
@@ -168,7 +168,7 @@ func (s *switchable) use(cfg usecase.ClusterConfig) (restore func()) {
 	return func() { s.args, s.processes, s.events = args, processes, events }
 }
 
-// faultyEdits は、置き場の返すものを変える port.SourceEdits。
+// faultyEdits は、保存先の返すものを変える port.SourceEdits。
 type faultyEdits struct {
 	port.SourceEdits
 	get    func(domain.EditVersion) domain.EditVersion
@@ -191,7 +191,7 @@ func (b faultyEdits) Export(ctx context.Context, id domain.EditVersionID, dir st
 	return files, err
 }
 
-// TestRebuildEditedRejectsABrokenVersion は、置き場が壊れたバージョンを返したときや、バージョンを書き出せないときに、ビルドせず、
+// TestRebuildEditedRejectsABrokenVersion は、保存先が壊れたバージョンを返したときや、バージョンを書き出せないときに、ビルドせず、
 // ビルドの手順の失敗として知らせ、前のプロセスと Sources をそのまま残すことを確かめる。
 func TestRebuildEditedRejectsABrokenVersion(t *testing.T) {
 	for _, tt := range []struct {
@@ -429,7 +429,7 @@ func (u unstoppable) Stop(ctx context.Context, name domain.ComponentName) error 
 }
 
 // TestStopGoesOnPastAComponentThatCannotStop は、止め終えられないコンポーネントがあっても、残りをすべて止め、止め終えられなかった
-// ものの誤りを返すことを確かめる。
+// もののエラーを返すことを確かめる。
 func TestStopGoesOnPastAComponentThatCannotStop(t *testing.T) {
 	ctx := testContext(t)
 	h := newHarness(t)

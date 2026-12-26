@@ -16,7 +16,7 @@ import (
 //go:embed rules.yaml
 var rulesYAML []byte
 
-// Definitions は組み込みのルールの定義を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの誤り
+// Definitions は組み込みのルールの定義を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムのバグ
 // なので（テストで確かめる）、そのときは panic する。
 func Definitions() []Definition {
 	defs, err := Load(rulesYAML)
@@ -27,7 +27,7 @@ func Definitions() []Definition {
 }
 
 // Load は、CorrelationRuleSet を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目があれば
-// 誤りを返す。定義の中身の確かめは New がする。
+// エラーを返す。定義の中身の確かめは New がする。
 func Load(b []byte) ([]Definition, error) {
 	j, err := yaml.YAMLToJSON(b)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 )
 
 // 語の種類（domain.SourceTokenKind）は gopls の semantic tokens から作る（docs/decisions/0034-source-token-colors.md）。
-// gopls は、initialize で知らせた種類と修飾子だけを返し、返す値の意味（何番目が何か）は initialize の答えの legend で
+// gopls は、initialize で知らせた種類と修飾子だけを返し、返す値の意味（何番目が何か）は initialize の応答の legend で
 // 知らせる。種類の名前は gopls v0.24.0 の internal/protocol/semtok/semtok.go のもの。
 
 var _ port.TokenClassifier = (*Navigator)(nil)
@@ -36,7 +36,7 @@ func semanticTokensCapability() map[string]any {
 	}
 }
 
-// semanticLegend は、gopls が initialize の答えで知らせた、返す値の意味。
+// semanticLegend は、gopls が initialize の応答で知らせた、返す値の意味。
 type semanticLegend struct {
 	TokenTypes     []string `json:"tokenTypes"`
 	TokenModifiers []string `json:"tokenModifiers"`

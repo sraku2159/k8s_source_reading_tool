@@ -1,4 +1,4 @@
-// Package agent は、プロセスを置いた Box のエージェントに追跡を取り付けさせる port.Tracer の実装（バックエンドの側）。
+// Package agent は、プロセスを置いた Box のエージェントに追跡をアタッチさせる port.Tracer の実装（バックエンドの側）。
 // domain.Process のコンポーネントで Box を選ぶ（docs/decisions/0006-runtime-topology.md の「決めたこと」の3と6）。
 package agent
 
@@ -30,7 +30,7 @@ func New[A boxagent.TraceAPI](agents map[domain.ComponentName]A) *Tracer {
 	return &Tracer{byName: byName}
 }
 
-// Attach は port.Tracer を満たす。誤りは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む
+// Attach は port.Tracer を満たす。エラーは、どのコンポーネントで起きたかが分かるよう domain.ComponentError で包む
 // （docs/decisions/0020-submit-when-recording-fails.md）。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	a, ok := t.byName[p.Component]
@@ -67,5 +67,5 @@ func (s *session) SetProbes(ctx context.Context, probes []domain.Probe) ([]domai
 
 func (s *session) Events() <-chan domain.TracerEvent { return s.stream.Events() }
 
-// Detach は port.TraceSession を満たす。誤りには、ほかの操作と違い、コンポーネントの名前を付けない。
+// Detach は port.TraceSession を満たす。エラーには、ほかの操作と違い、コンポーネントの名前を付けない。
 func (s *session) Detach(ctx context.Context) error { return s.stream.Detach(ctx) }

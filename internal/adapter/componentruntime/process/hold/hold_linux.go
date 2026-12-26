@@ -24,14 +24,14 @@ type Hold struct {
 	// mem は、待たせたときに開いた /proc/<pid>/mem。開いたときのプロセスのメモリを指し続けるので、終わったあとに同じ
 	// PID を別のプロセスが使っても、そちらには書かない。
 	mem    *os.File
-	signal uint64 // 合図の値の番地。waitCode を参照
+	signal uint64 // 合図の値のアドレス。waitCode を参照
 }
 
 // Start は、cmd を起動し、最初の命令の前で待たせて返す。Release を呼ぶか、limit が過ぎると動き出す。開いたファイルを
 // 閉じるため、対象が先に終わっても、必ず Release を呼ぶ。
 // cmd.SysProcAttr の Ptrace は Start が決める。起動したあとの Wait は、cmd.Start のときと同じく呼び出し側が行う。
 //
-// 起動できなければ cmd.Start の誤りを、起動したが待たせられなければその誤りを返す。どちらのときもプロセスは残らない
+// 起動できなければ cmd.Start のエラーを、起動したが待たせられなければそのエラーを返す。どちらのときもプロセスは残らない
 // （cmd は使い終わっているので、待たせずに起動し直すときは新しい cmd を作る）。
 func Start(cmd *exec.Cmd, limit time.Duration) (*Hold, error) {
 	// ptrace の要求は、子を起動した OS スレッドからしか出せない。
@@ -59,7 +59,7 @@ func Start(cmd *exec.Cmd, limit time.Duration) (*Hold, error) {
 func (h *Hold) Release() error {
 	h.once.Do(func() {
 		h.err = h.release()
-		_ = h.mem.Close() // 書き終えたあとなので、閉じる誤りは問わない
+		_ = h.mem.Close() // 書き終えたあとなので、閉じるエラーは問わない
 	})
 	return h.err
 }
@@ -123,7 +123,7 @@ func park(pid int, limit time.Duration) (*Hold, error) {
 	return &Hold{mem: mem, signal: signal}, nil
 }
 
-// mapPage は、最初の命令の前で止まっている pid に mmap を呼ばせて、prot のページを1つ足し、その番地を返す。
+// mapPage は、最初の命令の前で止まっている pid に mmap を呼ばせて、prot のページを1つ足し、そのアドレスを返す。
 // 最初の命令を一時的に「システムコール、割り込み」に置き換えて動かし、戻す。レジスタは戻さない（park が決め直す）。
 func mapPage(pid int, start unix.PtraceRegs, prot uint64) (uint64, error) {
 	at := pc(&start)
@@ -158,7 +158,7 @@ func mapPage(pid int, start unix.PtraceRegs, prot uint64) (uint64, error) {
 	return page, nil
 }
 
-// waitTrap は、pid が SIGTRAP で止まるまで待つ。ほかの止まり方や終わりは誤りにする。
+// waitTrap は、pid が SIGTRAP で止まるまで待つ。ほかの止まり方や終わりはエラーにする。
 func waitTrap(pid int) error {
 	for {
 		var st unix.WaitStatus

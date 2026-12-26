@@ -8,7 +8,7 @@ import (
 // CaptureID は、詳しく記録する関数の入口で取ったスナップショット（Capture）の ID。
 type CaptureID string
 
-// CaptureTarget は、スナップショットを取る関数と、1つの取り付け（port.CaptureSession）でスナップショットを取る回数の上限
+// CaptureTarget は、スナップショットを取る関数と、1つのアタッチ（port.CaptureSession）でスナップショットを取る回数の上限
 // （docs/decisions/0019-detailed-functions.md の「決めたこと」の2。関数ごとに最初の N 回）。
 type CaptureTarget struct {
 	// Function は関数のシンボル。Probe.Function と同じ決まり（ValidateFunctionSymbol）で書く。
@@ -33,7 +33,7 @@ func (t CaptureTarget) Validate() error {
 type CapturePlan struct {
 	// Targets はスナップショットを取る関数。関数は重ねない。空ならスナップショットを取らない。
 	Targets []CaptureTarget
-	// MaxBytes は、この取り付けで取ったスナップショットの DiskUsage の合計の上限（バイト）。合計がこれ以上になったら、
+	// MaxBytes は、このアタッチで取ったスナップショットの DiskUsage の合計の上限（バイト）。合計がこれ以上になったら、
 	// それ以上はスナップショットを取らない（1つぶん超えることはある）。0 は上限なし。ディスクの合計の上限から、今残している
 	// スナップショットの分（CaptureDiskUsage）を引いた値を、呼び出し側が渡す（0019 の「決めたこと」の2）。一緒に残す
 	// バイナリは数えないので、新しいビルドで取ると、バイナリ1つ分だけ超えることがある。
@@ -59,7 +59,7 @@ func (p CapturePlan) Validate() error {
 }
 
 // Capture は、詳しく記録する関数の入口に当たったスレッドだけを止めて取った、1つのプロセスのスナップショット
-// （0019 の案G）。持つのは目録だけで、中身（メモリ）はコンポーネントのコンテナのデータ置き場にある。
+// （0019 の案G）。持つのは目録だけで、中身（メモリ）はコンポーネントのコンテナのデータディレクトリにある。
 // スナップショットにはプロセスのメモリの中身（鍵やトークン）が入るので、トレースや送り出すデータには混ぜない。
 type Capture struct {
 	ID        CaptureID
@@ -127,7 +127,7 @@ type CaptureSkipReason string
 const (
 	// CaptureOverBudget は、CapturePlan.MaxBytes に達していたこと。
 	CaptureOverBudget CaptureSkipReason = "over-budget"
-	// CaptureBusy は、前のスナップショットを処理している途中で、受け手が追いつかなかったこと。
+	// CaptureBusy は、前のスナップショットを処理している途中で、受信側の処理が追いつかなかったこと。
 	CaptureBusy CaptureSkipReason = "busy"
 	// CaptureFailed は、スナップショットを作れなかったこと。CaptureEvent.Err に理由を書く。
 	CaptureFailed CaptureSkipReason = "failed"

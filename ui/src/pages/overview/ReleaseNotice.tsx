@@ -6,7 +6,7 @@ import type { Releases } from "./useReleases";
 
 /**
  * 最新の正式リリースと、選ぶ一覧をいつ確かめたか、確かめ直すボタン（docs/decisions/0039-release-list-and-default.md）。version は
- * 全体のバージョンの入力、onChoose は、最新のバージョンを入力に入れるとき。
+ * Kubernetes のバージョンの入力、onChoose は、最新のバージョンを入力に入れるとき。
  */
 export function ReleaseNotice({
   releases: { list: response, failure, checking, check },

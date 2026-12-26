@@ -2,7 +2,7 @@ import { Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } f
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
-import type { Access, Loss } from "../gen/trace/v1/trace_pb";
+import type { Access, Loss, Result } from "../gen/trace/v1/trace_pb";
 import type { RecordingEnd, Trace } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
@@ -160,6 +160,25 @@ interface TraceContentProps {
   end: RecordingEnd | undefined;
 }
 
+/**
+ * 記録が終わった時刻。途中で終わったトレースの finishedAt は、最後に記録したものの時刻で、何も記録していなければ、始めた時刻
+ * startedAt と同じになる（usecase の lastRecordedAt）。そのときは「最後の記録」がないので、何も出さない。
+ */
+function FinishedTime({ startedAt, result }: { startedAt: Timestamp | undefined; result: Result | undefined }) {
+  const finishedAt = result?.finishedAt;
+  if (!finishedAt) {
+    return null;
+  }
+  if (result.interrupted && startedAt?.seconds === finishedAt.seconds && startedAt.nanos === finishedAt.nanos) {
+    return null;
+  }
+  return (
+    <>
+      {result.interrupted ? "最後の記録" : "記録の終了"}: <time>{formatDateTime(finishedAt)}</time>
+    </>
+  );
+}
+
 function TraceContent({ trace, view, reload, selected, recordingNow, end }: TraceContentProps) {
   const op = operationLabel(trace.header?.object?.operation);
   return (
@@ -173,7 +192,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
         </Text>
         <Text size="sm" span>
           <RecordingBadge state={recordingStateOf(trace.result)}>
-            <time>{formatDateTime(trace.result?.finishedAt)}</time>
+            <FinishedTime startedAt={trace.header?.startedAt} result={trace.result} />
           </RecordingBadge>
         </Text>
         {view.recording ? (
@@ -482,7 +501,7 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
 }
 
 /**
- * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの知らせ。この位置の前後で、その
+ * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの通知。この位置の前後で、その
  * コンポーネントの観測に抜けがある。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
  */
 function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {

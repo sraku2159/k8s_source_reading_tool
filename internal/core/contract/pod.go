@@ -31,7 +31,7 @@ const (
 )
 
 // PodSimulatorFixture は PodSimulator の契約テストの入力。AddPod、DeletePod、Observe、HasSandbox は、
-// Sync の結果を実装の外（kube-apiserver と Node のエージェントか、偽の実装の中）から読み書きする。
+// Sync の結果を実装の外（kube-apiserver と Node のエージェントか、フェイク実装の中）から読み書きする。
 type PodSimulatorFixture struct {
 	Simulator port.PodSimulator
 	// AddPod は、status の空の Pod を、placement の Node に割り当てて作る。割り当て先は作ったあとで変えない

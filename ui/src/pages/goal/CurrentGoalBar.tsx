@@ -43,7 +43,7 @@ export function CurrentGoalBar() {
   );
 }
 
-/** 読んでいるゴールをやめられなかったこと、観測する箇所を記録の途中のトレースに反映できなかったことの知らせ。 */
+/** 読んでいるゴールをやめられなかったこと、観測する箇所を記録の途中のトレースに反映できなかったことの通知。 */
 export function LeaveNoticeAlert() {
   const { leaveNotice } = useCurrentGoal();
   switch (leaveNotice?.state) {

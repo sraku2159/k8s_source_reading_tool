@@ -1,22 +1,22 @@
 # syntax=docker/dockerfile:1
 #
-# 箱のイメージ（docs/decisions/0013-container-images.md の「決めたこと」）。
-# 1つの Dockerfile に、共通の土台の段（kaidoku-dev を中でビルドして入れる）と、その上の役割ごとの段を置く。
-#   - build:     ビルドの箱。mise、git、make、gcc。Go は mise が共有の置き場（/srv/kaidoku/mise）に入れる。
-#   - backend:   バックエンドの箱。kaidoku-dev、git（ソースの取得と行の履歴）、gopls と mise（定義と実装と呼び出し元。
-#                参照先の Go は、ビルドの箱が共有の置き場に入れたものを mise で引く。#389）。
-#   - component: コンポーネントの箱（4つの箱で1つ）。gdb（gcore でスナップショットのダンプを取る）。Delve は入れず、
-#                ビルドの箱が共有の置き場に入れたものを使う（0015）。
-# 作るのは起動のコマンド（kaidoku-dev up）で、`docker build --target <段>` で段ごとに作る。
-# どの段も、起動のコマンドは構成の定義（cmd/kaidoku-dev/phase1.go の boxCommand）が渡す。
+# コンテナのイメージ（docs/decisions/0013-container-images.md の「決めたこと」）。
+# 1つの Dockerfile に、共通の土台のステージ（kaidoku-dev を中でビルドして入れる）と、その上の役割ごとのステージを置く。
+#   - build:     ビルドのコンテナ。mise、git、make、gcc。Go は mise が共有ボリューム（/srv/kaidoku/mise）に入れる。
+#   - backend:   バックエンドのコンテナ。kaidoku-dev、git（ソースの取得と行の履歴）、gopls と mise（定義と実装と呼び出し元。
+#                参照先の Go は、ビルドのコンテナが共有ボリュームに入れたものを mise で引く。#389）。
+#   - component: コンポーネントのコンテナ（4つのコンテナで1つ）。gdb（gcore でスナップショットのダンプを取る）。Delve は入れず、
+#                ビルドのコンテナが共有ボリュームに入れたものを使う（0015）。
+# 作るのは起動のコマンド（kaidoku-dev up）で、`docker build --target <ステージ>` でステージごとに作る。
+# どのステージも、起動のコマンドは構成の定義（cmd/kaidoku-dev/phase1.go の boxCommand）が渡す。
 #
-# 版は mise.toml と合わせる。
+# バージョンは mise.toml と合わせる。
 
 ARG GO_VERSION=1.27.4
 ARG NODE_VERSION=26.13.1
 ARG MISE_VERSION=2026.11.14
 ARG DEBIAN=trixie
-# gopls の版（docs/experiments/0006 で測った版）。ビルドには Go 1.27 以上が要る。
+# gopls のバージョン（docs/experiments/0006 で測ったバージョン）。ビルドには Go 1.27 以上が要る。
 ARG GOPLS_VERSION=v0.24.0
 
 # UI をビルドする。出力は internal/adapter/httpapi/web/dist で、kaidoku-dev が go:embed する。
@@ -56,8 +56,8 @@ RUN apt-get update \
 COPY --from=kaidoku /out/kaidoku-dev /usr/local/bin/kaidoku-dev
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-# git は、ソースの取得（sourcefetcher=git）と行の履歴（lineinfosource=git）がバックエンドの箱で呼ぶ。
-# gopls は定義と実装と呼び出し元（codenavigator=gopls）で動かし、参照先の Go は共有の置き場の mise から引く（#389）。
+# git は、ソースの取得（sourcefetcher=git）と行の履歴（lineinfosource=git）がバックエンドのコンテナで呼ぶ。
+# gopls は定義と実装と呼び出し元（codenavigator=gopls）で動かし、参照先の Go は共有ボリュームの mise から引く（#389）。
 # 参照先の Go が gopls の受け付けないほど古いとき（Go 1.20 以前）は、gopls をビルドした Go で読む（#805）。
 FROM base AS backend
 RUN apt-get update \
@@ -74,12 +74,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git make gcc libc6-dev bash rsync \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
-# Go などのツールは共有の置き場に入れ、コンテナを作り直しても入れ直さない。mise は、入れている途中であることの記録を state に置く。
-# これも共有の置き場に置き、途中でコンテナが消えても、次に入れ直すようにする（置かないと、途中のものを入れ終えたとみなす。#963）。
+# Go などのツールは共有ボリュームに入れ、コンテナを作り直しても入れ直さない。mise は、入れている途中であることの記録を state に置く。
+# これも共有ボリュームに置き、途中でコンテナが消えても、次に入れ直すようにする（置かないと、途中のものを入れ終えたとみなす。#963）。
 ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache MISE_STATE_DIR=/srv/kaidoku/mise/state
 
 FROM base AS component
-# iptables と nftables は、kube-proxy が規則を書くのに使う（kube-proxy の箱、docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
+# iptables と nftables は、kube-proxy が規則を書くのに使う（kube-proxy のコンテナ、docs/decisions/0024-pod-sandbox-and-node-runtime.md）。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gdb iptables nftables \
     && rm -rf /var/lib/apt/lists/*

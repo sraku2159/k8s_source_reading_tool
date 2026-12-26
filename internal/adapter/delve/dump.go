@@ -17,7 +17,7 @@ const dumpPoll = 200
 // HoldForDump は、対象を止めたままにし、コアダンプを取る関数 dump と、元に戻す関数 release を返す（agent.DumpHolder を満たす）。
 // ptrace は1つのプロセスに1つなので、付けているあいだは gcore で取れない。代わりに、付けている dlv に取らせる。
 //
-// 動いている対象は、release で動き出す。ブレークポイントで止まっている対象は、止まったまま残る。どちらも、止まった知らせ
+// 動いている対象は、release で動き出す。ブレークポイントで止まっている対象は、止まったまま残る。どちらも、止まった通知
 // （Stopped）は出さない。release を呼ぶまで、ほかの操作（Continue、Detach など）は待つ。release は何度呼んでもよい。
 func (s *debugSession) HoldForDump(ctx context.Context) (dump func(ctx context.Context, core string) error, release func(), err error) {
 	s.mu.Lock()
@@ -44,7 +44,7 @@ func (s *debugSession) HoldForDump(ctx context.Context) (dump func(ctx context.C
 	return s.dumpCore, release, nil
 }
 
-// dumpCore は、止まっている対象のコアダンプを、持ち主だけが読めるファイル core に書く。HoldForDump のあいだに呼ぶ。
+// dumpCore は、止まっている対象のコアダンプを、所有者だけが読めるファイル core に書く。HoldForDump のあいだに呼ぶ。
 func (s *debugSession) dumpCore(ctx context.Context, core string) error {
 	// ダンプにはプロセスのメモリの中身が入る。dlv は、ファイルがあれば権限を変えずに書くので、先に作っておく。
 	f, err := os.OpenFile(core, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -79,7 +79,7 @@ func (s *debugSession) dumpCore(ctx context.Context, core string) error {
 	return nil
 }
 
-// noDump は、dlv がコアダンプを取れないという誤りか。v1.6.1 より前の dlv には、その操作（DumpStart）がない
+// noDump は、dlv がコアダンプを取れないというエラーか。v1.6.1 より前の dlv には、その操作（DumpStart）がない
 // （https://github.com/go-delve/delve/blob/v1.7.3/CHANGELOG.md の 1.6.1）。
 func noDump(err error) bool {
 	return strings.Contains(err.Error(), "can't find method") || strings.Contains(err.Error(), "unknown method") ||

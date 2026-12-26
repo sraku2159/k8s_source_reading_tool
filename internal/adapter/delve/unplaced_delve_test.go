@@ -1,6 +1,6 @@
 //go:build linux && (delve_v1_26 || delve_v1_27 || delve_old)
 
-// 置けないブレークポイントの理由を、文ではなく domain の誤りで見分けられることを、本物の Delve で確かめる。
+// 置けないブレークポイントの理由を、文ではなく domain のエラーで見分けられることを、本物の Delve で確かめる。
 // 動かし方は contract_delve_test.go と同じ。
 package delve_test
 

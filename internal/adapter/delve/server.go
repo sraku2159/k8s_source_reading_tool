@@ -27,28 +27,28 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Launcher は、Delve の版を受け取り、その版の dlv を動かすコマンドのうち dlv の引数より前を返す。
+// Launcher は、Delve のバージョンを受け取り、そのバージョンの dlv を動かすコマンドのうち dlv の引数より前を返す。
 type Launcher func(version string) []string
 
-// MiseLauncher は、mise の go バックエンドで入れた版の dlv を動かす（docs/decisions/0005 の「決めたこと」の2）。
-// mise exec は、版が入っていなければ入れてから動かす（https://mise.jdx.dev/cli/exec.html）。
+// MiseLauncher は、mise の go バックエンドで入れたバージョンの dlv を動かす（docs/decisions/0005 の「決めたこと」の2）。
+// mise exec は、バージョンが入っていなければ入れてから動かす（https://mise.jdx.dev/cli/exec.html）。
 func MiseLauncher(version string) []string {
 	return []string{"mise", "exec", "go:github.com/go-delve/delve/cmd/dlv@" + version, "--", "dlv"}
 }
 
-// Config は Delve の起動の設定。ゼロ値の項目には既定値を使う。
+// Config は Delve の起動の設定。ゼロ値の項目にはデフォルト値を使う。
 type Config struct {
-	// Launcher の既定は MiseLauncher。テストは、手元の dlv のパスを返す関数を渡す。
+	// Launcher のデフォルトは MiseLauncher。テストは、手元の dlv のパスを返す関数を渡す。
 	Launcher Launcher
-	// SocketParent は、ソケットを置くディレクトリを作る場所。既定は os.TempDir()。
+	// SocketParent は、ソケットを置くディレクトリを作る場所。デフォルトは os.TempDir()。
 	// Unix ドメインソケットのパスは 108 バイトほどまでなので、短いパスにする。
 	SocketParent string
-	// StartTimeout は、dlv が待ち受けを始めて、接続に答えるまで待つ時間。既定は 2 分（mise exec が初めて版を入れる時間を見込む）。
+	// StartTimeout は、dlv が待ち受けを始めて、接続に答えるまで待つ時間。デフォルトは 2 分（mise exec が初めてバージョンを入れる時間を見込む）。
 	StartTimeout time.Duration
-	// EventBuffer は、Tracer の1つの取り付けで溜めるイベントの数。既定は 4096。
+	// EventBuffer は、Tracer の1つのアタッチで溜めるイベントの数。デフォルトは 4096。
 	// 溢れた分は捨て、その数を domain.TracerEvent の Lost で知らせる。
 	EventBuffer int
-	// Definition は、使う Delve のバージョンの定義を返す。取り付けるたびに呼ぶ。nil なら Builtin。
+	// Definition は、使う Delve のバージョンの定義を返す。アタッチするたびに呼ぶ。nil なら Builtin。
 	Definition func() Definition
 }
 
@@ -71,16 +71,16 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
-// server は、1つのプロセスに取り付けた dlv のヘッドレスサーバーと、そこへの1本の接続。
+// server は、1つのプロセスにアタッチした dlv のヘッドレスサーバーと、そこへの1本の接続。
 // Tracer と Debugger が共有する。
 //
 // dlv は、権限 700 のディレクトリの下の Unix ドメインソケットで待ち受け（docs/decisions/0005 の「決めたこと」の6。
 // それができない古い dlv は 127.0.0.1 の TCP。listen.go）、--accept-multiclient を付けない。こうすると dlv は最初の1本の接続だけを受け付け、その接続が切れたら
-// 対象を止めずに取り外して終わる（attach で取り付けた対象は kill しない）。このプロセスが落ちても対象は動き続ける。
+// 対象を止めずに取り外して終わる（attach でアタッチした対象は kill しない）。このプロセスが落ちても対象は動き続ける。
 type server struct {
 	client *rpc2.RPCClient
 	conn   net.Conn
-	// pid は、取り付けた対象の PID。ダンプを開いたサーバーでは 0。
+	// pid は、アタッチした対象の PID。ダンプを開いたサーバーでは 0。
 	pid int
 	// halts は、答えが返っていない Halt（haltUntil）。
 	halts sync.WaitGroup
@@ -95,7 +95,7 @@ type server struct {
 	closeErr  error
 }
 
-// startServer は p に dlv を取り付け、接続する。
+// startServer は p に dlv をアタッチし、接続する。
 func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, error) {
 	if p.PID <= 0 {
 		return nil, fmt.Errorf("delve: pid %d: %w", p.PID, domain.ErrInvalidArgument)
@@ -109,7 +109,7 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	}
 	s, err := launch(ctx, cfg, info, "attach", strconv.Itoa(p.PID))
 	if err != nil {
-		// dlv の誤りの文は権限の設定を疑うので、先に取り付いているものがあれば、それを書く。
+		// dlv のエラーの文は権限の設定を疑うので、先にアタッチしているものがあれば、それを書く。
 		if t, ok := ptracer.Of(p.PID); ok {
 			return nil, fmt.Errorf("delve: process %d: %s is already attached to it with ptrace: %w", p.PID, t, err)
 		}
@@ -119,8 +119,8 @@ func startServer(ctx context.Context, cfg Config, p domain.Process) (*server, er
 	return s, nil
 }
 
-// launch は、info の Go の版に合う dlv を、dlv の引数 args（attach や core とその対象）とヘッドレスの設定で動かし、
-// 接続する。誤りには「delve:」を付けない（呼び出し元が対象を添えて付ける）。
+// launch は、info の Go のバージョンに合う dlv を、dlv の引数 args（attach や core とその対象）とヘッドレスの設定で動かし、
+// 接続する。エラーには「delve:」を付けない（呼び出し元が対象を添えて付ける）。
 func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...string) (*server, error) {
 	cfg = cfg.withDefaults()
 	delve, err := cfg.Definition().delveFor(info.GoVersion)
@@ -162,10 +162,10 @@ func launch(ctx context.Context, cfg Config, info *buildinfo.BuildInfo, args ...
 // （--accept-multiclient なしの dlv は、受け付けた接続が切れると終わるため）。
 //
 // つながっても答える前に切られたら、つなぎ直す。v1.5.0 の --only-same-user は、接続元のポートだけでソケットを探すので、同じポートを
-// 使い終えた別の接続（TIME_WAIT。持ち主は root と表示される）を見て、同じユーザーの接続を断ることがある。断ったあとも待ち受けは
+// 使い終えた別の接続（TIME_WAIT。所有者は root と表示される）を見て、同じユーザーの接続を断ることがある。断ったあとも待ち受けは
 // 続ける（v1.7.1 で直った。https://github.com/go-delve/delve/pull/2642）。
 func (s *server) connect(ctx context.Context, listen listenKind, sock string, timeout time.Duration) error {
-	var refused error // つながったあとに切られたときの、最後の誤り
+	var refused error // つながったあとに切られたときの、最後のエラー
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -173,7 +173,7 @@ func (s *server) connect(ctx context.Context, listen listenKind, sock string, ti
 	var network, addr string
 	var listening bool
 	for {
-		if !listening { // 出力は末尾しか持たないので、番地が分かったら読み直さない
+		if !listening { // 出力は末尾しか持たないので、アドレスが分かったら読み直さない
 			network, addr, listening = listen.address(sock, s.output.text())
 		}
 		if listening {
@@ -312,7 +312,7 @@ func trapPending(pid int) bool {
 	return found && err == nil && mask&(1<<(syscall.SIGTRAP-1)) != 0
 }
 
-// disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。Delve v1.5.0 は、Detach の答えを返す前に
+// disconnected は、err が、答えが返る前に接続が切れたことを表すかを返す。Delve v1.5.0 は、Detach の応答を返す前に
 // DisconnectChan を閉じて終わり始めるので、取り外せていても答えが届かないことがある
 // （https://github.com/go-delve/delve/blob/v1.5.0/service/rpc2/server.go#L57-L64）。取り外しに失敗した答えも同じように
 // 失われうるが、v1.5.0 は終了コードでも区別しないので、分けられない。v1.7.3 以降は答えを送ってから終わる。
@@ -321,7 +321,7 @@ func disconnected(err error) bool {
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
-// kill は dlv を止めて、ソケットのディレクトリを消す。取り付けが済んでいない、または取り外しが進まないときだけ使う。
+// kill は dlv を止めて、ソケットのディレクトリを消す。アタッチが済んでいない、または取り外しが進まないときだけ使う。
 // mise exec が dlv を子として動かしても残らないよう、プロセスグループごと止める。
 func (s *server) kill() {
 	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
@@ -341,7 +341,7 @@ func (s *server) sourceTree() sourcepath.Tree {
 
 // functionName は、リポジトリでの関数の名前 name を、対象のデバッグ情報での名前に直す。Kubernetes の v1.24 以前などの GOPATH の
 // 形のビルドでは、vendor の下のパッケージの関数の名前に <vendor のある所>/vendor/ が付く（docs/decisions/0035 の「依存の
-// パッケージの、バイナリの中の名前とパス」）。1つに決まらなければ name のまま返し、置くときの dlv の誤りに任せる。
+// パッケージの、バイナリの中の名前とパス」）。1つに決まらなければ name のまま返し、置くときの dlv のエラーに任せる。
 // 対象が止まっているあいだに呼ぶ。
 func (s *server) functionName(name string) string {
 	fns, err := s.client.ListFunctions("(^|/vendor/)"+regexp.QuoteMeta(name)+"$", 0)
@@ -361,8 +361,8 @@ func (s *server) resume() (*api.DebuggerState, error) {
 }
 
 // haltUntil は、a か b が閉じるまで Halt を送り、resume を戻させる。
-// Halt が resume の合間に届くと Delve は次の resume の始めにそれを捨てるので、効くまで送り直す。Halt の答えは対象が止まるまで
-// 返らず、捨てられた Halt の答えも返らないので、答えを待たずに送り直す。
+// Halt が resume の合間に届くと Delve は次の resume の始めにそれを捨てるので、効くまで送り直す。Halt の応答は対象が止まるまで
+// 返らず、捨てられた Halt の応答も返らないので、答えを待たずに送り直す。
 // 効かずに止まった resume は、呼んだ側がそのまま resume し直す。
 // skip が true を返すあいだは送らない。Debugger はブレークポイントで止めているあいだ Halt を送らない。
 // Linux の Delve の Halt は対象に SIGTRAP を送る（pkg/proc/native/proc_linux.go の requestManualStop）ので、止まっている対象に送ると

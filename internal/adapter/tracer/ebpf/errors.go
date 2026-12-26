@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// withReason は、eBPF の読み込みと uprobe の取り付けのエラーに、理由が分かれば domain の理由のエラー
+// withReason は、eBPF の読み込みと uprobe のアタッチのエラーに、理由が分かれば domain の理由のエラー
 // （domain.ErrTracefsMissing、domain.ErrTracingPermission）を足して包む。分からなければ err をそのまま返す
 // （docs/decisions/0020-submit-when-recording-fails.md）。nil は nil のまま。
 func withReason(err error) error {

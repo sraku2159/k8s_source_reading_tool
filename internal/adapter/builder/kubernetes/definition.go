@@ -80,7 +80,7 @@ var allowedVars = map[string][]string{
 }
 
 // Builtin は、組み込みの定義（kubernetes.yaml）を返す。呼ぶたびに新しい値を返す。組み込みの定義が読めないのはプログラムの
-// 誤りなので（テストで確かめる）、そのときは panic する。
+// エラーなので（テストで確かめる）、そのときは panic する。
 func Builtin() Definition {
 	d, err := LoadDefinition(builtinYAML)
 	if err != nil {
@@ -89,14 +89,14 @@ func Builtin() Definition {
 	return d
 }
 
-// Kind は、この定義を外のファイル（置き場の kubernetes-build/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
+// Kind は、この定義を外のファイル（ディレクトリの kubernetes-build/*.yaml）で置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
 // 「外部注入」）。
 func Kind() definitions.Kind[Definition] {
 	return definitions.Whole("kubernetes-build", Builtin, LoadDefinition)
 }
 
 // LoadDefinition は、KubernetesBuildDefinition を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目、
-// 知らない事実、書けない make の変数は誤りにする。
+// 知らない事実、書けない make の変数はエラーにする。
 func LoadDefinition(b []byte) (Definition, error) {
 	var p catalogv1.KubernetesBuildDefinition
 	if err := catalogpb.Unmarshal(b, &p); err != nil {

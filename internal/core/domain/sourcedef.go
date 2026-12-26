@@ -37,8 +37,8 @@ type SourceDefinition struct {
 	Follow *DependencyRule
 }
 
-// DependencyRule は、依存元のソースコードにある依存の情報から版を読み、その版を参照先にする規則。
-// 例: etcd は、kubernetes の build/dependencies.yaml の etcd の版（3.6.8）に RefPrefix の v を付けた
+// DependencyRule は、依存元のソースコードにある依存の情報からバージョンを読み、そのバージョンを参照先にする規則。
+// 例: etcd は、kubernetes の build/dependencies.yaml の etcd のバージョン（3.6.8）に RefPrefix の v を付けた
 // タグ（v3.6.8）を、Location のリポジトリから取り出す。
 type DependencyRule struct {
 	// From は依存元のソース。From を先に解決し、そのソースコードから依存の情報を読む。
@@ -47,23 +47,23 @@ type DependencyRule struct {
 	Reader string
 	// Name は、依存の情報の中での名前（例: etcd）。
 	Name string
-	// Location は、読んだ版のソースコードを取り出すリポジトリ（SourceSpec.Location）。
+	// Location は、読んだバージョンのソースコードを取り出すリポジトリ（SourceSpec.Location）。
 	Location string
-	// RefPrefix は、読んだ版の前に付けて参照先にする文字（例: v）。
+	// RefPrefix は、読んだバージョンの前に付けて参照先にする文字（例: v）。
 	RefPrefix string
 }
 
-// Spec は、依存の情報から読んだ版 version を参照先にしたものを返す。
+// Spec は、依存の情報から読んだバージョン version を参照先にしたものを返す。
 func (r DependencyRule) Spec(version string) SourceSpec {
 	return SourceSpec{Location: r.Location, Ref: r.RefPrefix + version}
 }
 
-// DependencyVersion は、依存の情報から読んだ版と、その場所（参照先の根拠）。
+// DependencyVersion は、依存の情報から読んだバージョンと、その場所（参照先の根拠）。
 type DependencyVersion struct {
-	// Name は依存の情報の中での名前、Version は読んだ版。
+	// Name は依存の情報の中での名前、Version は読んだバージョン。
 	Name    string
 	Version string
-	// File は依存の情報のファイル（依存元のリポジトリからの相対パス）、Line は版を書いた行（1から数える）。
+	// File は依存の情報のファイル（依存元のリポジトリからの相対パス）、Line はバージョンを書いた行（1から数える）。
 	File string
 	Line int
 }
@@ -90,7 +90,7 @@ type DependencyEvidence struct {
 	Expected SourceSpec
 	// ExpectedCommit は Expected を解決したコミット。解決できなければ空で、理由を CheckError に書く。
 	ExpectedCommit string
-	// Differs は、使った参照先のコミットが ExpectedCommit と違うこと（要件の「指定で依存の情報と違う版を
+	// Differs は、使った参照先のコミットが ExpectedCommit と違うこと（要件の「指定で依存の情報と違うバージョンを
 	// 使っているときは、その違いを表示します」）。コミットで比べるので、タグとコミットのハッシュのように書き方が
 	// 違っても、同じコミットなら false。比べられなかったときも false で、CheckError に理由を書く。
 	Differs bool

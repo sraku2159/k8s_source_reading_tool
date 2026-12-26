@@ -107,7 +107,7 @@ func (s probeService) RestoreProbe(ctx context.Context, req *connect.Request[uiv
 	return connect.NewResponse(&uiv1.RestoreProbeResponse{Change: change}), nil
 }
 
-// source は、component を最後にビルドしたソース（参照先と、重ねた書き換えの版）を返す。まだビルドしていなければ
+// source は、component を最後にビルドしたソース（参照先と、重ねた書き換えのバージョン）を返す。まだビルドしていなければ
 // domain.ErrNotReady を包んで返す。
 func (s probeService) source(component domain.ComponentName) (domain.BuildSource, error) {
 	if component == "" {
@@ -125,7 +125,7 @@ func (s probeService) source(component domain.ComponentName) (domain.BuildSource
 }
 
 // probeChange は、変更の結果 err を応答に直す。変更は持ったが記録の途中のトレースに反映できなかった
-// （usecase.ErrProbesNotApplied）なら、誤りにせず probeChangeToProto で返す。ほかの誤りは connect の誤りで返す。
+// （usecase.ErrProbesNotApplied）なら、エラーにせず probeChangeToProto で返す。ほかのエラーは connect のエラーで返す。
 func probeChange(err error) (*uiv1.ProbeChange, error) {
 	if err != nil && !errors.Is(err, usecase.ErrProbesNotApplied) {
 		return nil, toConnectError(err)
@@ -133,7 +133,7 @@ func probeChange(err error) (*uiv1.ProbeChange, error) {
 	return probeChangeToProto(err), nil
 }
 
-// probeChangeToProto は、記録の途中のトレースに反映できなかった誤り err（なければ nil）を変換する。元の誤りの文と、新しく観測
+// probeChangeToProto は、記録の途中のトレースに反映できなかったエラー err（なければ nil）を変換する。元のエラーの文と、新しく観測
 // しなくなった定義と値（usecase.NotObservedError）を分けて入れる。
 func probeChangeToProto(err error) *uiv1.ProbeChange {
 	if err == nil {
@@ -206,7 +206,7 @@ func probeToProto(p domain.Probe) *uiv1.ProbeDefinition {
 
 // probeFromProto は、UI の定義を domain.Probe に直す。詳しさはいつもステップだけ（詳しく記録するかは
 // DetailedFunctionService で関数ごとに選ぶ。組み込みの probes.yaml と同じ）。行が int の範囲を超えるなら -1 にし、
-// 検査（domain.Probe.Validate）で誤りにする。
+// 検査（domain.Probe.Validate）でエラーにする。
 func probeFromProto(p *uiv1.ProbeDefinition) domain.Probe {
 	line := p.GetLine()
 	if line != int64(int(line)) {

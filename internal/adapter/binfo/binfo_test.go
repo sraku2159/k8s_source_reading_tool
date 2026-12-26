@@ -253,7 +253,7 @@ func TestInlinedSites(t *testing.T) {
 				t.Errorf("InlinedSites(main.label) = %+v, none in main.handle [%#x, %#x)", sites, handle.Entry, handle.End)
 			}
 
-			// ownerName は label に埋め込まれ、その label が handle に埋め込まれる。段は内側から並ぶ。
+			// ownerName は label に埋め込まれ、その label が handle に埋め込まれる。フレームは内側から並ぶ。
 			nestedLine := testtarget.Line(t, "// probe:nested")
 			var nested bool
 			for _, s := range opt.InlinedSites("main.ownerName") {

@@ -1,5 +1,5 @@
 // すべてのページを、明るい色と暗い色、広い画面（1440px）と狭い画面（390px）で開き、画面の写真を残す。写真は人が見て、
-// 見た目を判断する。文字と部品が横にはみ出していないことと、ブラウザの誤りが出ていないことは、ここで確かめる。
+// 見た目を判断する。文字と部品が横にはみ出していないことと、ブラウザのエラーが出ていないことは、ここで確かめる。
 // 写真は scenarios/results/ と report に残る。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { traces } from "./support/api";
@@ -22,7 +22,7 @@ test.afterAll(() => {
   cleanupKubeconfig();
 });
 
-/** 中身を写すトレースと、その syncDeployment のステップ。このファイルで1つだけ作る。 */
+/** 中身をコピーするトレースと、その syncDeployment のステップ。このファイルで1つだけ作る。 */
 async function sampleStep(request: APIRequestContext) {
   if (sample === undefined) {
     const name = testName("look");
@@ -62,7 +62,7 @@ async function overflowing(page: Page): Promise<string[]> {
   });
 }
 
-/** 今のページを、2つの幅と2つの色で写し、はみ出しを確かめる。ready は、中身が出たかを待つ。 */
+/** 今のページを、2つの幅と2つの色でコピーし、はみ出しを確かめる。ready は、中身が出たかを待つ。 */
 async function shoot(page: Page, what: string, ready: () => Promise<void>): Promise<void> {
   for (const v of viewports) {
     await page.setViewportSize({ width: v.width, height: v.height });

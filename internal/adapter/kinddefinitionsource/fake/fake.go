@@ -1,4 +1,4 @@
-// Package fake は port.KindDefinitionSource の偽の実装。参照先によらず、登録した種類の位置を返す。
+// Package fake は port.KindDefinitionSource のフェイク実装。参照先によらず、登録した種類の位置を返す。
 package fake
 
 import (
@@ -10,7 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.KindDefinitionSource の偽の実装。
+// Source は port.KindDefinitionSource のフェイク実装。
 type Source struct {
 	mu    sync.Mutex
 	kinds map[domain.GroupVersionKind]domain.Position

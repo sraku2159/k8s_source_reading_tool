@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// feed は vs を流すチャネルを返す。closeAfter なら流し終えたら閉じる（エージェントとの流れが切れたときの形）。
+// feed は vs を流すチャネルを返す。closeAfter なら流し終えたら閉じる（エージェントとのストリームが切れたときの形）。
 func feed[T any](closeAfter bool, vs ...T) <-chan T {
 	ch := make(chan T, len(vs))
 	for _, v := range vs {
@@ -21,7 +21,7 @@ func feed[T any](closeAfter bool, vs ...T) <-chan T {
 	return ch
 }
 
-// lasting は、d だけ続いてから閉じる流れを返す。
+// lasting は、d だけ続いてから閉じるストリームを返す。
 func lasting(d time.Duration) <-chan int {
 	ch := make(chan int)
 	time.AfterFunc(d, func() { close(ch) })
@@ -52,7 +52,7 @@ func receive[T any](t *testing.T, in <-chan T, again func(context.Context) (<-ch
 	}
 }
 
-// 流れが切れたら、求め直しに失敗しても試し続け、続きを流す。
+// ストリームが切れたら、求め直しに失敗しても試し続け、続きを流す。
 func TestResubscribeContinuesAfterBreak(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
@@ -73,7 +73,7 @@ func TestResubscribeContinuesAfterBreak(t *testing.T) {
 	})
 }
 
-// 求め直すまでの時間は、求め直しの失敗と、すぐ閉じる流れのどちらが続いても延び、しばらく続いた流れのあとは初めに戻る（#947）。
+// 求め直すまでの時間は、求め直しの失敗と、すぐ閉じるストリームのどちらが続いても延び、しばらく続いたストリームのあとは初めに戻る（#947）。
 func TestResubscribeWaits(t *testing.T) {
 	const s = time.Second
 	fails := func() (<-chan int, error) { return nil, errors.New("agent is restarting") }
@@ -82,8 +82,8 @@ func TestResubscribeWaits(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name string
-		next []func() (<-chan int, error) // 求め直すたびに返す流れ。尽きたら、閉じない流れを返す
-		want []time.Duration              // 初めの流れが切れてから、求め直した時刻
+		next []func() (<-chan int, error) // 求め直すたびに返すストリーム。尽きたら、閉じないストリームを返す
+		want []time.Duration              // 初めのストリームが切れてから、求め直した時刻
 	}{
 		{
 			name: "streams that close at once",

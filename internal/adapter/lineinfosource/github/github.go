@@ -57,7 +57,7 @@ const (
 type Config struct {
 	// Token は GitHub のトークン。空なら ForLine はトークンがないことを示すエラーを返す。
 	Token string
-	// Endpoint は GraphQL の API の URL。空なら DefaultEndpoint。テストで偽のサーバーに向けるのに使う。
+	// Endpoint は GraphQL の API の URL。空なら DefaultEndpoint。テストでフェイクのサーバーに向けるのに使う。
 	Endpoint string
 	// Client は HTTP のクライアント。nil なら 30 秒で打ち切るクライアント。
 	Client *http.Client
@@ -83,7 +83,7 @@ func New(cfg Config) (*Source, error) {
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" || !(u.Scheme == "https" || u.Scheme == "http" && loopback.Is(u.Hostname())) {
-		// トークンを平文で送らないよう、http はテストの偽のサーバー（ループバック）にだけ許す。
+		// トークンを平文で送らないよう、http はテストのフェイクのサーバー（ループバック）にだけ許す。
 		return nil, fmt.Errorf("github: invalid endpoint %q (use https, or http only on a loopback address)", endpoint)
 	}
 	client := cfg.Client

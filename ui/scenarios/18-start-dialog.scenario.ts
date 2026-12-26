@@ -30,7 +30,7 @@ interface ReleasesJson {
 async function kubernetesReleases(request: APIRequestContext): Promise<string[]> {
   const { sources = [] } = await call<ReleasesJson>(request, "ReleaseService", "ListReleases");
   const list = sources.find((s) => s.source === "kubernetes");
-  expect(list?.problem ?? "", "GitHub に確かめたときの誤り").toBe("");
+  expect(list?.problem ?? "", "GitHub に確かめたときのエラー").toBe("");
   return (list?.releases ?? []).map((r) => r.tag);
 }
 
@@ -195,7 +195,7 @@ test("[31][32][34][51] コンポーネントごとに変えると、範囲から
     await align.click();
   }
   await expect(region.getByLabel("別のバージョンにするコンポーネント")).toHaveText(
-    "すべて全体のバージョンで起動します。",
+    "すべてのコンポーネントを、上の「Kubernetes のバージョン」に合わせて起動します。",
   );
   await region.getByRole("button", { name: "コンポーネントごとに変える" }).click();
   const older = olderMinor(last, 2);
@@ -209,7 +209,7 @@ test("[31][32][34][51] コンポーネントごとに変えると、範囲から
   await expect(skew).toContainText(`${kcm} ${olderLine}`);
   await expect(skew).toContainText("マイナーバージョンが 2 離れています。公式の範囲は、1 バージョン前までです。");
 
-  // 確認にも同じ知らせが出て、起動オプションの渡し方を選べる。
+  // 確認にも同じ通知が出て、起動オプションの渡し方を選べる。
   const dialog = await openConfirm(page);
   await expect(dialog.getByRole("alert").filter({ hasText: "公式の範囲から外れる" })).toContainText(
     `${kcm} ${olderLine}`,
@@ -221,7 +221,7 @@ test("[31][32][34][51] コンポーネントごとに変えると、範囲から
   await mode.getByRole("radio", { name: "合わせて起動" }).check();
   await closeWithoutStarting(page, request);
 
-  // 「全部そろえる」で、入力も知らせも消える。渡し方は選べなくなり、その理由が出る。
+  // 「全部そろえる」で、入力も通知も消える。渡し方は選べなくなり、その理由が出る。
   await align.click();
   await expect(pinInput(page, kcm)).toHaveValue("");
   await expect(skew).toHaveCount(0);

@@ -158,7 +158,7 @@ describe("describeUnsavedProbes", () => {
     });
     expect(describeUnsavedProbes(u)).toEqual([
       "足した kube-scheduler の a（scheduler.(*Scheduler).scheduleOne の入口）",
-      "足した etcd の b（x.f の a.go の 3 行目）",
+      "足した etcd の b（x.f、a.go の 3 行目）",
       "外した kube-scheduler の c",
     ]);
   });

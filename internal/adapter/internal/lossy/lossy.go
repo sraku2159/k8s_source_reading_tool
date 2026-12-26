@@ -1,19 +1,19 @@
 // Package lossy は、読み手が遅れて溜めきれないイベントを黙って捨てずに送る手伝い。捨てた数は、次のイベントの前か、
-// チャネルを閉じる前に、1つの「捨てた数の知らせ」で送る（port.TraceSession.Events と port.NetSession.Events の
+// チャネルを閉じる前に、1つの「捨てた数の通知」で送る（port.TraceSession.Events と port.NetSession.Events の
 // 決まり）。
 package lossy
 
 // Sender は、イベントを待たずに送り、送れなかった数を数える。1つの goroutine から使う。
 type Sender[T any] struct {
 	out chan T
-	// lostOf は、n 件を捨てたことの知らせを作る。
+	// lostOf は、n 件を捨てたことの通知を作る。
 	lostOf func(n int) T
 	// weight は、送ったイベントが何件分かを返す（捨てた数の知らせなら、その数）。
 	weight func(T) int
 	lost   int
 }
 
-// New は out に送る Sender を返す。lostOf は n 件を捨てた知らせを作り、weight はイベントが何件分かを返す。
+// New は out に送る Sender を返す。lostOf は n 件を捨てた通知を作り、weight はイベントが何件分かを返す。
 func New[T any](out chan T, lostOf func(n int) T, weight func(T) int) *Sender[T] {
 	return &Sender[T]{out: out, lostOf: lostOf, weight: weight}
 }
@@ -25,7 +25,7 @@ func (s *Sender[T]) Drop(n int) {
 	}
 }
 
-// Send は e を待たずに送る。捨てた数があれば先に知らせを送る。どちらかが満杯なら e を捨てて数える。
+// Send は e を待たずに送る。捨てた数があれば先に通知を送る。どちらかが満杯なら e を捨てて数える。
 func (s *Sender[T]) Send(e T) {
 	if !s.flush(false) {
 		s.lost++

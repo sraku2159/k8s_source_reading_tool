@@ -3,7 +3,7 @@
 // （docs/decisions/0001 の「決めたこと」の8）。
 //
 // Delve とは JSON-RPC（service/rpc2）で話す（docs/decisions/0005 の「決めたこと」の3）。クライアントは go.mod の
-// 1つの版で、対象の Go の版から選んだ版の dlv と話す。版ごとの互換性は、build tag で分けた契約テストで確かめる
+// 1つのバージョンで、対象の Go のバージョンから選んだバージョンの dlv と話す。バージョンごとの互換性は、build tag で分けた契約テストで確かめる
 // （contract_delve_test.go）。
 package delve
 
@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	// defaultEventBuffer は1つの取り付けで溜めるイベントの数の既定（Config.EventBuffer）。
+	// defaultEventBuffer は1つのアタッチで溜めるイベントの数のデフォルト（Config.EventBuffer）。
 	// 溢れたイベントは捨て、その数を Lost で知らせる。待つと、イベントを読む側が遅いだけで
 	// 対象が tracepoint で止まったままになるため。
 	defaultEventBuffer = 4096
@@ -37,7 +37,7 @@ const (
 	haltRetry = 100 * time.Millisecond
 )
 
-// loadConfig は、tracepoint で読む値の深さ。命中ごとの負荷を抑えるため浅くする（docs/experiments/0004 の案A）。
+// loadConfig は、tracepoint で値を読む範囲。命中ごとの負荷を抑えるため狭くする（docs/experiments/0004 の案A）。
 var loadConfig = api.LoadConfig{FollowPointers: true, MaxVariableRecurse: 1, MaxStringLen: 128, MaxArrayValues: 16, MaxStructFields: -1}
 
 // Tracer は port.Tracer の Delve の実装。
@@ -50,7 +50,7 @@ var _ port.Tracer = (*Tracer)(nil)
 // NewTracer は Tracer を返す。
 func NewTracer(cfg Config) *Tracer { return &Tracer{cfg: cfg} }
 
-// Attach は port.Tracer を満たす。対象の Go の版に合う版の dlv を取り付ける。
+// Attach は port.Tracer を満たす。対象の Go のバージョンに対応する dlv をアタッチする。
 func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSession, error) {
 	srv, err := startServer(ctx, t.cfg, p)
 	if err != nil {
@@ -91,7 +91,7 @@ type session struct {
 	process domain.Process
 	tree    sourcepath.Tree
 	events  chan domain.TracerEvent
-	// out は、溢れた分を捨てて数え、Lost で知らせる送り手。run の goroutine だけが触る。
+	// out は、溢れた分を捨てて数え、Lost で知らせる送信側。run の goroutine だけが触る。
 	out *lossy.Sender[domain.TracerEvent]
 
 	// mu は SetProbes と Detach を1つずつにする。
@@ -106,7 +106,7 @@ type session struct {
 	targetExited bool
 
 	// probes は Delve のブレークポイントの ID から置いた観測する箇所を引く。run の goroutine だけが触る。
-	// 戻りの観測は戻りの番地ごとにブレークポイントを置くので、複数の ID が同じ観測する箇所を指す。
+	// 戻りの観測は戻りのアドレスごとにブレークポイントを置くので、複数の ID が同じ観測する箇所を指す。
 	probes map[int]placed
 }
 
@@ -248,7 +248,7 @@ func (s *session) apply(probes []domain.Probe) ([]domain.RejectedProbe, error) {
 	return rejected, nil
 }
 
-// clear は、置いた tracepoint のうち match が真を返すものを外す。失敗しても最後まで外し、最初の誤りを返す。
+// clear は、置いた tracepoint のうち match が真を返すものを外す。失敗しても最後まで外し、最初のエラーを返す。
 func (s *session) clear(match func(placed) bool) error {
 	var firstErr error
 	for id, pl := range s.probes {
@@ -263,9 +263,9 @@ func (s *session) clear(match func(placed) bool) error {
 	return firstErr
 }
 
-// place は p の tracepoint を置く。入口は関数の名前で、行はファイルと行で置く。戻りは関数の戻りの番地ごとに
+// place は p の tracepoint を置く。入口は関数の名前で、行はファイルと行で置く。戻りは関数の戻りのアドレスごとに
 // TraceReturn のブレークポイントを置く（dlv の trace コマンドと同じ置き方）。観測できない位置は
-// domain.ErrInvalidArgument を包んだ誤りにする（port.TraceSession.SetProbes）。
+// domain.ErrInvalidArgument を包んだエラーにする（port.TraceSession.SetProbes）。
 func (s *session) place(p domain.Probe) error {
 	if err := p.ValidatePoint(); err != nil {
 		return fmt.Errorf("delve: %w", err)
@@ -324,7 +324,7 @@ func (s *session) placeLine(p domain.Probe, req api.Breakpoint) error {
 	return nil
 }
 
-// placeReturns は戻りの観測を、関数のすべての戻る番地に置く。
+// placeReturns は戻りの観測を、関数のすべての戻るアドレスに置く。
 func (s *session) placeReturns(p domain.Probe, req api.Breakpoint) error {
 	addrs, err := s.srv.client.FunctionReturnLocations(s.srv.functionName(p.Function))
 	if err != nil {
@@ -414,8 +414,8 @@ func sameFunction(got, want string) bool {
 	return depth == 0 && got == b.String()
 }
 
-// locationError は、ブレークポイントを置けなかった誤りを分ける。dlv が返した誤り（関数や行が見つからない、
-// 条件の式が書けないなど）は定義の誤りとして domain.ErrInvalidArgument も包む。接続の誤りはそのまま返す。
+// locationError は、ブレークポイントを置けなかったエラーを分ける。dlv が返したエラー（関数や行が見つからない、
+// 条件の式が書けないなど）は定義のエラーとして domain.ErrInvalidArgument も包む。接続のエラーはそのまま返す。
 func locationError(err error) error {
 	var se rpc.ServerError
 	if errors.As(err, &se) {

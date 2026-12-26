@@ -33,7 +33,7 @@ func createGoal(t *testing.T, goals *usecase.Goals, title string) domain.GoalID 
 	return id
 }
 
-// トレースはゴールに足した順に残り、同じトレースは1回だけ入る。足す前に読んだ版で保存しても競合にならず、トレースは残る。
+// トレースはゴールに足した順に残り、同じトレースは1回だけ入る。足す前に読んだバージョンで保存しても競合にならず、トレースは残る。
 func TestAddTraceToGoal(t *testing.T) {
 	goals := newPlainGoals(t)
 	ctx := t.Context()

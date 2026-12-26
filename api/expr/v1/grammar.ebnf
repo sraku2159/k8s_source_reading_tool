@@ -51,8 +51,8 @@ whitespace  = { " " | "\t" } .
 (* 名前。letter は Unicode の文字の種類 Lu、Ll、Lt、Lm、Lo のどれかか "_"、digit は Nd。 *)
 identifier  = letter { letter | digit } .
 
-(* 整数の定数。"_" は数字と数字のあいだか、基数の印の直後にだけ1つ書ける。範囲は構文では確かめない。
-   0 で始まり基数の印のない2桁以上の数は8進数で、8 と 9 を含めない（"08" は収まらない）。 *)
+(* 整数の定数。"_" は数字と数字のあいだか、基数の接頭辞の直後にだけ1つ書ける。範囲は構文では確かめない。
+   0 で始まり基数の接頭辞のない2桁以上の数は8進数で、8 と 9 を含めない（"08" は収まらない）。 *)
 int_lit     = decimal_lit | binary_lit | octal_lit | hex_lit .
 decimal_lit = "0" | ( "1" … "9" ) [ [ "_" ] decimal_digits ] .
 binary_lit  = "0" ( "b" | "B" ) [ "_" ] binary_digits .

@@ -85,7 +85,7 @@ func TestSilentDebuggerDoesNotBlock(t *testing.T) {
 	}
 }
 
-// slowDebugger は、取り付けを始めると attaching を閉じ、proceed が閉じるまで終えない。
+// slowDebugger は、アタッチを始めると attaching を閉じ、proceed が閉じるまで終えない。
 type slowDebugger struct {
 	*debuggerfake.Debugger
 	attaching chan struct{}
@@ -129,7 +129,7 @@ func TestLateReleaseKeepsNewAttachments(t *testing.T) {
 		return tid, nid
 	}
 	oldTrace, oldNet := attach()
-	// 取り付けの途中のデバッガが、外す操作を待たせる。
+	// アタッチの途中のデバッガが、外す操作を待たせる。
 	go func() { _, _ = a.AttachDebug(ctx, p) }()
 	<-debugger.attaching
 	waiting, leave := context.WithCancel(ctx)

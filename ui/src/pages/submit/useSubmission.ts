@@ -15,7 +15,7 @@ export type Submission =
   // recording は、この送信のために始めた記録。
   | { state: "failed"; failure: FailureNotice; recording?: FailedRecording }
   // 記録を始められなかったので送らなかった（docs/decisions/0020-submit-when-recording-fails.md の案3）。
-  // detail はバックエンドの誤りの文そのまま。
+  // detail はバックエンドのエラーの文そのまま。
   | { state: "notRecorded"; failures: RecordingStartFailure[]; detail: string; submitted: SubmittedManifest };
 
 /**
@@ -37,7 +37,7 @@ export function useSubmission(goalId = "") {
   return { submission, submit };
 }
 
-/** 送信の誤り err を、送信の状態にする。記録を始められなかったときは、理由と送ったものを持たせる。 */
+/** 送信のエラー err を、送信の状態にする。記録を始められなかったときは、理由と送ったものを持たせる。 */
 function failed(err: unknown, submitted: SubmittedManifest): Submission {
   const failures = recordingFailures(err);
   if (failures.length > 0) {

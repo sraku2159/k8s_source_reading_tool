@@ -48,5 +48,5 @@ export function pinPlaceholder(name: string, sources: readonly ComponentSource[]
   const expected = sources.find((s) => s.component === name)?.source?.dependency?.expected?.ref;
   return expected
     ? `空なら Kubernetes のバージョンに合わせる（最後の起動では ${expected}）`
-    : "空なら全体のバージョンに合わせる";
+    : "空なら Kubernetes のバージョンに合わせる";
 }

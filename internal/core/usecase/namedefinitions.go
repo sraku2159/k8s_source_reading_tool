@@ -16,7 +16,7 @@ const KindComponent domain.ComponentName = "kube-apiserver"
 // NameDefinitions は、説明パネルの定義のタブのために、名前から定義の位置を返す
 // （docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）。どれも、そのコンポーネントを最後にビルドした
 // 参照先で探す。feature gate の定義の位置は、設定値の一覧（Settings）が FeatureGate と一緒に返す。
-// 書き換えた版を重ねてビルドしていれば、位置の行は版の中身の行にする（permalink はコミットの行のまま）。
+// 書き換えのバージョンを重ねてビルドしていれば、位置の行はバージョンの中身の行にする（permalink はコミットの行のまま）。
 type NameDefinitions struct {
 	sources SourceLister
 	browser port.SourceBrowser
@@ -28,7 +28,7 @@ type NameDefinitions struct {
 // NameDefinitionsOption は、NewNameDefinitions に渡す任意の設定。
 type NameDefinitionsOption func(*NameDefinitions)
 
-// WithNameDefinitionsEdits は、書き換えた版の置き場を渡す（SourceView の WithEdits と同じ置き場を渡す）。
+// WithNameDefinitionsEdits は、書き換えのバージョンの保存先を渡す（SourceView の WithEdits と同じ保存先を渡す）。
 func WithNameDefinitionsEdits(edits port.SourceEdits) NameDefinitionsOption {
 	return func(d *NameDefinitions) { d.edits = edits }
 }
@@ -86,8 +86,8 @@ func (d *NameDefinitions) Flag(ctx context.Context, component domain.ComponentNa
 	return d.links(ctx, component, build, ps)
 }
 
-// links は、コミットの位置 ps を版の中身の位置に移し、コミットの行の permalink を付ける。参照先に permalink を
-// 作れるリモートがなければ permalink を空にする。版で消した行の位置は返さない。
+// links は、コミットの位置 ps をバージョンの中身の位置に移し、コミットの行の permalink を付ける。参照先に permalink を
+// 作れるリモートがなければ permalink を空にする。バージョンで消した行の位置は返さない。
 func (d *NameDefinitions) links(ctx context.Context, component domain.ComponentName, build domain.BuildSource, ps []domain.Position) (Definitions, error) {
 	ver, err := editVersionOf(ctx, d.edits, build)
 	if err != nil {

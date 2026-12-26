@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// fakeMem は、8 バイトの語を番地ごとに持つメモリ。ない番地は 0 を返し、bad の番地は読めない。
+// fakeMem は、8 バイトの語をアドレスごとに持つメモリ。ないアドレスは 0 を返し、bad のアドレスは読めない。
 type fakeMem struct {
 	words map[uint64]uint64
 	bad   map[uint64]bool
@@ -33,8 +33,8 @@ const (
 	heapAddr = 0xc000010000
 )
 
-// arenaIndex は、テストのための、番地から表の番号を計算する式。MemArenas の中の式と同じ形で書かない
-// （a + 1<<47 を 64MB で割る）ことで、同じ誤りをテストが写さないようにする。
+// arenaIndex は、テストのための、アドレスから表の番号を計算する式。MemArenas の中の式と同じ形で書かない
+// （a + 1<<47 を 64MB で割る）ことで、同じエラーをテストがコピーしないようにする。
 func arenaIndex(a uint64) uint64 { return (a + 1<<47) / (64 << 20) }
 
 func memWithHeap() *fakeMem {

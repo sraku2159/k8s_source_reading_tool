@@ -2,7 +2,7 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { rpcPath } from "./rpc";
 
-/** kaidoku.ui.v1 の service の method を JSON で呼び、応答の本文を返す。誤りの応答なら失敗にする。 */
+/** kaidoku.ui.v1 の service の method を JSON で呼び、応答の本文を返す。エラーの応答なら失敗にする。 */
 export async function call<T = Record<string, unknown>>(
   request: APIRequestContext,
   service: string,
@@ -19,7 +19,7 @@ export interface ComponentState {
   state?: string;
   build?: string;
   buildError?: string;
-  /** 最後に成功したビルドに重ねた書き換えの版の ID。重ねていなければ空（なし）。 */
+  /** 最後に成功したビルドに重ねた書き換えのバージョンの ID。重ねていなければ空（なし）。 */
   edit?: string;
 }
 

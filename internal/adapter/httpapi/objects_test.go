@@ -201,7 +201,7 @@ func TestSubmitObjectErrors(t *testing.T) {
 	}
 }
 
-// kube-apiserver が受け付けなかったなど、送信先の誤りの種類をそのまま返す。
+// kube-apiserver が受け付けなかったなど、送信先のエラーの種類をそのまま返す。
 func TestSubmitObjectMapsSubmitterErrors(t *testing.T) {
 	for _, tc := range []struct {
 		err  error

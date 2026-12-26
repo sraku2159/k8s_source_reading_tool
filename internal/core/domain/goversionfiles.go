@@ -105,7 +105,7 @@ func (r GoReplacement) validate() error {
 	return nil
 }
 
-// Read は、参照先のビルドに使う Go のバージョンを決める。ソースに書かれたバージョンを Files で読み（read と返す誤りは
+// Read は、参照先のビルドに使う Go のバージョンを決める。ソースに書かれたバージョンを Files で読み（read と返すエラーは
 // GoVersionFiles.Read と同じ）、Replacements に当たれば置き換える。r は Validate を通っている前提。
 func (r GoVersionRules) Read(read func(path string) ([]byte, error)) (GoChoice, error) {
 	declared, err := r.Files.Read(read)
@@ -148,8 +148,8 @@ func (files GoVersionFiles) Validate() error {
 
 // Read は、参照先のソースに書かれた Go のバージョンを返す。read で files のファイルを順に読み、最初にバージョンが取れたファイルの
 // バージョンにする。read は、参照先の直下からの相対パス（/ 区切り）の中身を返す。ないファイルに fs.ErrNotExist か
-// syscall.ENOTDIR（os.ReadFile の誤りなど）、ErrNotFound（port.SourceBrowser の誤り）を包んだ誤りを返せば、飛ばして次の
-// ファイルを読む。そのほかの誤りはそのまま返す。
+// syscall.ENOTDIR（os.ReadFile のエラーなど）、ErrNotFound（port.SourceBrowser のエラー）を包んだエラーを返せば、飛ばして次の
+// ファイルを読む。そのほかのエラーはそのまま返す。
 //
 // どのファイルからもバージョンが取れないとき、バージョンの形でないときは error を返す。返すバージョンは、mise や GOTOOLCHAIN にそのまま
 // 渡せる形になる。files は Validate を通っている前提。
@@ -159,7 +159,7 @@ func (files GoVersionFiles) Read(read func(path string) ([]byte, error)) (string
 		names = append(names, f.Path)
 		b, err := read(f.Path)
 		// ENOTDIR は、途中のディレクトリの名前のファイルがあること。etcd 3.5 以前は build がファイルなので、
-		// build/build-image/cross/VERSION を読むとこの誤りになる（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
+		// build/build-image/cross/VERSION を読むとこのエラーになる（https://github.com/etcd-io/etcd/blob/v3.5.4/build）。
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, ErrNotFound) {
 			continue
 		}

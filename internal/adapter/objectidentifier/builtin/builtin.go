@@ -14,7 +14,7 @@ import (
 // Name は登録名。
 const Name = "builtin"
 
-// etcdPrefix は、kube-apiserver が etcd に置くキーの頭（--etcd-prefix の既定）。
+// etcdPrefix は、kube-apiserver が etcd に置くキーの頭（--etcd-prefix のデフォルト）。
 const etcdPrefix = "/registry/"
 
 // Identifier は、組み込みの観測する箇所が取り出す値から、イベントが指すオブジェクトを返す port.ObjectIdentifier

@@ -41,7 +41,7 @@ func (r *restartRecorder) calls() ([]domain.RestartMark, []usecase.Target) {
 	return append([]domain.RestartMark(nil), r.marks...), append([]usecase.Target(nil), r.got...)
 }
 
-// errorRecorder は OnError に渡された誤りを記録する。
+// errorRecorder は OnError に渡されたエラーを記録する。
 type errorRecorder struct {
 	mu   sync.Mutex
 	errs []error
@@ -134,7 +134,7 @@ func (h *leaderLossHarness) expectNotRestarted(name domain.ComponentName) {
 }
 
 // TestLeaderLossRestartsAndMarks は、リーダーを失って終わったコンポーネントを、Lease を消して起動し直し、
-// 新しいプロセスと印を記録に伝えることを確かめる（#124、0005 の案C）。
+// 新しいプロセスとマークを記録に伝えることを確かめる（#124、0005 の案C）。
 func TestLeaderLossRestartsAndMarks(t *testing.T) {
 	ctx := testContext(t)
 	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{})
@@ -366,7 +366,7 @@ func TestLeaderLossStopsAtTheRestartLimit(t *testing.T) {
 	}
 }
 
-// delayedLogs は port.LogSource を満たし、行を delay だけ遅らせて流す（エージェントとの流れを求め直すあいだ、
+// delayedLogs は port.LogSource を満たし、行を delay だけ遅らせて流す（エージェントとのストリームを求め直すあいだ、
 // ログが状態の変化より遅れて届く場合）。
 type delayedLogs struct {
 	port.LogSource
@@ -398,7 +398,7 @@ func (d delayedLogs) Logs(ctx context.Context, name domain.ComponentName, kind d
 }
 
 // TestLeaderLossWaitsForALateLog は、リーダーを失ったログの行が、終わった知らせよりずっと遅れて届いても、
-// 起動し直すことを確かめる（#619: 流れを求め直すあいだにログが遅れる場合）。
+// 起動し直すことを確かめる（#619: ストリームを求め直すあいだにログが遅れる場合）。
 func TestLeaderLossWaitsForALateLog(t *testing.T) {
 	ctx := testContext(t)
 	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(h *harness, cfg *usecase.LeaderLossConfig) {
@@ -432,7 +432,7 @@ func (s *startFirst) RestartFailed(ctx context.Context, name domain.ComponentNam
 }
 
 // TestLeaderLossLeavesAComponentStartedByAnotherOperation は、起動し直す前にほかの操作がもう起動していれば、
-// 動いているプロセスを止めず、印も残さず、起動し直しの上限にも数えないことを確かめる（#619）。
+// 動いているプロセスを止めず、マークも残さず、起動し直しの上限にも数えないことを確かめる（#619）。
 func TestLeaderLossLeavesAComponentStartedByAnotherOperation(t *testing.T) {
 	ctx := testContext(t)
 	var first *startFirst

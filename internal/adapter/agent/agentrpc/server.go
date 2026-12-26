@@ -18,7 +18,7 @@ import (
 
 // ServerConfig は NewHandler の設定。
 type ServerConfig struct {
-	// Heartbeat は、流れの中で空のメッセージを送る間隔。0 なら DefaultHeartbeat。
+	// Heartbeat は、ストリームの中で空のメッセージを送る間隔。0 なら DefaultHeartbeat。
 	Heartbeat time.Duration
 	// Sandboxes は、NewServer が SandboxService で受け付ける Pod のサンドボックス（模擬する Node の Box だけ。
 	// docs/decisions/0024-pod-sandbox-and-node-runtime.md）。nil なら受け付けない（呼び出し側には CodeUnimplemented）。
@@ -36,7 +36,7 @@ func NewHandler(api agent.API, cfg ServerConfig) (string, http.Handler) {
 
 // NewServer は、api を、creds の Box の証明書による mTLS（ServerTLSConfig）でだけ受け付ける http.Server を返す。
 // 呼び出し側は ServeTLS(ln, "", "") で待ち受ける（証明書は TLSConfig に入っている）。TLS なしで受け付ける道は
-// 作らない（エージェントの API はプロセスの起動や追跡の取り付けができるため。0006、0010）。
+// 作らない（エージェントの API はプロセスの起動や追跡のアタッチができるため。0006、0010）。
 func NewServer(api agent.API, creds domain.AgentCredentials, cfg ServerConfig) (*http.Server, error) {
 	tlsConfig, err := ServerTLSConfig(creds)
 	if err != nil {

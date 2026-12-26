@@ -2,7 +2,7 @@
 // 依存のバージョンを読む。このファイルがない v1.15 以前では、etcd のバージョンを hack/lib/etcd.sh から読む。どのファイルを
 // どう読むかは、同梱の定義（dependencies.yaml）に書く（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 //
-// build/dependencies.yaml は、同じ名前の依存に、版を書いた行（version）と、その版を参照する場所（refPaths）が
+// build/dependencies.yaml は、同じ名前の依存に、バージョンを書いた行（version）と、そのバージョンを参照する場所（refPaths）が
 // 並ぶ。返す行は version を書いた行。YAML 全体は解釈せず、「- name:」で始まる項目と、その項目の直下の
 // version の行だけを読むので、標準ライブラリだけで足りる。
 package kubernetes
@@ -47,7 +47,7 @@ func (r Reader) Read(_ context.Context, dir, name string) (domain.DependencyVers
 
 // ReadFiles は、Read と同じく name のバージョンを、read で読んだファイル（依存元のソースコードの中の / 区切りのパス）から読む。
 // ディレクトリに取り出していないソースコードを読むのに使う。read は、ないファイルには fs.ErrNotExist か domain.ErrNotFound を
-// 包んだ誤りを返す。
+// 包んだエラーを返す。
 func (r Reader) ReadFiles(read func(path string) ([]byte, error), name string) (domain.DependencyVersion, error) {
 	files := r.files()
 	paths := make([]string, 0, len(files))

@@ -138,7 +138,7 @@ describe("TracePage", () => {
       "取りこぼし etcd の取りこぼしたイベント 2 件。追跡が追いつかずに捨てたので、この前後の etcd の観測に抜けがあります",
     ]);
     expect(within(steps).getByRole("listitem", { name: "etcd の取りこぼしたイベント 2 件" })).toBeTruthy();
-    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 /);
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 記録の終了: \d/);
     const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
     expect(within(merges).getByRole("listitem").textContent).toBe(
       "まとまり 1: ステップ 2、3 の 2 件を、workqueue が1回で処理しました（workqueue-key=default/web）",
@@ -164,8 +164,19 @@ describe("TracePage", () => {
     const interrupted = { ...finishedTrace, result: { ...finishedTrace.result, interrupted: true } };
     open("/traces/t1", { getTrace: () => ({ trace: interrupted }) });
     await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
-    expect(screen.getByLabelText("記録の状態").textContent).toContain("途中で終了");
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^途中で終了 最後の記録: \d/);
     expect(screen.queryByRole("button", { name: "トレースを読み直す" })).toBeNull();
+  });
+
+  it("does not call the start time the last record when nothing was recorded", async () => {
+    const empty = {
+      id: "t1",
+      header: { startedAt: { seconds: 100n } },
+      result: { interrupted: true, finishedAt: { seconds: 100n } },
+    };
+    open("/traces/t1", { getTrace: () => ({ trace: empty }) });
+    await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
+    expect(screen.getByLabelText("記録の状態").textContent?.trim()).toBe("途中で終了");
   });
 
   it("says that an interrupted trace in an old format has no links, and does not guess how the start ended", async () => {
@@ -424,7 +435,7 @@ describe("TracePage of a start", () => {
     open("/traces/t1", { getTrace: () => ({ trace: failedStart }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(screen.getByText("クラスタの起動の記録（コンポーネント 3 個）", { exact: false })).toBeTruthy();
-    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^起動に失敗 /);
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^起動に失敗 記録の終了: \d/);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("起動に失敗しました");
     expect(alert.textContent).toContain("起動の途中でエラーが起きました");

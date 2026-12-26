@@ -113,7 +113,7 @@ type gopathPlan struct {
 	target     string // link が指す、作業ツリーの中のディレクトリ（"" は直下）
 }
 
-// layout は、GOPATH を gopath に置いたときの layout を返す。links は vendor/ の中のリンク（innerLinks の答え）。
+// layout は、GOPATH を gopath に置いたときの layout を返す。links は vendor/ の中のリンク（innerLinks の応答）。
 func (p gopathPlan) layout(gopath string, links []mount) layout {
 	dir := filepath.Join(gopath, "src", filepath.FromSlash(p.importPath))
 	mounts := make([]mount, 0, len(links)+2)
@@ -126,7 +126,7 @@ func (p gopathPlan) layout(gopath string, links []mount) layout {
 	}
 	return layout{
 		dir: dir,
-		// GOFLAGS に -mod があると、GOPATH モードの go コマンドは誤りにするので空にする。
+		// GOFLAGS に -mod があると、GOPATH モードの go コマンドはエラーにするので空にする。
 		env:    []string{"GO111MODULE=off", "GOPATH=" + gopath, "GOFLAGS="},
 		mounts: mounts,
 	}
@@ -159,7 +159,7 @@ func (d Definition) planGOPATH(tree fs.FS) (p gopathPlan, ok bool, err error) {
 	}
 }
 
-// reading は、作業ツリー tree の読ませ方を、d.Readings の条件で選ぶ。読めないファイルは「ない」とみなさず、誤りにする。
+// reading は、作業ツリー tree の読ませ方を、d.Readings の条件で選ぶ。読めないファイルは「ない」とみなさず、エラーにする。
 func (d Definition) reading(tree fs.FS) (Reading, error) {
 	sel, err := sourcefacts.Select(d.Readings, d.facts(tree))
 	switch {

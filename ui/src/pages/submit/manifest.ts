@@ -18,7 +18,7 @@ export type ManifestRead =
   | { state: "not-object" };
 
 /**
- * YAML としては誤りだが、バックエンドが読んで送れるもの。バックエンド（sigs.k8s.io/yaml）は、同じキーが2つあれば後のものを、
+ * YAML としてはエラーだが、バックエンドが読んで送れるもの。バックエンド（sigs.k8s.io/yaml）は、同じキーが2つあれば後のものを、
  * 文書が2つ以上あれば最初のものを使う。
  */
 const sendableErrors: readonly string[] = ["DUPLICATE_KEY", "MULTIPLE_DOCS"];
@@ -46,13 +46,13 @@ function isJsonObject(v: unknown): v is JsonObject {
 }
 
 /**
- * マニフェストの YAML をオブジェクトとして読む。読めなければ（文法の誤り、複数の文書、指す先のない別名）invalid、一番上が
+ * マニフェストの YAML をオブジェクトとして読む。読めなければ（文法のエラー、複数の文書、参照先のない別名）invalid、一番上が
  * オブジェクトでなければ not-object を返す。空の YAML は空のオブジェクトとして読む。
  */
 export function readManifest(text: string): ManifestRead {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
-    // 送れない誤りがあれば、それを先に知らせる。
+    // 送れないエラーがあれば、それを先に知らせる。
     const error = doc.errors.find((e) => !sendableErrors.includes(e.code)) ?? doc.errors[0];
     return {
       state: "invalid",
@@ -66,7 +66,7 @@ export function readManifest(text: string): ManifestRead {
   try {
     value = doc.toJS();
   } catch (e) {
-    // 指す先のない別名（*名前）は、値にするときに初めて分かる。
+    // 参照先のない別名（*名前）は、値にするときに初めて分かる。
     return {
       state: "invalid",
       problem: unresolvedProblem,
@@ -82,8 +82,8 @@ export function readManifest(text: string): ManifestRead {
 }
 
 /**
- * マニフェストの YAML に変更を当てた YAML を返す。YAML の文書の木を直接変えるので、変えていない部分のコメント、
- * キーの順、引用符の書き方は残る。値だけを変えたときは、その値に付いたコメントも残る。木から書き直すので、
+ * マニフェストの YAML に変更を当てた YAML を返す。YAML の文書のツリーを直接変えるので、変えていない部分のコメント、
+ * キーの順、引用符の書き方は残る。値だけを変えたときは、その値に付いたコメントも残る。ツリーから書き直すので、
  * 続いた空行は1つに、行末の空白と CRLF はなくなり、数の書き方（1e3 など）は yaml の書き方になる。
  */
 export function updateManifest(text: string, edit: ManifestEdit): ManifestUpdate {

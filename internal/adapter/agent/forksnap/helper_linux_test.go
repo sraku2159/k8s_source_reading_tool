@@ -21,13 +21,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// HelperSession は、エージェントのスナップショットの取り口（forkcapture.ForkSession）をそのまま満たす。
+// HelperSession は、エージェントのスナップショットのinterface（forkcapture.ForkSession）をそのまま満たす。
 var _ forkcapture.ForkSession = (*forksnap.HelperSession)(nil)
 
 // テストのバイナリ自身を、環境変数で切り替えてヘルパーにする。
 const (
 	helperEnv     = "FORKSNAP_TEST_HELPER"
-	fakePatchEnv  = "FORKSNAP_TEST_FAKE_PATCH" // fake-exit のときに知らせる箇所（"0x番地:元の機械語の16進"）
+	fakePatchEnv  = "FORKSNAP_TEST_FAKE_PATCH" // fake-exit のときに知らせる箇所（"0xアドレス:元の機械語の16進"）
 	helperReal    = "real"
 	helperFakeEnd = "fake-exit" // int3 を書くと知らせ、ack を受けたら何もせずに異常終了する
 	helperDieHold = "die-hold"  // 当たったスレッドのシグナルをブロックした直後に、SIGKILL で終わる

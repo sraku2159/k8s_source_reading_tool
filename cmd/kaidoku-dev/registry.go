@@ -26,12 +26,12 @@ import (
 //		sourceFetchers.Register("git", func(env Env) (port.SourceFetcher, error) { return gitfetcher.New(env.WorkDir) })
 //	}
 //
-// どの実装を使うかは、起動のときの `-use <拡張点>=<実装名>` で決める。指定がなければ、偽の実装（"fake"）以外の
-// 実装が1つだけ登録されていればそれを、1つもなければ偽の実装を使う。偽の実装以外が2つ以上あるときは、指定を求める。
-// 偽の実装はテストのときだけ登録する（register_fake_test.go）。本番のバイナリには入れない。
+// どの実装を使うかは、起動のときの `-use <拡張点>=<実装名>` で決める。指定がなければ、フェイク実装（"fake"）以外の
+// 実装が1つだけ登録されていればそれを、1つもなければフェイク実装を使う。フェイク実装以外が2つ以上あるときは、指定を求める。
+// フェイク実装はテストのときだけ登録する（register_fake_test.go）。本番のバイナリには入れない。
 // 拡張点を新しく足すときは、ここに registry を1つ足し、組み立ての run にその拡張点を渡す。
 
-// Fake は偽の実装の登録名（register_fake_test.go）。
+// Fake はフェイク実装の登録名（register_fake_test.go）。
 const Fake = "fake"
 
 // Env は、実装を作るときに渡す、起動の設定。認証情報はここ（設定）から渡し、リポジトリの外に置く。
@@ -44,20 +44,20 @@ type Env struct {
 	// Catalog は、選んだ port.ComponentCatalog。componentcatalog より後に作る拡張点（componentruntime）に渡す。
 	// それより前に作る拡張点では nil。
 	Catalog port.ComponentCatalog
-	// KubernetesCredentials は、箱のエージェントのとき、Mac が箱に置いた Kubernetes の認証局と鍵
+	// KubernetesCredentials は、コンテナのエージェントのとき、Mac がコンテナに置いた Kubernetes の認証局と鍵
 	// （domain.AgentCredentials の Kubernetes、docs/decisions/0014-cluster-ca-across-boxes.md）。componentruntime が
 	// コンポーネントの証明書のディレクトリに置く。Mac の上で動かすときは nil。
 	KubernetesCredentials map[string][]byte
-	// Components は、箱のエージェントのとき、この箱に置いたコンポーネント（-component）。componentruntime は
-	// これを受け持つコンポーネントにし、ほかの箱に置いたコンポーネントへの依存を確かめない（その順番はバックエンドが守る）。
+	// Components は、コンテナのエージェントのとき、このコンテナに置いたコンポーネント（-component）。componentruntime は
+	// これを受け持つコンポーネントにし、ほかのコンテナに置いたコンポーネントへの依存を確かめない（その順番はバックエンドが守る）。
 	// Mac の上で動かすときは nil（カタログのすべてを受け持つ）。
 	Components []domain.ComponentName
-	// Hosts、BindAddress、AdvertiseAddress は、箱のエージェントのとき、起動の引数のひな形の {{host:<名前>}}、
+	// Hosts、BindAddress、AdvertiseAddress は、コンテナのエージェントのとき、起動の引数のひな形の {{host:<名前>}}、
 	// {{bind}}、{{advertise}} の値（-host、-bind、-advertise）。空なら componentruntime のデフォルト（127.0.0.1）。
 	Hosts            map[domain.ComponentName]string
 	BindAddress      string
 	AdvertiseAddress string
-	// DelveDir は、箱のエージェントのとき、Delve の置き場（-delve-dir、docs/decisions/0015-delve-in-shared-volume.md）。
+	// DelveDir は、コンテナのエージェントのとき、Delve のディレクトリ（-delve-dir、docs/decisions/0015-delve-in-shared-volume.md）。
 	// componentruntime はビルドのあとにここへ Delve を入れ、Delve を使う拡張点はここの dlv を動かす。空なら
 	// mise exec で動かす。
 	DelveDir string
@@ -68,11 +68,11 @@ type Env struct {
 	// NodeIP は、バックエンドの Box のとき、模擬する Node の Box の IP。nodesimulator が Node の InternalIP に書く
 	// （kube-proxy がこれを Node の IP とみなす）。空なら書かない。
 	NodeIP string
-	// Kubeconfig は、バックエンドがクラスタに接続する admin の kubeconfig のパス。バックエンドの箱のとき、置かれた
+	// Kubeconfig は、バックエンドがクラスタに接続する admin の kubeconfig のパス。バックエンドのコンテナのとき、置かれた
 	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
 	// （1つのプロセスで、componentruntime/process が書くもの）。
 	Kubeconfig string
-	// Definitions は、外の定義の置き場（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
+	// Definitions は、外の定義のディレクトリ（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
 	// 同梱の定義に外の定義を重ねたいまの定義を得る（definitions.go）。nil なら同梱の定義だけを使う。
 	Definitions *definitions.Store
 	// Releases は、最後に確かめた正式リリースのタグ（releases.go）。正式リリースの一覧を組み立てるときは必須。nil なら、最新の
@@ -147,7 +147,7 @@ func (r *registry[T]) Select(env Env, use map[string]string) (T, error) {
 }
 
 // selectIfUsed は、env.Use で r の拡張点が指定されているときだけ実装を選ぶ。指定がなければゼロ値を返す。
-// 指定がないときにデフォルトの実装を選ばない拡張点（エージェントの取り付けなど）に使う。
+// 指定がないときにデフォルトの実装を選ばない拡張点（エージェントのアタッチしなど）に使う。
 func selectIfUsed[T any](r *registry[T], env Env) (T, error) {
 	if _, ok := env.Use[r.point]; !ok {
 		var zero T
@@ -200,9 +200,9 @@ var (
 	dependencyReaders = newRegistry[port.DependencyReader]("dependencyreader")
 	// traceStores は、UI のトレースの表示（httpapi の TraceService）と、トレースの記録（usecase.Recorder）に同じ実装を渡す。
 	traceStores = newRegistry[port.TraceStore]("tracestore")
-	// sourceEdits は、読む画面でソースを書き換えた版の置き場。書き換えた版でのビルドし直し（usecase.Cluster）に渡す。
+	// sourceEdits は、読む画面でソースを書き換えたバージョンの保存先。書き換えのバージョンでのビルドし直し（usecase.Cluster）に渡す。
 	sourceEdits = newRegistry[port.SourceEdits]("sourceedits")
-	// goalStores は、ゴールの置き場（docs/decisions/0031-goal-store.md）。ゴールの操作（usecase.Goals）に渡す。
+	// goalStores は、ゴールの保存先（docs/decisions/0031-goal-store.md）。ゴールの操作（usecase.Goals）に渡す。
 	goalStores = newRegistry[port.GoalStore]("goalstore")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
@@ -217,11 +217,11 @@ var (
 	docsSources = newRegistry[port.DocsSource]("docssource")
 
 	// tracers は、トレースの記録（usecase.Recorder、recording.go）に渡す。-use で選んだときだけ記録を組み立てる
-	// （バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。
+	// （バックエンドのコンテナでは、選ばずにコンテナのエージェント越しの実装を使う）。本物の実装は ebpf（Linux だけ）と delve。
 	tracers = newRegistry[port.Tracer]("tracer")
 	// netObservers は、トレースの記録が Service へのアクセスを観測するのに使う（docs/decisions/0030-service-access-events.md）。
-	// tracers と同じく -use で選んだときだけ使う（バックエンドの箱では、選ばずに箱のエージェント越しの実装を使う）。
-	// 本物の実装は ebpf（Linux だけ）で、箱のエージェントが箱の network namespace に取り付ける。
+	// tracers と同じく -use で選んだときだけ使う（バックエンドのコンテナでは、選ばずにコンテナのエージェント越しの実装を使う）。
+	// 本物の実装は ebpf（Linux だけ）で、コンテナのエージェントがコンテナの network namespace にアタッチする。
 	netObservers = newRegistry[port.NetObserver]("netobserver")
 	// debuggers は、まだどのユースケースも使わない（ブレークポイントのユースケースの Issue で run に渡す）。
 	// 本物の実装（delve）は tracers の delve と同じパッケージにある。
@@ -256,16 +256,16 @@ var (
 	sourceBrowsers = newRegistry[port.SourceBrowser]("sourcebrowser")
 	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
 
-	// dumpers は、箱のエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
-	// （agent.Dumper、internal/adapter/agent/procdump）。eBPF や Delve と同じく箱に権限が要るので、-use で選んだときだけ使う。
+	// dumpers は、コンテナのエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
+	// （agent.Dumper、internal/adapter/agent/procdump）。eBPF や Delve と同じくコンテナに権限が要るので、-use で選んだときだけ使う。
 	dumpers = newRegistry[agent.Dumper]("dumper")
 
-	// dumpOpeners は、箱のエージェントだけが使う、ダンプの開き方（agent.DumpOpener、delve.CoreOpener の dlv core）。
-	// 箱に dlv（mise exec で版を選ぶ）が要るので、-use で選んだときだけ使う。
+	// dumpOpeners は、コンテナのエージェントだけが使う、ダンプの開き方（agent.DumpOpener、delve.CoreOpener の dlv core）。
+	// コンテナに dlv（mise exec でバージョンを選ぶ）が要るので、-use で選んだときだけ使う。
 	dumpOpeners = newRegistry[agent.DumpOpener]("dumpopener")
 
-	// forkers は、箱のエージェントだけが使う、詳しく記録する関数のスナップショットの作り方（forkcapture.Forker、
-	// forksnap のヘルパー。docs/decisions/0019-detailed-functions.md の案G）。ptrace をするので箱に権限が要り、
+	// forkers は、コンテナのエージェントだけが使う、詳しく記録する関数のスナップショットの作り方（forkcapture.Forker、
+	// forksnap のヘルパー。docs/decisions/0019-detailed-functions.md の案G）。ptrace をするのでコンテナに権限が要り、
 	// -use で選んだときだけ使う。ダンプの取り方（dumper）と開き方（dumpopener）も選んでいること。
 	forkers = newRegistry[forkcapture.Forker]("forker")
 

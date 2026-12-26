@@ -73,7 +73,7 @@
 
 ## kube-apiserver で動かしたこと
 
-`k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create` に案A と案B を付け、ConfigMap を 40 個作った（`results/apiserver/`）。この関数の引数は、レジスタの順に、受信側の `*Store`、`ctx` のインターフェース（型の情報と値）、`obj` のインターフェース（型の情報と値）、`createValidation`、`options` で、R10 と R11 は引数ではない。分類はどの記録でも同じで、受信側はヒープ、2つのインターフェースの型の情報は読み出し専用のデータ、インターフェースの値と `createValidation` と `options` はヒープだった。正解はないが、受信側（ヒープに作った `Store`）と itab（コンパイル時に作られるもの）の分類は Go の決まりと合う。案A と案B の分類は同じだった。
+`k8s.io/apiserver/pkg/registry/generic/registry.(*Store).Create` に案A と案B を付け、ConfigMap を 40 個作った（`results/apiserver/`）。この関数の引数は、レジスタの順に、レシーバーの `*Store`、`ctx` のインターフェース（型の情報と値）、`obj` のインターフェース（型の情報と値）、`createValidation`、`options` で、R10 と R11 は引数ではない。分類はどの記録でも同じで、レシーバーはヒープ、2つのインターフェースの型の情報は読み出し専用のデータ、インターフェースの値と `createValidation` と `options` はヒープだった。正解はないが、レシーバー（ヒープに作った `Store`）と itab（コンパイル時に作られるもの）の分類は Go の決まりと合う。案A と案B の分類は同じだった。
 
 ## データの持ち方の案（.proto）
 

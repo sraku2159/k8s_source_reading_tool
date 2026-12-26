@@ -10,7 +10,7 @@ import (
 // maxPatternLength は、定義に書く正規表現の長さの上限（domain.Condition の matches と同じ）。
 const maxPatternLength = 512
 
-// Pattern は、定義に書いた正規表現（RE2）を読む。空のもの、長すぎるもの、値を取り出すかっこがちょうど1つでないものは誤りにする。
+// Pattern は、定義に書いた正規表現（RE2）を読む。空のもの、長すぎるもの、値を取り出すかっこがちょうど1つでないものはエラーにする。
 func Pattern(s string) (*regexp.Regexp, error) {
 	if s == "" || len(s) > maxPatternLength {
 		return nil, fmt.Errorf("pattern must be 1 to %d bytes long, got %d: %w", maxPatternLength, len(s), domain.ErrInvalidArgument)

@@ -5,25 +5,25 @@
 //
 //	<root>/
 //	  <トレースの ID>/
-//	    meta.json        形式の名前と版、ID、作った時刻、TraceHeader。Create のときに1回だけ書く
+//	    meta.json        形式の名前とバージョン、ID、作った時刻、TraceHeader。Create のときに1回だけ書く
 //	    steps.jsonl      1行に1つの domain.Step。AppendStep のたびに末尾に足す
 //	    values.jsonl     1行に1つのステップの値。steps.jsonl より先に足す
-//	    snapshots.jsonl  1行に1つの domain.SnapshotMark。AppendSnapshot のたびに末尾に足す（版 4 から）
-//	    restarts.jsonl   1行に1つの domain.RestartMark。AppendRestart のたびに末尾に足す（版 4 のうちにあとから足した。
-//	                     ないトレースは、起動し直した印がないものとして読む）
-//	    accesses.jsonl   1行に1つの domain.TraceAccess。AppendAccess のたびに末尾に足す（版 4 のうちにあとから足した。
+//	    snapshots.jsonl  1行に1つの domain.SnapshotMark。AppendSnapshot のたびに末尾に足す（バージョン 4 から）
+//	    restarts.jsonl   1行に1つの domain.RestartMark。AppendRestart のたびに末尾に足す（バージョン 4 のうちにあとから足した。
+//	                     ないトレースは、起動し直したマークがないものとして読む）
+//	    accesses.jsonl   1行に1つの domain.TraceAccess。AppendAccess のたびに末尾に足す（バージョン 4 のうちにあとから足した。
 //	                     ないトレースは、アクセスがないものとして読む）
-//	    losses.jsonl     1行に1つの domain.TraceLoss。AppendLoss のたびに末尾に足す（版 5 から。版 4 までは、捨てた数を
+//	    losses.jsonl     1行に1つの domain.TraceLoss。AppendLoss のたびに末尾に足す（バージョン 5 から。バージョン 4 までは、捨てた数を
 //	                     steps.jsonl に捨てた数のステップとして書いていたので、読むときに domain.Trace.Losses に移す）
 //	    result.json      domain.TraceResult。Finish のときに1回だけ書く。このファイルがあれば完了している
 //	    capture-deletions.jsonl
-//	                     1行に1つの domain.CaptureDeletion。AppendCaptureDeletion のたびに末尾に足す（版 5 のうちにあとから
+//	                     1行に1つの domain.CaptureDeletion。AppendCaptureDeletion のたびに末尾に足す（バージョン 5 のうちにあとから
 //	                     足した。初めて足すときに作る。ないトレースは、消した記録がないものとして読む）。ほかのファイルと違い、
-//	                     完了したトレースと、版 4 のトレースにも足す（result.json のマークを書き換えずに、マークが指す
-//	                     スナップショットを消したことを残すため。版 4 にも関数の入口のスナップショットのマークがある）
+//	                     完了したトレースと、バージョン 4 のトレースにも足す（result.json のマークを書き換えずに、マークが指す
+//	                     スナップショットを消したことを残すため。バージョン 4 にも関数の入口のスナップショットのマークがある）
 //	  .deleting-<トレースの ID>-<乱数>/  Delete が消している途中のトレース。一覧に出ない（delete.go）
 //
-// 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（版 5、
+// 中身は api/trace/v1/trace.proto のメッセージを protobuf の JSON の形（protojson）で書く（バージョン 5、
 // docs/decisions/0012-portable-formats.md の決めたこと5）。ほかの言語でも、この定義から読める。
 //
 // 壊れたトレースを残さないために、次のように書く。
@@ -37,10 +37,10 @@
 //   - 読み出しはロックを取らない。Get は result.json を steps.jsonl より先に読み、完了したトレースでは
 //     すべてのステップがそろった状態を返す。
 //
-// 形式を変えるときは formatVersion を上げる。知らない版のトレースは、読まずにエラーを返す。
-// 読める古い版は codecs に並べる（版 2 と 3 は domain の構造体を encoding/json でそのまま書いた形で、
-// いまの Go の構造体で読む）。書くのはいつも formatVersion。古い版のトレースは読むだけにし、書き足そうとしたら
-// domain.ErrTraceFinished を返す（記録は1つのプロセスの中で終わるので、古い版の記録の途中のトレースは、
+// 形式を変えるときは formatVersion を上げる。知らないバージョンのトレースは、読まずにエラーを返す。
+// 読める古いバージョンは codecs に並べる（バージョン 2 と 3 は domain の構造体を encoding/json でそのまま書いた形で、
+// いまの Go の構造体で読む）。書くのはいつも formatVersion。古いバージョンのトレースは読むだけにし、書き足そうとしたら
+// domain.ErrTraceFinished を返す（記録は1つのプロセスの中で終わるので、古いバージョンの記録の途中のトレースは、
 // 途中で止まったもの。読むときは、途中で終わったトレース（domain.TraceResult.Interrupted）として返す）。testdata/golden の比較のテストで、形式が黙って変わらないことを確かめる。
 package file
 
@@ -85,7 +85,7 @@ const (
 	maxIDLen = 128
 )
 
-// meta は meta.json の中身。版 2 と 3 では、この構造体を encoding/json でそのまま書いた。
+// meta は meta.json の中身。バージョン 2 と 3 では、この構造体を encoding/json でそのまま書いた。
 type meta struct {
 	Format    string             `json:"format"`
 	Version   int                `json:"version"`
@@ -94,7 +94,7 @@ type meta struct {
 	Header    domain.TraceHeader `json:"header"`
 }
 
-// valuesLine は、版 2 と 3 の values.jsonl の1行。
+// valuesLine は、バージョン 2 と 3 の values.jsonl の1行。
 type valuesLine struct {
 	Step   domain.StepID     `json:"step"`
 	Values domain.StepValues `json:"values"`
@@ -196,7 +196,7 @@ func (s *Store) Create(ctx context.Context, header domain.TraceHeader) (domain.T
 	return "", fmt.Errorf("file trace store: create: could not choose a unique trace id")
 }
 
-// readMeta は meta.json を読み、形式と版を確かめて、その版の読み方と一緒に返す。トレースがなければ
+// readMeta は meta.json を読み、形式とバージョンを確かめて、そのバージョンの読み方と一緒に返す。トレースがなければ
 // domain.ErrNotFound を返す。
 func (s *Store) readMeta(id domain.TraceID) (meta, codec, error) {
 	if err := checkID(id); err != nil {
@@ -209,7 +209,7 @@ func (s *Store) readMeta(id domain.TraceID) (meta, codec, error) {
 	if err != nil {
 		return meta{}, codec{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
-	// 形式の名前と版は、どの版でも同じ名前の項目にあるので、版を決める前に読める。
+	// 形式の名前とバージョンは、どのバージョンでも同じ名前の項目にあるので、バージョンを決める前に読める。
 	head, err := decodeJSON[struct {
 		Format  string `json:"format"`
 		Version int    `json:"version"`
@@ -256,8 +256,8 @@ func (s *Store) lockForWrite(ctx context.Context, id domain.TraceID) (unlock fun
 	})
 }
 
-// lock は、トレースが存在し、writable が誤りを返さないことを確かめてから、書き込みのロックを取る。writable には、
-// トレースの meta.json と版の読み方と、完了しているかを渡す。完了しているかはロックを取ってから確かめる。
+// lock は、トレースが存在し、writable がエラーを返さないことを確かめてから、書き込みのロックを取る。writable には、
+// トレースの meta.json とバージョンの読み方と、完了しているかを渡す。完了しているかはロックを取ってから確かめる。
 func (s *Store) lock(ctx context.Context, id domain.TraceID, writable func(m meta, c codec, finished bool) error) (unlock func(), err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -336,7 +336,7 @@ func (s *Store) AppendLoss(ctx context.Context, id domain.TraceID, loss domain.T
 	return s.appendMessage(ctx, id, lossesFile, "lost events", traceproto.LossToProto(loss))
 }
 
-// AppendCaptureDeletion は port.TraceStore を満たす。完了したトレースにも、消した記録を読める版（4 と 5）のトレースにも
+// AppendCaptureDeletion は port.TraceStore を満たす。完了したトレースにも、消した記録を読めるバージョン（4 と 5）のトレースにも
 // 足す。capture-deletions.jsonl がなければ作る。
 func (s *Store) AppendCaptureDeletion(ctx context.Context, id domain.TraceID, deletion domain.CaptureDeletion) error {
 	line, err := marshalLine(traceproto.CaptureDeletionToProto(deletion))
@@ -414,7 +414,7 @@ func (s *Store) Get(ctx context.Context, id domain.TraceID) (domain.Trace, error
 	return withStoredSteps(l.trace, stored), nil
 }
 
-// decodeLines は、.jsonl の行を decode で読む。誤りには、何行目かを付ける。
+// decodeLines は、.jsonl の行を decode で読む。エラーには、何行目かを付ける。
 func decodeLines[T any](lines [][]byte, decode func([]byte) (T, error)) ([]T, error) {
 	var out []T
 	for i, line := range lines {
@@ -429,7 +429,7 @@ func decodeLines[T any](lines [][]byte, decode func([]byte) (T, error)) ([]T, er
 
 // loaded は、load が読んだトレース。
 type loaded struct {
-	// trace は、ステップを除いたトレース（見出し、印、結果）。
+	// trace は、ステップを除いたトレース（見出し、マーク、結果）。
 	trace domain.Trace
 	// steps は、steps.jsonl の行。一覧では解釈せずに数えるだけなので、読むのは呼び出し側に任せる。
 	steps     [][]byte
@@ -438,7 +438,7 @@ type loaded struct {
 }
 
 // load は、ステップを除いたトレースと、steps.jsonl の行と、作った時刻を返す。
-// 完了したトレースにはステップも印も足されないので、result.json を先に読めば、ステップと印はすべてそろっている。
+// 完了したトレースにはステップもマークも足されないので、result.json を先に読めば、ステップとマークはすべてそろっている。
 func (s *Store) load(id domain.TraceID) (loaded, error) {
 	m, c, err := s.readMeta(id)
 	if err != nil {
@@ -541,7 +541,7 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 		if err != nil {
 			return nil, err
 		}
-		// ステップは解釈せずに行を数える（版 4 までの捨てた数のステップも数える）。
+		// ステップは解釈せずに行を数える（バージョン 4 までの捨てた数のステップも数える）。
 		sum := l.trace.Summarize()
 		sum.StepCount = len(l.steps)
 		if filter.Matches(sum) {
@@ -578,7 +578,7 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 		return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
-		// ステップの ID は、どの版でも "step" の項目にあるので、値を解釈する前に比べる。
+		// ステップの ID は、どのバージョンでも "step" の項目にあるので、値を解釈する前に比べる。
 		head, err := decodeJSON[struct {
 			Step domain.StepID `json:"step"`
 		}](lines[i])

@@ -34,7 +34,7 @@ type Goal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// format は形式の名前で、いつも "kaidoku-dev/goal"。
 	Format string `protobuf:"bytes,1,opt,name=format,proto3" json:"format,omitempty"`
-	// version は形式の版で、この定義では 1。読む側は、知らない版を読まずに誤りにする。
+	// version は形式のバージョンで、この定義では 1。読む側は、知らないバージョンを読まずにエラーにする。
 	Version int32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	// id はゴールの ID。このファイルを置いたディレクトリの名前と同じ。
 	Id    string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
@@ -58,7 +58,7 @@ type Goal struct {
 	// seq は、ゴールを最後に書いた順の番号。updated_at が同じゴールを並べるのに使う。
 	Seq int64 `protobuf:"varint,16,opt,name=seq,proto3" json:"seq,omitempty"`
 	// probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
-	// 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なので版は 1 のまま。
+	// 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なのでバージョンは 1 のまま。
 	Probes        *Probes `protobuf:"bytes,17,opt,name=probes,proto3" json:"probes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -287,7 +287,7 @@ type AddedProbe struct {
 	Extract     []*ProbeExtraction `protobuf:"bytes,9,rep,name=extract,proto3" json:"extract,omitempty"`
 	StepKind    string             `protobuf:"bytes,10,opt,name=step_kind,json=stepKind,proto3" json:"step_kind,omitempty"`
 	Description string             `protobuf:"bytes,11,opt,name=description,proto3" json:"description,omitempty"`
-	// commit は、行を観測する定義を書いたときのソースの版。行を観測しない定義では書かない。
+	// commit は、行を観測する定義を書いたときのソースのバージョン。行を観測しない定義では書かない。
 	Commit        string `protobuf:"bytes,12,opt,name=commit,proto3" json:"commit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

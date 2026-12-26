@@ -291,7 +291,7 @@ func TestNodeSimulatorFollowsLeaseSupport(t *testing.T) {
 	}
 }
 
-// kube-apiserver が答えなければ誤りを返す。
+// kube-apiserver が答えなければエラーを返す。
 func TestNodeSimulatorUnreachable(t *testing.T) {
 	srv := newNodeAPIServer(t)
 	kubeconfig := srv.kubeconfig(t)
@@ -377,7 +377,7 @@ func nodeSimulatorWith(t *testing.T, srv *nodeAPIServer, ip, podCIDR string) *ku
 	return sim
 }
 
-// checkNodeFacts は、偽の kube-apiserver にある Node の InternalIP、Hostname、spec.podCIDR、spec.podCIDRs を確かめる。
+// checkNodeFacts は、フェイクの kube-apiserver にある Node の InternalIP、Hostname、spec.podCIDR、spec.podCIDRs を確かめる。
 func checkNodeFacts(t *testing.T, srv *nodeAPIServer, ip, podCIDR string) {
 	t.Helper()
 	srv.mu.Lock()
@@ -399,7 +399,7 @@ func checkNodeFacts(t *testing.T, srv *nodeAPIServer, ip, podCIDR string) {
 	}
 }
 
-// nodeAPIServer は、Node（nodes と nodes/status）と Node の Lease だけを持つ、kube-apiserver の偽物。
+// nodeAPIServer は、Node（nodes と nodes/status）と Node の Lease だけを持つ、kube-apiserver のフェイク。
 // resourceVersion が古い PUT には 409 を返す。
 type nodeAPIServer struct {
 	*httptest.Server
@@ -418,7 +418,7 @@ func (s *nodeAPIServer) conflictOnce() {
 	s.conflict = true
 }
 
-// leaseSupport は、偽の kube-apiserver の、Node の Lease への答え方。
+// leaseSupport は、フェイクの kube-apiserver の、Node の Lease への答え方。
 type leaseSupport int
 
 const (

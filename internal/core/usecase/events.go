@@ -67,7 +67,7 @@ type ProgressEvent struct {
 	ErrorKind FailureKind `json:"errorKind,omitempty"`
 }
 
-// FailureKind は、クラスタの操作の失敗のうち、画面で理由と直し方を書けるものの種類。値は、画面の API の誤りが運ぶ名前
+// FailureKind は、クラスタの操作の失敗のうち、画面で理由と直し方を書けるものの種類。値は、画面の API のエラーが運ぶ名前
 // （internal/adapter/internal/connecterr）と同じにする。
 type FailureKind string
 
@@ -114,11 +114,11 @@ type ComponentStateEvent struct {
 	// Reason は変化の理由（domain.StateChange.Reason）。Process が domain.StateShuttingDown なら、プロセスを止め終えられない
 	// 理由で、Cluster.Status も、止め終えるまでこれを返す。ほかの状態では、Cluster.Status の返す行では空。
 	Reason string `json:"reason,omitempty"`
-	// Edit は、最後に成功したビルドに重ねた書き換えの版（Sources の行の Build.Edit）。重ねていなければ空。
-	// 画面が、ビルドし直すときに今の版を引き継ぐのと、全体図に版を出すのに使う。RelayStates では配信するときの値を
-	// 載せる。Sources の行はビルドが成功したあとで置き換わるので、ビルドの成功を知らせる変化には前の版が載ることが
-	// あり、そのあとの起動し直しの変化から新しい版が載る。Start の途中でビルドに失敗したときは Sources の行が
-	// 置き換わらないので、版を重ねずにビルドし直したコンポーネントにも前の版が残ることがある（Sources と同じ）。
+	// Edit は、最後に成功したビルドに重ねた書き換えのバージョン（Sources の行の Build.Edit）。重ねていなければ空。
+	// 画面が、ビルドし直すときに今のバージョンを引き継ぐのと、全体図にバージョンを出すのに使う。RelayStates では配信するときの値を
+	// 載せる。Sources の行はビルドが成功したあとで置き換わるので、ビルドの成功を知らせる変化には前のバージョンが載ることが
+	// あり、そのあとの起動し直しの変化から新しいバージョンが載る。Start の途中でビルドに失敗したときは Sources の行が
+	// 置き換わらないので、バージョンを重ねずにビルドし直したコンポーネントにも前のバージョンが残ることがある（Sources と同じ）。
 	Edit string `json:"edit,omitempty"`
 	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
 	Failure *ProcessFailure `json:"failure,omitempty"`
@@ -375,14 +375,14 @@ func NewTraceStepEvent(id domain.TraceID, s domain.Step) TraceStepEvent {
 	}
 }
 
-// TraceLossEvent は、domain.UIEventTraceLoss のイベントの Data で、記録の途中のトレースに加わった捨てた数の知らせ。
-// 項目の名前は api/ui/v1 の TraceLoss（知らせは api/trace/v1 の Loss）の protojson の形にそろえる。
+// TraceLossEvent は、domain.UIEventTraceLoss のイベントの Data で、記録の途中のトレースに加わった捨てた数の通知。
+// 項目の名前は api/ui/v1 の TraceLoss（通知は api/trace/v1 の Loss）の protojson の形にそろえる。
 type TraceLossEvent struct {
 	TraceID string    `json:"traceId"`
 	Loss    EventLoss `json:"loss"`
 }
 
-// EventLoss は、イベントの Data の中の捨てた数の知らせ（domain.TraceLoss）。
+// EventLoss は、イベントの Data の中の捨てた数の通知（domain.TraceLoss）。
 type EventLoss struct {
 	ID        string    `json:"id"`
 	Component string    `json:"component,omitempty"`
@@ -390,7 +390,7 @@ type EventLoss struct {
 	Count     int64     `json:"count,string,omitempty"`
 }
 
-// NewTraceLossEvent は、トレース id に加わった捨てた数の知らせの trace-loss のイベントの Data を作る。
+// NewTraceLossEvent は、トレース id に加わった捨てた数の通知の trace-loss のイベントの Data を作る。
 func NewTraceLossEvent(id domain.TraceID, l domain.TraceLoss) TraceLossEvent {
 	return TraceLossEvent{
 		TraceID: string(id),
@@ -427,7 +427,7 @@ func PublishStep(ctx context.Context, events port.EventPublisher, id domain.Trac
 	return publish(ctx, events, domain.UIEventCurrentPosition, NewCurrentPositionEvent(id, s))
 }
 
-// PublishLoss は、記録の途中のトレース id に足した捨てた数の知らせを trace-loss のイベントとして UI に配信する。
+// PublishLoss は、記録の途中のトレース id に足した捨てた数の通知を trace-loss のイベントとして UI に配信する。
 // 位置を持たないので、current-position のイベントは配信しない。記録の側が、保存先に足したあとに呼ぶ。
 func PublishLoss(ctx context.Context, events port.EventPublisher, id domain.TraceID, l domain.TraceLoss) error {
 	return publish(ctx, events, domain.UIEventTraceLoss, NewTraceLossEvent(id, l))

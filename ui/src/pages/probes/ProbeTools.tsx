@@ -23,7 +23,7 @@ import { shortFunction } from "../../api/functionName";
 import type { ChangeNote } from "./changeNote";
 import { ChangeNoteAlert } from "./ChangeNoteAlert";
 import {
-  describePoint,
+  pointAfterFunction,
   editBlockedReason,
   emptyProbeForm,
   formFromDefinition,
@@ -168,7 +168,8 @@ function ProbeItem({
             </Text>
           </Group>
           <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-            <Code title={d.function}>{shortFunction(d.function)}</Code> の{describePoint(d, unplaced)}
+            <Code title={d.function}>{shortFunction(d.function)}</Code>
+            {pointAfterFunction(d, unplaced)}
           </Text>
           <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             ステップの種類 <Code>{d.stepKind}</Code>

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 /*
  * 左のメニューを畳んだかどうかを、ブラウザの localStorage に残す。次に開いたときも、同じ幅でメニューを出す。
- * 値の読み書きの形は純粋な関数にし、localStorage は引数で受け取る（テストでは偽の保存先を渡す）。
+ * 値の読み書きの形は純粋な関数にし、localStorage は引数で受け取る（テストではフェイクの保存先を渡す）。
  */
 
 /** 畳んだかどうかを残す localStorage のキー。 */
@@ -18,7 +18,7 @@ export function serializeNavCollapsed(collapsed: boolean): string {
   return collapsed ? "true" : "false";
 }
 
-/** 読み書きに使う保存先。localStorage か、テストの偽の保存先。 */
+/** 読み書きに使う保存先。localStorage か、テストのフェイクの保存先。 */
 export type NavCollapseStorage = Pick<Storage, "getItem" | "setItem">;
 
 /**
@@ -42,7 +42,7 @@ export function writeNavCollapsed(storage: NavCollapseStorage | undefined, colla
   }
 }
 
-/** ブラウザの localStorage。ないときや、触るだけで誤りになるときは undefined。 */
+/** ブラウザの localStorage。ないときや、触るだけでエラーになるときは undefined。 */
 function browserStorage(): NavCollapseStorage | undefined {
   try {
     return typeof window === "undefined" ? undefined : window.localStorage;

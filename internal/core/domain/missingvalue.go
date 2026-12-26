@@ -24,7 +24,7 @@ type MissingValue struct {
 }
 
 // GoroutineFacts は、probes の条件と取り出す式が読む runtime.curg の項目の事実の名前を、最初に出てきた順に、重ならない
-// ように返す。解析できない式は飛ばす（式の誤りは Probe.ValidateExprs と追跡の実装が知らせる）。
+// ように返す。解析できない式は飛ばす（式のエラーは Probe.ValidateExprs と追跡の実装が知らせる）。
 func GoroutineFacts(probes []Probe) []FactKey {
 	var out []FactKey
 	add := func(expr string) {

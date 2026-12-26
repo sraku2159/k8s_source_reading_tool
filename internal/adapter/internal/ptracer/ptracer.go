@@ -1,7 +1,7 @@
-// Package ptracer は、プロセスに ptrace で取り付いているプロセス（デバッガなど）を、Linux の /proc から調べる。
+// Package ptracer は、プロセスに ptrace でアタッチしているプロセス（デバッガなど）を、Linux の /proc から調べる。
 //
-// ptrace は1つのプロセスに1つしか付けられない。取り付いているプロセスが受け取るまで、終わったプロセスの親は終わりを待てない
-// （https://man7.org/linux/man-pages/man2/ptrace.2.html）。取り付けられないときや、止め終わらないときに、何が原因かを
+// ptrace は1つのプロセスに1つしか付けられない。アタッチしているプロセスが受け取るまで、終わったプロセスの親は終わりを待てない
+// （https://man7.org/linux/man-pages/man2/ptrace.2.html）。アタッチできないときや、止め終わらないときに、何が原因かを
 // 出すのに使う。
 package ptracer
 
@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Tracer は、ほかのプロセスに取り付いているプロセス。
+// Tracer は、ほかのプロセスにアタッチしているプロセス。
 type Tracer struct {
 	PID int
 	// Name は、プロセスの名前（/proc/<PID>/comm）。読めなければ空。
@@ -26,7 +26,7 @@ func (t Tracer) String() string {
 	return fmt.Sprintf("process %d (%s)", t.PID, t.Name)
 }
 
-// Of は、プロセス pid に取り付いているプロセスを返す。取り付いているものがないか、調べられなければ（もうない、Linux ではない）
+// Of は、プロセス pid にアタッチしているプロセスを返す。アタッチしているものがないか、調べられなければ（もうない、Linux ではない）
 // false を返す。
 func Of(pid int) (Tracer, bool) {
 	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))

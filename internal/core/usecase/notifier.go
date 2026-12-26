@@ -5,14 +5,14 @@ import (
 	"sync"
 )
 
-// notifier は、値が変わったことを、待っている受け手すべてに知らせる。変わった値は運ばない（受け手が読み直す）。
+// notifier は、値が変わったことを、待っている受信側すべてに知らせる。変わった値は運ばない（受信側が読み直す）。
 // ゼロ値で使える。
 type notifier struct {
 	mu       sync.Mutex
 	watchers map[chan struct{}]struct{}
 }
 
-// watch は、notify のたびに知らせるチャネルを返す。受け取っていない知らせは1つにまとめる。ctx が終わると閉じる。
+// watch は、notify のたびに知らせるチャネルを返す。受け取っていない通知は1つにまとめる。ctx が終わると閉じる。
 func (n *notifier) watch(ctx context.Context) <-chan struct{} {
 	ch := make(chan struct{}, 1)
 	n.mu.Lock()
@@ -31,7 +31,7 @@ func (n *notifier) watch(ctx context.Context) <-chan struct{} {
 	return ch
 }
 
-// notify は、watch のすべての受け手に知らせる。受け手が遅れても待たない。
+// notify は、watch のすべての受信側に知らせる。受信側が遅れても待たない。
 func (n *notifier) notify() {
 	n.mu.Lock()
 	defer n.mu.Unlock()

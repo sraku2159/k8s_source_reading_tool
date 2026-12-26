@@ -1,4 +1,4 @@
-// Package fake は port.Builder の偽の実装。`go build` でビルドする計画を返す。
+// Package fake は port.Builder のフェイク実装。`go build` でビルドする計画を返す。
 package fake
 
 import (
@@ -10,8 +10,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Builder は port.Builder の偽の実装。target を、ソースコードのディレクトリからのパッケージのパス
-// （例: cmd/kube-apiserver）として、`mise exec go@<版> -- go build -gcflags=all=-N -l` でビルドする計画を返す。
+// Builder は port.Builder のフェイク実装。target を、ソースコードのディレクトリからのパッケージのパス
+// （例: cmd/kube-apiserver）として、`mise exec go@<バージョン> -- go build -gcflags=all=-N -l` でビルドする計画を返す。
 // バイナリは <ソースコードのディレクトリ>/_kaidoku/bin/<target の最後の要素> にする。
 type Builder struct{}
 

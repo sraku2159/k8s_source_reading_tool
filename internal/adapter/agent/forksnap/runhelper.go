@@ -13,7 +13,7 @@ import (
 )
 
 // RunHelper はヘルパーの本体（`kaidoku-dev forksnap -pid N -binary PATH`）。args はサブコマンドの名前を除いた
-// 引数。プロセス pid に取り付け、stdin から要求を読み、stdout に知らせを書く（形は wire.go）。エージェントが
+// 引数。プロセス pid にアタッチし、stdin から要求を読み、stdout に通知を書く（形は wire.go）。エージェントが
 // close を送るか stdin を閉じると、int3 を戻して nil を返す。対象が終わったときも、当たりを書き終えて nil を返す。
 //
 // int3 を書く前に patches を送り、エージェントの ack を待つ。ヘルパーが思いがけず終わっても、エージェントは
@@ -128,7 +128,7 @@ func (h *helperLoop) read(stdin io.Reader) {
 	}
 }
 
-// eventWriter は知らせを1行ずつ書く。当たりの goroutine と要求の処理から同時に書くので、行が混ざらないよう
+// eventWriter は通知を1行ずつ書く。当たりの goroutine と要求の処理から同時に書くので、行が混ざらないよう
 // 1行ずつ書く。書けなくなったら（エージェントが読むのをやめたら）それからは捨てる。
 type eventWriter struct {
 	mu  sync.Mutex

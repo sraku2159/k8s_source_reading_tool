@@ -16,7 +16,7 @@ export GOROOT="$installs/go/$1"
 shift
 exec "$@"`
 
-// scriptName は、sh -c に渡す $0（誤りの表示に出る名前）。
+// scriptName は、sh -c に渡す $0（エラーの表示に出る名前）。
 const scriptName = "kaidoku-mise-go"
 
 // Exec は、Go goVersion（例: 1.26.2）で command を動かすコマンドを返す。その Go がなければ、mise が入れてから動かす。

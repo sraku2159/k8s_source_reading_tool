@@ -43,7 +43,7 @@ func runtimeBuildVersion(path string) (string, error) {
 	if i < 0 {
 		return "", errors.New("no runtime.buildVersion")
 	}
-	header, err := readAddr(f, syms[i].Value, 16) // string の先頭の番地と長さ
+	header, err := readAddr(f, syms[i].Value, 16) // string の先頭のアドレスと長さ
 	if err != nil {
 		return "", err
 	}
@@ -55,7 +55,7 @@ func runtimeBuildVersion(path string) (string, error) {
 	return string(text), err
 }
 
-// readAddr は、f を読み込んだときの番地 addr から n バイトを、ファイルの中身から読む。
+// readAddr は、f を読み込んだときのアドレス addr から n バイトを、ファイルの中身から読む。
 func readAddr(f *elf.File, addr uint64, n int) ([]byte, error) {
 	for _, p := range f.Progs {
 		if p.Type == elf.PT_LOAD && p.Vaddr <= addr && addr-p.Vaddr < p.Filesz {

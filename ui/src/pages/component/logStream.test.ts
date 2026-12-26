@@ -8,7 +8,7 @@ import { watchLogStream } from "./logStream";
 
 type Handler = ServiceImpl<typeof ClusterService>["watchLogs"];
 
-/** handler の偽のサーバーで watchLogStream を読み、count 個の出来事を集めたら中断する。 */
+/** handler のフェイクのサーバーで watchLogStream を読み、count 個の出来事を集めたら中断する。 */
 async function collect(handler: Handler, count: number): Promise<LogStreamEvent[]> {
   const cluster = createClusterClient(createFakeTransport({ cluster: { watchLogs: handler } }));
   const controller = new AbortController();

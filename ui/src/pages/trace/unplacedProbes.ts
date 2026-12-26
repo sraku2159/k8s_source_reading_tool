@@ -9,7 +9,7 @@ import { toNanos } from "./traceView";
 export interface UnplacedGroup {
   component: string;
   items: UnplacedItem[];
-  /** 記録の終わりまでトレーサーが外していた定義があるか。式や位置の誤りなので、定義を直せば次の記録から観測できる。 */
+  /** 記録の終わりまでトレーサーが外していた定義があるか。式や位置のエラーなので、定義を直せば次の記録から観測できる。 */
   fixable: boolean;
 }
 

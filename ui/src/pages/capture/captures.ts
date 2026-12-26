@@ -20,7 +20,7 @@ export function captureAnchor(id: string): string {
 export const missingCaptureNote =
   "取ったときのバイナリが、コンポーネントをビルドし直したときに消えたので、開けません。いま取るスナップショットは、バイナリを一緒に残すので、ビルドし直しても開けます。";
 
-/** 関数の入口で取ったスナップショットの操作の誤りの種類ごとの説明。 */
+/** 関数の入口で取ったスナップショットの操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "スナップショットを開けません。コンポーネントごとのコンテナを使って起動していないか、スナップショットを置いたコンテナが動いていません",

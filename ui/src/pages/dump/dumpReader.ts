@@ -6,7 +6,7 @@ import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
 /**
  * コアダンプの中を読む操作。全コンポーネントのスナップショットのダンプと、詳しく記録する関数の入口で取った
  * スナップショットは、どちらも同じ形で読めるので、goroutine の一覧とスタックを出す部品（DumpGoroutines）はこれだけを使う。
- * 読み方の違い（どの API を呼ぶか、誤りの説明）は、作る側（useSnapshotDumpReader、useCaptureDumpReader）が持つ。
+ * 読み方の違い（どの API を呼ぶか、エラーの説明）は、作る側（useSnapshotDumpReader、useCaptureDumpReader）が持つ。
  */
 export interface DumpReader {
   /** どのダンプかを表す文字列。これが変わったら読み直す。 */
@@ -15,9 +15,9 @@ export interface DumpReader {
   component: string;
   goroutines(signal: AbortSignal): Promise<SnapshotGoroutine[]>;
   stack(goroutine: bigint, signal: AbortSignal): Promise<{ frames: Frame[]; values: FrameValues[] }>;
-  /** まだ読んでいない値の中身を読む。読めなかったときは、表示する知らせを持つ FailureError で reject する。 */
+  /** まだ読んでいない値の中身を読む。読めなかったときは、表示する通知を持つ FailureError で reject する。 */
   loadValue(ref: string): Promise<Value>;
-  /** 操作 action（例: スタックの取得）に失敗したときの知らせ。 */
+  /** 操作 action（例: スタックの取得）に失敗したときの通知。 */
   describeError(action: string, err: unknown): FailureNotice;
 }
 

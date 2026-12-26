@@ -4,7 +4,7 @@ import type { ComponentPins } from "./componentPins";
 import { describeUnchecked } from "./releases";
 
 /**
- * これから起動するバージョンに、ツールの定義をまだ確かめていないものがあるときの知らせ
+ * これから起動するバージョンに、ツールの定義をまだ確かめていないものがあるときの通知
  * （docs/decisions/0039-release-list-and-default.md）。起動は止めない。
  */
 export function UncheckedVersionNotice({

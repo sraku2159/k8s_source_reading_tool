@@ -25,7 +25,7 @@ import (
 func TestMain(m *testing.M) { testtarget.Main(m) }
 
 // load は eBPF のプログラムを読み込む。権限がない（root でも CAP_BPF でもない）ときはテストを飛ばす。
-// 検証器が断ったときなど、ほかの誤りでは失敗にする。
+// 検証器が断ったときなど、ほかのエラーでは失敗にする。
 func load(t *testing.T) *uprobe.Objects {
 	t.Helper()
 	o, err := uprobe.Load()
@@ -235,12 +235,12 @@ func TestCleanTracefs(t *testing.T) {
 		t.Cleanup(func() { removeUprobe(name) })
 	}
 	old := time.Now().Add(-time.Hour).Unix()
-	// 前の版の形（箱の中の PID）で残った uprobe と、ほかの持ち主が1時間前に作って残した uprobe は消す。
+	// 前のバージョンの形（コンテナの中の PID）で残った uprobe と、ほかの所有者が1時間前に作って残した uprobe は消す。
 	legacy := "kaidoku_4194303/p1"
 	stale := fmt.Sprintf("kaidoku_00000000000000aa/p1_%d", old)
-	// ほかの持ち主が作ったばかりの uprobe（まだ perf event を開く前かもしれない）は消さない。
+	// ほかの所有者が作ったばかりの uprobe（まだ perf event を開く前かもしれない）は消さない。
 	fresh := fmt.Sprintf("kaidoku_00000000000000bb/p1_%d", time.Now().Unix())
-	// ほかの持ち主が1時間前に作り、いまも perf event で使っている uprobe は、カーネルが消すのを断る（EBUSY）ので残る。
+	// ほかの所有者が1時間前に作り、いまも perf event で使っている uprobe は、カーネルが消すのを断る（EBUSY）ので残る。
 	busy := fmt.Sprintf("kaidoku_00000000000000cc/p1_%d", old)
 	for _, name := range []string{legacy, stale, fresh, busy} {
 		add(name)

@@ -1,7 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentSourceSchema, LaunchMode } from "../../gen/ui/v1/ui_pb";
-import { describePlannedVersion, lastStartedVersion, startRequest, versionChange } from "./kubernetesVersion";
+import {
+  describeEmptyVersion,
+  describePlannedVersion,
+  lastStartedVersion,
+  startRequest,
+  versionChange,
+} from "./kubernetesVersion";
 
 const source = (name: string, ref: string, workingTree = false) =>
   create(ComponentSourceSchema, {
@@ -74,6 +80,19 @@ describe("lastStartedVersion", () => {
   it("is empty before the first start and for a working tree", () => {
     expect(lastStartedVersion([])).toBe("");
     expect(lastStartedVersion([source("kubernetes", "", true)])).toBe("");
+  });
+});
+
+describe("describeEmptyVersion", () => {
+  it.each([
+    [{ needsVersion: true, started: "" }, "空のままでは起動できません"],
+    [
+      { needsVersion: false, started: "v1.36.0" },
+      "開いたときは、最後に起動したバージョンが入っています。空にすると、デフォルト",
+    ],
+    [{ needsVersion: false, started: "" }, /^空なら、デフォルトのバージョンで起動します。$/],
+  ])("tells what an empty input means for %o", (state, text) => {
+    expect(describeEmptyVersion(state)).toMatch(text);
   });
 });
 

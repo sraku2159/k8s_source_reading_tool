@@ -104,7 +104,7 @@ func TestGoVersionRulesReadUsesTheFirstReplacement(t *testing.T) {
 	}
 }
 
-// checkInvalid は、err が want を含む ErrInvalidArgument であることを確かめる。want が空なら、誤りがないことを確かめる。
+// checkInvalid は、err が want を含む ErrInvalidArgument であることを確かめる。want が空なら、エラーがないことを確かめる。
 func checkInvalid(t *testing.T, err error, want string) {
 	t.Helper()
 	if want == "" {

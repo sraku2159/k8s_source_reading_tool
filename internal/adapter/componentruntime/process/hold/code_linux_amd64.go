@@ -22,9 +22,9 @@ func setupMmap(r *unix.PtraceRegs, size, prot, flags uint64) {
 	r.Rdi, r.Rsi, r.Rdx, r.R10, r.R8, r.R9 = 0, size, prot, flags, ^uint64(0), 0
 }
 
-// waitCode は、番地 signal の 4 バイト（合図）が 0 でなくなるか、n 回眠るまで待ってから entry に飛ぶ命令を返す。
+// waitCode は、アドレス signal の 4 バイト（合図）が 0 でなくなるか、n 回眠るまで待ってから entry に飛ぶ命令を返す。
 // n 回眠って飛ぶときは、signal+4 の 4 バイトに 0 でない値を書く（Release が、先に動き出したことを知るため）。
-// 使うレジスタは、exec の直後と同じ 0 に戻す。どの番地に置いても動く命令だけを使う。
+// 使うレジスタは、exec の直後と同じ 0 に戻す。どのアドレスに置いても動く命令だけを使う。
 func waitCode(entry, signal uint64, n uint32) []byte {
 	u32 := func(v uint32) []byte { return binary.LittleEndian.AppendUint32(nil, v) }
 	u64 := func(v uint64) []byte { return binary.LittleEndian.AppendUint64(nil, v) }

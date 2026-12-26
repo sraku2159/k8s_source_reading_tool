@@ -1,6 +1,6 @@
-# 開発と CI のツールの版（docs/decisions/0001-tech-stack.md の「決めたこと」）。
-# 手元でも CI（.github/workflows/ci.yml）でも、このファイルから同じ版を入れる。
-# 版は完全な形（パッチまで）で書き、手元と CI で違う版が入らないようにする。
+# 開発と CI のツールのバージョン（docs/decisions/0001-tech-stack.md の「決めたこと」）。
+# 手元でも CI（.github/workflows/ci.yml）でも、このファイルから同じバージョンを入れる。
+# バージョンは完全な形（パッチまで）で書き、手元と CI で違うバージョンが入らないようにする。
 min_version = "2026.11.14"
 
 [tools]
@@ -76,5 +76,5 @@ description = "UI の単体テスト（vitest）"
 run = "npm --prefix ui test"
 
 [tasks.deps]
-description = "依存の向きと、拡張点ごとの契約テストと偽の実装がそろっているかの検査"
+description = "依存の向きと、拡張点ごとの契約テストとフェイク実装がそろっているかの検査"
 run = "go test -count=1 -v ./internal/archtest/..."

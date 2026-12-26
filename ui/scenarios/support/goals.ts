@@ -57,7 +57,7 @@ export async function goalIdFromUrl(page: Page): Promise<string> {
   return decodeURIComponent(/\/goals\/([^/?#]+)/.exec(page.url())?.[1] ?? "");
 }
 
-/** ゴールのページを開き、中身の欄が出るまで待つ。 */
+/** ゴールのページを開き、data ワードが出るまで待つ。 */
 export async function openGoalPage(page: Page, id: string, query = ""): Promise<void> {
   await page.goto(`/goals/${encodeURIComponent(id)}${query}`);
   await expect(goalForm(page)).toBeVisible();
@@ -76,7 +76,7 @@ export async function readGoal(page: Page, id: string, query = ""): Promise<void
   await expect(page.getByText("このゴールを読んでいます", { exact: true })).toBeVisible();
 }
 
-/** ゴールの文、YAML、メモ、サブゴールの欄。 */
+/** ゴールの文、YAML、メモ、サブゴールの入力フォーム。 */
 export const goalForm = (page: Page) => page.getByRole("form", { name: "ゴールの中身" });
 
 /** 「保存する」を押し、保存し終わるまで待つ。 */
@@ -86,7 +86,7 @@ export async function saveGoal(page: Page): Promise<void> {
 }
 
 /**
- * 1つのシナリオのファイルが作るゴールの置き場。start を各テストの前に、finish をあとに呼ぶ。
+ * 1つのシナリオのファイルが作るゴールの保存先。start を各テストの前に、finish をあとに呼ぶ。
  */
 export class GoalBox {
   private created = new Set<string>();

@@ -37,7 +37,7 @@ func (c *Catalog) Check(ctx context.Context, p domain.Probe, src domain.Resolved
 	return domain.UnplacedProbe{}, false, nil
 }
 
-// check は、足した定義 d を r のソースで確かめ、置けないと分かれば、その理由の誤りを返す。
+// check は、足した定義 d を r のソースで確かめ、置けないと分かれば、その理由のエラーを返す。
 func check(ctx context.Context, r *sourceReader, d definition) error {
 	pkg, recv, fn, ok := splitDeclared(d.probe.Function)
 	if !ok {

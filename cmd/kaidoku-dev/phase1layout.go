@@ -1,7 +1,7 @@
 package main
 
 // このファイルは、構成の並べ方の型（docs/decisions/0017-runtime-layout-as-data.md）を読み、コンポーネントの一覧と
-// 役ごとのイメージから構成の定義（domain.RuntimeDefinition）を組み立てる。組み込みの型は layout.yaml。
+// 役割ごとのイメージから構成の定義（domain.RuntimeDefinition）を組み立てる。組み込みの型は layout.yaml。
 
 import (
 	_ "embed"
@@ -26,28 +26,28 @@ type runtimeLayout struct {
 	Network   string
 	AgentPort int
 	UIPort    int
-	// Volumes は、箱のあいだで共有する置き場の名前。
+	// Volumes は、コンテナのあいだで共有するボリュームの名前。
 	Volumes []string
-	// ComponentBox は、コンポーネントごとに1台置く箱の形。Name と Workload は空。
+	// ComponentBox は、コンポーネントごとに1台置くコンテナの形。Name と Workload は空。
 	ComponentBox boxTemplate
-	// OtherBoxes は、コンポーネントのほかに置く箱。
+	// OtherBoxes は、コンポーネントのほかに置くコンテナ。
 	OtherBoxes []boxTemplate
-	// ComponentPermissions は、コンポーネントの名前から、その箱に ComponentBox の権限に足して付ける権限。
+	// ComponentPermissions は、コンポーネントの名前から、そのコンテナに ComponentBox の権限に足して付ける権限。
 	ComponentPermissions map[domain.ComponentName][]domain.Permission
 }
 
-// boxTemplate は箱の形。
+// boxTemplate はコンテナの形。
 type boxTemplate struct {
 	Name     string
 	Workload domain.WorkloadKind
 	Provider string
-	// Image はイメージの役の名前。expandLayout に渡すイメージの名前をこれで引く。
+	// Image はイメージの役割の名前。expandLayout に渡すイメージの名前をこれで引く。
 	Image       string
 	Mounts      []mountTemplate
 	Permissions []domain.Permission
 }
 
-// mountTemplate は、置き場を箱の中のパスに置くこと。PerBox なら、箱ごとの置き場「Volume-箱の名前」を当てる。
+// mountTemplate は、ボリュームをコンテナの中のパスに置くこと。PerBox なら、コンテナごとのボリューム「Volume-コンテナの名前」を当てる。
 type mountTemplate struct {
 	Volume   string
 	Path     string
@@ -55,7 +55,7 @@ type mountTemplate struct {
 	PerBox   bool
 }
 
-// phase1Layout は、フェーズ1の並べ方の型を返す。呼ぶたびに新しい値を返す。組み込みの型が読めないのはプログラムの誤りなので
+// phase1Layout は、フェーズ1の並べ方の型を返す。呼ぶたびに新しい値を返す。組み込みの型が読めないのはプログラムのバグなので
 // （テストで確かめる）、そのときは panic する。
 func phase1Layout() runtimeLayout {
 	l, err := loadLayout(phase1LayoutYAML)
@@ -66,7 +66,7 @@ func phase1Layout() runtimeLayout {
 }
 
 // loadLayout は、RuntimeLayout を YAML か JSON（protojson）で書いたファイルの中身を、並べ方の型に直す。知らない項目、
-// 知らない権限と置くもの、箱の形の書き漏れは ErrInvalidArgument を包んだ誤りにする。
+// 知らない権限と置くもの、コンテナの形の書き漏れは ErrInvalidArgument を包んだエラーにする。
 func loadLayout(b []byte) (runtimeLayout, error) {
 	j, err := yaml.YAMLToJSON(b)
 	if err != nil {
@@ -83,10 +83,10 @@ func loadLayout(b []byte) (runtimeLayout, error) {
 	return l, nil
 }
 
-// expandLayout は、l の型に沿って、components を1台ずつ別々の箱に置く構成の定義を組み立てる。images は、イメージの役の
-// 名前ごとのイメージの名前。コンポーネントの箱はコンポーネントの名前の順に置き、そのあとにほかの箱を型に書いた順に
-// 置く。置き場は、共有の置き場のあとに、箱ごとの置き場を箱の順に並べる。入力だけで結果が決まる。受け付けない入力と、
-// 組み立てた定義が Validate を通らないときは ErrInvalidArgument を包んだ誤りを返す。
+// expandLayout は、l の型に沿って、components を1台ずつ別々のコンテナに置く構成の定義を組み立てる。images は、イメージの役割の
+// 名前ごとのイメージの名前。コンポーネントのコンテナはコンポーネントの名前の順に置き、そのあとにほかのコンテナを型に書いた順に
+// 置く。ボリュームは、共有ボリュームのあとに、コンテナごとのボリュームをコンテナの順に並べる。入力だけで結果が決まる。受け付けない入力と、
+// 組み立てた定義が Validate を通らないときは ErrInvalidArgument を包んだエラーを返す。
 func expandLayout(l runtimeLayout, components []domain.ComponentName, images map[string]string) (domain.RuntimeDefinition, error) {
 	if len(components) == 0 {
 		return domain.RuntimeDefinition{}, fmt.Errorf("layout %s: no components: %w", l.Name, domain.ErrInvalidArgument)
@@ -128,7 +128,7 @@ func expandLayout(l runtimeLayout, components []domain.ComponentName, images map
 	return def, nil
 }
 
-// boxFromTemplate は、型 t から name の箱を作る。
+// boxFromTemplate は、型 t から name のコンテナを作る。
 func boxFromTemplate(t boxTemplate, name string, w domain.Workload, images map[string]string) (domain.Box, error) {
 	image := images[t.Image]
 	if image == "" {
@@ -161,7 +161,7 @@ func withPermissions(t boxTemplate, extra []domain.Permission) boxTemplate {
 	return t
 }
 
-// volumeName は、箱 box に m で当てる置き場の名前。
+// volumeName は、コンテナ box に m で当てるボリュームの名前。
 func volumeName(m mountTemplate, box string) string {
 	if m.PerBox {
 		return m.Volume + "-" + box
@@ -169,7 +169,7 @@ func volumeName(m mountTemplate, box string) string {
 	return m.Volume
 }
 
-// layoutVolumes は、共有の置き場 shared のあとに、boxes の箱ごとの置き場を箱の順に並べる。
+// layoutVolumes は、共有ボリューム shared のあとに、boxes のコンテナごとのボリュームをコンテナの順に並べる。
 func layoutVolumes(shared []string, boxes []domain.Box) []domain.Volume {
 	out := make([]domain.Volume, 0, len(shared)+len(boxes))
 	for _, v := range shared {
@@ -282,7 +282,7 @@ func boxFromProto(p *catalogv1.BoxTemplate) (boxTemplate, error) {
 	}, nil
 }
 
-// permissionsFromProto は、権限の名前を権限に直す。知らない名前は誤り。空なら nil。
+// permissionsFromProto は、権限の名前を権限に直す。知らない名前はエラー。空なら nil。
 func permissionsFromProto(names []string) ([]domain.Permission, error) {
 	var perms []domain.Permission
 	for _, s := range names {

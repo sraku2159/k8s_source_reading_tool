@@ -23,7 +23,7 @@ import { FailureText } from "../../ui/FailureAlert";
 const lastLines = 8;
 
 /**
- * コンポーネント name のビルドの失敗。どのファイルのどの行が誤りかと、前のビルドのプロセスが動いているか、どう戻すかを出す。
+ * コンポーネント name のビルドの失敗。どのファイルのどの行がエラーかと、前のビルドのプロセスが動いているか、どう戻すかを出す。
  * ログを読み続けるので、使う側は name ごとに key を変える（useLogs）。
  */
 export function BuildFailureAlert({ name, state }: { name: string; state: ComponentState }) {

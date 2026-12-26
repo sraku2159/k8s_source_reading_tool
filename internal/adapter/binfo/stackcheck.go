@@ -6,7 +6,7 @@ import (
 	"golang.org/x/arch/x86/x86asm"
 )
 
-// function は、関数1つの機械語。code は番地 entry から始まる。
+// function は、関数1つの機械語。code はアドレス entry から始まる。
 type function struct {
 	arch  Arch
 	entry uint64
@@ -29,7 +29,7 @@ const (
 type insn struct {
 	flow   flow
 	target uint64
-	next   uint64 // 次の命令の番地
+	next   uint64 // 次の命令のアドレス
 }
 
 const (
@@ -41,8 +41,8 @@ const (
 	morestackWindow = 64
 )
 
-// stackCheckEnd は、関数 fn の入口のスタックの確かめの、条件分岐の次の命令の番地を返す。確かめがなければ fn.entry を
-// 返す。isMorestack は、番地が runtime.morestack の仲間かを答える。
+// stackCheckEnd は、関数 fn の入口のスタックの確かめの、条件分岐の次の命令のアドレスを返す。確かめがなければ fn.entry を
+// 返す。isMorestack は、アドレスが runtime.morestack の仲間かを答える。
 //
 // 確かめの分岐は amd64 の JBE（JLS）と arm64 の B.LS で、runtime.morestack を呼ぶところへ飛ぶ。ふつうの比較も同じ命令に
 // なるので、飛び先で runtime.morestack を呼ぶことまで見る（#945）。フレームがとても大きい関数（abi.StackBig を超えるもの）
@@ -68,7 +68,7 @@ func stackCheckEnd(fn function, isMorestack func(pc uint64) bool) uint64 {
 	return fn.entry
 }
 
-// firstCall は、番地 pc から進んで最初に呼ぶ関数の番地を返す。必ず飛ぶ命令はたどる（arm64 は、条件分岐が届く 1MiB より
+// firstCall は、アドレス pc から進んで最初に呼ぶ関数のアドレスを返す。必ず飛ぶ命令はたどる（arm64 は、条件分岐が届く 1MiB より
 // 飛び先が遠いと、近くに置いた B に飛んでから向かう）。条件で分かれるか、関数の外に出るか、呼ばずに終われば false を返す。
 func (fn function) firstCall(pc uint64) (uint64, bool) {
 	for range morestackWindow {
@@ -86,7 +86,7 @@ func (fn function) firstCall(pc uint64) (uint64, bool) {
 	return 0, false
 }
 
-// insnAt は、番地 pc の命令の進み方を返す。pc が関数の外か、命令を読めなければ flowUnknown。
+// insnAt は、アドレス pc の命令の進み方を返す。pc が関数の外か、命令を読めなければ flowUnknown。
 func (fn function) insnAt(pc uint64) insn {
 	if pc < fn.entry || pc-fn.entry >= uint64(len(fn.code)) {
 		return insn{flow: flowUnknown}
@@ -98,7 +98,7 @@ func (fn function) insnAt(pc uint64) insn {
 	return amd64Insn(pc, code)
 }
 
-// amd64Insn は、番地 pc にある amd64 の機械語 code の、最初の命令の進み方を返す。
+// amd64Insn は、アドレス pc にある amd64 の機械語 code の、最初の命令の進み方を返す。
 func amd64Insn(pc uint64, code []byte) insn {
 	inst, err := x86asm.Decode(code, 64)
 	if err != nil {
@@ -128,14 +128,14 @@ func amd64Insn(pc uint64, code []byte) insn {
 // arm64CondLS は arm64 の B.cond の条件 LS（符号なしで以下）の番号。
 const arm64CondLS = 0x9
 
-// arm64Insn は、番地 pc にある arm64 の機械語 code の、最初の命令の進み方を返す。命令の形は Arm Architecture Reference
+// arm64Insn は、アドレス pc にある arm64 の機械語 code の、最初の命令の進み方を返す。命令の形は Arm Architecture Reference
 // Manual の「Branches, Exception Generating and System instructions」にある。
 func arm64Insn(pc uint64, code []byte) insn {
 	if len(code) < 4 {
 		return insn{flow: flowUnknown}
 	}
 	w := binary.LittleEndian.Uint32(code)
-	// rel は、下から lsb ビット目に始まる bits ビットの符号付きの即値（命令の数）が指す番地。
+	// rel は、下から lsb ビット目に始まる bits ビットの符号付きの即値（命令の数）が指すアドレス。
 	rel := func(lsb, bits int) uint64 {
 		return pc + uint64(int64(int32(w<<(32-lsb-bits))>>(32-bits))*4)
 	}

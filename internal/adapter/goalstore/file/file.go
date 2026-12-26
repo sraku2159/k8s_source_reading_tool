@@ -14,9 +14,9 @@
 //   - Create、Update、Delete は .lock の flock で排他にする。別の Store や別のプロセスが同じ保存先に書いても、
 //     番号は重ならず、Update が Delete の消したゴールを書き戻すこともない。
 //   - 読み出し（Get、List）はロックを取らない。
-//   - goal.json の id がそれを置いたディレクトリの名前と違えば、そのゴールは読まずに誤りを返す。
+//   - goal.json の id がそれを置いたディレクトリの名前と違えば、そのゴールは読まずにエラーを返す。
 //
-// 形式を変えるときは formatVersion を上げる。知らない版のファイルは、読まずに誤りを返す。
+// 形式を変えるときは formatVersion を上げる。知らないバージョンのファイルは、読まずにエラーを返す。
 package file
 
 import (
@@ -238,7 +238,7 @@ func (s *Store) write(g domain.Goal, seq int64) error {
 	return nil
 }
 
-// read は goal.json を読み、形式と版、ID を確かめる。ファイルがなければ fs.ErrNotExist を包んで返す。
+// read は goal.json を読み、形式とバージョン、ID を確かめる。ファイルがなければ fs.ErrNotExist を包んで返す。
 func (s *Store) read(id domain.GoalID) (*goalv1.Goal, error) {
 	path := s.goalPath(id)
 	data, err := os.ReadFile(path)

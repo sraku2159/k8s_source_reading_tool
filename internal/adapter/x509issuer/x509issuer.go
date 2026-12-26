@@ -127,7 +127,7 @@ func (i *Issuer) Issue(ctx context.Context, component domain.ComponentName, reqs
 	return nil
 }
 
-// RootCAs は、dir の CA を信頼する証明書のプールを返す。CA がまだなければ os.ErrNotExist を包んだ誤りを返す。
+// RootCAs は、dir の CA を信頼する証明書のプールを返す。CA がまだなければ os.ErrNotExist を包んだエラーを返す。
 func (i *Issuer) RootCAs(dir string) (*x509.CertPool, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()

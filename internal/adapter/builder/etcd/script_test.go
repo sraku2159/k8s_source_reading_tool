@@ -20,8 +20,8 @@ pwd > "$KAIDOKU_FAKE_GO_LOG"
 for a in "$@"; do printf '%s\n' "$a" >> "$KAIDOKU_FAKE_GO_LOG"; done
 `
 
-// runPlan は、計画のコマンドから `mise exec go@<バージョン> --` を外し、偽の go で動かす。偽の go が書いた
-// ディレクトリと引数、コマンドの出力と誤りを返す。
+// runPlan は、計画のコマンドから `mise exec go@<バージョン> --` を外し、フェイクの go で動かす。フェイクの go が書いた
+// ディレクトリと引数、コマンドの出力とエラーを返す。
 func runPlan(t *testing.T, p domain.BuildPlan) (dir string, args []string, out string, err error) {
 	t.Helper()
 	bin := t.TempDir()

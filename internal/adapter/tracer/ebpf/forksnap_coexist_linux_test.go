@@ -17,8 +17,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 同じ関数に、eBPF の入口の観測と fork の写し（forksnap、判断の記録 0019 の案G）を同時に置いても、どちらも
-// 届く。同じ番地に int3 を置くとカーネルの uprobe が先に受け取って写しが作られないので（実験 0017）、forksnap は
+// 同じ関数に、eBPF の入口の観測と fork のコピー（forksnap、判断の記録 0019 の案G）を同時に置いても、どちらも
+// 届く。同じアドレスに int3 を置くとカーネルの uprobe が先に受け取ってコピーが作られないので（実験 0017）、forksnap は
 // 入口の uprobe の次の命令に置く。
 func TestCoexistsWithForkSnapshot(t *testing.T) {
 	requireEBPF(t)

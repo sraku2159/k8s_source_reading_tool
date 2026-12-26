@@ -77,7 +77,7 @@ function GoalView({ id }: { id: string }) {
                 </Button>
               </Group>
               <ReadingPanel goal={goal.goal} />
-              {/* 保存して読み直したら、書きかけの欄を読み直したゴールで作り直す。 */}
+              {/* 保存して読み直したら、書きかけのフォームを読み直したゴールで作り直す。 */}
               <GoalForm
                 key={`${goal.goal.updatedAt?.seconds ?? 0n}.${goal.goal.updatedAt?.nanos ?? 0}`}
                 goal={goal.goal}
@@ -139,7 +139,7 @@ interface GoalFormProps {
   onReload: () => Promise<void>;
 }
 
-/** ゴールの文、送る YAML、メモ、サブゴールの欄と、保存のボタン。 */
+/** ゴールの文、送る YAML、メモ、サブゴールの入力フォームと、保存のボタン。 */
 function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
   const [edits, setEdits] = useState<GoalEdits>(() => editsOf(goal));
   const set = (key: "title" | "object" | "note") => (e: { currentTarget: { value: string } }) => {
@@ -153,7 +153,7 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
   const changed = hasChanges(goal, edits);
   return (
     <form onSubmit={submit} aria-label="ゴールの中身">
-      {/* 保存のあとは読み直したゴールで欄を作り直すので、保存中に打った文字が消えないよう欄を止める。 */}
+      {/* 保存のあとは読み直したゴールでフォームを作り直すので、保存中に打った文字が消えないようフォームを止める。 */}
       <fieldset disabled={save.state === "saving"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <Stack gap="sm">
           <TextInput
@@ -211,8 +211,8 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
 }
 
 /**
- * サブゴールの欄（docs/decisions/0023-goal-driven-reading.md の 1）。足す、消す、文を書き換える、読み終えたら済みにする。
- * 変えた中身は、ほかの欄と一緒に「保存する」で残す。
+ * サブゴールの入力フォーム（docs/decisions/0023-goal-driven-reading.md の 1）。足す、消す、文を書き換える、読み終えたら済みにする。
+ * 変えた中身は、ほかの入力と一緒に「保存する」で残す。
  */
 function SubgoalFields({
   subgoals,
@@ -305,8 +305,8 @@ function ReadRangeButton({ name, trace, step }: { name: string; trace: string; s
 }
 
 /**
- * ほかのタブが先にこのゴールを保存したので、保存しなかったことの知らせ。読み直すと、書きかけの中身は捨てて、保存された
- * 中身で欄を作り直す（書きかけを写せるよう、自動では読み直さない）。
+ * ほかのタブが先にこのゴールを保存したので、保存しなかったことの通知。読み直すと、書きかけの中身は捨てて、保存された
+ * 中身でフォームを作り直す（書きかけをコピーできるよう、自動では読み直さない）。
  */
 function ConflictNotice({ onReload }: { onReload: () => Promise<void> }) {
   return (

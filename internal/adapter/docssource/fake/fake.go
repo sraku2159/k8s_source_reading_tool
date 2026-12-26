@@ -1,4 +1,4 @@
-// Package fake は port.DocsSource の偽の実装。バージョンごとに登録した docs をそのまま返す。
+// Package fake は port.DocsSource のフェイク実装。バージョンごとに登録した docs をそのまま返す。
 package fake
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Source は port.DocsSource の偽の実装。
+// Source は port.DocsSource のフェイク実装。
 type Source struct {
 	mu   sync.Mutex
 	docs map[domain.KubeVersion]domain.Docs

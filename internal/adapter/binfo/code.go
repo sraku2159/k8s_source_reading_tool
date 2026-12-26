@@ -13,9 +13,9 @@ import (
 // arm64Ret は arm64 の `RET`（`RET X30`）の命令の語。Go のアセンブラは関数の戻りをこの形で出す。
 const arm64Ret = 0xd65f03c0
 
-// Rets は、関数の本体の RET 命令の番地を返す。戻りは uretprobe ではなく RET の番地ごとに uprobe を付けて観測する
+// Rets は、関数の本体の RET 命令のアドレスを返す。戻りは uretprobe ではなく RET のアドレスごとに uprobe を付けて観測する
 // （uretprobe は Go のプロセスを落とした。docs/experiments/0010-ebpf-uprobe.md）。panic などで RET を通らずに
-// 抜けたときは、どの番地にも当たらない。
+// 抜けたときは、どのアドレスにも当たらない。
 func (b *Binary) Rets(f *Func) ([]uint64, error) {
 	code, err := b.code(f)
 	if err != nil {
@@ -48,11 +48,11 @@ func (b *Binary) Rets(f *Func) ([]uint64, error) {
 	return rets, nil
 }
 
-// EntryAfterStackCheck は、関数の入口の観測を置く番地を返す。Go の関数の多くは、入口でスタックの残りを確かめ、
+// EntryAfterStackCheck は、関数の入口の観測を置くアドレスを返す。Go の関数の多くは、入口でスタックの残りを確かめ、
 // 足りなければ runtime.morestack を呼んでから入口に飛び戻る。入口そのものに uprobe を付けると、スタックを
 // 伸ばした呼び出しで2回発火するので、確かめの条件分岐の次の命令に付ける。そこはまだフレームを作る前で、引数は
-// 入口と同じレジスタにあり、戻り番地も入口と同じ場所にある。確かめのない関数（NOSPLIT など）は入口を返す。
-// その命令から、中断のあとにやり直す列が始まるとき（arm64 の、フレームの大きい関数）は、列の最後の命令の番地を返す（OnceAddr）。
+// 入口と同じレジスタにあり、戻りアドレスも入口と同じ場所にある。確かめのない関数（NOSPLIT など）は入口を返す。
+// その命令から、中断のあとにやり直す列が始まるとき（arm64 の、フレームの大きい関数）は、列の最後の命令のアドレスを返す（OnceAddr）。
 func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	code, err := b.code(f)
 	if err != nil {
@@ -62,16 +62,16 @@ func (b *Binary) EntryAfterStackCheck(f *Func) (uint64, error) {
 	return onceAddr(fn, stackCheckEnd(fn, b.isMorestack)), nil
 }
 
-// isMorestack は、番地 pc が、スタックを伸ばす runtime の関数（morestack、morestack_noctxt、morestackc）の中なら true を
+// isMorestack は、アドレス pc が、スタックを伸ばす runtime の関数（morestack、morestack_noctxt、morestackc）の中なら true を
 // 返す。リンカーが遠い呼び出しのために挟む中継（例: runtime.morestack_noctxt+0-tramp0）も、名前の始まりが同じなので当たる。
 func (b *Binary) isMorestack(pc uint64) bool {
 	fr, ok := b.PCToFrame(pc)
 	return ok && strings.HasPrefix(fr.Function, "runtime.morestack")
 }
 
-// InsnAfter は、関数 f の中の番地 addr の命令の、次の命令の番地を返す。addr の命令が f の最後の命令なら
-// ErrNotFound を包んだ誤りを返す。eBPF の入口の uprobe（EntryAfterStackCheck）と同じ番地を避けて、別の仕組みの
-// ブレークポイントを置くときに使う（同じ番地ではカーネルの uprobe が先に受け取る。実験 0017）。
+// InsnAfter は、関数 f の中のアドレス addr の命令の、次の命令のアドレスを返す。addr の命令が f の最後の命令なら
+// ErrNotFound を包んだエラーを返す。eBPF の入口の uprobe（EntryAfterStackCheck）と同じアドレスを避けて、別の仕組みの
+// ブレークポイントを置くときに使う（同じアドレスではカーネルの uprobe が先に受け取る。実験 0017）。
 func (b *Binary) InsnAfter(f *Func, addr uint64) (uint64, error) {
 	if addr < f.Entry || addr >= f.End {
 		return 0, fmt.Errorf("address %#x is not in %s: %w", addr, f.Name, ErrNotFound)
@@ -94,8 +94,8 @@ func (b *Binary) InsnAfter(f *Func, addr uint64) (uint64, error) {
 	return addr + n, nil
 }
 
-// PushesFramePointer は、関数 f の番地 addr の命令が push %rbp（amd64 の 0x55）なら true を返す。
-// Linux の perf は、そこで発火した uprobe のスタックに、スタックの上の戻り番地を足す。
+// PushesFramePointer は、関数 f のアドレス addr の命令が push %rbp（amd64 の 0x55）なら true を返す。
+// Linux の perf は、そこで発火した uprobe のスタックに、スタックの上の戻りアドレスを足す。
 func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 	if b.Arch != AMD64 || addr < f.Entry || addr >= f.End {
 		return false
@@ -104,7 +104,7 @@ func (b *Binary) PushesFramePointer(f *Func, addr uint64) bool {
 	return err == nil && code[addr-f.Entry] == 0x55
 }
 
-// syscallFuncs は、syscall 命令を持つ runtime の関数。Go の版で置き場所が変わる（Go 1.24 は
+// syscallFuncs は、syscall 命令を持つ runtime の関数。Go のバージョンで置き場所が変わる（Go 1.24 は
 // internal/runtime/syscall、Go 1.26 からは internal/runtime/syscall/linux）。Go 1.17 以前は syscall パッケージだけにある。
 var syscallFuncs = []string{
 	"internal/runtime/syscall/linux.Syscall6",
@@ -116,8 +116,8 @@ var syscallFuncs = []string{
 // arm64Svc0 は arm64 の `SVC #0` の命令の語。
 const arm64Svc0 = 0xd4000001
 
-// SyscallInsn は、syscall 命令（amd64 の SYSCALL、arm64 の SVC #0）の番地を1つ返す。止めたスレッドに syscall を
-// 差し込むとき（判断の記録 0019 の「fork で写す」）、プログラムカウンタをこの番地に移して1命令だけ進める。
+// SyscallInsn は、syscall 命令（amd64 の SYSCALL、arm64 の SVC #0）のアドレスを1つ返す。止めたスレッドに syscall を
+// 差し込むとき（判断の記録 0019 の「fork でコピーする」）、プログラムカウンタをこのアドレスに移して1命令だけ進める。
 func (b *Binary) SyscallInsn() (uint64, error) {
 	for _, name := range syscallFuncs {
 		fs, err := b.Funcs(name)
@@ -151,14 +151,14 @@ func (b *Binary) SyscallInsn() (uint64, error) {
 	return 0, fmt.Errorf("no syscall instruction in %s: %w", strings.Join(syscallFuncs, ", "), ErrNotFound)
 }
 
-// code は関数の本体の機械語を返す。節の全体（-N -l の kube-apiserver の .text は数十 MB）を読まず、関数の分だけを
+// code は関数の本体の機械語を返す。セクションの全体（-N -l の kube-apiserver の .text は数十 MB）を読まず、関数の分だけを
 // 読む（観測箇所1つで何度も呼ぶので、全体を読むと1回の SetProbes で GB 単位を割り当てた。#204）。
 func (b *Binary) code(f *Func) ([]byte, error) {
 	if f.End < f.Entry {
 		return nil, fmt.Errorf("code of %s: invalid range %#x-%#x: %w", f.Name, f.Entry, f.End, ErrNotFound)
 	}
 	for _, s := range b.f.Sections {
-		// 機械語はメモリに載る節（SHF_ALLOC）にだけある。載らない節（DWARF など）は Addr が 0 で、圧縮されて
+		// 機械語はメモリに載るセクション（SHF_ALLOC）にだけある。載らないセクション（DWARF など）は Addr が 0 で、圧縮されて
 		// いると ReaderAt を持たないので、範囲が重なっても読まない。
 		if s.Flags&elf.SHF_ALLOC != 0 && f.Entry >= s.Addr && f.End <= s.Addr+s.Size && s.Type != elf.SHT_NULL {
 			buf := make([]byte, f.End-f.Entry)
@@ -183,9 +183,9 @@ func (b *Binary) SourceFiles(suffix string) []string {
 	return out
 }
 
-// LineAddr は、関数 f の中で、ファイル file（デバッグ情報の絶対パス）の行 line を実行する最初の番地を返す。
-// 行の表で文の始まり（is_stmt）の印がある番地のうち、いちばん小さいものを選ぶ（Delve と同じ）。
-// 関数の入口と同じ番地になるときもそのまま返す（入口と行を同じ番地に付けてよいかは呼ぶ側が決める）。
+// LineAddr は、関数 f の中で、ファイル file（デバッグ情報の絶対パス）の行 line を実行する最初のアドレスを返す。
+// 行の表で文の始まり（is_stmt）のフラグがあるアドレスのうち、いちばん小さいものを選ぶ（Delve と同じ）。
+// 関数の入口と同じアドレスになるときもそのまま返す（入口と行を同じアドレスに付けてよいかは呼ぶ側が決める）。
 func (b *Binary) LineAddr(f *Func, file string, line int) (uint64, error) {
 	cu, err := b.unitEntry(f)
 	if err != nil {
@@ -195,8 +195,8 @@ func (b *Binary) LineAddr(f *Func, file string, line int) (uint64, error) {
 	if err != nil || lr == nil {
 		return 0, fmt.Errorf("line table of %s: %w", f.Name, ErrNotFound)
 	}
-	// 文の始まり（is_stmt）の番地を選ぶ。その行に文の始まりの印がひとつもないとき（Go 1.24 の -N -l の、型引数のある
-	// 関数の本体など）は、印のない番地のうち最初のものを使う（Delve も印のある番地がなければ印のない番地を使う）。
+	// 文の始まり（is_stmt）のアドレスを選ぶ。その行に文の始まりのフラグがひとつもないとき（Go 1.24 の -N -l の、型引数のある
+	// 関数の本体など）は、フラグのないアドレスのうち最初のものを使う（Delve もフラグのあるアドレスがなければフラグのないアドレスを使う）。
 	var best, plain uint64
 	found, foundPlain := false, false
 	var le dwarf.LineEntry

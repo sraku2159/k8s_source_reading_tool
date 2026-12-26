@@ -83,8 +83,8 @@ func TestWithDetailedFunctions(t *testing.T) {
 	}
 }
 
-// 追跡と接続の観測が流したものを、観測か捨てた数の知らせのどちらか1つにする。決まりを満たさないものは、黙って
-// 捨てずに1件の知らせにする。
+// 追跡と接続の観測が流したものを、観測か捨てた数の通知のどちらか1つにする。決まりを満たさないものは、黙って
+// 捨てずに1件の通知にする。
 func TestRecordsFromSessions(t *testing.T) {
 	at := time.Unix(5, 0)
 	lost := domain.LostEvents{Component: "kube-proxy", Time: at, Count: 3}

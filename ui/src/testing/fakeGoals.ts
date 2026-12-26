@@ -8,7 +8,7 @@ import type { FakeServices } from "./fakeApi";
 type GoalInit = MessageInitShape<typeof GoalSchema>;
 
 /**
- * 要求の goal に、置き場が決める ID と書き換えた時刻を入れたもの。goal はメッセージなので、足す時刻もメッセージにする
+ * 要求の goal に、保存先が決める ID と書き換えた時刻を入れたもの。goal はメッセージなので、足す時刻もメッセージにする
  * （create はメッセージの中の初期値を変換しない）。
  */
 function stamp(goal: Goal | undefined, id: string, seconds: bigint): Goal {
@@ -21,7 +21,7 @@ function stamp(goal: Goal | undefined, id: string, seconds: bigint): Goal {
 }
 
 /**
- * ゴールを覚える偽の GoalService（ページのテストとブラウザのテストで使う）。作ったゴールは一覧の先頭に足し、書き換えると
+ * ゴールを覚えるフェイクの GoalService（ページのテストとブラウザのテストで使う）。作ったゴールは一覧の先頭に足し、書き換えると
  * updated_at を1秒進めてバージョン（revision）を変える。UpdateGoal のバージョンが今のバージョンと違えば、書き換えずに aborted を返す
  * （バックエンドの楽観ロックのまね）。バージョンのない initial のゴールにはバージョンを入れる。opened と updated は、受けた OpenGoal の ID と
  * UpdateGoal の要求。saveElsewhere は、ほかのタブからの保存のまね。
@@ -75,7 +75,7 @@ export function createGoalCatalog(initial: readonly GoalInit[] = []) {
       return {};
     },
   };
-  /** ほかのタブからの保存のまね。id のゴールを change で書き換え、版を変える（updated には残さない）。 */
+  /** ほかのタブからの保存のまね。id のゴールを change で書き換え、バージョンを変える（updated には残さない）。 */
   const saveElsewhere = (id: string, change: Partial<GoalInit>) => {
     const next = stamp({ ...find(id), ...change } as Goal, id, tick());
     goals = [next, ...goals.filter((g) => g.id !== id)];

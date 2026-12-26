@@ -101,11 +101,11 @@ func TestRecordCapturesDetailedFunctions(t *testing.T) {
 			t.Errorf("mark %d = %+v, want capture %+v at step %s", i, m, c, syncs[i])
 		}
 	}
-	// 記録を終えたら取り付けを外している（次の記録で同じプロセスに取り付けられる）。
+	// 記録を終えたらデタッチしている（次の記録で同じプロセスにアタッチできる）。
 	stop(t, w.start(t))
 }
 
-// 上限に達したらスナップショットを取らず、取らなかったマークを残す。残しているスナップショットで上限に達していれば、取り付けずにマークだけ残す。
+// 上限に達したらスナップショットを取らず、取らなかったマークを残す。残しているスナップショットで上限に達していれば、アタッチせずにマークだけ残す。
 func TestRecordCaptureBudget(t *testing.T) {
 	w := newCaptureWorld(t, 1<<20, kcmCaptureProcess, // スナップショット1つぶん
 		domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment})
@@ -122,7 +122,7 @@ func TestRecordCaptureBudget(t *testing.T) {
 		t.Fatalf("skips = %+v, want over-budget at %s", skips, syncs[1])
 	}
 
-	// 次の記録では、残しているスナップショットで上限に達しているので取り付けない。
+	// 次の記録では、残しているスナップショットで上限に達しているのでアタッチしない。
 	rec = w.start(t)
 	w.syncAndHit(21)
 	tr = stop(t, rec)
@@ -143,12 +143,12 @@ func TestRecordCaptureBudget(t *testing.T) {
 	}
 }
 
-// スナップショットの取り付けや計画に失敗しても記録は続け、関数ごとに取らなかったマークを残す。
+// スナップショットのアタッチや計画に失敗しても記録は続け、関数ごとに取らなかったマークを残す。
 func TestRecordCaptureFailuresDoNotStopRecording(t *testing.T) {
 	for name, process := range map[string]capturesfake.Process{
 		// プロセスにない関数は計画で断られる。
 		"function not in process": {Process: kcmProcess, Functions: []string{fnWorkqueueAdd}},
-		// スナップショットを取る側が知らないプロセスには取り付けられない。
+		// スナップショットを取る側が知らないプロセスにはアタッチできない。
 		"unknown process": {Process: domain.Process{Component: kcm, PID: 999}, Functions: []string{fnSyncDeployment}},
 	} {
 		t.Run(name, func(t *testing.T) {

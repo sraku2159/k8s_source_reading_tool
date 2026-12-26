@@ -18,7 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// writeDefinitions は、files（置き場からの相対パスから中身へ）を置いた、外の定義の置き場を作る。
+// writeDefinitions は、files（ディレクトリからの相対パスから中身へ）を置いた、外の定義のディレクトリを作る。
 func writeDefinitions(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -67,7 +67,7 @@ readings: [{id: a, mode: module}]
 `
 )
 
-// selected は、置き場 dir を渡したときに、登録された実装が返すソースとコンポーネントの定義。
+// selected は、ディレクトリ dir を渡したときに、登録された実装が返すソースとコンポーネントの定義。
 func selected(t *testing.T, dir string) (map[domain.SourceName]domain.SourceDefinition, map[domain.ComponentName]domain.ComponentDefinition) {
 	t.Helper()
 	env := Env{WorkDir: t.TempDir(), Definitions: definitions.Open(dir)}
@@ -122,7 +122,7 @@ func TestExternalDefinitionsReachTheCatalogs(t *testing.T) {
 	}
 }
 
-// 誤りのある種類だけが同梱の定義に戻り、ほかの種類の外の定義はそのまま使う。
+// エラーのある種類だけが同梱の定義に戻り、ほかの種類の外の定義はそのまま使う。
 func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 	const github = "https://github.com/kubernetes/kubernetes"
 	source := func(location, ref string) string {
@@ -340,7 +340,7 @@ func TestDefinitionLines(t *testing.T) {
 	}
 }
 
-// クラスタの起動とビルドし直しの前と、エージェントが定義を読むたびに、置き場を読み直す。
+// クラスタの起動とビルドし直しの前と、エージェントが定義を読むたびに、ディレクトリを読み直す。
 func TestStartingRereadsTheDefinitions(t *testing.T) {
 	dir := writeDefinitions(t, nil)
 	store := definitions.Open(dir)
@@ -412,7 +412,7 @@ func (startedCluster) RebuildEdited(context.Context, domain.ComponentName, domai
 	return domain.Process{}, nil
 }
 
-// エージェントが起動のときに読んだ外の定義に誤りがあれば、同梱の定義で起動し、誤りを知らせる。
+// エージェントが起動のときに読んだ外の定義にエラーがあれば、同梱の定義で起動し、エラーを知らせる。
 func TestRereadingCatalogReportsProblems(t *testing.T) {
 	store := definitions.Open(writeDefinitions(t, map[string]string{"components/x.yaml": "components: [{nme: x}]"}))
 	catalog, err := componentCatalogs.Select(Env{WorkDir: t.TempDir(), Definitions: store}, nil)
@@ -429,7 +429,7 @@ func TestRereadingCatalogReportsProblems(t *testing.T) {
 	}
 }
 
-// 画面の「読み直す」は、置き場を読み直し、そのあとの Report も新しい中身で答える。
+// 画面の「読み直す」は、ディレクトリを読み直し、そのあとの Report も新しい中身で答える。
 func TestDefinitionControl(t *testing.T) {
 	dir := writeDefinitions(t, map[string]string{"sources/a.yaml": oldKubernetesYAML})
 	c := definitionControl{store: definitions.Open(dir), log: slog.New(slog.DiscardHandler)}

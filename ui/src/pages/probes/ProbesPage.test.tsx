@@ -20,7 +20,7 @@ const kcm = "kube-controller-manager";
 const syncDeployment = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment";
 
 /**
- * 組み込みの1つから始まり、足す・外す・戻すを覚える偽の ProbeService。notApplied を返すようにもできる。extra は
+ * 組み込みの1つから始まり、足す・外す・戻すを覚えるフェイクの ProbeService。notApplied を返すようにもできる。extra は
  * 一覧の最後にいつも足す定義。
  */
 function fakeProbes(notApplied = "", extra: ListedProbe[] = []) {
@@ -153,7 +153,7 @@ describe("ProbesPage", () => {
     const item = await screen.findByRole("listitem", { name: "my-line" });
     expect(item.textContent).toContain("Deployment を sync する。");
     expect(item.textContent).toContain("（足したもの）");
-    expect(item.textContent).toContain("pkg/controller/deployment/sync.go の 42 行目");
+    expect(item.textContent).toContain("syncDeployment、pkg/controller/deployment/sync.go の 42 行目");
     expect(field(form, "ID")).toHaveProperty("value", "");
   });
 

@@ -67,7 +67,7 @@ const settings = (init: Init = {}): GetComponentSettingsResponse =>
     ...init,
   });
 
-/** 偽のサーバー。設定値を返し、RebuildComponent の要求を覚える。edit は kube-apiserver に今重ねている書き換えの版。 */
+/** フェイクのサーバー。設定値を返し、RebuildComponent の要求を覚える。edit は kube-apiserver に今重ねている書き換えのバージョン。 */
 function fakeServer(initial: GetComponentSettingsResponse, rebuildError?: ConnectError, edit = "") {
   const feed = createEventFeed();
   const requests: RebuildComponentRequest[] = [];

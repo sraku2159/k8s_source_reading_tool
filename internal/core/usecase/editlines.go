@@ -9,8 +9,8 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// editVersionOf は、build に重ねた書き換えの版を edits から返す（docs/decisions/0029-source-edit-versions.md）。
-// 重ねていない、または edits が nil なら、どのファイルも書き換えていないゼロ値を返す。重ねた版が置き場にもう
+// editVersionOf は、build に重ねた書き換えのバージョンを edits から返す（docs/decisions/0029-source-edit-versions.md）。
+// 重ねていない、または edits が nil なら、どのファイルも書き換えていないゼロ値を返す。重ねたバージョンが保存先にもう
 // なければ domain.ErrNotFound を返す。
 func editVersionOf(ctx context.Context, edits port.SourceEdits, build domain.BuildSource) (domain.EditVersion, error) {
 	if build.Edit == "" || edits == nil {
@@ -23,8 +23,8 @@ func editVersionOf(ctx context.Context, edits port.SourceEdits, build domain.Bui
 	return ver, nil
 }
 
-// editedLineMap は、版で書き換えたファイル f の、参照先 src のコミットの中身から版の中身への LineMap を返す。
-// 版で足したファイル（コミットにない）は、元の行がないので、どの行も対応しない。
+// editedLineMap は、バージョンで書き換えたファイル f の、参照先 src のコミットの中身からバージョンの中身への LineMap を返す。
+// バージョンで足したファイル（コミットにない）は、元の行がないので、どの行も対応しない。
 func editedLineMap(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, f domain.EditedFile) (domain.LineMap, error) {
 	before, err := originalContent(ctx, browser, src, f.Path)
 	if err != nil {
@@ -33,7 +33,7 @@ func editedLineMap(ctx context.Context, browser port.SourceBrowser, src domain.R
 	return domain.NewLineMap(before, f.Content), nil
 }
 
-// originalContent は、版を重ねない参照先 src のファイル path の中身を返す。版で足したファイル（参照先にない）は
+// originalContent は、バージョンを重ねない参照先 src のファイル path の中身を返す。バージョンで足したファイル（参照先にない）は
 // 空の中身を返す。
 func originalContent(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, path string) ([]byte, error) {
 	content, err := browser.ReadFile(ctx, src, path)
@@ -43,17 +43,17 @@ func originalContent(ctx context.Context, browser port.SourceBrowser, src domain
 	return content, nil
 }
 
-// forwardPosition は、参照先 src のコミットのファイルの位置 p を、版 ver を重ねた中身の位置に移す（読む画面は版の
-// 中身でファイルを開くので、定義の位置もその行にする）。版で書き換えていないファイルの位置はそのまま返す。版で
-// 消した行なら ok が false。同じ版でいくつもの位置を移すときは、editedLineMaps を1つ作って forwardPosition を呼ぶ
+// forwardPosition は、参照先 src のコミットのファイルの位置 p を、バージョン ver を重ねた中身の位置に移す（読む画面はバージョンの
+// 中身でファイルを開くので、定義の位置もその行にする）。バージョンで書き換えていないファイルの位置はそのまま返す。バージョンで
+// 消した行なら ok が false。同じバージョンでいくつもの位置を移すときは、editedLineMaps を1つ作って forwardPosition を呼ぶ
 // （ファイルごとの LineMap を1回だけ作るため）。
 func forwardPosition(ctx context.Context, browser port.SourceBrowser, src domain.ResolvedSource, ver domain.EditVersion, p domain.Position) (domain.Position, bool, error) {
 	lines := editedLineMaps{browser: browser, src: src, ver: ver}
 	return lines.forwardPosition(ctx, p)
 }
 
-// editedLineMaps は、1回の問い合わせのあいだ、版で書き換えたファイルの LineMap を作って覚えておく。
-// 版で書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
+// editedLineMaps は、1回の問い合わせのあいだ、バージョンで書き換えたファイルの LineMap を作って覚えておく。
+// バージョンで書き換えていないファイルの行は、そのまま返す。列（Column）は移さない（書き換えた行は対応させないので、
 // 対応する行の中身は前と後で同じ）。
 type editedLineMaps struct {
 	browser port.SourceBrowser
@@ -90,7 +90,7 @@ func (m *editedLineMaps) move(ctx context.Context, p string, line int, by func(d
 	return moved, ok, nil
 }
 
-// forwardPosition は、コミットの位置 p を版の中身の位置に移す。版で消した行なら ok が false。
+// forwardPosition は、コミットの位置 p をバージョンの中身の位置に移す。バージョンで消した行なら ok が false。
 func (m *editedLineMaps) forwardPosition(ctx context.Context, p domain.Position) (domain.Position, bool, error) {
 	line, ok, err := m.forward(ctx, p.File, p.Line)
 	if err != nil || !ok {

@@ -32,7 +32,7 @@ const (
 type claude struct{ model, goroot, token string }
 
 // ask は、prepare が選んだ視点を並べて動かし、候補をジョブの出力 review に、動かすテストの数を tests に書く。
-// 視点が最後まで動かなくても誤りにせず、結果に書く（publish が PR に知らせる）。
+// 視点が最後まで動かなくてもエラーにせず、結果に書く（publish が PR に知らせる）。
 func ask(ctx context.Context, work, lensDir string, c claude) error {
 	j, err := os.ReadFile(planFile(work))
 	if err != nil {
@@ -175,10 +175,10 @@ func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string) re
 	return run
 }
 
-// quoted は、文を確かめる視点の指摘に、決まりか合わなくなった文と、差分か PR の本文の行の、両方の写しがあるかを確かめる。
+// quoted は、文を確かめる視点の指摘に、決まりか合わなくなった文と、差分か PR の本文の行の、両方のコピーがあるかを確かめる。
 func quoted(f answer.Finding, work string, texts []string) (string, bool) {
 	changed := []string{read(filepath.Join(work, "pr.md"))}
-	var marked []string // モデルは、差分の行を + の付いたまま写すことがある
+	var marked []string // モデルは、差分の行を + の付いたままコピーすることがある
 	for l := range strings.SplitSeq(read(filepath.Join(work, lens.Claims.Diff())), "\n") {
 		if text, ok := strings.CutPrefix(l, "+"); ok && !strings.HasPrefix(l, "+++ b/") {
 			changed = append(changed, text)

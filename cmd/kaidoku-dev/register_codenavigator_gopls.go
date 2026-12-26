@@ -21,8 +21,8 @@ var goplsDefinition = registerDefinitions(gopls.Kind())
 // 定義へのジャンプ、実装と呼び出し元: gopls を外部のプロセスとして動かす（docs/experiments/0006）。
 // gopls は PATH から探す。キャッシュ（GOPLSCACHE）は作業用のディレクトリに置き、参照先のあいだで共有する。
 // gopls は参照先を PATH の go コマンドで読むので、参照先が求める Go（.go-version か go.mod）を mise で引き、
-// その GOROOT と PATH を渡す（#389）。バックエンドの箱では、ビルドの箱が共有の置き場に入れた Go を引く。
-// その Go が gopls の受け付けないほど古ければ、PATH の Go（バックエンドの箱ではイメージに入れたもの）で読む（#805）。
+// その GOROOT と PATH を渡す（#389）。バックエンドのコンテナでは、ビルドのコンテナが共有ボリュームに入れた Go を引く。
+// その Go が gopls の受け付けないほど古ければ、PATH の Go（バックエンドのコンテナではイメージに入れたもの）で読む（#805）。
 // 作るだけでは gopls を動かさない（最初の問い合わせか Start で起動する）。
 func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
@@ -48,7 +48,7 @@ type goplsDirs struct{ cache, gopath string }
 
 // goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義、
 // goVersions は参照先の Go のバージョンの決め方。
-// readFile は作業ツリーのファイルを読み、goRoot は Go の版からその GOROOT を返す。path は今の PATH。
+// readFile は作業ツリーのファイルを読み、goRoot は Go のバージョンからその GOROOT を返す。path は今の PATH。
 func goplsFactory(def gopls.Definition, goVersions domain.GoVersionRules, dirs goplsDirs, readFile func(string) ([]byte, error), goRoot func(version string) (string, error), path string) codeNavigatorFactory {
 	return func(root string) (port.CodeNavigator, error) {
 		version, err := rootGoVersion(goVersions, readFile, root)
@@ -115,7 +115,7 @@ func parseGoEnv(out string) (goTool, error) {
 }
 
 // goplsEnv は、gopls のプロセスに足す環境変数を返す。参照先の Go を PATH の先頭に置いて GOROOT もそろえ、
-// go コマンドが別の版の Go に切り替えないよう GOTOOLCHAIN=local にする（docs/experiments/0006 の「決めたこと」）。
+// go コマンドが別のバージョンの Go に切り替えないよう GOTOOLCHAIN=local にする（docs/experiments/0006 の「決めたこと」）。
 func goplsEnv(cache, goroot, path string) []string {
 	bin := filepath.Join(goroot, "bin")
 	if path != "" {
@@ -124,7 +124,7 @@ func goplsEnv(cache, goroot, path string) []string {
 	return []string{"GOPLSCACHE=" + cache, "GOROOT=" + goroot, "PATH=" + bin, "GOTOOLCHAIN=local"}
 }
 
-// miseGoRoot は、mise が入れた Go の version の GOROOT を返す（mise where go@<版>）。
+// miseGoRoot は、mise が入れた Go の version の GOROOT を返す（mise where go@<バージョン>）。
 func miseGoRoot(version string) (string, error) {
 	out, err := exec.CommandContext(context.Background(), "mise", "where", "go@"+version).Output()
 	if err != nil {

@@ -114,7 +114,7 @@ func TestFeatureView(t *testing.T) {
 	}
 }
 
-// 選んだ参照先をビルドできず、前のクラスタが動いているとき、前のクラスタの API の答えを、選んだ参照先のものにしない。
+// 選んだ参照先をビルドできず、前のクラスタが動いているとき、前のクラスタの API の応答を、選んだ参照先のものにしない。
 func TestFeatureViewIgnoresTheClusterOfAnotherSource(t *testing.T) {
 	apiserver := domain.ComponentDefinition{Name: usecase.KindComponent, Source: "kubernetes"}
 	catalog, err := componentfake.New(apiserver)

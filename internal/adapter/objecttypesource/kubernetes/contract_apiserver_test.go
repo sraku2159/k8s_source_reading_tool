@@ -124,7 +124,7 @@ func scale(t *testing.T, s *objectsubmitter.Submitter, obj domain.Object, create
 	}
 }
 
-// 「CRD を送信し、その CR をテンプレートから作成する」。CRD を作り、その種類が一覧、フィールドの木、テンプレートに
+// 「CRD を送信し、その CR をテンプレートから作成する」。CRD を作り、その種類が一覧、フィールドのツリー、テンプレートに
 // 出ることを契約テストで確かめ、テンプレートのまま CR を作成して消す。
 func TestAPIServerCustomResourceFromTemplate(t *testing.T) {
 	kubeconfig := kubeclienttest.APIServerKubeconfig(t)

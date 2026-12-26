@@ -7,7 +7,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/lossy"
 )
 
-// event は、正なら1件のイベント、負ならその絶対値の件数を捨てた知らせ。
+// event は、正なら1件のイベント、負ならその絶対値の件数を捨てた通知。
 type event int
 
 func newSender(out chan event) *lossy.Sender[event] {
@@ -46,11 +46,11 @@ func TestLostIsReportedBeforeTheNextEvent(t *testing.T) {
 	s := newSender(out)
 	s.Send(1)
 	s.Send(2) // 満杯で捨てる
-	s.Send(3) // 知らせも送れないので捨てる
+	s.Send(3) // 通知も送れないので捨てる
 	if got := drain(out); !slices.Equal(got, []event{1}) {
 		t.Fatalf("got %v, want [1]", got)
 	}
-	s.Send(4) // 空いたので先に知らせを送り、4 は満杯で捨てる
+	s.Send(4) // 空いたので先に通知を送り、4 は満杯で捨てる
 	if got := drain(out); !slices.Equal(got, []event{-2}) {
 		t.Fatalf("got %v, want [-2]", got)
 	}
@@ -97,7 +97,7 @@ func TestFlushRecountsAnEarlierReport(t *testing.T) {
 	out := make(chan event, 1)
 	s := newSender(out)
 	s.Drop(2)
-	s.Send(1) // 知らせ -2 を送り、1 は満杯で捨てる
+	s.Send(1) // 通知 -2 を送り、1 は満杯で捨てる
 	s.Flush() // -2 を取り出して数え直し、-3 を送る
 	if got := drain(out); !slices.Equal(got, []event{-3}) {
 		t.Errorf("got %v, want [-3]", got)

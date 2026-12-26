@@ -18,7 +18,7 @@ function innermostRules(css: string): { selector: string; body: string }[] {
   }));
 }
 
-/** surfaces.css のうち、Alert の本文の色を決める規則。テストはセレクタを書き写さず、ファイルの規則そのものを使う（vitest は CSS の import を空にするので、ファイルを読む）。 */
+/** surfaces.css のうち、Alert の本文の色を決める規則。テストはセレクタをコピーせず、ファイルの規則そのものを使う（vitest は CSS の import を空にするので、ファイルを読む）。 */
 const alertMessageRules = innermostRules(readFileSync(join(import.meta.dirname, "surfaces.css"), "utf8")).filter((r) =>
   r.selector.includes(".mantine-Alert-message"),
 );

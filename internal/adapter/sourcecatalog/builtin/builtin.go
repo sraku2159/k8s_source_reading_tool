@@ -31,7 +31,7 @@ const (
 
 // Sources は、フェーズ1のソースの定義（sources.yaml）を返す。etcd はデフォルトで、kubernetes の依存の情報
 // （dependencyreader/kubernetes）の etcd のバージョンに v を付けたタグに従う（例: 3.6.8 なら v3.6.8）。呼ぶたびに新しい値を
-// 返す。組み込みの定義が読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// 返す。組み込みの定義が読めないのはプログラムのバグなので（テストで確かめる）、そのときは panic する。
 func Sources() []domain.SourceDefinition {
 	defs, err := Load(sourcesYAML)
 	if err != nil {
@@ -41,7 +41,7 @@ func Sources() []domain.SourceDefinition {
 }
 
 // Load は、SourceCatalog を YAML か JSON（protojson）で書いたファイルの中身を、定義に直す。知らない項目と、default と
-// follow の両方を書いたソースは誤りにする。定義の集まりの確かめ（名前、依存の順）は New がする。
+// follow の両方を書いたソースはエラーにする。定義の集まりの確かめ（名前、依存の順）は New がする。
 func Load(b []byte) ([]domain.SourceDefinition, error) {
 	var c catalogv1.SourceCatalog
 	if err := catalogpb.Unmarshal(b, &c); err != nil {
@@ -81,7 +81,7 @@ func Load(b []byte) ([]domain.SourceDefinition, error) {
 	return out, nil
 }
 
-// checkedFromProto は、確かめたバージョンの範囲を読む。形が違うか、古いほうが新しければ誤りを返す。
+// checkedFromProto は、確かめたバージョンの範囲を読む。形が違うか、古いほうが新しければエラーを返す。
 func checkedFromProto(c *catalogv1.CheckedVersions) (domain.CheckedVersions, error) {
 	oldest, errOldest := domain.ParseKubeVersion(c.GetOldest())
 	newest, errNewest := domain.ParseKubeVersion(c.GetNewest())

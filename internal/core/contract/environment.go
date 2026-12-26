@@ -19,7 +19,7 @@ type EnvironmentFixture struct {
 	// Set は、実装が作れる Box の組。UIPort を持つ（バックエンドの Box を含む）組にする。テストのあとで削除する。
 	// Box.HostPorts を扱える実装では、少なくとも1つの Box に HostPorts を持たせる。
 	Set domain.BoxSet
-	// Changed は、Set と同じ名前の Box の定義を変えた組（イメージ、OS の版、上限など）。Set の Box が残っているときの
+	// Changed は、Set と同じ名前の Box の定義を変えた組（イメージ、OS のバージョン、上限など）。Set の Box が残っているときの
 	// Create が Box を作り直すこと（RefusesChanged なら domain.ErrAlreadyExists になること）を確かめる。実装が定義の
 	// 違いを見分けられないなら空にする。
 	Changed domain.BoxSet
@@ -117,7 +117,7 @@ func RunEnvironment(t *testing.T, newFixture func(t *testing.T) EnvironmentFixtu
 		expectStates(t, domain.BoxRunning, "Status after going back to the original definition")
 	})
 
-	// 置き場を残して Box だけ消し、同じ定義から作り直せる。
+	// ボリュームを残して Box だけ消し、同じ定義から作り直せる。
 	t.Run("DestroyKeepingData", func(t *testing.T) {
 		must(t, env.Destroy(ctx, set, domain.DestroyBoxes), "Destroy keeping the data")
 		expectStates(t, domain.BoxNotCreated, "Status after Destroy keeping the data")

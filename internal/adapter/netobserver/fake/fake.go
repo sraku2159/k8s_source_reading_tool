@@ -1,4 +1,4 @@
-// Package fake は port.NetObserver の偽の実装。network namespace に取り付けず、テストが Connect で接続を起こす。
+// Package fake は port.NetObserver のフェイク実装。network namespace にアタッチせず、テストが Connect で接続を起こす。
 package fake
 
 import (
@@ -12,10 +12,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// BufferSize は1つの取り付けで溜められる数。溢れた分は捨て、その数を Lost で知らせる（port.NetSession.Events の決まり）。
+// BufferSize は1つのアタッチで溜められる数。溢れた分は捨て、その数を Lost で知らせる（port.NetSession.Events の決まり）。
 const BufferSize = 1024
 
-// Observer は port.NetObserver の偽の実装。
+// Observer は port.NetObserver のフェイク実装。
 type Observer struct {
 	mu         sync.Mutex
 	components []domain.ComponentName
@@ -25,7 +25,7 @@ type Observer struct {
 
 var _ port.NetObserver = (*Observer)(nil)
 
-// New は、components に取り付けられる Observer を返す。
+// New は、components にアタッチできる Observer を返す。
 func New(components ...domain.ComponentName) *Observer {
 	return &Observer{components: slices.Clone(components), now: time.Now}
 }
@@ -42,7 +42,7 @@ func (o *Observer) Attach(_ context.Context, component domain.ComponentName) (po
 	return s, nil
 }
 
-// Connect は、component の network namespace で flow の接続が1つ起きたことにし、取り付けた観測に Access を流す。
+// Connect は、component の network namespace で flow の接続が1つ起きたことにし、アタッチした観測に Access を流す。
 func (o *Observer) Connect(component domain.ComponentName, flow domain.FlowFacts) {
 	o.mu.Lock()
 	sessions := slices.Clone(o.sessions)

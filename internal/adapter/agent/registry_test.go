@@ -9,7 +9,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 置いたものは振った ID で引け、外すと引けなくなる。知らない ID の誤りは種類の名前を含む domain.ErrNotFound。
+// 置いたものは振った ID で引け、外すと引けなくなる。知らない ID のエラーは種類の名前を含む domain.ErrNotFound。
 func TestRegistry(t *testing.T) {
 	r := newRegistry[TraceID, int]("trace")
 	a, b := r.add(1), r.add(2)

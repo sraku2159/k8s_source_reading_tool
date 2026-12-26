@@ -15,8 +15,8 @@ import (
 
 // Function は、component の参照先で path の line 行目を含む関数の名前を、観測する箇所の定義に書く形
 // （例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）で返す。無名関数の中の行には、それを
-// 囲む関数の名前を返す。関数の外の行と、パッケージの import パスが分からないファイルには domain.ErrNotFound を返す。版で
-// 書き換えたファイルでは、版の中身の行を読む。
+// 囲む関数の名前を返す。関数の外の行と、パッケージの import パスが分からないファイルには domain.ErrNotFound を返す。バージョンで
+// 書き換えたファイルでは、バージョンの中身の行を読む。
 func (d *LineDetails) Function(ctx context.Context, component domain.ComponentName, file string, line int) (string, error) {
 	fail := func(err error) (string, error) {
 		return "", fmt.Errorf("line details: function at %s %s:%d: %w", component, file, line, err)

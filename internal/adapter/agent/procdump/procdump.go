@@ -100,8 +100,8 @@ func procState(pid int) (byte, error) {
 	return s[i+2], nil
 }
 
-// Dump は、gcore で pid のコアダンプを core に書き、持ち主だけが読める権限（0600）にする。ダンプにはプロセスの
-// メモリの中身（鍵やトークン）が入るため、gcore が書いているあいだも、持ち主だけが入れるディレクトリ（0700）の中に
+// Dump は、gcore で pid のコアダンプを core に書き、所有者だけが読める権限（0600）にする。ダンプにはプロセスの
+// メモリの中身（鍵やトークン）が入るため、gcore が書いているあいだも、所有者だけが入れるディレクトリ（0700）の中に
 // 置く。gcore は止まっているプロセスを止めたまま残す。
 func (d *Dumper) Dump(ctx context.Context, pid int, core string) error {
 	if err := validPID(pid); err != nil {

@@ -29,7 +29,7 @@ export function GoalListPage() {
   );
 }
 
-/** ゴールを立てる欄。作れたら、そのゴールのページに移る。 */
+/** ゴールを立てるフォーム。作れたら、そのゴールのページに移る。 */
 function NewGoal({ create }: { create: (title: string) => Promise<string | undefined> }) {
   const [title, setTitle] = useState("");
   const [creating, setCreating] = useState(false);

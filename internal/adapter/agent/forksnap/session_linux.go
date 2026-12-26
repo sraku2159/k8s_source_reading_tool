@@ -46,7 +46,7 @@ type request struct {
 	reply chan error
 }
 
-// Start は、プロセス pid のすべてのスレッドに ptrace を付ける。binary はそのプロセスのバイナリ（番地を引く）。
+// Start は、プロセス pid のすべてのスレッドに ptrace を付ける。binary はそのプロセスのバイナリ（アドレスを引く）。
 // スナップショットを取る関数は SetFunctions で置く。使い終わったら Close する（int3 を残したまま終わると、対象は SIGTRAP で落ちる）。
 func Start(ctx context.Context, pid int, binary string, opts Options) (*Session, error) {
 	syms, err := openSymbols(binary)
@@ -61,7 +61,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 	s := &Session{reqs: make(chan request), done: make(chan struct{}), hits: newQueue()}
 	started := make(chan error, 1)
 	go func() {
-		// ptrace の要求は、取り付けたスレッドからしか出せない。
+		// ptrace の要求は、アタッチしたスレッドからしか出せない。
 		runtime.LockOSThread()
 		defer syms.close()
 		t := &tracer{pid: pid, syms: syms, bias: bias, opts: opts, hits: s.hits,
@@ -78,7 +78,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 		}
 		return s, nil
 	case <-ctx.Done():
-		// 取り付けの途中で抜けても、取り付けが終わったら外す。
+		// アタッチの途中で抜けても、アタッチが終わったら外す。
 		go func() {
 			if <-started == nil {
 				s.Close(context.Background())
@@ -165,7 +165,7 @@ func (s *Session) do(ctx context.Context, r request) error {
 	}
 }
 
-// errNewProgram は、対象が exec で別のプログラムを始めたこと。置いた番地が合わなくなるので、もう追えない。
+// errNewProgram は、対象が exec で別のプログラムを始めたこと。置いたアドレスが合わなくなるので、もう追えない。
 var errNewProgram = errors.New("forksnap: target executed a new program")
 
 // breakpoint は置いた int3 の1つ。
@@ -183,8 +183,8 @@ type tracer struct {
 	hits *queue
 
 	threads map[int]bool
-	bps     map[uint64]*breakpoint // 実行中の番地から
-	placed  map[uint64]bool        // 一度でも int3 を置いた番地（外したあとに届いた当たりを見分ける）
+	bps     map[uint64]*breakpoint // 実行中のアドレスから
+	placed  map[uint64]bool        // 一度でも int3 を置いたアドレス（外したあとに届いた当たりを見分ける）
 	pending map[int]syscall.Signal // 止まっているスレッドに届いた、続けさせるときに渡すシグナル
 	quota   quota                  // 関数ごとのスナップショットの上限と作った数（上限は SetFunctions で置き換える）
 }
@@ -444,7 +444,7 @@ func (t *tracer) snapshotAndStep(h *Hit, saved unix.PtraceRegs, addr uint64, bp 
 }
 
 // stepOver は、当たったスレッドを当たった瞬間のレジスタに戻し、元の命令を1つ進めてから int3 を置き直す。
-// 1命令進めるあいだ int3 は外れているので、ほかのスレッドがその番地を通っても当たらない。
+// 1命令進めるあいだ int3 は外れているので、ほかのスレッドがそのアドレスを通っても当たらない。
 func (t *tracer) stepOver(tid int, saved unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	if err := unix.PtraceSetRegs(tid, &saved); err != nil {
 		return fmt.Errorf("forksnap: restore registers of %d: %w", tid, err)
@@ -515,7 +515,7 @@ func (t *tracer) inject(tid int, saved unix.PtraceRegs, mask signalSet) (int, er
 	return child, t.finishClone(tid, child, saved, mask)
 }
 
-// retryClone は、clone が errRestartNoIntr を返すあいだ、全部で cloneAttempts 回まで呼ぶ。ほかの誤りはすぐに返す。
+// retryClone は、clone が errRestartNoIntr を返すあいだ、全部で cloneAttempts 回まで呼ぶ。ほかのエラーはすぐに返す。
 func retryClone(clone func() (int, error)) (child int, err error) {
 	for range cloneAttempts {
 		if child, err = clone(); !errors.Is(err, errRestartNoIntr) {
@@ -526,7 +526,7 @@ func retryClone(clone func() (int, error)) (child int, err error) {
 }
 
 // clone は、止まっているスレッド tid に clone を1回実行させ、PTRACE_EVENT_FORK の停止で止まった子プロセスの pid を返す。
-// clone が失敗したら、その errno を包んだ誤りを返す。
+// clone が失敗したら、その errno を包んだエラーを返す。
 func (t *tracer) clone(tid int, saved unix.PtraceRegs) (int, error) {
 	if err := t.setCloneRegs(tid, saved); err != nil {
 		return 0, err
@@ -656,7 +656,7 @@ func (t *tracer) withStopped(f func(tid int) error) error {
 	for tid := range t.threads {
 		if err := t.interrupt(tid); err != nil {
 			if errors.Is(err, errNewProgram) {
-				return err // 前のプログラムの番地に書かない
+				return err // 前のプログラムのアドレスに書かない
 			}
 			if t.threads[tid] {
 				_ = t.cont(tid)
@@ -699,7 +699,7 @@ func (t *tracer) waitStop(tid int) error {
 }
 
 // setBreakpoints は、置いている int3 を want に合わせる（止まっているスレッド tid でメモリを書く）。
-// want はリンクしたときの番地から関数の名前。
+// want はリンクしたときのアドレスから関数の名前。
 func (t *tracer) setBreakpoints(tid int, want map[uint64]string) error {
 	runAddr := make(map[uint64]string, len(want))
 	for addr, name := range want {

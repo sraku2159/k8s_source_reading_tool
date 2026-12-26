@@ -41,7 +41,7 @@ type clusterChange struct {
 	obj   func(uid string) domain.ObjectRef
 }
 
-// scriptKey は、偽のクラスタが変更を流す送信（操作と名前）。
+// scriptKey は、フェイクのクラスタが変更を流す送信（操作と名前）。
 type scriptKey struct {
 	op   domain.Operation
 	name string
@@ -50,7 +50,7 @@ type scriptKey struct {
 func created(name string) scriptKey { return scriptKey{domain.OperationCreate, name} }
 func deleted(name string) scriptKey { return scriptKey{domain.OperationDelete, name} }
 
-// scriptedCluster は、送信を受けると、操作と名前ごとに決めた変更を時計を進めながら流す偽のクラスタ。
+// scriptedCluster は、送信を受けると、操作と名前ごとに決めた変更を時計を進めながら流すフェイクのクラスタ。
 type scriptedCluster struct {
 	*submitterfake.Submitter
 	watcher *watcherfake.Watcher
@@ -74,7 +74,7 @@ func (s scriptedCluster) Submit(ctx context.Context, obj domain.Object, op domai
 var overheadStart = time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)
 
 // deploymentChanges は、Deployment の name を作ったときの変更（Deployment、ReplicaSet、Pod の作成と binding）を、
-// 最後の変更が送信から last 後になるように返す。Pod は持ち主の ReplicaSet より先に届く。
+// 最後の変更が送信から last 後になるように返す。Pod は所有者の ReplicaSet より先に届く。
 func deploymentChanges(name string, last time.Duration) []clusterChange {
 	rs := name + "-5d8f7"
 	ref := func(n, uid, owner string) func(string) domain.ObjectRef {
@@ -171,7 +171,7 @@ func submitted(c scriptedCluster) []scriptKey {
 
 // TestOverheadMeterRecordsEachRun は、追跡なしの回をまとめて測ってから追跡ありの回を記録し、i 組目どうしを組に
 // した負荷がトレースに入ることを確かめる。時間は送信から関係するオブジェクトの最後の変更までで、関係しない
-// オブジェクトの変更は数えず、持ち主より先に届いた Pod は数える。見出しのオブジェクトだけを残して消す。
+// オブジェクトの変更は数えず、所有者より先に届いた Pod は数える。見出しのオブジェクトだけを残して消す。
 func TestOverheadMeterRecordsEachRun(t *testing.T) {
 	ctx := testContext(t)
 	ms := time.Millisecond
@@ -321,7 +321,7 @@ func TestOverheadMeterRejects(t *testing.T) {
 	})
 }
 
-// TestOverheadMeterFailsWithoutChanges は、関係する変更が来なければ、上限の時間で誤りを返し、追跡ありの回を
+// TestOverheadMeterFailsWithoutChanges は、関係する変更が来なければ、上限の時間でエラーを返し、追跡ありの回を
 // 始めないことを確かめる。
 func TestOverheadMeterFailsWithoutChanges(t *testing.T) {
 	s := newOverheadMeter(t, nil)
@@ -336,7 +336,7 @@ func TestOverheadMeterFailsWithoutChanges(t *testing.T) {
 	}
 }
 
-// TestOverheadMeterFailsWhenCleanupDoesNotSettle は、削除が落ち着かなければ誤りを返し、次の回を送らないことを
+// TestOverheadMeterFailsWhenCleanupDoesNotSettle は、削除が落ち着かなければエラーを返し、次の回を送らないことを
 // 確かめる。
 func TestOverheadMeterFailsWhenCleanupDoesNotSettle(t *testing.T) {
 	scripts := meterScripts("web", [2]time.Duration{10 * time.Millisecond, 12 * time.Millisecond}, [2]time.Duration{10 * time.Millisecond, 12 * time.Millisecond})
@@ -352,7 +352,7 @@ func TestOverheadMeterFailsWhenCleanupDoesNotSettle(t *testing.T) {
 }
 
 // TestOverheadMeterStopsRecordingWhenTracedRunFails は、追跡ありの回が測れなくても記録を終え、負荷のない
-// トレースと誤りを返すことを確かめる。
+// トレースとエラーを返すことを確かめる。
 func TestOverheadMeterStopsRecordingWhenTracedRunFails(t *testing.T) {
 	scripts := meterScripts("web", [2]time.Duration{10 * time.Millisecond, 12 * time.Millisecond})
 	delete(scripts, created("web"))

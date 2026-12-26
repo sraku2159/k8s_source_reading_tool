@@ -25,7 +25,7 @@ const (
 	viewAddedFile  = "pkg/added/added.go"
 	viewAddedBody  = "package added\n\nfunc Added() {}\n"
 	viewOtherFile  = "pkg/registry/rest/create.go"
-	// viewEmptiedFile は、版で中身をすべて消したファイル。viewCommitEmptied はコミットのその中身。
+	// viewEmptiedFile は、バージョンで中身をすべて消したファイル。viewCommitEmptied はコミットのその中身。
 	viewEmptiedFile   = "pkg/registry/rest/delete.go"
 	viewCommitEmptied = "package rest\n\nfunc Delete() {}\n"
 )
@@ -36,14 +36,14 @@ type editedSetup struct {
 	edits port.SourceEdits
 	// wrapBrowser は、SourceView に渡す SourceBrowser を差し替える。
 	wrapBrowser func(port.SourceBrowser) port.SourceBrowser
-	// results は、CodeNavigator の答えを登録する。
+	// results は、CodeNavigator の応答を登録する。
 	results func(n *codenavigatorfake.Navigator, root string)
-	// navigators は、CodeNavigator の作り方を差し替える。nil なら results を登録した偽の CodeNavigator を作る。
+	// navigators は、CodeNavigator の作り方を差し替える。nil なら results を登録したフェイクの CodeNavigator を作る。
 	navigators usecase.CodeNavigatorFactory
 }
 
-// editedView は、viewMainFile を書き換え、viewAddedFile を足し、viewEmptiedFile を空にした版を store に残し、
-// kube-apiserver だけをその版を重ねてビルドした行にした SourceView を返す。
+// editedView は、viewMainFile を書き換え、viewAddedFile を足し、viewEmptiedFile を空にしたバージョンを store に残し、
+// kube-apiserver だけをそのバージョンを重ねてビルドした行にした SourceView を返す。
 func editedView(t *testing.T, store *sourceeditsfake.Edits, s editedSetup) (*usecase.SourceView, domain.EditVersionID) {
 	t.Helper()
 	repo := sourcefetcherfake.New(viewRemote, viewRemote)
@@ -93,8 +93,8 @@ func permalinkAt(p string, line string) string {
 	return viewRemote + "/blob/" + viewCommitA + "/" + p + "#L" + line
 }
 
-// TestSourceViewOpensTheEditedVersion は、書き換えた版を重ねてビルドしたコンポーネントのファイルを、版の中身で
-// 開くことを確かめる（docs/decisions/0029-source-edit-versions.md）。フレームの行は版の中身の行で、permalink は
+// TestSourceViewOpensTheEditedVersion は、書き換えのバージョンを重ねてビルドしたコンポーネントのファイルを、バージョンの中身で
+// 開くことを確かめる（docs/decisions/0029-source-edit-versions.md）。フレームの行はバージョンの中身の行で、permalink は
 // 書き換えの前の行で作る。
 func TestSourceViewOpensTheEditedVersion(t *testing.T) {
 	edits := sourceeditsfake.New()
@@ -110,7 +110,7 @@ func TestSourceViewOpensTheEditedVersion(t *testing.T) {
 		edit      domain.EditVersionID
 		edited    bool
 		permalink string
-		// original は、版を重ねない中身（Edited のときだけ入る）。
+		// original は、バージョンを重ねない中身（Edited のときだけ入る）。
 		original string
 	}{
 		{"edited line that was in the commit", "kube-apiserver", viewMainFile, 5, viewEditedMain, id, true, permalinkAt(viewMainFile, "4"), viewCommitMain},
@@ -135,7 +135,7 @@ func TestSourceViewOpensTheEditedVersion(t *testing.T) {
 		})
 	}
 
-	// 重ねた版が置き場からなくなったら、元の中身を黙って返さずに知らせる。
+	// 重ねたバージョンが保存先からなくなったら、元の中身を黙って返さずに知らせる。
 	if err := edits.Delete(ctx, id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -144,8 +144,8 @@ func TestSourceViewOpensTheEditedVersion(t *testing.T) {
 	}
 }
 
-// TestSourceViewWithoutEditsOpensTheCommit は、置き場を渡さなければ、版を重ねたコンポーネントでもコミットの中身で
-// 開くことを確かめる（版の ID は示す）。
+// TestSourceViewWithoutEditsOpensTheCommit は、保存先を渡さなければ、バージョンを重ねたコンポーネントでもコミットの中身で
+// 開くことを確かめる（バージョンの ID は示す）。
 func TestSourceViewWithoutEditsOpensTheCommit(t *testing.T) {
 	view, id := editedView(t, sourceeditsfake.New(), editedSetup{})
 	page, err := view.Open(t.Context(), usecase.SourceRequest{Component: "kube-apiserver", File: viewMainFile, Line: 4})
@@ -158,10 +158,10 @@ func TestSourceViewWithoutEditsOpensTheCommit(t *testing.T) {
 	}
 }
 
-// TestSourceViewNavigatesTheEditedVersion は、書き換えた版を重ねたコンポーネントの定義や呼び出し元の問い合わせで、
-// 版の中身の行をコミットの行に戻して聞き、答えの位置を版の中身の行に移すことを確かめる。
+// TestSourceViewNavigatesTheEditedVersion は、書き換えのバージョンを重ねたコンポーネントの定義や呼び出し元の問い合わせで、
+// バージョンの中身の行をコミットの行に戻して聞き、答えの位置をバージョンの中身の行に移すことを確かめる。
 func TestSourceViewNavigatesTheEditedVersion(t *testing.T) {
-	// コミットの viewMainFile の4行目（版では5行目）の command.Run の定義と、viewOtherFile の実装を登録する。
+	// コミットの viewMainFile の4行目（バージョンでは5行目）の command.Run の定義と、viewOtherFile の実装を登録する。
 	callSite := domain.Position{File: viewMainFile, Line: 4, Column: 10}
 	def := domain.Position{File: viewOtherFile, Line: 3, Column: 6}
 	edits := sourceeditsfake.New()
@@ -208,7 +208,7 @@ func TestSourceViewNavigatesTheEditedVersion(t *testing.T) {
 	}
 }
 
-// overridingNavigators は、port.BufferOverrider も満たす偽の CodeNavigator を、作業ツリーごとに1つ作る。
+// overridingNavigators は、port.BufferOverrider も満たすフェイクの CodeNavigator を、作業ツリーごとに1つ作る。
 // failSet に path を入れると、その path の SetContent に errBroken を返す（failSets の回数だけ）。
 type overridingNavigators struct {
 	mu       sync.Mutex
@@ -272,12 +272,12 @@ func (f *overridingNavigators) only(t *testing.T) *failingOverriding {
 }
 
 // TestSourceViewNavigatesTheEditedVersionWithOverrides は、CodeNavigator が port.BufferOverrider を満たすとき、
-// 版の中身を読ませて版の中身の行のまま聞くことを確かめる。版で足した行や足したファイルからも辿れ、コミットの行に
-// 戻せない位置の permalink は空になる。同じ作業ツリーを版なしでビルドしたコンポーネントの問い合わせでは、
+// バージョンの中身を読ませてバージョンの中身の行のまま聞くことを確かめる。バージョンで足した行や足したファイルからも辿れ、コミットの行に
+// 戻せない位置の permalink は空になる。同じ作業ツリーをバージョンなしでビルドしたコンポーネントの問い合わせでは、
 // 読ませた中身を外す。
 func TestSourceViewNavigatesTheEditedVersionWithOverrides(t *testing.T) {
 	def := domain.Position{File: viewOtherFile, Line: 3, Column: 6}
-	addedLine := domain.Position{File: viewMainFile, Line: 3, Column: 1}  // 版で足したコメントの行
+	addedLine := domain.Position{File: viewMainFile, Line: 3, Column: 1}  // バージョンで足したコメントの行
 	movedCall := domain.Position{File: viewMainFile, Line: 5, Column: 10} // コミットの4行目
 	inAdded := domain.Position{File: viewAddedFile, Line: 3, Column: 6}
 	navs := &overridingNavigators{results: func(n *codenavigatorfake.Navigator) {
@@ -330,14 +330,14 @@ func TestSourceViewNavigatesTheEditedVersionWithOverrides(t *testing.T) {
 	}
 	set := []string{"set " + viewMainFile, "set " + viewAddedFile, "set " + viewEmptiedFile}
 	clear := []string{"clear " + viewMainFile, "clear " + viewAddedFile, "clear " + viewEmptiedFile}
-	// 同じ版の問い合わせでは渡し直さない。
+	// 同じバージョンの問い合わせでは渡し直さない。
 	if got, want := navs.only(t).Calls(), slices.Concat(set, clear, set); !slices.Equal(got, want) {
 		t.Errorf("calls: got %q, want %q", got, want)
 	}
 }
 
-// TestSourceViewOverrideFailure は、版の中身を読ませるのに失敗したとき、コミットの中身で黙って答えずに知らせ、
-// 次の問い合わせで渡し直すことを確かめる。途中まで渡したファイルは、版なしの問い合わせで外す。
+// TestSourceViewOverrideFailure は、バージョンの中身を読ませるのに失敗したとき、コミットの中身で黙って答えずに知らせ、
+// 次の問い合わせで渡し直すことを確かめる。途中まで渡したファイルは、バージョンなしの問い合わせで外す。
 func TestSourceViewOverrideFailure(t *testing.T) {
 	def := domain.Position{File: viewOtherFile, Line: 3, Column: 6}
 	addedLine := domain.Position{File: viewMainFile, Line: 3, Column: 1}
@@ -411,7 +411,7 @@ func overriddenContents(n *failingOverriding) map[string]string {
 	return out
 }
 
-// errBroken は、置き場やリポジトリが読めないときの、ErrNotFound でない error。
+// errBroken は、保存先やリポジトリが読めないときの、ErrNotFound でない error。
 var errBroken = errors.New("broken")
 
 // brokenEdits は、Get に errBroken を返す。
@@ -434,7 +434,7 @@ func (b brokenBrowser) ReadFile(ctx context.Context, src domain.ResolvedSource, 
 	return b.SourceBrowser.ReadFile(ctx, src, p)
 }
 
-// TestSourceViewEditedReadErrors は、版や元のファイルを読めないとき、コミットの中身で黙って答えずに知らせることを
+// TestSourceViewEditedReadErrors は、バージョンや元のファイルを読めないとき、コミットの中身で黙って答えずに知らせることを
 // 確かめる。
 func TestSourceViewEditedReadErrors(t *testing.T) {
 	ctx := t.Context()

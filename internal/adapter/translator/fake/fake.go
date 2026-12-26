@@ -1,4 +1,4 @@
-// Package fake は port.Translator の偽の実装。辞書にある文は辞書の訳を返し、ない文は "[言語] " を前に付けて返す。
+// Package fake は port.Translator のフェイク実装。辞書にある文は辞書の訳を返し、ない文は "[言語] " を前に付けて返す。
 package fake
 
 import (
@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Translator は port.Translator の偽の実装。
+// Translator は port.Translator のフェイク実装。
 type Translator struct {
 	// Dictionary は訳す先の言語ごとの、元の文から訳への対応。
 	Dictionary map[domain.Language]map[string]string

@@ -52,7 +52,7 @@ func TestAppWaitWaitsForEverythingItStarted(t *testing.T) {
 	}
 }
 
-// 状態の配信の誤りはログに出す。
+// 状態の配信のエラーはログに出す。
 func TestAppWaitLogsTheRelayError(t *testing.T) {
 	relay := make(chan error, 1)
 	relay <- errors.New("publish failed")

@@ -14,7 +14,7 @@ const portFile = `package port
 
 // Store は保存先。
 type Store interface {
-	// Save は、保存できなければ誤りを返す。
+	// Save は、保存できなければエラーを返す。
 	Save(string) error
 }
 `

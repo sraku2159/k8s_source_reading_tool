@@ -96,7 +96,7 @@ func TestSourceOfTrace(t *testing.T) {
 	}
 }
 
-// codeOf は、誤りがなければ 0 を返す。
+// codeOf は、エラーがなければ 0 を返す。
 func codeOf(err error) connect.Code {
 	if err == nil {
 		return 0

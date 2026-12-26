@@ -20,7 +20,7 @@ const (
 	DefaultSettleLimit = time.Minute
 )
 
-// OverheadRecording は、追跡ありの回を記録する口。*Tracing が満たす。
+// OverheadRecording は、追跡ありの回を記録する interface。*Tracing が満たす。
 type OverheadRecording interface {
 	Current() (domain.TraceID, bool)
 	// StartHeld は、Stop を呼ぶまで静かな時間や上限の時間では終えない記録を始める（Tracing.StartHeld）。
@@ -48,7 +48,7 @@ type OverheadConfig struct {
 // 追跡ありの回のトレースに残すユースケース（要件の「追跡を有効にした状態と無効にした状態で、同じデータを送信する」、#396）。
 //
 // 追跡なしの回にはステップがないので、どちらの回も追跡に頼らずに測る（#396 の案B）。送信したオブジェクトと、
-// それに関係するオブジェクト（docs/decisions/0016-trace-filtering.md と同じ決まり: 同じ名前か UID、持ち主の UID、
+// それに関係するオブジェクト（docs/decisions/0016-trace-filtering.md と同じ決まり: 同じ名前か UID、所有者の UID、
 // 名前の頭）の変更を ObjectWatcher で受け取り、Settle のあいだ新しい変更が来なくなったら、最後の変更を受け取った
 // 時刻を終わりにする。受け取りの遅れはどちらの回にも同じように入る。
 type OverheadMeter struct {
@@ -245,7 +245,7 @@ func (m *OverheadMeter) settleAfter(ctx context.Context, obj domain.Object, op d
 }
 
 // waitSettled は、rel に関係する変更が settle のあいだ来なくなるまで changes を読み、最後に関係する変更を
-// 受け取った時刻を返す。関係するかがまだ分からない変更（持ち主より先に届いた子など）は取っておき、関係する
+// 受け取った時刻を返す。関係するかがまだ分からない変更（所有者より先に届いた子など）は取っておき、関係する
 // オブジェクトが増えるたびに見直す。
 func waitSettled(ctx context.Context, changes <-chan domain.ObjectChange, rel *relatedObjects, settle, limit time.Duration) (time.Time, error) {
 	var (

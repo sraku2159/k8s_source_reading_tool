@@ -5,7 +5,7 @@ import { defaultTokens, tokensFromGrayTint, type DesignTokens, type GrayTint } f
  * 色調。背景と線の灰色の色合いを選べるようにする。どの色調も、明るさの並び、色の役割の色、角の丸み、フォントは
  * デフォルトと同じにし、灰色の色相と鮮やかさだけを替える（tokens.ts の tokensFromGrayTint）。
  * 選んだ色調はブラウザの localStorage に残し、次に開いたときも使う。読み書きの形は純粋な関数にし、localStorage は
- * 引数で受け取る（テストでは偽の保存先を渡す）。
+ * 引数で受け取る（テストではフェイクの保存先を渡す）。
  */
 
 /** 色調の名前。 */
@@ -45,7 +45,7 @@ export function toneById(id: ToneId): Tone {
 /** 色調を残す localStorage のキー。 */
 export const toneKey = "kaidoku-dev-tone";
 
-/** 読み書きに使う保存先。localStorage か、テストの偽の保存先。 */
+/** 読み書きに使う保存先。localStorage か、テストのフェイクの保存先。 */
 export type ToneStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** 残した文字列を色調の名前に直す。何も残っていないときや、知らない名前のときはデフォルトにする。 */
@@ -71,7 +71,7 @@ export function writeTone(storage: ToneStorage | undefined, id: ToneId): void {
   }
 }
 
-/** ブラウザの localStorage。ないときや、触るだけで誤りになるときは undefined。 */
+/** ブラウザの localStorage。ないときや、触るだけでエラーになるときは undefined。 */
 function browserStorage(): ToneStorage | undefined {
   try {
     return typeof window === "undefined" ? undefined : window.localStorage;

@@ -8,7 +8,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 版 2 と 3 の domain.Step の JSON で Lost が 0 より大きい行は、捨てた数の知らせとして読む。
+// バージョン 2 と 3 の domain.Step の JSON で Lost が 0 より大きい行は、捨てた数の通知として読む。
 func TestLegacyStepReadsLost(t *testing.T) {
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	got, err := legacyStep([]byte(`{"ID":"s3","Component":"etcd","Time":"2026-12-06T10:00:00Z","Lost":4}`))
@@ -22,7 +22,7 @@ func TestLegacyStepReadsLost(t *testing.T) {
 	}
 }
 
-// 捨てた数のステップは、記録した順のまま捨てた数の知らせに移り、関連付けられなかった処理から外れる。元のトレースは
+// 捨てた数のステップは、記録した順のまま捨てた数の通知に移り、関連付けられなかった処理から外れる。元のトレースは
 // 書き換えない。
 func TestWithStoredStepsMovesLosses(t *testing.T) {
 	loss := func(id domain.StepID) *domain.TraceLoss {

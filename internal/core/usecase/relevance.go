@@ -9,14 +9,14 @@ import (
 
 // narrow は、docs/decisions/0016-trace-filtering.md の決まり（案B）で、result を送信したデータに関係する処理に絞る。
 // ids[i] は記録した観測（ステップかアクセス）の ID、objects[i] はその観測が指すオブジェクト（アクセスには空）、
-// access[i] はアクセスか（どれも correlate と同じ並び）。捨てた数の知らせは観測ではないので、ここには来ない。アクセスはオブジェクトを指さない
+// access[i] はアクセスか（どれも correlate と同じ並び）。捨てた数の通知は観測ではないので、ここには来ない。アクセスはオブジェクトを指さない
 // ので、関連付けでたどれたときか、4 のときだけ関係するものになる。
 //
 //  1. 送信したオブジェクト（名前空間と名前）を指すステップ（sameObject）を起点に、関連付けとまとまりで（向きを問わず）たどれる
 //     ステップを関係するものとする。
 //  2. たどれないステップでも、関係するオブジェクトを指すものは関係するものとし、「関連付けられなかった処理」
 //     （Uncorrelated）に入れる。関係するオブジェクトは、送信したオブジェクト、たどれたステップが指すオブジェクト、
-//     持ち主の UID が関係するオブジェクトの UID のもの、名前が「関係するオブジェクトの名前-」で始まり名前空間が同じもの。
+//     所有者の UID が関係するオブジェクトの UID のもの、名前が「関係するオブジェクトの名前-」で始まり名前空間が同じもの。
 //     2で関係するとしたオブジェクトからも、さらに広げる（Deployment から ReplicaSet、Pod へ）。
 //  3. 残りを関係しないステップ（Unrelated）にし、Uncorrelated から外す。関連付けとまとまりは、元のデータとして残す。
 //  4. 2 で関係するとしたステップに関連付けでつながるアクセスも、関係するもの（たどれたもの）にする。関係する Pod の
@@ -207,7 +207,7 @@ func (r *relatedObjects) anyRelated(objects []domain.ObjectRef) bool {
 	return slices.ContainsFunc(objects, r.related)
 }
 
-// related は、o が関係するオブジェクトか（同じ名前、同じ UID、持ち主の UID が関係する、名前が関係するものの子）を返す。種類まで
+// related は、o が関係するオブジェクトか（同じ名前、同じ UID、所有者の UID が関係する、名前が関係するものの子）を返す。種類まで
 // 分かっている o（domain.ObjectRef.Resource）は、名前では関係するとしない（起点と同じ種類のものは reach がたどる）。
 func (r *relatedObjects) related(o domain.ObjectRef) bool {
 	if (o.UID != "" && r.uids[o.UID]) || (o.OwnerUID != "" && r.uids[o.OwnerUID]) {

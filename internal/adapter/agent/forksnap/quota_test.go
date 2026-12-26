@@ -41,7 +41,7 @@ func TestQuota(t *testing.T) {
 	}
 }
 
-// 置いている int3 と欲しい int3 から、外す番地、置く番地、名前だけ変える番地を出す。
+// 置いている int3 と欲しい int3 から、外すアドレス、置くアドレス、名前だけ変えるアドレスを出す。
 func TestDiffBreakpoints(t *testing.T) {
 	for _, c := range []struct {
 		name         string

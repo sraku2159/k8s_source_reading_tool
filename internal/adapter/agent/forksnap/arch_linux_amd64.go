@@ -5,7 +5,7 @@ import "golang.org/x/sys/unix"
 // breakInsn は int3。
 var breakInsn = []byte{0xcc}
 
-// trapAdvance は、int3 に当たったあとのプログラムカウンタが、置いた番地から進んでいる分。
+// trapAdvance は、int3 に当たったあとのプログラムカウンタが、置いたアドレスから進んでいる分。
 const trapAdvance = 1
 
 func pc(r *unix.PtraceRegs) uint64         { return r.Rip }

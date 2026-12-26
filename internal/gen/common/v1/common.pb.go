@@ -84,7 +84,7 @@ type Space int32
 
 const (
 	Space_SPACE_UNSPECIFIED Space = 0
-	// SPACE_REGISTER は、値がレジスタにある（番地はない）。
+	// SPACE_REGISTER は、値がレジスタにある（アドレスはない）。
 	Space_SPACE_REGISTER Space = 1
 	// SPACE_STACK は、観測した goroutine のスタック。
 	Space_SPACE_STACK Space = 2
@@ -97,7 +97,7 @@ const (
 	Space_SPACE_RODATA Space = 6
 	// SPACE_TEXT は、コード（.text）。
 	Space_SPACE_TEXT Space = 7
-	// SPACE_OTHER は、どれにも当たらない番地（mmap、C のメモリなど）。
+	// SPACE_OTHER は、どれにも当たらないアドレス（mmap、C のメモリなど）。
 	Space_SPACE_OTHER Space = 8
 )
 
@@ -474,10 +474,10 @@ type Value struct {
 	Unreadable   string                 `protobuf:"bytes,7,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
 	// space は、値そのものが置かれている空間。分からないとき（古い記録も）は SPACE_UNSPECIFIED。
 	Space Space `protobuf:"varint,8,opt,name=space,proto3,enum=kaidoku.common.v1.Space" json:"space,omitempty"`
-	// address は、値の番地。レジスタにあるときと分からないときは 0。
+	// address は、値のアドレス。レジスタにあるときと分からないときは 0。
 	Address uint64 `protobuf:"varint,9,opt,name=address,proto3" json:"address,omitempty"`
 	// points_to は、ポインタ、文字列、スライス、map、チャネル、関数、interface の値が指す先の空間。
-	// 指す先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
+	// ポインタの先がないとき、読めなかったとき、分からないときは SPACE_UNSPECIFIED。
 	PointsTo Space `protobuf:"varint,10,opt,name=points_to,json=pointsTo,proto3,enum=kaidoku.common.v1.Space" json:"points_to,omitempty"`
 	// doubt は、代入する前の値かもしれない理由。確かな値と、doubt を足す前の記録では VALUE_DOUBT_UNSPECIFIED。
 	Doubt         ValueDoubt `protobuf:"varint,11,opt,name=doubt,proto3,enum=kaidoku.common.v1.ValueDoubt" json:"doubt,omitempty"`

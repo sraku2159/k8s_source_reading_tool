@@ -1,7 +1,7 @@
 // 送信のテンプレートの定義（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#911）。
 //
 // objecttypesource/kubernetes は、組み込みのテンプレートを YAML のファイル（templates.yaml）で持つ。YAML は読むときに JSON に
-// 直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があれば誤りにする。
+// 直し、protobuf の JSON の形（protojson、項目の名前は lowerCamel）で読む。ファイルに知らない項目があればエラーにする。
 syntax = "proto3";
 
 package kaidoku.catalog.v1;

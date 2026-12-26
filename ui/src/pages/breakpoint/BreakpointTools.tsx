@@ -326,7 +326,7 @@ function StateNote({ breakpoint }: { breakpoint: Breakpoint }) {
   );
 }
 
-/** 観測する箇所と同じ行に置いたブレークポイントの知らせ（止まらないので1行ずらしてもらう）。重ならなければ何も出さない。 */
+/** 観測する箇所と同じ行に置いたブレークポイントの通知（止まらないので1行ずらしてもらう）。重ならなければ何も出さない。 */
 function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
   const notice = overlapNotice(breakpoint);
   return notice ? (

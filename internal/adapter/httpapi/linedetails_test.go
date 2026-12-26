@@ -23,7 +23,7 @@ type lineAsk struct {
 	line      int
 }
 
-// stubLineDetails は、受け取った指定を覚え、決めた答えか誤りを返す LineDetails。Info と FeatureGates の誤りは別に決める。
+// stubLineDetails は、受け取った指定を覚え、決めた答えかエラーを返す LineDetails。Info と FeatureGates のエラーは別に決める。
 type stubLineDetails struct {
 	asked   []lineAsk
 	info    domain.LineInfo
@@ -123,7 +123,7 @@ func TestLineDetails(t *testing.T) {
 	}
 }
 
-// 片方の取得元が失敗しても、もう片方は返る。誤りの種類ごとの応答と、周辺情報がないときの応答。
+// 片方の取得元が失敗しても、もう片方は返る。エラーの種類ごとの応答と、周辺情報がないときの応答。
 func TestLineDetailsErrors(t *testing.T) {
 	ctx := t.Context()
 	at := func(stub *stubLineDetails) (error, error) {

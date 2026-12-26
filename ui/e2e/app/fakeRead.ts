@@ -1,4 +1,4 @@
-// 読む画面（/traces/:traceId/read/:stepId）のブラウザのテストで使う、偽のトレース、変数、ソース。
+// 読む画面（/traces/:traceId/read/:stepId）のブラウザのテストで使う、フェイクのトレース、変数、ソース。
 // テスト（e2e/tests/read.e2e.ts）は、ここの値（トレースの id、ファイルのパスと行、変数の名前）を前提に確かめる。
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -34,7 +34,7 @@ const openedLine: Readonly<Record<string, number>> = {
 const longLine = `\tif err := dc.syncHandler(ctx, key); err != nil { return fmt.Errorf("${"the step page opens this long line in the middle and wraps it when asked ".repeat(5)}%q: %w", key, err) }`;
 
 /**
- * path の偽のソース（300 行）。開く行の2行下に、Cmd か Ctrl を押しながらクリックする識別子 nextHop だけの行を置く。
+ * path のフェイクのソース（300 行）。開く行の2行下に、Cmd か Ctrl を押しながらクリックする識別子 nextHop だけの行を置く。
  * 真ん中のファイルは、開く行を長い行にする。
  */
 function sourceOf(path: string): string {
@@ -69,7 +69,7 @@ const trace: MessageInitShape<typeof TraceSchema> = {
   result: { finishedAt: { seconds: 1_800_000_060n } },
 };
 
-/** いちばん上のフレームの引数とローカル変数。dc はポインタで、開閉のボタンで指す先の構造体とそのフィールドまで開ける。 */
+/** いちばん上のフレームの引数とローカル変数。dc はポインタで、開閉のボタンでポインタの先の構造体とそのフィールドまで開ける。 */
 const values: MessageInitShape<typeof StepValuesSchema> = {
   frames: [
     {
@@ -107,7 +107,7 @@ export function readStepValues(traceId: string): { values: MessageInitShape<type
   return { values };
 }
 
-/** 読む画面のソースと、定義を探す偽の RPC。 */
+/** 読む画面のソースと、定義を探すフェイクの RPC。 */
 export const fakeReadSources: NonNullable<FakeServices["sources"]> = {
   openSource: (req) => ({
     component: req.component,

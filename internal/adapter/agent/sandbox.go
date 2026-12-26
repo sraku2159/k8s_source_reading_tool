@@ -33,7 +33,7 @@ type SandboxSpec struct {
 	Ports     []SandboxPort
 }
 
-// Validate は、spec が正しくなければ domain.ErrInvalidArgument を包んだ誤りを返す。
+// Validate は、spec が正しくなければ domain.ErrInvalidArgument を包んだエラーを返す。
 func (s SandboxSpec) Validate() error {
 	if s.UID == "" || s.Name == "" {
 		return fmt.Errorf("sandbox: no pod uid or name: %w", domain.ErrInvalidArgument)

@@ -202,7 +202,7 @@ func TestForLineReadsTheCacheClone(t *testing.T) {
 	}
 }
 
-// fakeDetails は Details の偽物。
+// fakeDetails は Details のフェイク。
 type fakeDetails struct {
 	prs     map[int]domain.PullRequest
 	err     error

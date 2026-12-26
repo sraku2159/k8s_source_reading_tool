@@ -59,13 +59,13 @@ func TestMain(m *testing.M) {
 type target struct {
 	cmd    *exec.Cmd
 	bin    string
-	entry  uint64 // main.handle の int3 を置く番地（入口のスタックの確かめの次の命令）
-	uprobe uint64 // main.handle の eBPF の入口の uprobe の番地（確かめの直後）
-	orig   byte   // その番地の元の機械語の最初のバイト
-	insn   []byte // その番地の元の機械語（int3 で上書きする長さ）
-	last   uint64 // main.last の番地
-	ticks  uint64 // main.ticks の番地
-	usr1   uint64 // main.usr1 の番地
+	entry  uint64 // main.handle の int3 を置くアドレス（入口のスタックの確かめの次の命令）
+	uprobe uint64 // main.handle の eBPF の入口の uprobe のアドレス（確かめの直後）
+	orig   byte   // そのアドレスの元の機械語の最初のバイト
+	insn   []byte // そのアドレスの元の機械語（int3 で上書きする長さ）
+	last   uint64 // main.last のアドレス
+	ticks  uint64 // main.ticks のアドレス
+	usr1   uint64 // main.usr1 のアドレス
 }
 
 func startTarget(t *testing.T, bin string) *target {
@@ -80,7 +80,7 @@ func startTarget(t *testing.T, bin string) *target {
 	}
 	t.Cleanup(func() {
 		cmd.Process.Kill()
-		cmd.Wait() // ptrace のループが先に終わりを受け取っていれば誤りになる
+		cmd.Wait() // ptrace のループが先に終わりを受け取っていればエラーになる
 	})
 	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "ready\n" {
 		t.Fatalf("target: %q, %v", line, err)
@@ -444,7 +444,7 @@ func TestRetryClone(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		failures  int   // 成功するまでに失敗する回数
-		err       error // その誤り
+		err       error // そのエラー
 		wantCalls int
 		wantErr   error
 	}{
@@ -672,7 +672,7 @@ func TestSetFunctionsInvalidLimit(t *testing.T) {
 	}
 }
 
-// BeforePatch は書く前に呼ばれ、eBPF の入口の uprobe の番地は書き換えない。誤りを返すと何も書かない。
+// BeforePatch は書く前に呼ばれ、eBPF の入口の uprobe のアドレスは書き換えない。エラーを返すと何も書かない。
 func TestBeforePatch(t *testing.T) {
 	bin := binaries["optimized"]
 	tg := startTarget(t, bin)

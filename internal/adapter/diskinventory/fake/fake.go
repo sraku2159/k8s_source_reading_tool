@@ -1,4 +1,4 @@
-// Package fake は port.DiskInventory の偽の実装。渡したものをそのまま返し、消したものを除く。
+// Package fake は port.DiskInventory のフェイク実装。渡したものをそのまま返し、消したものを除く。
 package fake
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// Inventory は port.DiskInventory の偽の実装。
+// Inventory は port.DiskInventory のフェイク実装。
 type Inventory struct {
 	mu      sync.Mutex
 	space   domain.DiskSpace

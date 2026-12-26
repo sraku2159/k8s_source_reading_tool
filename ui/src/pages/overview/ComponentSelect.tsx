@@ -46,7 +46,7 @@ export function ComponentSelect({ choice }: { choice: ComponentChoice }) {
   );
 }
 
-/** コンポーネントの一覧を読めなかったときの知らせ。読めていれば何も出さない。 */
+/** コンポーネントの一覧を読めなかったときの通知。読めていれば何も出さない。 */
 export function ComponentListError({ choice }: { choice: ComponentChoice }) {
   return <FailureAlert failure={choice.listError} />;
 }

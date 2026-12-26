@@ -24,7 +24,7 @@ import {
 } from "../gen/ui/v1/ui_pb";
 import { ReleaseService } from "../gen/ui/v1/release_pb";
 
-/** 偽のサーバーの実装。書かなかった RPC は空の応答を返す。 */
+/** フェイクのサーバーの実装。書かなかった RPC は空の応答を返す。 */
 export interface FakeServices {
   cluster?: Partial<ServiceImpl<typeof ClusterService>>;
   objects?: Partial<ServiceImpl<typeof ObjectService>>;
@@ -188,13 +188,13 @@ function untilAborted(signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Heartbeat を1つ送り、あとは中断されるまで何も送らない流れ。 */
+/** Heartbeat を1つ送り、あとは中断されるまで何も送らないストリーム。 */
 async function* idleWatch(_req: WatchEventsRequest, ctx: HandlerContext): AsyncIterable<WatchEventsResponse> {
   yield heartbeat();
   await untilAborted(ctx.signal);
 }
 
-/** ページのテストとルートの契約テストで使う、偽のバックエンドへの通り道。 */
+/** ページのテストとルートの契約テストで使う、フェイクのバックエンドへの通り道。 */
 export function createFakeTransport(services: FakeServices = {}): Transport {
   return createRouterTransport(({ service }) => {
     service(ClusterService, { ...emptyCluster, ...services.cluster });
@@ -216,8 +216,8 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
 }
 
 /**
- * テストから好きなときにイベントを流せる偽の EventService。push と drop は、開いているすべての流れに送る。
- * opened は今開いている流れの数（タブに1本だけ張ることを確かめるため）。
+ * テストから好きなときにイベントを流せるフェイクの EventService。push と drop は、開いているすべてのストリームに送る。
+ * opened は今開いているストリームの数（タブに1本だけ張ることを確かめるため）。
  */
 export function createEventFeed() {
   const streams = new Set<(res: WatchEventsResponse) => void>();

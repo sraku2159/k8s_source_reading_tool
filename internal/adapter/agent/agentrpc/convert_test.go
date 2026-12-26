@@ -212,7 +212,7 @@ func TestErrorsRoundTrip(t *testing.T) {
 	}
 }
 
-// 見出しのないサーバー（ほかの言語の実装など）からの誤りは、誤りの種類から戻す。
+// 見出しのないサーバー（ほかの言語の実装など）からのエラーは、エラーの種類から戻す。
 func TestErrorsFromCodeOnly(t *testing.T) {
 	tests := []struct {
 		code connect.Code
@@ -238,7 +238,7 @@ func TestErrorsFromCodeOnly(t *testing.T) {
 	}
 }
 
-// サーバーの誤りの文の末尾にある domain の誤りの文は、クライアントで2度並ばない。
+// サーバーのエラーの文の末尾にある domain のエラーの文は、クライアントで2度並ばない。
 func TestErrorMessageDoesNotRepeatTheDomainError(t *testing.T) {
 	sent := toConnectError(fmt.Errorf("fake runtime: %q has no successful build: %w", "etcd", domain.ErrNotReady))
 	got := fromConnectError(sent)

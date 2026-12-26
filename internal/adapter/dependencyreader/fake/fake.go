@@ -1,4 +1,4 @@
-// Package fake は port.DependencyReader の偽の実装。
+// Package fake は port.DependencyReader のフェイク実装。
 package fake
 
 import (
@@ -15,11 +15,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// File は、偽の依存の情報のファイル（ソースコードのディレクトリからの相対パス）。
-// 1行に「名前 版」を書く。空の行と # で始まる行は読み飛ばす。
+// File は、フェイクの依存の情報のファイル（ソースコードのディレクトリからの相対パス）。
+// 1行に「名前 バージョン」を書く。空の行と # で始まる行は読み飛ばす。
 const File = "kaidoku-dependencies.txt"
 
-// Reader は port.DependencyReader の偽の実装。File を読む。
+// Reader は port.DependencyReader のフェイク実装。File を読む。
 type Reader struct{}
 
 var _ port.DependencyReader = Reader{}
@@ -45,7 +45,7 @@ func (Reader) Read(_ context.Context, dir, name string) (domain.DependencyVersio
 	return domain.DependencyVersion{}, fmt.Errorf("fake dependency reader: %q in %s: %w", name, File, domain.ErrNotFound)
 }
 
-// Write は、dir に versions（名前から版）を書いた依存の情報のファイルを作る。テストの入力に使う。
+// Write は、dir に versions（名前からバージョン）を書いた依存の情報のファイルを作る。テストの入力に使う。
 func Write(dir string, versions map[string]string) error {
 	return os.WriteFile(filepath.Join(dir, File), []byte(Content(versions)), 0o644)
 }

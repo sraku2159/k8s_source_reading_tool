@@ -78,7 +78,7 @@ func TestNextStop(t *testing.T) {
 	}
 }
 
-// TestRecordingProgressFollow は、起動し直しを待ち始める時点と、取り付け直したあとの測り直しを確かめる。
+// TestRecordingProgressFollow は、起動し直しを待ち始める時点と、アタッチし直したあとの測り直しを確かめる。
 func TestRecordingProgressFollow(t *testing.T) {
 	never, paused := Pauses{}, pausedDuring([2]float64{1, 4})
 	both := sessionCounts{attached: 2, live: 2}
@@ -101,9 +101,9 @@ func TestRecordingProgressFollow(t *testing.T) {
 	}{
 		"止めていなければ、一部が終わっても待たない": {never, []at{{5, oneLost}, {9, sessionCounts{attached: 3, live: 2}}}, 1, -1, -1},
 		"止めたあとなら、初めて終わった時点から待つ": {paused, []at{{5, oneLost}, {9, oneLost}}, 1, -1, 5},
-		"取り付け直したら、静かな時間を測り直す":   {paused, []at{{5, oneLost}, {12, sessionCounts{attached: 3, live: 2}}}, 12, -1, -1},
+		"アタッチし直したら、静かな時間を測り直す":  {paused, []at{{5, oneLost}, {12, sessionCounts{attached: 3, live: 2}}}, 12, -1, -1},
 		"もう1つ終わったら、そこから待つ":      {paused, []at{{5, oneLost}, {20, sessionCounts{attached: 3, live: 1, lost: 2}}}, 20, -1, 20},
-		"片方だけ取り付け直しても測り直す": {
+		"片方だけアタッチし直しても測り直す": {
 			paused, []at{{5, sessionCounts{attached: 2, lost: 2}}, {30, sessionCounts{attached: 3, live: 1, lost: 1}}}, 30, -1, 5,
 		},
 		"止めていなくても、すべて終わったら待つ": {never, []at{{5, sessionCounts{attached: 2, lost: 2}}}, 1, 5, -1},

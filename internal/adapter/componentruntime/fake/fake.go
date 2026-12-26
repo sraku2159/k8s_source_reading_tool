@@ -1,4 +1,4 @@
-// Package fake は port.ComponentRuntime の偽の実装。ビルドもプロセスの起動もせず、状態とログだけを動かす。
+// Package fake は port.ComponentRuntime のフェイク実装。ビルドもプロセスの起動もせず、状態とログだけを動かす。
 package fake
 
 import (
@@ -20,7 +20,7 @@ import (
 
 const bufferSize = 1024
 
-// Component は偽のコンポーネントの振る舞い。
+// Component はフェイクのコンポーネントの振る舞い。
 type Component struct {
 	Name domain.ComponentName
 	// Args は、定義の引数（domain.ComponentDefinition.Args）にあたるもの。LaunchedArgs が返す。
@@ -44,7 +44,7 @@ type component struct {
 	built    bool
 	plan     domain.BuildPlan
 	settings domain.Settings
-	// binary は、最後に成功したビルドの Binary を起動用に複製した先（偽の実装では、複製せずパスだけを決める）。
+	// binary は、最後に成功したビルドの Binary を起動用に複製した先（フェイク実装では、複製せずパスだけを決める）。
 	// ビルドごとに違うパスにする。
 	binary string
 	// running は、動いているプロセスのバイナリ。動いているあいだにビルドし直しても変わらない。
@@ -59,7 +59,7 @@ type component struct {
 	// exitOnRelease なら、次に動かしたとき、準備の前に終わる（ExitOnNextRelease）。
 	exitOnRelease bool
 	logs          []domain.LogLine
-	// data は、保存したデータと、それに書いたバージョン。偽のコンポーネントは、起動するとデータを書いたことにする。
+	// data は、保存したデータと、それに書いたバージョン。フェイクのコンポーネントは、起動するとデータを書いたことにする。
 	data domain.DataHistory
 	// dataResets は ResetData でデータを消した回数。
 	dataResets int
@@ -71,7 +71,7 @@ type logSub struct {
 	ch   chan domain.LogLine
 }
 
-// Runtime は port.ComponentRuntime の偽の実装。
+// Runtime は port.ComponentRuntime のフェイク実装。
 type Runtime struct {
 	mu         sync.Mutex
 	components map[domain.ComponentName]*component
@@ -152,7 +152,7 @@ func (s *Runtime) Build(_ context.Context, name domain.ComponentName, plan domai
 		return err
 	}
 	s.beginBuild(c)
-	// 偽の実装はコマンドを実行せず、ログに書くだけにする。
+	// フェイク実装はコマンドを実行せず、ログに書くだけにする。
 	s.log(c, domain.LogBuild, fmt.Sprintf("cd %s && %s # commit %s", plan.Command.Dir, strings.Join(plan.Command.Args, " "), plan.Source.Resolved.Commit))
 	if c.spec.fails(plan.Source) {
 		const reason = "build failed: fake compile error"
@@ -164,7 +164,7 @@ func (s *Runtime) Build(_ context.Context, name domain.ComponentName, plan domai
 	return nil
 }
 
-// MarkBuildRunning は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱でビルドを始めた）。
+// MarkBuildRunning は、componentruntime/process の同じ名前の操作のフェイク実装（ほかのコンテナでビルドを始めた）。
 func (s *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,7 +176,7 @@ func (s *Runtime) MarkBuildRunning(_ context.Context, name domain.ComponentName)
 	return nil
 }
 
-// MarkBuildFailed は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱でのビルドが失敗した）。
+// MarkBuildFailed は、componentruntime/process の同じ名前の操作のフェイク実装（ほかのコンテナでのビルドが失敗した）。
 func (s *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -188,8 +188,8 @@ func (s *Runtime) MarkBuildFailed(_ context.Context, name domain.ComponentName, 
 	return nil
 }
 
-// InstallBuild は、componentruntime/process の同じ名前の操作の偽の実装（ほかの箱がビルドした binary を取り込む）。
-// 偽の実装は複製せず、Build と同じくビルドごとに違う起動用のパスを決める。BuiltFrom は、取り込んだビルドでは
+// InstallBuild は、componentruntime/process の同じ名前の操作のフェイク実装（ほかのコンテナがビルドした binary を取り込む）。
+// フェイク実装は複製せず、Build と同じくビルドごとに違う起動用のパスを決める。BuiltFrom は、取り込んだビルドでは
 // 空の domain.BuildSource を返す。
 func (s *Runtime) InstallBuild(_ context.Context, name domain.ComponentName, binary string, settings domain.Settings) error {
 	s.mu.Lock()
@@ -289,7 +289,7 @@ func (s *Runtime) startHeld(name domain.ComponentName) (domain.Process, error) {
 }
 
 // Release は port.ProcessSupervisor を満たす。ExitOnNextRelease を呼んであれば、プロセスが準備の前に終わったことにする。
-// 取り消された ctx では、エージェント越しの呼び出しと同じく、待たせたまま誤りを返す。
+// 取り消された ctx では、エージェント越しの呼び出しと同じく、待たせたままエラーを返す。
 func (s *Runtime) Release(ctx context.Context, name domain.ComponentName) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("fake runtime: release %q: %w", name, err)

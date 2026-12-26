@@ -2,7 +2,7 @@ import type { FindNameReferencesResponse } from "../../gen/ui/v1/ui_pb";
 import { groupReferences, type ReferencesLookup } from "./explain";
 import { useNameLookup } from "./useNameLookup";
 
-/** 使っている箇所を調べる要求の答え（FindNameReferences の答え）。 */
+/** 使っている箇所を調べる要求の答え（FindNameReferences の応答）。 */
 export type ReferencesAnswer = Pick<FindNameReferencesResponse, "component" | "searched" | "references">;
 
 /**

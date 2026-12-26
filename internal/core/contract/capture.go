@@ -163,7 +163,7 @@ func RunCapturer(t *testing.T, newFixture func(t *testing.T) CaptureFixture) {
 		expectErrorIs(t, err, domain.ErrNotFound, "SetPlan with an unknown function")
 		must(t, s.Close(ctx), "Close")
 		must(t, s.Close(ctx), "second Close")
-		// 外したあとは、同じプロセスにもう一度取り付けられる。
+		// 外したあとは、同じプロセスにもう一度アタッチできる。
 		again, err := f.Capturer.Capture(ctx, f.Target)
 		must(t, err, "Capture after Close")
 		must(t, again.Close(ctx), "Close the second session")

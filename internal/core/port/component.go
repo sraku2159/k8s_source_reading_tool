@@ -29,14 +29,14 @@ type Builder interface {
 	// Plan は、src のソースコードから target をビルドする計画を返す。コマンドは組み立てるだけで、実行しない。
 	// 計画は次の形にする。
 	//   - Source と Target は、渡された src と target。
-	//   - Command は src.Dir で実行し、src.GoVersion の Go を使う（例: `mise exec go@<版> -- make WHAT=<target> DBG=1`。
-	//     `mise exec` は足りない版を先に入れる）。デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を
+	//   - Command は src.Dir で実行し、src.GoVersion の Go を使う（例: `mise exec go@<バージョン> -- make WHAT=<target> DBG=1`。
+	//     `mise exec` は足りないバージョンを先に入れる）。デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を
 	//     残す）でビルドする。同じ入力には同じ計画を返す。
 	//   - Binary は、ビルドでできるバイナリの絶対パスで、src.Dir の中にする。
 	//   - src.Overlay が空でなければ、src.OverlayFlag（-overlay=<Overlay>）を go のコマンドに渡す（引数か、GOFLAGS の
 	//     環境変数で）。空なら -overlay を渡さない。
 	//
-	// src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.OverlayFlag が誤りを返すときはその誤りを、src.GoVersion が空のとき、target が空か、
+	// src.Dir が絶対パスでないときは domain.ErrInvalidPath を、src.OverlayFlag がエラーを返すときはそのエラーを、src.GoVersion が空のとき、target が空か、
 	// この方法でビルドできない形のときは domain.ErrInvalidArgument を包んだ error を返す。
 	Plan(src domain.BuildSource, target string) (domain.BuildPlan, error)
 }
@@ -49,7 +49,7 @@ type BuildRunner interface {
 	// Build は、計画（port.Builder.Plan が作ったもの）の Command を実行してコンポーネントをビルドし、終わるまで待つ。
 	// Command の出力はビルドのログ（LogSource の domain.LogBuild）にする。知らない名前には domain.ErrNotFound を返す。
 	//
-	// 成功したら、計画の Binary を、実装が持つ置き場（コンポーネントとビルドごとの場所）に複製する。次の
+	// 成功したら、計画の Binary を、実装が持つディレクトリ（コンポーネントとビルドごとの場所）に複製する。次の
 	// ProcessSupervisor の Start と Restart は、計画の Binary ではなく、この複製を起動する。ビルドの出力先と
 	// 動いているファイルを分け、動いている最中にビルドし直しても出力の上書きが失敗しないようにするため
 	// （docs/decisions/0005-rebuild-tool-versions-delve.md の「決めたこと」の1）。前に成功したビルドの複製は、
@@ -84,8 +84,8 @@ type ProcessSupervisor interface {
 	// 起動するのは、そのビルドで BuildRunner.Build が複製したバイナリで、返す domain.Process の BinaryPath はその
 	// 複製の絶対パスにする。成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	Start(ctx context.Context, name domain.ComponentName) (domain.Process, error)
-	// StartHeld は、Start と同じビルドでコンポーネントを起動するが、最初の命令を実行する前で待たせて返す。返した
-	// プロセスには、動いているプロセスと同じに追跡とデバッガを取り付けられる。起動してすぐ終わるコンポーネントを
+	// StartHeld は、Start と同じビルドでコンポーネントを起動するが、最初の命令を実行する前で待たせたまま返す。返した
+	// プロセスには、動いているプロセスと同じに追跡とデバッガをアタッチできる。起動してすぐ終わるコンポーネントを
 	// main の始めから観測するのに使う（docs/decisions/0037-hold-at-start.md）。続けて Release を呼ぶ。
 	//
 	// 状態は、Release が動かして準備ができるまで domain.StateInitializing のままにする。すでに起動していれば（待たせて
@@ -94,12 +94,12 @@ type ProcessSupervisor interface {
 	// 成功したビルドが一度もなければ domain.ErrNotReady を返す。
 	StartHeld(ctx context.Context, name domain.ComponentName) (domain.Process, error)
 	// Release は、StartHeld で待たせたプロセスを動かし、準備ができるまで待つ。準備ができる前にプロセスが終わったら
-	// 誤りを返し、状態は domain.StateFailed になる。準備ができていれば（待たせずに起動したものも）何もしない。
+	// エラーを返し、状態は domain.StateFailed になる。準備ができていれば（待たせずに起動したものも）何もしない。
 	// StartHeld で起動したプロセスがなければ（止めたあとなど）、domain.ErrNotReady を返す。
 	// Start は、StartHeld のあとに Release を呼ぶのと同じ結果になる。
 	Release(ctx context.Context, name domain.ComponentName) error
 	// Stop はコンポーネントを止め、止まるまで待つ。StartHeld で待たせているものも止める。止まっていれば何もしない。
-	// 止め終えられなければ、実装が決めた時間のあとに、何を待っているかを書いた誤りを返し、いつまでも待たない。そのときの状態は
+	// 停止が完了しなければ、実装が決めた時間だけ待ってから、何を待っているかを書いたエラーを返す。そのときの状態は
 	// domain.StateShuttingDown のままで、理由を domain.StateChange.Reason で流し、あとで止まったら domain.StateStopped にする。
 	Stop(ctx context.Context, name domain.ComponentName) error
 	// Restart は止めてから、最後に成功したビルドで起動し直す。成功したビルドが一度もなければ domain.ErrNotReady を返す。
@@ -141,7 +141,7 @@ type DataResetter interface {
 // （docs/decisions/0006-runtime-topology.md の「決めたこと」の6）。バックエンドでは、各 Box のエージェントの API を
 // 呼ぶ実装を使い、Box の中のエージェントでは、プロセスを子として起動する実装を使う。実装が使うツール（Delve など）は
 // Box のイメージ（マシンでは用意したもの）に含める。コンポーネントのビルドに使う Go は PATH から使わず、ビルドの
-// 計画のコマンド（port.Builder が組み立てる）が版を指定して使う。
+// 計画のコマンド（port.Builder が組み立てる）がバージョンを指定して使う。
 type ComponentRuntime interface {
 	BuildRunner
 	ProcessSupervisor

@@ -1,4 +1,4 @@
-// Package fake は port.SourceEdits の偽の実装。版をメモリに持ち、Export だけはファイルに書き出す。
+// Package fake は port.SourceEdits のフェイク実装。バージョンをメモリに持ち、Export だけはファイルに書き出す。
 package fake
 
 import (
@@ -18,7 +18,7 @@ import (
 
 var _ port.SourceEdits = (*Edits)(nil)
 
-// Edits は版をメモリに持つ。ゼロ値で使える。
+// Edits はバージョンをメモリに持つ。ゼロ値で使える。
 type Edits struct {
 	mu       sync.Mutex
 	versions map[domain.EditVersionID]saved
@@ -27,13 +27,13 @@ type Edits struct {
 	Now func() time.Time
 }
 
-// saved は残した版と、残した順（同じ時刻の版を並べるため）。
+// saved は残したバージョンと、残した順（同じ時刻のバージョンを並べるため）。
 type saved struct {
 	version domain.EditVersion
 	seq     int
 }
 
-// New は空の置き場を返す。
+// New は空の保存先を返す。
 func New() *Edits { return &Edits{} }
 
 func (e *Edits) now() time.Time {
@@ -43,7 +43,7 @@ func (e *Edits) now() time.Time {
 	return time.Now()
 }
 
-// clone は、版のファイルの中身まで写す。
+// clone は、バージョンのファイルの中身までコピーする。
 func clone(v domain.EditVersion) domain.EditVersion {
 	v.Files = slices.Clone(v.Files)
 	for i := range v.Files {

@@ -1,11 +1,11 @@
 // Package kubernetes は、port.ObjectTypeSource を client-go でクラスタの kube-apiserver に聞いて実装する。
 //
 //   - 種類の一覧は discovery で取る。サブリソースを除き、create できるリソースの種類を、提供されているすべての
-//     版について並べる。CRD で足した種類も同じように並ぶ。
-//   - フィールドの木は OpenAPI v3（/openapi/v3）の、その group と version の文書から作る。
+//     バージョンについて並べる。CRD で足した種類も同じように並ぶ。
+//   - フィールドのツリーは OpenAPI v3（/openapi/v3）の、その group と version の文書から作る。
 //     /openapi/v3 がないクラスタ（v1.23 以前）では /openapi/v2 から、それもないクラスタ（v1.9 以前）では /swagger.json から作る。$ref と allOf をたどり、自分を含む型（CRD の
 //     JSONSchemaProps など）は、同じ型が祖先にあればそこで止める（openapi.go）。
-//   - テンプレートは、フィールドの木の必須のフィールドから作る。Deployment のようにそれでは送れない種類には、
+//   - テンプレートは、フィールドのツリーの必須のフィールドから作る。Deployment のようにそれでは送れない種類には、
 //     定義に書いたテンプレートを使う（templates.go、組み込みは templates.yaml）。
 //
 // クラスタへの接続は internal/adapter/internal/kubeclient と共有する。

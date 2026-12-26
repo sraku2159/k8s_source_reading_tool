@@ -1,4 +1,4 @@
-// Package kubeclienttest は、kube-apiserver と話す実装のテストで共有する道具を置く。偽の kube-apiserver
+// Package kubeclienttest は、kube-apiserver と話す実装のテストで共有する道具を置く。フェイクの kube-apiserver
 // （FakeAPIServer）、kubeconfig を書く関数、本物の kube-apiserver で動かす契約テストのための関数がある。
 package kubeclienttest
 

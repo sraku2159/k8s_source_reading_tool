@@ -12,7 +12,7 @@ import (
 )
 
 // Check は、component のバイナリ path があるかを確かめる。まだなければ、domain.ErrNotReady を包み、原因の種類
-// （domain.UnknownNotBuilt）を付けた誤りを返す。
+// （domain.UnknownNotBuilt）を付けたエラーを返す。
 func Check(component domain.ComponentName, path string) error {
 	_, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {

@@ -4,10 +4,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
 )
 
-// symbols は、バイナリから引いた、スナップショットを取るのに要る番地（リンクしたときの番地）。
+// symbols は、バイナリから引いた、スナップショットを取るのに要るアドレス（リンクしたときのアドレス）。
 type symbols struct {
 	bin *binfo.Binary
-	// syscall は syscall 命令の番地。
+	// syscall は syscall 命令のアドレス。
 	syscall uint64
 	// goid は runtime.g の goid の位置。分からなければ -1。
 	goid int64
@@ -32,11 +32,11 @@ func openSymbols(path string) (*symbols, error) {
 
 func (s *symbols) close() error { return s.bin.Close() }
 
-// entries は、関数の名前から、int3 を置く番地（リンクしたときの番地）を引く。型引数のある関数は本体が
+// entries は、関数の名前から、int3 を置くアドレス（リンクしたときのアドレス）を引く。型引数のある関数は本体が
 // 形ごとに分かれるので、すべての本体に置く。置くのは入口のスタックの確かめの次の命令（ふつうはフレームを作る命令）。
-// 確かめより後なのは、スタックを伸ばした呼び出しで2回当たらないため。確かめの直後（eBPF の入口の uprobe の番地）を
-// 避けるのは、同じ番地ではカーネルの uprobe が先に受け取るため（実験 0017）。そこでは引数はまだ入口と同じ
-// レジスタにある。埋め込まれた箇所には置かない（本体がなければ誤り）。
+// 確かめより後なのは、スタックを伸ばした呼び出しで2回当たらないため。確かめの直後（eBPF の入口の uprobe のアドレス）を
+// 避けるのは、同じアドレスではカーネルの uprobe が先に受け取るため（実験 0017）。そこでは引数はまだ入口と同じ
+// レジスタにある。埋め込まれた箇所には置かない（本体がなければエラー）。
 func (s *symbols) entries(functions []string) (map[uint64]string, error) {
 	out := map[uint64]string{}
 	for _, name := range functions {

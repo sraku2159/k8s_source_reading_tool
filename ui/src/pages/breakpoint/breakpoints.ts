@@ -64,7 +64,7 @@ export function describeStopLocation(stop: BreakpointStopped, breakpoints: reado
  */
 export const noStopNotice = "この行には観測する箇所があるので止まりません。1行ずらしてください";
 
-/** ブレークポイントが観測する箇所と重なっているときの知らせ。重なっていなければ undefined。 */
+/** ブレークポイントが観測する箇所と重なっているときの通知。重なっていなければ undefined。 */
 export function overlapNotice(bp: Breakpoint): string | undefined {
   return bp.overlaps.length === 0 ? undefined : `${noStopNotice}（観測する箇所: ${bp.overlaps.join(", ")}）`;
 }
@@ -79,7 +79,7 @@ export type BreakpointStateView = {
 };
 
 /**
- * ブレークポイントを置けなかった理由の名前（Breakpoint.reason と、置いたときの誤りの種類の名前）ごとの、理由と直し方。
+ * ブレークポイントを置けなかった理由の名前（Breakpoint.reason と、置いたときのエラーの種類の名前）ごとの、理由と直し方。
  */
 const placeReasons: Readonly<Record<string, string>> = {
   "function-not-in-binary":
@@ -174,7 +174,7 @@ export function stopKey(stop: BreakpointStopped): string {
   return `${stop.component}\n${stop.goroutine.toString()}\n${stop.time?.seconds.toString() ?? ""}.${stop.time?.nanos ?? ""}`;
 }
 
-/** ブレークポイントの操作の誤りの種類ごとの説明。 */
+/** ブレークポイントの操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
   [Code.FailedPrecondition]:
     "コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）",
@@ -187,7 +187,7 @@ export function describeBreakpointError(action: string, err: unknown): FailureNo
   return failureNotice(action, err, codeDescriptions);
 }
 
-/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの知らせ。元のエラーは、開いたときだけ見せる。 */
+/** ブレークポイントの操作 action（例: ブレークポイントを置くこと）に失敗したときの通知。元のエラーは、開いたときだけ見せる。 */
 export function describeBreakpointFailure(action: string, err: unknown): FailureNotice {
   const kind = domainErrorKind(err);
   if (kind === "component-not-running") {
@@ -201,7 +201,7 @@ export function describeBreakpointFailure(action: string, err: unknown): Failure
 
 /**
  * 動いていないコンポーネントに置けなかった理由と、置く方法。場所を覚えておけるのは、読んでいるゴールがあるときだけ
- * （docs/decisions/0031-goal-store.md）で、この誤りが返るのは、ないとき。
+ * （docs/decisions/0031-goal-store.md）で、このエラーが返るのは、ないとき。
  */
 const notRunningReason =
   "コンポーネントが動いていません。ゴールのページで「このゴールで読む」を押してから置くと、「準備中」として場所を覚えておき、起動したときに置きます";

@@ -13,7 +13,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// 実験 0013（Issue #97）の実機の記録を、組み込みのルールそのものに通す。作ったデータと違い、正解の印はない。
+// 実験 0013（Issue #97）の実機の記録を、組み込みのルールそのものに通す。作ったデータと違い、正解のラベルはない。
 // 正解は記録の中の別の値で決める: resource-version は、結んだ watch の受信のキーが、queue への追加の Pod の
 // キー（/registry/pods/<namespace>/<name>）と同じこと。etcd-txn-goroutine は、受信と戻りが同じ goroutine で
 // 同じキーであること。どちらも、受け側の1件に送り側がちょうど1件結ばれることを確かめる。

@@ -13,7 +13,7 @@ import (
 // componentDefinitions は、外から置き換えることのできるコンポーネントの定義。
 var componentDefinitions = registerDefinitions(componentKind())
 
-// componentKind は、コンポーネントの定義の種類に、同じ置き場のソースの定義と、登録されたビルドの方法との組み合わせの
+// componentKind は、コンポーネントの定義の種類に、同じディレクトリのソースの定義と、登録されたビルドの方法との組み合わせの
 // 確かめを足す。
 func componentKind() definitions.Kind[domain.ComponentDefinition] {
 	k := componentbuiltin.Kind()

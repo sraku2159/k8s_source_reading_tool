@@ -76,7 +76,7 @@ const kindField: FieldSchemaInit = {
   fields: [{ name: "kind", type: "string", description: "Kind is a string value.", required: true }],
 };
 
-/** 種類ごとのフィールドの木。ここにない種類は kindField を返す。 */
+/** 種類ごとのフィールドのツリー。ここにない種類は kindField を返す。 */
 const schemas: Record<string, FieldSchemaInit> = {
   Deployment: {
     type: "object",
@@ -114,7 +114,7 @@ const schemas: Record<string, FieldSchemaInit> = {
       },
     ],
   },
-  // CRD の openAPIV3Schema から作ったフィールドの木。
+  // CRD の openAPIV3Schema から作ったフィールドのツリー。
   Widget: {
     type: "object",
     fields: [
@@ -130,7 +130,7 @@ const schemas: Record<string, FieldSchemaInit> = {
   },
 };
 
-/** 種類の一覧とテンプレートを返す偽の ObjectService。受けた GetKind と SubmitObject の要求を覚える。 */
+/** 種類の一覧とテンプレートを返すフェイクの ObjectService。受けた GetKind と SubmitObject の要求を覚える。 */
 function fakeObjects(submit: FakeServices["objects"] = {}) {
   const getKindRequests: GetKindRequest[] = [];
   const submitRequests: SubmitObjectRequest[] = [];
@@ -202,7 +202,7 @@ describe("SubmitPage", () => {
 
     fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata: {name: web\n" } });
     expect(nextButton().disabled).toBe(true);
-    expect(reason()?.textContent).toContain("YAML の書き方に誤りがあるので、送れません");
+    expect(reason()?.textContent).toContain("YAML の書き方が正しくないので、送れません");
     expect(reason()?.textContent).toContain("元のエラーを見る");
     // 手順の見出しを押しても、送る手順へは進めない。
     fireEvent.click(screen.getByRole("button", { name: /送る/ }));

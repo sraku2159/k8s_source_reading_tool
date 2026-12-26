@@ -1,4 +1,4 @@
-// Package fake は port.ObjectTypeSource の偽の実装。登録した種類のスキーマとテンプレートを返す。
+// Package fake は port.ObjectTypeSource のフェイク実装。登録した種類のスキーマとテンプレートを返す。
 package fake
 
 import (
@@ -16,7 +16,7 @@ type kind struct {
 	template string
 }
 
-// Source は port.ObjectTypeSource の偽の実装。
+// Source は port.ObjectTypeSource のフェイク実装。
 type Source struct {
 	mu    sync.Mutex
 	kinds []kind

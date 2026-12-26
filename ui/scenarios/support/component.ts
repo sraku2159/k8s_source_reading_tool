@@ -226,7 +226,7 @@ export async function openSettings(page: Page, component: string, sub = ""): Pro
 
 /**
  * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら、終わって押せるようになるまで待つ。
- * 前の知らせが残っていると終わりを見分けられないので、開き直したページで呼ぶ。
+ * 前の通知が残っていると終わりを見分けられないので、開き直したページで呼ぶ。
  */
 export async function rebuildOnPage(region: Locator): Promise<void> {
   await pressRebuild(region);
@@ -243,7 +243,7 @@ export async function pressRebuild(region: Locator): Promise<void> {
 
 /**
  * press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら（409 aborted）、
- * 押し直す。ほかの誤りと、応答が見つからないときは、待ち続けずに失敗する。
+ * 押し直す。ほかのエラーと、応答が見つからないときは、待ち続けずに失敗する。
  */
 async function pressForCall(page: Page, method: string, press: () => Promise<void>): Promise<void> {
   const deadline = Date.now() + idleTimeoutMs;

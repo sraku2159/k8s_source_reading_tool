@@ -45,37 +45,37 @@ func main() {
 type options struct {
 	listen  string
 	workDir string
-	// traceRetention は、版が使われなくなってから古い版のトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
+	// traceRetention は、バージョンが使われなくなってから古いバージョンのトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
 	traceRetention time.Duration
 	use            map[string]string
-	// definitions は、外の定義の置き場（-definitions）。空なら同梱の定義だけを使う。
+	// definitions は、外の定義のディレクトリ（-definitions）。空なら同梱の定義だけを使う。
 	definitions string
-	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドの箱の、箱のエージェント越しの実装）。
+	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドのコンテナで使う、エージェント越しの実装）。
 	// nil なら use で選ぶ。
 	runtime port.ComponentRuntime
-	// tracer は、登録された tracer の代わりに使う追跡の方式（バックエンドの箱の、箱のエージェント越しの実装）。
+	// tracer は、登録された tracer の代わりに使う追跡の方式（バックエンドのコンテナで使う、エージェント越しの実装）。
 	// nil なら、-use で tracer を選んだときだけ記録を組み立てる。
 	tracer port.Tracer
-	// snapshots は、スナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装）。nil なら
+	// snapshots は、スナップショットを取る実装（バックエンドのコンテナで使う、エージェント越しの実装）。nil なら
 	// スナップショットの操作を組み立てない。
 	snapshots port.Snapshots
-	// net は、Service へのアクセスの観測（バックエンドの箱の、模擬する Node の箱のエージェント越しの実装、
+	// net は、Service へのアクセスの観測（バックエンドのコンテナの、模擬する Node のコンテナのエージェント越しの実装、
 	// docs/decisions/0030-service-access-events.md）。nil なら、-use で netobserver を選んだときだけ観測する。
 	net port.NetObserver
-	// captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（バックエンドの箱の、箱のエージェント越しの実装、
+	// captures は、詳しく記録する関数の入口でプロセスのスナップショットを取る実装（バックエンドのコンテナで使う、エージェント越しの実装、
 	// #372）。nil なら記録で取らない。
 	captures port.Captures
 	// kubeconfig は、クラスタに接続する admin の kubeconfig（Env.Kubeconfig）。空ならデフォルトの場所。
 	kubeconfig string
-	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドの箱の、箱のエージェント越しの実装）。
+	// debugger は、登録された debugger の代わりに使うデバッガ（バックエンドのコンテナで使う、エージェント越しの実装）。
 	// nil なら、-use で debugger を選んだときだけブレークポイントの操作を組み立てる。
 	debugger port.Debugger
-	// pods は、模擬する Node に割り当てられた Pod を動かす実装（バックエンドの箱の、模擬する Node の箱のエージェントの
+	// pods は、模擬する Node に割り当てられた Pod を動かす実装（バックエンドのコンテナの、模擬する Node のコンテナのエージェントの
 	// サンドボックス越しの実装。docs/decisions/0024-pod-sandbox-and-node-runtime.md）。nil なら Pod は動かさない。
 	pods port.PodSimulator
 	// node は、模擬する Node に書く IP と Pod の IP の範囲（Env.NodeIP、Env.PodCIDR）。空なら書かない。
 	node simulatedNode
-	// tools は、ビルドのコンテナがこの置き場に入れたツールとバイナリ（ディスクの使用量の一覧に出す）。空なら出さない。
+	// tools は、ビルドのコンテナがこのディレクトリに入れたツールとバイナリ（ディスクの使用量の一覧に出す）。空なら出さない。
 	tools []diskinventory.Dir
 	// lastStarted は、前のバックエンドが残した、最後の起動の内容（usecase.ClusterConfig.LastStarted）。withLastStart が読む。
 	lastStarted usecase.LastStart
@@ -183,7 +183,7 @@ type app struct {
 	keeping <-chan struct{}
 	// watchingLeader は、リーダーを失ったコンポーネントの見張り（usecase.LeaderLoss）が終わると閉じる。ctx が終わると終わる。
 	watchingLeader <-chan struct{}
-	// pruning は、古い版のトレースを消す処理（prunePeriodically）が終わると閉じる。ctx が終わると終わる。
+	// pruning は、古いバージョンのトレースを消す処理（prunePeriodically）が終わると閉じる。ctx が終わると終わる。
 	pruning <-chan struct{}
 	address string
 	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
@@ -196,7 +196,7 @@ func (a *app) Close() error {
 }
 
 // wait は、app が始めた処理（API の操作、状態の配信、Node の模擬の維持、リーダーの見張り）が終わるのを待つ。
-// newApp に渡した ctx が終わったあとに呼ぶ。状態の配信の誤りはログに出す。
+// newApp に渡した ctx が終わったあとに呼ぶ。状態の配信のエラーはログに出す。
 func (a *app) wait(log *slog.Logger) {
 	a.api.Wait()
 	if err := <-a.relay; err != nil {
@@ -277,7 +277,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		server: &http.Server{
 			Handler:           api.Handler(),
 			ReadHeaderTimeout: 10 * time.Second,
-			// イベントの流れ（WatchEvents）は、サーバーを止めるときに終わらせる。
+			// イベントのストリーム（WatchEvents）は、サーバーを止めるときに終わらせる。
 			BaseContext: func(net.Listener) context.Context { return ctx },
 		},
 		api:            api,
@@ -348,9 +348,9 @@ type clusterParts struct {
 	runtime port.ComponentRuntime
 	nodes   port.NodeSimulator
 	events  *eventrpc.Publisher
-	// edits は書き換えた版の置き場。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
+	// edits は書き換えのバージョンの保存先。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
 	edits port.SourceEdits
-	// attach は、コンポーネントを動かす前に取り付けるもの。newFeatures が、記録とブレークポイントを組み立てたあとに入れる。
+	// attach は、コンポーネントを動かす前にアタッチするもの。newFeatures が、記録とブレークポイントを組み立てたあとに入れる。
 	attach *startAttachments
 }
 
@@ -486,7 +486,7 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 	return checkReaders(srcs, slices.Collect(maps.Keys(readerSet)))
 }
 
-// run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりに箱のエージェントを動かす（runAgent）。
+// run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりにコンテナのエージェントを動かす（runAgent）。
 // forksnap、backend-box、up、down、layout も同じように最初の引数で選ぶ。
 func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == agentCommand {

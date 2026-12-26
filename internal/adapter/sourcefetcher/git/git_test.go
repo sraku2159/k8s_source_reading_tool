@@ -459,7 +459,7 @@ func TestResolveFetchesOnlyWhenTheRefChanged(t *testing.T) {
 	}
 }
 
-// リモートにつながらないとき、動かさない約束のもの（リリースのタグとコミット）は手元のもので解決し、ブランチは誤りにする。
+// リモートにつながらないとき、動かさない約束のもの（リリースのタグとコミット）は手元のもので解決し、ブランチはエラーにする。
 func TestResolveWithoutTheRemote(t *testing.T) {
 	r := newSmallRepo(t)
 	f := newFetcher(t)

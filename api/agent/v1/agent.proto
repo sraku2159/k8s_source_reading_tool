@@ -1,11 +1,11 @@
 // エージェントの API（docs/decisions/0010-agent-api.md の「決めたこと」の1）。
 //
-// 箱ごとに1つ置くエージェントが AgentService を受け持ち、バックエンドがクライアントになる。Go の側の
+// コンテナごとに1つ置くエージェントが AgentService を受け持ち、バックエンドがクライアントになる。Go の側の
 // internal/adapter/agent.API と同じ操作を持つ。ほかの言語でも、この定義から型と呼び出しのコードを生成し、
 // Connect か gRPC のライブラリで話せるようにする。
 //
-// 誤りは Connect の誤りの種類で返す（not_found、invalid_argument、failed_precondition、already_exists など）。
-// 長く続く流れ（States、Logs、TraceEvents、Stopped、CaptureEvents、NetEvents）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
+// エラーは Connect のエラーの種類で返す（not_found、invalid_argument、failed_precondition、already_exists など）。
+// 長く続くストリーム（States、Logs、TraceEvents、Stopped、CaptureEvents、NetEvents）は、15 秒ごとに heartbeat を送り、45 秒何も来なければ
 // 読み手は切れたとみなす。
 syntax = "proto3";
 
@@ -16,20 +16,20 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "trace/v1/trace.proto";
 
-// AgentService は、箱に置いたコンポーネントの操作と、追跡とデバッガの取り付けと、スナップショット。
+// AgentService は、コンテナに置いたコンポーネントの操作と、追跡とデバッガのアタッチと、スナップショット。
 service AgentService {
-  // Build は、箱に置いたコンポーネントを plan のとおりにビルドする。
+  // Build は、コンテナに置いたコンポーネントを plan のとおりにビルドする。
   rpc Build(BuildRequest) returns (BuildResponse);
   // LastBuild は、最後のビルドの結果を返す。
   rpc LastBuild(LastBuildRequest) returns (LastBuildResponse);
-  // InstallBuild は、ほかの箱（ビルドの箱）がビルドし、共有の置き場に置いたバイナリを、箱に置いたコンポーネントの
+  // InstallBuild は、ほかのコンテナ（ビルドのコンテナ）がビルドし、共有ボリュームに置いたバイナリを、コンテナに置いたコンポーネントの
   // ビルドの結果として取り込む。ビルドのコマンドを実行しないことのほかは Build と同じで、成功したら次の Start と
   // Restart はその複製と settings で起動し、失敗したら前のビルドの結果を使い続ける。
   rpc InstallBuild(InstallBuildRequest) returns (InstallBuildResponse);
-  // MarkBuildRunning は、ほかの箱（ビルドの箱）でコンポーネントのビルドを始めたことを記録する（Build の始まりと
+  // MarkBuildRunning は、ほかのコンテナ（ビルドのコンテナ）でコンポーネントのビルドを始めたことを記録する（Build の始まりと
   // 同じ状態の変化）。続けて InstallBuild か MarkBuildFailed で終える。
   rpc MarkBuildRunning(MarkBuildRunningRequest) returns (MarkBuildRunningResponse);
-  // MarkBuildFailed は、ほかの箱でのビルドが失敗したことを記録する（Build の失敗と同じ状態の変化）。
+  // MarkBuildFailed は、ほかのコンテナでのビルドが失敗したことを記録する（Build の失敗と同じ状態の変化）。
   rpc MarkBuildFailed(MarkBuildFailedRequest) returns (MarkBuildFailedResponse);
   // Start は、コンポーネントを起動する。
   rpc Start(StartRequest) returns (StartResponse);
@@ -43,7 +43,7 @@ service AgentService {
   rpc Restart(RestartRequest) returns (RestartResponse);
   // State は、コンポーネントのいまの状態を返す。
   rpc State(StateRequest) returns (StateResponse);
-  // States は、箱に置いたコンポーネントの状態の変化を流す。
+  // States は、コンテナに置いたコンポーネントの状態の変化を流す。
   rpc States(StatesRequest) returns (stream StatesResponse);
   // LoadedSettings は、動いているコンポーネントが読んだ設定を返す。
   rpc LoadedSettings(LoadedSettingsRequest) returns (LoadedSettingsResponse);
@@ -60,16 +60,16 @@ service AgentService {
   // DataHistory は、コンポーネントのデータと、それに書いたバージョンを返す。
   rpc DataHistory(DataHistoryRequest) returns (DataHistoryResponse);
 
-  // AttachTrace は、プロセスに追跡を取り付け、その ID を返す。
+  // AttachTrace は、プロセスに追跡をアタッチし、その ID を返す。
   rpc AttachTrace(AttachTraceRequest) returns (AttachTraceResponse);
-  // SetProbes は、取り付けた追跡の観測する箇所を置き換える。観測できない定義だけを外し、理由と一緒に返す。
+  // SetProbes は、アタッチした追跡の観測する箇所を置き換える。観測できない定義だけを外し、理由と一緒に返す。
   rpc SetProbes(SetProbesRequest) returns (SetProbesResponse);
-  // TraceEvents は、取り付けた追跡のイベントを流す。取り付けを外すと流れは終わる。
+  // TraceEvents は、アタッチした追跡のイベントを流す。デタッチするとストリームは終わる。
   rpc TraceEvents(TraceEventsRequest) returns (stream TraceEventsResponse);
   // DetachTrace は、追跡を外し、ID を忘れる。
   rpc DetachTrace(DetachTraceRequest) returns (DetachTraceResponse);
 
-  // AttachDebug は、プロセスにデバッガを取り付け、その ID を返す。
+  // AttachDebug は、プロセスにデバッガをアタッチし、その ID を返す。
   rpc AttachDebug(AttachDebugRequest) returns (AttachDebugResponse);
   // SetBreakpoint は、ブレークポイントを置く。
   rpc SetBreakpoint(SetBreakpointRequest) returns (SetBreakpointResponse);
@@ -81,12 +81,12 @@ service AgentService {
   rpc LoadValue(LoadValueRequest) returns (LoadValueResponse);
   // Continue は、止まったプロセスを続ける。
   rpc Continue(ContinueRequest) returns (ContinueResponse);
-  // Stopped は、ブレークポイントで止まった通知を流す。取り付けを外すと流れは終わる。
+  // Stopped は、ブレークポイントで止まった通知を流す。デタッチするとストリームは終わる。
   rpc Stopped(StoppedRequest) returns (stream StoppedResponse);
   // DetachDebug は、デバッガを外し、ID を忘れる。
   rpc DetachDebug(DetachDebugRequest) returns (DetachDebugResponse);
 
-  // ---- スナップショット（docs/decisions/0011-snapshot-storage.md）。ダンプは箱のデータ置き場に置き、箱の中で開く ----
+  // ---- スナップショット（docs/decisions/0011-snapshot-storage.md）。ダンプはコンテナのデータディレクトリに置き、コンテナの中で開く ----
 
   // FreezeForSnapshot は、エージェントが起動したプロセスをすべて止める。止められるのは一度に1組で、止めている
   // あいだは already_exists。止めたプロセスは、ThawAfterSnapshot がなくても、エージェントが決めた長さで動かす。
@@ -96,52 +96,52 @@ service AgentService {
   rpc DumpForSnapshot(DumpForSnapshotRequest) returns (DumpForSnapshotResponse);
   // ThawAfterSnapshot は、止めているプロセスを動かす。止めていなければ何もしない。
   rpc ThawAfterSnapshot(ThawAfterSnapshotRequest) returns (ThawAfterSnapshotResponse);
-  // RecordSnapshot は、取り終えたスナップショットの目録を、この箱のダンプの隣に残す。ダンプがなければ not_found。
+  // RecordSnapshot は、取り終えたスナップショットの目録を、このコンテナのダンプの隣に残す。ダンプがなければ not_found。
   rpc RecordSnapshot(RecordSnapshotRequest) returns (RecordSnapshotResponse);
-  // ListSnapshots は、この箱に残っているスナップショットを、ID の順に返す。目録のないものも返す。
+  // ListSnapshots は、このコンテナに残っているスナップショットを、ID の順に返す。目録のないものも返す。
   rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
-  // DeleteSnapshot は、スナップショットのこの箱のダンプを消す。なければ not_found。
+  // DeleteSnapshot は、スナップショットのこのコンテナのダンプを消す。なければ not_found。
   rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
   // OpenSnapshot は、スナップショットのコンポーネントのダンプを開き、その ID を返す。なければ not_found。
   rpc OpenSnapshot(OpenSnapshotRequest) returns (OpenSnapshotResponse);
   // SnapshotGoroutines は、開いたダンプの goroutine の一覧を、ID の小さいものから順に返す。
   rpc SnapshotGoroutines(SnapshotGoroutinesRequest) returns (SnapshotGoroutinesResponse);
-  // SnapshotStack は、開いたダンプの goroutine のスタックと、各段の引数とローカル変数を返す。
+  // SnapshotStack は、開いたダンプの goroutine のスタックと、各フレームの引数とローカル変数を返す。
   rpc SnapshotStack(SnapshotStackRequest) returns (SnapshotStackResponse);
   // SnapshotLoadValue は、開いたダンプの値の続きを読む。
   rpc SnapshotLoadValue(SnapshotLoadValueRequest) returns (SnapshotLoadValueResponse);
   // CloseSnapshot は、開いたダンプを閉じ、ID を忘れる。
   rpc CloseSnapshot(CloseSnapshotRequest) returns (CloseSnapshotResponse);
 
-  // ---- 詳しく記録する関数の写し（docs/decisions/0019-detailed-functions.md の案G、port.Captures）。写しは箱の
-  // データ置き場に置き、箱の中で開く ----
+  // ---- 詳しく記録する関数のコピー（docs/decisions/0019-detailed-functions.md の案G、port.Captures）。コピーはコンテナの
+  // データディレクトリに置き、コンテナの中で開く ----
 
-  // AttachCapture は、プロセスに写す仕組みを取り付け、その ID を返す。取り付けただけでは何も写さない
-  // （SetCapturePlan で写す関数を決める）。箱に写す仕組みがなければ failed_precondition、エージェントが起動した
-  // プロセスでなければ not_found、同じプロセスに取り付けていれば already_exists。
+  // AttachCapture は、プロセスにコピーする仕組みをアタッチし、その ID を返す。アタッチしただけでは何もコピーしない
+  // （SetCapturePlan でコピーする関数を決める）。コンテナにコピーする仕組みがなければ failed_precondition、エージェントが起動した
+  // プロセスでなければ not_found、同じプロセスにアタッチしていれば already_exists。
   rpc AttachCapture(AttachCaptureRequest) returns (AttachCaptureResponse);
-  // SetCapturePlan は、写す関数と回数と大きさの上限を置き換える。それまでに写した回数は、関数ごとに引き継ぐ。
+  // SetCapturePlan は、コピーする関数と回数と大きさの上限を置き換える。それまでにコピーした回数は、関数ごとに引き継ぐ。
   // 計画が正しくなければ invalid_argument で、前の計画のまま。
   rpc SetCapturePlan(SetCapturePlanRequest) returns (SetCapturePlanResponse);
-  // CaptureEvents は、写したこと、写さなかったこと、写すのを止めたことと再開したことを流す。取り付けを外すと流れは終わる。
+  // CaptureEvents は、コピーしたこと、コピーしなかったこと、コピーするのを止めたことと再開したことを流す。デタッチするとストリームは終わる。
   rpc CaptureEvents(CaptureEventsRequest) returns (stream CaptureEventsResponse);
-  // DetachCapture は、写す仕組みを外し、ID を忘れる。写したものは消さない。
+  // DetachCapture は、コピーする仕組みを外し、ID を忘れる。コピーしたものは消さない。
   rpc DetachCapture(DetachCaptureRequest) returns (DetachCaptureResponse);
-  // ListCaptures は、この箱に残っている写しを、入口に当たった時刻の古いものから順に返す。
+  // ListCaptures は、このコンテナに残っているコピーを、入口に当たった時刻の古いものから順に返す。
   rpc ListCaptures(ListCapturesRequest) returns (ListCapturesResponse);
-  // OpenCapture は、写しを開き、開いたダンプの ID を返す。読むのはスナップショットと同じ SnapshotGoroutines、
-  // SnapshotStack、SnapshotLoadValue、CloseSnapshot。写しがなければ not_found。
+  // OpenCapture は、コピーを開き、開いたダンプの ID を返す。読むのはスナップショットと同じ SnapshotGoroutines、
+  // SnapshotStack、SnapshotLoadValue、CloseSnapshot。コピーがなければ not_found。
   rpc OpenCapture(OpenCaptureRequest) returns (OpenCaptureResponse);
-  // DeleteCapture は、写しを消す。なければ not_found。
+  // DeleteCapture は、コピーを消す。なければ not_found。
   rpc DeleteCapture(DeleteCaptureRequest) returns (DeleteCaptureResponse);
 
-  // ---- 接続の観測（docs/decisions/0030-service-access-events.md の案D、port.NetObserver）。取り付ける相手は
+  // ---- 接続の観測（docs/decisions/0030-service-access-events.md の案D、port.NetObserver）。アタッチする相手は
   // プロセスではなく、コンポーネントのコンテナの network namespace ----
 
-  // AttachNet は、コンポーネントのコンテナの network namespace に接続の観測を取り付け、その ID を返す。箱に接続の
-  // 観測の仕組みがなければ failed_precondition、箱が知らないコンポーネントなら not_found。
+  // AttachNet は、コンポーネントのコンテナの network namespace に接続の観測をアタッチし、その ID を返す。コンテナに接続の
+  // 観測の仕組みがなければ failed_precondition、コンテナが知らないコンポーネントなら not_found。
   rpc AttachNet(AttachNetRequest) returns (AttachNetResponse);
-  // NetEvents は、宛先が書き換わった接続と、読み手の遅れで捨てた数の知らせを流す。取り付けを外すと流れは終わる。
+  // NetEvents は、宛先が書き換わった接続と、読み手の遅れで捨てた数の通知を流す。デタッチするとストリームは終わる。
   rpc NetEvents(NetEventsRequest) returns (stream NetEventsResponse);
   // DetachNet は、接続の観測を外し、ID を忘れる。
   rpc DetachNet(DetachNetRequest) returns (DetachNetResponse);
@@ -152,7 +152,7 @@ service AgentService {
   rpc ReleaseAttachments(ReleaseAttachmentsRequest) returns (ReleaseAttachmentsResponse);
 }
 
-// Heartbeat は、流れが生きていることを知らせる空のメッセージ。
+// Heartbeat は、ストリームが生きていることを知らせる空のメッセージ。
 message Heartbeat {}
 
 // ---- 型 ----
@@ -162,9 +162,9 @@ message BuildSource {
   kaidoku.common.v1.ResolvedSource resolved = 1;
   string dir = 2;
   string go_version = 3;
-  // edit は、ソースに重ねる書き換えの版の ID（domain.EditVersionID）。書き換えがなければ空。
+  // edit は、ソースに重ねる書き換えのバージョンの ID（domain.EditVersionID）。書き換えがなければ空。
   string edit = 4;
-  // overlay は、その版を重ねる go build -overlay の JSON の、ビルドを行うマシンの中の絶対パス。edit が空なら空
+  // overlay は、そのバージョンを重ねる go build -overlay の JSON の、ビルドを行うマシンの中の絶対パス。edit が空なら空
   // （docs/decisions/0029-source-edit-versions.md）。
   string overlay = 5;
 }
@@ -318,7 +318,7 @@ message NetAccess {
   kaidoku.trace.v1.FlowFacts flow = 3;
 }
 
-// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の知らせ（domain.LostEvents）。count は1以上。
+// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の通知（domain.LostEvents）。count は1以上。
 // 追跡（TracerEvent）と接続の観測（NetEvent）で使う。
 message LostEvents {
   string component = 1;
@@ -342,7 +342,7 @@ message Breakpoint {
 // ComponentDump は、1つのコンポーネントのダンプ（domain.ComponentDump）。
 message ComponentDump {
   string component = 1;
-  // pid は、ダンプを取ったプロセスの、箱の中の PID。
+  // pid は、ダンプを取ったプロセスの、コンテナの中の PID。
   int64 pid = 2;
   // size は、ダンプのファイルの見かけの大きさ（バイト、st_size）。疎なファイルなのでディスクの使用より大きい。
   int64 size = 3;
@@ -352,7 +352,7 @@ message ComponentDump {
   bool missing = 5;
 }
 
-// SnapshotRecord は、取り終えたスナップショットの目録（domain.Snapshot）。dumps には、ほかの箱のダンプも入る。
+// SnapshotRecord は、取り終えたスナップショットの目録（domain.Snapshot）。dumps には、ほかのコンテナのダンプも入る。
 message SnapshotRecord {
   string id = 1;
   google.protobuf.Timestamp taken_at = 2;
@@ -360,38 +360,38 @@ message SnapshotRecord {
   repeated ComponentDump dumps = 4;
 }
 
-// StoredSnapshot は、箱に残っているスナップショット1つ（agent.StoredSnapshot）。
+// StoredSnapshot は、コンテナに残っているスナップショット1つ（agent.StoredSnapshot）。
 message StoredSnapshot {
   string id = 1;
   // record は、取り終えたときに残した目録。残っていないか、読めなければ持たない。
   SnapshotRecord record = 2;
-  // dumps は、この箱にあるダンプのファイル。pid は持たない。
+  // dumps は、このコンテナにあるダンプのファイル。pid は持たない。
   repeated ComponentDump dumps = 3;
   // modified_at は、ファイルの時刻のうち最も古いもの。目録がないときに、取った時刻の代わりにする。
   google.protobuf.Timestamp modified_at = 4;
 }
 
-// CaptureTarget は、写す関数の1つ（domain.CaptureTarget）。
+// CaptureTarget は、コピーする関数の1つ（domain.CaptureTarget）。
 message CaptureTarget {
   // function は関数のシンボル（Probe の function と同じ決まり）。
   string function = 1;
-  // limit は写す回数の上限。1以上。
+  // limit はコピーする回数の上限。1以上。
   int64 limit = 2;
 }
 
-// CapturePlan は、写す関数と大きさの上限（domain.CapturePlan）。
+// CapturePlan は、コピーする関数と大きさの上限（domain.CapturePlan）。
 message CapturePlan {
-  // targets は写す関数。同じ関数を重ねない。空なら何も写さない。
+  // targets はコピーする関数。同じ関数を重ねない。空なら何もコピーしない。
   repeated CaptureTarget targets = 1;
-  // max_bytes は、この取り付けで写したものの disk_usage の合計の上限（バイト）。0 は上限なし。
+  // max_bytes は、このアタッチでコピーしたものの disk_usage の合計の上限（バイト）。0 は上限なし。
   int64 max_bytes = 2;
 }
 
-// Capture は、残っている写しの1つ（domain.Capture）。
+// Capture は、残っているコピーの1つ（domain.Capture）。
 message Capture {
   string id = 1;
   string component = 2;
-  // pid は、写したプロセス（写しではなく元のプロセス）の、箱の中の PID。
+  // pid は、コピーしたプロセス（コピーではなく元のプロセス）の、コンテナの中の PID。
   int64 pid = 3;
   string function = 4;
   // goroutine は、入口に当たった goroutine。
@@ -400,7 +400,7 @@ message Capture {
   google.protobuf.Timestamp at = 6;
   // paused は、当たったスレッドが止まっていた時間。ほかのスレッドは止まらない。
   google.protobuf.Duration paused = 7;
-  // disk_usage は、写しのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
+  // disk_usage は、コピーのファイルがディスクで実際に使っている大きさ（バイト）。分からなければ 0。
   int64 disk_usage = 8;
   // binary、binary_disk_usage、missing は、開くのに使うバイナリ（domain.Capture の同じ名前の項目）。
   string binary = 9;
@@ -408,18 +408,18 @@ message Capture {
   bool missing = 11;
 }
 
-// CaptureSkipReason は、入口に当たったのに写さなかった理由（domain.CaptureSkipReason）。
+// CaptureSkipReason は、入口に当たったのにコピーしなかった理由（domain.CaptureSkipReason）。
 enum CaptureSkipReason {
   CAPTURE_SKIP_REASON_UNSPECIFIED = 0;
   // CAPTURE_SKIP_REASON_OVER_BUDGET は、max_bytes に達していたこと。
   CAPTURE_SKIP_REASON_OVER_BUDGET = 1;
-  // CAPTURE_SKIP_REASON_BUSY は、前の写しを処理している途中だったこと。
+  // CAPTURE_SKIP_REASON_BUSY は、前のコピーを処理している途中だったこと。
   CAPTURE_SKIP_REASON_BUSY = 2;
-  // CAPTURE_SKIP_REASON_FAILED は、写しを作れなかったこと。
+  // CAPTURE_SKIP_REASON_FAILED は、コピーを作れなかったこと。
   CAPTURE_SKIP_REASON_FAILED = 3;
 }
 
-// CaptureSkip は、入口に当たったのに写さなかったこと。
+// CaptureSkip は、入口に当たったのにコピーしなかったこと。
 message CaptureSkip {
   string function = 1;
   int64 goroutine = 2;
@@ -428,14 +428,14 @@ message CaptureSkip {
   string error = 4;
 }
 
-// CapturePause は、写すのを止めたこと（ブレークポイントで見るためにデバッガを付けるあいだなど）。再開までのあいだに
-// 当たっても、写しも CaptureSkip も届かない。
+// CapturePause は、コピーするのを止めたこと（ブレークポイントで見るためにデバッガを付けるあいだなど）。再開までのあいだに
+// 当たっても、コピーも CaptureSkip も届かない。
 message CapturePause {}
 
-// CaptureResume は、写すのを再開したこと。
+// CaptureResume は、コピーするのを再開したこと。
 message CaptureResume {}
 
-// CaptureEvent は、写す仕組みの通知（domain.CaptureEvent）。
+// CaptureEvent は、コピーする仕組みの通知（domain.CaptureEvent）。
 message CaptureEvent {
   google.protobuf.Timestamp at = 1;
   oneof kind {
@@ -478,7 +478,7 @@ message LastBuildResponse {
 
 message InstallBuildRequest {
   string component = 1;
-  // binary は、箱の中のバイナリの絶対パス（共有の置き場の中）。
+  // binary は、コンテナの中のバイナリの絶対パス（共有ボリュームの中）。
   string binary = 2;
   kaidoku.common.v1.Settings settings = 3;
 }
@@ -630,7 +630,7 @@ message SetProbesResponse {
 // RejectedProbe は、外した定義の ID と理由（domain.RejectedProbe）。
 message RejectedProbe {
   string id = 1;
-  // reason は、元の誤りの文。
+  // reason は、元のエラーの文。
   string reason = 2;
   // cause は、外した原因の種類（domain.RejectCause の値: function-missing、file-missing、line-missing、variable-missing、
   // bad-expression、too-many-probes）。分からなければ空。

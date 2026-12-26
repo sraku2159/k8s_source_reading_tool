@@ -71,7 +71,7 @@ func TestReadEtcd(t *testing.T) {
 	}
 }
 
-// 引用符つきの版、引用符つきで「:」を含む名前、行末の注釈、refPaths の中の version を読み分ける。
+// 引用符つきのバージョン、引用符つきで「:」を含む名前、行末の注釈、refPaths の中の version を読み分ける。
 func TestReadVariants(t *testing.T) {
 	yaml := `dependencies:
   - name: "quoted"
@@ -143,7 +143,7 @@ func TestReadFallsBackWhenTheItemIsMissing(t *testing.T) {
 }
 
 // ReadFiles は、ディレクトリに取り出していないソースコードから、Read と同じく読む。ファイルがなければ次のファイルを読み、
-// 読めなければ誤りにする。
+// 読めなければエラーにする。
 func TestReadFiles(t *testing.T) {
 	files := map[string]string{"hack/lib/etcd.sh": "ETCD_VERSION=${ETCD_VERSION:-3.4.13}\n"}
 	read := func(path string) ([]byte, error) {

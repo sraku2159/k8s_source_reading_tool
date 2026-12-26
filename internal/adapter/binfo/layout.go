@@ -10,13 +10,13 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// Section は、プログラムを読み込んだときにメモリに置かれる ELF の節の範囲 [Lo, Hi)（バイナリの番地）と、その空間。
+// Section は、プログラムを読み込んだときにメモリに置かれる ELF のセクションの範囲 [Lo, Hi)（バイナリのアドレス）と、その空間。
 type Section struct {
 	Lo, Hi uint64
 	Space  domain.Space
 }
 
-// sectionSpaces は、Go のリンカーが作る節の名前から空間。ここにない節（.note.go.buildid など）は空間を決めない。
+// sectionSpaces は、Go のリンカーが作るセクションの名前から空間。ここにないセクション（.note.go.buildid など）は空間を決めない。
 var sectionSpaces = map[string]domain.Space{
 	".text":   domain.SpaceText,
 	".rodata": domain.SpaceRodata, ".typelink": domain.SpaceRodata, ".itablink": domain.SpaceRodata,
@@ -25,7 +25,7 @@ var sectionSpaces = map[string]domain.Space{
 	".bss": domain.SpaceBSS, ".noptrbss": domain.SpaceBSS,
 }
 
-// Sections は、空間の分かる節を番地の順に返す。
+// Sections は、空間の分かるセクションをアドレスの順に返す。
 func (b *Binary) Sections() []Section {
 	var out []Section
 	for _, s := range b.f.Sections {
@@ -40,9 +40,9 @@ func (b *Binary) Sections() []Section {
 }
 
 // HeapArenas は、ヒープのアリーナの表（runtime.mheap_.arenas）の引き方。
-// 番地 a のアリーナの番号は (a - Base) >> Shift で、表の L2 の要素 L2[番号] が 0 でなければアリーナがある。
+// アドレス a のアリーナの番号は (a - Base) >> Shift で、表の L2 の要素 L2[番号] が 0 でなければアリーナがある。
 type HeapArenas struct {
-	// L1 は mheap_.arenas[0] の番地（バイナリの番地）。そこに L2 の表を指すポインタがある。
+	// L1 は mheap_.arenas[0] のアドレス（バイナリのアドレス）。そこに L2 の表を指すポインタがある。
 	L1 uint64
 	// Base は arenaBaseOffset。
 	Base uint64
@@ -52,7 +52,7 @@ type HeapArenas struct {
 	L2Entries uint64
 }
 
-// heapAddrBits は、Go が使う番地のビット数（Go 1.27.4 の src/runtime/malloc.go:213。linux の amd64 と arm64 は 48）。
+// heapAddrBits は、Go が使うアドレスのビット数（Go 1.27.4 の src/runtime/malloc.go:213。linux の amd64 と arm64 は 48）。
 // Shift は heapAddrBits から arenaL2Bits を引いて決める（同じファイルの 288 行目、arenaL1Bits は linux で 0）。
 const heapAddrBits = 48
 

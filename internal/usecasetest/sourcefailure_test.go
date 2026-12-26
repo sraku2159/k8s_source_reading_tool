@@ -49,7 +49,7 @@ func TestStartThatCannotPrepareTheSources(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
 		breaks func(cfg *usecase.ClusterConfig)
-		// want は、返す誤り。nil なら、誤りの文に text を含むことを確かめる。
+		// want は、返すエラー。nil なら、エラーの文に text を含むことを確かめる。
 		want  error
 		text  string
 		steps []string

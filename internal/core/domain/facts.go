@@ -24,7 +24,7 @@ const (
 	// FactFlagAccepted は、バイナリが受け取る起動オプション（例: flag-accepted:--service-account-issuer）。値は空。--help に
 	// 出ない非推奨の起動オプションも「あった」になるので、引数を外してよいかはこれで決める。
 	FactFlagAccepted FactKind = "flag-accepted"
-	// FactHelp は、定義の環境変数（ComponentDefinition.Env）を渡さずに実行した --help の答え。名前は FactHelpOutput だけ。
+	// FactHelp は、定義の環境変数（ComponentDefinition.Env）を渡さずに実行した --help の出力。名前は FactHelpOutput だけ。
 	// 環境変数がないと何も答えずに終わるバイナリを見分けるのに使う。起動オプションは FactFlag などで調べる。
 	FactHelp FactKind = "help"
 	// FactGo は、バイナリをビルドした Go。名前は FactGoVersion だけ。
@@ -59,7 +59,7 @@ const (
 	FactProbesUnplaced FactKey = "probes:unplaced"
 )
 
-// FactHelpOutput は、--help の答え。値は、標準出力の後ろに標準エラー出力をつないだもの。終了コードは問わない。
+// FactHelpOutput は、--help の出力。値は、標準出力の後ろに標準エラー出力をつないだもの。終了コードは問わない。
 const FactHelpOutput FactKey = "help:output"
 
 // FactGoVersion は、バイナリをビルドした Go のバージョン（値の例: go1.26.2）。

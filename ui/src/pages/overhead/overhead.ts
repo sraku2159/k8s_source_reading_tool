@@ -49,7 +49,7 @@ export function parseRuns(text: string): number | undefined {
   return n >= 1 && n <= maxRuns ? n : undefined;
 }
 
-/** MeasureOverhead の誤りの種類ごとの理由（ui.proto の MeasureOverhead）。 */
+/** MeasureOverhead のエラーの種類ごとの理由（ui.proto の MeasureOverhead）。 */
 const startReasons: FailureReasons = {
   [Code.InvalidArgument]: `マニフェストが読めないか、送る回数が 1〜${maxRuns} ではありません`,
   [Code.AlreadyExists]: "オーバーヘッドを測っている途中か、記録の途中です。終わってから試してください",

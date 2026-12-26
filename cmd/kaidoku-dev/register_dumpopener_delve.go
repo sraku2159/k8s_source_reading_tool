@@ -6,8 +6,8 @@ import (
 )
 
 // ダンプの開き方: dlv core（docs/decisions/0011-snapshot-storage.md の「決めたこと」の2）。dlv はダンプを開くときに、
-// ダンプを取ったバイナリの Go の版に合う版を mise exec で動かす（docs/decisions/0005）。
-// -delve-dir があれば、その置き場の dlv を動かす（0015）。作るだけでは dlv を動かさない。
+// ダンプを取ったバイナリの Go のバージョンに対応する dlv を mise exec で動かす（docs/decisions/0005）。
+// -delve-dir があれば、そのディレクトリの dlv を動かす（0015）。作るだけでは dlv を動かさない。
 func init() {
 	dumpOpeners.Register("delve", func(env Env) (agent.DumpOpener, error) {
 		cfg, err := delveConfig(env)

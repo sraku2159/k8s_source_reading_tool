@@ -16,6 +16,6 @@ type LeaseRemover interface {
 	// RemoveLease は、ref の場所にある leader election のロックを、どのオブジェクトに置かれていてもすべて消す。
 	// 1つもなければ何もしない（何度呼んでも同じ）。同じ名前でも、ロックでないオブジェクトは消さない。ref の Namespace か
 	// Name が空なら domain.ErrInvalidArgument を返す。kube-apiserver につながらないなどで消せないロックがあれば
-	// 誤りを返す（ほかのロックは消す）。
+	// エラーを返す（ほかのロックは消す）。
 	RemoveLease(ctx context.Context, ref domain.LeaseRef) error
 }

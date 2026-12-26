@@ -18,7 +18,7 @@ import (
 //go:embed probes.yaml
 var probesYAML []byte
 
-// builtinDefinitions は組み込みの定義を読む。読めないのはプログラムの誤りなので（テストで確かめる）、そのときは panic する。
+// builtinDefinitions は組み込みの定義を読む。読めないのはプログラムのバグなので（テストで確かめる）、そのときは panic する。
 func builtinDefinitions() []definition {
 	d, err := load(probesYAML)
 	if err != nil {
@@ -29,7 +29,7 @@ func builtinDefinitions() []definition {
 
 // load は、ProbeCatalog を YAML か JSON（protojson）で書いたファイルの中身を、ファイルの順の定義に直す。知らない項目、
 // ファイルや at のない anchor、anchor のないファイル、分けられない関数の名前、anchor と戻りか generated の両方を書いた
-// 定義、型か項目の名前のない requires、requires のない generated の定義の variants は誤りにする。variants の書き方も同じに確かめる。式と観測する位置の確かめは
+// 定義、型か項目の名前のない requires、requires のない generated の定義の variants はエラーにする。variants の書き方も同じに確かめる。式と観測する位置の確かめは
 // domain.Probe の ValidateExprs と ValidatePoint（port.ProbeCatalog の契約テスト）に任せる。
 func load(b []byte) ([]definition, error) {
 	j, err := yaml.YAMLToJSON(b)

@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 }
 
 func traceAndIgnore(s string) {
-	runtime.LockOSThread() // ptrace は、取り付けたスレッドのもの
+	runtime.LockOSThread() // ptrace は、アタッチしたスレッドのもの
 	pid, err := strconv.Atoi(s)
 	if err == nil {
 		err = syscall.PtraceAttach(pid)
@@ -50,7 +50,7 @@ func traceAndIgnore(s string) {
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n') // 標準入力が閉じるか、kill されるまで待つ
 }
 
-// attachTracer は、pid に取り付いたまま何もしないプロセスを始めて返す。ptrace が許されていなければテストを飛ばす。
+// attachTracer は、pid にアタッチしたまま何もしないプロセスを始めて返す。ptrace が許されていなければテストを飛ばす。
 func attachTracer(t *testing.T, pid int) *exec.Cmd {
 	t.Helper()
 	exe, err := os.Executable()
@@ -77,8 +77,8 @@ func attachTracer(t *testing.T, pid int) *exec.Cmd {
 	return nil
 }
 
-// TestStopOfATracedProcess は、ほかのプロセスが ptrace で取り付いたままのプロセスを止めると、いつまでも待たずに、だれが
-// 取り付いているかを知らせることと、取り付いたプロセスがいなくなれば、止め直さなくても停止になり、また起動できることを確かめる。
+// TestStopOfATracedProcess は、ほかのプロセスが ptrace でアタッチしたままのプロセスを止めると、いつまでも待たずに、だれが
+// アタッチしているかを知らせることと、アタッチしたプロセスがいなくなれば、止め直さなくても停止になり、また起動できることを確かめる。
 func TestStopOfATracedProcess(t *testing.T) {
 	ctx := testContext(t)
 	r := newRuntime(t, process.Config{StopTimeout: 200 * time.Millisecond, KillTimeout: 200 * time.Millisecond}, definition(t, good))
@@ -119,7 +119,7 @@ func TestStopOfATracedProcess(t *testing.T) {
 	}
 }
 
-// TestAbortedStartOfATracedProcess は、起動の途中のプロセスに、ほかのプロセスが ptrace で取り付いていて、起動をやめても止め終えられない
+// TestAbortedStartOfATracedProcess は、起動の途中のプロセスに、ほかのプロセスが ptrace でアタッチしていて、起動をやめても止め終えられない
 // ときも、残っていることを覚えていて、止めたことにしたり、2つ目を起動したりしないことを確かめる。
 func TestAbortedStartOfATracedProcess(t *testing.T) {
 	ctx := testContext(t)

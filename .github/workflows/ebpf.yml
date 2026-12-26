@@ -45,13 +45,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: mise.toml の版のツールを入れる
+      - name: mise.toml のバージョンのツールを入れる
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
-      - name: カーネルの版
+      - name: カーネルのバージョン
         run: uname -r
 
-      # 手元の root と同じコマンド（contract_linux_test.go の先頭のコメント）。対象のプログラムは3つの Go の版でビルドする。
+      # 手元の root と同じコマンド（contract_linux_test.go の先頭のコメント）。対象のプログラムは3つの Go のバージョンでビルドする。
       # このジョブは eBPF のテストを動かすためにあるので、skip したら落とす（ランナーが uprobe や BPF の ring buffer を
       # 使えなくなったことに気づくため）。
       - name: eBPF のテスト

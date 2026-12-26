@@ -46,7 +46,7 @@ const (
 	ItabType RuntimeField = "itab-type"
 	// TypeSize は、型の記述子の中の、値の大きさ。
 	TypeSize RuntimeField = "type-size"
-	// PointerElem は、ポインタの型の記述子の中の、指す先の型の記述子へのポインタ。
+	// PointerElem は、ポインタの型の記述子の中の、参照先の型の記述子へのポインタ。
 	PointerElem RuntimeField = "pointer-elem"
 )
 
@@ -67,7 +67,7 @@ type directMark struct {
 // 1つのファイルで、読み方をまるごと置き換える。
 func Kind() definitions.Kind[Definitions] { return definitions.Whole("binary", Builtin, Load) }
 
-// Builtin は、組み込みの読み方（binary.yaml）を返す。組み込みの定義が読めないのはプログラムの誤りなので
+// Builtin は、組み込みの読み方（binary.yaml）を返す。組み込みの定義が読めないのはプログラムのバグなので
 // （テストで確かめる）、そのときは panic する。
 func Builtin() Definitions {
 	d, err := Load(binaryYAML)
@@ -196,7 +196,7 @@ func directMarks(ps []*catalogv1.DirectInterfaceMark) ([]directMark, error) {
 }
 
 // register は、arch のバイナリを goVersion の Go（分からなければ空）でビルドしたときの、今の goroutine を指すレジスタの
-// DWARF の番号を返す。合う定義がなければ ErrNotFound を包んだ誤りを返す。
+// DWARF の番号を返す。合う定義がなければ ErrNotFound を包んだエラーを返す。
 func (d Definitions) register(arch Arch, goVersion string) (uint8, error) {
 	var facts domain.Facts
 	if goVersion == "" {
@@ -216,7 +216,7 @@ func (d Definitions) register(arch Arch, goVersion string) (uint8, error) {
 func (b *Binary) GoroutineRegister() (uint8, error) { return b.defs.register(b.Arch, b.GoVersion) }
 
 // RuntimeField は、runtime の型の項目 name の位置を、バイナリの DWARF から引く。どの名前の項目もなければ ErrNotFound を
-// 包んだ誤りを返す。
+// 包んだエラーを返す。
 func (b *Binary) RuntimeField(name RuntimeField) (Field, error) {
 	for _, n := range b.defs.fields[name] {
 		t, err := b.Type(n.typ)

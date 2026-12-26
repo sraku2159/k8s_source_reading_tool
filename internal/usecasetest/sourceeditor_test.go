@@ -51,7 +51,7 @@ func newEditor(t *testing.T, store *sourceeditsfake.Edits, s sourceEditorSetup) 
 	return editor
 }
 
-// filesOf は、版のファイルをパスから中身への map にする。
+// filesOf は、バージョンのファイルをパスから中身への map にする。
 func filesOf(v domain.EditVersion) map[string]string {
 	out := map[string]string{}
 	for _, f := range v.Files {
@@ -69,7 +69,7 @@ func saveEdit(t *testing.T, editor *usecase.SourceEditor, req usecase.EditReques
 	return id
 }
 
-// TestSourceEditorSavesVersions は、ファイル1つの書き換えごとに、もとの版のファイルを引き継いだ版を残すことを確かめる。
+// TestSourceEditorSavesVersions は、ファイル1つの書き換えごとに、もとのバージョンのファイルを引き継いだバージョンを残すことを確かめる。
 func TestSourceEditorSavesVersions(t *testing.T) {
 	ctx := t.Context()
 	store := sourceeditsfake.New()
@@ -88,7 +88,7 @@ func TestSourceEditorSavesVersions(t *testing.T) {
 		t.Errorf("first version files: got %v, want %v", filesOf(v), want)
 	}
 
-	// 版で足すファイルは、中身が空でも残す（コミットにないので、元に戻したことにはならない）。
+	// バージョンで足すファイルは、中身が空でも残す（コミットにないので、元に戻したことにはならない）。
 	second := saveEdit(t, editor, usecase.EditRequest{Component: "kube-apiserver", Base: first, Path: viewAddedFile,
 		Content: nil, Author: domain.EditByAgent})
 	v, err = editor.Get(ctx, second)
@@ -102,7 +102,7 @@ func TestSourceEditorSavesVersions(t *testing.T) {
 		t.Errorf("second version files: got %v, want %v", filesOf(v), want)
 	}
 
-	// 版にあるファイルを書き換え直すと、そのファイルだけを置き換える。
+	// バージョンにあるファイルを書き換え直すと、そのファイルだけを置き換える。
 	rewritten := "package main\n\nfunc main() {}\n"
 	third := saveEdit(t, editor, usecase.EditRequest{Component: "kube-apiserver", Base: second, Path: viewMainFile,
 		Content: []byte(rewritten), Author: domain.EditByHuman})
@@ -127,8 +127,8 @@ func TestSourceEditorSavesVersions(t *testing.T) {
 	}
 }
 
-// TestSourceEditorRevertsToTheCommit は、コミットと同じ中身に戻したファイルを版から外し、どのファイルも書き換えて
-// いなければ版を残さずに空の ID を返すことを確かめる。
+// TestSourceEditorRevertsToTheCommit は、コミットと同じ中身に戻したファイルをバージョンから外し、どのファイルも書き換えて
+// いなければバージョンを残さずに空の ID を返すことを確かめる。
 func TestSourceEditorRevertsToTheCommit(t *testing.T) {
 	ctx := t.Context()
 	store := sourceeditsfake.New()
@@ -162,7 +162,7 @@ func TestSourceEditorRevertsToTheCommit(t *testing.T) {
 	}
 }
 
-// TestSourceEditorErrors は、書き換えを受けられないときの誤りを確かめる。
+// TestSourceEditorErrors は、書き換えを受けられないときのエラーを確かめる。
 func TestSourceEditorErrors(t *testing.T) {
 	ctx := t.Context()
 	store := sourceeditsfake.New()
@@ -231,8 +231,8 @@ func (failingSave) Save(context.Context, domain.EditVersion) (domain.EditVersion
 	return "", errBroken
 }
 
-// TestSourceEditorSameContent は、同じ中身の版を残し直すと、新しい版を残さずに前の版の ID を返し、Author と Note は
-// 前の版のままになることを確かめる。
+// TestSourceEditorSameContent は、同じ中身のバージョンを残し直すと、新しいバージョンを残さずに前のバージョンの ID を返し、Author と Note は
+// 前のバージョンのままになることを確かめる。
 func TestSourceEditorSameContent(t *testing.T) {
 	ctx := t.Context()
 	store := sourceeditsfake.New()
@@ -245,7 +245,7 @@ func TestSourceEditorSameContent(t *testing.T) {
 	if again != base {
 		t.Errorf("saving the base's content: got %q, want the base %q", again, base)
 	}
-	// Base にないファイルをコミットと同じ中身で残しても、版の中身は Base と同じ。
+	// Base にないファイルをコミットと同じ中身で残しても、バージョンの中身は Base と同じ。
 	unchanged := saveEdit(t, editor, usecase.EditRequest{Component: "kube-apiserver", Base: base, Path: viewOtherFile,
 		Content: []byte("package rest\n\ntype RESTCreateStrategy interface{}\n"), Author: domain.EditByAgent})
 	if unchanged != base {
@@ -264,7 +264,7 @@ func TestSourceEditorSameContent(t *testing.T) {
 }
 
 // TestSourceEditorKeepsRevertedFilesOfADirtyWorkTree は、コミットしていない変更のある作業ツリーからビルドしたとき、
-// コミットと同じ中身に戻したファイルも版に残すことを確かめる（外すと作業ツリーの中身でビルドしてしまう）。
+// コミットと同じ中身に戻したファイルもバージョンに残すことを確かめる（外すと作業ツリーの中身でビルドしてしまう）。
 func TestSourceEditorKeepsRevertedFilesOfADirtyWorkTree(t *testing.T) {
 	ctx := t.Context()
 	store := sourceeditsfake.New()

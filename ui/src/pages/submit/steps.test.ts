@@ -17,9 +17,9 @@ describe("yamlStepBlock", () => {
     [false, "kind: Pod\n", "種類を選ぶと"],
     [true, "", "YAML が空なので"],
     [true, "  \n", "YAML が空なので"],
-    [true, "kind: Pod\nmetadata: {name: x\n", "YAML の書き方に誤りがあるので"],
-    [true, "a: b: c\n", "YAML の書き方に誤りがあるので"],
-    [true, "a: *missing\n", "YAML の書き方に誤りがあるので"],
+    [true, "kind: Pod\nmetadata: {name: x\n", "YAML の書き方が正しくないので"],
+    [true, "a: b: c\n", "YAML の書き方が正しくないので"],
+    [true, "a: *missing\n", "YAML の書き方が正しくないので"],
     [true, "- kind: Pod\n", "YAML の一番上がオブジェクトでないので"],
   ])("gives the reason with kindChosen %s and manifest %j", (kindChosen, manifest, reason) => {
     expect(yamlStepBlock(kindChosen, manifest)?.reason).toContain(reason);

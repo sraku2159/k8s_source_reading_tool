@@ -24,7 +24,7 @@ func (f *fixture) probeClient() uiv1connect.ProbeServiceClient {
 	return uiv1connect.NewProbeServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
 
-// stubReloader は、記録の途中のトレースへの反映（usecase.ProbeReloader）の偽物。err を返し、呼ばれた回数を数える。
+// stubReloader は、記録の途中のトレースへの反映（usecase.ProbeReloader）のフェイク。err を返し、呼ばれた回数を数える。
 type stubReloader struct {
 	err   error
 	calls int
@@ -134,7 +134,7 @@ func TestProbeServiceNotApplied(t *testing.T) {
 	}
 }
 
-// 新しく観測しなくなった定義と取り出さなくなった値は、元の誤りの文とは別に、画面で文にできる形で返す。
+// 新しく観測しなくなった定義と取り出さなくなった値は、元のエラーの文とは別に、画面で文にできる形で返す。
 func TestProbeServiceTellsUnobservedProbes(t *testing.T) {
 	notObserved := &usecase.NotObservedError{
 		Unplaced: []domain.UnplacedProbe{{
@@ -174,7 +174,7 @@ func TestProbeServiceTellsUnobservedProbes(t *testing.T) {
 	}
 }
 
-// 正しくない定義、まだビルドしていないコンポーネント、外していない定義を戻す、口がないときのそれぞれの応答。
+// 正しくない定義、まだビルドしていないコンポーネント、外していない定義を戻す、操作が組み立てられていないときのそれぞれの応答。
 func TestProbeServiceErrors(t *testing.T) {
 	client := probeFixture(t, &stubReloader{})
 	unset := newFixtureWith(t, nil).probeClient()

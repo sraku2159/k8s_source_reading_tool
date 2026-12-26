@@ -23,7 +23,7 @@ var transports = []struct {
 	{"OverConnect", func(t *testing.T, a boxagent.API) boxagent.API { return agentrpctest.Serve(t, a) }},
 }
 
-// 箱の中では偽の Debugger をエージェントに取り付けさせ、バックエンドの側はエージェントの API だけを呼ぶ。
+// コンテナの中ではフェイクの Debugger をエージェントにアタッチさせ、バックエンドの側はエージェントの API だけを呼ぶ。
 func TestContract(t *testing.T) {
 	for _, tr := range transports {
 		t.Run(tr.name, func(t *testing.T) { testContract(t, tr.wrap) })
@@ -62,7 +62,7 @@ func testContract(t *testing.T, wrap func(*testing.T, boxagent.API) boxagent.API
 	})
 }
 
-// 箱にデバッガがなければ取り付けない。
+// コンテナにデバッガがなければアタッチしない。
 func TestAttachWithoutDebuggerInBox(t *testing.T) {
 	a, target := agenttest.Start(t, nil, nil)
 	d := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: a})

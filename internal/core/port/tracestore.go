@@ -23,7 +23,7 @@ type TraceStore interface {
 	// AppendAccess は、記録の途中に観測した Service へのアクセスを末尾に足す（docs/decisions/0030-service-access-events.md）。
 	// 知らない ID には domain.ErrNotFound、完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に返す。
 	AppendAccess(ctx context.Context, id domain.TraceID, access domain.TraceAccess) error
-	// AppendLoss は、記録の途中に届いた捨てた数の知らせを末尾に足す（docs/decisions/0032-lost-events-sum-type.md）。
+	// AppendLoss は、記録の途中に届いた捨てた数の通知を末尾に足す（docs/decisions/0032-lost-events-sum-type.md）。
 	// 知らない ID には domain.ErrNotFound、完了したトレースには domain.ErrTraceFinished を返す。Get は足した順に返す。
 	AppendLoss(ctx context.Context, id domain.TraceID, loss domain.TraceLoss) error
 	// AppendCaptureDeletion は、トレースのマーク（domain.TraceResult.Captures）が指すスナップショットを消した記録を
@@ -39,7 +39,7 @@ type TraceStore interface {
 	List(ctx context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error)
 	// LoadValues はステップの値を返す。知らないトレースやステップには domain.ErrNotFound を返す。
 	LoadValues(ctx context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error)
-	// Delete はトレースを、ステップ、値、マークと一緒に消す（docs/decisions/0029-source-edit-versions.md の「古い版の
+	// Delete はトレースを、ステップ、値、マークと一緒に消す（docs/decisions/0029-source-edit-versions.md の「古いバージョンの
 	// トレースを消す決まり」）。消したトレースは Get、List、LoadValues に出ず、開き直しても戻らない。記録の途中のトレースも
 	// 消せ、消したあとの Append と Finish は domain.ErrNotFound を返す。知らない ID には domain.ErrNotFound を返す。
 	// マークが指すスナップショット（関数の入口で取ったものを含む）は消さない（消すのは呼ぶ側）。

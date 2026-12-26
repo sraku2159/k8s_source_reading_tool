@@ -1,7 +1,7 @@
 // 読む画面（docs/decisions/0023-goal-driven-reading.md）を、実際のブラウザで確かめる。真ん中と横のパネルのソースは
 // 本物の Monaco Editor で出し、今の行を真ん中に出すこと、Cmd か Ctrl を押しながらのクリックで定義を開くこと、
 // 長い行の折り返し、メニューの開閉と、画面の色と色調を覚えることを見る。
-// 偽のトレース、変数、ソースの値は e2e/app/fakeRead.ts にある（トレース t-read のステップ s2 が、
+// フェイクのトレース、変数、ソースの値は e2e/app/fakeRead.ts にある（トレース t-read のステップ s2 が、
 // deployment_controller.go の 150 行目の syncDeployment）。
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -27,7 +27,7 @@ const stepLine = 150;
 const syncFile = "pkg/controller/deployment/sync.go";
 const utilsFile = "pkg/controller/controller_utils.go";
 
-/** Cmd か Ctrl を押しながらクリックする、識別子 nextHop だけの行（偽のソースの、開く行の2行下）。 */
+/** Cmd か Ctrl を押しながらクリックする、識別子 nextHop だけの行（フェイクのソースの、開く行の2行下）。 */
 const nextHopLine = /^\s*return nextHop$/;
 
 // 真ん中のソースと横のパネルを並べても、エディタに十分な幅と高さが残る大きさにする。
@@ -74,7 +74,7 @@ test("変数のタブに引数とローカル変数が出て、開閉のボタ�
   const locals = frame.getByRole("list", { name: "ローカル変数", exact: true });
   await expect(locals.getByRole("listitem", { name: "namespace", exact: true })).toContainText('"default"');
 
-  // ポインタの dc を開くと指す先（*dc）が、*dc を開くとそのフィールドが出る。1つずつ下を開く。
+  // ポインタの dc を開くとポインタの先（*dc）が、*dc を開くとそのフィールドが出る。1つずつ下を開く。
   const dc = args.getByRole("listitem", { name: "dc", exact: true });
   const toggle = dc.getByRole("button", { name: "dc を開く", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");

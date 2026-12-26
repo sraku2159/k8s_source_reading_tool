@@ -17,7 +17,7 @@ import (
 // 残すと、画面には記録中と出続け、関数の入口で取ったスナップショットも、記録の途中のものとして空きを作るときに消せない。
 //
 // 記録を始める前に、1回だけ呼ぶ（始めたあとに呼ぶと、いまの記録も完了してしまう）。完了できないトレースがあっても、ほかは完了し、
-// 誤りをまとめて返す。
+// エラーをまとめて返す。
 func (r *Recorder) FinishInterrupted(ctx context.Context) error {
 	summaries, err := r.store.List(ctx, domain.TraceFilter{})
 	if err != nil {

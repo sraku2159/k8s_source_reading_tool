@@ -6,10 +6,10 @@ import type { DocPageMatch, DocsSource, FindNameDocsResponse, GetDocPageResponse
  * ページを並べ、押すとパネルの中で本文を読む。
  */
 
-/** 名前が出てくるページを探す要求の答え（FindNameDocs の答え）。 */
+/** 名前が出てくるページを探す要求の答え（FindNameDocs の応答）。 */
 export type UsageAnswer = Pick<FindNameDocsResponse, "source" | "name" | "pages">;
 
-/** ページの本文の要求の答え（GetDocPage の答え）。 */
+/** ページの本文の要求の答え（GetDocPage の応答）。 */
 export type DocPageAnswer = Pick<GetDocPageResponse, "source" | "path" | "title" | "markdown" | "link">;
 
 /**

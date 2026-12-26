@@ -14,7 +14,7 @@ import (
 const MaxExtractions = 16
 
 // ValidateExprs は、Condition と Extract の式が観測の式の文法（api/expr/v1/grammar.ebnf）に収まるか、取り出す式が MaxExtractions 個以下かを確かめる。収まらないときは ErrInvalidArgument を
-// 包んだ誤りを返す。見るのは構文だけで、名前がその位置で見えるか、型に合うかは追跡の実装が確かめる。
+// 包んだエラーを返す。見るのは構文だけで、名前がその位置で見えるか、型に合うかは追跡の実装が確かめる。
 func (p Probe) ValidateExprs() error {
 	if len(p.Extract) > MaxExtractions {
 		return fmt.Errorf("probe %q: %d extractions, more than %d: %w", p.ID, len(p.Extract), MaxExtractions, ErrInvalidArgument)
@@ -65,7 +65,7 @@ func parseExpr(expr string) (ast.Expr, error) {
 	return e, nil
 }
 
-// checkLexical は、式が改行、復帰、コメントを含まないかを確かめる。字句の誤りは parser.ParseExpr に任せる。
+// checkLexical は、式が改行、復帰、コメントを含まないかを確かめる。字句のエラーは parser.ParseExpr に任せる。
 func checkLexical(expr string) error {
 	if strings.ContainsAny(expr, "\n\r") {
 		return fmt.Errorf("expression %q contains a line break, which the probe expression grammar does not allow (api/expr/v1/grammar.ebnf): %w",
@@ -94,7 +94,7 @@ func checkExpr(expr string, bad ast.Node) error {
 		expr, describe(bad), ErrInvalidArgument)
 }
 
-// 以下の関数は、文法の規則ごとに、収まらない最初の節を返す。収まれば nil を返す。
+// 以下の関数は、文法の規則ごとに、文法に収まらない最初の部分を返す。収まれば nil を返す。
 
 // condition は 条件 = 比較 | 条件 "&&" 条件 | 条件 "||" 条件 | "(" 条件 ")"
 func condition(e ast.Expr) ast.Node {
@@ -208,7 +208,7 @@ func first(nodes ...ast.Node) ast.Node {
 	return nil
 }
 
-// describe は、収まらない節を誤りの文に入れる短い説明。
+// describe は、文法に収まらない部分をエラーの文に入れる短い説明。
 func describe(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.BinaryExpr:

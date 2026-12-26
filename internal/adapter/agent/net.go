@@ -7,18 +7,18 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// NetID は、エージェントの中の接続の観測の取り付け（port.NetSession）を指す。
+// NetID は、エージェントの中の接続の観測のアタッチ（port.NetSession）を指す。
 type NetID string
 
 // NetAPI は、Box の network namespace での接続の観測（docs/decisions/0030-service-access-events.md の案D）。
-// 取り付ける相手はプロセスではなく、Box に置いたコンポーネントのコンテナの network namespace なので、
-// コンポーネントの名前で取り付ける。Box に置いていないコンポーネントと、知らない ID（外したものを含む）には
+// アタッチする相手はプロセスではなく、Box に置いたコンポーネントのコンテナの network namespace なので、
+// コンポーネントの名前でアタッチする。Box に置いていないコンポーネントと、知らない ID（外したものを含む）には
 // domain.ErrNotFound を返す。
 type NetAPI interface {
-	// AttachNet は、component のコンテナの network namespace に接続の観測を取り付け、その ID を返す。
+	// AttachNet は、component のコンテナの network namespace に接続の観測をアタッチし、その ID を返す。
 	AttachNet(ctx context.Context, component domain.ComponentName) (NetID, error)
 	// NetEvents は port.NetSession.Events のチャネルを返す。チャネルは DetachNet で閉じる。ctx は TraceEvents と同じ。
-	// 読まなかった観測は取り付けの中に残り、溜めきれない分は NetObserver が Lost で知らせる。
+	// 読まなかった観測はアタッチの中に残り、溜めきれない分は NetObserver が Lost で知らせる。
 	NetEvents(ctx context.Context, id NetID) (<-chan domain.NetEvent, error)
 	// DetachNet は port.NetSession.Detach をして、ID を忘れる。
 	DetachNet(ctx context.Context, id NetID) error

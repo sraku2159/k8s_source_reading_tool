@@ -13,7 +13,7 @@ import (
 )
 
 // sessionInterfaces は、ほかの interface のメソッドが返す interface。
-// 契約テストと偽の実装は、返す側の interface のものに含める。
+// 契約テストとフェイク実装は、返す側の interface のものに含める。
 var sessionInterfaces = map[string]string{
 	"TraceSession":   "Tracer",
 	"DebugSession":   "Debugger",
@@ -23,12 +23,12 @@ var sessionInterfaces = map[string]string{
 }
 
 // TestEveryExtensionPointHasContractAndFake は、CLAUDE.md の「拡張点ごとに、共通の契約テスト、
-// 偽の実装、依存の向きのテストの3つをそろえる」を確かめる。internal/core/port の interface ごとに、
+// フェイク実装、依存の向きのテストの3つをそろえる」を確かめる。internal/core/port の interface ごとに、
 // internal/core/contract の Run<名前> と、internal/adapter/<小文字の名前>/fake の、Run<名前> を呼ぶテストがあること。
 //
 // ほかの interface を埋め込んだだけの集約の interface（例: ComponentRuntime）は、自分の契約テストを持たない。
-// 集約の偽の実装（internal/adapter/<集約の小文字の名前>/fake）が、埋め込んだ interface の Run<名前> をすべて呼ぶこと。
-// 集約に埋め込まれた interface は、集約の偽の実装が Run<名前> を呼んでいれば、自分の偽の実装はなくてよい。
+// 集約のフェイク実装（internal/adapter/<集約の小文字の名前>/fake）が、埋め込んだ interface の Run<名前> をすべて呼ぶこと。
+// 集約に埋め込まれた interface は、集約のフェイク実装が Run<名前> を呼んでいれば、自分のフェイク実装はなくてよい。
 func TestEveryExtensionPointHasContractAndFake(t *testing.T) {
 	root := moduleRoot(t)
 	ifaces := portInterfaces(t, filepath.Join(root, "internal", "core", "port"))

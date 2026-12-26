@@ -1,6 +1,6 @@
-// Package fake は port.SourceFetcher の偽の実装。コミットの列をメモリに持つ。
+// Package fake は port.SourceFetcher のフェイク実装。コミットの列をメモリに持つ。
 // CheckoutWorkTree で、手元の作業ツリーを模したディレクトリを1つ持てる。
-// 同じコミットの列を読む port.SourceBrowser の偽の実装は、internal/adapter/sourcebrowser/fake にある。
+// 同じコミットの列を読む port.SourceBrowser のフェイク実装は、internal/adapter/sourcebrowser/fake にある。
 package fake
 
 import (
@@ -22,7 +22,7 @@ type snapshot struct {
 	files  map[string]string
 }
 
-// Repository は port.SourceFetcher の偽の実装。
+// Repository は port.SourceFetcher のフェイク実装。
 type Repository struct {
 	location  string
 	remoteURL string
@@ -199,7 +199,7 @@ type Snapshot struct {
 }
 
 // History は、hash のコミットまでの列を、古いものから順に返す。知らないコミットには domain.ErrNotFound を返す。
-// 返す Files は写しなので、書き換えてもリポジトリは変わらない。
+// 返す Files はコピーなので、書き換えてもリポジトリは変わらない。
 func (r *Repository) History(hash string) ([]Snapshot, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
