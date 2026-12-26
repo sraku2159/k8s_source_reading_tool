@@ -187,6 +187,24 @@ echo "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"[{\\\"when\\\":\
 	}
 }
 
+// 画面と一緒に、下限に届かない Go を変えた PR では、Go を見ていないことを記録に残す。
+func TestPrepareUnreadGo(t *testing.T) {
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, map[string]string{pkgFile: "package a\n\n// A は 1。\nconst A = 1\n", "ui/src/a.ts": "export const a = 1;\n"})
+	work := filepath.Join(t.TempDir(), "work")
+	out := outputs(t)
+	if err := prepare(t.Context(), repo, work, program(t, "pack", "true\n"), "abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	program(t, "claude", `echo '{"type":"result","subtype":"success","result":"[]"}'`+"\n")
+	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := record.Unpack(out("review"))
+	if err != nil || len(r.Runs) != 1 || r.UnreadGo != 2 || r.Runs[0].Coverage != (diff.Coverage{Files: 1, Lines: 1, Given: 1}) {
+		t.Errorf("review = %+v, %v", r, err)
+	}
+}
+
 func TestPrepareWithoutLens(t *testing.T) {
 	repo := newRepo(t, map[string]string{"go.mod": "module m\n"}, map[string]string{"go.sum": "a\n"})
 	work := filepath.Join(t.TempDir(), "work")
@@ -270,7 +288,7 @@ func TestPrepareOmits(t *testing.T) {
 	if err := ask(t.Context(), work, "../../lens", claude{}); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := record.Unpack(out("review")); err != nil || r.Runs[0].Omitted != 1 {
+	if r, err := record.Unpack(out("review")); err != nil || r.Runs[0].Omitted != 1 || r.Runs[0].Coverage.Lines != 35+2_004 || r.Runs[0].Coverage.Missing != 0 || r.Runs[0].Coverage.Given >= 1_000 || r.UnreadGo != 0 {
 		t.Errorf("review = %+v, %v", r, err)
 	}
 }

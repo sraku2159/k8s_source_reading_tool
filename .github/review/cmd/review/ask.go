@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"kaidoku-review/internal/answer"
-	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/lens"
 	"kaidoku-review/internal/record"
 )
@@ -57,7 +56,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 		texts[n] = string(b)
 		all = append(all, string(b))
 	}
-	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}, Notes: p.Notes}
+	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}, UnreadGo: p.UnreadGo, Notes: p.Notes}
 	for _, l := range lens.All {
 		if !slices.Contains(p.Lenses, l) {
 			r.NotRun = append(r.NotRun, l.ID)
@@ -69,7 +68,8 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 		wg.Go(func() {
 			s, err := c.run(ctx, work, l.Prompt(texts[l.ID], texts["common"], work))
 			models[i] = s.Model
-			r.Runs[i] = c.result(l, s, err, work, p.Omitted[l.ID])
+			r.Runs[i] = c.result(l, s, err, work)
+			r.Runs[i].Omitted, r.Runs[i].Coverage = p.Omitted[l.ID], p.Coverage[l.ID]
 		})
 	}
 	wg.Wait()
@@ -150,8 +150,8 @@ func (c claude) run(ctx context.Context, work, prompt string) (*answer.Stream, e
 }
 
 // result は、claude の返事を、確かめる前の結果にする。
-func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string, omitted int) record.Run {
-	run := record.Run{Lens: l.ID, Tokens: s.Tokens, USD: s.USD, Given: given(l, s, work), Findings: []record.Finding{}, Omitted: omitted}
+func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string) record.Run {
+	run := record.Run{Lens: l.ID, Tokens: s.Tokens, USD: s.USD, Given: given(l, s, work), Findings: []record.Finding{}}
 	var fs []answer.Finding
 	if err == nil {
 		fs, err = s.Findings()
@@ -179,10 +179,10 @@ func (c claude) result(l lens.Lens, s *answer.Stream, err error, work string, om
 func quoted(f answer.Finding, work string, texts []string) (string, bool) {
 	changed := []string{read(filepath.Join(work, "pr.md"))}
 	var marked []string // モデルは、差分の行を + の付いたまま写すことがある
-	for _, d := range diff.Parse(read(filepath.Join(work, lens.Claims.Diff()))) {
-		for _, l := range d.Added {
-			changed = append(changed, l.Text)
-			marked = append(marked, "+"+l.Text)
+	for l := range strings.SplitSeq(read(filepath.Join(work, lens.Claims.Diff())), "\n") {
+		if text, ok := strings.CutPrefix(l, "+"); ok && !strings.HasPrefix(l, "+++ b/") {
+			changed = append(changed, text)
+			marked = append(marked, l)
 		}
 	}
 	ok := (answer.Grounded(f.Evidence, changed...) || answer.Grounded(f.Evidence, marked...)) && answer.Grounded(f.Rule, append(texts, changed[0])...)

@@ -42,8 +42,8 @@ func TestShare(t *testing.T) {
 		t.Errorf("omitted = %q", omitted)
 	}
 
-	parts, omitted = Share(files, 900, score)
-	if n := len(strings.Join(parts, "")); n > 900 {
+	parts, omitted = Share(files, 600, score)
+	if n := len(strings.Join(parts, "")); n > 600 {
 		t.Errorf("上限を超えています: %d", n)
 	}
 	if parts[0] != files[0].Text || parts[2] == "" || !slices.Equal(omitted, []string{"big.go"}) {

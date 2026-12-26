@@ -50,6 +50,15 @@ func TestSelect(t *testing.T) {
 	}
 }
 
+func TestGoCode(t *testing.T) {
+	change := func(name string) string {
+		return "diff --git a/" + name + " b/" + name + "\n--- a/" + name + "\n+++ b/" + name + "\n@@ -1 +1 @@\n-x := 1\n+x := 2\n+\n+// 説明\n"
+	}
+	if got := GoCode(diff.Parse(change("internal/a/a.go") + change("internal/a/a_test.go") + change("ui/src/a.ts") + change("docs/a.md"))); got != 2 {
+		t.Errorf("GoCode = %d", got)
+	}
+}
+
 func TestVersionChangesWithTexts(t *testing.T) {
 	if Version("a", "b") == Version("ab") || Version("a") != Version("a") {
 		t.Error("指示の文とバージョンが対応していません")
