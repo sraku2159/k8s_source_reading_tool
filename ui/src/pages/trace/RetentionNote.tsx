@@ -1,10 +1,12 @@
 import { Text } from "@mantine/core";
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { readNotice } from "../../api/failure";
 import { useFetched } from "../../api/loadable";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { describeRetention } from "./retention";
+
+const readFailure = (err: unknown) => readNotice("いつ消えるか", err);
 
 /**
  * トレース traceId がいつ自動で消えるか。調べるのにすべてのトレースを読むので、トレースの表示を待たせないように、別に読む。自動で消す
@@ -17,14 +19,14 @@ export function RetentionNote({ traceId }: { traceId: string }) {
       traces.getTraceRetention({ id: traceId }, { signal }).then(({ retention }) => ({ retention })),
     [traces, traceId],
   );
-  const loaded = useFetched(traceId, fetch, errorText);
+  const loaded = useFetched(traceId, fetch, readFailure);
   if (loaded.state === "failed") {
     return (
       <div>
         <Text size="sm" c="dimmed" aria-label="いつ消えるか">
           いつ消えるかを調べられませんでした。ゴールに結んだトレースは、自動では消えません。
         </Text>
-        <ErrorDetail text={loaded.message} />
+        <ErrorDetail text={loaded.failure.detail} />
       </div>
     );
   }

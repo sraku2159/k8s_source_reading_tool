@@ -1,4 +1,5 @@
 import type { ComponentVersion, VersionSkew } from "../../gen/ui/v1/ui_pb";
+import type { FailureNotice } from "../../api/failure";
 
 /** 公式の version skew policy のページ。 */
 export const skewPolicyUrl = "https://kubernetes.io/releases/version-skew-policy/";
@@ -46,15 +47,15 @@ export function describeSkew(r: VersionSkew): string {
   return `${pair}${distance}公式の範囲${allowed === 0 ? "では、" : "は、"}${range}`;
 }
 
-/** 比べられない組み合わせを、分からない理由を添えて説明する。 */
-export function describeUnknownSkew(r: VersionSkew): string {
+/** 比べられない組み合わせを、分からない理由を添えて説明する。元の誤りは分けて返す。 */
+export function describeUnknownSkew(r: VersionSkew): FailureNotice {
   const reasons = [
     [r.component, r.componentVersion],
     [r.reference, r.referenceVersion],
   ] as const;
-  return `${r.component} と ${r.reference}: ${reasons
-    .flatMap(([name, v]) => (v?.unknownReason ? [`${name} は、${v.unknownReason}`] : []))
-    .join("。")}。`;
+  const unknown = reasons.flatMap(([name, v]) => (v?.unknownReason ? [`${name} は、${v.unknownReason}`] : []));
+  const details = reasons.flatMap(([name, v]) => (v?.unknownDetail ? [`${name}: ${v.unknownDetail}`] : []));
+  return { text: `${r.component} と ${r.reference}: ${unknown.join("。")}。`, detail: details.join("\n") };
 }
 
 /** マイナーバージョンの差。メジャーバージョンが違えば undefined。 */

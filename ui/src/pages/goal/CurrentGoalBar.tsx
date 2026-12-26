@@ -5,6 +5,7 @@ import { actionIcons } from "../../ui/icons";
 import { ChangeNoteAlert } from "../probes/ChangeNoteAlert";
 import { useCurrentGoal } from "./CurrentGoal";
 import { goalUrl, leaveEffect } from "./goals";
+import { FailureText } from "../../ui/FailureAlert";
 
 /** 画面の上に出す、読んでいるゴールと「やめる」。どのゴールも読んでいなければ何も出さない。 */
 export function CurrentGoalBar() {
@@ -51,7 +52,7 @@ export function LeaveNoticeAlert() {
     case "failed":
       return (
         <Alert color="danger" aria-label="ゴールをやめられませんでした" mb="md">
-          {leaveNotice.message}
+          <FailureText failure={leaveNotice.failure} />
         </Alert>
       );
     case "not-applied":

@@ -152,7 +152,7 @@ describe("DetailedFunctionPage", () => {
     fireEvent.click(within(form).getByRole("button", { name: "指定する" }));
     const alert = await screen.findByRole("alert", { name: "操作の失敗" });
     expect(alert.textContent).toBe(
-      "関数の指定に失敗しました。この起動のしかたでは、詳しく記録する関数を指定できません（failed_precondition）: detailed functions are not configured",
+      "関数の指定に失敗しました。この起動のしかたでは、詳しく記録する関数を指定できません。元の誤りを見る[failed_precondition] detailed functions are not configured",
     );
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -176,7 +176,7 @@ describe("DetailedFunctionPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "詳しく記録する関数の一覧の取得に失敗しました。バックエンドにつながりません（unavailable）: down",
+      "詳しく記録する関数の一覧の取得に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] down",
     );
     expect(screen.queryByRole("form")).toBeNull();
   });

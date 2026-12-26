@@ -4,6 +4,7 @@ import { useApi } from "../../api/ApiProvider";
 import { useFetched, type Loadable } from "../../api/loadable";
 import type { Goal } from "../../gen/ui/v1/ui_pb";
 import { describeGoalError, withEdits, type GoalEdits } from "./goals";
+import type { FailureNotice } from "../../api/failure";
 
 /**
  * 保存の状態。conflict は、読んだあとでほかのタブがこのゴールを先に保存したので、保存しなかったこと
@@ -14,7 +15,7 @@ export type SaveState =
   | { state: "saving" }
   | { state: "saved" }
   | { state: "conflict" }
-  | { state: "failed"; message: string };
+  | { state: "failed"; failure: FailureNotice };
 
 function requireGoal(goal: Goal | undefined): Goal {
   if (!goal) {
@@ -54,7 +55,7 @@ export function useGoal(id: string) {
       const conflict = ConnectError.from(err).code === Code.Aborted;
       setSave({
         id,
-        value: conflict ? { state: "conflict" } : { state: "failed", message: describeGoalError("ゴールの保存", err) },
+        value: conflict ? { state: "conflict" } : { state: "failed", failure: describeGoalError("ゴールの保存", err) },
       });
       return;
     }
@@ -70,7 +71,7 @@ export function useGoal(id: string) {
       setSaved({ id, goal: requireGoal(res.goal) });
       setSave({ id, value: after });
     } catch (err) {
-      setSave({ id, value: { state: "failed", message: describeGoalError(action, err) } });
+      setSave({ id, value: { state: "failed", failure: describeGoalError(action, err) } });
     }
   };
 

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -6,6 +6,7 @@ import { traceUrl } from "../trace/traceList";
 import { formatDuration } from "../../api/duration";
 import { snapshotsUrl } from "./snapshots";
 import { useTakeSnapshot } from "./useTakeSnapshot";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * スナップショットを取るボタンと、その結果。取るあいだは、すべてのコンポーネントをまとめて短く止める。
@@ -45,11 +46,7 @@ function TakeResult({ take, linkToList }: { take: ReturnType<typeof useTakeSnaps
     case "taking":
       return null;
     case "failed":
-      return (
-        <Alert color="danger" aria-label="スナップショットの失敗">
-          {take.message}
-        </Alert>
-      );
+      return <FailureAlert failure={take.failure} label="スナップショットの失敗" />;
     case "taken":
       return (
         <Paper aria-label="スナップショットの結果" p="xs" radius="sm" bg="var(--mantine-color-success-light)">

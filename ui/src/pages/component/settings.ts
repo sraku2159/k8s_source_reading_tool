@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { domainErrorKind, failureMessage, seeOriginal } from "../../api/failure";
+import { seeOriginal, domainErrorKind, plainNotice, failureNotice, type FailureNotice } from "../../api/failure";
 import { isUnfinishedStop } from "../overview/unfinishedStops";
 import type {
   ClusterProgress,
@@ -136,11 +136,13 @@ export function enabledLabel(enabled: boolean): string {
  * 起動を待っている状態なので、何をすれば読めるかだけを出す。ただし tracefs がないなどの別の理由（domain の誤りの
  * 種類が載っているもの）は、ほかの誤りと同じ形で出す。
  */
-export function settingsErrorMessage(err: unknown, component: string): string {
+export function settingsNotice(err: unknown, component: string): FailureNotice {
   if (ConnectError.from(err).code === Code.FailedPrecondition && domainErrorKind(err) === undefined) {
-    return "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。";
+    return plainNotice(
+      "クラスタを起動してビルドすると、設定値を読めます。起動中なのにこの表示になるときは、全体図に理由が出ています。",
+    );
   }
-  return failureMessage("設定値の取得", err, {
+  return failureNotice("設定値の取得", err, {
     [Code.NotFound]: `${component} は定義にないコンポーネントです`,
   });
 }
@@ -152,11 +154,11 @@ export interface RebuildRequestKind {
 }
 
 /** RebuildComponent の誤りを、画面に出す文に直す。 */
-export function rebuildErrorMessage(
+export function rebuildNotice(
   err: unknown,
   { withEdit = false, record = false }: RebuildRequestKind = {},
-): string {
-  return failureMessage("ビルドし直し", err, {
+): FailureNotice {
+  return failureNotice("ビルドし直し", err, {
     [Code.Aborted]: "別の操作が進行中です。終わってから、もう一度ビルドしてください",
     [Code.AlreadyExists]:
       "別のトレースを記録しています。その記録を終えるか、「起動を最初から記録する」を外してから、もう一度ビルドしてください",
@@ -247,6 +249,6 @@ export function currentEdit(states: readonly ComponentState[], component: string
 }
 
 /** 今の書き換えの版を読めなかったときに画面に出す文。 */
-export function currentEditErrorMessage(err: unknown): string {
-  return failureMessage("今の書き換えのバージョンの読み込み", err);
+export function currentEditNotice(err: unknown): FailureNotice {
+  return failureNotice("今の書き換えのバージョンの読み込み", err);
 }

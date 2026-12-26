@@ -1,6 +1,6 @@
 import { create, equals } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import {
   GoalStepRangeSchema,
   GoalSubgoalSchema,
@@ -206,6 +206,6 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** ゴールの操作 action（例: ゴールの保存）に失敗したときの文。 */
-export function describeGoalError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeGoalError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }

@@ -40,6 +40,7 @@ import {
   type ProbePoint,
 } from "./probes";
 import { useProbes, type ProbeActionResult, type ProbeList } from "./useProbes";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * コンポーネント component の観測する箇所を使う部品。組み込みと足した定義を一覧し、外す・戻す・足すができる。
@@ -74,11 +75,7 @@ export function ProbeTools({ component, initial = emptyProbeForm() }: { componen
       <Text size="sm" c="dimmed">
         {whenEffectiveNote}
       </Text>
-      {actionError ? (
-        <Alert color="danger" aria-label="操作の失敗">
-          {actionError}
-        </Alert>
-      ) : null}
+      <FailureAlert failure={actionError} label="操作の失敗" />
       {done ? (
         <Text size="sm" role="status">
           {done}
@@ -122,7 +119,7 @@ function ProbeListView({
     case "loading":
       return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.probes.length === 0) {
         return <EmptyState>このコンポーネントには観測する箇所がありません。</EmptyState>;

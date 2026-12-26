@@ -132,11 +132,11 @@ describe("describeBreakpointFailure", () => {
     const err = new ConnectError(`component "etcd" is not running`, Code.FailedPrecondition);
     expect(describeBreakpointFailure("ブレークポイントを置くこと", err)).toEqual({
       text: "ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）。",
-      detail: 'component "etcd" is not running',
+      detail: '[failed_precondition] component "etcd" is not running',
     });
     expect(describeBreakpointFailure("x", new ConnectError("boom", Code.Internal))).toEqual({
       text: "xに失敗しました。原因は「元の誤りを見る」で確かめてください。",
-      detail: "boom",
+      detail: "[internal] boom",
     });
   });
 });
@@ -144,11 +144,13 @@ describe("describeBreakpointFailure", () => {
 describe("describeBreakpointError", () => {
   it("explains the code", () => {
     const err = new ConnectError(`component "etcd" is not running`, Code.FailedPrecondition);
-    expect(describeBreakpointError("ブレークポイントを置くこと", err)).toBe(
-      'ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）（failed_precondition）: component "etcd" is not running',
-    );
-    expect(describeBreakpointError("x", new ConnectError("boom", Code.Internal))).toBe(
-      "xに失敗しました（internal）: boom",
-    );
+    expect(describeBreakpointError("ブレークポイントを置くこと", err)).toEqual({
+      text: "ブレークポイントを置くことに失敗しました。コンポーネントが動いていないか、止まっていないか、ブレークポイントを使えない起動のしかたです（コンポーネントごとのコンテナを使っていないなど）。",
+      detail: '[failed_precondition] component "etcd" is not running',
+    });
+    expect(describeBreakpointError("x", new ConnectError("boom", Code.Internal))).toEqual({
+      text: "xに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[internal] boom",
+    });
   });
 });

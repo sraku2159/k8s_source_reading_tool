@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Box, Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../../ui/Loading";
@@ -16,6 +16,7 @@ import {
   type UsageQuery,
 } from "./usage";
 import { useNameLookup } from "./useNameLookup";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** 開いているページ。fragment は、リンクの #見出し（空なら名前が最初に出てくるところへ動く）。 */
 interface OpenedPage {
@@ -51,7 +52,7 @@ export function UsageTab({ query }: { query: UsageQuery }) {
         </EmptyState>
       );
     case "failed":
-      return <Alert color="danger">{lookup.message}</Alert>;
+      return <FailureAlert failure={lookup.failure} />;
     case "found": {
       const { answer } = lookup;
       const current = opened.at(-1);
@@ -217,7 +218,7 @@ function DocReaderBody({
     case "notBuilt":
       return <EmptyState kind="reason">{docsPlace(path)} は、このバージョンの docs にありません。</EmptyState>;
     case "failed":
-      return <Alert color="danger">{lookup.message}</Alert>;
+      return <FailureAlert failure={lookup.failure} />;
     case "found":
       return (
         <Stack gap={2}>

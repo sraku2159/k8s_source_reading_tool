@@ -125,7 +125,7 @@ func TestCheckVersionSkew(t *testing.T) {
 	skews := stubSkews{planned: new(domain.SourcePins), started: []domain.SkewResult{{
 		Component: "kube-proxy", Reference: "kube-apiserver",
 		ComponentVersion: domain.ComponentVersion{Version: domain.KubeVersion{Major: 1, Minor: 32}},
-		ReferenceVersion: domain.ComponentVersion{Unknown: "unreadable"},
+		ReferenceVersion: domain.ComponentVersion{Unknown: "読めません", UnknownDetail: "unreadable"},
 		State:            domain.SkewTooOld, Limit: domain.SkewLimit{MaxNewer: 1, MaxOlder: 3},
 	}}}
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Features.VersionSkews = skews }).featureClient()
@@ -135,7 +135,7 @@ func TestCheckVersionSkew(t *testing.T) {
 	}
 	want := &uiv1.VersionSkew{
 		Component: "kube-proxy", Reference: "kube-apiserver", State: "too-old", MaxNewer: 1, MaxOlder: 3,
-		ComponentVersion: &uiv1.ComponentVersion{Version: "1.32"}, ReferenceVersion: &uiv1.ComponentVersion{UnknownReason: "unreadable"},
+		ComponentVersion: &uiv1.ComponentVersion{Version: "1.32"}, ReferenceVersion: &uiv1.ComponentVersion{UnknownReason: "読めません", UnknownDetail: "unreadable"},
 	}
 	if got := res.Msg.GetResults(); len(got) != 1 || !proto.Equal(got[0], want) {
 		t.Errorf("results = %v, want %v", got, want)

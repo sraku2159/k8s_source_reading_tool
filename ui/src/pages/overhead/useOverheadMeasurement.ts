@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { describeReadFailure, describeStartFailure, toMeasurementStatus, type MeasurementStatus } from "./overhead";
+import type { FailureNotice } from "../../api/failure";
 
 export interface UseOverheadMeasurementOptions {
   /** 測っている途中に読み直す間隔（ミリ秒）。終わりを知らせるイベントがないので、間隔を置いて読む。 */
@@ -16,14 +17,14 @@ export function useOverheadMeasurement({ intervalMs = 2000 }: UseOverheadMeasure
   const { traces } = useApi();
   const [status, setStatus] = useState<MeasurementStatus>({ state: "unknown" });
   const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string>();
+  const [startError, setStartError] = useState<FailureNotice>();
   const [tick, setTick] = useState(0);
 
   const read = useCallback(
     (signal: AbortSignal): Promise<MeasurementStatus> =>
       traces.getOverheadMeasurement({}, { signal }).then(toMeasurementStatus, (err: unknown) => ({
         state: "unknown" as const,
-        message: describeReadFailure(err),
+        failure: describeReadFailure(err),
       })),
     [traces],
   );

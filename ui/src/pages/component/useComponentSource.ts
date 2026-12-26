@@ -1,8 +1,10 @@
 import { useCallback } from "react";
 import { useApi, useEvents } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { readNotice } from "../../api/failure";
 import { type Loadable, useReloadable } from "../../api/loadable";
 import type { ComponentSource, PreparedSource } from "../../gen/ui/v1/ui_pb";
+
+const readFailure = (err: unknown) => readNotice("参照先", err);
 
 /** コンポーネントの参照先を読んだ結果。まだビルドしていなければ source を持たない。 */
 export type ComponentSourceState = Loadable<{ source?: PreparedSource }>;
@@ -20,7 +22,7 @@ export function useComponentSource(component: string): ComponentSourceState {
       cluster.listSources({}, { signal }).then((res) => ({ source: pickSource(res.sources, component) })),
     [cluster, component],
   );
-  const { value, reload } = useReloadable(fetch, errorText);
+  const { value, reload } = useReloadable(fetch, readFailure);
   useEvents("cluster-progress", (p) => {
     if (p.status === "succeeded" || p.status === "failed") {
       reload();

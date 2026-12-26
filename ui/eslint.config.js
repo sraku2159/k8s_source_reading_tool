@@ -23,6 +23,21 @@ export default defineConfig([
     },
   },
   {
+    files: ["src/pages/**/*.{ts,tsx}", "src/cluster/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      // バックエンドの誤りの文は英語なので、そのまま画面に出さない（#1036）。日本語の理由と分けて持つ failure.ts を通す。
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "rawMessage",
+          message:
+            "バックエンドの誤りの文は英語です。画面には failureNotice などの日本語の理由を出し、元の文は originalError で detail に入れてください。",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.tsx"],
     rules: {
       // Mantine の Alert は title があると aria-labelledby で title を名前にし、ブラウザは aria-label を使わない。

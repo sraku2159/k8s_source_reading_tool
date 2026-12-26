@@ -4,6 +4,8 @@ import { formatBytes } from "../../api/bytes";
 import { RemoveButton } from "../../ui/RemoveButton";
 import { diskVersionName } from "./disk";
 import { planRemoval, removalKindNames, versionKey, type RemovalItem, type RemovalPlan } from "./removal";
+import type { FailureNotice } from "../../api/failure";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 選んだバージョンを消すと、何が消えて何が残るかの一覧と、消すボタン（docs/decisions/0036-dynamic-capabilities.md の
@@ -24,7 +26,7 @@ export function RemovalPanel({
   withSource: boolean;
   removing: boolean;
   done?: string;
-  error?: string;
+  error?: FailureNotice;
   onWithSource: (withSource: boolean) => void;
   onRemove: (plan: RemovalPlan) => void;
 }) {
@@ -66,7 +68,7 @@ export function RemovalPanel({
             {done}
           </Alert>
         ) : null}
-        {error ? <Alert color="danger">{error}</Alert> : null}
+        <FailureAlert failure={error} />
         <RemoveButton
           // 選び直したら、確かめるところからやり直す。
           key={plan.removals.map((r) => `${r.kind} ${versionKey(r)}`).join()}

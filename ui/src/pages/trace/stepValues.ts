@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { failureMessage } from "../../api/failure";
+import { failureNotice, type FailureNotice } from "../../api/failure";
 import { ObservedPoint, ValueDoubt, type FrameValues, type Value } from "../../gen/common/v1/common_pb";
 import type { StepValues } from "../../gen/trace/v1/trace_pb";
 
@@ -11,7 +11,7 @@ export type StepValuesState =
   | { state: "loading" }
   | { state: "recording" }
   | { state: "none" }
-  | { state: "failed"; message: string }
+  | { state: "failed"; failure: FailureNotice }
   | { state: "loaded"; values: StepValues };
 
 /**
@@ -82,5 +82,5 @@ export function stepValuesErrorState(err: unknown): StepValuesState {
   if (e.code === Code.NotFound) {
     return { state: "none" };
   }
-  return { state: "failed", message: failureMessage("変数の取得", e) };
+  return { state: "failed", failure: failureNotice("変数の取得", e) };
 }

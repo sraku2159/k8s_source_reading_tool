@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Button, Checkbox, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { TraceSummary } from "../gen/ui/v1/ui_pb";
@@ -12,6 +12,7 @@ import { RecordingControl } from "./trace/RecordingControl";
 import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/traceList";
 import { formatDateTime } from "../api/timestamp";
 import { useTraceList } from "./trace/useTraceList";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * 保存したトレースの一覧。トレースを1つずつカードにして、送信した時刻の新しいものから順に並べ、押すとそのトレースを
@@ -49,7 +50,7 @@ function TraceListView({ kind }: { kind: string }) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.traces.length === 0) {
         return (

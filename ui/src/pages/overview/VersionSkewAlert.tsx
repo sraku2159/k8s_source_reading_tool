@@ -3,6 +3,8 @@ import type { Loadable } from "../../api/loadable";
 import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { describeSkew, describeUnknownSkew, skewNotice, skewPolicyUrl } from "./versionSkew";
+import { plainNotice, type FailureNotice } from "../../api/failure";
+import { FailureText } from "../../ui/FailureAlert";
 
 /**
  * 公式の version skew policy から外れる組み合わせと、比べられなかった組み合わせの知らせ（#841）。どちらもなければ何も出さない。
@@ -15,7 +17,7 @@ export function VersionSkewAlert({ skew }: { skew: Loadable<{ results: readonly 
         <Text size="sm" c="dimmed">
           バージョンの組み合わせを調べられませんでした。
         </Text>
-        <ErrorDetail text={skew.message} />
+        <ErrorDetail text={skew.failure.detail} />
       </div>
     );
   }
@@ -34,7 +36,7 @@ export function VersionSkewAlert({ skew }: { skew: Loadable<{ results: readonly 
       }
     >
       <Stack gap="xs">
-        {outside.length > 0 ? <Items items={outside.map(describeSkew)} /> : null}
+        {outside.length > 0 ? <Items items={outside.map((r) => plainNotice(describeSkew(r)))} /> : null}
         {unknown.length > 0 ? (
           <>
             {outside.length > 0 ? <Text size="sm">次の組み合わせは比べられません。</Text> : null}
@@ -54,11 +56,13 @@ export function VersionSkewAlert({ skew }: { skew: Loadable<{ results: readonly 
   );
 }
 
-function Items({ items }: { items: readonly string[] }) {
+function Items({ items }: { items: readonly FailureNotice[] }) {
   return (
     <List size="sm">
-      {items.map((text) => (
-        <List.Item key={text}>{text}</List.Item>
+      {items.map((item) => (
+        <List.Item key={item.text}>
+          <FailureText failure={item} />
+        </List.Item>
       ))}
     </List>
   );

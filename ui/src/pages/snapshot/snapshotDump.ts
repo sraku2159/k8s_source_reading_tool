@@ -1,5 +1,5 @@
 import { Code } from "@connectrpc/connect";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** スナップショット snapshotId の component のダンプの中を見るページの URL。 */
 export function snapshotDumpUrl(snapshotId: string, component: string): string {
@@ -14,6 +14,6 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** ダンプの中を見る操作 action（例: goroutine の一覧の取得）に失敗したときの文。 */
-export function describeDumpError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeDumpError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }

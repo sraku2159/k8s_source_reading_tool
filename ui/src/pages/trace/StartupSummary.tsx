@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { isStartup, startupProgress } from "./startup";
 import { formatClock } from "../../api/timestamp";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { stepNumber } from "./stepNumber";
 import { describeStep } from "./traceView";
 
@@ -22,16 +23,14 @@ export function StartupSummary({ trace }: { trace: Trace }) {
       {error === "" ? null : (
         <Alert color="danger" title="起動に失敗しました">
           <Stack gap="xs">
-            <Code block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {error}
-            </Code>
             <Text size="sm">
-              どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。このあと起動し直していなければ、
+              起動の途中で誤りが起きました。原因は「元の誤りを見る」で確かめられます。どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。このあと起動し直していなければ、
               <Anchor component={Link} to="/" inherit>
                 全体図
               </Anchor>
               でそのコンポーネントを押すと、最後のログと、プロセスが終わっていれば終了コードも見られます。
             </Text>
+            <ErrorDetail text={error} />
           </Stack>
         </Alert>
       )}

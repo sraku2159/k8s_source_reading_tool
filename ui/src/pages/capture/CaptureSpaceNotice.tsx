@@ -14,6 +14,7 @@ import {
   shortComponents,
 } from "./captureSpace";
 import type { CaptureSpace } from "./useCaptureSpace";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 記録を始める画面に出す、関数の入口のスナップショットの空きの見積もり（docs/decisions/0033-capture-space.md）。
@@ -25,11 +26,7 @@ export function CaptureSpaceNotice({ space }: { space: CaptureSpace }) {
     case "loading":
       return null;
     case "failed":
-      return (
-        <Alert color="danger" aria-label="スナップショットの空きの見積もりの失敗">
-          {space.message}
-        </Alert>
-      );
+      return <FailureAlert failure={space.failure} label="スナップショットの空きの見積もりの失敗" />;
     case "loaded":
       if (space.functions.length === 0) {
         return null;

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { failureMessage } from "../../api/failure";
+import { failureNotice } from "../../api/failure";
 import { SnapshotGoroutineSchema } from "../../gen/ui/v1/ui_pb";
 import { describeLoadValueError, filterGoroutines, parseGoroutine, putFirst } from "./dumpReader";
 
@@ -42,16 +42,18 @@ describe("putFirst", () => {
 });
 
 describe("describeLoadValueError", () => {
-  const describeError = (action: string, err: unknown) => failureMessage(action, err);
+  const describeError = failureNotice;
   it("asks to reopen the stack when the reference is no longer known", () => {
-    expect(describeLoadValueError(new ConnectError("value r1", Code.NotFound), describeError)).toContain(
-      "スタックを開き直してください",
-    );
+    expect(describeLoadValueError(new ConnectError("value r1", Code.NotFound), describeError)).toEqual({
+      text: expect.stringContaining("スタックを開き直してください"),
+      detail: "[not_found] value r1",
+    });
   });
   it("falls back to the general description", () => {
-    expect(describeLoadValueError(new ConnectError("boom", Code.Internal), describeError)).toBe(
-      "中身の読み込みに失敗しました（internal）: boom",
-    );
+    expect(describeLoadValueError(new ConnectError("boom", Code.Internal), describeError)).toEqual({
+      text: "中身の読み込みに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      detail: "[internal] boom",
+    });
   });
 });
 

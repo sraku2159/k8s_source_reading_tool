@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
@@ -51,6 +51,7 @@ import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./tra
 import { RetentionNote } from "./trace/RetentionNote";
 import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを処理の流れの順に並べ、workqueue で1回の処理にまとまった
@@ -130,11 +131,11 @@ function TraceSummary({
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{trace.message}</Alert>;
+      return <FailureAlert failure={trace.failure} />;
     case "loaded":
       return (
         <Stack gap="md">
-          {trace.reloadError ? <Alert color="danger">{trace.reloadError}</Alert> : null}
+          <FailureAlert failure={trace.reloadError} />
           <TraceContent
             trace={trace.trace}
             view={buildTraceView(trace.trace, { showUnrelated })}

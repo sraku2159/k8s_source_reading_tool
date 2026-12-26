@@ -220,7 +220,7 @@ export function ClusterControls({
             {lastRead
               ? "最後に起動したバージョンを読み直せませんでした。前に読んだものを出しています。"
               : "最後に起動したバージョンを読めませんでした。"}
-            <ErrorDetail text={clusterSources.message} />
+            <ErrorDetail text={clusterSources.failure.detail} />
           </Alert>
         ) : null}
         <Text size="sm" c="dimmed">
@@ -289,7 +289,7 @@ export function ClusterControls({
           onClose={() => setConfirming(undefined)}
         />
         <RunningOperationNote operation={operation} blocked="クラスタの起動、停止、データの初期化は始められません" />
-        {confirming ? null : <ActionError message={failure} />}
+        {confirming ? null : <ActionError failure={failure} />}
         {progress ? <ProgressStatus progress={progress} states={states} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>

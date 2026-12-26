@@ -1,6 +1,7 @@
 import { codeSearch, parentDir } from "../component/code";
 import { componentPagePath } from "../component/componentPageLinks";
 import type { JsonSchema } from "../submit/schema";
+import type { FailureNotice } from "../../api/failure";
 
 /*
  * 説明パネル（docs/decisions/0023-goal-driven-reading.md の「3. 説明パネル」）の純粋な関数。YAML の kind、
@@ -41,7 +42,7 @@ export interface DefinitionLink {
 export type PendingLookup =
   | { state: "loading" }
   | { state: "notBuilt"; component: string }
-  | { state: "failed"; message: string }
+  | { state: "failed"; failure: FailureNotice }
   | { state: "unavailable" };
 
 /** 定義を調べた結果。found は、コンポーネント component の参照先の links（確からしい順の候補。空なら見つからなかった）。 */

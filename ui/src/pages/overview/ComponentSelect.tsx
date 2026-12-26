@@ -1,7 +1,8 @@
 import { NativeSelect } from "@mantine/core";
 import { useState } from "react";
 import { useComponentList } from "./useComponentList";
-import { ReadFailure } from "../../ui/ReadFailure";
+import type { FailureNotice } from "../../api/failure";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** コンポーネントを選ぶ入力の状態。 */
 export interface ComponentChoice {
@@ -11,7 +12,7 @@ export interface ComponentChoice {
   options: readonly string[];
   choose: (component: string) => void;
   /** 一覧を読めなかったときの文。 */
-  listError?: string;
+  listError?: FailureNotice;
 }
 
 /**
@@ -27,7 +28,7 @@ export function useComponentChoice(initial = ""): ComponentChoice {
     selected: component || names[0] || "",
     options,
     choose: setComponent,
-    listError: components.state === "failed" ? components.message : undefined,
+    listError: components.state === "failed" ? components.failure : undefined,
   };
 }
 
@@ -47,5 +48,5 @@ export function ComponentSelect({ choice }: { choice: ComponentChoice }) {
 
 /** コンポーネントの一覧を読めなかったときの知らせ。読めていれば何も出さない。 */
 export function ComponentListError({ choice }: { choice: ComponentChoice }) {
-  return choice.listError ? <ReadFailure what="コンポーネントの一覧" detail={choice.listError} /> : null;
+  return <FailureAlert failure={choice.listError} />;
 }

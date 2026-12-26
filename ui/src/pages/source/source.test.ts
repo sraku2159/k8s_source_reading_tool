@@ -49,9 +49,10 @@ describe("rangeAround and widen", () => {
 
 describe("describeSourceError", () => {
   it("explains the code", () => {
-    expect(describeSourceError("ソースコードの読み込み", new ConnectError("not built", Code.NotFound))).toBe(
-      "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです（not_found）: not built",
-    );
+    expect(describeSourceError("ソースコードの読み込み", new ConnectError("not built", Code.NotFound))).toEqual({
+      text: "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです。",
+      detail: "[not_found] not built",
+    });
   });
 });
 

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Box,
   Button,
@@ -55,6 +54,8 @@ import { useObjectKinds, type KindList } from "./useObjectKinds";
 import { useSubmission, type Submission } from "./useSubmission";
 import { useSubmitGoal, type SubmitGoal } from "./useSubmitGoal";
 import { YamlEditor } from "./YamlEditor";
+import { FailureAlert } from "../../ui/FailureAlert";
+import type { FailureNotice } from "../../api/failure";
 
 /**
  * データの送信。「YAML を書く」「記録のしかたを選ぶ」「送る」の3つの手順に分け、一度に1つだけ出す（Stepper、
@@ -225,11 +226,7 @@ function GoalNotice({ goalId, goal }: { goalId: string; goal: SubmitGoal }) {
     case "loading":
       return <Loading>ゴールを取得中</Loading>;
     case "failed":
-      return (
-        <Alert color="danger" aria-label="ゴールを読めませんでした">
-          {goal.message}
-        </Alert>
-      );
+      return <FailureAlert failure={goal.failure} label="ゴールを読めませんでした" />;
     case "loaded":
       return (
         <Paper withBorder p="sm" radius="sm" aria-label="記録を入れるゴール">
@@ -270,7 +267,7 @@ function YamlStep({
     <Stack gap="md">
       <KindPicker list={list} selected={selected} onChoose={onChoose} />
       {template.state === "loading" ? <Loading>テンプレートを取得中</Loading> : null}
-      {template.state === "error" ? <Alert color="danger">{template.message}</Alert> : null}
+      {template.state === "error" ? <FailureAlert failure={template.failure} /> : null}
       {selected ? (
         <Grid gap="md">
           <Grid.Col span={{ base: 12, md: 7 }}>
@@ -453,7 +450,7 @@ function RecordingNotice({
 }: {
   status: RecordingStatus;
   stop: () => void;
-  stopError: string | undefined;
+  stopError: FailureNotice | undefined;
 }) {
   return (
     <>
@@ -475,7 +472,7 @@ function RecordingNotice({
         </Paper>
       ) : null}
       {status.state === "idle" && status.last ? <RecordingEndNote end={status.last} linkToTrace /> : null}
-      {stopError ? <Alert color="danger">{stopError}</Alert> : null}
+      <FailureAlert failure={stopError} />
     </>
   );
 }
@@ -493,7 +490,7 @@ function KindPicker({
     case "loading":
       return <Loading>種類を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.kinds.length === 0) {
         return (

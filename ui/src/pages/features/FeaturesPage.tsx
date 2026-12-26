@@ -1,9 +1,9 @@
-import { Alert } from "@mantine/core";
 import { useSearchParams } from "react-router";
 import { Loading } from "../../ui/Loading";
 import { DefinitionsSection } from "./DefinitionsSection";
 import { FeaturesView } from "./FeaturesView";
 import { useFeatures } from "./useFeatures";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** 詳しく出すコンポーネントを持つ、URL のクエリの名前。 */
 const componentParam = "component";
@@ -33,7 +33,7 @@ function Definitions({ page }: { page: ReturnType<typeof useFeatures> }) {
     case "loading":
       return <Loading>外の定義を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{page.definitions.message}</Alert>;
+      return <FailureAlert failure={page.definitions.failure} />;
     case "loaded":
       return (
         <DefinitionsSection

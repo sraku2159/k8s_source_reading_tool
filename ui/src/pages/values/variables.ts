@@ -162,7 +162,7 @@ export interface VariableRow {
   /** 値の元の1行の文字（行の説明に出す）。 */
   fullText: string;
   state: VariableState;
-  /** 読めなかった理由。state が read のときは空。 */
+  /** 読めなかった理由の元の文（unreadable、英語）か、読まなかった理由の説明（notRead）。state が read のときは空。 */
   reason: string;
   /** 代入する前の値かもしれない理由。確かな値では空。 */
   doubt: string;
@@ -215,7 +215,12 @@ export const doubtMark = "代入前の可能性";
 export interface RowFact {
   label: string;
   value: string;
+  /** value の元の文（英語）。開いたときだけ見せる（ErrorDetail）。 */
+  detail?: string;
 }
+
+/** 値を読めなかったことの説明。くわしい理由は、記録のしかた（eBPF か Delve）ごとの英語の文でしか分からない。 */
+const unreadableNote = "このときの値を読み取れませんでした。最適化で消えた変数か、記録した範囲の外にある値などです。";
 
 /**
  * 行を押すと出す説明。行では切ることのある名前、値、型の全文と、置き場所、値を読めなかったか読んでいない理由、代入する前の
@@ -227,7 +232,7 @@ export function rowFacts(row: VariableRow): RowFact[] {
     { label: "値", value: row.state === "unreadable" ? "" : row.fullText || row.summary },
     { label: "型", value: row.fullType },
     { label: "置き場所", value: describePlace(row.place) },
-    { label: "読めない理由", value: row.state === "unreadable" ? row.reason : "" },
+    ...(row.state === "unreadable" ? [{ label: "読めない理由", value: unreadableNote, detail: row.reason }] : []),
     { label: "読んでいない理由", value: row.state === "notRead" ? row.reason : "" },
     { label: doubtMark, value: row.doubt },
   ];

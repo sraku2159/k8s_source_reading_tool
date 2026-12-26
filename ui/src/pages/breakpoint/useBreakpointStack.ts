@@ -4,6 +4,7 @@ import type { Frame, FrameValues, Value } from "../../gen/common/v1/common_pb";
 import { type Loadable, useFetched } from "../../api/loadable";
 import type { LoadValue } from "../values/ValueTree";
 import { describeBreakpointError } from "./breakpoints";
+import { FailureError, plainNotice } from "../../api/failure";
 
 /**
  * 止まっている component のスタックと値を GetBreakpointStack で読む。key（止まりのキー）が変わったら読み直す。
@@ -33,12 +34,12 @@ export function useLoadBreakpointValue(component: string): LoadValue {
       breakpoints.loadBreakpointValue({ component, ref }).then(
         (res) => {
           if (!res.value) {
-            throw new Error("中身を読めませんでした（空の応答）");
+            throw new FailureError(plainNotice("中身を読めませんでした（空の応答）。"));
           }
           return res.value;
         },
         (err: unknown) => {
-          throw new Error(describeBreakpointError("中身の読み込み", err));
+          throw new FailureError(describeBreakpointError("中身の読み込み", err));
         },
       ),
     [breakpoints, component],

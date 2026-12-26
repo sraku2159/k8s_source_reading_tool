@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, NativeSelect, Paper, Stack, Text } from "@mantine/core";
+import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text } from "@mantine/core";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
@@ -10,6 +10,8 @@ import { RecordingEndNote } from "./RecordingEndNote";
 import { describeRecordingScope } from "./recordingScope";
 import { traceUrl } from "./traceList";
 import { useRecording, type RecordingStatus } from "./useRecording";
+import type { FailureNotice } from "../../api/failure";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 送信を待たずに記録を始めるボタンと、記録の途中ならその記録へのリンクと終えるボタン。kubectl など、画面の外から
@@ -38,8 +40,8 @@ interface RecordingControlViewProps {
   status: RecordingStatus;
   start: (goalId: string) => void;
   stop: () => void;
-  /** 始めるか終えるのに失敗したときの文。 */
-  error: string | undefined;
+  /** 始めるか終えるのに失敗したときの知らせ。 */
+  error: FailureNotice | undefined;
   /** 始めるか終える応答を待っているか。 */
   pending: boolean;
   /** 始めたトレースを入れられるゴール（開いているもの）。 */
@@ -98,7 +100,7 @@ function RecordingControlView({ status, start, stop, error, pending, goals }: Re
         <Text size="xs" c="dimmed">
           {describeRecordingScope(status)}
         </Text>
-        {error ? <Alert color="danger">{error}</Alert> : null}
+        <FailureAlert failure={error} />
       </Stack>
     </Paper>
   );

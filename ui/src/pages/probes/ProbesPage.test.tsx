@@ -226,7 +226,7 @@ describe("ProbesPage", () => {
     fireEvent.change(field(form, "ステップの種類"), { target: { value: "s" } });
     fireEvent.click(within(form).getByRole("button", { name: "足す" }));
     expect((await screen.findByRole("alert", { name: "操作の失敗" })).textContent).toBe(
-      '観測する箇所の追加に失敗しました。定義が正しくありません（invalid_argument）: probe "p": bad symbol',
+      '観測する箇所の追加に失敗しました。定義が正しくありません。元の誤りを見る[invalid_argument] probe "p": bad symbol',
     );
   });
 

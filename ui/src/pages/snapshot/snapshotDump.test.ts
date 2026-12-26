@@ -10,8 +10,11 @@ describe("snapshotDumpUrl", () => {
 
 describe("describeDumpError", () => {
   it("explains failed_precondition", () => {
-    expect(describeDumpError("goroutine の一覧の取得", new ConnectError("no reader", Code.FailedPrecondition))).toBe(
-      "goroutine の一覧の取得に失敗しました。ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません（failed_precondition）: no reader",
+    expect(describeDumpError("goroutine の一覧の取得", new ConnectError("no reader", Code.FailedPrecondition))).toEqual(
+      {
+        text: "goroutine の一覧の取得に失敗しました。ダンプを開けません。コンポーネントごとのコンテナを使って起動していないか、ダンプを置いたコンテナが動いていません。",
+        detail: "[failed_precondition] no reader",
+      },
     );
   });
 });

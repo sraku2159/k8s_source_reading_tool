@@ -6,6 +6,8 @@ import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
 import { defaultRuns, maxRuns, parseRuns, type MeasurementStatus } from "./overhead";
 import type { useOverheadMeasurement } from "./useOverheadMeasurement";
+import { FailureAlert, FailureText } from "../../ui/FailureAlert";
+import { unexplainedNotice } from "../../api/failure";
 
 /**
  * 追跡のオーバーヘッドを測る（docs/requirements.md の手順2、#396）。送信と同じマニフェストを、追跡しないで runs 回、
@@ -70,7 +72,7 @@ export function OverheadMeasure({
               </Group>
             )}
           />
-          {startError ? <Alert color="danger">{startError}</Alert> : null}
+          <FailureAlert failure={startError} />
           <MeasurementView status={status} refresh={refresh} />
         </Stack>
       </form>
@@ -90,7 +92,7 @@ function StatusLine({
 }) {
   const content = (
     <Group gap="sm">
-      <Text size="sm" style={{ flex: "1 1 20em" }}>
+      <Text component="div" size="sm" style={{ flex: "1 1 20em" }}>
         {children}
       </Text>
       {actions}
@@ -118,7 +120,7 @@ function TraceLink({ traceId, children }: { traceId: string; children: ReactNode
 function MeasurementView({ status, refresh }: { status: MeasurementStatus; refresh: () => void }) {
   switch (status.state) {
     case "unknown":
-      return status.message ? (
+      return status.failure ? (
         <StatusLine
           alert
           actions={
@@ -127,7 +129,7 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
             </Button>
           }
         >
-          {status.message}
+          <FailureText failure={status.failure} />
         </StatusLine>
       ) : null;
     case "idle":
@@ -152,7 +154,9 @@ function MeasurementView({ status, refresh }: { status: MeasurementStatus; refre
             status.traceId ? <TraceLink traceId={status.traceId}>記録したトレース {status.traceId}</TraceLink> : null
           }
         >
-          {status.name} のオーバーヘッドの測定に失敗しました: {status.error}
+          <FailureText
+            failure={unexplainedNotice(`${status.name} のオーバーヘッドの測定に失敗しました`, status.error)}
+          />
         </StatusLine>
       );
   }

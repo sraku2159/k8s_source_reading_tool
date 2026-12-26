@@ -65,8 +65,9 @@ describe("parseFunctionName", () => {
 describe("describeDetailedError", () => {
   it("explains the code", () => {
     const err = new ConnectError("limit 21 is out of range 1..20 (0 for 3)", Code.InvalidArgument);
-    expect(describeDetailedError("関数の指定", err)).toBe(
-      "関数の指定に失敗しました。指定が正しくありません（invalid_argument）: limit 21 is out of range 1..20 (0 for 3)",
-    );
+    expect(describeDetailedError("関数の指定", err)).toEqual({
+      text: "関数の指定に失敗しました。指定が正しくありません。",
+      detail: "[invalid_argument] limit 21 is out of range 1..20 (0 for 3)",
+    });
   });
 });

@@ -182,7 +182,7 @@ func skewResultToProto(r domain.SkewResult) *uiv1.VersionSkew {
 }
 
 func componentVersionToProto(v domain.ComponentVersion) *uiv1.ComponentVersion {
-	out := &uiv1.ComponentVersion{UnknownReason: v.Unknown}
+	out := &uiv1.ComponentVersion{UnknownReason: v.Unknown, UnknownDetail: v.UnknownDetail}
 	if v.Unknown == "" {
 		out.Version = v.Version.String()
 	}

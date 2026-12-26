@@ -321,7 +321,7 @@ describe("rowFacts", () => {
   it("explains a value that was not read, and a value that may be from before the assignment", () => {
     expect(facts({ unreadable: "optimized away" })).toEqual([
       ["名前", "err"],
-      ["読めない理由", "optimized away"],
+      ["読めない理由", expect.stringContaining("読み取れませんでした")],
     ]);
     expect(facts({ type: "string", text: "(string len 12, not read)" })).toContainEqual([
       "読んでいない理由",

@@ -1,19 +1,19 @@
 import { Code } from "@connectrpc/connect";
-import { failureMessage } from "../../api/failure";
+import { failureNotice, type FailureNotice } from "../../api/failure";
 import type { DiskEntry, DiskEstimate, DiskVersion, GetBuildSpaceResponse } from "../../gen/ui/v1/ui_pb";
 import { formatBytes } from "../../api/bytes";
 import { shortCommit } from "../source/source";
 
 /** 読めなかったときの文。 */
-export function describeDiskError(action: string, err: unknown): string {
-  return failureMessage(action, err, {
+export function describeDiskError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, {
     [Code.FailedPrecondition]: "このバックエンドの起動のしかたでは使えません",
   });
 }
 
 /** 消せなかったときの文。 */
-export function describeRemoveError(action: string, err: unknown): string {
-  return failureMessage(action, err, {
+export function describeRemoveError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, {
     [Code.FailedPrecondition]:
       "選んだものの中に、いま使っているか、残すものがあります。何も消していません。一覧を取り直したので、選び直してください",
     [Code.Aborted]: "クラスタの操作の途中です。何も消していません。終わってからもう一度試してください",

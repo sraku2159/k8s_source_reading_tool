@@ -95,7 +95,7 @@ describe("OverheadMeasure", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "測る" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "オーバーヘッドの測定の開始に失敗しました。オーバーヘッドを測っている途中か、記録の途中です。終わってから試してください（already_exists）: recording",
+      "オーバーヘッドの測定の開始に失敗しました。オーバーヘッドを測っている途中か、記録の途中です。終わってから試してください。元の誤りを見る[already_exists] recording",
     );
   });
 
@@ -110,7 +110,9 @@ describe("OverheadMeasure", () => {
       }),
     });
     const alert = await screen.findByLabelText("オーバーヘッドの測定の状態");
-    expect(alert.textContent).toContain("web のオーバーヘッドの測定に失敗しました: watch timed out");
+    expect(alert.textContent).toContain(
+      "web のオーバーヘッドの測定に失敗しました。原因は「元の誤りを見る」で確かめてください。元の誤りを見るwatch timed out",
+    );
     expect(screen.getByRole("link", { name: "記録したトレース t3" }).getAttribute("href")).toBe("/traces/t3");
   });
 
@@ -125,7 +127,7 @@ describe("OverheadMeasure", () => {
       },
     });
     expect((await screen.findByLabelText("オーバーヘッドの測定の状態")).textContent).toContain(
-      "オーバーヘッドの測定の状態の取得に失敗しました。バックエンドにつながりません（unavailable）: down",
+      "オーバーヘッドの測定の状態の取得に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] down",
     );
     fail = false;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "読み直す" })));

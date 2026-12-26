@@ -1,6 +1,7 @@
-import { Alert, Anchor, Button, Code, Group, List, Paper, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Group, List, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { SubmitObjectResponse } from "../../gen/ui/v1/ui_pb";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { traceListUrl, traceUrl } from "../trace/traceList";
@@ -9,6 +10,7 @@ import { SubmittingView } from "./SubmittingView";
 import { FactList } from "../../ui/FactList";
 import { describeRecordingFailure, kindLabel, operations, type Operation } from "./submit";
 import type { Submission, SubmittedManifest } from "./useSubmission";
+import { FailureText } from "../../ui/FailureAlert";
 
 /**
  * 送信の進み具合と結果。記録を始められなかったときは理由と、同じマニフェストを記録なしで送り直すボタンを出す。
@@ -32,7 +34,9 @@ export function SubmissionView({
       return (
         <Alert color="danger" aria-label="送信の失敗">
           <Stack gap="xs">
-            <Text size="sm">{submission.message}</Text>
+            <Text component="div" size="sm">
+              <FailureText failure={submission.failure} />
+            </Text>
             {submission.recording ? (
               <Text size="sm" aria-label="失敗した送信の記録">
                 この送信のために始めた記録（
@@ -57,9 +61,7 @@ export function SubmissionView({
                 <List.Item key={i}>{describeRecordingFailure(f)}</List.Item>
               ))}
             </List>
-            <Text size="sm">
-              詳しく: <Code style={{ overflowWrap: "anywhere" }}>{submission.message}</Code>
-            </Text>
+            <ErrorDetail text={submission.detail} />
             {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
             <Group gap="sm">
               <Text size="sm">記録しないで送ると、この送信のトレースは残りません。</Text>

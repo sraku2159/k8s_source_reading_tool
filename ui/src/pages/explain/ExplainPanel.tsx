@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Box, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Anchor, Badge, Box, Group, Stack, Tabs, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { EmptyState } from "../../ui/EmptyState";
@@ -22,6 +22,7 @@ import {
 import { useReferences, type ReferencesAnswer } from "./useReferences";
 import type { UsageQuery } from "./usage";
 import { UsageTab } from "./UsageTab";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 関連のタブで調べること。key が変わると調べ直す。component は、まだビルドしていないときに出すコンポーネントの名前。
@@ -102,7 +103,7 @@ function RelatedTab({ query }: { query: RelatedQuery }) {
         </EmptyState>
       );
     case "failed":
-      return <Alert color="danger">{lookup.message}</Alert>;
+      return <FailureAlert failure={lookup.failure} />;
     case "found":
       if (!lookup.searched) {
         return <EmptyState kind="reason">{relatedNotSearched(query.subject)}</EmptyState>;
@@ -180,7 +181,7 @@ function DefinitionTab({ definition }: { definition: DefinitionLookup }) {
         </EmptyState>
       );
     case "failed":
-      return <Alert color="danger">{definition.message}</Alert>;
+      return <FailureAlert failure={definition.failure} />;
     case "found":
       return <DefinitionLinks component={definition.component} links={definition.links} />;
   }

@@ -2262,6 +2262,8 @@ message ComponentVersion {
   string version = 1;
   // unknown_reason は、バージョンが分からない理由。分かっていれば空。
   string unknown_reason = 2;
+  // unknown_detail は、unknown_reason の元の誤りの文（英語）。なければ空。
+  string unknown_detail = 3;
 }
 
 message GetDefinitionsRequest {}

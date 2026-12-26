@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { codeName } from "../../api/failure";
+import { FailureError, plainNotice, originalError, type FailureNotice } from "../../api/failure";
 import type { Frame, FrameValues, Value } from "../../gen/common/v1/common_pb";
 import type { SnapshotGoroutine } from "../../gen/ui/v1/ui_pb";
 
@@ -15,10 +15,10 @@ export interface DumpReader {
   component: string;
   goroutines(signal: AbortSignal): Promise<SnapshotGoroutine[]>;
   stack(goroutine: bigint, signal: AbortSignal): Promise<{ frames: Frame[]; values: FrameValues[] }>;
-  /** まだ読んでいない値の中身を読む。読めなかったときは、表示する文を持つ Error で reject する。 */
+  /** まだ読んでいない値の中身を読む。読めなかったときは、表示する知らせを持つ FailureError で reject する。 */
   loadValue(ref: string): Promise<Value>;
-  /** 操作 action（例: スタックの取得）に失敗したときの文。 */
-  describeError(action: string, err: unknown): string;
+  /** 操作 action（例: スタックの取得）に失敗したときの知らせ。 */
+  describeError(action: string, err: unknown): FailureNotice;
 }
 
 /** 一度に並べる goroutine の数の上限。kube-apiserver は数千の goroutine を持つことがあるので、超えた分は絞り込んでもらう。 */
@@ -65,10 +65,13 @@ export function putFirst(goroutines: readonly SnapshotGoroutine[], first: bigint
  * 値の中身を読めなかったときの文。not_found は、使われないまま時間がたってダンプを開き直したため、前に受け取った
  * 参照が使えなくなったことを表す。ほかの種類は describeError に任せる。
  */
-export function describeLoadValueError(err: unknown, describeError: DumpReader["describeError"]): string {
+export function describeLoadValueError(err: unknown, describeError: DumpReader["describeError"]): FailureNotice {
   const e = ConnectError.from(err);
   if (e.code === Code.NotFound) {
-    return `中身を読めませんでした。ダンプを開き直したため、この値はもう読めません。スタックを開き直してください（${codeName(e.code)}）`;
+    return {
+      text: "中身を読めませんでした。ダンプを開き直したため、この値はもう読めません。スタックを開き直してください。",
+      detail: originalError(e),
+    };
   }
   return describeError("中身の読み込み", err);
 }
@@ -81,12 +84,12 @@ export function loadedValue(
   return load.then(
     (res) => {
       if (!res.value) {
-        throw new Error("中身を読めませんでした（空の応答）");
+        throw new FailureError(plainNotice("中身を読めませんでした（空の応答）。"));
       }
       return res.value;
     },
     (err: unknown) => {
-      throw new Error(describeLoadValueError(err, describeError));
+      throw new FailureError(describeLoadValueError(err, describeError));
     },
   );
 }

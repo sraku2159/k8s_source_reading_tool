@@ -5,6 +5,7 @@ import { useReloadable, type Loadable } from "../../api/loadable";
 import { UnsavedProbesSchema, type Goal, type GoalBreakpointFailure, type UnsavedProbes } from "../../gen/ui/v1/ui_pb";
 import { changeNote, type ChangeNote } from "../probes/changeNote";
 import { describeGoalError } from "./goals";
+import type { FailureNotice } from "../../api/failure";
 
 /*
  * 読んでいるゴール（バックエンドの今のゴール。docs/decisions/0031-goal-store.md の「今のゴールを選ぶ操作とやめる操作」）。
@@ -22,10 +23,10 @@ export type ReadResult =
   | { state: "opened"; failures: GoalBreakpointFailure[]; probeNote: ChangeNote | undefined }
   | { state: "unsaved"; probes: UnsavedProbes }
   | { state: "unavailable" }
-  | { state: "failed"; message: string };
+  | { state: "failed"; failure: FailureNotice };
 
 /** leave の結果のうち、知らせるもの。ない（すべて済んだ）ときは undefined。 */
-export type LeaveNotice = { state: "failed"; message: string } | { state: "not-applied"; note: ChangeNote };
+export type LeaveNotice = { state: "failed"; failure: FailureNotice } | { state: "not-applied"; note: ChangeNote };
 
 export interface CurrentGoalValue {
   current: Loadable<{ goal: Goal | undefined }>;
@@ -113,7 +114,7 @@ export function CurrentGoalProvider({ pathname, children }: { pathname: string; 
               setLeaveNotice(note ? { state: "not-applied", note } : undefined);
             },
             (err: unknown) =>
-              setLeaveNotice({ state: "failed", message: describeGoalError("読んでいるゴールをやめること", err) }),
+              setLeaveNotice({ state: "failed", failure: describeGoalError("読んでいるゴールをやめること", err) }),
           ),
         ),
     };
@@ -125,7 +126,7 @@ export function CurrentGoalProvider({ pathname, children }: { pathname: string; 
 function readFailure(err: unknown): ReadResult {
   const e = ConnectError.from(err);
   if (e.code !== Code.FailedPrecondition) {
-    return { state: "failed", message: describeGoalError("ゴールの切り替え", err) };
+    return { state: "failed", failure: describeGoalError("ゴールの切り替え", err) };
   }
   const probes = e.findDetails(UnsavedProbesSchema)[0];
   return probes ? { state: "unsaved", probes } : { state: "unavailable" };

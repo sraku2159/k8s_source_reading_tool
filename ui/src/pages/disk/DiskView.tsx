@@ -12,6 +12,8 @@ import { usedPercent } from "./disk";
 import { versionKey, type RemovalPlan } from "./removal";
 import { RemovalPanel } from "./RemovalPanel";
 import { DiskOthersTable, DiskVersionsTable } from "./DiskTables";
+import { FailureAlert } from "../../ui/FailureAlert";
+import type { FailureNotice } from "../../api/failure";
 
 /** ディスクの使用量の一覧のページの中身。counting は、数え直している途中か。 */
 export function DiskView({
@@ -61,7 +63,7 @@ export function DiskView({
 interface RemovalProps {
   removing: boolean;
   removed?: string;
-  removeError?: string;
+  removeError?: FailureNotice;
   onRemove: (plan: RemovalPlan) => void;
 }
 
@@ -109,7 +111,7 @@ function DiskUsage({ list, ...removal }: { list: Loadable<{ usage: GetDiskUsageR
     case "loading":
       return <Loading>大きさを数えています。バージョンが多いと、時間がかかることがあります</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       return (
         <>

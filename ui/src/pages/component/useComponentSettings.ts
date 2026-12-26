@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
-import { noEdits, pruneEdits, rebuildEnd, settingsErrorMessage, type Edits } from "./settings";
+import { noEdits, pruneEdits, rebuildEnd, settingsNotice, type Edits } from "./settings";
+import type { FailureNotice } from "../../api/failure";
 
 /** 設定値の読み込みの結果と、画面で変えた値。 */
 export interface SettingsState {
   /** 最後に読めた設定値。まだ読めていなければ持たない。 */
   res?: GetComponentSettingsResponse;
-  /** 最後の読み込みの誤り（画面に出す文）。読めたら消える。 */
-  error?: string;
+  /** 最後の読み込みの失敗の知らせ。読めたら消える。 */
+  error?: FailureNotice;
   edits: Edits;
 }
 
@@ -42,7 +43,7 @@ export function useComponentSettings(component: string): ComponentSettings {
         },
         (err: unknown) => {
           if (id === latest.current && !signal?.aborted) {
-            setState((prev) => ({ ...current(prev, component), error: settingsErrorMessage(err, component) }));
+            setState((prev) => ({ ...current(prev, component), error: settingsNotice(err, component) }));
           }
         },
       );

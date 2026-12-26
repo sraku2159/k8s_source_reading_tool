@@ -1,6 +1,12 @@
 import { Code } from "@connectrpc/connect";
 import type { Snapshot } from "../../gen/ui/v1/ui_pb";
-import { domainErrorKind, failureMessage, type FailureReasons } from "../../api/failure";
+import {
+  domainErrorKind,
+  originalError,
+  failureNotice,
+  type FailureNotice,
+  type FailureReasons,
+} from "../../api/failure";
 
 /** スナップショットのページの URL。id があれば、その行へのアンカー（#）を付ける。 */
 export function snapshotsUrl(id?: string): string {
@@ -45,9 +51,9 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** スナップショットの操作 action（例: スナップショットの取得）に失敗したときの文。 */
-export function describeSnapshotError(action: string, err: unknown): string {
+export function describeSnapshotError(action: string, err: unknown): FailureNotice {
   if (domainErrorKind(err) === "debugger-attached") {
-    return `${action}に失敗しました。${debuggerAttachedReason}`;
+    return { text: `${action}に失敗しました。${debuggerAttachedReason}。`, detail: originalError(err) };
   }
-  return failureMessage(action, err, codeDescriptions);
+  return failureNotice(action, err, codeDescriptions);
 }

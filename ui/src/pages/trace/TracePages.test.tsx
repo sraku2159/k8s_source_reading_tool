@@ -85,7 +85,7 @@ describe("TraceListPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの一覧の取得に失敗しました。バックエンドにつながりません（unavailable）: store is down",
+      "トレースの一覧の取得に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] store is down",
     );
   });
 });
@@ -368,7 +368,7 @@ describe("TracePage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの取得に失敗しました。トレースが見つかりません（not_found）: trace nope",
+      "トレースの取得に失敗しました。トレースが見つかりません。元の誤りを見る[not_found] trace nope",
     );
   });
 });
@@ -388,7 +388,7 @@ describe("TracePage of a failed submission", () => {
     open("/traces/t1", { getTrace: () => ({ trace: refused(unknown) }) });
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("この送信に失敗しました");
-    expect(alert.textContent).toContain("selector does not match");
+    expect(within(alert).getByText("selector does not match").closest("details")?.open).toBe(false);
     expect(alert.textContent).toContain(text);
   });
 });
@@ -416,7 +416,12 @@ describe("TracePage of a start", () => {
     expect(screen.getByText("クラスタの起動の記録（コンポーネント 3 個）", { exact: false })).toBeTruthy();
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("起動に失敗しました");
-    expect(alert.textContent).toContain('start "kube-controller-manager": exited with code 1');
+    expect(alert.textContent).toContain("起動の途中で誤りが起きました");
+    expect(
+      within(alert)
+        .getByText(/exited with code 1/)
+        .closest("details")?.open,
+    ).toBe(false);
     const last = screen.getByRole("region", { name: "コンポーネントごとの最後のステップ" });
     expect(
       within(last)

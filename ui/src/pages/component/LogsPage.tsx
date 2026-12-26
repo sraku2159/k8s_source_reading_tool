@@ -1,10 +1,11 @@
-import { Alert, Box, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Box, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { EmptyState } from "../../ui/EmptyState";
 import { describeLogError, filterLogLines, formatLogTime, maxLogLines, parseLogKind, type LogKind } from "./logLines";
 import { Loading } from "../../ui/Loading";
 import { useLogs } from "./useLogs";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /** 一番下から、この幅（px）までにいれば、一番下を見ているとみなす。 */
 const bottomSlackPx = 8;
@@ -78,7 +79,7 @@ function LogView({ component, kind }: { component: string; kind: LogKind }) {
 
   return (
     <>
-      {logs.error ? <Alert color="danger">{describeLogError(component, logs.error)}</Alert> : null}
+      {logs.error ? <FailureAlert failure={describeLogError(component, logs.error)} /> : null}
       {logs.dropped > 0 ? (
         <Text size="sm" c="dimmed" aria-label="省いた行">
           古い {logs.dropped} 行は省いています。新しい {maxLogLines} 行だけを表示しています。

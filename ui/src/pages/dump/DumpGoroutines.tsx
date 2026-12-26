@@ -1,4 +1,4 @@
-import { Alert, Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { Badge, Box, Button, Code, Group, Paper, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useCallback, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { Glyph } from "../../ui/Glyph";
@@ -19,6 +19,7 @@ import {
   putFirst,
 } from "./dumpReader";
 import { useDumpGoroutines, useDumpStack } from "./useDump";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * ダンプを取った瞬間の goroutine を左に並べ、選んだ goroutine のスタックと、各フレームの引数とローカル変数を右のパネルに
@@ -79,7 +80,7 @@ function GoroutineList({
     case "loading":
       return <Loading>ダンプを開いて goroutine の一覧を取得中です。初めて開くときは時間がかかることがあります</Loading>;
     case "failed":
-      return <Alert color="danger">{goroutines.message}</Alert>;
+      return <FailureAlert failure={goroutines.failure} />;
     case "loaded": {
       const matched = putFirst(filterGoroutines(goroutines.goroutines, query), entry);
       const shown = matched.slice(0, goroutineLimit);
@@ -178,7 +179,7 @@ function StackView({ reader, goroutine }: { reader: DumpReader; goroutine: bigin
         {label}
       </Text>
       {stack.state === "loading" ? <Loading>スタックを取得中</Loading> : null}
-      {stack.state === "failed" ? <Alert color="danger">{stack.message}</Alert> : null}
+      {stack.state === "failed" ? <FailureAlert failure={stack.failure} /> : null}
       {stack.state === "loaded" ? (
         <>
           <StackFrames

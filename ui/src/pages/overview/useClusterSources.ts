@@ -1,9 +1,11 @@
 import { useCallback } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
-import { errorText } from "../../api/failure";
+import { readNotice } from "../../api/failure";
 import { useReloadable, type Loadable } from "../../api/loadable";
 import { LaunchMode, type ComponentSource, type RestoreProblem } from "../../gen/ui/v1/ui_pb";
 import { kubernetesSource } from "./kubernetesVersion";
+
+const readFailure = (err: unknown) => readNotice("最後に起動したバージョン", err);
 
 /**
  * 参照先を読んだ結果。sources はコンポーネントごとの、最後に成功したビルドの参照先（まだなければ空）、lastStarted は、最後の
@@ -46,7 +48,7 @@ export function useClusterSources(): ClusterSources {
       })),
     [cluster],
   );
-  const { value, reload } = useReloadable(fetch, errorText);
+  const { value, reload } = useReloadable(fetch, readFailure);
   useEvents("cluster-progress", (p) => {
     if (p.status === "succeeded" || p.status === "failed") {
       reload();

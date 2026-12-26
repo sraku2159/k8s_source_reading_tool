@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { domainErrorHeader } from "../../api/failure";
-import { recordingEnded, startFailureMessage, stopFailureMessage, toRecordingStatus } from "./useRecording";
+import { domainErrorHeader, plainNotice } from "../../api/failure";
+import { recordingEnded, startFailureNotice, stopFailureNotice, toRecordingStatus } from "./useRecording";
 
 describe("toRecordingStatus", () => {
   it("reads the recording trace, or idle", () => {
@@ -19,37 +19,41 @@ describe("recordingEnded", () => {
     expect(recordingEnded("t1", { state: "idle" })).toBe(true);
     expect(recordingEnded("t1", { state: "recording", traceId: "t2", startup: [] })).toBe(true);
     expect(recordingEnded("t1", { state: "recording", traceId: "t1", startup: [] })).toBe(false);
-    expect(recordingEnded("t1", { state: "unknown", message: "down" })).toBe(false);
+    expect(recordingEnded("t1", { state: "unknown", failure: plainNotice("down") })).toBe(false);
   });
 });
 
-describe("startFailureMessage", () => {
+describe("startFailureNotice", () => {
   it("is not a failure when another recording is running", () => {
-    expect(startFailureMessage(new ConnectError("in progress", Code.AlreadyExists))).toBeUndefined();
+    expect(startFailureNotice(new ConnectError("in progress", Code.AlreadyExists))).toBeUndefined();
   });
 
   it("says no component is running on failed_precondition, unless the error names another reason", () => {
-    expect(startFailureMessage(new ConnectError("not ready", Code.FailedPrecondition))).toBe(
-      "記録の開始に失敗しました。動いているコンポーネントがないので、記録を始められません（failed_precondition）: not ready",
-    );
+    expect(startFailureNotice(new ConnectError("not ready", Code.FailedPrecondition))).toEqual({
+      text: "記録の開始に失敗しました。動いているコンポーネントがないので、記録を始められません。",
+      detail: "[failed_precondition] not ready",
+    });
     const tracefs = new ConnectError("no tracefs", Code.FailedPrecondition, { [domainErrorHeader]: "tracefs-missing" });
-    expect(startFailureMessage(tracefs)).toBe(
-      "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません（failed_precondition）: no tracefs",
-    );
+    expect(startFailureNotice(tracefs)).toEqual({
+      text: "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません。",
+      detail: "[failed_precondition] no tracefs",
+    });
   });
 
   it("says the picked goal is gone on not_found", () => {
-    expect(startFailureMessage(new ConnectError("no goal g1", Code.NotFound))).toBe(
-      "記録の開始に失敗しました。選んだゴールが見つかりません。ほかのタブで消したかもしれません（not_found）: no goal g1",
-    );
+    expect(startFailureNotice(new ConnectError("no goal g1", Code.NotFound))).toEqual({
+      text: "記録の開始に失敗しました。選んだゴールが見つかりません。ほかのタブで消したかもしれません。",
+      detail: "[not_found] no goal g1",
+    });
   });
 });
 
-describe("stopFailureMessage", () => {
+describe("stopFailureNotice", () => {
   it("is not a failure when the recording had already ended", () => {
-    expect(stopFailureMessage(new ConnectError("no recording", Code.NotFound))).toBeUndefined();
-    expect(stopFailureMessage(new ConnectError("down", Code.Unavailable))).toBe(
-      "記録の停止に失敗しました。バックエンドにつながりません（unavailable）: down",
-    );
+    expect(stopFailureNotice(new ConnectError("no recording", Code.NotFound))).toBeUndefined();
+    expect(stopFailureNotice(new ConnectError("down", Code.Unavailable))).toEqual({
+      text: "記録の停止に失敗しました。バックエンドにつながりません。",
+      detail: "[unavailable] down",
+    });
   });
 });

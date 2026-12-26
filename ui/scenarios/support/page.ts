@@ -1,5 +1,5 @@
 // 画面の操作で共通に使う部品。
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { namePrefix } from "./env";
 
 /** ページで出た誤り（console.error と捕まえられなかった例外）を集める。最後に expect(errors).toEqual([]) で確かめる。 */
@@ -12,6 +12,20 @@ export function collectErrors(page: Page): string[] {
   });
   page.on("pageerror", (err) => errors.push(err.message));
   return errors;
+}
+
+/**
+ * notice（失敗の知らせ）が、元の誤り（英語）を閉じたまま出し、「元の誤りを見る」を押すと original を読めることを確かめる（#1036）。
+ * 見えている文には、英語の文（空白で区切った英単語が4つ以上続く所）がないことも確かめる。
+ */
+export async function expectOriginalOnOpen(notice: Locator, original: string | RegExp): Promise<void> {
+  const text = notice.locator("details pre");
+  await expect(text).toBeHidden();
+  expect(await notice.innerText(), "見えている文に英語の文がない").not.toMatch(/[a-z]+(?: [a-z]+){3,}/i);
+  // 説明の文にも「元の誤りを見る」と書いてあることがあるので、文字ではなく、開く所の要素（summary）で探す。
+  await notice.locator("summary").click();
+  await expect(text).toBeVisible();
+  await expect(text).toContainText(original);
 }
 
 /** 全体図で、name のコンポーネントの状態の表示。 */

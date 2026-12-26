@@ -4,7 +4,7 @@ import {
   currentContent,
   discardUnsaved,
   hasUnsaved,
-  saveEditErrorMessage,
+  saveEditNotice,
   savedAs,
   startEdit,
   withDraft,
@@ -41,10 +41,11 @@ describe("EditSession", () => {
   });
 });
 
-describe("saveEditErrorMessage", () => {
+describe("saveEditNotice", () => {
   it("says why for not_found", () => {
-    expect(saveEditErrorMessage(new ConnectError("no build", Code.NotFound))).toBe(
-      "バージョンを残すのに失敗しました。まだビルドしていないか、もとにしたバージョンが見つかりません（not_found）: no build",
-    );
+    expect(saveEditNotice(new ConnectError("no build", Code.NotFound))).toEqual({
+      text: "バージョンを残すのに失敗しました。まだビルドしていないか、もとにしたバージョンが見つかりません。",
+      detail: "[not_found] no build",
+    });
   });
 });

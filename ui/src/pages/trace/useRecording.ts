@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import type { SubmittedObject } from "../../gen/trace/v1/trace_pb";
 import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
@@ -26,22 +26,22 @@ const startReasons: FailureReasons = {
  * 記録の開始（StartRecording）の誤りを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
  * 出せばよいので失敗とせず、undefined を返す。
  */
-export function startFailureMessage(err: unknown): string | undefined {
+export function startFailureNotice(err: unknown): FailureNotice | undefined {
   if (ConnectError.from(err).code === Code.AlreadyExists) {
     return undefined;
   }
-  return failureMessage("記録の開始", err, startReasons);
+  return failureNotice("記録の開始", err, startReasons);
 }
 
 /**
  * 記録の停止（StopRecording）の誤りを、画面に出す文にする。止める前に記録が終わっていたとき（not_found）は、
  * 止まっているので失敗とせず、undefined を返す。
  */
-export function stopFailureMessage(err: unknown): string | undefined {
+export function stopFailureNotice(err: unknown): FailureNotice | undefined {
   if (ConnectError.from(err).code === Code.NotFound) {
     return undefined;
   }
-  return failureMessage("記録の停止", err, stopReasons);
+  return failureNotice("記録の停止", err, stopReasons);
 }
 
 /**
@@ -50,7 +50,7 @@ export function stopFailureMessage(err: unknown): string | undefined {
  * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。
  */
 export type RecordingStatus =
-  | { state: "unknown"; message?: string }
+  | { state: "unknown"; failure?: FailureNotice }
   | { state: "idle"; last?: RecordingEnd }
   | {
       state: "recording";
@@ -108,8 +108,8 @@ export interface UseRecordingOptions {
 export function useRecording({ active = true, once = false, intervalMs = 2000 }: UseRecordingOptions = {}) {
   const { traces } = useApi();
   const [status, setStatus] = useState<RecordingStatus>({ state: "unknown" });
-  const [startError, setStartError] = useState<string>();
-  const [stopError, setStopError] = useState<string>();
+  const [startError, setStartError] = useState<FailureNotice>();
+  const [stopError, setStopError] = useState<FailureNotice>();
   const [pending, setPending] = useState(false);
   const [tick, setTick] = useState(0);
 
@@ -123,7 +123,7 @@ export function useRecording({ active = true, once = false, intervalMs = 2000 }:
         },
         (err: unknown) => {
           if (!signal.aborted) {
-            setStatus({ state: "unknown", message: failureMessage("記録の状態の取得", err) });
+            setStatus({ state: "unknown", failure: failureNotice("記録の状態の取得", err) });
           }
         },
       ),
@@ -151,7 +151,7 @@ export function useRecording({ active = true, once = false, intervalMs = 2000 }:
   }, [active, once, intervalMs, read, tick]);
 
   /** request を送り、誤りを failure で文にして返す（失敗でなければ undefined）。応答を待つあいだは pending にし、終わったら読み直す。 */
-  const send = (request: () => Promise<unknown>, failure: (err: unknown) => string | undefined) => {
+  const send = (request: () => Promise<unknown>, failure: (err: unknown) => FailureNotice | undefined) => {
     setStartError(undefined);
     setStopError(undefined);
     setPending(true);
@@ -168,10 +168,10 @@ export function useRecording({ active = true, once = false, intervalMs = 2000 }:
   };
   /** goalId を渡すと、始めたトレースをそのゴールに入れる（空ならどのゴールにも入れない）。 */
   const start = (goalId = "") => {
-    void send(() => traces.startRecording({ goalId }), startFailureMessage).then(setStartError);
+    void send(() => traces.startRecording({ goalId }), startFailureNotice).then(setStartError);
   };
   const stop = () => {
-    void send(() => traces.stopRecording({}), stopFailureMessage).then(setStopError);
+    void send(() => traces.stopRecording({}), stopFailureNotice).then(setStopError);
   };
   const refresh = () => setTick((t) => t + 1);
   return { status, refresh, start, stop, startError, stopError, pending };

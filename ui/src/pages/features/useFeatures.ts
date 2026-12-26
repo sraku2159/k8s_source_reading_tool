@@ -1,7 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import { useCallback, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureReasons } from "../../api/failure";
 import { useAction, useReloadable } from "../../api/loadable";
 import type { ComponentFeatures } from "../../gen/ui/v1/ui_pb";
 import { shortCommit } from "../source/source";
@@ -13,7 +13,7 @@ const reasons: FailureReasons = {
   [Code.FailedPrecondition]: "このバックエンドの起動のしかたでは使えません",
 };
 
-const describe = (action: string, err: unknown) => failureMessage(action, err, reasons);
+const describe = (action: string, err: unknown) => failureNotice(action, err, reasons);
 const listFailure = (err: unknown) => describe("使える機能の一覧の取得", err);
 const definitionsFailure = (err: unknown) => describe("外の定義の取得", err);
 

@@ -138,17 +138,18 @@ describe("readManifest", () => {
     expect(ok("# まだ何もない\n")).toEqual({});
   });
 
-  const invalid: { name: string; text: string }[] = [
-    { name: "an unclosed flow sequence", text: "a: [1\n" },
-    { name: "a bad indentation", text: "a:\n  b: 1\n c: 2\n" },
-    { name: "duplicate keys", text: "a: 1\na: 2\n" },
-    { name: "an alias without its anchor", text: "a: 1\nb: *x\n" },
-    { name: "multiple documents", text: "a: 1\n---\nb: 2\n" },
+  const invalid: { name: string; text: string; problem: RegExp }[] = [
+    { name: "an unclosed flow sequence", text: "a: [1\n", problem: /./ },
+    { name: "a bad indentation", text: "a:\n  b: 1\n c: 2\n", problem: /./ },
+    { name: "duplicate keys", text: "a: 1\na: 2\n", problem: /^同じキーが2つあります$/ },
+    { name: "an alias without its anchor", text: "a: 1\nb: *x\n", problem: /指す先がない/ },
+    { name: "multiple documents", text: "a: 1\n---\nb: 2\n", problem: /文書が2つ以上/ },
   ];
   for (const c of invalid) {
     it(`says it cannot read ${c.name}`, () => {
       const r = readManifest(c.text);
       expect(r.state).toBe("invalid");
+      expect(r.state === "invalid" && r.problem).toMatch(c.problem);
       expect(r.state === "invalid" && r.message).toMatch(/at line \d+, column \d+|Unresolved alias/);
     });
   }

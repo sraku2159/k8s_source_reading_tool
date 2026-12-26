@@ -2,6 +2,7 @@ import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import type { LogLine } from "../../gen/ui/v1/ui_pb";
 import { matchesQuery } from "./textQuery";
+import { seeOriginal, type FailureNotice } from "../../api/failure";
 
 /** ログの種類（api/ui/v1 の WatchLogsRequest.kind）。 */
 export type LogKind = "build" | "run";
@@ -14,10 +15,14 @@ export function parseLogKind(value: string | null): LogKind {
 /** ページに残すログの行の数。超えた分は古い行から捨てる（多すぎると表示が重くなるため）。 */
 export const maxLogLines = 5000;
 
-/** ログの流れを読めなかったこと。retrying は、つなぎ直すかどうか。 */
+/**
+ * ログの流れを読めなかったこと。reason は理由（failureReason。分からなければ undefined）、detail は元の誤りの文、retrying は、
+ * つなぎ直すかどうか。
+ */
 export interface LogStreamError {
   code: Code;
-  message: string;
+  reason: string | undefined;
+  detail: string;
   retrying: boolean;
 }
 
@@ -109,12 +114,13 @@ export function formatLogTime(time: Timestamp | undefined): string {
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-/** ログを読めなかったときの文。 */
-export function describeLogError(component: string, error: LogStreamError): string {
+/** ログを読めなかったときの知らせ。 */
+export function describeLogError(component: string, error: LogStreamError): FailureNotice {
   if (error.code === Code.NotFound) {
-    return `${component} は定義にないコンポーネントです。`;
+    return { text: `${component} は定義にないコンポーネントです。`, detail: error.detail };
   }
-  return error.retrying
-    ? `ログの流れが切れました（${error.message}）。つなぎ直しています。`
-    : `ログを読めませんでした: ${error.message}`;
+  const text = error.retrying
+    ? `ログの流れが切れました。${error.reason === undefined ? "" : `${error.reason}。`}つなぎ直しています。`
+    : `ログを読めませんでした。${error.reason ?? seeOriginal}。`;
+  return { text, detail: error.detail };
 }

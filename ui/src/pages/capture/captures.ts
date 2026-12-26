@@ -1,5 +1,5 @@
 import { Code } from "@connectrpc/connect";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** 関数の入口で取ったスナップショット id を開くページの URL。 */
 export function captureUrl(id: string): string {
@@ -28,8 +28,8 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** 関数の入口で取ったスナップショットの操作 action（例: スタックの取得）に失敗したときの文。 */
-export function describeCaptureError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeCaptureError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }
 
 /**

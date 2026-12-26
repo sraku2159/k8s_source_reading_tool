@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { initialTraceState, traceReducer, type TraceState } from "./traceState";
 import { describeTraceError } from "./traceView";
+import { plainNotice } from "../../api/failure";
 
 /**
  * トレース traceId を GetTrace で読み、記録の途中に trace-step と trace-loss のイベントで加わるステップと捨てた数の
@@ -24,12 +25,12 @@ export function useTrace(traceId: string): { trace: TraceState; reload: () => vo
           dispatch(
             res.trace
               ? { type: "fetched", trace: res.trace }
-              : { type: "fetchFailed", message: `トレース ${traceId} の応答が空でした` },
+              : { type: "fetchFailed", failure: plainNotice(`トレース ${traceId} の応答が空でした。`) },
           );
         },
         (err: unknown) => {
           if (!signal?.aborted) {
-            dispatch({ type: "fetchFailed", message: describeTraceError("トレースの取得", err) });
+            dispatch({ type: "fetchFailed", failure: describeTraceError("トレースの取得", err) });
           }
         },
       ),

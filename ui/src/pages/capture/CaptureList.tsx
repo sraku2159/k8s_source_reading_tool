@@ -1,4 +1,4 @@
-import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 import type { Capture } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
@@ -11,6 +11,7 @@ import { shortFunction } from "../../api/functionName";
 import { formatDateTime } from "../../api/timestamp";
 import { captureAnchor, captureListDescription, captureUrl, missingCaptureNote } from "./captures";
 import { useCaptures } from "./useCaptures";
+import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショット（docs/decisions/0019-detailed-functions.md の案G）の一覧。
@@ -27,11 +28,7 @@ export function CaptureList({ goalId = "" }: { goalId?: string }) {
       <Text size="sm" c="dimmed">
         {captureListDescription(goalId !== "")}
       </Text>
-      {removeError ? (
-        <Alert color="danger" aria-label="関数の入口で取ったスナップショットの削除の失敗">
-          {removeError}
-        </Alert>
-      ) : null}
+      <FailureAlert failure={removeError} label="関数の入口で取ったスナップショットの削除の失敗" />
       <CaptureListView list={list} onRemove={remove} forGoal={goalId !== ""} />
     </Stack>
   );
@@ -50,7 +47,7 @@ function CaptureListView({
     case "loading":
       return <Loading>関数の入口で取ったスナップショットの一覧を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.captures.length === 0 && forGoal) {
         return <EmptyState>このゴールのトレースで取った、関数の入口のスナップショットはまだありません。</EmptyState>;

@@ -21,7 +21,7 @@ const within = skew({
 const unknown = skew({
   component: "kube-proxy",
   state: "unknown",
-  componentVersion: { unknownReason: "ソースを取り出していません" },
+  componentVersion: { unknownReason: "ソースを取り出していません", unknownDetail: "no such directory" },
   referenceVersion: { version: "1.36" },
 });
 
@@ -36,9 +36,10 @@ describe("version skew", () => {
     expect(describeSkew(skew({ component: "kube-proxy", state: "too-new", ...versions("2.0", "1.36") }))).toContain(
       "kube-apiserver 1.36 より新しいです。",
     );
-    expect(describeUnknownSkew(unknown)).toBe(
-      "kube-proxy と kube-apiserver: kube-proxy は、ソースを取り出していません。",
-    );
+    expect(describeUnknownSkew(unknown)).toEqual({
+      text: "kube-proxy と kube-apiserver: kube-proxy は、ソースを取り出していません。",
+      detail: "kube-proxy: no such directory",
+    });
   });
 
   it("shows only the pairs outside the range and the ones it cannot compare", () => {

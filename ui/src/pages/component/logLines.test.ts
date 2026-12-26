@@ -81,7 +81,7 @@ describe("logsReducer", () => {
   });
 
   it("keeps the error until the stream opens again", () => {
-    const error = { code: Code.Unavailable, message: "gone", retrying: true };
+    const error = { code: Code.Unavailable, reason: undefined, detail: "gone", retrying: true };
     const failed = run([{ type: "opened" }, received("a"), { type: "failed", error }]);
     expect(failed.error).toEqual(error);
     expect(texts(failed)).toEqual(["a"]);
@@ -125,15 +125,22 @@ describe("formatLogTime", () => {
 });
 
 describe("describeLogError", () => {
+  const error = {
+    code: Code.Unavailable,
+    reason: "バックエンドにつながりません",
+    detail: "[unavailable] gone",
+    retrying: true,
+  };
   it.each([
-    [{ code: Code.NotFound, message: "x", retrying: false }, "etcd は定義にないコンポーネントです。"],
-    [{ code: Code.InvalidArgument, message: "bad kind", retrying: false }, "ログを読めませんでした: bad kind"],
+    [{ ...error, code: Code.NotFound, reason: undefined, retrying: false }, "etcd は定義にないコンポーネントです。"],
     [
-      { code: Code.Unavailable, message: "gone", retrying: true },
-      "ログの流れが切れました（gone）。つなぎ直しています。",
+      { ...error, code: Code.InvalidArgument, reason: undefined, retrying: false },
+      "ログを読めませんでした。原因は「元の誤りを見る」で確かめてください。",
     ],
+    [error, "ログの流れが切れました。バックエンドにつながりません。つなぎ直しています。"],
+    [{ ...error, reason: undefined }, "ログの流れが切れました。つなぎ直しています。"],
   ])("describes %j", (error, want) => {
-    expect(describeLogError("etcd", error)).toBe(want);
+    expect(describeLogError("etcd", error)).toEqual({ text: want, detail: "[unavailable] gone" });
   });
 });
 

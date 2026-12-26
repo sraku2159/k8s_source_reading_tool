@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import { useReloadable } from "../../api/loadable";
 import { describeBuildSpace, describeDiskError } from "./disk";
+import { FailureText } from "../../ui/FailureAlert";
 
 const failure = (err: unknown) => describeDiskError("ディスクの空きの取得", err);
 
@@ -25,8 +26,8 @@ export function BuildSpaceNotice() {
   });
   if (value.state === "failed") {
     return (
-      <Text size="sm" c="dimmed">
-        {value.message}
+      <Text component="div" size="sm" c="dimmed">
+        <FailureText failure={value.failure} />
       </Text>
     );
   }

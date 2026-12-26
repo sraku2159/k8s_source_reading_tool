@@ -18,7 +18,7 @@ import { useVersionSkew } from "./overview/useVersionSkew";
 import { outsideReasons, skewsOf } from "./overview/versionSkew";
 import type { Loadable } from "../api/loadable";
 import type { ComponentSource, ComponentState, VersionSkew } from "../gen/ui/v1/ui_pb";
-import { ReadFailure } from "../ui/ReadFailure";
+import { FailureAlert } from "../ui/FailureAlert";
 
 const noSources: readonly ComponentSource[] = [];
 
@@ -45,7 +45,7 @@ export function OverviewPage() {
       {clusterSources.state === "loaded" ? <NotRestoredAlert problems={clusterSources.notRestored} /> : null}
       <ClusterControls list={list} clusterSources={clusterSources} states={states} />
       <UnfinishedStopsNotice states={states} />
-      {error ? <ReadFailure what="状態" detail={error} /> : null}
+      <FailureAlert failure={error} />
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />
       <SummaryPanel list={list} states={states} position={position} skew={skew} />
     </Stack>
@@ -106,7 +106,7 @@ function Diagram({
         </Group>
       );
     case "failed":
-      return <ReadFailure what="コンポーネント" detail={list.message} />;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       return list.components.length > 0 ? (
         <ComponentDiagram

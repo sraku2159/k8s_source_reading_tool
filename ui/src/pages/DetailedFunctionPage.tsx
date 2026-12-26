@@ -24,6 +24,7 @@ import { Loading } from "../ui/Loading";
 import { useDetailedFunctions, type DetailedList } from "./detailed/useDetailedFunctions";
 import { ComponentListError, ComponentSelect, useComponentChoice } from "./overview/ComponentSelect";
 import { shortFunction } from "../api/functionName";
+import { FailureAlert } from "../ui/FailureAlert";
 
 /**
  * 詳しく記録する関数のページ。「関数を指定する」を押すとモーダルが開き、コンポーネントと関数の名前と、スナップショットを
@@ -98,11 +99,11 @@ export function DetailedFunctionPage() {
               )
             }
           />
-          <ActionError message={actionError} />
+          <ActionError failure={actionError} />
         </AppModal>
       ) : null}
       {/* モーダルを開いているあいだは、失敗をモーダルの中に出す。 */}
-      {adding && limits ? null : <ActionError message={actionError} />}
+      {adding && limits ? null : <ActionError failure={actionError} />}
       {done ? (
         <Alert color="success" role="status">
           {done}
@@ -225,7 +226,7 @@ function DetailedListView({
     case "loading":
       return <Loading>一覧を読んでいます。</Loading>;
     case "failed":
-      return <Alert color="danger">{list.message}</Alert>;
+      return <FailureAlert failure={list.failure} />;
     case "loaded":
       if (list.functions.length === 0) {
         return <EmptyState>まだ指定していません。</EmptyState>;

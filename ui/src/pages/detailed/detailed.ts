@@ -1,6 +1,6 @@
 import { Code } from "@connectrpc/connect";
 import type { DetailedFunction } from "../../gen/ui/v1/ui_pb";
-import { failureMessage, type FailureReasons } from "../../api/failure";
+import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** スナップショットを取る回数のデフォルトと上限。ListDetailedFunctions が返す。 */
 export interface CaptureLimits {
@@ -71,6 +71,6 @@ const codeDescriptions: FailureReasons = {
 };
 
 /** 操作 action（例: 関数の指定）に失敗したときの文。 */
-export function describeDetailedError(action: string, err: unknown): string {
-  return failureMessage(action, err, codeDescriptions);
+export function describeDetailedError(action: string, err: unknown): FailureNotice {
+  return failureNotice(action, err, codeDescriptions);
 }

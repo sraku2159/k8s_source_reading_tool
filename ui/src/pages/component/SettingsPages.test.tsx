@@ -381,7 +381,7 @@ describe("ComponentSettingsPage", () => {
     renderAt(routes, "/components/kube-apiserver", server.transport);
     fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
     expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toBe(
-      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください（aborted）: busy",
+      "ビルドし直しに失敗しました。別の操作が進行中です。終わってから、もう一度ビルドしてください。元の誤りを見る[aborted] busy",
     );
   });
 
