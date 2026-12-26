@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/lens"
 	"kaidoku-review/internal/rule"
 	"kaidoku-review/internal/sandbox"
@@ -23,6 +24,10 @@ type Review struct {
 	Model  string   `json:"model,omitempty"`
 	Runs   []Run    `json:"runs"`
 	NotRun []string `json:"not_run"` // 動かさなかった視点の ID
+	// UnreadGo は、Go の動きを見る視点を動かさなかったときの、Go の変えた行の数（コメントと空行を除く）。
+	UnreadGo int `json:"unread_go,omitempty"`
+	// Unseen は、テスト、文書、設定など、動かした視点が見ない、変えたファイルの数。
+	Unseen int `json:"unseen,omitempty"`
 	// Notes は、モデルを使わない検査が見つけた違反。
 	Notes []rule.Note `json:"notes,omitempty"`
 }
@@ -37,6 +42,8 @@ type Run struct {
 	Findings []Finding `json:"findings"`
 	// Omitted は、上限のために差分の全部は渡さなかったファイルの数。
 	Omitted int `json:"omitted,omitempty"`
+	// Coverage は、視点が見るファイルの変えた行のうち、渡した分。
+	Coverage diff.Coverage `json:"coverage,omitzero"`
 }
 
 // Finding は、指摘の候補と、確かめた結果。文とテスト（Detail）は、PR のコメントの記録には入れない。
@@ -113,7 +120,7 @@ const (
 func Comment(r Review, tuning int) string {
 	var b strings.Builder
 	rec := encode(r)
-	fmt.Fprintf(&b, "## コードレビュー\n\n%s\n\nレビューした commit: `%s`\n", headline(r), r.Commit)
+	fmt.Fprintf(&b, "## コードレビュー\n\n%s\n\n%sレビューした commit: `%s`\n", headline(r), unread(r), r.Commit)
 	for _, run := range r.Runs {
 		for _, f := range run.Findings {
 			if f.Shown {
@@ -146,9 +153,6 @@ func Comment(r Review, tuning int) string {
 			if run.Error != "" {
 				state = "**終わっていない**: " + strings.ReplaceAll(inline(run.Error), "|", "\\|")
 			}
-			if run.Omitted > 0 {
-				state += fmt.Sprintf("（差分が大きいので、%d個のファイルは一部しか見ていない）", run.Omitted)
-			}
 			fmt.Fprintf(&b, "| %s | %s | %d件 | %d |\n", name(run.Lens), state, hidden, run.Tokens)
 		}
 	}
@@ -158,6 +162,9 @@ func Comment(r Review, tuning int) string {
 			names[i] = "「" + name(id) + "」"
 		}
 		fmt.Fprintf(&b, "\n%sは、この差分では動かしていません。\n", strings.Join(names, ""))
+	}
+	if len(r.Runs) > 0 && r.Unseen > 0 {
+		fmt.Fprintf(&b, "\nテスト、文書、設定など、変えた %d 個のファイルは、どの視点も見ていません。\n", r.Unseen)
 	}
 	if tuning != 0 {
 		fmt.Fprintf(&b, "\n見直しの Issue #%d が開いています。レビューの見逃し、トークン、誤った指摘のどれかが、見直す条件に達しています。\n", tuning)
@@ -195,9 +202,31 @@ func headline(r Review) string {
 		return "**レビューしていません。** モデルに読ませるものを変えていません（生成したもの、lockfile、画像、計測のデータだけの変更）。"
 	case shown > 0:
 		return count
+	case unread(r) != "":
+		return "**読んだ範囲では、指摘なし。読んでいない変更があります。**"
 	default:
 		return "指摘なし"
 	}
+}
+
+// unread は、レビューに渡していない変更を、視点ごとに1行で書く。なければ空。
+func unread(r Review) string {
+	var b strings.Builder
+	for _, run := range r.Runs {
+		c := run.Coverage
+		if c.Given >= c.Lines {
+			continue
+		}
+		fmt.Fprintf(&b, "- 「%s」に渡したのは、変えた %d 行のうち %d 行です。%d 個のファイルのうち、一部だけ渡したものが %d 個、1行も渡していないものが %d 個あります。\n",
+			name(run.Lens), c.Lines, c.Given, c.Files, run.Omitted-c.Missing, c.Missing)
+	}
+	if r.UnreadGo > 0 {
+		fmt.Fprintf(&b, "- Go の動きは、どの視点も見ていません（変えたコードは %d 行）。\n", r.UnreadGo)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + "\n"
 }
 
 // finding は、指摘を1つ書く。テストは、書いた全体が limit バイトに収まるときだけ入れる。

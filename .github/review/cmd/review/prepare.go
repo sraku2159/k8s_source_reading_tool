@@ -23,10 +23,13 @@ import (
 
 // plan は、prepare が決めて ask が使うもの。
 type plan struct {
-	Commit  string         `json:"commit"`
-	Lenses  []lens.Lens    `json:"lenses"`
-	Omitted map[string]int `json:"omitted"` // 視点の ID から、差分の全部は渡さないファイルの数
-	Notes   []rule.Note    `json:"notes"`
+	Commit   string                   `json:"commit"`
+	Lenses   []lens.Lens              `json:"lenses"`
+	Omitted  map[string]int           `json:"omitted"`  // 視点の ID から、差分の全部は渡さないファイルの数
+	Coverage map[string]diff.Coverage `json:"coverage"` // 視点の ID から、変えた行のうち渡す分
+	UnreadGo int                      `json:"unread_go"`
+	Unseen   int                      `json:"unseen"` // どの視点にも渡さないファイルの数。Go のコードは UnreadGo で数える
+	Notes    []rule.Note              `json:"notes"`
 }
 
 // limits は、視点ごとに渡すもののバイト数の上限。diff は差分、impact は影響範囲、pack は抜き出すまわりのもの。
@@ -64,7 +67,10 @@ func prepare(ctx context.Context, repo, work, pack, commit, pr string) error {
 	if err := export(ctx, repo, src); err != nil {
 		return err
 	}
-	p := plan{Commit: commit, Lenses: lens.Select(files), Omitted: map[string]int{}, Notes: rule.Check(src, files)}
+	p := plan{Commit: commit, Lenses: lens.Select(files), Omitted: map[string]int{}, Coverage: map[string]diff.Coverage{}, Notes: rule.Check(src, files)}
+	if !slices.Contains(p.Lenses, lens.Failure) && !slices.Contains(p.Lenses, lens.Contract) {
+		p.UnreadGo = lens.GoCode(files)
+	}
 	if err := gather(ctx, repo, work, pack, pr, files, &p); err != nil {
 		return err
 	}
@@ -84,17 +90,22 @@ func planFile(work string) string { return filepath.Join(work, "..", filepath.Ba
 // impactFile は、視点 l に渡す、影響範囲（変えたものを使う、差分の外の場所）のファイルの名前を返す。
 func impactFile(l lens.Lens) string { return "impact-" + l.ID + ".md" }
 
-// gather は、視点ごとにモデルが読むファイルを work に作り、全部は渡さないファイルの数を p に書く。
+// gather は、視点ごとにモデルが読むファイルを work に作り、渡した分と、全部は渡さないファイルの数を p に書く。
 func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.File, p *plan) error {
 	src := filepath.Join(work, "src")
 	files := map[string]string{"pr.md": pr}
+	unseen := map[string]bool{}
+	for _, f := range changed {
+		unseen[f.Name] = claims.Readable(f.Name) && !lens.Reviewable(f.Name)
+	}
 	for _, l := range p.Lenses {
 		if l == lens.Claims {
 			for _, m := range claims.Missing(src) {
 				fmt.Printf("::warning::抜き出す決まりの文が見つかりません。.github/review/internal/claims の Clauses を直してください: %s\n", m)
 			}
 			c := claims.Collect(src, changed, pr, limits[l].diff)
-			files[l.ID+".md"], files[l.Diff()], p.Omitted[l.ID] = c.Rules, c.Diff, len(c.Omitted)
+			files[l.ID+".md"], files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = c.Rules, c.Diff, len(c.Omitted), c.Coverage
+			clear(unseen)
 			continue
 		}
 		only := append([]string{"--"}, reviewed[l.Diff()]...)
@@ -106,8 +117,12 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 		if err != nil {
 			return err
 		}
-		text, omitted := fit(l, diff.Parse(string(whole)), diff.Parse(string(lines)), limits[l].diff)
-		files[l.Diff()], p.Omitted[l.ID] = text, len(omitted)
+		parsed := diff.Parse(string(lines))
+		for _, f := range parsed {
+			delete(unseen, f.Name)
+		}
+		text, omitted := fit(l, diff.Parse(string(whole)), parsed, limits[l].diff)
+		files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = text, len(omitted), diff.Cover(parsed, text)
 		// 影響範囲は、.proto と文書も含む、全部の差分から決める。
 		all, err := gitDiff(ctx, repo, "-U0")
 		if err != nil {
@@ -125,6 +140,11 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 		}
 		if files[impactFile(l)] == "" {
 			files[impactFile(l)] = "変えたものを使う、差分の外の場所は見つかりませんでした。\n"
+		}
+	}
+	for _, u := range unseen {
+		if u {
+			p.Unseen++
 		}
 	}
 	for name, s := range files {

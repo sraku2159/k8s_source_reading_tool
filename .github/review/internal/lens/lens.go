@@ -88,6 +88,27 @@ func (l Lens) Score(f diff.File) int {
 	return n
 }
 
+// GoCode は、差分 files の Go の、コメントと空行のほかに変えた行の数を返す。テスト、生成したコードなどは数えない（Reviewable）。
+func GoCode(files []diff.File) int {
+	n := 0
+	for _, f := range files {
+		if !Reviewable(f.Name) {
+			continue
+		}
+		for _, a := range f.Added {
+			if !comment.MatchString(a.Text) {
+				n++
+			}
+		}
+		for _, r := range f.Removed {
+			if !comment.MatchString(r) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // uiChanged は、画面のコードが、文とコメントのほかに変わったかを返す。
 func uiChanged(f diff.File) bool {
 	var added, removed strings.Builder

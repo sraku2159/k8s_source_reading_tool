@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"kaidoku-review/internal/diff"
 	"kaidoku-review/internal/rule"
 )
 
@@ -72,12 +73,13 @@ func TestCommentQuotedAndNotes(t *testing.T) {
 	q := found(Quoted, true)
 	q.Detail.Rule = "`決まり`"
 	r := review(q, q, q)
-	r.Runs[0].Omitted = 2
+	r.Runs[0].Omitted, r.Runs[0].Coverage = 3, diff.Coverage{Files: 5, Missing: 1, Lines: 40, Given: 9}
+	r.Unseen = 4
 	for i := range 7 {
 		r.Notes = append(r.Notes, rule.Note{At: fmt.Sprintf("a.go:%d", i), Text: "x <!--"})
 	}
 	c := Comment(r, 0)
-	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "2個のファイルは一部しか", "| 1件 |"} {
+	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "変えた 4 個のファイルは、どの視点も見ていません", "変えた 40 行のうち 9 行です。5 個のファイルのうち、一部だけ渡したものが 2 個、1行も渡していないものが 1 個", "| 1件 |"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("%q がありません:\n%s", want, c)
 		}
@@ -108,6 +110,12 @@ func TestHeadline(t *testing.T) {
 	stopped := review(found("再現", true))
 	stopped.Runs[0].Error = "上限"
 	empty := review()
+	partial := review()
+	partial.Runs[0].Omitted, partial.Runs[0].Coverage = 1, diff.Coverage{Files: 1, Lines: 9, Given: 8}
+	whole := review()
+	whole.Runs[0].Coverage = diff.Coverage{Files: 1, Lines: 9, Given: 9}
+	noGo := review()
+	noGo.UnreadGo = 3
 	failed := review()
 	failed.Runs[0].Error = "上限"
 	for _, tt := range []struct {
@@ -117,12 +125,15 @@ func TestHeadline(t *testing.T) {
 	}{
 		{"指摘あり", review(found("再現", true)), "指摘 1件（テストで再現 1件、文の写しを確認 0件、未確認 0件）"},
 		{"指摘なし", empty, "指摘なし"},
+		{"全部渡して指摘なし", whole, "\n\n指摘なし\n\nレビューした"},
+		{"一部だけ渡して指摘なし", partial, "**読んだ範囲では、指摘なし。読んでいない変更があります。**\n\n- 「失敗と順番」に渡したのは、変えた 9 行のうち 8 行です"},
+		{"Go を見ていない", noGo, "読んでいない変更があります。**\n\n- Go の動きは、どの視点も見ていません（変えたコードは 3 行）"},
 		{"途中まで", stopped, "レビューは終わっていません"},
 		{"失敗", failed, "レビューは終わっていません"},
 		{"視点なし", Review{Commit: "abc"}, "レビューしていません"},
 	} {
 		c := Comment(tt.r, 0)
-		if !strings.Contains(c, tt.want) || tt.name != "指摘なし" && strings.Contains(c, "指摘なし") {
+		if !strings.Contains(c, tt.want) || !strings.Contains(tt.want, "指摘なし") && !strings.HasPrefix(tt.want, "読んでいない") && strings.Contains(c, "指摘なし") {
 			t.Errorf("%s:\n%s", tt.name, c)
 		}
 	}
