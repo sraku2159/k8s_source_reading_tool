@@ -1,5 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { domainErrorKind, failureMessage } from "../../api/failure";
+import { domainErrorKind, failureMessage, seeOriginal } from "../../api/failure";
+import { isUnfinishedStop } from "../overview/unfinishedStops";
 import type {
   ClusterProgress,
   ComponentState,
@@ -166,10 +167,10 @@ export function rebuildErrorMessage(
 /** ビルドし直す準備がないときの文。サーバーは理由の種類を分けないので、頼み方から考えられるものを並べる。 */
 function notReadyReason(withEdit: boolean, record: boolean): string {
   if (withEdit && record) {
-    return "まだビルドしていないか、書き換えの版を置く場所がないか、トレースを記録する準備がありません";
+    return "まだビルドしていないか、書き換えのバージョンを置く場所がないか、トレースを記録する準備がありません";
   }
   if (withEdit) {
-    return "まだビルドしていないか、書き換えの版を置く場所がありません";
+    return "まだビルドしていないか、書き換えのバージョンを置く場所がありません";
   }
   if (record) {
     return "まだビルドしていないか、トレースを記録する準備がありません";
@@ -179,6 +180,50 @@ function notReadyReason(withEdit: boolean, record: boolean): string {
 
 /** ビルドし直しの終わり。成功したか、失敗した理由。 */
 export type RebuildEnd = { ok: true } | { ok: false; error: string };
+
+/** ビルドし直しの手順のうち、失敗したもの。ビルドか、ビルドのあとの起動。 */
+export type RebuildStep = "build" | "start";
+
+/** 手順の進み具合 p が、component のビルドか起動の失敗なら、その手順を返す。ほかなら undefined。 */
+export function failedRebuildStep(p: ClusterProgress, component: string): RebuildStep | undefined {
+  const failed = p.status === "failed" && p.target === component;
+  return failed && (p.step === "build" || p.step === "start") ? p.step : undefined;
+}
+
+/** ビルドし直しに失敗した原因の出し方。build はビルドのログ、start はプロセスの失敗、stop は止め終えられない前のプロセス。 */
+export type RebuildCause = "build" | "start" | "stop";
+
+/**
+ * 失敗した手順 step と、コンポーネントの今の状態 state から、原因をどこで読めるかを返す。状態に失敗が残っていなければ undefined
+ * （ビルドの前の用意や、起動の前の後片付けで失敗したときなど。元の誤りだけが手がかりになる）。
+ */
+export function rebuildCause(
+  step: RebuildStep | undefined,
+  state: Pick<ComponentState, "buildError" | "failure" | "process" | "reason"> | undefined,
+): RebuildCause | undefined {
+  if (state === undefined) {
+    return undefined;
+  }
+  if (step === "build") {
+    return state.buildError === "" ? undefined : "build";
+  }
+  if (step === "start") {
+    return isUnfinishedStop(state) ? "stop" : state.failure ? "start" : undefined;
+  }
+  return undefined;
+}
+
+/** ビルドし直しに失敗したときに画面に出す文。step は失敗した手順で、分からなければ undefined。 */
+export function rebuildFailureText(step: RebuildStep | undefined): string {
+  switch (step) {
+    case "build":
+      return "ビルドに失敗しました。起動はし直していません。";
+    case "start":
+      return "ビルドは終わりましたが、起動し直せませんでした。渡した設定値と書き換えは、最後のビルドの指定として残っています。直してから、もう一度ビルドし直してください。";
+    case undefined:
+      return `ビルドし直しに失敗しました。${seeOriginal}。`;
+  }
+}
 
 /**
  * 手順の進み具合 p が、component のビルドし直しの終わりならその結果を、そうでなければ undefined を返す。
@@ -203,5 +248,5 @@ export function currentEdit(states: readonly ComponentState[], component: string
 
 /** 今の書き換えの版を読めなかったときに画面に出す文。 */
 export function currentEditErrorMessage(err: unknown): string {
-  return failureMessage("今の書き換えの版の読み込み", err);
+  return failureMessage("今の書き換えのバージョンの読み込み", err);
 }

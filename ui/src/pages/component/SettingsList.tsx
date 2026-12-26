@@ -1,6 +1,7 @@
 import { Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { GetComponentSettingsResponse } from "../../gen/ui/v1/ui_pb";
+import { invalidFlags } from "./flagInput";
 import { countEdits, mergeSettings } from "./settings";
 import { FilterEmpty, RebuildControls, SettingsFilterBar, SettingsLoad } from "./SettingsParts";
 import { emptyReason, type Filtered, type SettingsFilter } from "./settingsFilter";
@@ -69,6 +70,7 @@ export function SettingsList<T>({
       <RebuildControls
         rebuild={rebuild}
         count={countEdits(res, settings.edits)}
+        invalid={invalidFlags(res.flags, settings.edits.flags)}
         onRebuild={() => rebuild.rebuild(mergeSettings(res, settings.edits))}
       />
       <SettingsFilterBar filter={filter} filtered={filtered} placeholder={placeholder} onChange={change} />

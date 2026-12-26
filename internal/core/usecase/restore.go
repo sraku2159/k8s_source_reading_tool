@@ -30,6 +30,17 @@ type StartedComponent struct {
 	// Process は、Sources のソースと Settings から起動したプロセスのうち、最後のもの。止まっていることもある。まだ起動して
 	// いなければゼロ値。
 	Process domain.Process
+	// Build は、Sources のソースと Settings のビルド。最後のビルドが違うものなら（ほかのコンポーネントのビルドに失敗した Start の
+	// あとなど）、ゼロ値。この項目がない古い記録でもゼロ値。
+	Build RecordedBuild
+}
+
+// RecordedBuild は、成功したビルドを、バックエンドを起動し直したあとにも見分けるためのもの。
+type RecordedBuild struct {
+	// ID は計画の ID（domain.BuildPlan.ID）。作業ツリーのビルドなら空。
+	ID domain.BuildID
+	// At は、ビルドを終えた時刻（domain.BuildStatus.Time）。
+	At time.Time
 }
 
 func (l LastStart) clone() LastStart {
@@ -141,6 +152,7 @@ func (c *Cluster) Restore(ctx context.Context) error {
 		restored.Sources = append(restored.Sources, ComponentSource{Component: name, Source: ps})
 		restored.Components[name] = last.Components[name]
 		running[name] = alive
+		c.restoreBuild(ctx, name, ps.Build, last.Components[name])
 	}
 	if len(restored.Sources) > 0 {
 		c.built = &built
@@ -193,6 +205,21 @@ func (c *Cluster) restoreComponent(ctx context.Context, def domain.ComponentDefi
 	default:
 		return ps, false, nil
 	}
+}
+
+// restoreBuild は、記録 saved のビルドが、いまも name の最後のビルドなら、覚え直す。次の起動で、同じバージョンをビルドし直さない
+// ため。終えた時刻が違えば、記録を残したあとに別のビルドをしているので、覚えない（次の起動でビルドする）。
+func (c *Cluster) restoreBuild(ctx context.Context, name domain.ComponentName, src domain.BuildSource, saved StartedComponent) {
+	if saved.Build.ID == "" || saved.Build.At.IsZero() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, restoreTimeout)
+	defer cancel()
+	last, err := c.builds.LastBuild(ctx, name)
+	if err != nil || last.Phase != domain.BuildSucceeded || !last.Time.Equal(saved.Build.At) {
+		return
+	}
+	c.state.setBuild(name, finishedBuild{id: saved.Build.ID, source: src, settings: cloneSettings(saved.Settings), at: saved.Build.At})
 }
 
 // checkRunning は、動いている name のプロセスが want かを確かめる。StartHeld は、もう起動していれば、そのプロセスを返すだけで

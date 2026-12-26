@@ -1,4 +1,6 @@
 import { Alert, Badge, Button, Code, Group, List, Stack, Table, Text, Title } from "@mantine/core";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { formatDateTime } from "../../api/timestamp";
 import { ActionError } from "../../ui/ActionError";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -20,16 +22,21 @@ export interface DefinitionReportLike {
   unused: readonly DefinitionErrorLike[];
 }
 
-/** 外から渡した定義の一覧と誤り、読み直すボタン。reloading は、読み直している途中か。 */
+/**
+ * 外から渡した定義の一覧と誤り、読み直すボタン。reloading は、読み直している途中か。reloaded は、最後に読み直した時刻と、前と
+ * 何が変わったか。
+ */
 export function DefinitionsSection({
   report,
   reloading,
   error,
+  reloaded,
   onReload,
 }: {
   report: DefinitionReportLike;
   reloading: boolean;
   error?: string;
+  reloaded?: { at: Date; text: string };
   onReload: () => void;
 }) {
   const errors = report.kinds.flatMap((k) => k.errors);
@@ -64,6 +71,11 @@ export function DefinitionsSection({
         </Stack>
       </Group>
       <ActionError message={error} />
+      {reloaded ? (
+        <Text size="sm" role="status" style={{ overflowWrap: "anywhere" }}>
+          <time>{formatDateTime(timestampFromDate(reloaded.at))}</time> に定義を読み直しました。{reloaded.text}
+        </Text>
+      ) : null}
       {errors.length > 0 ? (
         <Alert color="danger" title="誤りのある種類は、同梱の定義を使っています">
           <DefinitionErrors errors={errors} />

@@ -1,6 +1,7 @@
 import { Alert, Anchor, List, Stack, Text } from "@mantine/core";
 import type { Loadable } from "../../api/loadable";
 import type { VersionSkew } from "../../gen/ui/v1/ui_pb";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { describeSkew, describeUnknownSkew, skewNotice, skewPolicyUrl } from "./versionSkew";
 
 /**
@@ -10,9 +11,12 @@ import { describeSkew, describeUnknownSkew, skewNotice, skewPolicyUrl } from "./
 export function VersionSkewAlert({ skew }: { skew: Loadable<{ results: readonly VersionSkew[] }> }) {
   if (skew.state === "failed") {
     return (
-      <Text size="sm" c="dimmed">
-        バージョンの組み合わせを調べられませんでした: {skew.message}
-      </Text>
+      <div>
+        <Text size="sm" c="dimmed">
+          バージョンの組み合わせを調べられませんでした。
+        </Text>
+        <ErrorDetail text={skew.message} />
+      </div>
     );
   }
   const notice = skew.state === "loaded" ? skewNotice(skew.results) : undefined;

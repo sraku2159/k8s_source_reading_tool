@@ -2,6 +2,7 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { call, clusterStatus, settledRunning } from "./api";
 import { components, kubernetesRef, startTimeoutMs } from "./env";
+import { rpcPath } from "./rpc";
 
 /**
  * 進行中の操作がなく、すべてのコンポーネントが running になるまで待つ。そうでなければ、先に kubernetesRef での起動を頼む
@@ -11,7 +12,7 @@ export async function ensureClusterRunning(request: APIRequestContext, timeout =
   if (settledRunning(await clusterStatus(request), components)) {
     return;
   }
-  const res = await request.post("/api/kaidoku.ui.v1.ClusterService/StartCluster", {
+  const res = await request.post(rpcPath("ClusterService", "StartCluster"), {
     data: { pins: { kubernetes: { ref: kubernetesRef } } },
   });
   // 409（aborted）は別の操作が進行中のとき。起動の途中とみなして待つ。

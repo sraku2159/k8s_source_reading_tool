@@ -257,7 +257,7 @@ describe("ReadSource", () => {
     expect(screen.queryByRole("group", { name: "書き換え" })).toBeNull();
     fireEvent.change(draft, { target: { value: syncGo.replace("syncStatusOnly", "syncRolloutStatus") } });
     const edit = screen.getByRole("group", { name: "書き換え" });
-    expect(edit.textContent).toContain("まだ版に残していません");
+    expect(edit.textContent).toContain("まだバージョンに残していません");
 
     // 元の中身に戻したら、書き換えていないことになる。
     fireEvent.change(draft, { target: { value: syncGo } });
@@ -306,11 +306,11 @@ describe("ReadSource", () => {
     const edited = syncGo.replace("syncStatusOnly", "syncRolloutStatus");
     fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), { target: { value: edited } });
     const edit = within(screen.getByRole("group", { name: "書き換え" }));
-    fireEvent.change(edit.getByRole("textbox", { name: "版に付けるメモ（なくてもよい）" }), {
+    fireEvent.change(edit.getByRole("textbox", { name: "バージョンに付けるメモ（なくてもよい）" }), {
       target: { value: "状態だけ更新する" },
     });
     fireEvent.click(edit.getByRole("checkbox", { name: "起動を最初から記録する" }));
-    fireEvent.click(edit.getByRole("button", { name: "版を残してビルドし直す" }));
+    fireEvent.click(edit.getByRole("button", { name: "バージョンを残してビルドし直す" }));
 
     await vi.waitFor(() => expect(rebuilds).toHaveLength(1));
     expect(saved).toHaveLength(1);
@@ -337,13 +337,25 @@ describe("ReadSource", () => {
     const again = edited.replace("deployment, err", "d, err");
     fireEvent.change(screen.getByRole("textbox", { name: `${path} の書き換え` }), { target: { value: again } });
     fireEvent.click(
-      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", { name: "版を残してビルドし直す" }),
+      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", {
+        name: "バージョンを残してビルドし直す",
+      }),
     );
     await vi.waitFor(() => expect(rebuilds).toHaveLength(2));
     expect(saved[1]).toMatchObject({ base: "e2", content: again, note: "" });
     expect(rebuilds[1].edit).toBe("e3");
 
     // ビルドが失敗したら、書き換えている画面に、誤りのある行を出す。
+    act(() =>
+      feed.push("cluster-progress", { step: "build", target: "kube-controller-manager", status: "failed", error: "x" }),
+    );
+    act(() =>
+      feed.push("component-state", {
+        component: "kube-controller-manager",
+        state: "failed",
+        buildError: "exit status 2",
+      }),
+    );
     act(() => feed.push("cluster-progress", { step: "rebuild", status: "failed", error: "exit status 2" }));
     const errors = await screen.findByRole("list", { name: "コンパイルの誤り" });
     expect(errors.textContent).toBe(`${path}:42:5 undefined: x`);
@@ -372,10 +384,12 @@ describe("ReadSource", () => {
       target: { value: "package deployment\n" },
     });
     fireEvent.click(
-      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", { name: "版を残してビルドし直す" }),
+      within(screen.getByRole("group", { name: "書き換え" })).getByRole("button", {
+        name: "バージョンを残してビルドし直す",
+      }),
     );
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "版を残すのに失敗しました。まだビルドしていないか、もとにした版が見つかりません",
+      "バージョンを残すのに失敗しました。まだビルドしていないか、もとにしたバージョンが見つかりません",
     );
     expect(rebuilds).toHaveLength(0);
     expect(screen.getByRole("group", { name: "書き換え" })).toBeTruthy();

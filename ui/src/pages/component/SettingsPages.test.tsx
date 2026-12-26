@@ -205,7 +205,7 @@ describe("ComponentSettingsPage", () => {
     await vi.waitFor(() =>
       expect(within(row("--address")).getAllByRole("cell", { name: "127.0.0.1" })).toHaveLength(2),
     );
-    expect(screen.getByLabelText("変えた値").textContent).toContain("値は変えていません。");
+    expect(screen.getByLabelText("変えた値").textContent).toContain("最後のビルドの指定から変えた値はありません。");
   });
 
   it("reloads when the component's state changes and when events were dropped", async () => {
@@ -331,7 +331,7 @@ describe("ComponentSettingsPage", () => {
     const server = fakeServer(settings(), undefined, "e7");
     renderAt(routes, "/components/kube-apiserver", server.transport);
     expect((await screen.findByLabelText("変えた値")).textContent).toContain(
-      "読む画面で書き換えた版も重ねたままビルドし直します。",
+      "読む画面で書き換えたバージョンも重ねたままビルドし直します。",
     );
     fireEvent.click(screen.getByRole("button", { name: "ビルドし直す" }));
     await vi.waitFor(() => expect(server.requests).toHaveLength(1));
@@ -344,7 +344,7 @@ describe("ComponentSettingsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "ビルドし直す" }));
     await vi.waitFor(() => expect(server.requests).toHaveLength(1));
     expect(server.requests[0].edit).toBe("");
-    expect(screen.getByLabelText("変えた値").textContent).not.toContain("書き換えた版");
+    expect(screen.getByLabelText("変えた値").textContent).not.toContain("書き換えたバージョン");
   });
 
   it("does not rebuild when the version layered now cannot be read", async () => {
@@ -371,7 +371,7 @@ describe("ComponentSettingsPage", () => {
     down = true;
     fireEvent.click(button);
     expect((await screen.findByLabelText("ビルドし直しの失敗")).textContent).toContain(
-      "今の書き換えの版の読み込みに失敗しました",
+      "今の書き換えのバージョンの読み込みに失敗しました",
     );
     expect(requests).toHaveLength(0);
   });
@@ -483,9 +483,9 @@ describe("FeatureGatesPage", () => {
       }),
     );
     const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
-    expect(alert.textContent).toContain("kube-apiserver: no tracefs");
+    expect(alert.textContent).toContain("kube-apiserver の起動を記録できませんでした。元の誤りを見るno tracefs");
     act(() => server.feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
-    await vi.waitFor(() => expect(alert.textContent).toContain("kube-apiserver: no probes"));
+    await vi.waitFor(() => expect(alert.textContent).toContain("元の誤りを見るno probes"));
     fireEvent.click(button);
     await vi.waitFor(() => expect(screen.queryByRole("alert", { name: "起動を記録できませんでした" })).toBeNull());
   });

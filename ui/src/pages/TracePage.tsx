@@ -1,5 +1,6 @@
 import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Access, Loss } from "../gen/trace/v1/trace_pb";
 import type { RecordingEnd, Trace } from "../gen/ui/v1/ui_pb";
@@ -35,6 +36,7 @@ import {
   formatKey,
   formatNumbers,
   describeRestartReason,
+  groupLosses,
   interleaveMarks,
   mergeMarks,
   type RestartMarkRow,
@@ -46,6 +48,7 @@ import {
 import { stepNumber } from "./trace/stepNumber";
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
+import { RetentionNote } from "./trace/RetentionNote";
 import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 
@@ -178,6 +181,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
           </Button>
         ) : null}
       </Group>
+      {view.recording ? null : <RetentionNote traceId={trace.id} />}
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
       {trace.result?.submitFailure ? <SubmitFailureNote failure={trace.result.submitFailure} /> : null}
@@ -197,24 +201,24 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
         <>
           <OrderNote rows={view.rows} />
           <RowList label="ステップ">
-            {interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)).map(
-              (line, i) => {
-                switch (line.kind) {
-                  case "step":
-                    return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
-                  case "snapshot":
-                    return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
-                  case "restart":
-                    return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
-                  case "access":
-                    return (
-                      <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />
-                    );
-                  case "loss":
-                    return <LossItem key={`loss-${line.loss.id}`} loss={line.loss} />;
-                }
-              },
-            )}
+            {groupLosses(
+              interleaveMarks(view.rows, mergeMarks(trace.snapshots, trace.restarts, view.accesses, trace.losses)),
+            ).map((line, i) => {
+              switch (line.kind) {
+                case "step":
+                  return <StepItem key={line.row.step.id} row={line.row} selected={line.row.step.id === selected} />;
+                case "snapshot":
+                  return <SnapshotMarkItem key={`snapshot-${line.mark.id}`} mark={line.mark} />;
+                case "restart":
+                  return <RestartMarkItem key={`restart-${i}`} mark={line.mark} />;
+                case "access":
+                  return (
+                    <AccessItem key={`access-${line.access.id}`} access={line.access} unrelated={line.unrelated} />
+                  );
+                case "loss":
+                  return <LossItem key={`loss-${line.loss.id}`} loss={line.loss} until={line.until} />;
+              }
+            })}
           </RowList>
         </>
       ) : null}
@@ -478,9 +482,9 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
 
 /**
  * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの知らせ。この位置の前後で、その
- * コンポーネントの観測に抜けがある。
+ * コンポーネントの観測に抜けがある。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
  */
-function LossItem({ loss }: { loss: Loss }) {
+function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
   const text = describeLoss(loss);
   return (
     <Row label={`${loss.component} の${text}`} style={{ background: "var(--mantine-color-warning-light)" }}>
@@ -491,6 +495,11 @@ function LossItem({ loss }: { loss: Loss }) {
         <>
           <Dim>
             <time>{formatClock(loss.time)}</time>
+            {until ? (
+              <>
+                〜<time>{formatClock(until)}</time>
+              </>
+            ) : null}
           </Dim>{" "}
         </>
       ) : null}

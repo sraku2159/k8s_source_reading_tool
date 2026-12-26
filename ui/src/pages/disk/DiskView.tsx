@@ -2,6 +2,7 @@ import { Alert, Button, Group, Paper, Progress, Stack, Text, Title } from "@mant
 import { useState } from "react";
 import type { Loadable } from "../../api/loadable";
 import type { DiskVersion, GetDiskUsageResponse } from "../../gen/ui/v1/ui_pb";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { Loading } from "../../ui/Loading";
@@ -115,7 +116,8 @@ function DiskUsage({ list, ...removal }: { list: Loadable<{ usage: GetDiskUsageR
           <SpaceSummary usage={list.usage} />
           {list.usage.snapshotsError ? (
             <Alert color="warning" title="スナップショットの大きさを数えられませんでした">
-              下の合計にスナップショットは入っていません。理由: {list.usage.snapshotsError}
+              下の合計にスナップショットは入っていません。
+              <ErrorDetail text={list.usage.snapshotsError} />
             </Alert>
           ) : null}
           <Versions usage={list.usage} {...removal} />

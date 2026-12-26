@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { ComponentPreviewSchema, DataPreviewSchema, DataSourcePreviewSchema } from "../../gen/ui/v1/ui_pb";
 import {
+  changedDataSources,
   dataRisk,
   describeBuild,
   describeDataSource,
@@ -113,6 +114,26 @@ describe("describeDataSource", () => {
       "kubernetes コミット 0123456789ab が書いたデータを、起動してから決まるバージョンの kubernetes で開きます。",
     );
   });
+});
+
+it("names every source whose version changes, not only etcd", () => {
+  const source = (name: string, newestRef: string, planned: string) => ({
+    source: name,
+    newestRef,
+    planned: { ref: planned },
+  });
+  const data = [
+    create(DataPreviewSchema, {
+      component: "etcd",
+      sources: [
+        source("etcd", "v3.6.0", "v3.7.3"),
+        source("kubernetes", "v1.36.0", "v1.38.0"),
+        source("same", "v1.0.0", "v1.0.0"),
+      ],
+    }),
+  ];
+  expect(changedDataSources(data)).toEqual(["etcd", "kubernetes"]);
+  expect(changedDataSources([create(DataPreviewSchema, { component: "etcd", incomplete: true })])).toEqual([]);
 });
 
 describe("dataRisk", () => {

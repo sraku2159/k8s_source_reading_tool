@@ -141,12 +141,12 @@ describe("definitions in the list", () => {
     });
     expect(probeLabels(outside)).toEqual([
       "足したもの",
-      "今のビルドに重ねた版でこの行を書き換えたか消したので使わない",
+      "今のビルドに重ねたバージョンでこの行を書き換えたか消したので使わない",
     ]);
-    expect(describePoint(outside.definition!)).toBe("pkg/a.go の、書き換えた版にはない行");
+    expect(describePoint(outside.definition!)).toBe("pkg/a.go の、書き換えたバージョンにはない行");
     expect(canEditProbe(outside)).toBe(false);
     expect(editBlockedReason(outside)).toBe(
-      "この版にない行の定義なので直せません。版のソースで行を選んで足し直してください",
+      "このバージョンにない行の定義なので直せません。バージョンのソースで行を選んで足し直してください",
     );
     const inside = create(ListedProbeSchema, { definition: { id: "l", file: "pkg/a.go", line: 42n }, added: true });
     expect(canEditProbe(inside)).toBe(true);

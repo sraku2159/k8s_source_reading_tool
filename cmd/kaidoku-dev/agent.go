@@ -75,7 +75,7 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, error) {
 	})
 	fs.StringVar(&opts.bind, "bind", "", "起動の引数の {{bind}} の値（コンポーネントが待ち受けるアドレス。デフォルトは 127.0.0.1）")
 	fs.StringVar(&opts.advertise, "advertise", "", "起動の引数の {{advertise}} の値。IP かホスト名で、ホスト名なら起動のときに引いた IPv4 を使う（デフォルトは 127.0.0.1）")
-	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go の版に合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
+	fs.StringVar(&opts.delveDir, "delve-dir", "", "Delve の置き場（絶対パス）。ビルドが成功したらソースの Go のバージョンに合う Delve をここに入れ、追う・止める・ダンプを開くときはここの dlv を動かす（デフォルトは mise exec で動かす）")
 	fs.StringVar(&opts.podCIDR, "pod-cidr", "", "Pod のサンドボックスに IP を配る範囲（模擬する Node の spec.podCIDR と同じ値）。-use sandbox= で作り方を選んだときだけ使う")
 	fs.Func("writable-sysctl", "書けるようにする sysctl の名前（例: net.ipv4.conf.all.route_localnet。複数回指定できる）。コンテナの /proc/sys は読むだけなので、コンポーネントが起動のときに書き込むものを指定する。値は変えない", func(s string) error {
 		if _, err := procsys.Path(s); err != nil {

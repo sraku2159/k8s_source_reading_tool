@@ -4,6 +4,7 @@ import { expect, type APIRequestContext } from "@playwright/test";
 import { call, submit, waitForTrace, type TraceSummary } from "./api";
 import { kubectl } from "./kubectl";
 import { deployment } from "./manifests";
+import { rpcPath } from "./rpc";
 
 /** コンポーネントのコンテナの名前の頭。コンテナの名前は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
 const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
@@ -54,7 +55,7 @@ export async function tryCall(
   method: string,
   body: object = {},
 ): Promise<number> {
-  const res = await request.post(`/api/kaidoku.ui.v1.${service}/${method}`, { data: body });
+  const res = await request.post(rpcPath(service, method), { data: body });
   return res.status();
 }
 
@@ -203,7 +204,7 @@ export async function releaseBreakpoints(request: APIRequestContext, component: 
 
 /** 待ちを長くして Deployment を送る（etcd を止めているあいだは、送信の応答が続きを実行するまで返らない）。 */
 export async function submitSlowly(request: APIRequestContext, name: string, timeout = 10 * 60_000): Promise<number> {
-  const res = await request.post("/api/kaidoku.ui.v1.ObjectService/SubmitObject", {
+  const res = await request.post(rpcPath("ObjectService", "SubmitObject"), {
     data: { operation: "create", manifest: deployment(name, 1) },
     timeout,
   });

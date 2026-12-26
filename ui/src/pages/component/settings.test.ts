@@ -12,6 +12,8 @@ import {
 } from "../../gen/ui/v1/ui_pb";
 import {
   countEdits,
+  failedRebuildStep,
+  rebuildCause,
   flagPending,
   gatePending,
   groupBySection,
@@ -22,6 +24,7 @@ import {
   rebuildEnd,
   currentEdit,
   rebuildErrorMessage,
+  rebuildFailureText,
   settingsErrorMessage,
 } from "./settings";
 
@@ -182,7 +185,7 @@ describe("error messages", () => {
 
   it("explains failed_precondition differently when an edit is layered on the build", () => {
     expect(rebuildErrorMessage(new ConnectError("no store", Code.FailedPrecondition), { withEdit: true })).toBe(
-      "ビルドし直しに失敗しました。まだビルドしていないか、書き換えの版を置く場所がありません（failed_precondition）: no store",
+      "ビルドし直しに失敗しました。まだビルドしていないか、書き換えのバージョンを置く場所がありません（failed_precondition）: no store",
     );
   });
 
@@ -205,5 +208,37 @@ describe("currentEdit", () => {
     expect(currentEdit(states, "kube-apiserver")).toBe("e7");
     expect(currentEdit(states, "etcd")).toBe("");
     expect(currentEdit(states, "kube-scheduler")).toBe("");
+  });
+});
+
+describe("the step a rebuild failed at", () => {
+  const progress = (step: string, target: string, status = "failed") =>
+    create(ClusterProgressSchema, { step, target, status, error: "x" });
+
+  it("is the build or the start of the component", () => {
+    expect(failedRebuildStep(progress("build", "etcd"), "etcd")).toBe("build");
+    expect(failedRebuildStep(progress("start", "etcd"), "etcd")).toBe("start");
+    expect(failedRebuildStep(progress("start", "etcd", "succeeded"), "etcd")).toBeUndefined();
+    expect(failedRebuildStep(progress("start", "kube-proxy"), "etcd")).toBeUndefined();
+    expect(failedRebuildStep(progress("rebuild", ""), "etcd")).toBeUndefined();
+  });
+
+  it.each([
+    ["build", { buildError: "exit status 1" }, "build"],
+    // ビルドの前の用意で失敗すると、ビルドの失敗は状態に残らない。
+    ["build", {}, undefined],
+    ["start", { process: "failed", failure: { reason: "exited" } }, "start"],
+    // 前のプロセスを止め終えられないときは、起動の手順が失敗しても、新しいプロセスの失敗はない。
+    ["start", { process: "shutting-down", reason: "not stopped" }, "stop"],
+    ["start", { process: "running" }, undefined],
+  ] as const)("after a failed %s of %j, the cause is read from %s", (step, state, want) => {
+    expect(rebuildCause(step, create(ComponentStateSchema, state))).toBe(want);
+  });
+
+  it("decides what is told, so that a failed start does not read as unchanged settings", () => {
+    expect(rebuildFailureText("build")).toContain("ビルドに失敗しました");
+    expect(rebuildFailureText("start")).toContain("ビルドは終わりましたが、起動し直せませんでした");
+    expect(rebuildFailureText("start")).toContain("最後のビルドの指定として残っています");
+    expect(rebuildFailureText(undefined)).toContain("ビルドし直しに失敗しました");
   });
 });

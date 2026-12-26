@@ -60,7 +60,7 @@ export const routes: PageRoute[] = [
           },
           { id: "component-source", path: "source", Component: SourcePage, goal: () => "参照先を見る" },
           { id: "component-code", path: "code", Component: CodePage, goal: () => "ソースコードを読む" },
-          { id: "component-edits", path: "edits", Component: EditsPage, goal: () => "書き換えの版を見る" },
+          { id: "component-edits", path: "edits", Component: EditsPage, goal: () => "書き換えのバージョンを見る" },
           { id: "component-probes", path: "probes", Component: ProbesPage, goal: () => "観測する箇所を選ぶ" },
           { id: "component-logs", path: "logs", Component: LogsPage, goal: () => "ログを読む" },
         ],

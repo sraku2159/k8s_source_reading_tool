@@ -10,11 +10,11 @@ import { authorLabel, shortVersionId, tracesShownFirst } from "./editVersions";
 export function VersionCard({ edit, children }: { edit: SourceEdit; children?: ReactNode }) {
   const author = authorLabel(edit.author);
   return (
-    <Paper component="article" withBorder p="sm" radius="sm" aria-label={`版 ${shortVersionId(edit.id)}`}>
+    <Paper component="article" withBorder p="sm" radius="sm" aria-label={`バージョン ${shortVersionId(edit.id)}`}>
       <Stack gap={4}>
         <Group gap="sm" wrap="wrap">
           <Text size="sm" ff="monospace" fw={600}>
-            版 {shortVersionId(edit.id)}
+            バージョン {shortVersionId(edit.id)}
           </Text>
           <Text size="sm" c="dimmed">
             {formatDateTime(edit.createdAt)}
@@ -50,8 +50,8 @@ export function VersionTraces({ traces }: { traces: readonly TraceSummary[] }) {
   const rest = traces.length - shown.length;
   return (
     <Stack gap={4}>
-      <Text size="sm">この版で取ったトレース（{traces.length} 件）</Text>
-      <Stack component="ul" gap={0} m={0} pl="md" aria-label="この版で取ったトレース">
+      <Text size="sm">このバージョンで取ったトレース（{traces.length} 件）</Text>
+      <Stack component="ul" gap={0} m={0} pl="md" aria-label="このバージョンで取ったトレース">
         {shown.map((t) => (
           <Text component="li" key={t.id} size="sm">
             <Anchor component={Link} to={traceUrl(t.id)} inherit>

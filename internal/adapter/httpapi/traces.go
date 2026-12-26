@@ -5,11 +5,13 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/traceproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -28,6 +30,13 @@ type RecordingConfig struct {
 	Probes Probes
 	// DetailedFunctions は、詳しく記録する関数の一覧と指定。nil なら一覧は空、指定と解除は failed_precondition を返す。
 	DetailedFunctions DetailedFunctions
+	// Retention は、トレースがいつ自動で消えるか。nil なら GetTraceRetention は何も知らせない。
+	Retention TraceRetention
+}
+
+// TraceRetention は、トレース id がいつ自動で消えるかを返す。*usecase.TraceRetention が満たす。
+type TraceRetention interface {
+	Keeping(ctx context.Context, id domain.TraceID) (usecase.TraceKeeping, error)
 }
 
 func (c RecordingConfig) check() error {
@@ -49,6 +58,8 @@ type traceService struct {
 	namespaces NamespaceResolver
 	// overhead は追跡の重さの測定。RecordingConfig.Overhead がなければ nil。
 	overhead *overheadJob
+	// retention は RecordingConfig.Retention。
+	retention TraceRetention
 }
 
 var _ uiv1connect.TraceServiceHandler = traceService{}
@@ -87,6 +98,30 @@ func (t traceService) GetTrace(ctx context.Context, req *connect.Request[uiv1.Ge
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.GetTraceResponse{Trace: p}), nil
+}
+
+// GetTraceRetention は uiv1connect.TraceServiceHandler を満たす。
+func (t traceService) GetTraceRetention(ctx context.Context, req *connect.Request[uiv1.GetTraceRetentionRequest]) (*connect.Response[uiv1.GetTraceRetentionResponse], error) {
+	if req.Msg.GetId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("id is required"))
+	}
+	if t.retention == nil {
+		return connect.NewResponse(&uiv1.GetTraceRetentionResponse{}), nil
+	}
+	k, err := t.retention.Keeping(ctx, domain.TraceID(req.Msg.GetId()))
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.GetTraceRetentionResponse{Retention: &uiv1.TraceRetention{
+		State: keepStates[k.State], ExpiresAt: commonproto.TimeToProto(k.ExpiresAt), After: durationpb.New(k.After),
+	}}), nil
+}
+
+var keepStates = map[usecase.TraceKeepState]uiv1.TraceRetentionState{
+	usecase.TraceInUse:     uiv1.TraceRetentionState_TRACE_RETENTION_STATE_IN_USE,
+	usecase.TraceScheduled: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_SCHEDULED,
+	usecase.TraceRunning:   uiv1.TraceRetentionState_TRACE_RETENTION_STATE_RUNNING,
+	usecase.TraceLinked:    uiv1.TraceRetentionState_TRACE_RETENTION_STATE_LINKED,
 }
 
 // GetStepValues は uiv1connect.TraceServiceHandler を満たす。

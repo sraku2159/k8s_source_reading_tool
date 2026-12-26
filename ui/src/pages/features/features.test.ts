@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeReload,
   definitionErrorPlace,
   factName,
   featureInfo,
@@ -97,5 +98,32 @@ describe("definitionErrorPlace", () => {
     );
     expect(definitionErrorPlace({ kind: "sources", file: "", field: "" })).toBe("sources");
     expect(definitionErrorPlace({ kind: "", file: "", field: "" })).toBe("置き場");
+  });
+});
+
+describe("describeReload", () => {
+  const report = (files: Record<string, string>, errors = 0, unused = 0) => ({
+    kinds: [
+      {
+        files: Object.entries(files).map(([path, sha256]) => ({ path, sha256 })),
+        errors: Array.from({ length: errors }, () => ({})),
+      },
+    ],
+    unused: Array.from({ length: unused }, () => ({})),
+  });
+
+  it("tells that nothing changed", () => {
+    expect(describeReload(report({ "a.yaml": "1" }), report({ "a.yaml": "1" }))).toBe(
+      "使っているファイル（1 件）は、前に読んだときと同じです。",
+    );
+  });
+
+  it("lists the files that changed, were added and are gone", () => {
+    const text = describeReload(report({ "a.yaml": "1", "b.yaml": "1" }), report({ "a.yaml": "2", "c.yaml": "1" }));
+    expect(text).toBe("中身が変わったファイル: a.yaml。増えたファイル: c.yaml。なくなったファイル: b.yaml。");
+  });
+
+  it("counts the definitions that cannot be used", () => {
+    expect(describeReload(report({}), report({}, 1, 2))).toContain("使えない定義が 3 件あります");
   });
 });

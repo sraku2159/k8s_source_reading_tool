@@ -1,15 +1,22 @@
 // コンポーネントの詳細ページ（設定値、feature gate、参照先、ログ）と、クラスタの操作を試すシナリオの部品。
 // 01-cluster と 03-overview で使う。
 import { spawnSync } from "node:child_process";
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, type Response } from "@playwright/test";
 import { call, clusterStatus, settledRunning, statuses, type ComponentState } from "./api";
 import { components, kubeSourceBox } from "./env";
+import { isCallOf, rpcPath } from "./rpc";
 
 /** ビルドし直してから起動し終わるまで待つ時間。kube-apiserver の make は数分かかる。 */
 export const rebuildTimeoutMs = Number(process.env.KAIDOKU_REBUILD_TIMEOUT_MS ?? 20 * 60_000);
 
 /** 別の操作が進行中（aborted）のあいだ、操作を始め直して待つ時間。 */
 export const idleTimeoutMs = Number(process.env.KAIDOKU_IDLE_TIMEOUT_MS ?? 10 * 60_000);
+
+/**
+ * クラスタの操作のボタンを押してから、その RPC の応答が届くまで待つ時間。バックエンドは操作を始めたらすぐに答えるので、
+ * これより長くかかるなら、呼び出しが出ていないか、URL の見分け方が間違っている。
+ */
+const answerTimeoutMs = 60_000;
 
 /** ビルド用のコンテナの名前（ツールの導入を確かめるのに使う）。 */
 export const buildBox = process.env.KAIDOKU_BUILD_BOX ?? "kaidoku-build";
@@ -120,7 +127,7 @@ export async function callWhenIdle(
   timeout = idleTimeoutMs,
 ): Promise<void> {
   await expect(async () => {
-    const res = await request.post(`/api/kaidoku.ui.v1.ClusterService/${method}`, { data: body });
+    const res = await request.post(rpcPath("ClusterService", method), { data: body });
     expect(res.status(), `${method}: ${await res.text()}`).toBe(200);
   }).toPass({ timeout, intervals: [2_000, 5_000] });
 }
@@ -218,43 +225,85 @@ export async function openSettings(page: Page, component: string, sub = ""): Pro
 }
 
 /**
- * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら押し直す。
+ * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら、終わって押せるようになるまで待つ。
  * 前の知らせが残っていると終わりを見分けられないので、開き直したページで呼ぶ。
  */
 export async function rebuildOnPage(region: Locator): Promise<void> {
-  const button = region.getByRole("button", { name: "ビルドし直す" });
-  const busy = region.getByRole("alert", { name: "ビルドし直しの失敗" }).filter({ hasText: "別の操作が進行中" });
-  await expect(async () => {
-    await button.click();
-    await expect(button).toBeEnabled();
-    await expect(busy).toHaveCount(0);
-  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+  await pressRebuild(region);
   await expect(region.getByRole("status")).toHaveText("ビルドし直して、起動しました。", { timeout: rebuildTimeoutMs });
   await expect(region.getByRole("alert", { name: "ビルドし直しの失敗" })).toHaveCount(0);
 }
 
-/** 全体図のクラスタの操作のボタンを押す。別の操作が進行中なら押し直す。 */
-export async function clickClusterButton(page: Page, label: string): Promise<void> {
+/** 設定値の区画の「ビルドし直す」を押し、始まるまで待つ。終わりは待たない。 */
+export async function pressRebuild(region: Locator): Promise<void> {
+  await pressForCall(region.page(), "RebuildComponent", () =>
+    region.getByRole("button", { name: "ビルドし直す" }).click({ timeout: idleTimeoutMs }),
+  );
+}
+
+/**
+ * press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら（409 aborted）、
+ * 押し直す。ほかの誤りと、応答が見つからないときは、待ち続けずに失敗する。
+ */
+async function pressForCall(page: Page, method: string, press: () => Promise<void>): Promise<void> {
+  const deadline = Date.now() + idleTimeoutMs;
+  let res = await answerTo(page, method, press);
+  while (res.status() === 409 && Date.now() < deadline) {
+    await page.waitForTimeout(3_000);
+    res = await answerTo(page, method, press);
+  }
+  expect(res.status(), `${method} の応答`).toBe(200);
+}
+
+/** press のあいだか、そのあと answerTimeoutMs までに届いた、ClusterService の method の応答を返す。なければ、届いた API の応答を挙げて失敗する。 */
+async function answerTo(page: Page, method: string, press: () => Promise<void>): Promise<Response> {
+  const seen: Response[] = [];
+  const onResponse = (r: Response) => seen.push(r);
+  const answer = () => seen.find((r) => isCallOf(r.url(), "ClusterService", method));
+  page.on("response", onResponse);
+  try {
+    await press();
+    const deadline = Date.now() + answerTimeoutMs;
+    while (!answer() && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    page.off("response", onResponse);
+  }
+  const found = answer();
+  if (!found) {
+    const calls = seen.filter((r) => r.request().method() === "POST").map((r) => `${r.status()} ${r.url()}`);
+    throw new Error(
+      `ボタンを押してから ${answerTimeoutMs / 1000} 秒待っても、${rpcPath("ClusterService", method)} の応答がない。届いた応答: ${calls.join(", ") || "なし"}`,
+    );
+  }
+  return found;
+}
+
+/** 全体図のクラスタの操作のボタンと、その操作の RPC、確認の画面で押すボタン。 */
+const clusterButtons = {
+  クラスタを起動: { method: "StartCluster", confirm: { dialog: "起動の前の確認", button: "この内容で起動" } },
+  クラスタを停止: { method: "StopCluster", confirm: undefined },
+  データを初期化: { method: "ResetData", confirm: { dialog: "データを初期化する前の確認", button: "データを消す" } },
+} as const;
+
+/**
+ * 全体図のクラスタの操作のボタンを押し、確認があれば通して、操作が始まるまで待つ。別の操作が進行中のあいだはボタンを押せないので、
+ * 終わるまで待つ。
+ */
+export async function clickClusterButton(page: Page, label: keyof typeof clusterButtons): Promise<void> {
   const controls = page.getByRole("region", { name: "クラスタの操作" });
-  const button = controls.getByRole("button", { name: label });
-  const busy = controls.getByRole("alert").filter({ hasText: "別の操作が進行中" });
-  await expect(async () => {
-    await button.click();
-    if (label === "クラスタを起動") {
-      await page
-        .getByRole("dialog", { name: "起動の前の確認" })
-        .getByRole("button", { name: "この内容で起動" })
-        .click();
+  const { method, confirm } = clusterButtons[label];
+  await pressForCall(page, method, async () => {
+    const dialog = confirm && page.getByRole("dialog", { name: confirm.dialog });
+    // 断られたあとは、確認が開いたまま残っている。
+    if (await dialog?.isVisible()) {
+      await page.keyboard.press("Escape");
+      await expect(dialog as Locator).toBeHidden();
     }
-    if (label === "データを初期化") {
-      await page
-        .getByRole("dialog", { name: "データを初期化する前の確認" })
-        .getByRole("button", { name: "データを消す" })
-        .click();
-    }
-    await expect(button).toBeEnabled();
-    await expect(busy).toHaveCount(0);
-  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+    await controls.getByRole("button", { name: label }).click({ timeout: idleTimeoutMs });
+    await dialog?.getByRole("button", { name: confirm?.button }).click();
+  });
 }
 
 /** 状態を取り続けた記録。stop で止め、それまでに取った状態の一覧を返す。 */

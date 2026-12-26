@@ -5,7 +5,9 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { Loading } from "../../ui/Loading";
+import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import { RecordRebuild } from "../component/RecordRebuild";
+import type { RebuildCause } from "../component/settings";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
@@ -209,7 +211,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           <Text size="sm">{changedNote}</Text>
           <Group gap="xs" align="flex-end">
             <TextInput
-              label="版に付けるメモ（なくてもよい）"
+              label="バージョンに付けるメモ（なくてもよい）"
               size="xs"
               value={note}
               onChange={(event) => setNote(event.currentTarget.value)}
@@ -222,7 +224,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
               loading={save.saving}
               disabled={save.busy}
             >
-              版を残してビルドし直す
+              バージョンを残してビルドし直す
             </Button>
             <Button
               leftSection={<Glyph icon={actionIcons.undo} size="small" />}
@@ -234,6 +236,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
               書き換えを取り消す
             </Button>
           </Group>
+          <RunningOperationNote operation={save.operation} blocked="ビルドし直せません" />
           <RecordRebuild choice={save.recording} disabled={save.busy} />
         </Stack>
       ) : null}
@@ -243,6 +246,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         notice={save.rebuild.notice}
         error={save.rebuild.error}
         errorDetail={save.rebuild.errorDetail}
+        cause={save.rebuild.cause}
         component={component}
       />
       <UnrecordedAlert unrecorded={save.recording.unrecorded} />
@@ -290,7 +294,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
 
 /** 書き換えたときの説明。 */
 const changedNote =
-  "書き換えた中身はまだ版に残していません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
+  "書き換えた中身はまだバージョンに残していません。ほかの位置に移ると消えます。定義や呼び出し元はビルドしたソースで探します。";
 
 interface EditProgressProps {
   saveError?: string;
@@ -299,17 +303,18 @@ interface EditProgressProps {
   error?: string;
   /** error の元の誤り（英語）。 */
   errorDetail?: string;
+  cause?: RebuildCause;
   /** ビルドし直したコンポーネント。 */
   component: string;
 }
 
 /** 版を残してビルドし直したときの進み具合。失敗はその理由、進めている途中と終わったときは知らせを出す。 */
-function EditProgress({ saveError, sending, notice, error, errorDetail, component }: EditProgressProps) {
+function EditProgress({ saveError, sending, notice, error, errorDetail, cause, component }: EditProgressProps) {
   if (saveError) {
     return <Alert color="danger">{saveError}</Alert>;
   }
   if (error) {
-    return <RebuildFailure component={component} error={error} detail={errorDetail} />;
+    return <RebuildFailure component={component} error={error} detail={errorDetail} cause={cause} />;
   }
   if (sending) {
     return <Text size="sm">ビルドし直しを頼んでいます。</Text>;

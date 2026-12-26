@@ -42,3 +42,4 @@
    1. 流れ: `domain.TracerEvent` と `port.TraceSession.Events`、`agent.proto` の追跡のイベント。`domain.Event.Lost` をなくす。捨てた数の知らせは観測（`domain.Observation`）ではないので、関連付けのルールに型の上で届かない。記録のユースケースは、この PR ではまだ `Step.Lost` のステップにする。追跡の方式（eBPF、Delve、偽の実装）は、捨てた数を数えて送る部品（`internal/adapter/internal/lossy`）を共通に使う。
    2. トレースと画面: 捨てた数を `Step` から出し、`domain.TraceLoss` の並び `Trace.Losses` に持つ（`TraceStore.AppendLoss`）。保存の形式を版 5 にし（`losses.jsonl`）、版 4 まで（版 2 と 3 の `Lost` も）を読むときは、捨てた数のステップを `Trace.Losses` に移し、`Uncorrelated` から外す。`Trace.Validate` は、関連付け、まとまり、`Uncorrelated`、`Unrelated` が捨てた数の知らせを指すことを誤りにする。記録の途中は `trace-loss` のイベントで画面に知らせる。画面は、起動し直したマークと同じく時間の順の位置に行を出す。間で画面から捨てた数の行が消えないよう、画面の変更も同じ PR に入れる。
       - 一覧（`TraceStore.List`）のステップの数は、steps.jsonl の行を数えるので、版 4 までのトレースでは捨てた数のステップも数える。
+4. 続けて捨てたときは、画面で1行にまとめる（2026-12-26、`groupLosses`）。捨てているあいだは知らせが短い間隔で届くので、1回の記録で同じ文が数十行並ぶことがあった。同じコンポーネントのステップ、アクセス、起動し直しをはさまない知らせを、件数を合計し、最初と最後の時刻を付けて出す。保存する形は変えない。

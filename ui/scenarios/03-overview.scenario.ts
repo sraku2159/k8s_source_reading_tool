@@ -209,7 +209,7 @@ test("全体図でコンポーネントをクリックする", async ({ page }) 
   await input.fill(`${original}1`);
   await expect(region.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
   await input.fill(original);
-  await expect(region.getByLabel("変えた値")).toContainText("値は変えていません。");
+  await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
 
   // ビルドできる: 今の指定のままビルドし直して、起動し終わる。
   await rebuildOnPage(region);

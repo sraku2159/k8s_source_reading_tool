@@ -1,16 +1,25 @@
 // クラスタの停止と起動、バックエンドの再起動のうち、01-cluster と 03-overview にない操作を、本物の kaidoku-dev で確かめる。
 // 名前の頭の [番号] は、画面と操作の一覧の番号。etcd のデータは消さず、終わったら動いている状態に戻す。
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { call, clusterStatus, traces } from "./support/api";
 import { ensureClusterRunning, stopCluster, waitRunning } from "./support/cluster";
-import { clickClusterButton, flagLoadedCell, flagRow, openSettings, waitAllState } from "./support/component";
+import {
+  clickClusterButton,
+  flagLoadedCell,
+  flagRow,
+  openSettings,
+  sampleStates,
+  statesOf,
+  waitAllState,
+} from "./support/component";
 import { stoppedComponents, tryCall, waitNoRecording } from "./support/detail";
 import { componentSelect, snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox, readGoal } from "./support/goals";
 import { kubectl } from "./support/kubectl";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
+import { rpcPath } from "./support/rpc";
 import { recording } from "./support/trace";
 
 const kcm = "kube-controller-manager";
@@ -39,6 +48,15 @@ test.afterEach(async ({ request }) => {
   await goals.finish(request);
   await ensureClusterRunning(request);
 });
+
+/** バックエンドを起動し直し、答えるようになるまで待つ。 */
+async function restartBackend(request: APIRequestContext): Promise<void> {
+  execFileSync("docker", ["restart", kubeSourceBox]);
+  await expect(async () => {
+    const res = await request.post(rpcPath("ClusterService", "GetStatus"), { data: {} });
+    expect(res.status()).toBe(200);
+  }).toPass({ timeout: 2 * 60_000, intervals: [1_000, 2_000] });
+}
 
 /** 全体図で「起動を最初から記録する」を選び、確認を通して起動する。前と同じバージョンで起動する。 */
 async function startWithRecording(page: Page): Promise<void> {
@@ -157,11 +175,7 @@ test("[250][224] 記録の途中でバックエンドを再起動しても、ク
   const edits = (await clusterStatus(request)).components.map((c) => c.component).sort();
   const known = (await traces(request)).map((t) => t.id);
 
-  execFileSync("docker", ["restart", kubeSourceBox]);
-  await expect(async () => {
-    const res = await request.post("/api/kaidoku.ui.v1.ClusterService/GetStatus", { data: {} });
-    expect(res.status()).toBe(200);
-  }).toPass({ timeout: 2 * 60_000, intervals: [1_000, 2_000] });
+  await restartBackend(request);
 
   // クラスタは止まらず、ゴールもトレースも残る。
   await waitRunning(request, 2 * 60_000);
@@ -190,4 +204,28 @@ test("[250][224] 記録の途中でバックエンドを再起動しても、ク
   await page.goto("/disk");
   await expect(page.getByRole("region", { name: "ディスクの空き" })).toBeVisible({ timeout: 2 * 60_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("[250] バックエンドを起動し直したあと、同じバージョンで起動すると、ビルドし直さない", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(2 * startTimeoutMs);
+  // このツールを新しくしたあとの1回目は、前のビルドの記録がないので、ビルドし直す。1回起動して、記録を作る。
+  await openOverview(page);
+  await clickClusterButton(page, "クラスタを起動");
+  await waitRunning(request);
+
+  await restartBackend(request);
+  await waitRunning(request, 2 * 60_000);
+  await openOverview(page);
+  const sampler = sampleStates(request, 200);
+  await clickClusterButton(page, "クラスタを起動");
+  await waitRunning(request);
+  const samples = await sampler.stop();
+  for (const name of components) {
+    const seen = [...statesOf(samples, name)];
+    expect(seen, `${name} は起動し直している`).toContain("initializing");
+    expect(seen, `${name} はビルドしていない`).not.toContain("building");
+  }
 });

@@ -227,7 +227,7 @@ func (c *Cluster) lock(ctx context.Context) (func(), error) {
 //
 // ソースコードは、作業ツリーの指定（SourceSpec.WorkingTree）なら作業ツリーをそのまま使い、それ以外はコミットの
 // ファイルを取り出して使う。Go の版は、ソースごとに .go-version（なければ go.mod）から決める。
-// ビルドの計画はコンポーネントの定義の Builder で作る。前に成功したビルドと、計画（domain.BuildPlan.SameBuild）も設定値も
+// ビルドの計画はコンポーネントの定義の Builder で作る。前に成功したビルドと、計画（domain.BuildPlan.ID）も設定値も
 // 同じになるコンポーネントは、ビルドを省いて前のビルドの結果を使う。設定値は、参照先を変えても、コンポーネントごとに最後に
 // Rebuild で渡したもの（なければデフォルト）を使う。バイナリが受け取らない値で起動に失敗しても、知らせずに外すことはしない。
 // spec.ResetSettings のコンポーネントは、デフォルトに戻す。定義にない名前には domain.ErrNotFound を返す。
@@ -461,7 +461,7 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	if err != nil {
 		return c.report.step(ctx, StepBuild, string(name), func() error { return err })
 	}
-	if prev, ok := c.state.plan(name); ok && prev.plan.SameBuild(plan) && sameSettings(settings, prev.settings) {
+	if prev, ok := c.state.build(name); ok && prev.id != "" && prev.id == plan.ID() && sameSettings(settings, prev.settings) {
 		last, err := c.builds.LastBuild(ctx, name)
 		if err != nil {
 			return fmt.Errorf("last build of %s: %w", name, err)
@@ -473,22 +473,27 @@ func (c *Cluster) buildOrReuse(ctx context.Context, def domain.ComponentDefiniti
 	return c.build(ctx, name, plan, settings)
 }
 
-// build は計画どおりにビルドし、成功したら計画と設定値を覚える。
+// build は計画どおりにビルドし、成功したら、そのビルドを覚える。
 func (c *Cluster) build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	if err := c.report.step(ctx, StepBuild, string(name), func() error {
 		return c.builds.Build(ctx, name, plan, cloneSettings(settings))
 	}); err != nil {
 		return err
 	}
-	c.state.setPlan(name, builtPlan{plan: plan, settings: cloneSettings(settings)})
+	done := finishedBuild{id: plan.ID(), source: plan.Source, settings: cloneSettings(settings)}
+	// 終えた時刻は、バックエンドを起動し直したあとに同じビルドを省くためだけに使うので、読めなくても続ける。
+	if last, err := c.builds.LastBuild(ctx, name); err == nil && last.Phase == domain.BuildSucceeded {
+		done.at = last.Time
+	}
+	c.state.setBuild(name, done)
 	return nil
 }
 
 // LastBuilt は、name の最後に成功したビルドのソースを返す。Start の途中でほかのコンポーネントのビルドに失敗しても、成功した
 // ものは新しいソースになる（Sources は、すべて成功するまで前のまま）。まだなければ false。操作の途中でも待たずに答える。
 func (c *Cluster) LastBuilt(name domain.ComponentName) (domain.BuildSource, bool) {
-	p, ok := c.state.plan(name)
-	return p.plan.Source, ok
+	b, ok := c.state.build(name)
+	return b.source, ok
 }
 
 // Rebuild は、1つのコンポーネントだけを settings でビルドし直して再起動する。ほかのコンポーネントには触らない。

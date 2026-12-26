@@ -14,7 +14,7 @@ interface ChangedOption {
 /**
  * 変えた起動オプション option と、プロセスを終わらせたエラーと見られるログの行 line の関係。
  *   - refused: 行が、option を名前で挙げて、受け取れないと書いている。
- *   - mentioned: 行に option の名前か、受け取れなかった値として同じ値があるだけで、option が原因とは決められない。
+ *   - mentioned: 行に option の名前か、受け取れなかった値として同じ値か、option の値のパスやアドレスがあるだけで、option が原因とは決められない。
  */
 export interface OptionError<Line> {
   option: string;
@@ -90,13 +90,23 @@ function refuses(option: ChangedOption, text: string): boolean {
   return forms.some((form) => new RegExp(form).test(text)) || refusedFields(text).some((f) => isField(option, f));
 }
 
-/** text に、option の名前か、受け取れなかった値として option と同じ値があるか。 */
+/** text に、option の名前か、受け取れなかった値として option と同じ値か、option の値のパスやアドレスがあるか。 */
 function mentions(option: ChangedOption, text: string): boolean {
   const name = escapeRegExp(option.name);
   return option.kind === "gate"
     ? new RegExp(`(?<![\\w-])${name}${nameEnd}`).test(text)
     : new RegExp(`(?<![\\w-])--${name}${nameEnd}`).test(text) ||
-        refusedFields(text).some(({ value }) => value === option.value);
+        refusedFields(text).some(({ value }) => value === option.value) ||
+        mentionsPlace(option.value, text);
+}
+
+/**
+ * value がパスかアドレス（URL、ホスト:ポート）で、text にそのまま出てくるか。ファイルを開けないときなどのエラーは、起動オプションの
+ * 名前を書かずに値だけを書く（例: --authorization-kubeconfig のファイルがないときの stat /no/such/kubeconfig: no such file or
+ * directory）。true や 5 のような値は、関係のない行にも出てくるので探さない。
+ */
+function mentionsPlace(value: string, text: string): boolean {
+  return /\w[/:]\w|^\/\w/.test(value) && new RegExp(`(?<![\\w./-])${escapeRegExp(value)}(?![\\w/-]|\\.\\w)`).test(text);
 }
 
 /** 設定の検証で受け取れなかった項目。 */

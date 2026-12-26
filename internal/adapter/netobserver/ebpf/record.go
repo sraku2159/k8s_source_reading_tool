@@ -104,10 +104,18 @@ func (c *clock) wall(monotonicNs uint64) time.Time {
 	return t
 }
 
-// netEvent は記録を Access の観測にする。表せない接続なら false。
+// withinLoopback は、書き換えた先がループバック（127.0.0.0/8）の接続か。Service の届く先はループバックにならない（Kubernetes が
+// Endpoint の IP として受け付けない）ので、これは Service へのアクセスではない。Docker がコンテナの中に置く名前解決の
+// サーバー（127.0.0.11:53 を、同じ IP の別のポートに書き換える）などが当たる。元の宛先では決めない（127.0.0.1 の NodePort は、Pod に届く
+// アクセスなので）。
+func withinLoopback(r rawRecord) bool {
+	return netip.AddrFrom4(r.ReplySrc).IsLoopback()
+}
+
+// netEvent は記録を Access の観測にする。表せない接続と、Service へのアクセスでないもの（withinLoopback）なら false。
 func netEvent(component domain.ComponentName, c *clock, r rawRecord) (domain.NetEvent, bool) {
 	flow, ok := flowOf(r)
-	if !ok || flow.Validate() != nil {
+	if !ok || withinLoopback(r) || flow.Validate() != nil {
 		return domain.NetEvent{}, false
 	}
 	return domain.NetEvent{Access: &domain.Access{Component: component, Time: c.wall(r.TimeNs), Flow: flow}}, true

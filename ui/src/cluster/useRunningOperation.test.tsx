@@ -34,14 +34,15 @@ describe("useRunningOperation", () => {
     expect(getStatus).toHaveBeenCalledTimes(reads);
   });
 
-  it("takes an unreadable status as no operation", async () => {
+  it("keeps the operation while the status cannot be read, and reads again until it ends", async () => {
     let fail = false;
-    const getStatus = () => {
+    let operation = "start";
+    const getStatus = vi.fn(() => {
       if (fail) {
         throw new Error("down");
       }
-      return { operation: "start" };
-    };
+      return { operation };
+    });
     render(
       <ApiProvider transport={createFakeTransport({ cluster: { getStatus } })}>
         <Shown />
@@ -49,7 +50,13 @@ describe("useRunningOperation", () => {
     );
     await vi.waitFor(() => expect(shown()).toBe("start"));
     fail = true;
+    const reads = getStatus.mock.calls.length;
     act(() => vi.advanceTimersByTime(1000));
+    await vi.waitFor(() => expect(getStatus.mock.calls.length).toBeGreaterThan(reads));
+    expect(shown()).toBe("start");
+    fail = false;
+    operation = "";
+    act(() => vi.advanceTimersByTime(2000));
     await vi.waitFor(() => expect(shown()).toBe("なし"));
   });
 });

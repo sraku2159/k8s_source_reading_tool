@@ -73,7 +73,7 @@ func TestPlanTraceRetention(t *testing.T) {
 			name:    "the running version is in use",
 			running: &TraceVersion{Commit: "aaa", Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}},
 			now:     retentionDay(30),
-			want:    RetentionPlan{Expired: []TraceExpiry{ret("t2", 2)}},
+			want:    RetentionPlan{Expired: []TraceExpiry{ret("t2", 2)}, Running: []TraceExpiry{ret("t4", 4), ret("t3", 4), ret("t1", 4)}},
 		},
 		{
 			name: "another commit is another version",

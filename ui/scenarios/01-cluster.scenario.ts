@@ -49,8 +49,12 @@ const controllerFlag = "concurrent-deployment-syncs";
  */
 const gateCandidates = ["ComponentFlagz", "ComponentStatusz", "AllowUnsafeMalformedObjectDeletion"];
 
-/** 実行のログに新しい行が足されるまで待つ時間。etcd は kube-apiserver の5分ごとの compaction でログを出す。 */
-const newLogTimeoutMs = Number(process.env.KAIDOKU_NEW_LOG_TIMEOUT_MS ?? 8 * 60_000);
+/**
+ * etcd の実行のログに新しい行が足されるまで待つ時間。etcd は、kube-apiserver が5分ごとに頼む compaction のたびにログを出す。ただし
+ * kube-apiserver が起動してから最初の compaction までは10分かかる（5分後の1回目は、etcd に残っている前の回の番号を読むだけで
+ * 終わる。k8s.io/apiserver の storage/etcd3/compact.go）。すぐ前のシナリオが kube-apiserver をビルドし直すので、10分より長く待つ。
+ */
+const newLogTimeoutMs = Number(process.env.KAIDOKU_NEW_LOG_TIMEOUT_MS ?? 12 * 60_000);
 
 test.beforeEach(async ({ request }) => {
   await ensureClusterRunning(request);
@@ -178,7 +182,7 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
   expect(deploymentUid(name)).toBe(created.uid);
   try {
     const region = await openSettings(page, "kube-apiserver");
-    await expect(region.getByLabel("変えた値")).toContainText("値は変えていません。");
+    await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
     await rebuildOnPage(region);
     // kube-apiserver が止まっているあいだに、kube-controller-manager と kube-scheduler がリースを更新できずに
     // 終わることがある（renew deadline は10秒）。終わっても、クラスタを起動し直さずに、自動で起動し直されて
@@ -276,7 +280,7 @@ test("kube-apiserver の詳細ページで feature gate の一覧を開く", asy
 test("コンポーネントの詳細ページでログを開く", async ({ page }) => {
   test.setTimeout(newLogTimeoutMs + 5 * 60_000);
   const errors = collectErrors(page);
-  // etcd を使う。kube-apiserver が5分ごとに compaction を頼み、etcd はそのたびに実行のログを出すので、待てば必ず行が増える。
+  // etcd を使う。kube-apiserver が頼む compaction のたびに実行のログを出すので、newLogTimeoutMs まで待てば行が増える。
   await page.goto("/components/etcd/logs?kind=build");
   const lines = page.getByRole("list", { name: "ログの行" });
   await expect(lines.getByRole("listitem").first()).toBeVisible();
@@ -288,7 +292,15 @@ test("コンポーネントの詳細ページでログを開く", async ({ page 
   await expectPageFitsScreen(page, "etcd の実行のログ");
   const last = lines.getByRole("listitem").last();
   const first = await last.textContent();
-  await expect.poll(() => last.textContent(), { timeout: newLogTimeoutMs, intervals: [5_000] }).not.toBe(first);
+  await expect
+    .poll(() => last.textContent(), {
+      timeout: newLogTimeoutMs,
+      intervals: [5_000],
+      message:
+        "etcd の実行のログに新しい行が足されない。kube-apiserver のログの最後の「$ 」の行（起動した時刻）から10分たっていれば、" +
+        "画面を開き直して行が増えるかを見る（増えればログの流れが、増えなければ compaction が止まっている）",
+    })
+    .not.toBe(first);
   expect(errors).toEqual([]);
 });
 

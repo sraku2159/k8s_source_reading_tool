@@ -40,6 +40,7 @@ function Definitions({ page }: { page: ReturnType<typeof useFeatures> }) {
           report={page.definitions.report}
           reloading={page.reloading}
           error={page.reloadError}
+          reloaded={page.reloaded}
           onReload={page.reloadDefinitions}
         />
       );

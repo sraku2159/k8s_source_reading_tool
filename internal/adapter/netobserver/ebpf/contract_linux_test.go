@@ -1,8 +1,8 @@
 //go:build linux
 
 // eBPF の NetObserver の契約テスト。root か、eBPF とネットワークを触れるケーパビリティと、nft のコマンドが要る。
-// テストのプロセスを新しい network namespace で動かし直し、その中に DNAT のルール（127.0.0.2:80 → 127.0.0.1 の
-// 待ち受け）を置いて接続を起こす。手元の network namespace のルールは触らない。用意できない環境（CI など）では飛ばす。
+// テストのプロセスを新しい network namespace で動かし直し、その中に DNAT のルール（Service の 10.96.0.100:80 → Pod の
+// 10.244.0.9 の待ち受け。どちらの IP も lo に付ける）を置いて接続を起こす。手元の network namespace のルールは触らない。用意できない環境（CI など）では飛ばす。
 //
 //	sudo -E env "PATH=$PATH" go test -count=1 -v ./internal/adapter/netobserver/ebpf/
 package ebpf_test
@@ -13,12 +13,13 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 
-	"golang.org/x/sys/unix"
+	"github.com/vishvananda/netlink"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/ebpf"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -30,8 +31,11 @@ import (
 const inNetnsEnv = "KAIDOKU_NETOBSERVER_EBPF_NETNS"
 
 const (
-	serviceIP   = "127.0.0.2"
+	serviceIP   = "10.96.0.100"
 	servicePort = 80
+	podIP       = "10.244.0.9"
+	// dnsIP は、Docker がコンテナの中に置く名前解決のサーバーの IP。
+	dnsIP = "127.0.0.11"
 )
 
 // TestMain は、テストを新しい network namespace で動かし直す。作れなければ、理由を付けてこのまま動かす
@@ -63,10 +67,30 @@ func requireNetns(t *testing.T) *net.TCPAddr {
 	if why := os.Getenv(inNetnsEnv); why != "" {
 		t.Skip(why)
 	}
-	if err := loopbackUp(); err != nil {
-		t.Skipf("cannot bring lo up: %v", err)
+	if err := setUpLoopback(serviceIP, podIP); err != nil {
+		t.Skipf("cannot set lo up: %v", err)
 	}
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	backend, dns := listen(t, podIP), listen(t, dnsIP)
+	rules := fmt.Sprintf(`table ip kaidoku_test {
+	chain output {
+		type nat hook output priority -100;
+		ip daddr %s tcp dport %d dnat to %s
+		ip daddr %s tcp dport 53 dnat to %s
+	}
+}`, serviceIP, servicePort, backend, dnsIP, dns)
+	nft := exec.Command("nft", "-f", "-")
+	nft.Stdin = strings.NewReader(rules)
+	if out, err := nft.CombinedOutput(); err != nil {
+		t.Skipf("cannot add a DNAT rule with nft: %v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("nft", "delete", "table", "ip", "kaidoku_test").Run() })
+	return backend
+}
+
+// listen は、ip の空いているポートで待ち受け、つながれたらすぐに閉じる。
+func listen(t *testing.T, ip string) *net.TCPAddr {
+	t.Helper()
+	ln, err := net.Listen("tcp4", net.JoinHostPort(ip, "0"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,38 +104,21 @@ func requireNetns(t *testing.T) *net.TCPAddr {
 			c.Close()
 		}
 	}()
-	backend := ln.Addr().(*net.TCPAddr)
-	rules := fmt.Sprintf(`table ip kaidoku_test {
-	chain output {
-		type nat hook output priority -100;
-		ip daddr %s tcp dport %d dnat to 127.0.0.1:%d
-	}
-}`, serviceIP, servicePort, backend.Port)
-	nft := exec.Command("nft", "-f", "-")
-	nft.Stdin = strings.NewReader(rules)
-	if out, err := nft.CombinedOutput(); err != nil {
-		t.Skipf("cannot add a DNAT rule with nft: %v: %s", err, out)
-	}
-	t.Cleanup(func() { _ = exec.Command("nft", "delete", "table", "ip", "kaidoku_test").Run() })
-	return backend
+	return ln.Addr().(*net.TCPAddr)
 }
 
-// loopbackUp は lo を上げる（新しい network namespace の lo は下がっている）。
-func loopbackUp() error {
-	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM, 0)
+// setUpLoopback は、lo に ips を付けて上げる（新しい network namespace の lo は下がっている）。もう付いていれば、そのまま使う。
+func setUpLoopback(ips ...string) error {
+	lo, err := netlink.LinkByName("lo")
 	if err != nil {
 		return err
 	}
-	defer unix.Close(fd)
-	ifr, err := unix.NewIfreq("lo")
-	if err != nil {
-		return err
+	for _, ip := range ips {
+		if err := netlink.AddrReplace(lo, &netlink.Addr{IPNet: netlink.NewIPNet(net.ParseIP(ip))}); err != nil {
+			return fmt.Errorf("add %s: %w", ip, err)
+		}
 	}
-	if err := unix.IoctlIfreq(fd, unix.SIOCGIFFLAGS, ifr); err != nil {
-		return err
-	}
-	ifr.SetUint16(ifr.Uint16() | unix.IFF_UP)
-	return unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr)
+	return netlink.LinkSetUp(lo)
 }
 
 // requireEBPF は、netfilter の BPF を取り付けられない環境ではテストを飛ばす。
@@ -175,5 +182,36 @@ func TestUnknownComponentLoadsNothing(t *testing.T) {
 	o := ebpf.New(ebpf.Config{Components: []domain.ComponentName{"kube-proxy-0"}})
 	if _, err := o.Attach(t.Context(), "etcd-0"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Attach(etcd-0) = %v, want ErrNotFound", err)
+	}
+}
+
+// TestSkipsTheDNSServerOfDocker は、書き換えた先がループバックの接続を流さず、あとの Service への接続を流すことを、本物の
+// カーネルで確かめる。
+func TestSkipsTheDNSServerOfDocker(t *testing.T) {
+	const node domain.ComponentName = "kube-proxy-0"
+	backend := requireNetns(t)
+	observer := ebpf.New(ebpf.Config{Components: []domain.ComponentName{node}})
+	requireEBPF(t, observer, node)
+	s, err := observer.Attach(t.Context(), node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("tcp4", net.JoinHostPort(dnsIP, "53"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	want := connect(t, backend)
+	if err := s.Detach(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var got []domain.FlowFacts
+	for e := range s.Events() {
+		if e.Access != nil {
+			got = append(got, e.Access.Flow)
+		}
+	}
+	if !slices.Equal(got, []domain.FlowFacts{want}) {
+		t.Errorf("observed %+v, want only %+v", got, want)
 	}
 }

@@ -22,6 +22,16 @@ export type ClusterSources = Loadable<{
 /** 参照先を読めたときの結果。 */
 export type LoadedClusterSources = Extract<ClusterSources, { state: "loaded" }>;
 
+/**
+ * 前に起動したことがあるのに、そのバージョンが分からないか。last は最後に読めた結果で、一度も読めていなければ undefined。前の起動の
+ * 記録を読めなかった（notRestored だけがある）ときと、記録の有無をまだ聞けていないときに true。まだ一度も起動していなければ false。
+ */
+export function forgotLastStart(
+  last: { lastStarted: readonly unknown[]; notRestored: readonly unknown[] } | undefined,
+): boolean {
+  return last === undefined || (last.lastStarted.length === 0 && last.notRestored.length > 0);
+}
+
 /** 参照先を読む。起動の手順が終わるたびと、イベントが欠けたとき（バックエンドが起動し直したときも含む）に読み直す。 */
 export function useClusterSources(): ClusterSources {
   const { cluster } = useApi();

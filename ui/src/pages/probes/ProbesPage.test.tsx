@@ -240,8 +240,8 @@ describe("ProbesPage", () => {
     ]);
     open(`/components/${kcm}/probes`, fake.service);
     const item = await screen.findByRole("listitem", { name: "my-line" });
-    expect(item.textContent).toContain("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
-    expect(item.textContent).toContain("pkg/a.go の、書き換えた版にはない行");
+    expect(item.textContent).toContain("今のビルドに重ねたバージョンでこの行を書き換えたか消したので使わない");
+    expect(item.textContent).toContain("pkg/a.go の、書き換えたバージョンにはない行");
     expect(within(item).getByRole("button", { name: "my-line を直す" })).toHaveProperty("disabled", true);
     expect(within(item).getByRole("button", { name: "my-line を外す" })).toHaveProperty("disabled", false);
   });

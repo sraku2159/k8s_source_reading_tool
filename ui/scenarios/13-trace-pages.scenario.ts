@@ -1,7 +1,7 @@
 // トレースの一覧、比較、トレースのページのうち、04-trace.scenario.ts にない操作を、本物の kaidoku-dev で確かめる。
 // 名前の頭の [番号] は、画面と操作の一覧の番号。送るものと記録は、どのテストも自分で作る。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { submit, traces } from "./support/api";
+import { call, submit, traces } from "./support/api";
 import { snapshotWhileSubmitting, traceUrl, tryCall } from "./support/detail";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -230,5 +230,27 @@ test("[158] 断られた送信のトレースで、失敗したと分かる", as
   await page.goto("/traces");
   const row = page.getByRole("listitem").filter({ has: page.locator(`a[href$="/${found?.id}"]`) });
   await expect(row.getByLabel("記録の状態")).toContainText("送信に失敗");
+  expect(errors).toEqual([]);
+});
+
+test("[153][251] 新しいトレースに、Docker の名前解決のアクセスが入らず、いつ消えるかが出る", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const id = await record(request, testName("retention"), 1);
+  const { trace } = await call<{ trace?: { accesses?: { flow?: { original?: { dstIp?: string } } }[] } }>(
+    request,
+    "TraceService",
+    "GetTrace",
+    { id, includeUnrelated: true },
+  );
+  const targets = (trace?.accesses ?? []).map((a) => a.flow?.original?.dstIp ?? "");
+  expect(targets.filter((ip) => ip.startsWith("127."))).toEqual([]);
+
+  await page.goto(`/traces/${encodeURIComponent(id)}`);
+  await expect(page.getByLabel("いつ消えるか")).toContainText(
+    "いま使っているバージョンのトレースなので、まだ消えません。",
+  );
   expect(errors).toEqual([]);
 });
