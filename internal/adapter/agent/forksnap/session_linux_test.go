@@ -509,6 +509,124 @@ func TestFailedCloneReleasesSignals(t *testing.T) {
 	waitFor(t, "the target to call handle again", func() bool { return readInt(t, pid, tg.last) > last })
 }
 
+// 関数を置き換えるためにスレッドを止めるのと、int3 に当たるのが重なっても、スナップショットを取り損ねない。
+func TestSetFunctionsWhileHit(t *testing.T) {
+	ctx := context.Background()
+	bin := binaries["optimized"]
+	s, err := forksnap.Start(ctx, startTarget(t, bin).cmd.Process.Pid, bin, forksnap.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = 100
+	stop, stopped := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				stopped <- s.Close(ctx)
+				return
+			default:
+			}
+			if err := s.SetFunctions(ctx, handleTarget(want)); err != nil {
+				stopped <- err
+				return
+			}
+		}
+	}()
+	for _, h := range collect(t, s, want) {
+		if h.Err != nil {
+			t.Errorf("hit: %v", h.Err)
+		}
+		if h.Child != 0 {
+			release(h.Child)
+		}
+	}
+	close(stop)
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 外すために止めたスレッドに SIGTRAP が残っていても、外し終わり、対象は動き続ける（int3 に当たった SIGTRAP を渡すと、Go の
+// プロセスは落ちる）。
+func TestCloseWithPendingTrap(t *testing.T) {
+	for name, block := range map[string]bool{"unblocked": false, "blocked": true} {
+		t.Run(name, func(t *testing.T) {
+			var errs []error
+			sent := 0
+			defer forksnap.SetBeforeDetach(func(pid, tid int) {
+				if block && sent > 0 {
+					return
+				}
+				sent++
+				if block {
+					errs = append(errs, forksnap.BlockSignals(tid, unix.SIGTRAP))
+				}
+				errs = append(errs, unix.Tgkill(pid, tid, unix.SIGTRAP))
+			})()
+			bin := binaries["optimized"]
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			s, err := forksnap.Start(context.Background(), pid, bin, forksnap.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(errs...); err != nil || sent == 0 {
+				t.Fatalf("sent %d signals: %v", sent, err)
+			}
+			last := readInt(t, pid, tg.last)
+			waitFor(t, "the target to keep running", func() bool { return readInt(t, pid, tg.last) > last })
+		})
+	}
+}
+
+// スレッドが増えたり減ったりしているあいだに外しても、終わり、どのスレッドも付けたままにしない。
+func TestCloseWhileThreadsStart(t *testing.T) {
+	t.Setenv("THREADS", "1")
+	bin := binaries["optimized"]
+	pid := startTarget(t, bin).cmd.Process.Pid
+	for i := range 10 {
+		s, err := forksnap.Start(context.Background(), pid, bin, forksnap.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err = s.Close(ctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("close %d: %v", i, err)
+		}
+		if tids := tracedThreads(t, pid); len(tids) > 0 {
+			t.Fatalf("close %d: threads %v are still traced", i, tids)
+		}
+	}
+}
+
+// tracedThreads は、プロセス pid のスレッドのうち、ptrace が付いているものを返す。
+func tracedThreads(t *testing.T, pid int) []string {
+	t.Helper()
+	files, err := filepath.Glob(fmt.Sprintf("/proc/%d/task/*/status", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue // 読むあいだに終わったスレッド
+		}
+		if !bytes.Contains(b, []byte("\nTracerPid:\t0\n")) {
+			out = append(out, filepath.Base(filepath.Dir(f)))
+		}
+	}
+	return out
+}
+
 // waitFor は、cond が true になるのを 2 秒まで待つ。
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()

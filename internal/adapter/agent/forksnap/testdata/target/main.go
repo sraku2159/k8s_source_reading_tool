@@ -1,12 +1,14 @@
 // Command target は forksnap のテストがスナップショットを取る小さなプログラム。main の goroutine が handle を 5ms ごとに呼び、
 // 別の goroutine が ticks を 1ms ごとに増やし続ける（スナップショットを取っているあいだ、ほかのスレッドが止まらないことを確かめる）。
 // SIGUSR1 を受け取るたびに usr1 を増やす（スナップショットのあいだに届いたシグナルが、あとで届くことを確かめる）。
+// 環境変数 THREADS があれば、スレッドを作っては終わらせ続ける（スレッドが増えるあいだに付けたり外したりできることを確かめる）。
 package main
 
 import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -47,6 +49,18 @@ func allowAnyTracer() {
 	syscall.RawSyscall(syscall.SYS_PRCTL, prSetPtracer, prSetPtracerAny, 0)
 }
 
+// churnThreads は、スレッドに固定した goroutine を終わらせ続ける。Go のランタイムは、そのたびにスレッドを終わらせ、新しく作る。
+func churnThreads() {
+	for {
+		done := make(chan struct{})
+		go func() {
+			runtime.LockOSThread()
+			close(done)
+		}()
+		<-done
+	}
+}
+
 func main() {
 	go func() {
 		for {
@@ -61,6 +75,9 @@ func main() {
 			usr1.Add(1)
 		}
 	}()
+	if os.Getenv("THREADS") != "" {
+		go churnThreads()
+	}
 	allowAnyTracer()
 	fmt.Println("ready")
 	os.Stdout.Sync()
