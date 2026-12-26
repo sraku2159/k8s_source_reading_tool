@@ -26,6 +26,8 @@ type Review struct {
 	NotRun []string `json:"not_run"` // 動かさなかった視点の ID
 	// UnreadGo は、Go の動きを見る視点を動かさなかったときの、Go の変えた行の数（コメントと空行を除く）。
 	UnreadGo int `json:"unread_go,omitempty"`
+	// Unseen は、テスト、文書、設定など、動かした視点が見ない、変えたファイルの数。
+	Unseen int `json:"unseen,omitempty"`
 	// Notes は、モデルを使わない検査が見つけた違反。
 	Notes []rule.Note `json:"notes,omitempty"`
 }
@@ -160,6 +162,9 @@ func Comment(r Review, tuning int) string {
 			names[i] = "「" + name(id) + "」"
 		}
 		fmt.Fprintf(&b, "\n%sは、この差分では動かしていません。\n", strings.Join(names, ""))
+	}
+	if len(r.Runs) > 0 && r.Unseen > 0 {
+		fmt.Fprintf(&b, "\nテスト、文書、設定など、変えた %d 個のファイルは、どの視点も見ていません。\n", r.Unseen)
 	}
 	if tuning != 0 {
 		fmt.Fprintf(&b, "\n見直しの Issue #%d が開いています。レビューの見逃し、トークン、誤った指摘のどれかが、見直す条件に達しています。\n", tuning)

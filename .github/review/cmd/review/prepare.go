@@ -28,6 +28,7 @@ type plan struct {
 	Omitted  map[string]int           `json:"omitted"`  // 視点の ID から、差分の全部は渡さないファイルの数
 	Coverage map[string]diff.Coverage `json:"coverage"` // 視点の ID から、変えた行のうち渡す分
 	UnreadGo int                      `json:"unread_go"`
+	Unseen   int                      `json:"unseen"` // どの視点にも渡さないファイルの数。Go のコードは UnreadGo で数える
 	Notes    []rule.Note              `json:"notes"`
 }
 
@@ -93,6 +94,10 @@ func impactFile(l lens.Lens) string { return "impact-" + l.ID + ".md" }
 func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.File, p *plan) error {
 	src := filepath.Join(work, "src")
 	files := map[string]string{"pr.md": pr}
+	unseen := map[string]bool{}
+	for _, f := range changed {
+		unseen[f.Name] = claims.Readable(f.Name) && !lens.Reviewable(f.Name)
+	}
 	for _, l := range p.Lenses {
 		if l == lens.Claims {
 			for _, m := range claims.Missing(src) {
@@ -100,6 +105,7 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 			}
 			c := claims.Collect(src, changed, pr, limits[l].diff)
 			files[l.ID+".md"], files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = c.Rules, c.Diff, len(c.Omitted), c.Coverage
+			clear(unseen)
 			continue
 		}
 		only := append([]string{"--"}, reviewed[l.Diff()]...)
@@ -112,6 +118,9 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 			return err
 		}
 		parsed := diff.Parse(string(lines))
+		for _, f := range parsed {
+			delete(unseen, f.Name)
+		}
 		text, omitted := fit(l, diff.Parse(string(whole)), parsed, limits[l].diff)
 		files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = text, len(omitted), diff.Cover(parsed, text)
 		// 影響範囲は、.proto と文書も含む、全部の差分から決める。
@@ -131,6 +140,11 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 		}
 		if files[impactFile(l)] == "" {
 			files[impactFile(l)] = "変えたものを使う、差分の外の場所は見つかりませんでした。\n"
+		}
+	}
+	for _, u := range unseen {
+		if u {
+			p.Unseen++
 		}
 	}
 	for name, s := range files {

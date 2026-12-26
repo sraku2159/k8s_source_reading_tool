@@ -74,11 +74,12 @@ func TestCommentQuotedAndNotes(t *testing.T) {
 	q.Detail.Rule = "`決まり`"
 	r := review(q, q, q)
 	r.Runs[0].Omitted, r.Runs[0].Coverage = 3, diff.Coverage{Files: 5, Missing: 1, Lines: 40, Given: 9}
+	r.Unseen = 4
 	for i := range 7 {
 		r.Notes = append(r.Notes, rule.Note{At: fmt.Sprintf("a.go:%d", i), Text: "x <!--"})
 	}
 	c := Comment(r, 0)
-	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "変えた 40 行のうち 9 行です。5 個のファイルのうち、一部だけ渡したものが 2 個、1行も渡していないものが 1 個", "| 1件 |"} {
+	for _, want := range []string{"指摘 2件（テストで再現 0件、文の写しを確認 2件、未確認 0件）", "決まりか、合わなくなった文: `決まり`", "`a.go:4`", "ほかに 2件", "変えた 4 個のファイルは、どの視点も見ていません", "変えた 40 行のうち 9 行です。5 個のファイルのうち、一部だけ渡したものが 2 個、1行も渡していないものが 1 個", "| 1件 |"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("%q がありません:\n%s", want, c)
 		}

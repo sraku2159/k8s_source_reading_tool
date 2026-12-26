@@ -56,7 +56,7 @@ func ask(ctx context.Context, work, lensDir string, c claude) error {
 		texts[n] = string(b)
 		all = append(all, string(b))
 	}
-	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}, UnreadGo: p.UnreadGo, Notes: p.Notes}
+	r := record.Review{Commit: p.Commit, Prompt: lens.Version(all...), Runs: make([]record.Run, len(p.Lenses)), NotRun: []string{}, UnreadGo: p.UnreadGo, Unseen: p.Unseen, Notes: p.Notes}
 	for _, l := range lens.All {
 		if !slices.Contains(p.Lenses, l) {
 			r.NotRun = append(r.NotRun, l.ID)

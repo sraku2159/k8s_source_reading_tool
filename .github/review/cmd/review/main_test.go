@@ -189,7 +189,7 @@ echo "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"[{\\\"when\\\":\
 
 // 画面と一緒に、下限に届かない Go を変えた PR では、Go を見ていないことを記録に残す。
 func TestPrepareUnreadGo(t *testing.T) {
-	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, map[string]string{pkgFile: "package a\n\n// A は 1。\nconst A = 1\n", "ui/src/a.ts": "export const a = 1;\n"})
+	repo := newRepo(t, map[string]string{"go.mod": "module m\n\ngo 1.27.4\n"}, map[string]string{pkgFile: "package a\n\n// A は 1。\nconst A = 1\n", "ui/src/a.ts": "export const a = 1;\n", "docs/a.md": "文\n"})
 	work := filepath.Join(t.TempDir(), "work")
 	out := outputs(t)
 	if err := prepare(t.Context(), repo, work, program(t, "pack", "true\n"), "abc", ""); err != nil {
@@ -200,7 +200,7 @@ func TestPrepareUnreadGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := record.Unpack(out("review"))
-	if err != nil || len(r.Runs) != 1 || r.UnreadGo != 2 || r.Runs[0].Coverage != (diff.Coverage{Files: 1, Lines: 1, Given: 1}) {
+	if err != nil || len(r.Runs) != 1 || r.UnreadGo != 2 || r.Unseen != 1 || r.Runs[0].Coverage != (diff.Coverage{Files: 1, Lines: 1, Given: 1}) {
 		t.Errorf("review = %+v, %v", r, err)
 	}
 }
