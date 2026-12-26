@@ -141,7 +141,7 @@ describe("BreakpointPage", () => {
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/controller/deployment/sync.go:233" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
     const item = await screen.findByRole("listitem", { name: "ブレークポイント b1" });
-    expect(within(item).getByRole("note", { name: "ブレークポイント b1 の知らせ" }).textContent).toBe(
+    expect(within(item).getByRole("note", { name: "ブレークポイント b1 の通知" }).textContent).toBe(
       "この行には観測する箇所があるので止まりません。1行ずらしてください（観測する箇所: kcm-line）",
     );
   });
@@ -176,7 +176,7 @@ describe("BreakpointPage", () => {
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "main.go:0" } });
     fireEvent.click(within(form).getByRole("button", { name: "置く" }));
-    expect(screen.getByRole("alert", { name: "位置の指定の誤り" }).textContent).toBe("行は1以上にしてください");
+    expect(screen.getByRole("alert", { name: "位置の指定のエラー" }).textContent).toBe("行は1以上にしてください");
     expect(fake.sets).toEqual([]);
   });
 
@@ -298,7 +298,7 @@ describe("BreakpointPage", () => {
     const item = await screen.findByRole("listitem", { name: "止まっている kube-scheduler" });
     await waitFor(() =>
       expect(item.textContent).toContain(
-        "kube-scheduler はスタックを読む前に動き出したので、この止まりのスタックと値は読めませんでした",
+        "スタックを読む前に kube-scheduler の実行が再開されたので、ここで止まったときのスタックと値は読めませんでした",
       ),
     );
     expect(within(item).queryByRole("alert")).toBeNull();

@@ -1,6 +1,6 @@
 import type { RestoreProblem } from "../../gen/ui/v1/ui_pb";
 
-/** 同じ原因で読み戻せなかったコンポーネントのまとまり。reason は画面に出す理由、details は元の誤りの文。 */
+/** 同じ原因で読み戻せなかったコンポーネントのまとまり。reason は画面に出す理由、details は元のエラーの文。 */
 export interface NotRestoredGroup {
   names: string[];
   reason: string;

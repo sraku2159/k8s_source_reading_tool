@@ -142,7 +142,7 @@ describe("readManifest", () => {
     { name: "an unclosed flow sequence", text: "a: [1\n", problem: /./ },
     { name: "a bad indentation", text: "a:\n  b: 1\n c: 2\n", problem: /./ },
     { name: "duplicate keys", text: "a: 1\na: 2\n", problem: /^同じキーが2つあります$/ },
-    { name: "an alias without its anchor", text: "a: 1\nb: *x\n", problem: /指す先がない/ },
+    { name: "an alias without its anchor", text: "a: 1\nb: *x\n", problem: /対応するアンカーがない/ },
     { name: "multiple documents", text: "a: 1\n---\nb: 2\n", problem: /文書が2つ以上/ },
   ];
   for (const c of invalid) {
@@ -153,6 +153,14 @@ describe("readManifest", () => {
       expect(r.state === "invalid" && r.message).toMatch(/at line \d+, column \d+|Unresolved alias/);
     });
   }
+
+  it("keeps the YAML lines after the error, so that the message does not end with a colon", () => {
+    const text = "a: 1\na: 2\n";
+    const r = readManifest(text);
+    expect(r.state === "invalid" && r.message).toMatch(/column 1:\n\na: 1\na: 2\n\^$/);
+    const u = updateManifest(text, { kind: "delete", path: ["a"] });
+    expect(!u.ok && u.message).toMatch(/\^$/);
+  });
 
   it("says the root is not an object for a scalar or a list", () => {
     expect(readManifest("just text\n")).toEqual({ state: "not-object" });

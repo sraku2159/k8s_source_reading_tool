@@ -12,7 +12,7 @@ export const commonReasons: FailureReasons = {
   [Code.DeadlineExceeded]: "バックエンドから時間内に応答がありませんでした",
   [Code.Unavailable]: "バックエンドにつながりません",
   // 画面の API が permission_denied を返すのは、追跡を権限で断られたときだけ（Issue #480）。
-  [Code.PermissionDenied]: "権限が足りず、eBPF の読み込みか uprobe の取り付けを断られました",
+  [Code.PermissionDenied]: "権限が足りず、eBPF の読み込みか uprobe のアタッチを断られました",
 };
 
 /** 画面の API が誤りのメタデータで domain の誤りの種類の名前を運ぶ見出し（internal/adapter/internal/connecterr の Header）。 */
@@ -29,7 +29,7 @@ export function domainErrorKind(err: unknown): string | undefined {
  * 誤りのメタデータの名前で見分ける。
  */
 const domainReasons: Readonly<Record<string, string>> = {
-  "tracefs-missing": "コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません",
+  "tracefs-missing": "コンポーネントのコンテナに tracefs がないため、追跡を始められません",
   "trace-finished": "記録はもう終わっています",
 };
 
@@ -39,21 +39,21 @@ function reasonFor(e: ConnectError, reasons: FailureReasons): string | undefined
   return known ?? reasons[e.code] ?? commonReasons[e.code];
 }
 
-/** 失敗の知らせ。text は使う人に向けた文、detail は元の誤りの文（英語）で、開いたときだけ見せる（ErrorDetail）。なければ空。 */
+/** 失敗の知らせ。text は使う人に向けた文、detail は元のエラーの文（英語）で、開いたときだけ見せる（ErrorDetail）。なければ空。 */
 export interface FailureNotice {
   text: string;
   detail: string;
 }
 
-/** 理由の分からない失敗で、元の誤りを見てもらう文。元の誤り（ErrorDetail）と一緒に出す。 */
-export const seeOriginal = "原因は「元の誤りを見る」で確かめてください";
+/** 理由の分からない失敗で、元のエラーを見てもらう文。元のエラー（ErrorDetail）と一緒に出す。 */
+export const seeOriginal = "原因は「元のエラーを見る」で確かめてください";
 
-/** text だけの知らせ。元の誤りがないか、text がすべてを伝えているときに使う。 */
+/** text だけの知らせ。元のエラーがないか、text がすべてを伝えているときに使う。 */
 export function plainNotice(text: string): FailureNotice {
   return { text, detail: "" };
 }
 
-/** 日本語の理由が分からない失敗の知らせ。text（例: 起動に失敗しました）に、元の誤り detail を見てもらう文を続ける。detail が空なら
+/** 日本語の理由が分からない失敗の知らせ。text（例: 起動に失敗しました）に、元のエラー detail を見てもらう文を続ける。detail が空なら
  * 続けない。 */
 export function unexplainedNotice(text: string, detail: string): FailureNotice {
   return detail === "" ? plainNotice(`${text}。`) : { text: `${text}。${seeOriginal}。`, detail };
@@ -66,13 +66,13 @@ export function failureReason(err: unknown, reasons: FailureReasons = {}): strin
   return isUnreachable(err) ? commonReasons[Code.Unavailable] : reasonFor(ConnectError.from(err), reasons);
 }
 
-/** 元の誤りの文。Connect の誤りなら、種類の名前を頭に付ける（例: [not_found] no such trace）。 */
+/** 元のエラーの文。Connect の誤りなら、種類の名前を頭に付ける（例: [not_found] no such trace）。 */
 export function originalError(err: unknown): string {
   return ConnectError.from(err).message;
 }
 
 /**
- * 操作 action（例: 送信）に失敗したときの知らせ。理由（failureReason）が分からなければ、元の誤りを見てもらう文にする。
+ * 操作 action（例: 送信）に失敗したときの知らせ。理由（failureReason）が分からなければ、元のエラーを見てもらう文にする。
  * 例: 「送信に失敗しました。同じ名前のオブジェクトがすでにあります。」
  */
 export function failureNotice(action: string, err: unknown, reasons: FailureReasons = {}): FailureNotice {

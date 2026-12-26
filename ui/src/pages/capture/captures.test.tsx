@@ -156,7 +156,7 @@ describe("the list of snapshots taken at function entries", () => {
     expect(
       (await screen.findByRole("alert", { name: "関数の入口で取ったスナップショットの削除の失敗" })).textContent,
     ).toBe(
-      "スナップショット c1 の削除に失敗しました。スナップショットが見つかりません。すでに消えているかもしれません。元の誤りを見る[not_found] capture c1",
+      "スナップショット c1 の削除に失敗しました。スナップショットが見つかりません。すでに消えているかもしれません。元のエラーを見る[not_found] capture c1",
     );
   });
 });
@@ -192,7 +192,7 @@ describe("CaptureDumpPage", () => {
       "/snapshots/captures/c1",
     );
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "goroutine の一覧の取得に失敗しました。スナップショットを開けません。コンポーネントごとのコンテナを使って起動していないか、スナップショットを置いたコンテナが動いていません。元の誤りを見る[failed_precondition] no capture reader",
+      "goroutine の一覧の取得に失敗しました。スナップショットを開けません。コンポーネントごとのコンテナを使って起動していないか、スナップショットを置いたコンテナが動いていません。元のエラーを見る[failed_precondition] no capture reader",
     );
   });
 

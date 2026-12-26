@@ -15,7 +15,7 @@ export function MissingValuesNote({ header }: { header: Header | undefined }) {
     <Alert color="info" title="取り出さなかった値">
       <Stack gap="xs">
         <Text size="sm">
-          次の値は、ビルドしたバイナリに読む項目がないので取り出していません。同じ観測のほかの値は記録しています。この値を使う関連付けはできません。
+          次の値は、ビルドしたバイナリに読むフィールドがないので取り出していません。同じ観測のほかの値は記録しています。この値を使う関連付けはできません。
         </Text>
         {groups.map((g) => (
           <Stack key={g.component} gap={4}>

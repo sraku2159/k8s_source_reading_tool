@@ -1,5 +1,5 @@
-// 失敗したときの知らせを、本物の kaidoku-dev で確かめる（#1036）。理由は日本語で出て、バックエンドの元の誤り（英語）は、
-// 「元の誤りを見る」を押したときだけ読める。ないものを開くだけで、クラスタとデータは変えない。
+// 失敗したときの知らせを、本物の kaidoku-dev で確かめる（#1036）。理由は日本語で出て、バックエンドの元のエラー（英語）は、
+// 「元のエラーを見る」を押したときだけ読める。ないものを開くだけで、クラスタとデータは変えない。
 import { expect, test } from "@playwright/test";
 import { expectOriginalOnOpen } from "./support/page";
 
@@ -47,7 +47,7 @@ const pages: { name: string; url: string; text: RegExp; original: RegExp }[] = [
 ];
 
 for (const { name, url, text, original } of pages) {
-  test(`ない${name}を開くと、日本語の理由を出し、元の誤りは押すと読める`, async ({ page }) => {
+  test(`ない${name}を開くと、日本語の理由を出し、元のエラーは押すと読める`, async ({ page }) => {
     await page.goto(url);
     const alert = page.getByRole("alert").filter({ hasText: text }).first();
     await expect(alert).toBeVisible();

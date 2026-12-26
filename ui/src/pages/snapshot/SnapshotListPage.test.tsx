@@ -128,7 +128,7 @@ describe("SnapshotListPage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "スナップショットを取る" }));
     expect((await screen.findByLabelText("スナップショットの失敗")).textContent).toContain(
-      "スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます。元の誤りを見る[failed_precondition]",
+      "スナップショットは、コンポーネントごとのコンテナで起動したクラスタでだけ取れます。元のエラーを見る[failed_precondition]",
     );
   });
 
@@ -159,7 +159,7 @@ describe("SnapshotListPage", () => {
     fireEvent.click(within(item).getByRole("button", { name: "消す" }));
     fireEvent.click(within(item).getByRole("button", { name: "消してよい" }));
     expect((await screen.findByLabelText("削除の失敗")).textContent).toBe(
-      'スナップショット s1 の削除に失敗しました。スナップショットが見つかりません。すでに消えているかもしれません。元の誤りを見る[not_found] no snapshot "s1"',
+      'スナップショット s1 の削除に失敗しました。スナップショットが見つかりません。すでに消えているかもしれません。元のエラーを見る[not_found] no snapshot "s1"',
     );
   });
 

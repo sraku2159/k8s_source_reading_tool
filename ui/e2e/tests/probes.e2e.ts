@@ -67,7 +67,7 @@ test("足りない項目は送る前に知らせる", async ({ page }) => {
   await form.getByRole("textbox", { name: "ID" }).fill("p");
   await form.getByRole("textbox", { name: "関数" }).fill("main.main");
   await form.getByRole("button", { name: "足す" }).click();
-  await expect(form.getByRole("alert", { name: "定義の誤り" })).toHaveText(
+  await expect(form.getByRole("alert", { name: "定義のエラー" })).toHaveText(
     "ステップの種類を入れてください（例: controller-sync）",
   );
 });

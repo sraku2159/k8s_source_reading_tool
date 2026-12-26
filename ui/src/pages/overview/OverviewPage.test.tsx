@@ -114,7 +114,7 @@ describe("a component that cannot finish stopping", () => {
 
   it("shows why and what to do until it stops", async () => {
     const { feed } = open({ getStatus: () => ({ components: [{ ...stopping, reason }] }) }, {}, "/?component=etcd");
-    const alert = await screen.findByRole("alert", { name: "プロセスを止め終えられません" });
+    const alert = await screen.findByRole("alert", { name: "プロセスの停止が完了しません" });
     expect(alert.textContent).toContain(reason);
     expect(alert.textContent).toContain("dlv（PID 276）を終わらせると止まります。");
     await vi.waitFor(() => expect(feed.opened).toBe(1));
@@ -132,12 +132,12 @@ describe("a component that cannot finish stopping", () => {
         ],
       }),
     });
-    const alert = await screen.findByRole("alert", { name: "止め終えられないコンポーネントがあります" });
+    const alert = await screen.findByRole("alert", { name: "停止が完了しないコンポーネントがあります" });
     expect(within(alert).getByRole("link", { name: "kube-scheduler" }).getAttribute("href")).toContain(
       "component=kube-scheduler",
     );
-    expect(alert.textContent).toContain("dlv（PID 276）が取り付いているので、プロセスが残っています。");
-    expect(within(alert).getByText("元の誤りを見る").closest("details")?.textContent).toContain(reason);
+    expect(alert.textContent).toContain("dlv（PID 276）がアタッチしているので、プロセスが残っています。");
+    expect(within(alert).getByText("元のエラーを見る").closest("details")?.textContent).toContain(reason);
     expect(alert.textContent).toContain("ほかに、etcd が動いています。");
     expect(alert.textContent).toContain("そのあとで、クラスタを停止し直すか、起動し直せます。");
   });
@@ -149,10 +149,10 @@ describe("a component that cannot finish stopping", () => {
       feed.push("cluster-progress", { step: "stop", status: "failed", error: reason, errorKind: "unfinished-stop" }),
     );
     const failure = await screen.findByRole("alert", { name: "手順の失敗" });
-    expect(failure.textContent).toContain("クラスタの停止に失敗しました。止め終えられないコンポーネントがあります。");
+    expect(failure.textContent).toContain("クラスタの停止に失敗しました。停止が完了しないコンポーネントがあります。");
     act(() => feed.push("component-state", { component: "etcd", state: "stopped", process: "stopped" }));
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(screen.getByText(/止め終えられなかった etcd は、そのあと止まりました。/)).toBeTruthy();
+    expect(screen.getByText(/停止が完了しなかった etcd は、そのあと止まりました。/)).toBeTruthy();
   });
 
   it("says nothing while a stop goes on as usual", async () => {
@@ -371,7 +371,7 @@ describe("OverviewPage diagram", () => {
     const failure = within(panel).getByLabelText("ビルドの失敗");
     expect(failure.textContent).toContain("ビルドに失敗しました。");
     expect(failure.textContent).not.toContain("動き続けています");
-    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 2");
+    expect(within(failure).getByText("元のエラーを見る").closest("details")?.textContent).toContain("exit 2");
     expect(within(failure).getByRole("link", { name: "ビルドのログを見る" }).getAttribute("href")).toBe(
       "/components/etcd/logs?kind=build",
     );
@@ -422,7 +422,7 @@ describe("OverviewPage diagram", () => {
     expect(within(panel).getByLabelText("状態").textContent).toBe("失敗（前のビルドで動作中）");
     const failure = within(panel).getByLabelText("ビルドの失敗");
     expect(failure.textContent).toContain("前のビルドのプロセスが動き続けています。");
-    const errors = await within(failure).findByRole("list", { name: "コンパイルの誤り" });
+    const errors = await within(failure).findByRole("list", { name: "コンパイルエラー" });
     expect(errors.textContent).toBe("server/a.go:12:3 undefined: foo");
 
     // 最後に成功したビルドの設定値と書き換えでビルドし直す。
@@ -707,7 +707,7 @@ describe("OverviewPage diagram", () => {
     expect(texts).toEqual([
       [
         "バイナリが受け取るかを調べられなかったので、外さずに渡しました: --a=1 --b",
-        "理由: 調べるために実行したバイナリの答えを、このツールが読み取れませんでした。",
+        "理由: 調べるために実行したバイナリの出力を、このツールが読み取れませんでした。",
       ],
       [
         "足す必要があるかを調べられなかったので、足しませんでした: --c=2",
@@ -715,11 +715,11 @@ describe("OverviewPage diagram", () => {
       ],
       [
         "この環境変数が要るかを調べられなかったので、渡しませんでした: X=1",
-        "理由: 原因の種類は分かりません。元の誤りで確かめられます。",
+        "理由: 原因の種類は分かりません。「元のエラーを見る」で確かめられます。",
       ],
     ]);
-    // 元の誤りは、閉じた詳細に1行ずつ並べる。
-    const detail = within(groups[0]!).getByText("元の誤りを見る").closest("details");
+    // 元のエラーは、閉じた詳細に1行ずつ並べる。
+    const detail = within(groups[0]!).getByText("元のエラーを見る").closest("details");
     expect(detail?.open).toBe(false);
     expect(detail?.textContent).toContain("--a= --help failed\n--b= --help failed");
   });
@@ -1588,7 +1588,7 @@ describe("OverviewPage cluster controls", () => {
     const button = dialog.getByRole("button", { name: "データを消す" });
     fireEvent.click(button);
     const failure = await dialog.findByRole("alert");
-    expect(failure.textContent).toContain("データの初期化の開始に失敗しました。原因は「元の誤りを見る」");
+    expect(failure.textContent).toContain("データの初期化の開始に失敗しました。原因は「元のエラーを見る」");
     expect(within(failure).getByText("[internal] disk full")).toBeTruthy();
     fail = false;
     await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
@@ -1651,7 +1651,7 @@ describe("OverviewPage cluster controls", () => {
     await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("ビルド（etcd）: 失敗"));
     const failure = screen.getByLabelText("手順の失敗");
     expect(failure.textContent).toContain("etcd のビルドに失敗しました。");
-    expect(within(failure).getByText("元の誤りを見る").closest("details")?.textContent).toContain("exit 1");
+    expect(within(failure).getByText("元のエラーを見る").closest("details")?.textContent).toContain("exit 1");
     act(() => feed.push("cluster-progress", { step: "start", status: "succeeded" }));
     await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("クラスタの起動: 完了"));
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
@@ -1663,7 +1663,7 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.push("cluster-progress", { step: "start", target: "etcd", status: "started" }));
     act(() => feed.push("cluster-progress", { step: "record", target: "etcd", status: "failed", error: "no tracefs" }));
     const alert = await screen.findByRole("alert", { name: "起動を記録できませんでした" });
-    expect(alert.textContent).toContain("etcd の起動を記録できませんでした。元の誤りを見るno tracefs");
+    expect(alert.textContent).toContain("etcd の起動を記録できませんでした。元のエラーを見るno tracefs");
     expect(screen.getByLabelText("手順").textContent).toBe("起動（etcd）: 実行中");
     act(() => feed.push("cluster-progress", { step: "record", status: "failed", error: "no probes" }));
     await vi.waitFor(() => expect(alert.textContent).toContain("どのコンポーネントの起動も記録できませんでした。"));

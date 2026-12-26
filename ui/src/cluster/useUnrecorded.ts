@@ -13,7 +13,7 @@ export function isUnrecorded(p: ClusterProgress): boolean {
   return p.step === recordStep;
 }
 
-/** 起動を記録できなかったコンポーネントを1行で表す。理由（p.error）は元の誤りの文なので、分けて出す（ErrorDetail）。 */
+/** 起動を記録できなかったコンポーネントを1行で表す。理由（p.error）は元のエラーの文なので、分けて出す（ErrorDetail）。 */
 export function describeUnrecorded(p: Unrecorded): string {
   return p.target ? `${p.target} の起動を記録できませんでした。` : "どのコンポーネントの起動も記録できませんでした。";
 }

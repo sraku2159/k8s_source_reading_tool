@@ -45,7 +45,7 @@ const meanings: ReadonlyMap<string, Meaning> = new Map<string, Meaning>([
   ["name", { label: "名前" }],
   ["generateName", { label: "名前の先頭（metadata.generateName）" }],
   ["uid", { label: "UID" }],
-  ["ownerUID", { label: "持ち主の UID" }],
+  ["ownerUID", { label: "所有者の UID" }],
   ["resource", { label: "リソース" }],
   ["resourceVersion", { label: "resourceVersion" }],
   ["key", { label: "キー（etcd か workqueue）" }],

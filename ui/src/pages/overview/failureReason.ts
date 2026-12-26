@@ -33,7 +33,7 @@ export function describeFailureReason({ reason }: { reason: string }): FailureRe
       return { text: text(match), detail: reason };
     }
   }
-  return { text: "プロセスを起動する途中で誤りが起きました。", detail: reason };
+  return { text: "プロセスを起動する途中でエラーが起きました。", detail: reason };
 }
 
 /** Go の時間（例: 2m0s）を、日本語にする（例: 2分）。形が違えばそのまま返す。 */

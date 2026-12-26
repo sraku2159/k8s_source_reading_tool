@@ -30,7 +30,8 @@ const buildTexts: Record<string, string> = {
   "build working-tree": "ビルドします。作業ツリーは、いつもビルドし直します。",
   "build settings": "ビルドします。変えた起動オプションをデフォルトに戻します。",
   "reuse same": "前のビルドを使います。",
-  "undecided moving": "起動してから決まります。指定の指すコミットを起動のときに調べ、前のビルドと違えばビルドします。",
+  "undecided moving":
+    "起動してから決まります。指定した参照先のコミットを起動のときに調べ、前のビルドと違えばビルドします。",
   "undecided follows":
     "起動してから決まります。Kubernetes のソースを取り出し、build/dependencies.yaml などに書かれたバージョンを使います。",
 };

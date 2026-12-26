@@ -171,7 +171,7 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
 export const leaveEffect =
   "やめると、置いてあるブレークポイントを外して（止まっているコンポーネントは動き出します）、観測する箇所を組み込みのものに戻します。どちらもこのゴールには残り、「このゴールで読む」でまた置き直せます。";
 
-/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。元の誤りは含めない。 */
+/** ゴールを開いたときに置けなかったブレークポイントの1行（例: kube-apiserver の main.go:10: 理由）。場所がなければ理由だけ。元のエラーは含めない。 */
 export function describeFailure(f: GoalBreakpointFailure): string {
   const reason = placeReasonText(f.reason);
   if (!f.breakpoint) {

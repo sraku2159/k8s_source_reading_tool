@@ -43,7 +43,7 @@ describe("factName", () => {
   it("puts the kinds of facts into words and keeps unknown ones", () => {
     expect(factName("flag:--secure-port")).toBe("起動オプション --secure-port");
     expect(factName("file:server/go.mod")).toBe("ソースの server/go.mod");
-    expect(factName("dwarf-field:runtime.g#goid")).toBe("デバッグ情報の項目 runtime.g#goid");
+    expect(factName("dwarf-field:runtime.g#goid")).toBe("デバッグ情報のフィールド runtime.g#goid");
     expect(factName("openapi:v2")).toBe("クラスタの OpenAPI v2（/openapi/v2）");
     expect(factName("openapi:swagger.json")).toBe("クラスタの OpenAPI v2（/swagger.json）");
     expect(factName("toString:x")).toBe("toString:x");
@@ -72,7 +72,7 @@ describe("missingReasons", () => {
       { needs: ["ソースに置けない観測する箇所がないこと"], now: "置けない箇所: a、b" },
       { needs: ["クラスタの API v1 があること"], now: "調べていません" },
       {
-        needs: ["デバッグ情報の項目 runtime.g#parentGoid があること"],
+        needs: ["デバッグ情報のフィールド runtime.g#parentGoid があること"],
         now: "ビルドに使った Go の runtime.g（goroutine の情報を持つ型）に、parentGoid がありません。この値を取り出さずに記録します。",
       },
     ]);
@@ -97,7 +97,7 @@ describe("definitionErrorPlace", () => {
       "sources/a.yaml の sources[0].nme",
     );
     expect(definitionErrorPlace({ kind: "sources", file: "", field: "" })).toBe("sources");
-    expect(definitionErrorPlace({ kind: "", file: "", field: "" })).toBe("置き場");
+    expect(definitionErrorPlace({ kind: "", file: "", field: "" })).toBe("定義のディレクトリ");
   });
 });
 

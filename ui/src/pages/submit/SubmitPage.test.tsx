@@ -203,7 +203,7 @@ describe("SubmitPage", () => {
     fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata: {name: web\n" } });
     expect(nextButton().disabled).toBe(true);
     expect(reason()?.textContent).toContain("YAML の書き方に誤りがあるので、送れません");
-    expect(reason()?.textContent).toContain("元の誤りを見る");
+    expect(reason()?.textContent).toContain("元のエラーを見る");
     // 手順の見出しを押しても、送る手順へは進めない。
     fireEvent.click(screen.getByRole("button", { name: /送る/ }));
     expect(screen.queryByRole("button", { name: "送信" })).toBeNull();
@@ -435,7 +435,7 @@ describe("SubmitPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     await screen.findByText("patch を送りました");
     fireEvent.click(screen.getByLabelText("apply"));
-    expect(screen.getByText(/ほかの持ち主が管理しているフィールドも上書きします/)).toBeTruthy();
+    expect(screen.getByText(/ほかのフィールドマネージャーが管理しているフィールドも上書きします/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     await screen.findByText("apply を送りました");
     expect(fake.submitRequests.map((r) => r.operation)).toEqual(["patch", "apply"]);
@@ -541,7 +541,7 @@ describe("SubmitPage", () => {
     const notice = await screen.findByLabelText("記録の状態");
     fireEvent.click(within(notice).getByRole("button", { name: "記録を止める" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "記録の停止に失敗しました。記録が終わるのを待つあいだに時間が切れました。記録はこのあと終わります。元の誤りを見る[deadline_exceeded] stop recording t1: context deadline exceeded",
+      "記録の停止に失敗しました。記録が終わるのを待つあいだに時間が切れました。記録はこのあと終わります。元のエラーを見る[deadline_exceeded] stop recording t1: context deadline exceeded",
     );
   });
 
@@ -607,7 +607,7 @@ describe("SubmitPage", () => {
     toSendStep();
     fireEvent.click(sendButton());
     expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
-      '送信に失敗しました。同じ名前のオブジェクトがすでにあります。元の誤りを見る[already_exists] pods "web" already exists',
+      '送信に失敗しました。同じ名前のオブジェクトがすでにあります。元のエラーを見る[already_exists] pods "web" already exists',
     );
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "送信" }).disabled).toBe(false);
   });
@@ -645,7 +645,7 @@ describe("SubmitPage", () => {
   });
 
   it.each([
-    ["incomplete", "は終えましたが、終えるときに誤りが起きたので、トレースがそろっていないことがあります。"],
+    ["incomplete", "は終えましたが、終えるときにエラーが起きたので、トレースがそろっていないことがあります。"],
     [
       "continuing",
       "は続いています。時間切れなどで、オブジェクトが作られたかどうか分からないためです。このあとの処理も、このトレースに入ります。",
@@ -718,7 +718,7 @@ describe("SubmitPage", () => {
     toSendStep();
     fireEvent.click(sendButton());
     expect((await screen.findByLabelText("送信の失敗")).textContent).toBe(
-      "送信に失敗しました。前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください。元の誤りを見る[aborted] the recording t3 of the previous failed submission has not ended",
+      "送信に失敗しました。前に失敗した送信の記録を終えている途中です。少し待ってから、もう一度送ってください。元のエラーを見る[aborted] the recording t3 of the previous failed submission has not ended",
     );
     expect(screen.queryByLabelText("失敗した送信の記録")).toBeNull();
   });
@@ -789,7 +789,7 @@ describe("SubmitPage", () => {
     toSendStep();
     fireEvent.click(sendButton());
     expect((await screen.findByLabelText("送信の失敗")).textContent).toContain(
-      "。元の誤りを見る[failed_precondition] cluster is not running",
+      "。元のエラーを見る[failed_precondition] cluster is not running",
     );
     expect(screen.queryByRole("button", { name: "記録なしで送る" })).toBeNull();
   });
@@ -803,7 +803,7 @@ describe("SubmitPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "種類の一覧の取得に失敗しました。クラスタの準備ができていません。クラスタを起動してから試してください。元の誤りを見る[failed_precondition] cluster is not running",
+      "種類の一覧の取得に失敗しました。クラスタの準備ができていません。クラスタを起動してから試してください。元のエラーを見る[failed_precondition] cluster is not running",
     );
   });
 
@@ -821,7 +821,7 @@ describe("SubmitPage", () => {
     renderPage({ objects: fake.objects });
     await choose("v1 Pod");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      'テンプレートの取得に失敗しました。対象が見つかりません。元の誤りを見る[not_found] no kind "v1 Pod"',
+      'テンプレートの取得に失敗しました。対象が見つかりません。元のエラーを見る[not_found] no kind "v1 Pod"',
     );
   });
   it("submits the YAML after the form changes replicas and the image", async () => {

@@ -103,7 +103,7 @@ function SetForm({ onSet }: { onSet: ReturnType<typeof useBreakpoints>["set"] })
       input={{
         label: "位置",
         placeholder: "関数の名前か ファイル:行（例: pkg/controller/deployment/deployment_controller.go:590）",
-        errorName: "位置の指定の誤り",
+        errorName: "位置の指定のエラー",
       }}
       submit={{ label: "置く", icon: actionIcons.placeBreakpoint, disabled: selected === "" }}
       footer={<ComponentListError choice={choice} />}
@@ -209,7 +209,8 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
         {stack.state === "failed" ? <FailureAlert failure={stack.failure} /> : null}
         {stack.state === "loaded" && stack.running ? (
           <EmptyState kind="reason">
-            {stop.component} はスタックを読む前に動き出したので、この止まりのスタックと値は読めませんでした
+            スタックを読む前に {stop.component}{" "}
+            の実行が再開されたので、ここで止まったときのスタックと値は読めませんでした
           </EmptyState>
         ) : null}
         {stack.state === "loaded" && !stack.running ? (
@@ -329,7 +330,7 @@ function StateNote({ breakpoint }: { breakpoint: Breakpoint }) {
 function OverlapNote({ breakpoint }: { breakpoint: Breakpoint }) {
   const notice = overlapNotice(breakpoint);
   return notice ? (
-    <Alert color="warning" role="note" aria-label={`ブレークポイント ${breakpoint.id} の知らせ`}>
+    <Alert color="warning" role="note" aria-label={`ブレークポイント ${breakpoint.id} の通知`}>
       {notice}
     </Alert>
   ) : null;

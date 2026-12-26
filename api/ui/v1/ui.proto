@@ -781,6 +781,8 @@ message TraceSummary {
   bool interrupted = 10;
   // submit_failed は、記録を始めた送信が失敗したこと。理由は trace.v1.Result.submit_failure にある。
   bool submit_failed = 11;
+  // start_failed は、起動の記録で、起動の操作が失敗したこと。理由は trace.v1.Result.start_error にある。
+  bool start_failed = 12;
 }
 
 message GetTraceRequest {

@@ -3,7 +3,7 @@ import { ErrorDetail } from "../../ui/ErrorDetail";
 import type { UnplacedItem } from "./unplacedProbes";
 
 /**
- * 観測しない定義の、ID、位置、理由の行と、開くと見られる元の誤り。List の中に置く。同じ定義が、観測しなかった期間ごとに並ぶことが
+ * 観測しない定義の、ID、位置、理由の行と、開くと見られる元のエラー。List の中に置く。同じ定義が、観測しなかった期間ごとに並ぶことが
  * ある。
  */
 export function UnplacedItemList({ items }: { items: UnplacedItem[] }) {

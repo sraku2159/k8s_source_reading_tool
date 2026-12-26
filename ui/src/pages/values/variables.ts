@@ -104,12 +104,12 @@ export function variablePlace(value: Value): VariablePlace {
 }
 
 /**
- * 値の置き場所の説明（例: 「スタック（番地 0xc000123450）、指す先はヒープ」）。分からない空間は書かず、どちらも
+ * 値の置き場所の説明（例: 「スタック（アドレス 0xc000123450）、ポインタの先はヒープ」）。分からない空間は書かず、どちらも
  * 分からなければ空にする。
  */
 export function describePlace({ space, address, pointsTo }: VariablePlace): string {
-  const at = space ? `${variableSpaceLabels[space]}${address ? `（番地 ${address}）` : ""}` : "";
-  const target = pointsTo ? `指す先は${variableSpaceLabels[pointsTo]}` : "";
+  const at = space ? `${variableSpaceLabels[space]}${address ? `（アドレス ${address}）` : ""}` : "";
+  const target = pointsTo ? `ポインタの先は${variableSpaceLabels[pointsTo]}` : "";
   return [at, target].filter((t) => t !== "").join("、");
 }
 

@@ -31,7 +31,7 @@
 | `18-start-dialog.scenario.ts`    | バージョンの選び方と、起動の前の確認（起動はしない）                                                                                             |
 | `19-while-recording.scenario.ts` | 記録の途中とブレークポイントで止まっているあいだの画面、設定値のモーダル、使っているバージョンを消せない理由                                     |
 | `20-versions.scenario.ts`        | kube-controller-manager か etcd だけを、別のタグ、ブランチ、コミット、別のリポジトリ、手元の作業ツリーにして起動する。使わなくなったソースを消す |
-| `21-failures.scenario.ts`        | ないものを開いたときと、バックエンドにつながらないときの知らせ（理由は日本語で出し、元の誤りは押したときだけ読める）                             |
+| `21-failures.scenario.ts`        | ないものを開いたときと、バックエンドにつながらないときの知らせ（理由は日本語で出し、元のエラーは押したときだけ読める）                           |
 | `erase/`                         | etcd のデータを消すシナリオ（データの初期化、etcd の別のタグ、Kubernetes v1.37.0）。`KAIDOKU_ERASE_DATA=1` を指定したときだけ動く                |
 | `support/`                       | API の呼び出し、クラスタの起動待ち、kubectl、画面の操作などの部品                                                                                |
 

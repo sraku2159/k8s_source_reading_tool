@@ -86,7 +86,7 @@ export function describeUnchecked(
   return texts.length === 0 ? undefined : [...new Set(texts)].join("、");
 }
 
-/** 確かめられなかったソースごとの、いま出している一覧の説明と、元の誤り（英語のことがある）。なければ空。 */
+/** 確かめられなかったソースごとの、いま出している一覧の説明と、元のエラー（英語のことがある）。なければ空。 */
 export function releaseProblems(sources: readonly SourceReleases[]): { text: string; detail: string }[] {
   return sources
     .filter((s) => s.problem !== "")

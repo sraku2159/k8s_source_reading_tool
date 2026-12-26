@@ -166,7 +166,7 @@ describe("error messages", () => {
       detail: "[not_found] no",
     });
     expect(settingsNotice(new Error("boom"), "etcd")).toEqual({
-      text: "設定値の取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "設定値の取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[unknown] boom",
     });
     expect(
@@ -175,7 +175,7 @@ describe("error messages", () => {
         "etcd",
       ),
     ).toEqual({
-      text: "設定値の取得に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません。",
+      text: "設定値の取得に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を始められません。",
       detail: "[failed_precondition] attach",
     });
   });
@@ -186,7 +186,7 @@ describe("error messages", () => {
       detail: "[aborted] busy",
     });
     expect(rebuildNotice(new ConnectError("boom", Code.Internal))).toEqual({
-      text: "ビルドし直しに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "ビルドし直しに失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });

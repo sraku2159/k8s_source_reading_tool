@@ -16,9 +16,9 @@ const show = (process: string, reason: string) =>
 
 it("names the component that cannot finish stopping and what holds it", () => {
   show("shutting-down", "not stopped until process 42 (dlv), which is attached, ends");
-  const alert = screen.getByRole("alert", { name: "止め終えられないコンポーネントがあります" });
+  const alert = screen.getByRole("alert", { name: "停止が完了しないコンポーネントがあります" });
   expect(alert.textContent).toContain("そこで起動に失敗し");
-  expect(alert.textContent).toContain("etcd: dlv（PID 42）が取り付いているので");
+  expect(alert.textContent).toContain("etcd: dlv（PID 42）がアタッチしているので");
 });
 
 it("says nothing while the component is still being stopped", () => {

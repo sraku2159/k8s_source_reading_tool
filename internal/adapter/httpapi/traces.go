@@ -158,6 +158,7 @@ func traceSummaryToProto(s domain.TraceSummary) (*uiv1.TraceSummary, error) {
 		Finished:     s.Finished,
 		Interrupted:  s.Interrupted,
 		SubmitFailed: s.SubmitFailed,
+		StartFailed:  s.StartFailed,
 		Edits:        traceproto.EditsToProto(s.Edits),
 		Startup:      traceproto.ComponentsToProto(s.Startup),
 	}, nil

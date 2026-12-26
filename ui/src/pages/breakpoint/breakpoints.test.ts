@@ -85,9 +85,9 @@ describe("breakpointStateView", () => {
     expect(breakpointStateView(bp("failed", "file-not-in-binary"))?.detail).toBe(
       "置けませんでした。このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです。次に etcd が起動したときか、「このゴールで読む」を押したときに、もう一度置きます",
     );
-    // 知らない理由は、元の誤りを見てもらう。
+    // 知らない理由は、元のエラーを見てもらう。
     expect(breakpointStateView(bp("failed", "new-reason"))?.detail).toMatch(
-      /^置けませんでした。原因は「元の誤りを見る」/,
+      /^置けませんでした。原因は「元のエラーを見る」/,
     );
     expect(breakpointStateView(bp("failed"))?.detail).toMatch(/^置けませんでした。次に/);
     expect(breakpointStateView(bp(""))).toBeUndefined();
@@ -135,7 +135,7 @@ describe("describeBreakpointFailure", () => {
       detail: '[failed_precondition] component "etcd" is not running',
     });
     expect(describeBreakpointFailure("x", new ConnectError("boom", Code.Internal))).toEqual({
-      text: "xに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "xに失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });
@@ -149,7 +149,7 @@ describe("describeBreakpointError", () => {
       detail: '[failed_precondition] component "etcd" is not running',
     });
     expect(describeBreakpointError("x", new ConnectError("boom", Code.Internal))).toEqual({
-      text: "xに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "xに失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });

@@ -26,7 +26,7 @@ export function RecordingEndNote({ end, linkToTrace = false }: { end: RecordingE
         "この記録は"
       )}
       {formatDateTime(end.endedAt)} に終わりました。{reason ? `${reason}です。` : null}
-      {end.error ? "終えるときに誤りが起きたので、トレースがそろっていないことがあります。" : null}
+      {end.error ? "終えるときにエラーが起きたので、トレースがそろっていないことがあります。" : null}
       <ErrorDetail text={end.error} />
     </Text>
   );

@@ -47,10 +47,10 @@ export type ColorRole = (typeof colorRoles)[number];
 /** 色の役割ごとの、何を表すかの説明。部品の一覧のページ（/dev/components）にも出す。 */
 export const colorRoleDescriptions: Readonly<Record<ColorRole, string>> = {
   accent: "主な操作とリンクの色（Mantine の primaryColor）。選んでいる行やトークンの背景にも使う。",
-  info: "知らせるだけの情報（workqueue のまとまり、記録中の知らせ、初期化中のコンポーネント）。",
+  info: "知らせるだけの情報（workqueue のまとまり、記録中の通知、初期化中のコンポーネント）。",
   success: "うまくいったこと（記録の完了、操作の完了、動いているコンポーネント）。",
   danger: "失敗と、消すなどの取り消せない操作。",
-  warning: "注意を促す知らせ（反映できなかった変更、同期できない YAML など）。",
+  warning: "注意を促す通知（反映できなかった変更、同期できない YAML など）。",
   recording: "トレースを記録している最中を示すバッジと、明滅する点。",
   highlight: "見てほしい行の背景（ソースの指した行、比べて違いのある行）。",
   flow: "処理が今通っているところ（全体図のノードの光、線を流れる点、通った線、止まっているブレークポイント）。",

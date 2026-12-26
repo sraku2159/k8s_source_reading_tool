@@ -79,7 +79,7 @@ test("[134][136] トレースの一覧で記録を始めて終えると、終わ
     const note = region.getByLabel("記録が終わった理由");
     await expect(note).toContainText(`トレース ${traceId}`, { timeout: 60_000 });
     await expect(note).toContainText("記録を終える操作をしたか、オーバーヘッドの測定が終わったためです。");
-    await expect(note).not.toContainText("誤りが起きた");
+    await expect(note).not.toContainText("エラーが起きた");
     await openFinishedTrace(page, traceId);
   } finally {
     await tryCall(request, "TraceService", "StopRecording");
@@ -161,10 +161,10 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
     const note = page.getByRole("alert", { name: "反映できなかった変更" });
     await expect(note).toContainText("記録の途中のトレースに反映できなかったものがあります。");
     await expect(note).toContainText(/次の定義は観測していません。|次の値は取り出していません。/);
-    // 元の誤り（英語）は閉じてあり、押すと読める。
+    // 元のエラー（英語）は閉じてあり、押すと読める。
     const detail = note.locator("details pre");
     await expect(detail).toBeHidden();
-    await note.getByText("元の誤りを見る").click();
+    await note.locator("summary").click();
     await expect(detail).toContainText("NoSuchField");
 
     // 「直す」を押すと、足した内容がフォームに入る。式を直すと、知らせは消える。

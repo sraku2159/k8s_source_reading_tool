@@ -237,7 +237,7 @@ const buttonVariants = [
 ] as const;
 const buttonColors = ["accent", "danger"] as const satisfies readonly ColorRole[];
 const alerts = [
-  { color: "info", title: "知らせ", body: "記録を始めた。" },
+  { color: "info", title: "通知", body: "記録を始めた。" },
   { color: "success", title: "完了", body: "スナップショットを取った。" },
   { color: "warning", title: "注意", body: "変更の一部を反映できなかった。" },
   { color: "danger", title: "失敗", body: "クラスタを起動できなかった。" },

@@ -8,9 +8,9 @@ export function isUnfinishedStop({ process, reason }: StopState): boolean {
   return process === "shutting-down" && reason !== "";
 }
 
-/** 止め終えられないコンポーネントがあるときの、クラスタの様子。 */
+/** 停止が完了しないコンポーネントがあるときの、クラスタの様子。 */
 export interface UnfinishedStops {
-  /** 止め終えられないコンポーネントと、その理由。 */
+  /** 停止が完了しないコンポーネントと、その理由。 */
   stuck: { name: string; reason: string }[];
   /** まだ動いている（起動の途中と、止めている途中を含む）ほかのコンポーネント。 */
   running: string[];
@@ -24,7 +24,7 @@ export function runningComponents(states: readonly Pick<ComponentState, "compone
   return states.filter((s) => !notRunning.has(s.process)).map((s) => s.component);
 }
 
-/** 状態の一覧から、止め終えられないコンポーネントと、まだ動いているほかのコンポーネントを分ける。 */
+/** 状態の一覧から、停止が完了しないコンポーネントと、まだ動いているほかのコンポーネントを分ける。 */
 export function unfinishedStops(states: readonly (StopState & Pick<ComponentState, "component">)[]): UnfinishedStops {
   return {
     stuck: states.filter(isUnfinishedStop).map(({ component, reason }) => ({ name: component, reason })),
@@ -34,7 +34,7 @@ export function unfinishedStops(states: readonly (StopState & Pick<ComponentStat
 
 /**
  * 止め終えられない理由の文（internal/adapter/componentruntime/process の unfinishedError）から、取り付いているプロセスを読む。
- * 文の形が変わっていたら undefined にし、元の誤りをそのまま見せる。
+ * 文の形が変わっていたら undefined にし、元のエラーをそのまま見せる。
  */
 export function attachedProcess(reason: string): string | undefined {
   const m = /until process (\d+)(?: \((.+?)\))?, which is attached/.exec(reason);
@@ -45,6 +45,6 @@ export function attachedProcess(reason: string): string | undefined {
 export function describeUnfinishedStop(reason: string): string {
   const attached = attachedProcess(reason);
   return attached
-    ? `${attached}が取り付いているので、プロセスが残っています。${attached}を終わらせると止まります。`
+    ? `${attached}がアタッチしているので、プロセスが残っています。${attached}を終わらせると止まります。`
     : "強制終了しましたが、プロセスがまだ残っています。";
 }

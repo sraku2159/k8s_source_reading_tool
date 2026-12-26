@@ -103,25 +103,25 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、誤�
   const errors = collectErrors(page);
   const note = testName("broken");
   await editSyncDeployment(page, request, "check9NoSuchFunction()", note);
-  // 書き換えた画面に、もとのファイルの名前と行で、コンパイルの誤りが出る。
+  // 書き換えた画面に、もとのファイルの名前と行で、コンパイルエラーが出る。
   const wrong = /pkg\/controller\/deployment\/deployment_controller\.go:\d+:\d+\s*undefined: check9NoSuchFunction/;
   await expect(readCenter(page).getByRole("alert", { name: "ビルドし直しの失敗" })).toContainText(
     "ビルドに失敗しました。起動はし直していません。",
     { timeout: rebuildTimeoutMs },
   );
-  await expect(readCenter(page).getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(readCenter(page).getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
 
   // コンポーネントのページと、全体図のパネルにも、ログを開かなくても出る。状態は「失敗」のまま、動いていることも書く。
   await page.goto(`/components/${kcm}`);
   const failure = page.getByRole("alert", { name: "ビルドの失敗" });
   await expect(failure).toContainText("前のビルドのプロセスが動き続けています");
-  await expect(failure.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(failure.getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
   await expect(page.getByLabel("状態", { exact: true })).toHaveText("失敗（前のビルドで動作中）");
   await openOverview(page);
   await page.goto(`/?component=${kcm}`);
   const panel = page.getByRole("dialog", { name: kcm });
   const inPanel = panel.getByRole("alert", { name: "ビルドの失敗" });
-  await expect(inPanel.getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
+  await expect(inPanel.getByRole("list", { name: "コンパイルエラー" })).toContainText(wrong);
   await panel.getByRole("link", { name: "ビルドのログを見る" }).click();
   await expect(page).toHaveURL(new RegExp(`/components/${kcm}/logs\\?kind=build$`));
   const log = page.getByRole("list", { name: "ログの行" });
@@ -225,8 +225,13 @@ test("[68][62] リースの期間を延ばす値を入れ、起動を最初か�
 
 test("[63] コンポーネントが受け取れない値は、ビルドの前に知らせ、起動に失敗したら原因を同じページに出す", async ({
   page,
+  request,
 }) => {
   test.setTimeout(3 * rebuildTimeoutMs);
+  await waitNoRecording(request);
+  const list = () =>
+    call<{ traces?: { id: string }[] }>(request, "TraceService", "ListTraces").then((r) => r.traces ?? []);
+  const old = new Set((await list()).map((t) => t.id));
   const region = await openSettings(page, kcm);
   const button = region.getByRole("button", { name: "ビルドし直す" });
   // 数の入力に文字を入れると、ビルドし直せず、理由が出る。
@@ -241,6 +246,7 @@ test("[63] コンポーネントが受け取れない値は、ビルドの前に
 
   // 書き方は合っているが、起動のときに断られる値。ビルドは終わり、起動に失敗する。
   await page.getByLabel("--authorization-kubeconfig の値", { exact: true }).fill("/no/such/kubeconfig");
+  await region.getByRole("checkbox", { name: "起動を最初から記録する" }).check();
   await pressRebuild(region);
   await expect(button).toBeDisabled();
   await expect(region.getByLabel("進行中の操作")).toContainText("終わるまで、ビルドし直せません。");
@@ -257,6 +263,17 @@ test("[63] コンポーネントが受け取れない値は、ビルドの前に
   await expect(
     cause.getByRole("group", { name: "--authorization-kubeconfig=/no/such/kubeconfig とログの行" }),
   ).toContainText("と関係がありそうなエラーの行がありました。");
+
+  // 失敗した起動の記録は、トレースのページでも一覧でも「完了」ではなく「起動に失敗」と出す（#1040）。
+  await waitNoRecording(request);
+  const added = (await list()).filter((t) => !old.has(t.id));
+  expect(added).toHaveLength(1);
+  const path = `/traces/${encodeURIComponent(added[0].id)}`;
+  await page.goto(path);
+  await expect(page.getByLabel("記録の状態")).toHaveText(/^起動に失敗/);
+  await page.goto("/traces");
+  const card = page.getByRole("listitem").filter({ has: page.locator(`a[href="${path}"]`) });
+  await expect(card.getByLabel("記録の状態")).toHaveText("起動に失敗");
 });
 
 test("[53] ほかの操作の途中は起動を始められず、開いていた確認は、終わったあとに確かめ直すまで起動できない", async ({

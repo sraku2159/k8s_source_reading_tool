@@ -227,7 +227,8 @@ function DocReaderBody({
           </Text>
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             kubernetes/website の {lookup.page.source?.branch} ブランチにある {docsPlace(lookup.page.path)} です。本文の{" "}
-            {name} に印を付けています。docs の中のリンクはこのパネルの中で、外のサイトへのリンクは新しいタブで開きます。
+            {name} を強調表示しています。docs
+            の中のリンクはこのパネルの中で、外のサイトへのリンクは新しいタブで開きます。
             {lookup.page.link !== "" ? (
               <>
                 {" "}

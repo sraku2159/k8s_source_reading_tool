@@ -51,7 +51,7 @@ describe("describeLoadValueError", () => {
   });
   it("falls back to the general description", () => {
     expect(describeLoadValueError(new ConnectError("boom", Code.Internal), describeError)).toEqual({
-      text: "中身の読み込みに失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "中身の読み込みに失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });

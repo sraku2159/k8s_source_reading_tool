@@ -52,6 +52,16 @@ describe("TraceListPage", () => {
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/new"));
   });
 
+  it("tells a trace of a failed start from a finished one", async () => {
+    open("/traces", {
+      listTraces: () => ({
+        traces: [{ id: "start", object: { gvk: {} }, startup: ["etcd"], finished: true, startFailed: true }],
+      }),
+    });
+    const list = await screen.findByRole("list", { name: "トレース" });
+    expect(within(list).getByLabelText("記録の状態").textContent).toBe("起動に失敗");
+  });
+
   it("filters by the kind in the URL and can show every trace again", async () => {
     const requests: ListTracesRequest[] = [];
     const { router } = open("/traces?kind=Deployment", {
@@ -85,7 +95,7 @@ describe("TraceListPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの一覧の取得に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] store is down",
+      "トレースの一覧の取得に失敗しました。バックエンドにつながりません。元のエラーを見る[unavailable] store is down",
     );
   });
 });
@@ -302,7 +312,7 @@ describe("TracePage", () => {
       }),
     );
     expect((await screen.findByLabelText("記録が終わった理由")).textContent).toContain(
-      "終えるときに誤りが起きたので、トレースがそろっていないことがあります。元の誤りを見るdisk is full",
+      "終えるときにエラーが起きたので、トレースがそろっていないことがあります。元のエラーを見るdisk is full",
     );
     expect(screen.queryByLabelText("止まっているあいだの記録")).toBeNull();
   });
@@ -368,7 +378,7 @@ describe("TracePage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの取得に失敗しました。トレースが見つかりません。元の誤りを見る[not_found] trace nope",
+      "トレースの取得に失敗しました。トレースが見つかりません。元のエラーを見る[not_found] trace nope",
     );
   });
 });
@@ -414,9 +424,10 @@ describe("TracePage of a start", () => {
     open("/traces/t1", { getTrace: () => ({ trace: failedStart }) });
     const steps = await screen.findByRole("list", { name: "ステップ" });
     expect(screen.getByText("クラスタの起動の記録（コンポーネント 3 個）", { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^起動に失敗 /);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("起動に失敗しました");
-    expect(alert.textContent).toContain("起動の途中で誤りが起きました");
+    expect(alert.textContent).toContain("起動の途中でエラーが起きました");
     expect(
       within(alert)
         .getByText(/exited with code 1/)
@@ -430,7 +441,7 @@ describe("TracePage of a start", () => {
     ).toEqual([
       "etcd: ステップ 4 put（全 2 件）",
       "kube-controller-manager: ステップ 3 newClientBuilder（全 2 件）",
-      "kube-scheduler: ステップを記録していません。起動する前に操作が終わったか、追跡を取り付けられなかったか、観測する箇所を通っていません。",
+      "kube-scheduler: ステップを記録していません。起動する前に操作が終わったか、追跡を始められなかったか、観測する箇所を通っていません。",
     ]);
     expect(within(last).getByRole("link", { name: "ステップ 3" }).getAttribute("href")).toBe("/traces/t1/steps/s3");
     // 起動の処理はほとんど関連付けられないので、分けずに時間の順に並べる。

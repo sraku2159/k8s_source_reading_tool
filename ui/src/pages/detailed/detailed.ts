@@ -32,7 +32,7 @@ export function limitExplanation(limits: CaptureLimits): string {
 
 /** 指定がいつ効くかの説明。 */
 export const whenEffectiveNote =
-  "指定や回数の変更は、次に記録を始めるとき（次の送信）から効きます。記録の途中のトレースと、記録済みのトレースは変わりません。";
+  "指定や回数の変更は、次に記録を始めるとき（次の送信）から反映されます。記録の途中のトレースと、記録済みのトレースは変わりません。";
 
 /** 詳しく記録する関数のページを、component と関数 fn が入った状態で開くリンク先。 */
 export function detailedFunctionLink(component: string, fn: string): string {

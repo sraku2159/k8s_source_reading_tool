@@ -177,7 +177,7 @@ describe("formatting", () => {
       detail: "[not_found] t1",
     });
     expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toEqual({
-      text: "取得に失敗しました。原因は「元の誤りを見る」で確かめてください。",
+      text: "取得に失敗しました。原因は「元のエラーを見る」で確かめてください。",
       detail: "[internal] boom",
     });
   });

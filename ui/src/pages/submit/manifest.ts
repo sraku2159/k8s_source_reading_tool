@@ -9,8 +9,8 @@ export type JsonObject = { [key: string]: JsonValue };
 export type FieldPath = readonly (string | number)[];
 
 /**
- * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の problem は直す所の説明、message は yaml の誤りの文（英語）、line は誤りの
- * ある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
+ * マニフェストの YAML を、フォームで扱うオブジェクトとして読んだ結果。invalid の problem は直す所の説明、message は yaml のエラーの文（英語。該当する YAML の行が
+ * 続く）、line はエラーのある行（分かるとき）。sendable は、フォームでは扱えないが、バックエンドは読んで送れること（sendableErrors）。
  */
 export type ManifestRead =
   | { state: "ok"; value: JsonObject }
@@ -26,7 +26,7 @@ const sendableErrors: readonly string[] = ["DUPLICATE_KEY", "MULTIPLE_DOCS"];
 /** フォームでの1つの変更。path の値を value にするか、path を消す。 */
 export type ManifestEdit = { kind: "set"; path: FieldPath; value: JsonValue } | { kind: "delete"; path: FieldPath };
 
-/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）元の誤りの文（英語）。 */
+/** 変更を当てた結果。当てられなければ（別名 *alias の先を変えるなど）元のエラーの文（英語）。 */
 export type ManifestUpdate = { ok: true; text: string } | { ok: false; message: string };
 
 /** YAML の書き方のうち、変更のあとも元の YAML に合わせるもの。 */
@@ -57,7 +57,7 @@ export function readManifest(text: string): ManifestRead {
     return {
       state: "invalid",
       problem: yamlProblems[error.code],
-      message: error.message.split("\n")[0],
+      message: error.message.trimEnd(),
       line: error.linePos?.[0].line,
       sendable: sendableErrors.includes(error.code),
     };
@@ -89,7 +89,7 @@ export function readManifest(text: string): ManifestRead {
 export function updateManifest(text: string, edit: ManifestEdit): ManifestUpdate {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
-    return { ok: false, message: doc.errors[0].message.split("\n")[0] };
+    return { ok: false, message: doc.errors[0].message.trimEnd() };
   }
   try {
     applyEdit(doc, edit);

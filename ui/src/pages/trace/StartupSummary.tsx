@@ -24,7 +24,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
         <Alert color="danger" title="起動に失敗しました">
           <Stack gap="xs">
             <Text size="sm">
-              起動の途中で誤りが起きました。原因は「元の誤りを見る」で確かめられます。どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。このあと起動し直していなければ、
+              起動の途中でエラーが起きました。原因は「元のエラーを見る」で確かめられます。どこまで進んだかは、下の「コンポーネントごとの最後のステップ」で分かります。このあと起動し直していなければ、
               <Anchor component={Link} to="/" inherit>
                 全体図
               </Anchor>
@@ -68,7 +68,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
               ) : interrupted ? (
                 `${component}: ステップを記録していません。記録が終わったあとに、観測する箇所を通ったのかもしれません。`
               ) : (
-                `${component}: ステップを記録していません。起動する前に操作が終わったか、追跡を取り付けられなかったか、観測する箇所を通っていません。`
+                `${component}: ステップを記録していません。起動する前に操作が終わったか、追跡を始められなかったか、観測する箇所を通っていません。`
               )}
             </List.Item>
           ))}

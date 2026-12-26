@@ -35,7 +35,7 @@ describe("startFailureNotice", () => {
     });
     const tracefs = new ConnectError("no tracefs", Code.FailedPrecondition, { [domainErrorHeader]: "tracefs-missing" });
     expect(startFailureNotice(tracefs)).toEqual({
-      text: "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を取り付けられません。",
+      text: "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を始められません。",
       detail: "[failed_precondition] no tracefs",
     });
   });

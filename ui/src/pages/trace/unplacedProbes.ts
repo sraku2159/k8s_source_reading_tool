@@ -18,7 +18,7 @@ export interface UnplacedItem {
   id: string;
   where: string;
   reason: string;
-  /** トレーサーが返した元の誤りの文。なければ空。 */
+  /** トレーサーが返した元のエラーの文。なければ空。 */
   detail: string;
 }
 
@@ -125,7 +125,7 @@ export function unplacedItem(p: UnplacedProbe, note = ""): UnplacedItem {
   return { id: p.id, where: where(p), reason: reason + note, detail: p.detail };
 }
 
-/** トレーサーが定義を外した原因（domain.RejectCause）の文。知らない原因は、元の誤りを見てもらう。 */
+/** トレーサーが定義を外した原因（domain.RejectCause）の文。知らない原因は、元のエラーを見てもらう。 */
 function rejectedSentence(p: UnplacedProbe): string {
   switch (p.cause) {
     case "function-missing":

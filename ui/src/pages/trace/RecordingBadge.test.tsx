@@ -37,6 +37,14 @@ describe("RecordingBadge", () => {
     expect(screen.getByLabelText("記録の状態").textContent).toBe("送信に失敗 12:00");
   });
 
+  it("tells a failed start from a finished recording, in a trace and in a summary", () => {
+    expect(recordingStateOf({ interrupted: false, startError: "exited with code 1" })).toBe("start-failed");
+    expect(recordingStateOf({ interrupted: false, startFailed: true })).toBe("start-failed");
+    expect(recordingStateOf({ interrupted: false, startError: "", startFailed: false })).toBe("finished");
+    renderBadge("start-failed");
+    expect(screen.getByLabelText("記録の状態").textContent).toBe("起動に失敗 12:00");
+  });
+
   it("tells an interrupted recording from a finished one", () => {
     expect([undefined, { interrupted: false }, { interrupted: true }].map(recordingStateOf)).toEqual([
       "recording",

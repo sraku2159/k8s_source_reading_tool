@@ -126,7 +126,7 @@ describe("ManifestForm", () => {
     expect(status.textContent).toMatch(
       /^YAML を読めないので、フォームと同期できません。\d+行目の近く: .+YAML を直すと同期します。/,
     );
-    // 元の誤り（英語）は、開くまで見せない。
+    // 元のエラー（英語）は、開くまで見せない。
     expect(
       within(status)
         .getByText(/at line/)

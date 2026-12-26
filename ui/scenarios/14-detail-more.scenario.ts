@@ -205,7 +205,7 @@ test("[214] 観測する箇所と同じ行にブレークポイントを置く�
   const at = `${place.file}:${place.line}`;
   try {
     await setBreakpoint(page, kcm, at);
-    const note = page.getByRole("note", { name: /^ブレークポイント .+ の知らせ$/ }).filter({ hasText: probe });
+    const note = page.getByRole("note", { name: /^ブレークポイント .+ の通知$/ }).filter({ hasText: probe });
     await expect(note).toContainText("この行には観測する箇所があるので止まりません。1行ずらしてください");
     const item = page
       .getByRole("list", { name: "置いたブレークポイント" })

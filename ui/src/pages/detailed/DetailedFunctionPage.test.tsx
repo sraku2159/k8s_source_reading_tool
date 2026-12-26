@@ -64,7 +64,7 @@ describe("DetailedFunctionPage", () => {
     const fake = fakeDetailed();
     open("/detailed-functions", fake.service);
     expect(await screen.findByText("まだ指定していません。")).toBeTruthy();
-    expect(screen.getByText(/次に記録を始めるとき（次の送信）から効きます/)).toBeTruthy();
+    expect(screen.getByText(/次に記録を始めるとき（次の送信）から反映されます/)).toBeTruthy();
 
     const form = await openForm();
     await within(form).findByRole("option", { name: "kube-controller-manager" });
@@ -143,7 +143,7 @@ describe("DetailedFunctionPage", () => {
     await within(form).findByRole("option", { name: "etcd" });
     fireEvent.change(within(form).getByRole("textbox"), { target: { value: "pkg/a.go:12" } });
     fireEvent.click(within(form).getByRole("button", { name: "指定する" }));
-    expect(screen.getByRole("alert", { name: "関数の指定の誤り" }).textContent).toBe(
+    expect(screen.getByRole("alert", { name: "関数の指定のエラー" }).textContent).toBe(
       "「ファイル:行」ではなく、関数の名前を入れてください",
     );
     expect(fake.sets).toHaveLength(0);
@@ -152,7 +152,7 @@ describe("DetailedFunctionPage", () => {
     fireEvent.click(within(form).getByRole("button", { name: "指定する" }));
     const alert = await screen.findByRole("alert", { name: "操作の失敗" });
     expect(alert.textContent).toBe(
-      "関数の指定に失敗しました。この起動のしかたでは、詳しく記録する関数を指定できません。元の誤りを見る[failed_precondition] detailed functions are not configured",
+      "関数の指定に失敗しました。この起動のしかたでは、詳しく記録する関数を指定できません。元のエラーを見る[failed_precondition] detailed functions are not configured",
     );
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -176,7 +176,7 @@ describe("DetailedFunctionPage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "詳しく記録する関数の一覧の取得に失敗しました。バックエンドにつながりません。元の誤りを見る[unavailable] down",
+      "詳しく記録する関数の一覧の取得に失敗しました。バックエンドにつながりません。元のエラーを見る[unavailable] down",
     );
     expect(screen.queryByRole("form")).toBeNull();
   });

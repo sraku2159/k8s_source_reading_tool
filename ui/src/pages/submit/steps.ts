@@ -36,7 +36,7 @@ export const recordingModes: readonly RecordingModeChoice[] = [
   },
 ];
 
-/** YAML を書く手順から先へ進めない理由。detail は元の誤りの文（英語）で、なければ空。 */
+/** YAML を書く手順から先へ進めない理由。detail は元のエラーの文（英語）で、なければ空。 */
 export interface StepBlock {
   reason: string;
   detail: string;

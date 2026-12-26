@@ -161,7 +161,7 @@ function SetForm({
         label: "関数",
         placeholder:
           "関数の完全な名前（例: k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment）",
-        errorName: "関数の指定の誤り",
+        errorName: "関数の指定のエラー",
       }}
       submit={{ label: "指定する", icon: actionIcons.recordInDetail, disabled: selected === "" }}
       footer={<ComponentListError choice={choice} />}

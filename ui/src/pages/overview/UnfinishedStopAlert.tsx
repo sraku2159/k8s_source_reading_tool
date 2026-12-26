@@ -12,12 +12,12 @@ export function UnfinishedStopAlert({ state }: { state: Pick<ComponentState, "pr
     return null;
   }
   return (
-    <Alert color="warning" title="プロセスを止め終えられません">
+    <Alert color="warning" title="プロセスの停止が完了しません">
       <Stack gap="xs">
         <Text size="sm">
           {describeUnfinishedStop(state.reason)}
           ほかのプロセス（Delve などのデバッガ）が ptrace
-          で取り付いていると、強制終了しても、そのプロセスが終わるまで残ります。コンポーネントが止まると、クラスタを起動し直せます。
+          でアタッチしていると、強制終了しても、そのプロセスが終わるまで残ります。コンポーネントが止まると、クラスタを起動し直せます。
         </Text>
         <ErrorDetail text={state.reason} />
       </Stack>
