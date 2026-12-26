@@ -3,15 +3,15 @@
 - 関係する Issue: #47（この結果を使う実装: #50）
 - 状態: 試した（2026-12-06）。推奨は案B。Issue #47 の確かめる項目は満たした。要件の受入条件（ブラウザから、Deployment を送信して止める）の判定は未実施（Kubernetes を起動していないため）
 - 試した環境: クラウドのコンテナ（Linux 6.18、x86_64、4 コア、メモリ 15GB）。ビルドは `go build` の単独実行で、ほかの重い作業とは同時に動かしていない。
-  - etcd: v3.6.8（Kubernetes v1.36.0 の `build/dependencies.yaml` が指す版。コミット `4e814e204934c3c682d9e185db1dfb646d2510b3`、`.go-version` は 1.24.13）と v3.7.0（Kubernetes v1.37.0 が指す版。`.go-version` は 1.26.5）。どちらも `git clone --depth 1 --branch <タグ>` でリポジトリの外に取った。
-  - Go: etcd の `.go-version` の版。mise は入っていないので、`GOTOOLCHAIN=go<版>` の自動取得で同じ版を使った（`mise exec go@<版> --` と同じ版の Go になる）。
+  - etcd: v3.6.8（Kubernetes v1.36.0 の `build/dependencies.yaml` が指すバージョン。コミット `4e814e204934c3c682d9e185db1dfb646d2510b3`、`.go-version` は 1.24.13）と v3.7.0（Kubernetes v1.37.0 が指すバージョン。`.go-version` は 1.26.5）。どちらも `git clone --depth 1 --branch <タグ>` でリポジトリの外に取った。
+  - Go: etcd の `.go-version` のバージョン。mise は入っていないので、`GOTOOLCHAIN=go<バージョン>` の自動取得で同じバージョンを使った（`mise exec go@<バージョン> --` と同じバージョンの Go になる）。
   - Delve: v1.25.2、v1.27.2（v1.26.3 は入れたが使っていない）。
   - 手順とコード: [experiments/etcd-debug-build](../../experiments/etcd-debug-build/README.md)
 - 下調べに使った資料: etcd v3.6.8 と v3.7.0 の `scripts/build_lib.sh`、`scripts/build.sh`、Kubernetes v1.36.0 と v1.37.0 の `build/dependencies.yaml`、[Delve の substitute-path](https://github.com/go-delve/delve/blob/master/Documentation/cli/substitutepath.md)
 
 ## 確かめること
 
-要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」の「etcd をデバッガで追える形でビルドする方法」を確かめる。対象は、次の3つの受入条件と、要件の方針「各コンポーネントは、そのソースコードが指定する Go の版で、デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を残す）にビルドします」。
+要件の「[実装の前に確かめること](../requirements.md#実装の前に確かめること)」の「etcd をデバッガで追える形でビルドする方法」を確かめる。対象は、次の3つの受入条件と、要件の方針「各コンポーネントは、そのソースコードが指定する Go のバージョンで、デバッガで追える形（最適化とインライン化を無効にし、デバッグ情報を残す）にビルドします」。
 
 - [データの追跡とソースコードリーディングの受入条件](../requirements.md#データの追跡とソースコードリーディングの受入条件)の「ブラウザから etcd の `(*EtcdServer).Txn` にブレークポイントを設定して、Deployment を送信する」
 - [クラスタの起動と設定の受入条件](../requirements.md#クラスタの起動と設定の受入条件)の「手元の etcd のソースコードにログを出す行を1行追加し、etcd をビルドし直す」
@@ -25,13 +25,13 @@ Issue #47 の確かめること（判定の定義）は次の4つ。
 1. `(*EtcdServer).Txn` で止まり、引数とローカル変数を読める。
 2. スタックのフレームが、手元のソースコードの行と一致する。
 3. 手元の変更（ログを1行足す）がビルドに入る。
-4. etcd の版の `.go-version` の Go でビルドできる。
+4. etcd のバージョンの `.go-version` の Go でビルドできる。
 
 ## 比べる基準
 
 - Issue の確かめる項目を満たすか（要件の受入条件の判定は未実施）: 上の4つに加えて、最適化とインライン化を無効にしてデバッグ情報を残していること。
 - 計測した値: ビルドの時間、バイナリの大きさ、ビルドし直しの時間。
-- 実装と保守の手間: `port.Builder`（#50）が組み立てるコマンドの複雑さ、etcd の版が変わったときの追従、Delve に渡す設定の量。
+- 実装と保守の手間: `port.Builder`（#50）が組み立てるコマンドの複雑さ、etcd のバージョンが変わったときの追従、Delve に渡す設定の量。
 
 ## 確かめ方
 
@@ -56,9 +56,9 @@ Issue #47 の確かめること（判定の定義）は次の4つ。
 | resume | ブレークポイントをすべて外して続きを実行したあと、止まっていた `etcdctl txn` が `SUCCESS` を返した（要件の「続きを実行すると残りの処理が進む」を、`etcdctl` で代用して見る） |
 | optwarn | Delve が「最適化された関数をデバッグしている」と警告した |
 
-この判定が壊れたものを見分けられることを、外れる条件で確かめた。最適化ありの既定のビルド（`default`）は ctx200 が NG で optwarn が出る。`-s -w` を付けたビルドは args 以降が NG になる。substitute-path を渡さない `-trimpath` のビルドは src と frame の列が NG になる。ソースの先頭に5行足して行をずらした実行（`mutation-check.sh`、`results/debug-v3.6.8-B-trimpath-substitute-shifted.txt`）は、src、frame1、frame3、locals、ctx200 が NG になる（frame5 は書き換えないので OK のまま）。
+この判定が壊れたものを見分けられることを、外れる条件で確かめた。最適化ありのデフォルトのビルド（`default`）は ctx200 が NG で optwarn が出る。`-s -w` を付けたビルドは args 以降が NG になる。substitute-path を渡さない `-trimpath` のビルドは src と frame の列が NG になる。ソースの先頭に5行足して行をずらした実行（`mutation-check.sh`、`results/debug-v3.6.8-B-trimpath-substitute-shifted.txt`）は、src、frame1、frame3、locals、ctx200 が NG になる（frame5 は書き換えないので OK のまま）。
 
-一方、この判定は、確かめる項目を満たす案どうしを見分けない。案B、B-trimpath、A3、A4、A5（v3.7.0）は、両方の版で全項目が OK になる（「確かめる項目の結果」）。案の選択は、この判定では決まらない。
+一方、この判定は、確かめる項目を満たす案どうしを見分けない。案B、B-trimpath、A3、A4、A5（v3.7.0）は、両方のバージョンで全項目が OK になる（「確かめる項目の結果」）。案の選択は、この判定では決まらない。
 
 正しさの根拠は、Delve の出力（実行時の観測）と、手元のソースの行の文字列の突き合わせで、ビルドのフラグとは別の観測になっている。`etcdctl txn` は Kubernetes の kube-apiserver の代わりに Txn を送る確かめで、Kubernetes は起動していない。
 
@@ -84,18 +84,18 @@ etcd の `scripts/build.sh` は `etcd`、`etcdutl`、`etcdctl` の3つを順に�
 ### A3: `go` コマンドの差し替え（`A-shim`）
 
 - 内容: PATH の先頭に、`go build` のときだけ `-gcflags=all=-N -l` を足す `go` のスクリプトを置き、`build.sh` はそのまま動かす。
-- 結果: 両方の版で、substitute-path を渡すと確かめる項目がすべて OK（optwarn なし）。substitute-path がないと src と frame が NG。
+- 結果: 両方のバージョンで、substitute-path を渡すと確かめる項目がすべて OK（optwarn なし）。substitute-path がないと src と frame が NG。
 
 ### A4: `-toolexec`（`A-toolexec`）
 
 - 内容: `GO_BUILD_FLAGS='-toolexec=<スクリプト>'` を渡し、スクリプトが `compile` の呼び出しに `-N -l` を足す。空白を含まないので A1 の問題を避けられる。
-- 結果: 両方の版で A3 と同じ結果。ビルドの時間は A3 より少し長い。
+- 結果: 両方のバージョンで A3 と同じ結果。ビルドの時間は A3 より少し長い。
 
 ### A5: `GO_GCFLAGS='all=-N -l'`（`A-gcflags`）
 
 - 内容: etcd v3.7.0 の `build_lib.sh` には `GO_GCFLAGS` があり、`-gcflags="${GO_GCFLAGS}"` と引用符つきで go に渡す（v3.6.8 にはない。`diff` で確認）。
 - 結果（v3.7.0）: 確かめる項目がすべて OK（optwarn なし）。substitute-path が要る。
-- 結果（v3.6.8）: 変数が無視されるので、フラグなしの最適化ありのビルドが「成功」する。バイナリの大きさは既定のビルドと同じ 38345825 bytes で、ctx200 が NG、optwarn が出る。エラーにならないので、版によって気づかずに追えないバイナリができる。
+- 結果（v3.6.8）: 変数が無視されるので、フラグなしの最適化ありのビルドが「成功」する。バイナリの大きさはデフォルトのビルドと同じ 38345825 bytes で、ctx200 が NG、optwarn が出る。エラーにならないので、バージョンによって気づかずに追えないバイナリができる。
 
 ### A6: `-trimpath` を打ち消す（`A-trimpath-off`）
 
@@ -111,7 +111,7 @@ etcd の `scripts/build.sh` は `etcd`、`etcdutl`、`etcdctl` の3つを順に�
 
 etcd のソースの `server` ディレクトリで、`CGO_ENABLED=0 go build -gcflags='all=-N -l' -ldflags='-X=go.etcd.io/etcd/api/v3/version.GitSHA=<短いコミット>' -o <出力先>/etcd .` を動かす。`-trimpath` は付けない。
 
-- `B`（`-trimpath` なし）: 両方の版で、確かめる項目がすべて OK（optwarn なし）。substitute-path は要らない。バイナリのパスが、ビルドしたマシンの絶対パス（etcd のソース）とモジュールキャッシュの絶対パスなので、Delve はそのままソースを読める。ただし、この条件は「Delve と、ソースを表示する側が、ビルドしたマシンの同じパスのファイルを読める」ときに限る。UI を動かす側（Mac など）が別のコピーを表示する構成では、パスの対応づけが要るかもしれない（未確認）。
+- `B`（`-trimpath` なし）: 両方のバージョンで、確かめる項目がすべて OK（optwarn なし）。substitute-path は要らない。バイナリのパスが、ビルドしたマシンの絶対パス（etcd のソース）とモジュールキャッシュの絶対パスなので、Delve はそのままソースを読める。ただし、この条件は「Delve と、ソースを表示する側が、ビルドしたマシンの同じパスのファイルを読める」ときに限る。UI を動かす側（Mac など）が別のコピーを表示する構成では、パスの対応づけが要るかもしれない（未確認）。
 - `B-trimpath`（`-trimpath` あり）: 案A3 と同じ結果で、substitute-path が要る。バイナリの大きさは、v3.7.0 の A5 と同じ（39049193 bytes）で、A3（39049409）と A4（39049233）とはわずかに違う。v3.6.8 では A3 と同じ（41819454 bytes）。
 - `B-root`（etcd のリポジトリのルートで `go build .`）: ルートの `main` は `dummy.go` で、51884 bytes（v3.6.8）と 54584 bytes（v3.7.0）の中身のないバイナリができる。対象は `server` のモジュールの `main` にする。ルートのモジュールの `main` は etcd ではない。
 - v3.7.0 のリポジトリには `go.work` があるが、`server` のディレクトリで `go build` すれば、ワークスペースの中で動く（ビルドは通った）。
@@ -127,7 +127,7 @@ etcd のソースの `server` ディレクトリで、`CGO_ENABLED=0 go build -g
 
 | 案 | 何をビルドするか | v3.6.8 の時間 | v3.6.8 の大きさ | v3.7.0 の時間 | v3.7.0 の大きさ |
 | --- | --- | --- | --- | --- | --- |
-| `default`（etcd の既定の `build.sh`） | 3つ | 30.0 秒 | 38345825 bytes | 34.9 秒 | 35738178 bytes |
+| `default`（etcd のデフォルトの `build.sh`） | 3つ | 30.0 秒 | 38345825 bytes | 34.9 秒 | 35738178 bytes |
 | A3 `A-shim` | 3つ | 23.9 秒 | 41819454 bytes | 29.3 秒 | 39049409 bytes |
 | A4 `A-toolexec` | 3つ | 24.1 秒 | 41819342 bytes | 30.6 秒 | 39049233 bytes |
 | A5 `A-gcflags` | 3つ | 30.4 秒（フラグが効かない） | 38345825 bytes | 28.6 秒 | 39049193 bytes |
@@ -183,37 +183,37 @@ resume は、案によらず OK になる（etcd を続きから動かせるか�
 
 ## substitute-path について（`-trimpath` を付ける案で要る）
 
-- `-trimpath` のバイナリは、ファイルのパスを「モジュールのパス/ファイル」に置き換える。etcd 本体のモジュールは、v3.6.8 では `go.etcd.io/etcd/server/v3/...`（メインのモジュール）と `go.etcd.io/etcd/api/v3@v3.6.8/...`（`replace` で手元に向いたモジュール。バージョン付き）、v3.7.0 では `go.work` のおかげで `go.etcd.io/etcd/api/v3/...`（バージョンなし）になる。同じ規則では両方の版を対応づけられないので、バージョンありとなしの2つの規則を書いた。
-- 依存（`github.com/...@v...`、`google.golang.org/...`）は、`<GOMODCACHE>/<モジュールのパス>@<版>/...` に対応づける。大文字を含むパスは、モジュールキャッシュで `!` に変わるので別の変換が要る見込み（試していない）。
+- `-trimpath` のバイナリは、ファイルのパスを「モジュールのパス/ファイル」に置き換える。etcd 本体のモジュールは、v3.6.8 では `go.etcd.io/etcd/server/v3/...`（メインのモジュール）と `go.etcd.io/etcd/api/v3@v3.6.8/...`（`replace` で手元に向いたモジュール。バージョン付き）、v3.7.0 では `go.work` のおかげで `go.etcd.io/etcd/api/v3/...`（バージョンなし）になる。同じ規則では両方のバージョンを対応づけられないので、バージョンありとなしの2つの規則を書いた。
+- 依存（`github.com/...@v...`、`google.golang.org/...`）は、`<GOMODCACHE>/<モジュールのパス>@<バージョン>/...` に対応づける。大文字を含むパスは、モジュールキャッシュで `!` に変わるので別の変換が要る見込み（試していない）。
 - 標準ライブラリは、`runtime/proc.go` のようなパスになる。確かめでは `runtime`、`context`、`net`、`sync` の規則だけを書いた。標準ライブラリのパッケージごとに規則が要る見込みで、すべてを試してはいない。
 - 案Bの `-trimpath` なしでは、この対応づけは要らない。
 
-## Delve と Go の版
+## Delve と Go のバージョン
 
 - Delve v1.27.2 は Go 1.24.13 のバイナリを `Go version go1.24.13 is too old for this version of Delve (minimum supported version 1.25 ...)` で拒む。etcd v3.6.8 には Delve v1.25.2 を使った（確かめは全項目 OK）。
 - Delve v1.25.2 は Go 1.26.5 のバイナリを `maximum supported version 1.25` で拒む。etcd v3.7.0 には Delve v1.27.2 を使った。
-- つまり Delve の版は、etcd の `.go-version` の Go に合わせて選ぶ必要がある。`--check-go-version=false` で回避する方法は、試していない。
+- つまり Delve のバージョンは、etcd の `.go-version` の Go に合わせて選ぶ必要がある。`--check-go-version=false` で回避する方法は、試していない。
 
 ## 選んだ案と理由
 
 推奨は **案B（`server` のディレクトリで `go build -gcflags='all=-N -l'` を直接呼ぶ。`-trimpath` は付けない）**。
 
-- Issue の確かめる項目を満たす: 両方の版で、Issue #47 の確かめる4つを満たし、「最適化とインライン化を無効にし、デバッグ情報を残す」も満たした（optwarn なし、ctx200 が OK）。要件の受入条件（ブラウザから Deployment を送信して止める）の判定は、未実施（上の「確かめること」）。
-- 判定では、案Bと案Aの一部を区別できない: 案B、B-trimpath、A3、A4、A5（v3.7.0）は、両方の版で全項目が OK になる。選んだ理由は判定ではなく、実装と保守の手間。
-- 実装と保守の手間（選んだ理由）: substitute-path が要らず（条件は案Bの節）、`port.Builder` はコマンドと環境変数だけを返せばよい。`build.sh` の引用符の問題（A1）、版による `GO_GCFLAGS` の有無（A5）、`go` の差し替えや `-toolexec` のスクリプトの生成（A3、A4）を避けられる。一方、`build.sh` が付ける `-installsuffix=cgo` と `GitSHA` の `-ldflags` は、案Bが自分で持つ（`CGO_ENABLED=0` と `-X=go.etcd.io/etcd/api/v3/version.GitSHA=<コミット>`）。etcd のビルドの手順が変わったときに追従が要る。案Aも版ごとに `build.sh` の中身が違う（A5）ので、追従の手間はどの案でも残る。
+- Issue の確かめる項目を満たす: 両方のバージョンで、Issue #47 の確かめる4つを満たし、「最適化とインライン化を無効にし、デバッグ情報を残す」も満たした（optwarn なし、ctx200 が OK）。要件の受入条件（ブラウザから Deployment を送信して止める）の判定は、未実施（上の「確かめること」）。
+- 判定では、案Bと案Aの一部を区別できない: 案B、B-trimpath、A3、A4、A5（v3.7.0）は、両方のバージョンで全項目が OK になる。選んだ理由は判定ではなく、実装と保守の手間。
+- 実装と保守の手間（選んだ理由）: substitute-path が要らず（条件は案Bのセクション）、`port.Builder` はコマンドと環境変数だけを返せばよい。`build.sh` の引用符の問題（A1）、バージョンによる `GO_GCFLAGS` の有無（A5）、`go` の差し替えや `-toolexec` のスクリプトの生成（A3、A4）を避けられる。一方、`build.sh` が付ける `-installsuffix=cgo` と `GitSHA` の `-ldflags` は、案Bが自分で持つ（`CGO_ENABLED=0` と `-X=go.etcd.io/etcd/api/v3/version.GitSHA=<コミット>`）。etcd のビルドの手順が変わったときに追従が要る。案Aもバージョンごとに `build.sh` の中身が違う（A5）ので、追従の手間はどの案でも残る。
 - 速さは根拠にしない: 案Bは etcd だけ、案Aは3つをビルドしていて、比べられない（「計測した値」）。
 
 案Bを選ぶときの注意（#50 の実装に要る情報）。
 
 - ビルドのコマンド: `cd <etcd のソース>/server && CGO_ENABLED=0 go build -gcflags='all=-N -l' -ldflags='-X=go.etcd.io/etcd/api/v3/version.GitSHA=<git rev-parse --short HEAD>' -o <出力先>/etcd .`。`-ldflags` に `-s`、`-w` を付けない。
-- Go: etcd のソースの `.go-version` の版（`GOTOOLCHAIN=go<版>`、または `mise exec go@<版> --`）。v3.6.8 は 1.24.13、v3.7.0 は 1.26.5。
+- Go: etcd のソースの `.go-version` のバージョン（`GOTOOLCHAIN=go<バージョン>`、または `mise exec go@<バージョン> --`）。v3.6.8 は 1.24.13、v3.7.0 は 1.26.5。
 - 対象の `main`: `server` のモジュール。ルートで `go build .` するとダミーの小さなバイナリができる。
 - 出力先: `-o` で決める。`build.sh` の `BINDIR` を使う案は、ソースのルートからの相対パスでしか渡せない（絶対パスだと `-o=..//abs/path` になって失敗する。results/ に記録なし。最初の試行で確認した）。
 - `etcdctl` が要るときは、`etcdctl` のディレクトリで同じ形に `-o` を変えて動かす（案Bの `etcdctl` は試していない。確かめには `build.sh` で作った `etcdctl` を使った）。
-- Delve: etcd の Go の版に合わせて選ぶ（上の節）。
+- Delve: etcd の Go のバージョンに合わせて選ぶ（上のセクション）。
 - `-trimpath` を付ける案（B-trimpath、A3〜A5）を選ぶ場合、または UI の側が別のパスでソースを表示する場合は、上の substitute-path の規則を、ビルドの計画か定義に持たせる。
 
-案Aを選ぶ余地: etcd のビルドの手順を自分で持ちたくない場合は、v3.7.0 以降に限り A5（`GO_GCFLAGS`）が使える。ただし、v3.6.8 では無視されてフラグなしのバイナリができるので、版の判定が要る。v3.6.8 と v3.7.0 の両方を扱う要件があるので、案Bより手間が増える。
+案Aを選ぶ余地: etcd のビルドの手順を自分で持ちたくない場合は、v3.7.0 以降に限り A5（`GO_GCFLAGS`）が使える。ただし、v3.6.8 では無視されてフラグなしのバイナリができるので、バージョンの判定が要る。v3.6.8 と v3.7.0 の両方を扱う要件があるので、案Bより手間が増える。
 
 ## 試せなかったこと、未確認のこと
 
@@ -225,4 +225,4 @@ resume は、案によらず OK になる（etcd を続きから動かせるか�
 - ビルドの時間の繰り返しは、v3.6.8 の5案の3回ずつだけ。案Aを etcd だけでビルドして測ることはしていない。v3.7.0 は1回ずつ。
 - frame5（モジュールキャッシュの依存）の行のずれの検出は、確かめていない（ファイルを書き換えていない）。
 - 標準ライブラリのすべてのパッケージの substitute-path、大文字を含むモジュールのパスは、試していない。
-- `results/build-*.log` は、版ごとに上書きされるので、v3.7.0 のものだけが残っている。
+- `results/build-*.log` は、バージョンごとに上書きされるので、v3.7.0 のものだけが残っている。

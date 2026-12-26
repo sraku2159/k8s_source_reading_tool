@@ -20,7 +20,7 @@
 ## 前提と制約
 
 - 中心のパッケージが import するのは、標準ライブラリと中心のパッケージだけにする（`CLAUDE.md` の「構造の決まり」）。Delve、client-go、gopls の型は外側のパッケージで中心のパッケージの型に変換する。依存の向きは CI で検査する（[拡張性の受入条件](../requirements.md#拡張性の受入条件)）。
-- 拡張ごとに、共通の契約テスト、偽の実装、依存の向きのテストをそろえる（[実装方針](../requirements.md#実装方針)）。
+- 拡張ごとに、共通の契約テスト、フェイク実装、依存の向きのテストをそろえる（[実装方針](../requirements.md#実装方針)）。
 - UI はブラウザで動くものを自作し、ルーティングはツリー構造にする。ツリーの途中にページを1つ足すときに変えるのは、足したページとルーティングの定義だけにする（[実装方針](../requirements.md#実装方針)、[拡張性の受入条件](../requirements.md#拡張性の受入条件)）。
 - リアルタイムは、処理が起きてから1秒以内に画面に反映されることを指す（[受入条件で使う言葉](../requirements.md#受入条件で使う言葉)）。
 - 追跡は Delve から始め、速度が足りなければフェーズ2で eBPF に切り替える（[フェーズ2](../requirements.md#フェーズ2)）。
@@ -50,21 +50,21 @@
   - [拡張性の受入条件](../requirements.md#拡張性の受入条件): 依存の向きの検査を、`go list -deps` の出力を調べるテストとして標準ライブラリだけで書ける。
 - 実装と保守の手間: Go は Kubernetes のビルドのために実行環境に入れるので、バックエンドのために増えるツールチェーンはない。1つのバイナリにまとめやすく、Mac 用と Linux 用をクロスコンパイルで作れる。UI を TypeScript で作る場合は、UI のビルドに Node.js が別に要る。
 - リスク:
-  - Delve の Go のパッケージは Delve の都合で変わりうる。Delve の版は対象の Go の版に合わせて上げるので、上げるたびに adapter を直す。変更は adapter の中に閉じる。
+  - Delve の Go のパッケージは Delve の都合で変わりうる。Delve のバージョンは対象の Go のバージョンに合わせて上げるので、上げるたびに adapter を直す。変更は adapter の中に閉じる。
   - gopls の LSP の型は `gopls/internal` にあり、外から import できない。使う要求の型だけを自前で書くか、外部の LSP のライブラリを使う。
 
 #### TypeScript（Node.js）で書く
 
 - 内容: UI と同じ TypeScript でバックエンドを書く。Delve は JSON-RPC のクライアントと型を自前で書く。Kubernetes API は公式の JavaScript のクライアント（@kubernetes/client-node）を使う。gopls は vscode-jsonrpc などの LSP のライブラリを使う。
 - 満たす要件: 機能の要件はどれも満たせる。UI とバックエンドで型を共有できるので、通信の型のずれが起きにくい。LSP のクライアントのライブラリは TypeScript が最も充実している。
-- 実装と保守の手間: Delve の `Breakpoint`、`Stackframe`、`Variable` などの型を TypeScript に写して保守し、Delve の版を上げるたびに写し直す。Kubernetes のビルドには Go が要るので、ツールチェーンは Go と Node.js の2つになる。依存の向きの検査は dependency-cruiser などの外部のツールで行う。
+- 実装と保守の手間: Delve の `Breakpoint`、`Stackframe`、`Variable` などの型を TypeScript にコピーして保守し、Delve のバージョンを上げるたびにコピーし直す。Kubernetes のビルドには Go が要るので、ツールチェーンは Go と Node.js の2つになる。依存の向きの検査は dependency-cruiser などの外部のツールで行う。
 - リスク: client-node と client-go の機能の差（informer、OpenAPI v3 の扱いなど）を自前で補う場面が出る可能性がある。
 
 #### Rust で書く
 
 - 内容: Kubernetes API は kube-rs、LSP の型は lsp-types を使い、Delve の JSON-RPC のクライアントと型は自前で書く。
 - 満たす要件: 機能の要件はどれも満たせる。中心のクレートを外側のクレートに依存させない形にすれば、依存の向きをコンパイルの時点で守れる。
-- 実装と保守の手間: Delve の型を写す手間は TypeScript と同じ。ツールチェーンは Go、Rust、Node.js の3つになる。
+- 実装と保守の手間: Delve の型をコピーする手間は TypeScript と同じ。ツールチェーンは Go、Rust、Node.js の3つになる。
 - リスク: kube-rs は CNCF の sandbox のプロジェクトで、Kubernetes の公式のクライアントとは別に開発されている。保守する人に Rust の経験が要る。
 
 | 観点 | Go | TypeScript | Rust |
@@ -100,7 +100,7 @@
 
 #### SvelteKit で作る
 
-- 内容: 静的に書き出し（adapter-static）、SPA として使う。ディレクトリの構造がそのままルーティングのツリーになる。全体図は Svelte Flow（xyflow の Svelte 版）、コードは Monaco Editor か CodeMirror 6 を使う。
+- 内容: 静的に書き出し（adapter-static）、SPA として使う。ディレクトリの構造がそのままルーティングのツリーになる。全体図は Svelte Flow（xyflow の Svelte バージョン）、コードは Monaco Editor か CodeMirror 6 を使う。
 - 満たす要件: ツリーはファイルの配置で表すので、ページを足すときはディレクトリを1つ足す。そのほかは React の案と同じく満たせる。
 - 実装と保守の手間: 状態の変化を画面に反映するコードは React より短い。Monaco や JSON Schema のフォームは React 向けの部品のほうが多く、自前で包む部分が出る。Node.js と npm が要るのは React と同じ。
 - リスク: 部品の選択肢が少ないぶん、自作の部分が増える。
@@ -126,7 +126,7 @@
 - 満たす要件: 配信は一方向なので SSE で足りる。EventSource は切れると自動でつなぎ直し、`Last-Event-ID` で続きから受け取れるので、取りこぼしを防げる。1秒以内の配信を満たせる。
 - 実装と保守の手間: 最も少ない。Go なら標準ライブラリの `net/http` だけで書ける。中身を curl やブラウザの開発者ツールで確かめやすい。
 - リスク:
-  - HTTP/2 を使わないとき、SSE の同時接続はブラウザとドメインの組み合わせごとに6本まで（[MDN の EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource)）。上限はすべてのタブで共有され、Chrome と Firefox は直さないとしている。HTTP/2 なら同時のストリームの数は交渉で決まる（既定は100）。localhost では TLS なしの HTTP/1.1 になりやすいので、タブごとに1本にまとめ、イベントの種類で分ける。
+  - HTTP/2 を使わないとき、SSE の同時接続はブラウザとドメインの組み合わせごとに6本まで（[MDN の EventSource](https://developer.mozilla.org/en-US/docs/Web/API/EventSource)）。上限はすべてのタブで共有され、Chrome と Firefox は直さないとしている。HTTP/2 なら同時のストリームの数は交渉で決まる（デフォルトは100）。localhost では TLS なしの HTTP/1.1 になりやすいので、タブごとに1本にまとめ、イベントの種類で分ける。
   - SSE そのものは非推奨ではない。非推奨になったのは MCP の「HTTP+SSE」トランスポートで、ブラウザの EventSource は Baseline（Widely available）のまま。
   - UI とバックエンドの型の共有は別に用意する（OpenAPI の定義から TypeScript の型を生成する、Go の構造体から TypeScript の型を生成するなど）。
 
@@ -153,8 +153,8 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 - ビルドは、起動の前に kubectl、kube-apiserver、kube-controller-manager、cloud-controller-manager、kube-scheduler をまとめて行う（[L272](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L272)）。
 - etcd、kube-apiserver、kube-controller-manager、kube-scheduler の順に起動する（[L1489](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L1489)）。
 - スクリプトが終わると `cleanup` で全コンポーネントを止める（[L1481](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L1481)、[L448](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L448)）。etcd のデータは `PRESERVE_ETCD=true` のときだけ残る（[L106](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L106)）。
-- Linux での `START_MODE` の既定は kubelet と kube-proxy も起動する `all` で、`nokubelet,nokubeproxy` を指定してコントロールプレーンだけにする（[L137](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L137)）。
-- leader election の既定は無効（[L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)）。ブレークポイントで止めたときにリースが切れて落ちる心配を減らす設定の参考になる。
+- Linux での `START_MODE` のデフォルトは kubelet と kube-proxy も起動する `all` で、`nokubelet,nokubeproxy` を指定してコントロールプレーンだけにする（[L137](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L137)）。
+- leader election のデフォルトは無効（[L102](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L102)）。ブレークポイントで止めたときにリースが切れて落ちる心配を減らす設定の参考になる。
 - `-d` を付けると、コマンドを実行せずに表示する（[L217](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L217)）。各コンポーネントの起動の引数を得る出発点に使える。
 - 証明書と kubeconfig は `generate_certs`（[L565](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L565)）が hack/lib/util.sh の関数（[create_signing_certkey](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/util.sh?plain=1#L451)、[write_client_kubeconfig](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/util.sh?plain=1#L513)）で作る。
 - kube-apiserver は監査ログを出す設定で起動する（[L698](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/local-up-cluster.sh?plain=1#L698)）。Audit-ID による関連付けで使える。
@@ -164,7 +164,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 #### hack/local-up-cluster.sh をそのまま使う
 
 - 内容: 環境変数（`START_MODE=nokubelet,nokubeproxy`、`DBG=1`、`PRESERVE_ETCD=true` など）を渡してスクリプトを動かし、ログのファイルを読む。
-- 満たす要件: 起動ボタンで4つのコンポーネントを起動する行と、etcd を初期化して起動し直す行は満たせる。コンポーネント単位でビルドし直す行は、スクリプトがまとめてビルドしてまとめて止める作りなので、スクリプトの外でプロセスを差し替えることになり、スクリプトの管理と食い違う。KWOK や Delve を取り付ける場所もスクリプトの外に作ることになる。
+- 満たす要件: 起動ボタンで4つのコンポーネントを起動する行と、etcd を初期化して起動し直す行は満たせる。コンポーネント単位でビルドし直す行は、スクリプトがまとめてビルドしてまとめて止める作りなので、スクリプトの外でプロセスを差し替えることになり、スクリプトの管理と食い違う。KWOK や Delve をアタッチする場所もスクリプトの外に作ることになる。
 - 実装と保守の手間: 最初の手間は最も少ない。
 - リスク: スクリプトの中身は参照先ごとに変わる（v1.36.0 と v1.37.0）。スクリプトを書き換えて合わせると、Kubernetes のソースを手元のまま使う決まり（[実装方針](../requirements.md#実装方針)）と合わなくなる。
 
@@ -183,11 +183,11 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 - 内容: `kwokctl create cluster --runtime=binary` に、`DBG=1` でビルドしたバイナリを `--kube-apiserver-binary`、`--kube-controller-manager-binary`、`--kube-scheduler-binary`、`--etcd-binary` で渡す。設定は `--extra-args` と `--kube-feature-gates` で渡す（[kwokctl create cluster](https://kwok.sigs.k8s.io/docs/generated/kwokctl_create_cluster/)）。
 - 満たす要件: 起動、証明書、Node の模擬が1つの道具でそろう。コンポーネント単位のビルドし直しと再起動は kwokctl の機能に頼ることになり、下調べの時点では確かめられていない。
 - 実装と保守の手間: 最初の手間は小さい。
-- リスク: kwokctl が決める引数とディレクトリの構成の上に乗るので、設定値の変更、起動時に読み込んだ値の確認、Delve を取り付けるためのプロセスの ID の取得が kwokctl の版に左右される。Node の模擬の比較（[実装の前に確かめること](../requirements.md#実装の前に確かめること)）の結果とも絡む。
+- リスク: kwokctl が決める引数とディレクトリの構成の上に乗るので、設定値の変更、起動時に読み込んだ値の確認、Delve をアタッチするためのプロセスの ID の取得が kwokctl のバージョンに左右される。Node の模擬の比較（[実装の前に確かめること](../requirements.md#実装の前に確かめること)）の結果とも絡む。
 
 ### トレースの保存先
 
-関係する要件は、[データの追跡とソースコードリーディング](../requirements.md#データの追跡とソースコードリーディング)の「送信ごとのトレースを保存し、あとから開けます」「2つのトレースを並べて比較できます」と、[拡張性の受入条件](../requirements.md#拡張性の受入条件)の「トレースの保存先を偽の実装に差し替えて」行。[フェーズ1](../requirements.md#フェーズ1)の区切り2では、トレースを JSON などで確かめる。トレースには、ステップ、スタック、関連付けとその根拠、まとまったイベント、追跡の負荷の計測値、詳しく記録した関数の全フレームの値が入り、値の部分は大きくなりうる。
+関係する要件は、[データの追跡とソースコードリーディング](../requirements.md#データの追跡とソースコードリーディング)の「送信ごとのトレースを保存し、あとから開けます」「2つのトレースを並べて比較できます」と、[拡張性の受入条件](../requirements.md#拡張性の受入条件)の「トレースの保存先をフェイク実装に差し替えて」行。[フェーズ1](../requirements.md#フェーズ1)の区切り2では、トレースを JSON などで確かめる。トレースには、ステップ、スタック、関連付けとその根拠、まとまったイベント、追跡の負荷の計測値、詳しく記録した関数の全フレームの値が入り、値の部分は大きくなりうる。
 
 #### ファイルに保存する
 
@@ -206,7 +206,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 #### OpenTelemetry の形式で外部のトレースの基盤に送る
 
 - 内容: ステップを span として OTLP で Jaeger などに送り、そこから読み出す。
-- 満たす要件: 保存と開き直しはできる。関連付けの根拠、まとまったイベント、値の木は span の属性に詰めることになり、UI で使うときに取り出し直す。
+- 満たす要件: 保存と開き直しはできる。関連付けの根拠、まとまったイベント、値のツリーは span の属性に詰めることになり、UI で使うときに取り出し直す。
 - 実装と保守の手間: 保存先のサービスを別に動かして運用する。
 - リスク: データの形が span のモデルに縛られる。外部の道具でトレースを見たくなったときに、書き出しの実装として足すほうが合う。
 
@@ -220,16 +220,16 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 | 追跡の方式の差し替え | `Debugger`（止めて調べる） | `SetBreakpoint(location)`、`ClearBreakpoint(id)`、`Stopped()`（止まったことの通知）、`Stack(goroutine)`、`LoadValue(reference)`、`Continue()` | 位置（ファイルと行、または関数）、スタックのフレーム、値（名前、型、具象型、子の値への参照）。ポインタの先は `LoadValue` で後から開く。eBPF は止める機能を持たないので `Tracer` だけを実装し、Delve は両方を実装する |
 | コンポーネントの追加 | `ComponentCatalog` | `List()`、`Get(name)` | コンポーネントの定義（名前、ビルドの対象、起動の引数のひな形、依存するコンポーネント、準備の確認の URL、要る証明書、全体図でのつながり、観測する箇所の定義への参照） |
 | 参照先のリポジトリの切り替え | `SourceRepository` | `Resolve(spec)`、`Fetch(resolved, destination)`、`ReadFile(path)`、`Permalink(path, line)`、`LineHistory(path, line)` | 入力: 参照先（ローカルのパスかリモートの URL、ブランチ、タグ、コミット）。出力: 解決した参照先（コミットのハッシュ、permalink に使うリモートの URL）、ファイルの中身、permalink、その行を変更したコミットの一覧 |
-| 実行環境の追加 | `Environment` | `Provision(definition)`、`Destroy()`、`Status()`、`Exec(command)`、`CopyIn(local, remote)`、`ForwardPort(port)` | 入力: 用意の定義（どの実行環境でも同じもの。作るマシンの仕様、入れるツールと版、取得するソースコード）、実行するコマンド（引数、環境変数、作業ディレクトリ）。出力: 環境の状態、プロセスの扱い（標準出力と標準エラーのストリーム、終了コード、PID）、Mac から開けるアドレス |
+| 実行環境の追加 | `Environment` | `Provision(definition)`、`Destroy()`、`Status()`、`Exec(command)`、`CopyIn(local, remote)`、`ForwardPort(port)` | 入力: 用意の定義（どの実行環境でも同じもの。作るマシンの仕様、入れるツールとバージョン、取得するソースコード）、実行するコマンド（引数、環境変数、作業ディレクトリ）。出力: 環境の状態、プロセスの扱い（標準出力と標準エラーのストリーム、終了コード、PID）、Mac から開けるアドレス |
 | 観測する箇所と関連付けのルールの追加 | `ProbeCatalog` | `ProbesFor(component, ref)` | 観測する箇所の定義（コンポーネント、関数のシンボル、取り出す値の式、ステップの種類）。定義はデータとして持ち、足すときは定義だけを足す |
 | 観測する箇所と関連付けのルールの追加 | `CorrelationRule` | `Keys(event)`、`Links(from, to)`、`Merges(events)` | 入力: 観測イベント。出力: 関連付けのキー（種類: resourceVersion、workqueue のキー、goroutine、Audit-ID など。値）、ステップどうしのつながりとその根拠、1回の処理にまとまったイベントの組 |
-| オブジェクトの種類の追加 | `ObjectTypeSource` | `ListKinds()`、`Schema(kind)`、`Template(kind)` | 種類（group、version、kind）、フィールドの木（名前、型、説明、選択肢、既定値、必須かどうか）、テンプレートの YAML |
+| オブジェクトの種類の追加 | `ObjectTypeSource` | `ListKinds()`、`Schema(kind)`、`Template(kind)` | 種類（group、version、kind）、フィールドのツリー（名前、型、説明、選択肢、デフォルト値、必須かどうか）、テンプレートの YAML |
 | オブジェクトの種類の追加 | `ObjectSubmitter` | `Submit(object, operation)` | 入力: オブジェクト（YAML か構造）、操作（作成、更新、削除）。出力: 結果（resourceVersion、Audit-ID、エラー） |
 | 周辺情報の取得元の追加 | `LineInfoSource` | `ForLine(resolvedRef, path, line)` | PR（番号、題、URL、マージした日）、KEP（番号、題、URL）、公式ドキュメントへのリンク |
-| 周辺情報の取得元の追加 | `FeatureGateSource` | `List(component, ref)`、`Get(name, ref)` | feature gate（名前、参照先での既定値、段階、関連する KEP） |
-| 周辺情報の取得元の追加 | `FlagDocSource`、`Translator` | `Flags(component, ref)`、`Translate(text, from, to)` | 設定値の説明（名前、既定値、説明、セクション）、翻訳した文と翻訳元の文 |
+| 周辺情報の取得元の追加 | `FeatureGateSource` | `List(component, ref)`、`Get(name, ref)` | feature gate（名前、参照先でのデフォルト値、段階、関連する KEP） |
+| 周辺情報の取得元の追加 | `FlagDocSource`、`Translator` | `Flags(component, ref)`、`Translate(text, from, to)` | 設定値の説明（名前、デフォルト値、説明、セクション）、翻訳した文と翻訳元の文 |
 | トレースの保存先の差し替え | `TraceStore` | `Create(header)`、`AppendStep(traceID, step)`、`Finish(traceID, summary)`、`Get(traceID)`、`List(filter)`、`LoadValues(traceID, stepID)` | トレース（送信したオブジェクト、参照先のコミット、各コンポーネントの設定値、ステップ、関連付けとその根拠、まとまったイベント、関連付けられなかった処理、追跡の負荷の計測値）、トレースの要約 |
-| UI のページの追加 | ルートの定義（UI 側） | 親のルート、パスの一部、ページの部品、データの読み込み、パンくずに出す名前 | ルーティングの木。ページを足すときは、ページの部品とルートの定義を1つずつ足す |
+| UI のページの追加 | ルートの定義（UI 側） | 親のルート、パスの一部、ページの部品、データの読み込み、パンくずに出す名前 | ルーティングのツリー。ページを足すときは、ページの部品とルートの定義を1つずつ足す |
 
 9つの拡張のほかに、中心のパッケージに次の interface を置く候補がある。
 
@@ -244,7 +244,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 - バックエンドを動かす場所: Mac で動かして Linux マシンにはコマンドの実行とポートの転送で触るか、すべて Linux マシンの中で動かして UI のポートだけを Mac に転送するか。`Environment` の形（`Exec`、`CopyIn`、`ForwardPort` が要るかどうか）が変わる。
 - UI のために Node.js と npm を開発と CI に入れてよいか。UI を React か SvelteKit で作る場合に要る。
 - 証明書の作り方: hack/lib/util.sh の関数を呼ぶ（cfssl か openssl に依存し、参照先ごとに中身が変わりうる）か、Go の `crypto/x509` で作る（参照先から独立する）か。
-- Delve の Go のパッケージに直接依存してよいか。Delve の版は対象の Go の版に合わせて上げ続ける。
+- Delve の Go のパッケージに直接依存してよいか。Delve のバージョンは対象の Go のバージョンに合わせて上げ続ける。
 - トレースの保存は最初ファイルで始め、一覧や検索が遅くなったら SQLite の実装を足す進め方でよいか。
 
 ## 下調べの時点での推し
@@ -254,7 +254,7 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 1. バックエンドの言語は Go を推す。Delve の tracepoint の結果を公式の Go のクライアントで構造のまま受け取れ、client-go の dynamic client と OpenAPI v3 で CRD を含む種類を扱える。gopls で足りないときの索引も `go/packages` で作れる。Go は Kubernetes のビルドのために必ず入るので、バックエンドのためのツールチェーンは増えず、依存の向きの検査も標準ライブラリで書ける。
 2. UI は React と TypeScript を推す（Vite、React Router、React Flow、Monaco Editor、monaco-yaml）。コードの表示とジャンプ、YAML のフィールドの説明、全体図、差分の表示という要件の重い部分を、既存の部品でまかなえる。ルーティングの定義が1か所にまとまり、ページの追加の受入条件に合う。ビルドした静的ファイルは Go のバイナリに埋め込み、配るものを1つにする。
 3. 通信は REST（JSON）と Server-Sent Events を推す。配信はバックエンドからの一方向なので SSE で足り、再接続と続きからの受け取りがブラウザに備わっている。Go の標準ライブラリだけで書ける。型の共有は OpenAPI の定義から TypeScript の型を生成して行う。ブレークポイントでの対話が SSE と REST で書きにくいと分かったら、その部分だけ WebSocket を足す。
-4. ビルドと起動は、自前で各コンポーネントを起動する案を推す。コンポーネント単位のビルドし直しと「定義だけで追加」の受入条件を、下調べの範囲で確実に満たせるのはこの案になる。起動の引数は `local-up-cluster.sh -d` の出力を出発点にし、ビルドは `make WHAT=cmd/<名前> DBG=1` で行う。Delve は起動したプロセスに PID で取り付け、プロセスの管理と追跡の方式を分けておく。
+4. ビルドと起動は、自前で各コンポーネントを起動する案を推す。コンポーネント単位のビルドし直しと「定義だけで追加」の受入条件を、下調べの範囲で確実に満たせるのはこの案になる。起動の引数は `local-up-cluster.sh -d` の出力を出発点にし、ビルドは `make WHAT=cmd/<名前> DBG=1` で行う。Delve は起動したプロセスに PID でアタッチし、プロセスの管理と追跡の方式を分けておく。
 5. トレースの保存先は、ファイル（トレースごとのディレクトリと JSON Lines）を推す。区切り2の JSON での確認にそのまま使え、標準ライブラリだけで書ける。`TraceStore` の契約テストを用意しておき、一覧や検索が遅くなったら SQLite の実装を足す。
 
 ## 決めたこと
@@ -263,10 +263,10 @@ hack/local-up-cluster.sh について分かっていることは次のとおり�
 
 1. バックエンドの言語は Go にする。
 2. UI は React と TypeScript で作る（Vite、React Router、React Flow、Monaco Editor、monaco-yaml）。ビルドした静的ファイルは Go のバイナリに埋め込む。
-3. 開発と CI のツールの版は [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js の版を書き、CI でも同じファイルから入れる。Kubernetes のビルドに使う Go の版は参照先の `go.mod` に合わせる必要があるので、実行環境の用意の定義でも mise を使って参照先ごとに入れる。
-4. 通信は、操作と問い合わせを REST（JSON）、配信を Server-Sent Events にする。SSE はブラウザのタブごとに1本にまとめ、イベントの種類で分ける。配信の方式はあとから WebSocket などに差し替えられるように、中心のパッケージの `EventPublisher` と外側の配信の実装に分け、配信の方式ごとに契約テストをそろえる。この項は [0012](0012-portable-formats.md) の順番の3で置き換えた（操作と問い合わせと配信を `api/ui/v1` の .proto と Connect にし、配信はサーバーからの流れにした。続きの位置は、受け取った最後のイベントの id で渡す。タブごとに1本にまとめてイベントの種類で分けること、`EventPublisher` と配信の実装を分けることは変わらない）。
-5. バックエンドは実行環境の Linux マシンの中で動かす。プロセスの管理と Delve の取り付けを同じマシンで行い、Mac には UI のポートだけを出す。`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる。ほかの実行環境（KubeVirt、クラウドの VM）でも同じ形にする。
+3. 開発と CI のツールのバージョンは [mise](https://mise.jdx.dev/) でそろえる。リポジトリの直下の `mise.toml` に Go と Node.js のバージョンを書き、CI でも同じファイルから入れる。Kubernetes のビルドに使う Go のバージョンは参照先の `go.mod` に合わせる必要があるので、実行環境の用意の定義でも mise を使って参照先ごとに入れる。
+4. 通信は、操作と問い合わせを REST（JSON）、配信を Server-Sent Events にする。SSE はブラウザのタブごとに1本にまとめ、イベントの種類で分ける。配信の方式はあとから WebSocket などに差し替えられるように、中心のパッケージの `EventPublisher` と外側の配信の実装に分け、配信の方式ごとに契約テストをそろえる。この項は [0012](0012-portable-formats.md) の順番の3で置き換えた（操作と問い合わせと配信を `api/ui/v1` の .proto と Connect にし、配信はサーバーからのストリームにした。続きの位置は、受け取った最後のイベントの id で渡す。タブごとに1本にまとめてイベントの種類で分けること、`EventPublisher` と配信の実装を分けることは変わらない）。
+5. バックエンドは実行環境の Linux マシンの中で動かす。プロセスの管理と Delve のアタッチを同じマシンで行い、Mac には UI のポートだけを出す。`Environment` の役割は、マシンの用意、ツールの導入、ソースコードの取得、バックエンドの起動、UI のポートを Mac から開けるようにすることになる。ほかの実行環境（KubeVirt、クラウドの VM）でも同じ形にする。
 6. ビルドと起動は、自前で各コンポーネントを起動する。ビルドは `make WHAT=cmd/<名前> DBG=1` で行い、起動の引数は `local-up-cluster.sh -d` の出力を出発点にする。
 7. 証明書と kubeconfig は Go の `crypto/x509` で作る。参照先の中身に左右されず、cfssl や openssl を入れなくてよい。
-8. Delve の Go のパッケージ（JSON-RPC のクライアント）に直接依存する。依存するのは追跡の実装のパッケージだけで、中心のパッケージは Delve を知らない。Delve の版は、対象の Go の版に合わせて上げ続ける。Delve の版の決め方は、[0005 の「決めたこと」](0005-rebuild-tool-versions-delve.md#決めたこと)の2で置き換えた（コンポーネントごとに、追う対象の Go の版から決める）。
+8. Delve の Go のパッケージ（JSON-RPC のクライアント）に直接依存する。依存するのは追跡の実装のパッケージだけで、中心のパッケージは Delve を知らない。Delve のバージョンは、対象の Go のバージョンに合わせて上げ続ける。Delve のバージョンの決め方は、[0005 の「決めたこと」](0005-rebuild-tool-versions-delve.md#決めたこと)の2で置き換えた（コンポーネントごとに、追う対象の Go のバージョンから決める）。
 9. トレースの保存先は、トレースごとのディレクトリと JSON Lines のファイルから始める。`TraceStore` の契約テストを用意し、一覧や検索が遅くなったら SQLite の実装を足す。

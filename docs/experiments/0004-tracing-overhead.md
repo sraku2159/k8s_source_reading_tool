@@ -18,18 +18,18 @@
 README の3つの基準（要件を満たすか、計測した値、実装と保守の手間）を、この確かめることに合わせて次のように見る。
 
 - 要件を満たすか
-  - 取れる情報: goroutine の ID、スタックトレース、関数の引数、ローカル変数、ポインタの指す先の値、interface の値の具象型（[データの追跡とソースコードリーディング](../requirements.md#データの追跡とソースコードリーディング)）
+  - 取れる情報: goroutine の ID、スタックトレース、関数の引数、ローカル変数、ポインタのポインタの先の値、interface の値の具象型（[データの追跡とソースコードリーディング](../requirements.md#データの追跡とソースコードリーディング)）
   - OrbStack の Linux マシン（arm64 の可能性が高い）で動くか
-  - kube-apiserver、kube-controller-manager、kube-scheduler の3つのプロセスに同時に取り付けられるか
+  - kube-apiserver、kube-controller-manager、kube-scheduler の3つのプロセスに同時にアタッチできるか
 - 計測した値: [共通の測り方](#共通の測り方)で測る、送信から binding の POST までの時間（中央値と95パーセンタイル）と、各プロセスの CPU とメモリ
-- 実装と保守の手間: 自前で書くコードの量、Kubernetes や Go の版が上がったときに直す箇所
+- 実装と保守の手間: 自前で書くコードの量、Kubernetes や Go のバージョンが上がったときに直す箇所
 
 ## 下調べで分かった前提
 
 ### DBG=1 でビルドしたバイナリ
 
 - `DBG=1` でビルドすると、すべてのパッケージに `-gcflags "all=-N -l"` が付き、最適化とインライン化が無効になる（[hack/lib/golang.sh#L941-L943](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L941)）。`DBG` を付けないときに付く `-s -w`（シンボルと DWARF の削除）と `-trimpath` は付かない（[hack/lib/golang.sh#L944-L947](https://github.com/kubernetes/kubernetes/blob/v1.36.0/hack/lib/golang.sh?plain=1#L944)）。Makefile の説明にも、Delve などのデバッガを使うときに指定すると書かれている（[build/root/Makefile#L79](https://github.com/kubernetes/kubernetes/blob/v1.36.0/build/root/Makefile?plain=1#L79)）。
-- このため、どの案でもすべての関数に取り付けられ、DWARF から引数とローカル変数の位置と型を読める。
+- このため、どの案でもすべての関数にアタッチられ、DWARF から引数とローカル変数の位置と型を読める。
 - 最適化を外したバイナリは、追跡しなくても最適化したバイナリより遅い。この実験の「追跡なし」は、`DBG=1` でビルドしたバイナリを追跡せずに動かした状態にする。
 - Kubernetes v1.36.0 は Go 1.26 でビルドする（[go.mod#L9](https://github.com/kubernetes/kubernetes/blob/v1.36.0/go.mod?plain=1#L9)）。Delve v1.27.2 が対応する Go は 1.25 から 1.27 まで（[pkg/goversion/compat.go#L15-L17](https://github.com/go-delve/delve/blob/v1.27.2/pkg/goversion/compat.go#L15)）。
 
@@ -60,12 +60,12 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 ### 計測の前に記録すること
 
-- Mac の機種と macOS の版、OrbStack の版、Linux マシンのディストリビューション
+- Mac の機種と macOS のバージョン、OrbStack のバージョン、Linux マシンのディストリビューション
 - `uname -m`（`aarch64` か `x86_64` か）と `uname -r`
 - `ls /sys/kernel/btf/vmlinux` の結果（BTF があるか）。`/proc/config.gz` があれば `CONFIG_UPROBES`、`CONFIG_UPROBE_EVENTS`、`CONFIG_BPF_EVENTS`、`CONFIG_DEBUG_INFO_BTF` の値
 - `cat /proc/sys/kernel/yama/ptrace_scope` の値
 - Linux マシンの CPU の数とメモリ
-- Go、Delve（`dlv version`）、Kubernetes（参照先のコミット）の版
+- Go、Delve（`dlv version`）、Kubernetes（参照先のコミット）のバージョン
 
 ### クラスタと送るデータ
 
@@ -133,9 +133,9 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 ## 公開されている参考値
 
-この実験で測った値ではない。測る環境、プログラム、版が違うので、桁の目安として使う。
+この実験で測った値ではない。測る環境、プログラム、バージョンが違うので、桁の目安として使う。
 
-- Red Hat の記事 [How debugging Go programs with Delve and eBPF is faster](https://developers.redhat.com/articles/2023/02/13/how-debugging-go-programs-delve-and-ebpf-faster)（2023年2月）: ある例のプログラムを、追跡なし、eBPF での追跡、ptrace での追跡で動かした時間として、23.7µs、683.1µs、2.3s を載せている。測ったプログラム、呼び出しの回数、コマンド、Delve と Go の版、マシンとアーキテクチャは書かれていない。この数値からの比（この文書で計算）は、eBPF が追跡なしの約29倍、ptrace が約97,000倍、ptrace は eBPF の約3,400倍。
+- Red Hat の記事 [How debugging Go programs with Delve and eBPF is faster](https://developers.redhat.com/articles/2023/02/13/how-debugging-go-programs-delve-and-ebpf-faster)（2023年2月）: ある例のプログラムを、追跡なし、eBPF での追跡、ptrace での追跡で動かした時間として、23.7µs、683.1µs、2.3s を載せている。測ったプログラム、呼び出しの回数、コマンド、Delve と Go のバージョン、マシンとアーキテクチャは書かれていない。この数値からの比（この文書で計算）は、eBPF が追跡なしの約29倍、ptrace が約97,000倍、ptrace は eBPF の約3,400倍。
 - Linux の BPF の selftests に uprobe のベンチマークを足したコミット（[d41bc48bfab2](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=d41bc48bfab2076f7db88d079a3a3203dd9c4a54)、2021年）: x86 の開発マシンで、nop 以外の命令に置いた uprobe の負荷は1回あたり約1.4µs、uretprobe は約2µs と書かれている。
 - arm64 の uprobe の高速化のパッチの議論（[LKML 2024年8月](https://lkml.indiana.edu/2408.1/04690.html)）: Kunpeng916（2.4GHz）で、1つの CPU の1秒あたりの命中回数は、nop の命令に置いた uprobe で 0.371M（パッチ前）と 0.916M（パッチ後）、ret の命令で 1.637M と 1.855M。逆数（この文書で計算）は1回あたり約2.7µs、1.1µs、0.6µs、0.54µs。arm64 のカーネルは命令によって、エミュレートで済ませるか、元の命令をユーザー空間で1命令だけ実行し直すかが変わり、後者は遅い。Apple Silicon と OrbStack のカーネルでの値は分からないので、案C で測る。
 
@@ -144,25 +144,25 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 ### 案A の仕組み
 
 - tracepoint は、`Tracepoint` を true にしたブレークポイント。命中したときに読む情報を `Breakpoint` のフィールドで指定する。`Goroutine`（goroutine の情報）、`Stacktrace`（読むフレームの数）、`Variables`（評価する式）、`LoadArgs`（引数）、`LoadLocals`（ローカル変数）がある（[service/api/types.go#L111-L125](https://github.com/go-delve/delve/blob/v1.27.2/service/api/types.go#L111)）。
-- 値を読む深さは `LoadConfig` で指定する。`FollowPointers`（ポインタの先を読む）、`MaxVariableRecurse`（入れ子をたどる深さ）、`MaxStringLen`、`MaxArrayValues`、`MaxStructFields` がある（[service/api/types.go#L402-L413](https://github.com/go-delve/delve/blob/v1.27.2/service/api/types.go#L402)）。`dlv trace` の `-v 4` は `FollowPointers: true`、`MaxVariableRecurse: 3`、すべてのフィールドを読む設定になる（[cmd/dlv/cmds/commands.go#L1325-L1332](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L1325)）。
+- 値を読むときに入れ子やポインタをたどる回数は `LoadConfig` で指定する。`FollowPointers`（ポインタの先を読む）、`MaxVariableRecurse`（入れ子をたどる階層の数）、`MaxStringLen`、`MaxArrayValues`、`MaxStructFields` がある（[service/api/types.go#L402-L413](https://github.com/go-delve/delve/blob/v1.27.2/service/api/types.go#L402)）。`dlv trace` の `-v 4` は `FollowPointers: true`、`MaxVariableRecurse: 3`、すべてのフィールドを読む設定になる（[cmd/dlv/cmds/commands.go#L1325-L1332](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L1325)）。
 - 命中すると、Delve はプロセスのすべてのスレッドを止める（[pkg/proc/native/proc_linux.go#L766](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L766)）。止まった状態で `collectBreakpointInformation` が情報を集める（[service/debugger/debugger.go#L1291](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1291)）。
   - スタックトレースは `ThreadStacktrace` で取り、`convertStacktrace` に `LoadConfig` を渡さない（[debugger.go#L1318-L1322](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1318)）。`convertStacktrace` は `LoadConfig` があるときだけ各フレームの引数とローカル変数を読む（[debugger.go#L2005-L2030](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L2005)）。このため tracepoint で取れるのは各フレームの関数名と位置で、引数とローカル変数は止まったフレームの分だけ。
   - 引数とローカル変数は、止まったフレームのスコープで `LoadArgs` と `LoadLocals` の `LoadConfig` に従って読む（[debugger.go#L1355-L1364](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1355)）。
 - 情報を集めると `Continue` が戻り、クライアントに状態を返す。クライアントは、止まった理由が tracepoint なら `Continue` を送り直す（[service/rpc2/client.go#L138-L149](https://github.com/go-delve/delve/blob/v1.27.2/service/rpc2/client.go#L138)）。命中ごとに、全スレッドの停止、ptrace でのメモリとレジスタの読み込み、JSON-RPC の往復、全スレッドの再開が起きる。Red Hat の記事も、命中ごとに ptrace の呼び出しが多数起き、その間プログラムが止まることを遅さの理由に挙げている。
 - `dlv trace` は、関数の入口に tracepoint を、各 return の位置に `TraceReturn` のブレークポイントを置く（[commands.go#L795-L828](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L795)）。1回の呼び出しで2回止まる。
-- `--follow-calls` は、指定した関数から呼ばれる関数を、指定した深さまで tracepoint の対象に足す（[commands.go#L372](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L372)）。呼び先が実行するまで分からない呼び出し（interface のメソッドの呼び出しや関数の値の呼び出し）には、その呼び出しの命令に内部のブレークポイントを置き、命中したときに呼び先を調べて tracepoint を足す（[debugger.go#L1473-L1544](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1473)）。Kubernetes は interface の呼び出しが多いので、`--follow-calls` を使うと止まる回数がさらに増える見込み（推測）。
+- `--follow-calls` は、指定した関数から呼ばれる関数を、指定した範囲まで tracepoint の対象に足す（[commands.go#L372](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L372)）。呼び先が実行するまで分からない呼び出し（interface のメソッドの呼び出しや関数の値の呼び出し）には、その呼び出しの命令に内部のブレークポイントを置き、命中したときに呼び先を調べて tracepoint を足す（[debugger.go#L1473-L1544](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L1473)）。Kubernetes は interface の呼び出しが多いので、`--follow-calls` を使うと止まる回数がさらに増える見込み（推測）。
 
 ### 案A の見込み
 
 - 取れる情報: goroutine、スタックトレース（関数名と位置）、止まったフレームの引数とローカル変数、ポインタの先（`FollowPointers`）、interface の具象型が取れる。要件の「詳しく記録する関数」の「スタックのすべてのフレームの引数とローカル変数」は tracepoint では取れず、一度止めて `Stacktrace` の API に `LoadConfig` を渡して読む必要がある。これは要件の[参考資料](../requirements.md#参考資料)に書いたことと一致する。
 - arm64: Delve は linux/arm64 に対応している（[Documentation/faq.md#L17](https://github.com/go-delve/delve/blob/v1.27.2/Documentation/faq.md#L17)）。OrbStack の arm64 の Linux マシンで動く見込み。
-- 複数プロセス: `Attach` は1つの pid を受け取る（[debugger.go#L374](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L374)）。3つのプロセスには、プロセスごとに `dlv` を1つずつ動かして取り付ける。`--headless` と `--accept-multiclient` で JSON-RPC のサーバーとして動かせる（[Documentation/usage/dlv_attach.md](https://github.com/go-delve/delve/blob/v1.27.2/Documentation/usage/dlv_attach.md)）。止まるのは命中したプロセスだけで、ほかのプロセスは動き続ける。
+- 複数プロセス: `Attach` は1つの pid を受け取る（[debugger.go#L374](https://github.com/go-delve/delve/blob/v1.27.2/service/debugger/debugger.go#L374)）。3つのプロセスには、プロセスごとに `dlv` を1つずつ動かしてアタッチする。`--headless` と `--accept-multiclient` で JSON-RPC のサーバーとして動かせる（[Documentation/usage/dlv_attach.md](https://github.com/go-delve/delve/blob/v1.27.2/Documentation/usage/dlv_attach.md)）。止まるのは命中したプロセスだけで、ほかのプロセスは動き続ける。
 - 負荷: 命中ごとに全スレッドを止めるので、1回の命中の時間は、kube-apiserver のようにスレッドの多いプロセスほど、また読む値が多いほど長くなる見込み（推測）。観測する関数を送信したデータが通る主な関数に絞れば使える可能性があり、200 の関数やよく呼ばれる関数（workqueue など）を含めると、リースの更新が間に合わなくなる可能性がある（推測）。
 - 手間: Delve の API をそのまま使うので、自前のコードは JSON-RPC のクライアントと、結果をトレースに変える部分だけ。ブレークポイントの要件（[データの追跡とソースコードリーディングの受入条件](../requirements.md#データの追跡とソースコードリーディングの受入条件)の syncDeployment の行）にも Delve を使うので、同じ仕組みで済む。
 
 ### 案A の手順
 
-1. ptrace で取り付けられるようにする（`echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope`、または `dlv` を root で動かす）。
+1. ptrace でアタッチできるようにする（`echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope`、または `dlv` を root で動かす）。
 2. まず `dlv trace` で手早く測る。プロセスごとに次を動かす。観測する関数は、名前を `|` でつないだ正規表現で指定する。`dlv trace --pid` は終わるときにプロセスを止めずに切り離す（[commands.go#L729](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L729)、[#L762](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L762)）。
 
    ```sh
@@ -172,7 +172,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
    dlv trace --pid "$(pgrep -x kube-controller-manager)" --timestamp -v 4 --stack 20 '^(関数1|関数2|...)$' 2> kcm-trace.log
    ```
 
-3. 実装に近い形でも測る。プロセスごとに headless で取り付け、JSON-RPC で tracepoint を作る。
+3. 実装に近い形でも測る。プロセスごとに headless でアタッチし、JSON-RPC で tracepoint を作る。
 
    ```sh
    dlv attach "$(pgrep -x kube-apiserver)" --headless --listen=127.0.0.1:40001 --accept-multiclient --api-version=2 --continue
@@ -180,11 +180,11 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
    クライアントからは、`RPCServer.Command`（`{"name":"halt"}`）で止め、`RPCServer.CreateBreakpoint` に `Tracepoint: true`、`Goroutine: true`、`Stacktrace`、`LoadArgs`、`LoadLocals` を指定した `Breakpoint` を送り、`RPCServer.Command`（`{"name":"continue"}`）で再開する。tracepoint で止まるたびに状態を記録して `continue` を送る。関数の一覧は `RPCServer.ListFunctions`、return の位置は `RPCServer.FunctionReturnLocations` で取る。
 4. [共通の測り方](#共通の測り方)の手順で N 回送り、観測する関数の数と `LoadConfig` の2つの設定を変えて繰り返す。
-5. 取り付けにかかった時間（`dlv attach` から tracepoint を作り終えるまで）と、`dlv` のプロセスのメモリも記録する。kube-apiserver のように大きいバイナリでは、DWARF の読み込みに時間とメモリがかかる見込み（推測）。
+5. アタッチにかかった時間（`dlv attach` から tracepoint を作り終えるまで）と、`dlv` のプロセスのメモリも記録する。kube-apiserver のように大きいバイナリでは、DWARF の読み込みに時間とメモリがかかる見込み（推測）。
 
 ### 案A の計測
 
-- 共通の値に加えて、`dlv` のプロセスごとの CPU とメモリ、取り付けにかかった時間、`LoadConfig` の設定ごとの差を測る。
+- 共通の値に加えて、`dlv` のプロセスごとの CPU とメモリ、アタッチにかかった時間、`LoadConfig` の設定ごとの差を測る。
 - 試した内容: 未実施
 - 結果: 未実施
 - 計測した値: 未実施
@@ -195,7 +195,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 - `dlv trace --ebpf` で使う（[commands.go#L366](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L366)）。説明には「experimental」と書かれている。
 - 関数ごとに、プロローグの後の位置と、各 return の命令と deferreturn の呼び出しの位置に uprobe を置く（[pkg/proc/native/proc_linux.go#L945-L1033](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L945)）。uretprobe は Go と相性が悪いので使わない（[proc_linux.go#L985](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L985)）。関数の入口に置くと、Go のスタックの検査のプロローグで再び命中するので、プロローグの後に置く（[pkg/proc/breakpoints.go#L629](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/breakpoints.go#L629)）。
-- uprobe に付けた BPF のプログラムが、DWARF から求めた位置（レジスタかスタック）から引数を読み、ring buffer に書く（[pkg/proc/internal/ebpf/bpf/trace.bpf.c](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c)）。命中してもプロセスは止まらず、カーネルの中で処理が終わる。`dlv` はユーザー空間で ring buffer を読み、値に変換する。取り付けのときは ptrace で attach する（Red Hat の記事）。
+- uprobe に付けた BPF のプログラムが、DWARF から求めた位置（レジスタかスタック）から引数を読み、ring buffer に書く（[pkg/proc/internal/ebpf/bpf/trace.bpf.c](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c)）。命中してもプロセスは止まらず、カーネルの中で処理が終わる。`dlv` はユーザー空間で ring buffer を読み、値に変換する。アタッチのときは ptrace で attach する（Red Hat の記事）。
 
 ### 案B の見込み
 
@@ -203,11 +203,11 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 - OrbStack の amd64 のマシンでも使えない見込み（推測）。OrbStack の Apple Silicon での x86 のマシンは、Rosetta で x86 のバイナリを動かす（[OrbStack のドキュメント](https://docs.orbstack.dev/machines)）。Apple の Virtualization framework は、ARM の Linux の中で Intel のアプリを動かす仕組みで、カーネルは arm64 のまま（[Apple のドキュメント](https://developer.apple.com/documentation/virtualization/running-intel-binaries-in-linux-vms)）。x86 の機械語の位置に arm64 のカーネルが uprobe を置く形になり、Delve の BPF のプログラムの前提が成り立たない。Rosetta の上で x86 のバイナリに ptrace すると `PTRACE_GETREGS` が失敗するという報告もある（[Docker のフォーラム](https://forums.docker.com/t/sys-ptrace-capability-for-linux-amd64/138482)）。
 - 取れる情報（amd64 で動かした場合）:
   - 引数は1つの関数につき入力6個と戻り値6個まで（[proc_linux.go#L955-L960](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L955)、[function_vals.bpf.h#L5](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/include/function_vals.bpf.h#L5)）。
-  - 1つの値は48バイト（`MAX_VAL_SIZE`、[function_vals.bpf.h#L6](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/include/function_vals.bpf.h#L6)）まで読み、48バイトを超える引数は読まない（[trace.bpf.c#L124-L127](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c#L124)）。ポインタ、slice、string は、指す先の先頭48バイトだけを読む（[trace.bpf.c#L29](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c#L29)）。`*apps.Deployment` のような大きい構造体の中身や、2段以上先のポインタは読めない。
+  - 1つの値は48バイト（`MAX_VAL_SIZE`、[function_vals.bpf.h#L6](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/include/function_vals.bpf.h#L6)）まで読み、48バイトを超える引数は読まない（[trace.bpf.c#L124-L127](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c#L124)）。ポインタ、slice、string は、ポインタの先の先頭48バイトだけを読む（[trace.bpf.c#L29](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/trace.bpf.c#L29)）。`*apps.Deployment` のような大きい構造体の中身や、2回以上たどった先のポインタは読めない。
   - DWARF の型が分からないときは、map、chan、interface、func の値を「not yet supported」として読まない（[helpers.go#L564-L577](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/helpers.go#L564)）。
   - スタックトレースは取れない。`--stack` は `--ebpf` のときに無視される（[commands.go#L368](https://github.com/go-delve/delve/blob/v1.27.2/cmd/dlv/cmds/commands.go#L368)）。ローカル変数も取れない。
   - 取れるのは goroutine の ID、関数、引数と戻り値。
-- 観測する関数の数: 引数の情報を入れる map の大きさが42（[include/trace.bpf.h#L16-L21](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/include/trace.bpf.h#L16)）で、1つの関数につき入口の1つと return の位置の数だけ使う（[proc_linux.go#L977-L1014](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L977)）。1つのプロセスで観測できるのは十数個の関数までの見込み（推測）で、50 と 200 の条件は取り付けの途中でエラーになる見込み。
+- 観測する関数の数: 引数の情報を入れる map の大きさが42（[include/trace.bpf.h#L16-L21](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/internal/ebpf/bpf/include/trace.bpf.h#L16)）で、1つの関数につき入口の1つと return の位置の数だけ使う（[proc_linux.go#L977-L1014](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L977)）。1つのプロセスで観測できるのは十数個の関数までの見込み（推測）で、50 と 200 の条件はアタッチの途中でエラーになる見込み。
 - 複数プロセス: 案A と同じく、プロセスごとに `dlv` を動かす。eBPF の状態はプロセスごとに持つ（[proc_linux.go#L947-L953](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/native/proc_linux.go#L947)）。
 - 手間: `dlv trace --ebpf` と JSON-RPC の `CreateEBPFTracepoint` と `GetBufferedTracepoints` で使える（[service/rpc2/server.go#L154-L163](https://github.com/go-delve/delve/blob/v1.27.2/service/rpc2/server.go#L154)、[#L320-L329](https://github.com/go-delve/delve/blob/v1.27.2/service/rpc2/server.go#L320)）。上の制限は Delve の中にあるので、広げるには Delve を直す必要がある。
 
@@ -229,7 +229,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 ### 案B の計測
 
-- 共通の値に加えて、取り付けられた関数の数と、エラーになった関数とその内容を記録する。
+- 共通の値に加えて、アタッチできた関数の数と、エラーになった関数とその内容を記録する。
 - 試した内容: 未実施
 - 結果: 未実施
 - 計測した値: 未実施
@@ -239,7 +239,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 ### 案C の仕組み
 
 - 案B と同じく、関数のプロローグの後と各 return の命令に uprobe を置き、BPF のプログラムで値を読んで ring buffer に書く。案B の制限（amd64 だけ、map の大きさ42、値48バイト、スタックなし）を、自分で決められる。
-- Go からは cilium/ebpf の `link.OpenExecutable` と `(*Executable).Uprobe` で取り付ける。`UprobeOptions` の `Address` と `Offset` で関数の中の任意の位置に置け、`PID` で1つのプロセスに絞れる（[cilium/ebpf の link パッケージ](https://pkg.go.dev/github.com/cilium/ebpf/link)）。
+- Go からは cilium/ebpf の `link.OpenExecutable` と `(*Executable).Uprobe` でアタッチする。`UprobeOptions` の `Address` と `Offset` で関数の中の任意の位置に置け、`PID` で1つのプロセスに絞れる（[cilium/ebpf の link パッケージ](https://pkg.go.dev/github.com/cilium/ebpf/link)）。
 - uprobe を置く位置、引数の位置（レジスタかスタックのどこか）、型の大きさは DWARF から求める。Delve の `pkg/proc` の `BinaryInfo.LoadBinaryInfo`、`LookupFunc`、`Location`、`FirstPCAfterPrologue` は公開されているので、ライブラリとして使える見込み（[pkg/proc/bininfo.go#L389](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/bininfo.go#L389)、[#L898](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/bininfo.go#L898)、[#L1418](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/bininfo.go#L1418)、[#L2790](https://github.com/go-delve/delve/blob/v1.27.2/pkg/proc/bininfo.go#L2790)）。Delve の eBPF の部分（`pkg/proc/internal/ebpf`）は internal なので使えない。
 - arm64 では、goroutine の ID を、R28 の g から DWARF で求めた `runtime.g.goid` のオフセットを足して読む。引数は R0 から R15 か、スタックから読む（[Go の引数の渡し方（ABIInternal）](#go-の引数の渡し方abiinternal)）。
 
@@ -247,7 +247,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 - 取れる情報:
   - goroutine の ID、関数、引数、戻り値は取れる見込み。
-  - ポインタの先は、決めた深さと大きさまで `bpf_probe_read_user` で読み、ユーザー空間で DWARF の型に従って解釈する。大きい構造体は BPF のスタック（512バイト）に収まらないので、per-CPU の配列の map を作業用に使う。深さと大きさは BPF の verifier の制限の中で決める（推測）。
+  - ポインタの先は、決めた回数と大きさまで `bpf_probe_read_user` で読み、ユーザー空間で DWARF の型に従って解釈する。大きい構造体は BPF のスタック（512バイト）に収まらないので、per-CPU の配列の map を作業用に使う。回数と大きさは BPF の verifier の制限の中で決める（推測）。
   - interface の値は、型の情報へのポインタとデータへのポインタの2語なので、型の情報のアドレスをユーザー空間でバイナリの型の名前に対応させれば、具象型を表示できる見込み（推測）。
   - スタックトレースは、Go の arm64 のフレームポインタ（R29）のつながりを BPF のプログラムの中でたどって PC の列を取り、ユーザー空間で関数名と行に変える方法を試す。Go は arm64 でもフレームポインタを使う（[golang/go#10110](https://github.com/golang/go/issues/10110)）が、フレームポインタをスタックポインタより下に保存する（[golang/go#69032](https://github.com/golang/go/issues/69032)）ので、カーネルの `bpf_get_stack` でたどれるかは実機で確かめる（推測）。
   - ローカル変数は、行ごとの位置に uprobe を置けば、その位置で生きている変数を DWARF の位置から読める見込み。スタックのすべてのフレームの引数とローカル変数（詳しく記録する関数）は、各フレームの位置を求めて読む必要があり、BPF の中で行うのは難しい見込み（推測）。この部分は Delve で一度止めて読む方式に残す。
@@ -255,8 +255,8 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 - arm64: カーネルの uprobe と BPF は arm64 に対応しているので、OrbStack のカーネルで uprobe、BPF の ring buffer、BTF が使えれば動く見込み。OrbStack の公式ドキュメントにはカーネルの eBPF の設定が見当たらなかったので、[計測の前に記録すること](#計測の前に記録すること)の項目で確かめる。
 - 複数プロセス: 1つのローダーから、3つのバイナリに uprobe を置ける。uprobe はバイナリのファイルに対して置くので、`PID` で絞るか、同じバイナリを動かすプロセスを1つにする。
 - 負荷: 命中してもプロセスは止まらず、カーネルの中の処理で済む。[公開されている参考値](#公開されている参考値)の uprobe の値から、1回の命中は数µsの見込み（推測）。読む値が多いほど増える。
-- 手間: 一番大きい。BPF のプログラム、DWARF からの位置と型の計算、値の解釈、スタックのたどり方を自前で持つ。Go の版が上がると、`runtime.g` の形やスタックの作りの変化に合わせて直すことがある。カーネルの版による BPF の機能の差も気にする必要がある。
-- ほかの案との組み合わせ: 軽い追跡に案C、詳しい記録とブレークポイントに Delve を使う場合、同じプロセスに uprobe と ptrace を同時に取り付ける。uprobe は命令をブレークポイントの命令に書き換えるので、Delve がその位置を読んだり逆アセンブルしたりするときに影響があるかを確かめる（推測）。
+- 手間: 一番大きい。BPF のプログラム、DWARF からの位置と型の計算、値の解釈、スタックのたどり方を自前で持つ。Go のバージョンが上がると、`runtime.g` の形やスタックの作りの変化に合わせて直すことがある。カーネルのバージョンによる BPF の機能の差も気にする必要がある。
+- ほかの案との組み合わせ: 軽い追跡に案C、詳しい記録とブレークポイントに Delve を使う場合、同じプロセスに uprobe と ptrace を同時にアタッチする。uprobe は命令をブレークポイントの命令に書き換えるので、Delve がその位置を読んだり逆アセンブルしたりするときに影響があるかを確かめる（推測）。
 
 ### 案C の手順
 
@@ -269,7 +269,7 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
    sudo bpftool feature probe | grep -iE 'ringbuf|kprobe|uprobe'
    ```
 
-2. まず、値を読まずに数えるだけの uprobe で、1回の命中の負荷の下限を測る。bpftrace が入れられるなら、Go のシンボルの名前を引用符で囲んで指定する（構文は bpftrace の版で確かめる）。
+2. まず、値を読まずに数えるだけの uprobe で、1回の命中の負荷の下限を測る。bpftrace が入れられるなら、Go のシンボルの名前を引用符で囲んで指定する（構文は bpftrace のバージョンで確かめる）。
 
    ```sh
    sudo bpftrace -e 'uprobe:/path/to/kube-controller-manager:"k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).syncDeployment" { @hits = count(); }'
@@ -277,9 +277,9 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 3. 最小の試作を Go と cilium/ebpf で作る。試作は次のことだけを行う。
    - Delve の `pkg/proc` で各関数のプロローグの後の PC、return の命令の PC、引数の位置と大きさを求める。
-   - BPF のプログラムで、goroutine の ID（R28 から）、関数のアドレス、引数（決めたバイト数まで）、ポインタの先1段（決めたバイト数まで）、フレームポインタをたどった PC の列（決めた深さまで）を ring buffer に書く。
+   - BPF のプログラムで、goroutine の ID（R28 から）、関数のアドレス、引数（決めたバイト数まで）、ポインタの先を1回たどった分（決めたバイト数まで）、フレームポインタをたどった PC の列（決めた範囲まで）を ring buffer に書く。
    - ユーザー空間で ring buffer を読み、件数と失われた件数を数え、ファイルに書く。
-4. [共通の測り方](#共通の測り方)の手順で、観測する関数の数を 10、50、200 と変えて測る。読むバイト数とスタックの深さも2段階（例: 引数だけ、引数とポインタの先1段とスタック20フレーム）で変える。
+4. [共通の測り方](#共通の測り方)の手順で、観測する関数の数を 10、50、200 と変えて測る。読むバイト数とスタックのフレームの数も2段階（例: 引数だけ、引数とポインタを1回たどった先とスタック20フレーム）で変える。
 5. 結果を、案A の `-v 4` の出力と同じ関数・同じ送信で比べ、引数の値が一致するかを確かめる。
 
 ### 案C の計測
@@ -295,5 +295,5 @@ kube-controller-manager と kube-scheduler の leader election のデフォル�
 
 - 案A を最初に試し、フェーズ1の追跡の方式の第一候補にする。arm64 で動き、要件の取れる情報（スタック、引数、ローカル変数、ポインタの先、interface の具象型）をすべて満たせる唯一の案で、ブレークポイントと詳しい記録にも同じ仕組みを使える。負荷は命中ごとの停止で決まるので、観測する関数を送信したデータが通る主な関数に絞り、`LoadConfig` を浅くした設定で、閾値を決められる値になるかを測る。
 - 案B は、arm64 の OrbStack では使えない（ビルドの条件が linux/amd64 で、BPF のプログラムも x86 を前提にしている）。amd64 で動かせても、観測できる関数の数（map の大きさ42）、値の大きさ（48バイト）、スタックが取れないことが要件に足りない。arm64 ではエラーになることだけを確かめて記録する。
-- 案C は、案A の負荷が閾値に収まらないときの置き換えの候補にする。要件の[フェーズ2](../requirements.md#フェーズ2)にある「追跡の速度が足りない場合は、追跡の方式を eBPF に切り替えます」の先行の確かめとして、カーネルの対応と、数えるだけの uprobe の負荷を先に測っておく。全フレームの引数とローカル変数、ブレークポイントは Delve に残し、案C は軽い追跡（goroutine、引数、ポインタの先1段、スタックの PC の列）を受け持つ組み合わせを想定する。
-- 案A と案C の組み合わせでは、同じプロセスに uprobe と ptrace を同時に取り付けたときの影響を、実機で確かめる。
+- 案C は、案A の負荷が閾値に収まらないときの置き換えの候補にする。要件の[フェーズ2](../requirements.md#フェーズ2)にある「追跡の速度が足りない場合は、追跡の方式を eBPF に切り替えます」の先行の確かめとして、カーネルの対応と、数えるだけの uprobe の負荷を先に測っておく。全フレームの引数とローカル変数、ブレークポイントは Delve に残し、案C は軽い追跡（goroutine、引数、ポインタを1回たどった先、スタックの PC の列）を受け持つ組み合わせを想定する。
+- 案A と案C の組み合わせでは、同じプロセスに uprobe と ptrace を同時にアタッチしたときの影響を、実機で確かめる。
