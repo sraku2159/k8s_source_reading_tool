@@ -23,3 +23,10 @@ func SetAfterHold(f func()) (restore func()) {
 	afterHold = f
 	return func() { afterHold = prev }
 }
+
+// SetBeforeDetach はテストのために、外すスレッドを止めた直後に呼ぶ関数を置く。返す関数で元に戻す。
+func SetBeforeDetach(f func(pid, tid int)) (restore func()) {
+	prev := beforeDetach
+	beforeDetach = f
+	return func() { beforeDetach = prev }
+}

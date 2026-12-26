@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -181,7 +182,7 @@ type tracer struct {
 	threads map[int]bool
 	bps     map[uint64]*breakpoint // 実行中の番地から
 	placed  map[uint64]bool        // 一度でも int3 を置いた番地（外したあとに届いた当たりを見分ける）
-	pending map[int]syscall.Signal // 1命令進めるあいだに届いた、あとで渡すシグナル
+	pending map[int]syscall.Signal // 止まっているスレッドに届いた、続けさせるときに渡すシグナル
 	quota   quota                  // 関数ごとのスナップショットの上限と作った数（上限は SetFunctions で置き換える）
 }
 
@@ -232,10 +233,17 @@ func (t *tracer) attach() error {
 				continue
 			}
 			if err := seize(tid, traceOptions); err != nil {
-				if errors.Is(err, unix.ESRCH) {
+				st, serr := readStatus(tid)
+				if serr != nil {
+					return errors.Join(fmt.Errorf("forksnap: seize %d: %w", tid, err), serr)
+				}
+				if st.exited {
 					continue // 読んだあとに終わったスレッド
 				}
-				return fmt.Errorf("forksnap: seize %d: %w", tid, err)
+				if st.tracer != unix.Gettid() {
+					return fmt.Errorf("forksnap: seize %d: %w", tid, err)
+				}
+				// 付けたスレッドが作ったので、もう自動で付いている。
 			}
 			t.threads[tid] = true
 			added++
@@ -244,6 +252,42 @@ func (t *tracer) attach() error {
 			return nil
 		}
 	}
+}
+
+// threadStatus は、/proc のスレッドの状態から読むもの。
+type threadStatus struct {
+	exited  bool
+	tracer  int       // ptrace で付いているスレッド。付いていなければ 0
+	pending signalSet // スレッドに届いて、まだ渡していないシグナル
+}
+
+func readStatus(tid int) (threadStatus, error) {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", tid))
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+		return threadStatus{exited: true}, nil
+	}
+	if err != nil {
+		return threadStatus{}, fmt.Errorf("forksnap: %w", err)
+	}
+	var st threadStatus
+	for l := range strings.Lines(string(b)) {
+		name, value, _ := strings.Cut(l, ":")
+		value = strings.TrimSpace(value)
+		switch name {
+		case "State":
+			st.exited = strings.HasPrefix(value, "Z") || strings.HasPrefix(value, "X")
+		case "TracerPid":
+			st.tracer, err = strconv.Atoi(value)
+		case "SigPnd":
+			var set uint64
+			set, err = strconv.ParseUint(value, 16, 64)
+			st.pending = signalSet(set)
+		}
+		if err != nil {
+			return threadStatus{}, fmt.Errorf("forksnap: status of %d: %w", tid, err)
+		}
+	}
+	return st, nil
 }
 
 // drain は、届いている停止をすべて処理する。各スレッドを WNOHANG で見る（wait4(-1) にすると、同じプロセスの
@@ -264,6 +308,11 @@ func (t *tracer) drain() error {
 			if err := t.handle(tid, st); err != nil {
 				return err
 			}
+			if t.threads[tid] {
+				if err := t.cont(tid); err != nil {
+					return err
+				}
+			}
 		}
 		if len(t.threads) == 0 {
 			return errTargetExited
@@ -276,7 +325,7 @@ func (t *tracer) drain() error {
 
 func event(st unix.WaitStatus) int { return int(st>>16) & 0xff }
 
-// handle は、スレッド tid の停止 st を1つ処理し、多くの場合は続けさせる。
+// handle は、スレッド tid の停止 st を1つ処理する。止まったままにするので、続けさせるのは呼んだ側（cont）。
 func (t *tracer) handle(tid int, st unix.WaitStatus) error {
 	switch {
 	case st.Exited() || st.Signaled():
@@ -299,23 +348,22 @@ func (t *tracer) handle(tid int, st unix.WaitStatus) error {
 	case unix.PTRACE_EVENT_EXEC:
 		return fmt.Errorf("forksnap: target executed a new program")
 	case unix.PTRACE_EVENT_STOP:
-		// PTRACE_INTERRUPT の停止、新しいスレッドの最初の停止、グループの停止。続けさせる（ジョブ制御の停止は止めない）。
+		// PTRACE_INTERRUPT の停止、新しいスレッドの最初の停止、グループの停止（ジョブ制御の停止は止めない）。
 	case 0:
 		sig := st.StopSignal()
 		if sig == syscall.SIGTRAP {
 			return t.trap(tid)
 		}
 		if sig != syscall.SIGSTOP {
-			return t.cont(tid, sig)
+			t.pending[tid] = sig
 		}
 	}
-	return t.cont(tid, 0)
+	return nil
 }
 
-func (t *tracer) cont(tid int, sig syscall.Signal) error {
-	if p, ok := t.pending[tid]; ok && sig == 0 {
-		sig = p
-	}
+// cont は、止まっているスレッド tid を続けさせ、預かっていたシグナルがあれば渡す。
+func (t *tracer) cont(tid int) error {
+	sig := t.pending[tid]
 	delete(t.pending, tid)
 	if err := unix.PtraceCont(tid, int(sig)); err != nil && !errors.Is(err, unix.ESRCH) {
 		return fmt.Errorf("forksnap: cont %d: %w", tid, err)
@@ -328,7 +376,7 @@ func (t *tracer) cont(tid int, sig syscall.Signal) error {
 func (t *tracer) trap(tid int) error {
 	var r unix.PtraceRegs
 	if err := unix.PtraceGetRegs(tid, &r); err != nil {
-		return t.cont(tid, 0)
+		return nil // 終わったスレッド
 	}
 	addr := pc(&r) - trapAdvance
 	if bp, ok := t.bps[addr]; ok {
@@ -341,10 +389,10 @@ func (t *tracer) trap(tid int) error {
 		}
 	}
 	// 知らない SIGTRAP は渡さない（Go のプロセスは SIGTRAP で落ちる）。
-	return t.cont(tid, 0)
+	return nil
 }
 
-// hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直し、続けさせる。
+// hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直す。
 // スナップショットを作るときは、そのあいだスレッドのシグナルをブロックする（holdSignals）。届いたシグナルで clone が失敗したり、
 // シグナルが届き続けて1命令も進まず、スレッドを長く止めたりしないようにするため（#956）。
 func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint) error {
@@ -359,9 +407,6 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 		err = t.snapshotAndStep(&h, saved, addr, bp)
 	}
 	if err != nil {
-		return err
-	}
-	if err := t.cont(tid, 0); err != nil {
 		return err
 	}
 	h.Paused = time.Since(start)
@@ -443,6 +488,9 @@ var beforeClone func(pid, tid int)
 
 // afterHold は、テストが、シグナルをブロックした直後にヘルパーを終わらせるためのもの。ふだんは nil。
 var afterHold func()
+
+// beforeDetach は、テストが、外すために止めたスレッドにシグナルを残すためのもの。ふだんは nil。
+var beforeDetach func(pid, tid int)
 
 // inject は、止まっているスレッド tid に clone を実行させてスナップショットを作り、子プロセスを当たった瞬間のレジスタと命令に戻して、
 // 止めたまま外す。mask は、当たった瞬間にスレッドがブロックしていたシグナル。
@@ -580,6 +628,8 @@ func (t *tracer) step(tid int) (unix.WaitStatus, error) {
 			delete(t.threads, tid)
 			return st, fmt.Errorf("forksnap: thread %d exited while stepping", tid)
 		case !st.Stopped():
+		case event(st) == unix.PTRACE_EVENT_STOP:
+			// interrupt が頼んだときに、もうほかの停止で止まっていた。頼んだ停止が今ごろ来ただけで、命令は進んでいない。
 		case event(st) != 0, st.StopSignal() == syscall.SIGTRAP:
 			return st, nil
 		default:
@@ -589,14 +639,16 @@ func (t *tracer) step(tid int) (unix.WaitStatus, error) {
 }
 
 // withStopped は、対象のスレッドを1つ止めて f を呼び、続けさせる（メモリを書き換えるには、止まったスレッドが要る）。
-// 止めるのを待つあいだに届いたほかの停止は、ふだんどおり処理する。
 func (t *tracer) withStopped(f func(tid int) error) error {
 	for tid := range t.threads {
 		if err := t.interrupt(tid); err != nil {
-			continue // 終わったスレッド
+			if t.threads[tid] {
+				_ = t.cont(tid)
+			}
+			continue // ほかのスレッドで試す
 		}
 		ferr := f(tid)
-		if err := t.cont(tid, 0); err != nil {
+		if err := t.cont(tid); err != nil {
 			return err
 		}
 		return ferr
@@ -604,27 +656,30 @@ func (t *tracer) withStopped(f func(tid int) error) error {
 	return errTargetExited
 }
 
-// interrupt はスレッドを PTRACE_INTERRUPT で止め、その停止まで待つ。
+// interrupt はスレッドを PTRACE_INTERRUPT で止める。先にほかの停止（スレッドを作った、int3 に当たったなど）が来たら、それを処理して
+// 止めたままにする。カーネルは、どの停止でも、待っている PTRACE_INTERRUPT を取り消すので（Linux v6.12 kernel/signal.c:2300、
+// ptrace_stop）、PTRACE_INTERRUPT の停止を待ち続けると終わらない。
 func (t *tracer) interrupt(tid int) error {
 	if err := unix.PtraceInterrupt(tid); err != nil {
 		return err
 	}
-	for {
-		var st unix.WaitStatus
-		if _, err := wait4(tid, &st, unix.WALL); err != nil {
-			delete(t.threads, tid)
-			return err
-		}
-		if st.Stopped() && event(st) == unix.PTRACE_EVENT_STOP {
-			return nil
-		}
-		if err := t.handle(tid, st); err != nil {
-			return err
-		}
-		if !t.threads[tid] {
-			return fmt.Errorf("forksnap: thread %d exited", tid)
-		}
+	return t.waitStop(tid)
+}
+
+// waitStop は、スレッドの次の停止を待って処理し、止めたままにする。
+func (t *tracer) waitStop(tid int) error {
+	var st unix.WaitStatus
+	if _, err := wait4(tid, &st, unix.WALL); err != nil {
+		delete(t.threads, tid)
+		return err
 	}
+	if err := t.handle(tid, st); err != nil {
+		return err
+	}
+	if !t.threads[tid] {
+		return fmt.Errorf("forksnap: thread %d exited", tid)
+	}
+	return nil
 }
 
 // setBreakpoints は、置いている int3 を want に合わせる（止まっているスレッド tid でメモリを書く）。
@@ -680,17 +735,38 @@ func readPatches(tid int, addrs []uint64) ([]Patch, error) {
 	return patches, nil
 }
 
-// detachAll は、すべてのスレッドを止めてから外す。外す前に、外した int3 に当たっていたスレッドは元の命令に戻す。
+// detachAll は、すべてのスレッドを止めてから外す。止めるのを待つあいだに増えたスレッドも、残らないように外す。
 func (t *tracer) detachAll() {
-	for tid := range t.threads {
-		if t.interrupt(tid) != nil {
-			continue
+	for len(t.threads) > 0 {
+		for tid := range t.threads {
+			if t.interrupt(tid) == nil {
+				if beforeDetach != nil {
+					beforeDetach(t.pid, tid)
+				}
+				t.settleTrap(tid)
+			}
+			if t.threads[tid] {
+				_ = detachWithSignal(tid, t.pending[tid])
+			}
+			delete(t.threads, tid)
+			delete(t.pending, tid)
 		}
-		// 外す前に int3 に当たっていたスレッドの SIGTRAP は、interrupt が PTRACE_INTERRUPT の停止より先に受け取り、
-		// trap がプログラムカウンタを戻してある。
-		_ = unix.PtraceDetach(tid)
 	}
-	t.threads = map[int]bool{}
+}
+
+// settleTrap は、止まっているスレッド tid に、int3 に当たった SIGTRAP が残っていれば受け取り、元の命令に戻す。カーネルは
+// PTRACE_INTERRUPT の停止を、命令が起こしたシグナルより先に知らせるので（Linux v6.12 kernel/signal.c:2768-2796、get_signal）、
+// 残したまま外すと対象が SIGTRAP で落ちる。
+func (t *tracer) settleTrap(tid int) {
+	for {
+		st, err := readStatus(tid)
+		if err != nil || st.pending&signalsOf(syscall.SIGTRAP) == 0 {
+			return
+		}
+		if t.cont(tid) != nil || t.waitStop(tid) != nil {
+			return
+		}
+	}
 }
 
 func poke(pid int, addr uint64, b []byte) error {
