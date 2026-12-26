@@ -547,28 +547,42 @@ func TestSetFunctionsWhileHit(t *testing.T) {
 	}
 }
 
-// 外すために止めたスレッドに、int3 に当たった SIGTRAP が残っていても、対象に渡さない（渡すと Go のプロセスは落ちる）。
-func TestCloseTakesPendingTrap(t *testing.T) {
-	var sent []error
-	defer forksnap.SetBeforeDetach(func(pid, tid int) {
-		sent = append(sent, unix.Tgkill(pid, tid, unix.SIGTRAP))
-	})()
-	ctx := context.Background()
-	bin := binaries["optimized"]
-	tg := startTarget(t, bin)
-	pid := tg.cmd.Process.Pid
-	s, err := forksnap.Start(ctx, pid, bin, forksnap.Options{})
-	if err != nil {
-		t.Fatal(err)
+// 外すために止めたスレッドに SIGTRAP が残っていても、外し終わり、対象は動き続ける（int3 に当たった SIGTRAP を渡すと、Go の
+// プロセスは落ちる）。
+func TestCloseWithPendingTrap(t *testing.T) {
+	for name, block := range map[string]bool{"unblocked": false, "blocked": true} {
+		t.Run(name, func(t *testing.T) {
+			var errs []error
+			sent := 0
+			defer forksnap.SetBeforeDetach(func(pid, tid int) {
+				if block && sent > 0 {
+					return
+				}
+				sent++
+				if block {
+					errs = append(errs, forksnap.BlockSignals(tid, unix.SIGTRAP))
+				}
+				errs = append(errs, unix.Tgkill(pid, tid, unix.SIGTRAP))
+			})()
+			bin := binaries["optimized"]
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			s, err := forksnap.Start(context.Background(), pid, bin, forksnap.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(errs...); err != nil || sent == 0 {
+				t.Fatalf("sent %d signals: %v", sent, err)
+			}
+			last := readInt(t, pid, tg.last)
+			waitFor(t, "the target to keep running", func() bool { return readInt(t, pid, tg.last) > last })
+		})
 	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := errors.Join(sent...); err != nil || len(sent) == 0 {
-		t.Fatalf("sent %d signals: %v", len(sent), err)
-	}
-	last := readInt(t, pid, tg.last)
-	waitFor(t, "the target to keep running", func() bool { return readInt(t, pid, tg.last) > last })
 }
 
 // スレッドが増えたり減ったりしているあいだに外しても、終わり、どのスレッドも付けたままにしない。

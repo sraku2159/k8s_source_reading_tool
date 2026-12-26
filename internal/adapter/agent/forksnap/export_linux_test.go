@@ -2,6 +2,8 @@
 
 package forksnap
 
+import "syscall"
+
 // clone の呼び直しをテストするためのもの。
 const (
 	CloneAttempts    = cloneAttempts
@@ -29,4 +31,9 @@ func SetBeforeDetach(f func(pid, tid int)) (restore func()) {
 	prev := beforeDetach
 	beforeDetach = f
 	return func() { beforeDetach = prev }
+}
+
+// BlockSignals は、止まっているスレッド tid に sigs をブロックさせる。
+func BlockSignals(tid int, sigs ...syscall.Signal) error {
+	return setBlockedSignals(tid, signalsOf(sigs...))
 }

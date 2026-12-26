@@ -165,6 +165,9 @@ func (s *Session) do(ctx context.Context, r request) error {
 	}
 }
 
+// errNewProgram は、対象が exec で別のプログラムを始めたこと。置いた番地が合わなくなるので、もう追えない。
+var errNewProgram = errors.New("forksnap: target executed a new program")
+
 // breakpoint は置いた int3 の1つ。
 type breakpoint struct {
 	function string
@@ -208,7 +211,11 @@ func (t *tracer) run(started chan<- error, reqs <-chan request) error {
 				r.reply <- err
 				return nil
 			}
-			r.reply <- r.run(t)
+			err := r.run(t)
+			r.reply <- err
+			if errors.Is(err, errNewProgram) {
+				return err
+			}
 		case <-sigs:
 		case <-tick.C:
 		}
@@ -259,6 +266,7 @@ type threadStatus struct {
 	exited  bool
 	tracer  int       // ptrace で付いているスレッド。付いていなければ 0
 	pending signalSet // スレッドに届いて、まだ渡していないシグナル
+	blocked signalSet // スレッドがブロックしているシグナル
 }
 
 func readStatus(tid int) (threadStatus, error) {
@@ -279,15 +287,20 @@ func readStatus(tid int) (threadStatus, error) {
 		case "TracerPid":
 			st.tracer, err = strconv.Atoi(value)
 		case "SigPnd":
-			var set uint64
-			set, err = strconv.ParseUint(value, 16, 64)
-			st.pending = signalSet(set)
+			st.pending, err = parseSignals(value)
+		case "SigBlk":
+			st.blocked, err = parseSignals(value)
 		}
 		if err != nil {
 			return threadStatus{}, fmt.Errorf("forksnap: status of %d: %w", tid, err)
 		}
 	}
 	return st, nil
+}
+
+func parseSignals(hex string) (signalSet, error) {
+	set, err := strconv.ParseUint(hex, 16, 64)
+	return signalSet(set), err
 }
 
 // drain は、届いている停止をすべて処理する。各スレッドを WNOHANG で見る（wait4(-1) にすると、同じプロセスの
@@ -346,7 +359,7 @@ func (t *tracer) handle(tid int, st unix.WaitStatus) error {
 			t.releaseForeign(int(msg))
 		}
 	case unix.PTRACE_EVENT_EXEC:
-		return fmt.Errorf("forksnap: target executed a new program")
+		return errNewProgram
 	case unix.PTRACE_EVENT_STOP:
 		// PTRACE_INTERRUPT の停止、新しいスレッドの最初の停止、グループの停止（ジョブ制御の停止は止めない）。
 	case 0:
@@ -642,6 +655,9 @@ func (t *tracer) step(tid int) (unix.WaitStatus, error) {
 func (t *tracer) withStopped(f func(tid int) error) error {
 	for tid := range t.threads {
 		if err := t.interrupt(tid); err != nil {
+			if errors.Is(err, errNewProgram) {
+				return err // 前のプログラムの番地に書かない
+			}
 			if t.threads[tid] {
 				_ = t.cont(tid)
 			}
@@ -760,7 +776,8 @@ func (t *tracer) detachAll() {
 func (t *tracer) settleTrap(tid int) {
 	for {
 		st, err := readStatus(tid)
-		if err != nil || st.pending&signalsOf(syscall.SIGTRAP) == 0 {
+		// ブロックしている SIGTRAP は、int3 のものではなく（カーネルがブロックを解く）、続けさせても届かない。
+		if err != nil || st.pending&^st.blocked&signalsOf(syscall.SIGTRAP) == 0 {
 			return
 		}
 		if t.cont(tid) != nil || t.waitStop(tid) != nil {
