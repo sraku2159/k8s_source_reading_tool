@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
 import { errorText } from "../../api/failure";
 import { keepsRunning } from "../../cluster/componentState";
+import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import type { ComponentState } from "../../gen/ui/v1/ui_pb";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
@@ -76,7 +77,7 @@ export function BuildLogCause({ name }: { name: string }) {
 /** 動いているビルドと同じソースと設定値でビルドし直し、失敗の表示を消す操作と、その説明。 */
 function BackToLastBuild({ name }: { name: string }) {
   const { cluster } = useApi();
-  const { rebuild, sending, waiting, error, errorDetail } = useRebuild(name);
+  const { rebuild, sending, waiting, operation, error, errorDetail } = useRebuild(name);
   const [settingsError, setSettingsError] = useState<string>();
   const back = () => {
     setSettingsError(undefined);
@@ -97,10 +98,11 @@ function BackToLastBuild({ name }: { name: string }) {
         variant="default"
         size="xs"
         onClick={back}
-        disabled={sending || waiting}
+        disabled={sending || waiting || operation !== ""}
       >
         前のビルドに戻す
       </Button>
+      <RunningOperationNote operation={operation} blocked="前のビルドに戻せません" />
       {failure ? (
         <>
           <Text size="sm">{failure}</Text>

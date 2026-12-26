@@ -111,14 +111,14 @@ async function traceEdits(request: APIRequestContext, traceId: string): Promise<
   return res.trace?.header?.edits ?? {};
 }
 
-test("読む画面でログを出す行を1行足し、版を残してビルドし直す", async ({ page, request }) => {
+test("読む画面でログを出す行を1行足し、バージョンを残してビルドし直す", async ({ page, request }) => {
   // 2回のビルドし直しと、そのあいだの送信と記録を待つ。
   test.setTimeout(2 * rebuildTimeoutMs + 15 * 60_000);
   const errors = collectErrors(page);
   const suffix = uniqueSuffix();
   // 書き換える前の設定値。最後に、この設定値で版を重ねずにビルドし直す。
   const before = currentSettings(await getSettings(request, kcm));
-  expect(await currentEdit(request), "書き換える前は版を重ねていない").toBe("");
+  expect(await currentEdit(request), "書き換える前はバージョンを重ねていない").toBe("");
   try {
     const saved = await editAndRebuild(page, request, suffix);
     await changeFlagKeepingEdit(page, request, saved);
@@ -148,9 +148,9 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
 
   // 2. 書き換えのグループにメモを入れ、「版を残してビルドし直す」を押す。終わると「ビルドし直して、起動しました。」が出る。
   const edit = center.getByRole("group", { name: "書き換え" });
-  await expect(edit).toContainText("書き換えた中身はまだ版に残していません。");
-  await edit.getByRole("textbox", { name: "版に付けるメモ（なくてもよい）" }).fill(note);
-  await edit.getByRole("button", { name: "版を残してビルドし直す" }).click();
+  await expect(edit).toContainText("書き換えた中身はまだバージョンに残していません。");
+  await edit.getByRole("textbox", { name: "バージョンに付けるメモ（なくてもよい）" }).fill(note);
+  await edit.getByRole("button", { name: "バージョンを残してビルドし直す" }).click();
   await expect(center.getByRole("status")).toHaveText("ビルドし直して、起動しました。", { timeout: rebuildTimeoutMs });
   await expect(center.getByRole("alert")).toHaveCount(0);
   // 版を残したので、まだ残していない書き換えのグループは消える。
@@ -164,7 +164,7 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
     { component: kcm },
   );
   const saved = edits.find((e) => e.note === note);
-  expect(saved?.id, `メモ「${note}」の版`).toBeTruthy();
+  expect(saved?.id, `メモ「${note}」のバージョン`).toBeTruthy();
   const savedId = saved?.id ?? "";
   expect((saved?.files ?? []).map((f) => f.path)).toEqual([controllerFile]);
   await expect.poll(() => currentEdit(request), { timeout: rebuildTimeoutMs }).toBe(savedId);
@@ -199,7 +199,7 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
 
   // 5. 書き換えの版のタブで、トレースを取った版の中にこの版があり、2つ目のトレースへのリンクが付いている（ADR 0029 の案3）。
   await page.goto(`/components/${kcm}/edits`);
-  const traced = page.getByRole("region", { name: "トレースを取った版" });
+  const traced = page.getByRole("region", { name: "トレースを取ったバージョン" });
   const card = traced.getByRole("article").filter({ hasText: note });
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("link", { name: new RegExp(`/${name}$`) })).toHaveAttribute(
@@ -217,13 +217,13 @@ async function changeFlagKeepingEdit(page: Page, request: APIRequestContext, sav
   const flag = (await getSettings(request, kcm)).flags.find((f) => f.name === controllerFlag);
   expect(flag, `${kcm} に --${controllerFlag} がない`).toBeDefined();
   const next = String(Number(flag?.value ?? flag?.default ?? "5") + 1);
-  expect(await statusEdit(request), "ビルドし直す前に重ねている版").toBe(savedId);
+  expect(await statusEdit(request), "ビルドし直す前に重ねているバージョン").toBe(savedId);
 
   const region = await openSettings(page, kcm);
   await page.getByLabel(`--${controllerFlag} の値`, { exact: true }).fill(next);
   const changed = region.getByLabel("変えた値");
   await expect(changed).toContainText("1 件の値を変えています。");
-  await expect(changed).toContainText("読む画面で書き換えた版も重ねたままビルドし直します。");
+  await expect(changed).toContainText("読む画面で書き換えたバージョンも重ねたままビルドし直します。");
   await rebuildOnPage(region);
 
   // 変えた値で起動し直し、版は重なったまま。

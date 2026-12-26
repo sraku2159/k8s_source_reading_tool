@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path"
 	"slices"
@@ -291,22 +293,32 @@ type BuildPlan struct {
 	Binary string
 }
 
-// SameBuild は、p と q が同じビルドの結果になる計画かを返す。同じコミット、ディレクトリ、Go の版、書き換えの版、
-// 対象、コマンド、バイナリで、どちらも作業ツリーを使わないときに true。作業ツリーは中身が変わりうるので、常に false。
-func (p BuildPlan) SameBuild(q BuildPlan) bool {
-	if p.Source.Resolved.WorkTree != "" || q.Source.Resolved.WorkTree != "" {
-		return false
+// BuildID は、ビルドの計画の中身から作る ID。同じ ID の計画は、同じビルドの結果になる。
+type BuildID string
+
+// ID は、p の中身から作る ID を返す。コミット、ディレクトリ、Go のバージョン、書き換えのバージョン、対象、コマンド、バイナリの
+// どれかが違えば、違う ID になる。作業ツリーは中身が変わりうるので空を返す。コミットが分からないときも空。
+func (p BuildPlan) ID() BuildID {
+	if p.Source.Resolved.WorkTree != "" || p.Source.Resolved.Commit == "" {
+		return ""
 	}
-	return p.Source.Resolved.Commit != "" &&
-		p.Source.Resolved.Commit == q.Source.Resolved.Commit &&
-		p.Source.Dir == q.Source.Dir &&
-		p.Source.GoVersion == q.Source.GoVersion &&
-		p.Source.Edit == q.Source.Edit &&
-		p.Target == q.Target &&
-		slices.Equal(p.Command.Args, q.Command.Args) &&
-		slices.Equal(p.Command.Env, q.Command.Env) &&
-		p.Command.Dir == q.Command.Dir &&
-		p.Binary == q.Binary
+	h := sha256.New()
+	// 長さを付けて書き、項目の境目がずれた計画を同じ ID にしない。
+	write := func(items ...string) {
+		fmt.Fprintf(h, "%d:", len(items))
+		for _, v := range items {
+			fmt.Fprintf(h, "%d:%s", len(v), v)
+		}
+	}
+	write(p.Source.Resolved.Commit, p.Source.Dir, p.Source.GoVersion, string(p.Source.Edit), p.Target, p.Command.Dir, p.Binary)
+	write(p.Command.Args...)
+	write(p.Command.Env...)
+	return BuildID(hex.EncodeToString(h.Sum(nil)))
+}
+
+// SameBuild は、p と q が同じビルドの結果になる計画かを返す（ID）。ID のない計画（作業ツリー）は、常に false。
+func (p BuildPlan) SameBuild(q BuildPlan) bool {
+	return p.ID() != "" && p.ID() == q.ID()
 }
 
 // Process は起動したコンポーネントのプロセス。追跡の方式はこれを手がかりに取り付ける。

@@ -49,7 +49,7 @@ export function savedAs(session: EditSession, id: string, content: string): Edit
 
 /** 版を残すのに失敗したときに画面に出す文。 */
 export function saveEditErrorMessage(err: unknown): string {
-  return failureMessage("版を残すの", err, {
-    [Code.NotFound]: "まだビルドしていないか、もとにした版が見つかりません",
+  return failureMessage("バージョンを残すの", err, {
+    [Code.NotFound]: "まだビルドしていないか、もとにしたバージョンが見つかりません",
   });
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
@@ -20,8 +21,8 @@ type clusterState struct {
 	selected []ComponentSource
 	// lastStarted は、最後の起動の内容（Cluster.LastStarted）。
 	lastStarted LastStart
-	// plans は、コンポーネントごとに最後に成功したビルドの計画と設定値。どちらも同じビルドを省くのに使う。
-	plans map[domain.ComponentName]builtPlan
+	// builds は、コンポーネントごとに最後に成功したビルド。同じビルドを省くのに使う。
+	builds map[domain.ComponentName]finishedBuild
 	// settings は、コンポーネントごとに、sources のビルドに使った設定値。ないものはデフォルトの設定にする。ほかのコンポーネントの
 	// ビルドに失敗した Start の設定値は入れない（動いているのは前のビルドなので）。
 	settings map[domain.ComponentName]domain.Settings
@@ -48,17 +49,22 @@ type clusterState struct {
 	changes notifier
 }
 
-// builtPlan は、成功したビルドの計画と、それに使った設定値。
-type builtPlan struct {
-	plan     domain.BuildPlan
+// finishedBuild は、成功したビルド。
+type finishedBuild struct {
+	// id は計画の ID（domain.BuildPlan.ID）。
+	id       domain.BuildID
+	source   domain.BuildSource
 	settings domain.Settings
+	// at は、ビルドを終えた時刻（domain.BuildStatus.Time）。バックエンドを起動し直したあとに、最後のビルドがこれかを確かめるのに
+	// 使う。読めなかったらゼロ値。
+	at time.Time
 }
 
 // newClusterState は、最後の起動の内容が last で、ほかは何も覚えていない clusterState を返す。
 func newClusterState(last LastStart) *clusterState {
 	return &clusterState{
 		lastStarted:     last.clone(),
-		plans:           map[domain.ComponentName]builtPlan{},
+		builds:          map[domain.ComponentName]finishedBuild{},
 		settings:        map[domain.ComponentName]domain.Settings{},
 		started:         map[domain.ComponentName]domain.Process{},
 		launched:        map[domain.ComponentName]domain.PreparedSource{},
@@ -153,7 +159,11 @@ func (s *clusterState) rememberLastStart(launch domain.LaunchMode) LastStart {
 		}
 	}
 	for _, v := range s.sources {
-		last.Components[v.Component] = StartedComponent{Settings: s.settings[v.Component], Process: s.processes[v.Component]}
+		last.Components[v.Component] = StartedComponent{
+			Settings: s.settings[v.Component],
+			Process:  s.processes[v.Component],
+			Build:    s.recordedBuild(v.Component, v.Source.Build),
+		}
 	}
 	s.lastStarted = last.clone()
 	return last.clone()
@@ -194,18 +204,28 @@ func (s *clusterState) setNotRestored(problems []RestoreProblem) {
 	s.notRestored = slices.Clone(problems)
 }
 
-// plan は、name の最後に成功したビルドの計画と設定値を返す。まだなければ false。
-func (s *clusterState) plan(name domain.ComponentName) (builtPlan, bool) {
+// build は、name の最後に成功したビルドを返す。まだなければ false。
+func (s *clusterState) build(name domain.ComponentName) (finishedBuild, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, ok := s.plans[name]
-	return p, ok
+	b, ok := s.builds[name]
+	return b, ok
 }
 
-func (s *clusterState) setPlan(name domain.ComponentName, p builtPlan) {
+func (s *clusterState) setBuild(name domain.ComponentName, b finishedBuild) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.plans[name] = p
+	s.builds[name] = b
+}
+
+// recordedBuild は、name の最後のビルドが、いまの sources と settings のものなら、その記録を返す。ほかのコンポーネントのビルドに
+// 失敗した Start のビルドは、sources と違うソースのものなので、ゼロ値を返す。mu を持って呼ぶ。
+func (s *clusterState) recordedBuild(name domain.ComponentName, src domain.BuildSource) RecordedBuild {
+	b, ok := s.builds[name]
+	if !ok || b.source.Resolved.Commit != src.Resolved.Commit || b.source.Edit != src.Edit || !sameSettings(b.settings, s.settings[name]) {
+		return RecordedBuild{}
+	}
+	return RecordedBuild{ID: b.id, At: b.at}
 }
 
 // componentSettings は、name に最後にビルドに使った設定値を返す。なければ空の設定値。

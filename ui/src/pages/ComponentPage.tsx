@@ -1,10 +1,13 @@
-import { Alert, Badge, Group, NativeSelect, Stack, Title } from "@mantine/core";
+import { Badge, Group, NativeSelect, Stack, Title } from "@mantine/core";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { findState, componentStateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
 import { componentPagePath, componentPages } from "./component/componentPageLinks";
 import { BuildFailureAlert } from "./overview/BuildFailureAlert";
+import { ProcessFailureAlert } from "./overview/ProcessFailureAlert";
+import { UnfinishedStopAlert } from "./overview/UnfinishedStopAlert";
 import { stateColor } from "./overview/stateColor";
+import { ReadFailure } from "../ui/ReadFailure";
 
 /** コンポーネントの詳細。今の状態と、子のページ（設定値、feature gate、参照先など）への移動を出し、子のページを表示する。 */
 export function ComponentPage() {
@@ -24,7 +27,16 @@ export function ComponentPage() {
         <ComponentSwitch component={component} names={states.map((s) => s.component)} />
       </Group>
       {state?.buildError ? <BuildFailureAlert key={component} name={component} state={state} /> : null}
-      {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
+      {state?.failure ? (
+        <ProcessFailureAlert
+          key={`process-${component}`}
+          name={component}
+          failure={state.failure}
+          launchArgs={state.launchArgs}
+        />
+      ) : null}
+      <UnfinishedStopAlert state={state} />
+      {error ? <ReadFailure what="状態" detail={error} /> : null}
       <SubPageTabs />
       <Outlet />
     </Stack>

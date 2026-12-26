@@ -11,6 +11,7 @@ import {
   flagRow,
   getSettings,
   openSettings,
+  pressRebuild,
   rebuildOnPage,
   rebuildTimeoutMs,
   sameSettings,
@@ -105,7 +106,7 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、誤�
   // 書き換えた画面に、もとのファイルの名前と行で、コンパイルの誤りが出る。
   const wrong = /pkg\/controller\/deployment\/deployment_controller\.go:\d+:\d+\s*undefined: check9NoSuchFunction/;
   await expect(readCenter(page).getByRole("alert", { name: "ビルドし直しの失敗" })).toContainText(
-    "ビルドし直しに失敗しました",
+    "ビルドに失敗しました。起動はし直していません。",
     { timeout: rebuildTimeoutMs },
   );
   await expect(readCenter(page).getByRole("list", { name: "コンパイルの誤り" })).toContainText(wrong);
@@ -132,7 +133,7 @@ test("[187][56][17][78] ビルドが通らない書き換えをすると、誤�
 
   // 残した書き換えは、トレースを取っていないほうに畳んで入り、開いて見られる。
   await page.goto(`/components/${kcm}/edits`);
-  const untraced = page.getByRole("region", { name: /^トレースを取っていない(版|バージョン)$/ });
+  const untraced = page.getByRole("region", { name: /^トレースを取っていないバージョン$/ });
   await expect(untraced.getByText(note)).toHaveCount(0);
   await untraced.getByRole("button", { name: "開いて見る" }).click();
   await expect(untraced.getByText(note)).toBeVisible();
@@ -178,7 +179,7 @@ test("[79][204] 書き換えて取ったトレースを、書き換えの一覧�
     const hrefs = await links.evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
     expect(new Set(hrefs)).toEqual(new Set(taken.map((t) => `/traces/${encodeURIComponent(t)}`)));
   }
-  await expect(page.getByRole("region", { name: new RegExp(`^${kcm} の(版|バージョン)$`) })).toBeVisible();
+  await expect(page.getByRole("region", { name: new RegExp(`^${kcm} のバージョン$`) })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -219,5 +220,78 @@ test("[68][62] リースの期間を延ばす値を入れ、起動を最初か�
   await page.goto(`/traces/${encodeURIComponent(added[0].id)}`);
   const progress = page.getByRole("region", { name: "コンポーネントごとの最後のステップ" });
   await expect(progress).toContainText(kcm);
+  expect(errors).toEqual([]);
+});
+
+test("[63] コンポーネントが受け取れない値は、ビルドの前に知らせ、起動に失敗したら原因を同じページに出す", async ({
+  page,
+}) => {
+  test.setTimeout(3 * rebuildTimeoutMs);
+  const region = await openSettings(page, kcm);
+  const button = region.getByRole("button", { name: "ビルドし直す" });
+  // 数の入力に文字を入れると、ビルドし直せず、理由が出る。
+  const syncs = page.getByLabel("--concurrent-deployment-syncs の値", { exact: true });
+  const original = await syncs.inputValue();
+  await syncs.fill("abc");
+  await expect(region.getByText("整数を入れてください（例: 5）")).toBeVisible();
+  await expect(region.getByLabel("受け取れない値")).toContainText("--concurrent-deployment-syncs");
+  await expect(button).toBeDisabled();
+  await syncs.fill(original);
+  await expect(button).toBeEnabled();
+
+  // 書き方は合っているが、起動のときに断られる値。ビルドは終わり、起動に失敗する。
+  await page.getByLabel("--authorization-kubeconfig の値", { exact: true }).fill("/no/such/kubeconfig");
+  await pressRebuild(region);
+  await expect(button).toBeDisabled();
+  await expect(region.getByLabel("進行中の操作")).toContainText("終わるまで、ビルドし直せません。");
+  const failure = region.getByRole("alert", { name: "ビルドし直しの失敗" });
+  await expect(failure).toContainText("ビルドは終わりましたが、起動し直せませんでした。", {
+    timeout: rebuildTimeoutMs,
+  });
+  // 渡した値は、最後のビルドの指定になっている。
+  await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
+  // 原因は、このページの上に、日本語の理由とログで出る。
+  const cause = page.getByRole("alert").filter({ has: page.getByLabel("失敗の種類") });
+  await expect(cause.getByRole("region", { name: "最後のログ" })).toContainText("/no/such/kubeconfig");
+});
+
+test("[53] ほかの操作の途中は起動を始められず、開いていた確認は、終わったあとに確かめ直すまで起動できない", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(3 * rebuildTimeoutMs);
+  const errors = collectErrors(page);
+  await openOverview(page);
+  const controls = page.getByRole("region", { name: "クラスタの操作" });
+  await controls.getByRole("button", { name: "クラスタを起動", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "起動の前の確認" });
+  const start = dialog.getByRole("button", { name: "この内容で起動" });
+  await expect(start).toBeEnabled();
+
+  // 確認を開いたまま、別の画面でビルドし直したのと同じ操作を始める。
+  await callWhenIdle(request, "RebuildComponent", { component: kcm, settings: before, edit: "" });
+  await expect(dialog.getByRole("alert", { name: "別の操作が進行中です" })).toContainText(
+    "コンポーネントのビルドし直しが進行中です。",
+  );
+  await expect(start).toBeDisabled();
+  const again = dialog.getByRole("alert", { name: "この確認を開いているあいだに、別の操作がありました" });
+  await expect(again).toBeVisible({ timeout: rebuildTimeoutMs });
+  await expect(start).toBeDisabled();
+  await again.getByRole("button", { name: "内容を確かめた" }).click();
+  await expect(start).toBeEnabled();
+  await dialog.getByRole("button", { name: "起動しない" }).click();
+  await expect(dialog).toBeHidden();
+
+  // 途中のあいだは、クラスタの操作のボタンをどれも押せず、理由が出ている。
+  await callWhenIdle(request, "RebuildComponent", { component: kcm, settings: before, edit: "" });
+  await expect(controls.getByLabel("進行中の操作")).toContainText(
+    "クラスタの起動、停止、データの初期化は始められません。",
+  );
+  for (const name of ["クラスタを起動", "クラスタを停止", "データを初期化"]) {
+    await expect(controls.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
+  await expect
+    .poll(async () => settledRunning(await clusterStatus(request), components), { timeout: rebuildTimeoutMs })
+    .toBe(true);
   expect(errors).toEqual([]);
 });

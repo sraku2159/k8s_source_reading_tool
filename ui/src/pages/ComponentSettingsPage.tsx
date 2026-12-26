@@ -11,6 +11,7 @@ import {
   SettingsTable,
 } from "./component/SettingsParts";
 import { LongPausePanel, longPauseRows } from "./component/LongPausePanel";
+import { flagInputError } from "./component/flagInput";
 import { flagPending, flagText, groupBySection } from "./component/settings";
 import { filterFlags } from "./component/settingsFilter";
 import type { ComponentSettings } from "./component/useComponentSettings";
@@ -139,6 +140,7 @@ function FlagRow({
           aria-label={`--${flag.name} の値`}
           value={flagInputText(flag, settings)}
           placeholder={flag.default}
+          error={flagInputError(flag.type, flagInputText(flag, settings))}
           onChange={(e) => settings.editFlag(flag.name, e.currentTarget.value)}
         />
         {flag.value !== undefined && flag.value === flag.default ? (
@@ -228,6 +230,7 @@ function FlagDetail({ flag, running, settings }: { flag: FlagSetting; running: b
         description="空にすると、デフォルト値に戻ります。変えた値は、ビルドし直すと反映されます。"
         value={flagInputText(flag, settings)}
         placeholder={flag.default}
+        error={flagInputError(flag.type, flagInputText(flag, settings))}
         onChange={(e) => settings.editFlag(flag.name, e.currentTarget.value)}
         data-autofocus
       />

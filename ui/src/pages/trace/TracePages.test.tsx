@@ -302,7 +302,7 @@ describe("TracePage", () => {
       }),
     );
     expect((await screen.findByLabelText("記録が終わった理由")).textContent).toContain(
-      "終えるときに誤りが起きたので、トレースがそろっていないことがあります: disk is full",
+      "終えるときに誤りが起きたので、トレースがそろっていないことがあります。元の誤りを見るdisk is full",
     );
     expect(screen.queryByLabelText("止まっているあいだの記録")).toBeNull();
   });

@@ -72,6 +72,7 @@ const emptyObjects: ServiceImpl<typeof ObjectService> = {
 const emptyTraces: ServiceImpl<typeof TraceService> = {
   listTraces: () => ({}),
   getTrace: () => ({}),
+  getTraceRetention: () => ({}),
   getStepValues: () => ({}),
   startRecording: () => ({}),
   stopRecording: () => ({}),

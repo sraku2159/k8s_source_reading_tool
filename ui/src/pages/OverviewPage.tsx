@@ -1,4 +1,4 @@
-import { Alert, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useComponentStates } from "../cluster/useComponentStates";
@@ -18,6 +18,7 @@ import { useVersionSkew } from "./overview/useVersionSkew";
 import { outsideReasons, skewsOf } from "./overview/versionSkew";
 import type { Loadable } from "../api/loadable";
 import type { ComponentSource, ComponentState, VersionSkew } from "../gen/ui/v1/ui_pb";
+import { ReadFailure } from "../ui/ReadFailure";
 
 const noSources: readonly ComponentSource[] = [];
 
@@ -44,7 +45,7 @@ export function OverviewPage() {
       {clusterSources.state === "loaded" ? <NotRestoredAlert problems={clusterSources.notRestored} /> : null}
       <ClusterControls list={list} clusterSources={clusterSources} states={states} />
       <UnfinishedStopsNotice states={states} />
-      {error ? <Alert color="danger">状態を読めませんでした: {error}</Alert> : null}
+      {error ? <ReadFailure what="状態" detail={error} /> : null}
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />
       <SummaryPanel list={list} states={states} position={position} skew={skew} />
     </Stack>
@@ -105,7 +106,7 @@ function Diagram({
         </Group>
       );
     case "failed":
-      return <Alert color="danger">コンポーネントを読めませんでした: {list.message}</Alert>;
+      return <ReadFailure what="コンポーネント" detail={list.message} />;
     case "loaded":
       return list.components.length > 0 ? (
         <ComponentDiagram

@@ -129,3 +129,32 @@ func TestNetEvent(t *testing.T) {
 		t.Error("netEvent accepted a record with port 0")
 	}
 }
+
+func TestNetEventSkipsWhatStaysOnLoopback(t *testing.T) {
+	loopback := func(last byte) [4]byte { return [4]byte{127, 0, 0, last} }
+	for _, tc := range []struct {
+		name   string
+		mutate func(*rawRecord)
+		want   bool
+	}{
+		// Docker の名前解決。127.0.0.11:53 への問い合わせを、同じ IP の別のポートに書き換える。
+		{"the DNS server of Docker", func(r *rawRecord) {
+			r.Hook, r.Proto = 3, 17
+			r.OrigSrc, r.OrigDst, r.OrigDport = loopback(1), loopback(11), be16(53)
+			r.ReplySrc, r.ReplySport, r.ReplyDst = loopback(11), be16(41234), loopback(1)
+		}, false},
+		{"a NodePort on loopback", func(r *rawRecord) {
+			r.Hook = 3
+			r.OrigSrc, r.OrigDst, r.OrigDport = loopback(1), loopback(1), be16(30080)
+		}, true},
+		{"the DNS Service", func(r *rawRecord) { r.Proto, r.OrigDport, r.ReplySport = 17, be16(53), be16(53) }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := serviceRecord()
+			tc.mutate(&r)
+			if _, got := netEvent("kube-proxy-0", &clock{}, r); got != tc.want {
+				t.Errorf("netEvent = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

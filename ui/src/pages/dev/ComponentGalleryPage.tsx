@@ -38,7 +38,7 @@ function Gallery() {
 }
 
 /**
- * 部品の一覧のページ（/dev/components）。同じ一覧を、tokens のテーマの明るい色と暗い色で横に並べる。
+ * 部品の一覧のページ（/dev/components）。同じ一覧を、tokens のテーマの明るい色と暗い色で横に並べる（狭い画面では縦に並べる）。
  * ナビには出さない開発者向けのページで、トークンやテーマを変えたときに、すべての部品の見え方を一度に確かめる。
  * 各列は ThemeScope で、ページ全体とは別のテーマと画面の色にする。tokens を渡さないときは、ヘッダーで選んだ
  * 色調のトークンで描く。
@@ -57,7 +57,7 @@ export function ComponentGalleryPage({ tokens: given }: { tokens?: DesignTokens 
           画面の色が暗いときは、明るい色の列でも、入力の背景や縁の色など一部が暗い色で出る。正しく比べるときは、ヘッダーで画面の色を明るいにする。
         </Text>
       )}
-      <SimpleGrid cols={2} spacing="sm">
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
         {schemes.map((s) => (
           <ThemeScope
             key={s.colorScheme}

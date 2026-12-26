@@ -42,17 +42,19 @@ describe("GoalEditVersions", () => {
           req.component === kcm
             ? {
                 edits: [
-                  { id: "v-goal000000", note: "ゴールの版", files: [{ path: "a.go" }] },
-                  { id: "v-other00000", note: "ほかの版", files: [{ path: "b.go" }] },
+                  { id: "v-goal000000", note: "ゴールのバージョン", files: [{ path: "a.go" }] },
+                  { id: "v-other00000", note: "ほかのバージョン", files: [{ path: "b.go" }] },
                 ],
               }
             : {},
       },
     });
-    const section = await screen.findByRole("region", { name: `${kcm} の版` });
-    expect(within(section).getByRole("article", { name: "版 v-goal000000" }).textContent).toContain("ゴールの版");
-    expect(within(section).queryByText("ほかの版")).toBeNull();
-    expect(within(section).getByRole("link", { name: "すべての版を見る" }).getAttribute("href")).toBe(
+    const section = await screen.findByRole("region", { name: `${kcm} のバージョン` });
+    expect(within(section).getByRole("article", { name: "バージョン v-goal000000" }).textContent).toContain(
+      "ゴールのバージョン",
+    );
+    expect(within(section).queryByText("ほかのバージョン")).toBeNull();
+    expect(within(section).getByRole("link", { name: "すべてのバージョンを見る" }).getAttribute("href")).toBe(
       `/components/${kcm}/edits`,
     );
   });
@@ -65,6 +67,6 @@ describe("GoalEditVersions", () => {
   it("shows nothing about versions while the goal has no trace", async () => {
     openGoal([], {});
     await screen.findByRole("heading", { name: "Pod を増やすのはだれか" });
-    expect(screen.queryByRole("heading", { name: "このゴールのトレースを取った版" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "このゴールのトレースを取ったバージョン" })).toBeNull();
   });
 });

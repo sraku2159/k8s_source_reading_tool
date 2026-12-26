@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -44,6 +45,9 @@ type RetentionPlan struct {
 	Pending []TraceExpiry
 	// Kept は、古い版だが、ゴールに結んでいるので消さないトレース。
 	Kept []TraceExpiry
+	// Running は、使われなくなったことがあり、ゴールにも結んでいないが、今動いているクラスタの版なので消さないトレース。前の版に
+	// 戻したあと、まだ記録していないときにある。別の版に替えると、期限を過ぎたものはすぐに Expired になる。
+	Running []TraceExpiry
 }
 
 // TraceVersion は、トレースを記録したときの版（コミットと、コンポーネントごとの書き換えの版）。Edits は書き換えた
@@ -88,11 +92,16 @@ func PlanTraceRetention(traces []domain.TraceSummary, linked map[domain.TraceID]
 	var plan RetentionPlan
 	for _, s := range traces {
 		at, ok := retired[s.ID]
-		if !ok || running != nil && running.Equal(versionOf(s)) {
+		if !ok {
 			continue
 		}
 		e := TraceExpiry{Trace: s.ID, RetiredAt: at, ExpiresAt: at.Add(after)}
+		current := running != nil && running.Equal(versionOf(s))
 		switch {
+		case current && linked[s.ID]:
+			// 使っている版で、ゴールにも結んでいるので、消える見込みがない。
+		case current:
+			plan.Running = append(plan.Running, e)
 		case linked[s.ID]:
 			plan.Kept = append(plan.Kept, e)
 		case now.Before(e.ExpiresAt):
@@ -188,19 +197,91 @@ func NewTraceRetention(cfg TraceRetentionConfig) (*TraceRetention, error) {
 
 // Plan は、今の時刻での消す計画を返す。何も消さない。
 func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
+	in, err := r.read(ctx)
+	if err != nil {
+		return RetentionPlan{}, err
+	}
+	return in.plan, nil
+}
+
+// retentionInput は、消す計画と、それを作るのに読んだもの。
+type retentionInput struct {
+	traces []domain.TraceSummary
+	linked map[domain.TraceID]bool
+	plan   RetentionPlan
+}
+
+// read は、トレースとゴールを1回ずつ読み、今の時刻での消す計画を作る。
+func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
 	traces, err := r.traces.List(ctx, domain.TraceFilter{})
 	if err != nil {
-		return RetentionPlan{}, fmt.Errorf("plan trace retention: %w", err)
+		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
 	linked, err := r.linked(ctx)
 	if err != nil {
-		return RetentionPlan{}, fmt.Errorf("plan trace retention: %w", err)
+		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
 	var running *TraceVersion
 	if v, ok := r.running(); ok {
 		running = &v
 	}
-	return PlanTraceRetention(traces, linked, running, r.after, r.now()), nil
+	return retentionInput{traces: traces, linked: linked, plan: PlanTraceRetention(traces, linked, running, r.after, r.now())}, nil
+}
+
+// TraceKeepState は、トレースが自動で消えるかの分け方。
+type TraceKeepState string
+
+const (
+	// TraceInUse は、いま使っているバージョンのトレース。別のバージョンで記録を始めるまで、期限は決まらない。
+	TraceInUse TraceKeepState = "in-use"
+	// TraceRunning は、使われなくなったことがあるが、今動いているクラスタのバージョンなので、まだ消えないトレース。別のバージョンに
+	// 替えると、TraceScheduled に戻る。期限は、前に使われなくなったときに決まっている。
+	TraceRunning TraceKeepState = "running"
+	// TraceScheduled は、使われなくなったバージョンのトレース。期限を過ぎると消える。
+	TraceScheduled TraceKeepState = "scheduled"
+	// TraceLinked は、ゴールに結んだトレース。自動では消えない。
+	TraceLinked TraceKeepState = "linked"
+)
+
+// TraceKeeping は、トレース1本がいつ自動で消えるか。
+type TraceKeeping struct {
+	State TraceKeepState
+	// ExpiresAt は、TraceScheduled と TraceRunning の期限。TraceScheduled で過ぎていれば、次の Prune で消える。ほかの State では
+	// ゼロ値。
+	ExpiresAt time.Time
+	// After は、バージョンが使われなくなってから消すまでの時間。
+	After time.Duration
+}
+
+// Keeping は、トレース id が、今の時刻でいつ消えるかを返す。何も消さない。知らない id なら domain.ErrNotFound を返す。すべての
+// トレースの要約を読むので、トレースの数と大きさに応じて時間がかかる。
+func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceKeeping, error) {
+	in, err := r.read(ctx)
+	if err != nil {
+		return TraceKeeping{}, fmt.Errorf("retention of trace %s: %w", id, err)
+	}
+	if !slices.ContainsFunc(in.traces, func(s domain.TraceSummary) bool { return s.ID == id }) {
+		return TraceKeeping{}, fmt.Errorf("retention of trace %s: %w", id, domain.ErrNotFound)
+	}
+	if in.linked[id] {
+		return TraceKeeping{State: TraceLinked, After: r.after}, nil
+	}
+	if at, ok := expiryOf(in.plan.Running, id); ok {
+		return TraceKeeping{State: TraceRunning, ExpiresAt: at, After: r.after}, nil
+	}
+	if at, ok := expiryOf(slices.Concat(in.plan.Pending, in.plan.Expired), id); ok {
+		return TraceKeeping{State: TraceScheduled, ExpiresAt: at, After: r.after}, nil
+	}
+	return TraceKeeping{State: TraceInUse, After: r.after}, nil
+}
+
+// expiryOf は、list の中のトレース id の期限を返す。なければ false。
+func expiryOf(list []TraceExpiry, id domain.TraceID) (time.Time, bool) {
+	i := slices.IndexFunc(list, func(e TraceExpiry) bool { return e.Trace == id })
+	if i < 0 {
+		return time.Time{}, false
+	}
+	return list[i].ExpiresAt, true
 }
 
 // PruneResult は Prune の結果。

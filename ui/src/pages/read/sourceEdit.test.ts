@@ -44,7 +44,7 @@ describe("EditSession", () => {
 describe("saveEditErrorMessage", () => {
   it("says why for not_found", () => {
     expect(saveEditErrorMessage(new ConnectError("no build", Code.NotFound))).toBe(
-      "版を残すのに失敗しました。まだビルドしていないか、もとにした版が見つかりません（not_found）: no build",
+      "バージョンを残すのに失敗しました。まだビルドしていないか、もとにしたバージョンが見つかりません（not_found）: no build",
     );
   });
 });

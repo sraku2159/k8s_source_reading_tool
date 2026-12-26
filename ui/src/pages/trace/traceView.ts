@@ -183,9 +183,10 @@ export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
 /**
  * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたイベントの数（Trace.losses、
- * docs/decisions/0032-lost-events-sum-type.md）。
+ * docs/decisions/0032-lost-events-sum-type.md）。続けて届いた知らせを1行にまとめたとき（groupLosses）は、loss の件数が合計、
+ * until が最後の知らせの時刻になる。
  */
-export type LossLine = { kind: "loss"; loss: Loss };
+export type LossLine = { kind: "loss"; loss: Loss; until?: Timestamp };
 /** ステップの並びに差し込むもの。ソースの位置を持たず、時刻だけで並ぶ。 */
 export type MarkLine = SnapshotLine | RestartLine | AccessLine | LossLine;
 /** ステップの並びの1行。ステップか、スナップショットのマークか、起動し直したマークか、アクセスか、捨てた数の知らせ。 */
@@ -299,6 +300,50 @@ export function mergeMarks(
     }
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
+}
+
+/** 行が、どのコンポーネントの観測か。スナップショットは観測ではないので undefined。 */
+function observedComponent(line: TraceLine): string | undefined {
+  switch (line.kind) {
+    case "step":
+      return line.row.step.component;
+    case "restart":
+      return line.mark.component;
+    case "access":
+      return line.access.component;
+    case "loss":
+      return line.loss.component;
+    case "snapshot":
+      return undefined;
+  }
+}
+
+/**
+ * 捨てた数の知らせのうち、同じコンポーネントのほかの観測をはさまずに続くものを、最初の知らせの行にまとめる。捨てているあいだは
+ * 知らせが短い間隔で何度も届くので（1回の記録で数十行になることがある）、同じ抜けを1行で読めるようにする。件数は合計にし、
+ * until に最後の知らせの時刻を入れる。ほかのコンポーネントの行をはさんでも、抜けは続いているのでまとめる。
+ */
+export function groupLosses(lines: readonly TraceLine[]): TraceLine[] {
+  const grouped: TraceLine[] = [];
+  // コンポーネントごとの、まだ続いている知らせの行の位置。
+  const open = new Map<string, number>();
+  for (const line of lines) {
+    const component = observedComponent(line);
+    const at = component === undefined ? undefined : open.get(component);
+    const first = at === undefined ? undefined : grouped[at];
+    if (line.kind === "loss" && at !== undefined && first?.kind === "loss") {
+      const loss = { ...first.loss, count: first.loss.count + line.loss.count };
+      grouped[at] = { kind: "loss", loss, until: line.loss.time ?? first.until };
+      continue;
+    }
+    if (line.kind === "loss") {
+      open.set(line.loss.component, grouped.length);
+    } else if (component !== undefined) {
+      open.delete(component);
+    }
+    grouped.push(line);
+  }
+  return grouped;
 }
 
 /**

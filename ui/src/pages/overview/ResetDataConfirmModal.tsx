@@ -1,12 +1,14 @@
 import { Alert, Button, Group, Text } from "@mantine/core";
-import { operationLabel } from "../../cluster/useRunningOperation";
+import type { FailureNotice } from "../../api/failure";
+import { isOpen, OperationNotice, useOperationGate } from "../../cluster/OperationGate";
+import { ActionError } from "../../ui/ActionError";
 import { AppModal } from "../../ui/AppModal";
 import { keptRecords, removedObjects } from "./resetData";
 
 /**
  * 「データを初期化」の確認。何が消えて何が残るかと、元に戻せないことを出し、選んだときだけ消す。動いているコンポーネントがあると
  * バックエンドが断る（usecase.Cluster.ResetData）ので、消すボタンを使えなくして、先にすることを書く。
- * running は動いているコンポーネント。operation は進行中のクラスタの操作の名前（なければ空）。resetting は消し始めるよう頼んでいる
+ * running は動いているコンポーネント、stuck はそのうち止め終えられないもの。operation は進行中のクラスタの操作の名前（なければ空）。resetting は消し始めるよう頼んでいる
  * 途中か、failure は始められなかった理由。
  */
 export function ResetDataConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
@@ -19,14 +21,16 @@ export function ResetDataConfirmModal({ opened, ...body }: { opened: boolean } &
 
 interface ConfirmProps {
   running: readonly string[];
+  stuck: readonly string[];
   operation: string;
   resetting: boolean;
-  failure: string | undefined;
+  failure: FailureNotice | undefined;
   onReset: () => void;
   onClose: () => void;
 }
 
-function Confirm({ running, operation, resetting, failure, onReset, onClose }: ConfirmProps) {
+function Confirm({ running, stuck, operation, resetting, failure, onReset, onClose }: ConfirmProps) {
+  const gate = useOperationGate(operation);
   return (
     <>
       <Text size="sm">
@@ -36,9 +40,11 @@ function Confirm({ running, operation, resetting, failure, onReset, onClose }: C
         {keptRecords}
         は消えません。ビルドしたバイナリと、変えた起動オプションも残ります。
       </Text>
-      {operation !== "" ? (
-        <Alert color="neutral" title="別の操作が進行中です">
-          {operationLabel(operation)}が進行中です。終わるまで、データを消せません。
+      <OperationNotice gate={gate} action="データを消せません" />
+      {operation !== "" ? null : stuck.length > 0 ? (
+        <Alert color="warning" title="止め終えられないコンポーネントがあるので、まだ消せません">
+          {stuck.join("、")}{" "}
+          のプロセスが残っています。取り付いているもの（デバッガなど）を終わらせると止まります。理由は、全体図の「止め終えられないコンポーネントがあります」に出ます。
         </Alert>
       ) : running.length > 0 ? (
         <Alert color="neutral" title="クラスタが動いているので、まだ消せません">
@@ -46,13 +52,13 @@ function Confirm({ running, operation, resetting, failure, onReset, onClose }: C
           が動いています。先に「クラスタを停止」を押してください。すぐに起動し直すなら、「クラスタを起動」の確認で「消して起動」を選ぶと、止めてから消して、起動します。
         </Alert>
       ) : null}
-      {failure ? <Alert color="danger">{failure}</Alert> : null}
+      <ActionError message={failure} />
       <Group gap="xs" justify="flex-end">
         {/* 元に戻せないので、開いてすぐ Enter を押しても消えないように、はじめは消さないほうを選んでおく。 */}
         <Button data-autofocus variant="default" disabled={resetting} onClick={onClose}>
           消さない
         </Button>
-        <Button color="danger" disabled={operation !== "" || running.length > 0} loading={resetting} onClick={onReset}>
+        <Button color="danger" disabled={!isOpen(gate) || running.length > 0} loading={resetting} onClick={onReset}>
           データを消す
         </Button>
       </Group>

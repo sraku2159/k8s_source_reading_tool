@@ -6,6 +6,7 @@ import { useAction, useReloadable } from "../../api/loadable";
 import type { ComponentFeatures } from "../../gen/ui/v1/ui_pb";
 import { shortCommit } from "../source/source";
 import type { MatrixRow } from "./FeatureMatrix";
+import { describeReload } from "./features";
 import type { DefinitionReportLike } from "./DefinitionsSection";
 
 const reasons: FailureReasons = {
@@ -20,6 +21,12 @@ const definitionsFailure = (err: unknown) => describe("外の定義の取得", e
 export function matrixRow({ component, source, features }: ComponentFeatures): MatrixRow {
   const resolved = source?.build?.resolved;
   return { component, version: resolved?.spec?.ref || shortCommit(resolved?.commit ?? ""), features };
+}
+
+/** 外の定義を読み直せたときの知らせ。at は読み直した時刻。 */
+export interface ReloadResult {
+  at: Date;
+  text: string;
 }
 
 const noReport: DefinitionReportLike = { dir: "", kinds: [], unused: [] };
@@ -52,6 +59,7 @@ export function useFeatures() {
     setChecking(true);
     reloadList();
   };
+  const [reloaded, setReloaded] = useState<ReloadResult>();
   const { error: reloadError, act } = useAction(describe, () => {
     readReport();
     check();
@@ -63,9 +71,18 @@ export function useFeatures() {
     definitions,
     reloading,
     reloadError,
+    reloaded,
     reloadDefinitions: () => {
+      const before = definitions.state === "loaded" ? definitions.report : noReport;
       setReloading(true);
-      void act("外の定義の読み直し", () => features.reloadDefinitions({})).finally(() => setReloading(false));
+      setReloaded(undefined);
+      void act("外の定義の読み直し", () => features.reloadDefinitions({}))
+        .then((result) => {
+          if (result.ok) {
+            setReloaded({ at: new Date(), text: describeReload(before, result.value.report ?? noReport) });
+          }
+        })
+        .finally(() => setReloading(false));
     },
   };
 }

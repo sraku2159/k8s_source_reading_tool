@@ -1,6 +1,7 @@
-import { Alert, NativeSelect } from "@mantine/core";
+import { NativeSelect } from "@mantine/core";
 import { useState } from "react";
 import { useComponentList } from "./useComponentList";
+import { ReadFailure } from "../../ui/ReadFailure";
 
 /** コンポーネントを選ぶ入力の状態。 */
 export interface ComponentChoice {
@@ -46,7 +47,5 @@ export function ComponentSelect({ choice }: { choice: ComponentChoice }) {
 
 /** コンポーネントの一覧を読めなかったときの知らせ。読めていれば何も出さない。 */
 export function ComponentListError({ choice }: { choice: ComponentChoice }) {
-  return choice.listError ? (
-    <Alert color="danger">コンポーネントの一覧を読めませんでした: {choice.listError}</Alert>
-  ) : null;
+  return choice.listError ? <ReadFailure what="コンポーネントの一覧" detail={choice.listError} /> : null;
 }

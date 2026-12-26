@@ -208,6 +208,29 @@ export function missingReasons(missing: readonly MissingFactLike[]): MissingReas
   return out;
 }
 
+/** 外の定義を読み直した結果を比べるのに使うもの（api/ui/v1 の DefinitionReport の一部）。 */
+export interface DefinitionFilesLike {
+  kinds: readonly { files: readonly { path: string; sha256: string }[]; errors: readonly unknown[] }[];
+  unused: readonly unknown[];
+}
+
+/** 外の定義を読み直した前と後の違いの文。 */
+export function describeReload(before: DefinitionFilesLike, after: DefinitionFilesLike): string {
+  const files = (r: DefinitionFilesLike) => new Map(r.kinds.flatMap((k) => k.files.map((f) => [f.path, f.sha256])));
+  const [old, now] = [files(before), files(after)];
+  const changes = [
+    { label: "中身が変わったファイル", paths: [...now.keys()].filter((p) => old.has(p) && old.get(p) !== now.get(p)) },
+    { label: "増えたファイル", paths: [...now.keys()].filter((p) => !old.has(p)) },
+    { label: "なくなったファイル", paths: [...old.keys()].filter((p) => !now.has(p)) },
+  ].filter(({ paths }) => paths.length > 0);
+  const errors = after.kinds.flatMap((k) => k.errors).length + after.unused.length;
+  const changed =
+    changes.length > 0
+      ? `${changes.map(({ label, paths }) => `${label}: ${paths.join("、")}`).join("。")}。`
+      : `使っているファイル（${now.size} 件）は、前に読んだときと同じです。`;
+  return `${changed}${errors > 0 ? `使えない定義が ${errors} 件あります。理由は下に出ます。` : ""}`;
+}
+
 /** 外の定義の誤り（api/ui/v1 の DefinitionError）。 */
 export interface DefinitionErrorLike {
   kind: string;

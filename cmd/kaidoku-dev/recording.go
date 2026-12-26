@@ -37,7 +37,7 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 		return recordingParts{}, err
 	}
 	return recordingParts{
-		api:     httpapi.RecordingConfig{Traces: shared.traces, Control: control, Overhead: overhead, DetailedFunctions: shared.detailed},
+		api:     httpapi.RecordingConfig{Traces: shared.traces, Control: control, Overhead: overhead, DetailedFunctions: shared.detailed, Retention: retention},
 		editor:  editor,
 		pruning: pruning,
 	}, nil

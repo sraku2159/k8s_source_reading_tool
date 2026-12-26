@@ -114,7 +114,10 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
       const known = state.state === "loaded" ? state.trace.steps : state.state === "loading" ? state.pending : [];
       const knownLosses =
         state.state === "loaded" ? state.trace.losses : state.state === "loading" ? state.pendingLosses : [];
-      return { state: "loaded", trace: appendLosses(appendSteps(action.trace, known), knownLosses) };
+      return {
+        state: "loaded",
+        trace: appendLosses(appendSteps(action.trace, known), knownLosses),
+      };
     }
     case "fetchFailed":
       return state.state === "loaded"

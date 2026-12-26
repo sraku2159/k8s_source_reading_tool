@@ -1,10 +1,13 @@
 import { Alert, Button, Group, Loader, Radio, Stack, Table, Text } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import type { SourceReleases } from "../../gen/ui/v1/release_pb";
-import type { ComponentPreview, DataPreview, RestoreProblem } from "../../gen/ui/v1/ui_pb";
-import { operationLabel } from "../../cluster/useRunningOperation";
+import type { ComponentPreview, ComponentState, DataPreview, RestoreProblem } from "../../gen/ui/v1/ui_pb";
+import type { FailureNotice } from "../../api/failure";
+import { isOpen, OperationNotice, useOperationGate } from "../../cluster/OperationGate";
+import { ActionError } from "../../ui/ActionError";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import { ChangedSettings } from "./ChangedSettings";
 import { withReset } from "./changedOptions";
@@ -14,6 +17,7 @@ import { LaunchModePicker } from "./LaunchModePicker";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { keptRecords, removedObjects } from "./resetData";
 import {
+  changedDataSources,
   dataRisk,
   describeBuild,
   describeDataSource,
@@ -22,6 +26,7 @@ import {
   summarizeGo,
   summarizeStart,
 } from "./startPreview";
+import { StuckBeforeStart } from "./StuckBeforeStart";
 import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
 import { useStartPreview } from "./useStartPreview";
 
@@ -30,7 +35,7 @@ import { useStartPreview } from "./useStartPreview";
  * 残っているデータと変えた起動オプションがどうなるか、ディスクの空きが足りるかを出し、起動オプションの渡し方と、データと変えた起動オプションを
  * 残すかを選ばせる。見込みを読めなくても、どちらも残して起動することはできる。input は起動のし方の入力、onLaunchChange は渡し方を選んだとき、onStart は
  * 起動を選んだとき。releases は正式リリースの一覧、change は、最後の起動からのバージョンの変わり方。operation は進行中のクラスタの操作の名前（なければ空）で、
- * 終わるまで起動できないようにする。notRestored は、このツールを起動し直したあとに読み戻せなかったもの。starting は起動を始めるよう頼んでいる途中か、failure は始められなかった理由。
+ * 終わって、利用者が内容を確かめ直すまで起動できないようにする（useOperationGate）。states はコンポーネントの今の状態。notRestored は、このツールを起動し直したあとに読み戻せなかったもの。starting は起動を始めるよう頼んでいる途中か、failure は始められなかった理由。
  */
 export function StartConfirmModal({ opened, ...body }: { opened: boolean } & ConfirmProps) {
   return (
@@ -45,9 +50,10 @@ interface ConfirmProps {
   releases: readonly SourceReleases[];
   change: VersionChange;
   operation: string;
+  states: readonly ComponentState[];
   notRestored: readonly RestoreProblem[];
   starting: boolean;
-  failure: string | undefined;
+  failure: FailureNotice | undefined;
   onLaunchChange: (choice: LaunchChoice) => void;
   onStart: (resets: StartResets) => void;
   onClose: () => void;
@@ -62,6 +68,7 @@ function Confirm({
   releases,
   change,
   operation,
+  states,
   notRestored,
   starting,
   failure,
@@ -72,6 +79,7 @@ function Confirm({
   const { version, pins = {}, launch, record } = input;
   const [resetData, setResetData] = useState(false);
   const [resetSettings, setResetSettings] = useState<string[]>([]);
+  const gate = useOperationGate(operation);
   return (
     <>
       {/* 操作が終わると、動いているビルドと書き換えが変わっているので、見込みを読み直す。 */}
@@ -97,16 +105,12 @@ function Confirm({
       )}
       <UncheckedVersionNotice sources={releases} version={version} pins={pins} />
       <BuildSpaceNotice />
+      <StuckBeforeStart states={states} />
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
       {record ? <Text size="sm">起動を最初から記録します。記録は「トレース」の一覧に入ります。</Text> : null}
-      {operation === "" ? null : (
-        <Alert color="neutral" title="別の操作が進行中です">
-          {operationLabel(operation)}
-          が進行中です。終わるまで、クラスタを起動できません。選んだ内容は、このまま残ります。
-        </Alert>
-      )}
-      {failure ? <Alert color="danger">{failure}</Alert> : null}
+      <OperationNotice gate={gate} action="クラスタを起動できません" />
+      <ActionError message={failure} />
       <Group gap="xs" justify="flex-end">
         <Button variant="default" disabled={starting} onClick={onClose}>
           起動しない
@@ -114,7 +118,7 @@ function Confirm({
         <Button
           data-autofocus
           color={resetData ? "danger" : undefined}
-          disabled={operation !== ""}
+          disabled={!isOpen(gate)}
           loading={starting}
           onClick={() => onStart({ resetData, resetSettings })}
         >
@@ -151,8 +155,8 @@ function Preview({ input, notRestored, resetSettings, onResetSettingsChange, ...
     case "failed":
       return (
         <Alert color="neutral">
-          何が起きるかを調べられませんでした: {value.message}
-          。データと変えた起動オプションを残したまま、起動することはできます。
+          何が起きるかを調べられませんでした。データと変えた起動オプションを残したまま、起動することはできます。
+          <ErrorDetail text={value.message} />
         </Alert>
       );
     case "loaded":
@@ -254,6 +258,8 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
     );
   }
   const names = data.map((d) => d.component).join("、");
+  // どのソースのバージョンが変わるか。データを書いたソースを記録していなければ、データを持つコンポーネントの名前で書く。
+  const changed = changedDataSources(data).join(" と ") || names;
   const risk = dataRisk(data);
   const details = (
     <Stack gap="xs">
@@ -300,13 +306,13 @@ function Data({ data, resetData, onResetDataChange }: { data: readonly DataPrevi
           {details}
           {risk === "newer" ? (
             <Alert color="neutral" title="前のバージョンに戻せなくなることがあります">
-              残したデータを新しいバージョンの {names} で開くと、前のバージョンでは開けなくなることがあります。
+              残したデータを新しいバージョンの {changed} で開くと、前のバージョンでは開けなくなることがあります。
               {resetToGoBack}
             </Alert>
           ) : risk === "either" ? (
             <Alert color="neutral" title="バージョンが変わると、データを開けないことがあります">
-              データを書いたバージョンより古い {names} で開くと、読めずに起動や処理に失敗することがあります。新しい{" "}
-              {names} で開くと、前のバージョンでは開けなくなることがあります。{resetToGoBack}
+              データを書いたバージョンより古い {changed} で開くと、読めずに起動や処理に失敗することがあります。新しい{" "}
+              {changed} で開くと、前のバージョンでは開けなくなることがあります。{resetToGoBack}
             </Alert>
           ) : null}
         </>

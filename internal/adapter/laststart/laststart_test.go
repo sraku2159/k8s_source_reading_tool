@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/laststart"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -39,6 +40,7 @@ func TestFileKeepsTheLastStart(t *testing.T) {
 		"kube-apiserver": {
 			Settings: domain.Settings{Flags: map[string]string{"v": "4"}, FeatureGates: map[string]bool{"A": false}},
 			Process:  domain.Process{Component: "kube-apiserver", PID: 42, BinaryPath: "/srv/builds/build-1/kube-apiserver"},
+			Build:    usecase.RecordedBuild{ID: "ab12", At: time.Date(2026, 12, 26, 1, 2, 3, 456789, time.UTC)},
 		},
 	}}
 	// ビルドの場所と、認証情報を書ける取得元は残さない。

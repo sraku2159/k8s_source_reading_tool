@@ -6,6 +6,7 @@ import type { PreparedSource } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../../ui/Loading";
 import { useComponentSource } from "./useComponentSource";
+import { ReadFailure } from "../../ui/ReadFailure";
 
 /** 参照先の決め方の表示名（domain.SourceRule）。 */
 const ruleLabels: Record<string, string> = {
@@ -35,7 +36,7 @@ export function SourcePage() {
     case "loading":
       return <Loading>参照先を取得中</Loading>;
     case "failed":
-      return <Alert color="danger">参照先を読めませんでした: {loaded.message}</Alert>;
+      return <ReadFailure what="参照先" detail={loaded.message} />;
     case "loaded":
       return loaded.source ? (
         <SourceView source={loaded.source} />
@@ -103,7 +104,7 @@ function SourceView({ source }: { source: PreparedSource }) {
               {dep.from} の {dep.version?.file}:{String(dep.version?.line ?? "")} にある {dep.version?.name}{" "}
               のバージョン {dep.version?.version}（{dep.from} のコミット {dep.fromCommit}）
             </Text>
-            {dep.checkError ? <Alert color="danger">依存の情報を読めませんでした: {dep.checkError}</Alert> : null}
+            {dep.checkError ? <ReadFailure what="依存の情報" detail={dep.checkError} /> : null}
             {dep.differs ? (
               <Alert color="danger" aria-label="依存の情報との違い">
                 依存の情報では {describeSpec(dep.expected)} ですが、{describeSpec(resolved?.spec)} を使っています。

@@ -1,13 +1,15 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title, type ButtonProps } from "@mantine/core";
-import { failureMessage } from "../../api/failure";
+import { failureNotice, type FailureNotice } from "../../api/failure";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useApi, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
+import { ActionError } from "../../ui/ActionError";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
-import { operationLabel, useRunningOperation } from "../../cluster/useRunningOperation";
+import { RunningOperationNote } from "../../cluster/RunningOperationNote";
+import { useRunningOperation } from "../../cluster/useRunningOperation";
 import { LaunchMode, type ClusterProgress, type ComponentState } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
 import { ComponentVersionInputs } from "./ComponentVersionInputs";
@@ -18,7 +20,6 @@ import {
   startRequest,
   versionChange,
   type StartInput,
-  type VersionChange,
 } from "./kubernetesVersion";
 import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
 import { ProgressStatus } from "./ProgressStatus";
@@ -27,12 +28,13 @@ import { ReleaseNotice } from "./ReleaseNotice";
 import { releasesOf } from "./releases";
 import { ResetDataConfirmModal } from "./ResetDataConfirmModal";
 import { StartConfirmModal } from "./StartConfirmModal";
-import { runningComponents } from "./unfinishedStops";
-import type { ClusterSources, LoadedClusterSources } from "./useClusterSources";
+import { runningComponents, unfinishedStops } from "./unfinishedStops";
+import { forgotLastStart, type ClusterSources, type LoadedClusterSources } from "./useClusterSources";
 import type { ComponentList } from "./useComponentList";
 import { UncheckedVersionNotice } from "./UncheckedVersionNotice";
 import { useReleases } from "./useReleases";
 import { VersionInput } from "./VersionInput";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 
 /**
  * クラスタの操作。label はボタンの文字、name は失敗の文に入れる操作の名前、call は呼ぶ RPC（input は起動だけが使う）、
@@ -49,13 +51,12 @@ type Operation = {
 };
 
 /**
- * 確認を開いたときの操作と入力と、最後の起動からのバージョンの変わり方。開いているあいだに、新しいリリースが見つかるか、
- * 最後の起動を読み直しても、確認に出した内容で起動するように、開いたときのものを残す。
+ * 確認を開いたときの操作と入力。開いているあいだに、新しいリリースが見つかるか、最後の起動を読み直しても、確認に出した内容で
+ * 起動するように、開いたときのものを残す。
  */
 interface Confirming {
   op: Operation;
   input: StartInput;
-  change: VersionChange;
 }
 
 const operations: readonly Operation[] = [
@@ -80,8 +81,8 @@ const operations: readonly Operation[] = [
 const busyReason = "別の操作が進行中だったので、始めていません。その操作が終わってから、もう一度試してください";
 
 /** 操作を始められなかったときの文。別の操作が進行中（aborted）なら、そのことを伝える。 */
-export function describeFailure(name: string, err: unknown): string {
-  return failureMessage(`${name}の開始`, err, {
+export function describeFailure(name: string, err: unknown): FailureNotice {
+  return failureNotice(`${name}の開始`, err, {
     [Code.Aborted]: busyReason,
     [Code.AlreadyExists]: "別のトレースを記録しています。その記録を終えてからもう一度試してください",
   });
@@ -93,7 +94,8 @@ export function describeFailure(name: string, err: unknown): string {
  * 参照先と渡し方と、デフォルトのバージョン、states はコンポーネントの今の状態。
  * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
- * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。
+ * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。前に起動したバージョンが分からないとき
+ * （forgotLastStart）は、入力が空のままでは起動できないようにする。
  */
 export function ClusterControls({
   list,
@@ -106,17 +108,9 @@ export function ClusterControls({
 }) {
   const { cluster } = useApi();
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<{ text: string; busy: boolean }>();
+  const [failure, setFailure] = useState<FailureNotice>();
   const [progress, setProgress] = useState<ClusterProgress>();
   const { operation, reload: reloadOperation } = useRunningOperation();
-  const [lastOperation, setLastOperation] = useState(operation);
-  if (operation !== lastOperation) {
-    setLastOperation(operation);
-    // 断られた原因の操作が終わったら、その文は要らない。
-    if (operation === "" && failure?.busy) {
-      setFailure(undefined);
-    }
-  }
   const releases = useReleases();
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
@@ -148,6 +142,9 @@ export function ClusterControls({
   const started = lastStartedVersion(lastStarted);
   const version = typed ?? started;
   const lastPins = startedPins(lastStarted, components);
+  // 最後に起動したバージョンが分からないまま、空の入力をデフォルト（最新の正式リリース）と読むと、前のバージョンに戻せなくなることが
+  // あるので、起動するバージョンを書くまで待つ。
+  const needsVersion = !loading && version.trim() === "" && forgotLastStart(lastRead);
   const pins = typedPins ?? lastPins;
   const launch = chosenLaunch ?? startedLaunchChoice(lastLaunchMode, lastPins);
 
@@ -157,8 +154,9 @@ export function ClusterControls({
   // 空でも、起動したことがないのではない。
   const lastKnown =
     clusterSources.state === "loaded" && (lastStarted.length > 0 || clusterSources.notRestored.length === 0);
+  // 確認を開いているあいだに別の操作で起動し直していたら、そのあとのバージョンと比べる。
   const change = versionChange(
-    input,
+    confirming?.input ?? input,
     lastKnown ? { sources: lastStarted, version: started, pins: lastPins } : undefined,
   );
   // 確認のある操作は、始められるまで確認を閉じない。断られたときに、選んだ内容を残したまま、理由をその場に出すため。
@@ -174,14 +172,14 @@ export function ClusterControls({
       (err: unknown) => {
         setPending(false);
         reloadOperation();
-        setFailure({ text: describeFailure(op.name, err), busy: ConnectError.from(err).code === Code.Aborted });
+        setFailure(describeFailure(op.name, err));
       },
     );
   };
 
   const confirm = (op: Operation) => {
     setFailure(undefined);
-    setConfirming({ op, input, change });
+    setConfirming({ op, input });
   };
 
   return (
@@ -192,11 +190,13 @@ export function ClusterControls({
         </Title>
         <VersionInput
           label="Kubernetes のバージョン"
-          description="正式リリースの一覧から選ぶか、起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。"
+          description={`正式リリースの一覧から選ぶか、起動するソースのタグ、ブランチ、コミットのどれかを書きます（例: v1.37.0）。${needsVersion ? "最後に起動したバージョンが分からないので、空のままでは起動できません。" : "空なら、最後に起動したバージョンではなく、デフォルトのバージョンで起動します。"}etcd は、このバージョンの build/dependencies.yaml に書かれたバージョンになります。`}
           placeholder={
             loading
               ? "最後に起動したバージョンを読み込み中"
-              : `空ならデフォルトのバージョン${defaultVersion ? `（${defaultVersion}）` : ""}`
+              : needsVersion
+                ? "起動するバージョンを入れてください"
+                : `空ならデフォルトのバージョン${defaultVersion ? `（${defaultVersion}）` : ""}`
           }
           value={version}
           releases={kubernetesReleases?.releases ?? []}
@@ -208,17 +208,19 @@ export function ClusterControls({
         <Text size="sm" aria-label="起動するバージョン">
           {loading
             ? "最後に起動したバージョンを読み込んでいます。読み込みが終わるまで、クラスタを起動できません。"
-            : describePlannedVersion(
-                { version, pins },
-                { defaultVersion, latest: kubernetesReleases?.releases[0]?.tag, started: lastKnown ? started : "" },
-              )}
+            : needsVersion
+              ? "最後に起動したバージョンが分かりません。新しいバージョンで起動すると、前のバージョンに戻せなくなることがあるので、起動するバージョンを入れるまで、クラスタを起動できません。最新の正式リリースで起動するときも、一覧から選んでください。"
+              : describePlannedVersion(
+                  { version, pins },
+                  { defaultVersion, latest: kubernetesReleases?.releases[0]?.tag, started: lastKnown ? started : "" },
+                )}
         </Text>
         {clusterSources.state === "failed" ? (
           <Alert color="neutral" aria-label="最後に起動したバージョン">
             {lastRead
-              ? "最後に起動したバージョンを読み直せませんでした。前に読んだものを出しています。理由: "
-              : "最後に起動したバージョンを読めませんでした: "}
-            {clusterSources.message}
+              ? "最後に起動したバージョンを読み直せませんでした。前に読んだものを出しています。"
+              : "最後に起動したバージョンを読めませんでした。"}
+            <ErrorDetail text={clusterSources.message} />
           </Alert>
         ) : null}
         <Text size="sm" c="dimmed">
@@ -252,7 +254,7 @@ export function ClusterControls({
             <Button
               key={op.label}
               {...op.look}
-              disabled={pending || (loading && op.confirm === "start")}
+              disabled={pending || operation !== "" || ((loading || needsVersion) && op.confirm === "start")}
               onClick={() => (op.confirm ? confirm(op) : run(op, input))}
             >
               {op.label}
@@ -265,10 +267,11 @@ export function ClusterControls({
           releases={releaseSources}
           // 頼んでいる途中に見える操作は、いま始まった起動のことがある。
           operation={pending ? "" : operation}
+          states={states}
           notRestored={clusterSources.state === "loaded" ? clusterSources.notRestored : []}
           starting={pending}
-          failure={failure?.text}
-          change={confirming?.change ?? change}
+          failure={failure}
+          change={change}
           onLaunchChange={setChosenLaunch}
           onStart={(resets) =>
             confirming ? run(confirming.op, { ...confirming.input, launch, ...resets }) : undefined
@@ -278,18 +281,15 @@ export function ClusterControls({
         <ResetDataConfirmModal
           opened={confirming?.op.confirm === "reset-data"}
           running={runningComponents(states)}
+          stuck={unfinishedStops(states).stuck.map(({ name }) => name)}
           operation={pending ? "" : operation}
           resetting={pending}
-          failure={failure?.text}
+          failure={failure}
           onReset={() => (confirming ? run(confirming.op, confirming.input) : undefined)}
           onClose={() => setConfirming(undefined)}
         />
-        {operation === "" ? null : (
-          <Text size="sm" aria-label="進行中の操作">
-            {operationLabel(operation)}が進行中です。終わるまで、ほかの操作は始められません。
-          </Text>
-        )}
-        {failure && !confirming ? <Alert color="danger">{failure.text}</Alert> : null}
+        <RunningOperationNote operation={operation} blocked="クラスタの起動、停止、データの初期化は始められません" />
+        {confirming ? null : <ActionError message={failure} />}
         {progress ? <ProgressStatus progress={progress} states={states} /> : null}
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>

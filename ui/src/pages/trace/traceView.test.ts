@@ -17,6 +17,7 @@ import {
   hasLaterTimeFirst,
   hasNumbersOutOfOrder,
   describeRestartReason,
+  groupLosses,
   interleaveMarks,
   interleaveSnapshots,
   mergeMarks,
@@ -280,6 +281,44 @@ describe("mergeMarks and interleaveMarks", () => {
     expect(merged.map(markLabel)).toEqual(["!l2", "[a]", "(n1)", "!l1", "!l3"]);
     const lines = interleaveMarks([row("s1", 10n), row("s2", 30n)], mergeMarks([], [], [], [loss("l1", 11n)]));
     expect(lines.map(label)).toEqual(["s1", "!l1", "s2"]);
+  });
+
+  it("puts the losses of a component in one line until the component is observed again", () => {
+    const loss = (id: string, component: string, count: bigint, seconds: bigint) =>
+      create(LossSchema, { id, component, count, time: at(seconds) });
+    const step = (id: string, component: string, seconds: bigint): StepRow => ({
+      step: create(StepSchema, { id, component, time: { seconds } }),
+    });
+    const lines = interleaveMarks(
+      [step("s1", "api", 10n), step("s2", "etcd", 13n), step("s3", "api", 20n)],
+      mergeMarks(
+        [{ id: "a", takenAt: at(14n) }],
+        [{ component: "etcd", at: at(16n), reason: "" }],
+        [],
+        [
+          loss("l1", "api", 2n, 11n),
+          loss("l2", "etcd", 5n, 12n),
+          loss("l3", "api", 3n, 12n),
+          loss("l4", "api", 4n, 15n),
+          loss("l5", "etcd", 1n, 15n),
+          loss("l6", "etcd", 1n, 17n),
+          loss("l7", "api", 1n, 21n),
+        ],
+      ),
+    );
+    const grouped = groupLosses(lines);
+    expect(grouped.map((l) => (l.kind === "loss" ? [l.loss.id, l.loss.count, l.until?.seconds] : label(l)))).toEqual([
+      "s1",
+      ["l1", 9n, 15n],
+      ["l2", 5n, undefined],
+      "s2",
+      "[a]",
+      ["l5", 1n, undefined],
+      "<etcd>",
+      ["l6", 1n, undefined],
+      "s3",
+      ["l7", 1n, undefined],
+    ]);
   });
 
   it("describes only the known reason", () => {

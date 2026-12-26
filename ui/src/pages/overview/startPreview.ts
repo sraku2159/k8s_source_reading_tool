@@ -119,6 +119,26 @@ export function describeDataSource(s: DataSourcePreview): { text: string; warn: 
   }
 }
 
+/** データに書いたバージョンと違うか、まだ決まらないバージョンで開くか。 */
+function opensAnotherVersion(s: DataSourcePreview): boolean {
+  return s.planned === undefined || refText(s.planned) !== writtenBy(s);
+}
+
+/**
+ * データに書いたソースのうち、違うバージョンで開くもの（まだ決まらないものを含む）の名前。etcd のデータには、etcd のほかに
+ * kube-apiserver も書く（kubernetes のソース）ので、etcd だけとは限らない。
+ */
+export function changedDataSources(data: readonly DataPreview[]): string[] {
+  return [
+    ...new Set(
+      data
+        .flatMap((d) => d.sources)
+        .filter(opensAnotherVersion)
+        .map((s) => s.source),
+    ),
+  ];
+}
+
 /**
  * 残っているデータを、書いたものと違うバージョンで開くときに、起きうること。older は、古いバージョンで開くので読めないかもしれない。
  * newer は、新しいバージョンで開くので、そのあと前のバージョンに戻せなくなるかもしれない（etcd 3.7 で開いたデータは、3.6 では起動
@@ -130,7 +150,7 @@ export function dataRisk(data: readonly DataPreview[]): "older" | "newer" | "eit
   if (sources.some((s) => s.order === "older")) {
     return "older";
   }
-  const changed = sources.filter((s) => s.planned === undefined || refText(s.planned) !== writtenBy(s));
+  const changed = sources.filter(opensAnotherVersion);
   if (changed.some((s) => s.order !== "not-older") || data.some((d) => d.sources.length === 0 && d.incomplete)) {
     return "either";
   }

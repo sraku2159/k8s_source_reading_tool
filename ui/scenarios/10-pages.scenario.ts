@@ -276,7 +276,7 @@ test("[67] 設定値のモーダルの中で値を変えると、表の値と変
   await expect(row).toHaveValue("7");
   await expect(region.getByLabel("変えた値")).toContainText("1 件の値を変えています。");
   await row.fill(before);
-  await expect(region.getByLabel("変えた値")).toContainText("値は変えていません。");
+  await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
   expect(errors).toEqual([]);
 });
 
@@ -483,6 +483,7 @@ test("[232][233] 外の定義の一覧を見て、渡したディレクトリが
   if (await reload.isEnabled()) {
     await reload.click();
     await expect(reload).toBeEnabled();
+    await expect(section.getByRole("status")).toContainText("に定義を読み直しました。使っているファイル");
     await expect(kinds).toHaveCount(before);
   } else {
     // 渡していないので、押せない理由を書き、どの種類も同梱の定義を使っている。

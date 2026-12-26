@@ -218,43 +218,57 @@ export async function openSettings(page: Page, component: string, sub = ""): Pro
 }
 
 /**
- * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら押し直す。
+ * 設定値の区画の「ビルドし直す」を押し、ビルドし直して起動し終わるまで待つ。別の操作が進行中なら、終わって押せるようになるまで待つ。
  * 前の知らせが残っていると終わりを見分けられないので、開き直したページで呼ぶ。
  */
 export async function rebuildOnPage(region: Locator): Promise<void> {
-  const button = region.getByRole("button", { name: "ビルドし直す" });
-  const busy = region.getByRole("alert", { name: "ビルドし直しの失敗" }).filter({ hasText: "別の操作が進行中" });
-  await expect(async () => {
-    await button.click();
-    await expect(button).toBeEnabled();
-    await expect(busy).toHaveCount(0);
-  }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+  await pressRebuild(region);
   await expect(region.getByRole("status")).toHaveText("ビルドし直して、起動しました。", { timeout: rebuildTimeoutMs });
   await expect(region.getByRole("alert", { name: "ビルドし直しの失敗" })).toHaveCount(0);
 }
 
-/** 全体図のクラスタの操作のボタンを押す。別の操作が進行中なら押し直す。 */
-export async function clickClusterButton(page: Page, label: string): Promise<void> {
-  const controls = page.getByRole("region", { name: "クラスタの操作" });
-  const button = controls.getByRole("button", { name: label });
-  const busy = controls.getByRole("alert").filter({ hasText: "別の操作が進行中" });
+/** 設定値の区画の「ビルドし直す」を押し、始まるまで待つ。終わりは待たない。 */
+export async function pressRebuild(region: Locator): Promise<void> {
+  await pressForCall(region.page(), "RebuildComponent", () =>
+    region.getByRole("button", { name: "ビルドし直す" }).click({ timeout: idleTimeoutMs }),
+  );
+}
+
+/** press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら、押し直す。 */
+async function pressForCall(page: Page, method: string, press: () => Promise<void>): Promise<void> {
   await expect(async () => {
-    await button.click();
-    if (label === "クラスタを起動") {
-      await page
-        .getByRole("dialog", { name: "起動の前の確認" })
-        .getByRole("button", { name: "この内容で起動" })
-        .click();
-    }
-    if (label === "データを初期化") {
-      await page
-        .getByRole("dialog", { name: "データを初期化する前の確認" })
-        .getByRole("button", { name: "データを消す" })
-        .click();
-    }
-    await expect(button).toBeEnabled();
-    await expect(busy).toHaveCount(0);
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/ClusterService/${method}`), { timeout: idleTimeoutMs }),
+      press(),
+    ]);
+    expect(res.status(), `${method} の応答`).toBe(200);
   }).toPass({ timeout: idleTimeoutMs, intervals: [2_000, 5_000] });
+}
+
+/** 全体図のクラスタの操作のボタンと、その操作の RPC、確認の画面で押すボタン。 */
+const clusterButtons = {
+  クラスタを起動: { method: "StartCluster", confirm: { dialog: "起動の前の確認", button: "この内容で起動" } },
+  クラスタを停止: { method: "StopCluster", confirm: undefined },
+  データを初期化: { method: "ResetData", confirm: { dialog: "データを初期化する前の確認", button: "データを消す" } },
+} as const;
+
+/**
+ * 全体図のクラスタの操作のボタンを押し、確認があれば通して、操作が始まるまで待つ。別の操作が進行中のあいだはボタンを押せないので、
+ * 終わるまで待つ。
+ */
+export async function clickClusterButton(page: Page, label: keyof typeof clusterButtons): Promise<void> {
+  const controls = page.getByRole("region", { name: "クラスタの操作" });
+  const { method, confirm } = clusterButtons[label];
+  await pressForCall(page, method, async () => {
+    const dialog = confirm && page.getByRole("dialog", { name: confirm.dialog });
+    // 断られたあとは、確認が開いたまま残っている。
+    if (await dialog?.isVisible()) {
+      await page.keyboard.press("Escape");
+      await expect(dialog as Locator).toBeHidden();
+    }
+    await controls.getByRole("button", { name: label }).click({ timeout: idleTimeoutMs });
+    await dialog?.getByRole("button", { name: confirm?.button }).click();
+  });
 }
 
 /** 状態を取り続けた記録。stop で止め、それまでに取った状態の一覧を返す。 */

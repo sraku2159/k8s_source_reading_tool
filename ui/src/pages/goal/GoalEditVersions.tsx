@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Alert, Anchor, Stack, Text, Title } from "@mantine/core";
+import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
@@ -12,6 +12,7 @@ import { type ComponentVersions, editedComponents, goalVersions } from "../compo
 import { Loading } from "../../ui/Loading";
 import { VersionCard, VersionTraces } from "../component/VersionCard";
 import { goalTraceRows } from "./goals";
+import { ReadFailure } from "../../ui/ReadFailure";
 
 /**
  * ゴールに結んだトレース traceIds で動いた書き換えの版（docs/decisions/0029-source-edit-versions.md の案3）。トレースの
@@ -53,12 +54,12 @@ function VersionsSection({ traceIds }: { traceIds: readonly string[] }) {
   return (
     <Stack component="section" aria-labelledby="goal-versions-heading" gap="xs">
       <Title order={2} size="h4" id="goal-versions-heading">
-        このゴールのトレースを取った版
+        このゴールのトレースを取ったバージョン
       </Title>
       {loaded.state === "loading" ? (
-        <Loading>版の一覧を取得中</Loading>
+        <Loading>バージョンの一覧を取得中</Loading>
       ) : loaded.state === "failed" ? (
-        <Alert color="danger">版の一覧を読めませんでした: {loaded.message}</Alert>
+        <ReadFailure what="バージョンの一覧" detail={loaded.message} />
       ) : (
         <ComponentVersionList components={loaded.components} />
       )}
@@ -71,11 +72,11 @@ function ComponentVersionList({ components }: { components: readonly ComponentVe
     return <EmptyState>このゴールのトレースはどれもソースを書き換えずに取ったものです。</EmptyState>;
   }
   return components.map(({ component, versions }) => (
-    <Stack key={component} component="section" aria-label={`${component} の版`} gap="xs">
+    <Stack key={component} component="section" aria-label={`${component} のバージョン`} gap="xs">
       <Text size="sm" fw={600}>
         {component}{" "}
         <Anchor component={Link} to={componentPagePath(component, "edits")} size="sm" fw={400}>
-          すべての版を見る
+          すべてのバージョンを見る
         </Anchor>
       </Text>
       {versions.map((v) => (

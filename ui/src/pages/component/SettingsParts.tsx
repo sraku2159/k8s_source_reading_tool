@@ -7,10 +7,12 @@ import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
+import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import type { ComponentSettings } from "./useComponentSettings";
 import { Loading } from "../../ui/Loading";
 import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
 import { RecordRebuild } from "./RecordRebuild";
+import type { RebuildCause } from "./settings";
 import type { Rebuild } from "./useRebuild";
 
 /**
@@ -45,14 +47,23 @@ export function NotRunningNote({ running }: { running: boolean }) {
   );
 }
 
-/** ビルドし直すボタンと、変えた値の数、起動を最初から記録するかの入力、ビルドし直しの結果。 */
+/** 失敗した手順の原因が、コンポーネントのページのどこに出るか（ComponentPage）。 */
+const causePlaces: Record<RebuildCause, string> = {
+  build: "原因は、このページの上の「ビルドに失敗しました」に出ます。",
+  start: "原因は、このページの上の、プロセスの失敗の知らせに出ます。",
+  stop: "前のプロセスを止め終えられません。理由と直し方は、このページの上に出ます。",
+};
+
+/** ビルドし直すボタンと、変えた値の数、受け取れない書き方の値の名前（invalid）、起動を最初から記録するかの入力、ビルドし直しの結果。 */
 export function RebuildControls({
   rebuild,
   count,
+  invalid,
   onRebuild,
 }: {
   rebuild: Rebuild;
   count: number;
+  invalid: readonly string[];
   onRebuild: () => void;
 }) {
   return (
@@ -60,19 +71,26 @@ export function RebuildControls({
       <Stack gap="xs">
         <Group gap="sm" justify="space-between" wrap="nowrap" align="center">
           <Text size="sm" aria-label="変えた値">
-            {count > 0 ? `${count} 件の値を変えています。` : "値は変えていません。"}
-            ほかの値は、最後のビルドの指定のままビルドし直します。
-            {rebuild.edit ? "読む画面で書き換えた版も重ねたままビルドし直します。" : null}
+            {count > 0 ? `${count} 件の値を変えています。` : "最後のビルドの指定から変えた値はありません。"}
+            {count > 0 ? "ほかの値は、最後のビルドの指定のままビルドし直します。" : "同じ値でビルドし直します。"}
+            {rebuild.edit ? "読む画面で書き換えたバージョンも重ねたままビルドし直します。" : null}
           </Text>
           <Button
             leftSection={<Glyph icon={actionIcons.rebuild} />}
             onClick={onRebuild}
-            disabled={rebuild.sending}
+            disabled={rebuild.sending || rebuild.operation !== "" || invalid.length > 0}
             style={{ flex: "none" }}
           >
             ビルドし直す
           </Button>
         </Group>
+        {invalid.length > 0 ? (
+          <Alert color="warning" aria-label="受け取れない値">
+            {invalid.map((name) => `--${name}`).join("、")}{" "}
+            に、コンポーネントが受け取れない値が入っています。直すか空にするまで、ビルドし直せません。
+          </Alert>
+        ) : null}
+        <RunningOperationNote operation={rebuild.operation} blocked="ビルドし直せません" />
         <RecordRebuild choice={rebuild} disabled={rebuild.sending} />
         {rebuild.notice ? (
           <Text size="sm" role="status">
@@ -82,6 +100,7 @@ export function RebuildControls({
         {rebuild.error ? (
           <Alert color="danger" aria-label="ビルドし直しの失敗">
             {rebuild.error}
+            {rebuild.cause ? causePlaces[rebuild.cause] : null}
             <ErrorDetail text={rebuild.errorDetail ?? ""} />
           </Alert>
         ) : null}

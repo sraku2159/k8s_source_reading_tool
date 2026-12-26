@@ -429,6 +429,76 @@ func TestRestoreAfterACrashBeforeTheRestart(t *testing.T) {
 	}
 }
 
+// バックエンドを起動し直したあと、同じ内容で起動すると、前のビルドを使う。内容が変わったものと、記録を残したあとに別のビルドを
+// したものは、ビルドし直す。
+func TestStartReusesTheBuildsAfterTheBackendRestarts(t *testing.T) {
+	stop := func(ctx context.Context, t *testing.T, h *harness) {
+		if err := h.cluster.Stop(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		before func(context.Context, *testing.T, *harness)
+		change func(*harness)
+		ref    string
+		reset  []domain.ComponentName
+		// built は、2回目の起動でビルドするコンポーネント。
+		built []domain.ComponentName
+	}{
+		{name: "the same version", ref: "v1.37.0"},
+		{name: "the cluster was stopped", before: stop, ref: "v1.37.0"},
+		{name: "another version", ref: "v1.36.0", built: names()},
+		{name: "the settings are reset", ref: "v1.37.0", reset: []domain.ComponentName{kcm}, built: []domain.ComponentName{kcm}},
+		{name: "another Go version", ref: "v1.37.0", built: names(), change: func(h *harness) {
+			rules := h.config.GoVersions()
+			rules.Replacements = []domain.GoReplacement{{Before: "99.0.0", Use: "99.0.0", Reason: "試験用"}}
+			h.config.GoVersions = func() domain.GoVersionRules { return rules }
+		}},
+		{name: "built after the record", ref: "v1.37.0", built: []domain.ComponentName{kcm}, before: func(ctx context.Context, t *testing.T, h *harness) {
+			plans := h.observed.planList(kcm)
+			if err := h.runtime.Build(ctx, kcm, plans[len(plans)-1], domain.Settings{}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := testContext(t)
+			h := newHarness(t, upstreamDefault())
+			f := recordStarts(t, h)
+			if _, err := h.start(ctx, tag("v1.37.0")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{Flags: map[string]string{"v": "4"}}); err != nil {
+				t.Fatal(err)
+			}
+			if c.before != nil {
+				c.before(ctx, t, h)
+			}
+			if c.change != nil {
+				c.change(h)
+			}
+			restartAndRestore(t, h, f)
+			before := map[domain.ComponentName]int{}
+			for _, name := range names() {
+				before[name] = h.observed.buildCount(name)
+			}
+			if _, err := h.cluster.Start(ctx, domain.StartSpec{Pins: kubernetesAt(c.ref), ResetSettings: c.reset}); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range names() {
+				got, want := h.observed.buildCount(name)-before[name], 0
+				if slices.Contains(c.built, name) {
+					want = 1
+				}
+				if got != want {
+					t.Errorf("built %s %d times after the restart, want %d", name, got, want)
+				}
+			}
+		})
+	}
+}
+
 // 変えた設定値は、参照先を変えて起動しても残り、起動の前の見込みに出る。戻すと指定したコンポーネントだけ、デフォルトに戻る。
 func TestStartKeepsOrResetsSettings(t *testing.T) {
 	changed := domain.Settings{Flags: map[string]string{"proxy-mode": "nftables"}}

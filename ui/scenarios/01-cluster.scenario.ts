@@ -178,7 +178,7 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
   expect(deploymentUid(name)).toBe(created.uid);
   try {
     const region = await openSettings(page, "kube-apiserver");
-    await expect(region.getByLabel("変えた値")).toContainText("値は変えていません。");
+    await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
     await rebuildOnPage(region);
     // kube-apiserver が止まっているあいだに、kube-controller-manager と kube-scheduler がリースを更新できずに
     // 終わることがある（renew deadline は10秒）。終わっても、クラスタを起動し直さずに、自動で起動し直されて

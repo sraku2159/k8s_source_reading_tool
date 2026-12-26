@@ -159,7 +159,9 @@ export function describePoint(d: ProbeDefinition, unplaced = false): string {
       if (d.line !== 0n) {
         return `${d.file} の ${d.line.toString()} 行目`;
       }
-      return unplaced ? `${d.file} の行（今のビルドのソースで行が決まらない）` : `${d.file} の、書き換えた版にはない行`;
+      return unplaced
+        ? `${d.file} の行（今のビルドのソースで行が決まらない）`
+        : `${d.file} の、書き換えたバージョンにはない行`;
   }
 }
 
@@ -249,7 +251,7 @@ export function probeLabels(p: ListedProbe): string[] {
     labels.push("定義を書いたときのコミットと今のビルドのコミットが違うので使わない");
   }
   if (p.notInEdit) {
-    labels.push("今のビルドに重ねた版でこの行を書き換えたか消したので使わない");
+    labels.push("今のビルドに重ねたバージョンでこの行を書き換えたか消したので使わない");
   }
   if (isUnplaced(p)) {
     labels.push(p.added ? "今のビルドのソースに見つからない" : "今のビルドのソースに置けないので使わない");
@@ -275,7 +277,9 @@ export function canEditProbe(p: ListedProbe): boolean {
 
 /** 直せない定義の「直す」「コピーして足す」に出す理由。直せるなら undefined。 */
 export function editBlockedReason(p: ListedProbe): string | undefined {
-  return canEditProbe(p) ? undefined : "この版にない行の定義なので直せません。版のソースで行を選んで足し直してください";
+  return canEditProbe(p)
+    ? undefined
+    : "このバージョンにない行の定義なので直せません。バージョンのソースで行を選んで足し直してください";
 }
 
 /** 一覧の観測する箇所を見分けるキー（出どころと ID）。外した組み込みと、同じ ID の足した定義が並ぶことがある。 */

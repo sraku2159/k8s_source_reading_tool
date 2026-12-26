@@ -124,6 +124,65 @@ func TestPruneTraces(t *testing.T) {
 	}
 }
 
+// Keeping は、トレースがいつ消えるかを、Prune が消すものと同じ決まりで返す。
+func TestTraceKeeping(t *testing.T) {
+	ctx := t.Context()
+	traces := tracestorefake.New()
+	goals := newPlainGoals(t)
+	expired := versionedTrace(t, traces, 0, "v1") // v1 は 2日目に使われなくなる
+	linked := versionedTrace(t, traces, 1, "v1")
+	recent := versionedTrace(t, traces, 2, "v2") // v2 は 10日目に使われなくなる
+	current := versionedTrace(t, traces, 10, "")
+	if err := goals.AddTrace(ctx, createGoal(t, goals, "Pod ができるまで"), linked); err != nil {
+		t.Fatal(err)
+	}
+	r := newRetention(t, traces, goals, nil, retentionStart.AddDate(0, 0, 11), nil)
+	week := usecase.DefaultTraceRetention
+	for id, want := range map[domain.TraceID]usecase.TraceKeeping{
+		expired: {State: usecase.TraceScheduled, ExpiresAt: retentionStart.AddDate(0, 0, 2).Add(week), After: week},
+		recent:  {State: usecase.TraceScheduled, ExpiresAt: retentionStart.AddDate(0, 0, 10).Add(week), After: week},
+		linked:  {State: usecase.TraceLinked, After: week},
+		current: {State: usecase.TraceInUse, After: week},
+	} {
+		if got, err := r.Keeping(ctx, id); err != nil || got != want {
+			t.Errorf("Keeping(%s) = %+v, %v, want %+v", id, got, err, want)
+		}
+	}
+	if _, err := r.Keeping(ctx, "trace-404"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Keeping(unknown) = %v, want ErrNotFound", err)
+	}
+}
+
+// 前の版に戻しただけで、まだ記録していないトレースは、消えないが、期限は前に決まったまま。別の版に替えるとすぐに消えうるので、「使っている
+// 版」と分けて返す。
+func TestTraceKeepingOfTheRunningVersion(t *testing.T) {
+	traces := tracestorefake.New()
+	goals := newPlainGoals(t)
+	back := versionedTrace(t, traces, 0, "v1")
+	versionedTrace(t, traces, 2, "v2")
+	running := func() (usecase.TraceVersion, bool) {
+		return usecase.TraceVersion{Commit: "aaa", Edits: map[domain.ComponentName]domain.EditVersionID{"kube-scheduler": "v1"}}, true
+	}
+	now := retentionStart.AddDate(0, 0, 30)
+	week := usecase.DefaultTraceRetention
+	expires := retentionStart.AddDate(0, 0, 2).Add(week)
+	for _, tt := range []struct {
+		name    string
+		running func() (usecase.TraceVersion, bool)
+		want    usecase.TraceKeepState
+	}{
+		{"running", running, usecase.TraceRunning},
+		{"another version", nil, usecase.TraceScheduled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			want := usecase.TraceKeeping{State: tt.want, ExpiresAt: expires, After: week}
+			if got, err := newRetention(t, traces, goals, nil, now, tt.running).Keeping(t.Context(), back); err != nil || got != want {
+				t.Errorf("Keeping = %+v, %v, want %+v", got, err, want)
+			}
+		})
+	}
+}
+
 // 今動いている版のトレースは、一番新しいトレースと版が違っても消さない（前の版に戻してビルドし直したとき）。
 func TestPruneKeepsRunningVersion(t *testing.T) {
 	traces := tracestorefake.New()

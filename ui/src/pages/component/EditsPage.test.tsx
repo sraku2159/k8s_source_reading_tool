@@ -39,8 +39,8 @@ describe("EditsPage", () => {
     });
     renderAt(routes, url, transport);
 
-    const traced = await screen.findByRole("region", { name: "トレースを取った版" });
-    const card = within(traced).getByRole("article", { name: "版 traced000000" });
+    const traced = await screen.findByRole("region", { name: "トレースを取ったバージョン" });
+    const card = within(traced).getByRole("article", { name: "バージョン traced000000" });
     expect(card.textContent).toContain("ログを足した");
     expect(card.textContent).toContain("に人が作成");
     expect(within(card).getByRole("list", { name: "書き換えたファイル" }).textContent).toContain(
@@ -59,13 +59,13 @@ describe("EditsPage", () => {
     fireEvent.click(within(card).getByRole("button", { name: "残りの 2 件も出す" }));
     expect(links()).toHaveLength(7);
 
-    const untraced = screen.getByRole("region", { name: "トレースを取っていない版" });
-    expect(untraced.textContent).toContain("トレースを取っていない版（1 件）");
+    const untraced = screen.getByRole("region", { name: "トレースを取っていないバージョン" });
+    expect(untraced.textContent).toContain("トレースを取っていないバージョン（1 件）");
     const open = within(untraced).getByRole("button", { name: "開いて見る" });
     expect(open.getAttribute("aria-expanded")).toBe("false");
     expect(within(untraced).queryByRole("article")).toBeNull();
     fireEvent.click(open);
-    expect(within(untraced).getByRole("article", { name: "版 untraced0000" })).toBeTruthy();
+    expect(within(untraced).getByRole("article", { name: "バージョン untraced0000" })).toBeTruthy();
     expect(within(untraced).getByRole("button", { name: "閉じる" }).getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -74,12 +74,12 @@ describe("EditsPage", () => {
       sourceEdits: { listSourceEdits: () => ({ edits: [edits[1] ?? {}] }) },
     });
     renderAt(routes, url, transport);
-    expect(await screen.findByText(/トレースを取った版はまだありません/)).toBeTruthy();
+    expect(await screen.findByText(/トレースを取ったバージョンはまだありません/)).toBeTruthy();
   });
 
   it("says there is no version yet", async () => {
     renderAt(routes, url, createFakeTransport());
-    expect(await screen.findByText("まだ版はありません。")).toBeTruthy();
+    expect(await screen.findByText("まだバージョンはありません。")).toBeTruthy();
   });
 
   it("says the component is not built yet", async () => {
@@ -91,7 +91,7 @@ describe("EditsPage", () => {
       },
     });
     renderAt(routes, url, transport);
-    expect(await screen.findByText(/まだビルドしていないので、版はありません/)).toBeTruthy();
+    expect(await screen.findByText(/まだビルドしていないので、バージョンはありません/)).toBeTruthy();
   });
 
   it("shows why the versions could not be read", async () => {
@@ -103,6 +103,6 @@ describe("EditsPage", () => {
       },
     });
     renderAt(routes, url, transport);
-    expect((await screen.findByRole("alert")).textContent).toContain("版の一覧を読めませんでした");
+    expect((await screen.findByRole("alert")).textContent).toContain("バージョンの一覧を読めませんでした");
   });
 });

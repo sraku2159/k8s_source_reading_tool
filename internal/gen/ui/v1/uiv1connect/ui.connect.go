@@ -109,6 +109,9 @@ const (
 	TraceServiceListTracesProcedure = "/kaidoku.ui.v1.TraceService/ListTraces"
 	// TraceServiceGetTraceProcedure is the fully-qualified name of the TraceService's GetTrace RPC.
 	TraceServiceGetTraceProcedure = "/kaidoku.ui.v1.TraceService/GetTrace"
+	// TraceServiceGetTraceRetentionProcedure is the fully-qualified name of the TraceService's
+	// GetTraceRetention RPC.
+	TraceServiceGetTraceRetentionProcedure = "/kaidoku.ui.v1.TraceService/GetTraceRetention"
 	// TraceServiceGetStepValuesProcedure is the fully-qualified name of the TraceService's
 	// GetStepValues RPC.
 	TraceServiceGetStepValuesProcedure = "/kaidoku.ui.v1.TraceService/GetStepValues"
@@ -786,6 +789,9 @@ type TraceServiceClient interface {
 	// 知らない ID は not_found を返す。デフォルトでは、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
 	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
+	// 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
+	GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
@@ -834,6 +840,12 @@ func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(traceServiceMethods.ByName("GetTrace")),
 			connect.WithClientOptions(opts...),
 		),
+		getTraceRetention: connect.NewClient[v1.GetTraceRetentionRequest, v1.GetTraceRetentionResponse](
+			httpClient,
+			baseURL+TraceServiceGetTraceRetentionProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("GetTraceRetention")),
+			connect.WithClientOptions(opts...),
+		),
 		getStepValues: connect.NewClient[v1.GetStepValuesRequest, v1.GetStepValuesResponse](
 			httpClient,
 			baseURL+TraceServiceGetStepValuesProcedure,
@@ -877,6 +889,7 @@ func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 type traceServiceClient struct {
 	listTraces             *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
 	getTrace               *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
+	getTraceRetention      *connect.Client[v1.GetTraceRetentionRequest, v1.GetTraceRetentionResponse]
 	getStepValues          *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
 	startRecording         *connect.Client[v1.StartRecordingRequest, v1.StartRecordingResponse]
 	stopRecording          *connect.Client[v1.StopRecordingRequest, v1.StopRecordingResponse]
@@ -893,6 +906,11 @@ func (c *traceServiceClient) ListTraces(ctx context.Context, req *connect.Reques
 // GetTrace calls kaidoku.ui.v1.TraceService.GetTrace.
 func (c *traceServiceClient) GetTrace(ctx context.Context, req *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
 	return c.getTrace.CallUnary(ctx, req)
+}
+
+// GetTraceRetention calls kaidoku.ui.v1.TraceService.GetTraceRetention.
+func (c *traceServiceClient) GetTraceRetention(ctx context.Context, req *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error) {
+	return c.getTraceRetention.CallUnary(ctx, req)
 }
 
 // GetStepValues calls kaidoku.ui.v1.TraceService.GetStepValues.
@@ -933,6 +951,9 @@ type TraceServiceHandler interface {
 	// 知らない ID は not_found を返す。デフォルトでは、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
 	// （docs/decisions/0016-trace-filtering.md の扱い1）。
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
+	// 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
+	GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
@@ -977,6 +998,12 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(traceServiceMethods.ByName("GetTrace")),
 		connect.WithHandlerOptions(opts...),
 	)
+	traceServiceGetTraceRetentionHandler := connect.NewUnaryHandler(
+		TraceServiceGetTraceRetentionProcedure,
+		svc.GetTraceRetention,
+		connect.WithSchema(traceServiceMethods.ByName("GetTraceRetention")),
+		connect.WithHandlerOptions(opts...),
+	)
 	traceServiceGetStepValuesHandler := connect.NewUnaryHandler(
 		TraceServiceGetStepValuesProcedure,
 		svc.GetStepValues,
@@ -1019,6 +1046,8 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 			traceServiceListTracesHandler.ServeHTTP(w, r)
 		case TraceServiceGetTraceProcedure:
 			traceServiceGetTraceHandler.ServeHTTP(w, r)
+		case TraceServiceGetTraceRetentionProcedure:
+			traceServiceGetTraceRetentionHandler.ServeHTTP(w, r)
 		case TraceServiceGetStepValuesProcedure:
 			traceServiceGetStepValuesHandler.ServeHTTP(w, r)
 		case TraceServiceStartRecordingProcedure:
@@ -1046,6 +1075,10 @@ func (UnimplementedTraceServiceHandler) ListTraces(context.Context, *connect.Req
 
 func (UnimplementedTraceServiceHandler) GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetTrace is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetTraceRetention is not implemented"))
 }
 
 func (UnimplementedTraceServiceHandler) GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error) {

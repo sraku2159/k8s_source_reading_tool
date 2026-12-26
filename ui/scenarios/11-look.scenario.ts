@@ -209,6 +209,22 @@ test("狭い画面（390px）でも、全体図のすべてのコンポーネン
   expect(errors).toEqual([]);
 });
 
+test("[241] 狭い画面（390px）でも、部品の一覧の色の値が切れない", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dev/components");
+  const table = page.getByRole("table").filter({ hasText: "--kd-surface-app" });
+  await expect(table.first()).toBeVisible();
+  const cut = await table.evaluateAll((tables) =>
+    tables.flatMap((t) => {
+      const right = t.closest("section")?.getBoundingClientRect().right ?? 0;
+      return [...t.querySelectorAll("code")]
+        .filter((c) => c.getBoundingClientRect().right > right + 1)
+        .map((c) => c.textContent ?? "");
+    }),
+  );
+  expect(cut).toEqual([]);
+});
+
 test("見た目: スナップショットの中身", async ({ page, request }) => {
   test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);

@@ -97,7 +97,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
-	fs.DurationVar(&opts.traceRetention, "trace-retention", usecase.DefaultTraceRetention, "版が使われなくなってから、ゴールに結んでいないトレースを消すまでの時間")
+	fs.DurationVar(&opts.traceRetention, "trace-retention", usecase.DefaultTraceRetention, "バージョンが使われなくなってから、ゴールに結んでいないトレースを消すまでの時間")
 	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {

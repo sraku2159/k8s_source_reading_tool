@@ -13,8 +13,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	commonv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/common/v1"
 	tracev1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/trace/v1"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -427,4 +429,64 @@ func TestGetTraceAccesses(t *testing.T) {
 	for i := range want {
 		assertProtoEqual(t, got[i], want[i])
 	}
+}
+
+// keepingStub は、どのトレースにも同じ答えを返す httpapi.TraceRetention。
+type keepingStub struct {
+	keeping usecase.TraceKeeping
+	err     error
+}
+
+func (k keepingStub) Keeping(context.Context, domain.TraceID) (usecase.TraceKeeping, error) {
+	return k.keeping, k.err
+}
+
+func TestGetTraceRetention(t *testing.T) {
+	const week = 7 * 24 * time.Hour
+	expires := time.Date(2026, 12, 26, 2, 22, 23, 0, time.UTC)
+	for _, tt := range []struct {
+		name      string
+		retention httpapi.TraceRetention
+		want      *uiv1.TraceRetention
+	}{
+		{"traces are not removed", nil, nil},
+		{
+			"in use", keepingStub{keeping: usecase.TraceKeeping{State: usecase.TraceInUse, After: week}},
+			&uiv1.TraceRetention{State: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_IN_USE, After: durationpb.New(week)},
+		},
+		{
+			"running", keepingStub{keeping: usecase.TraceKeeping{State: usecase.TraceRunning, ExpiresAt: expires, After: week}},
+			&uiv1.TraceRetention{State: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_RUNNING, ExpiresAt: timestamppb.New(expires), After: durationpb.New(week)},
+		},
+		{
+			"scheduled", keepingStub{keeping: usecase.TraceKeeping{State: usecase.TraceScheduled, ExpiresAt: expires, After: week}},
+			&uiv1.TraceRetention{State: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_SCHEDULED, ExpiresAt: timestamppb.New(expires), After: durationpb.New(week)},
+		},
+		{
+			"linked", keepingStub{keeping: usecase.TraceKeeping{State: usecase.TraceLinked, After: week}},
+			&uiv1.TraceRetention{State: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_LINKED, After: durationpb.New(week)},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := retentionClient(t, tt.retention).GetTraceRetention(t.Context(), connect.NewRequest(&uiv1.GetTraceRetentionRequest{Id: "trace-1"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertProtoEqual(t, res.Msg.GetRetention(), tt.want)
+		})
+	}
+}
+
+func TestGetTraceRetentionErrors(t *testing.T) {
+	client := retentionClient(t, keepingStub{err: domain.ErrNotFound})
+	for id, want := range map[string]connect.Code{"": connect.CodeInvalidArgument, "trace-404": connect.CodeNotFound} {
+		if _, err := client.GetTraceRetention(t.Context(), connect.NewRequest(&uiv1.GetTraceRetentionRequest{Id: id})); connect.CodeOf(err) != want {
+			t.Errorf("GetTraceRetention(%q) = %v, want %v", id, err, want)
+		}
+	}
+}
+
+func retentionClient(t *testing.T, retention httpapi.TraceRetention) uiv1connect.TraceServiceClient {
+	t.Helper()
+	return newFixtureWith(t, objectsubmitterfake.New(), func(c *httpapi.Config) { c.Recording.Retention = retention }).traceClient()
 }

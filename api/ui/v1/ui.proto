@@ -76,6 +76,9 @@ service TraceService {
   // 知らない ID は not_found を返す。デフォルトでは、送信したデータに関係しない処理（Result.unrelated）のステップを除いて返す
   // （docs/decisions/0016-trace-filtering.md の扱い1）。
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+  // GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
+  // 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
+  rpc GetTraceRetention(GetTraceRetentionRequest) returns (GetTraceRetentionResponse);
   // GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
   // invalid_argument、知らないトレースやステップは not_found を返す。
   rpc GetStepValues(GetStepValuesRequest) returns (GetStepValuesResponse);
@@ -787,6 +790,37 @@ message GetTraceRequest {
 }
 message GetTraceResponse {
   Trace trace = 1;
+}
+
+message GetTraceRetentionRequest {
+  string id = 1;
+}
+message GetTraceRetentionResponse {
+  // retention は、このトレースがいつ自動で消えるか。古いバージョンのトレースを消さない起動なら持たない。
+  TraceRetention retention = 1;
+}
+
+// TraceRetention は、トレースがいつ自動で消えるか（usecase.TraceKeeping、docs/decisions/0029-source-edit-versions.md の案2）。
+message TraceRetention {
+  TraceRetentionState state = 1;
+  // expires_at は、消す期限。SCHEDULED と RUNNING だけが持つ。期限を過ぎた SCHEDULED のトレースは、次に記録を終えたときか、バックエンドを起動した
+  // ときに消える。
+  google.protobuf.Timestamp expires_at = 2;
+  // after は、バージョンが使われなくなってから消すまでの時間。
+  google.protobuf.Duration after = 3;
+}
+enum TraceRetentionState {
+  // 知らせない。サーバーは返さない。
+  TRACE_RETENTION_STATE_UNSPECIFIED = 0;
+  // IN_USE は、いま使っているバージョンのトレース。別のバージョンで記録を始めるまで、期限は決まらない。
+  TRACE_RETENTION_STATE_IN_USE = 1;
+  // SCHEDULED は、使われなくなったバージョンのトレース。期限を過ぎると消える。
+  TRACE_RETENTION_STATE_SCHEDULED = 2;
+  // LINKED は、ゴールに結んだトレース。自動では消えない。
+  TRACE_RETENTION_STATE_LINKED = 3;
+  // RUNNING は、使われなくなったことがあるが、いま動いているクラスタのバージョンなので、まだ消えないトレース。別のバージョンに
+  // 替えると SCHEDULED に戻り、期限を過ぎていればすぐに消える。
+  TRACE_RETENTION_STATE_RUNNING = 4;
 }
 
 message StartRecordingRequest {

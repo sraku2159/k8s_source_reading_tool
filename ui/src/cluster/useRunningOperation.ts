@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi, useDropped, useEvents } from "../api/ApiProvider";
 
 /** 進行中のあいだ、終わったかを確かめる間隔（ミリ秒）。操作は、最後の進み具合のイベントのあとに終わるので、イベントだけでは分からない。 */
@@ -19,7 +19,7 @@ export function operationLabel(operation: string): string {
 
 /** 進行中のクラスタの操作。 */
 export interface RunningOperation {
-  /** 操作の名前（GetStatusResponse.operation）。進行中の操作がないか、読めなければ空。 */
+  /** 操作の名前（GetStatusResponse.operation）。進行中の操作がないか、まだ一度も読めていなければ空。 */
   operation: string;
   /** 読み直す。 */
   reload: () => void;
@@ -27,13 +27,15 @@ export interface RunningOperation {
 
 /**
  * 進行中のクラスタの操作を返す。別の画面やタブで始めた操作も入る。開いたとき、手順の進み具合が届いたとき、イベントが欠けたときに
- * 読み、進行中のあいだは終わるまで読み直す。読めないときに操作を止めてしまわないように、読めなければ、進行中の操作はないとする
- * （進行中なら、始めるときにバックエンドが断る）。
+ * 読み、進行中のあいだは終わるまで読み直す。読めなければ前に読んだものを残し、進行中だったなら読めるまで読み直す（一度読めなかった
+ * だけで「進行中の操作はない」として、起動のボタンを押せるようにしないため）。
  */
 export function useRunningOperation(): RunningOperation {
   const { cluster } = useApi();
   const [operation, setOperation] = useState("");
   const [tick, setTick] = useState(0);
+  // 最後に読めた操作。読めなかったときに使う。
+  const known = useRef("");
   const reload = useCallback(() => setTick((t) => t + 1), []);
   useEvents("cluster-progress", reload);
   useDropped(reload);
@@ -44,6 +46,7 @@ export function useRunningOperation(): RunningOperation {
       if (controller.signal.aborted) {
         return;
       }
+      known.current = next;
       setOperation(next);
       if (next !== "") {
         timer = setTimeout(reload, pollInterval);
@@ -51,7 +54,7 @@ export function useRunningOperation(): RunningOperation {
     };
     cluster.getStatus({}, { signal: controller.signal }).then(
       (res) => show(res.operation),
-      () => show(""),
+      () => show(known.current),
     );
     return () => {
       controller.abort();

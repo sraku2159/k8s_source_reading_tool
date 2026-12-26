@@ -7,7 +7,9 @@ import { useLogs } from "../component/useLogs";
 import { causeLines } from "./causeLines";
 import { ChangedOptionsNote } from "./ChangedOptionsNote";
 import { describeFailure, describeKind, failureKind } from "./processFailure";
+import { ErrorDetail } from "../../ui/ErrorDetail";
 import { optionErrors } from "./refusedOptions";
+import { describeFailureReason } from "./failureReason";
 
 /** 失敗と一緒に出す、最後のログの行の数と、原因と見られる行の数。 */
 const lastLines = 8;
@@ -28,6 +30,7 @@ export function ProcessFailureAlert({
   launchArgs?: LaunchArgs;
 }) {
   const { heading, detail } = describeFailure(failure);
+  const reason = describeFailureReason(failure);
   // 実行のログは起動し直しても続くので、前のプロセスの行を除く。
   const all = useLogs(name, "run");
   const logs = { ...all, lines: linesSince(all.lines, failure.startedAt) };
@@ -42,11 +45,12 @@ export function ProcessFailureAlert({
           <strong>{kind.label}。</strong>
           {kind.note}
         </Text>
-        {failure.reason === "" ? null : (
-          <Text size="sm">
-            理由: <Code style={{ overflowWrap: "anywhere" }}>{failure.reason}</Code>
-          </Text>
-        )}
+        {reason ? (
+          <div>
+            <Text size="sm">理由: {reason.text}</Text>
+            <ErrorDetail text={reason.detail} />
+          </div>
+        ) : null}
         <ChangedOptionsNote
           name={name}
           settings={launchArgs?.settings}

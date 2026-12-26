@@ -214,7 +214,7 @@ func (s *Server) services(cfg Config) http.Handler {
 		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter, namespaces: cfg.Objects.Namespaces,
 		recording: cfg.Recording.Control, submissions: newSubmissions(cfg.Recording.Control), goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
 	}, limit))
-	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces}
+	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces, retention: cfg.Recording.Retention}
 	if cfg.Recording.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Recording.Overhead, s.ctx, &s.pending)
 	}
