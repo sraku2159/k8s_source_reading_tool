@@ -365,12 +365,12 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	}
 	att, err := r.attachPlan(ctx, plan, len(header.Startup) > 0)
 	if err != nil {
-		return nil, att.undo(ctx, err)
+		return nil, att.undo(ctx, &r.left, err)
 	}
 	header = r.withUnobserved(ctx, header, all, att.fitted)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
-		return nil, att.undo(ctx, fmt.Errorf("create trace: %w", err))
+		return nil, att.undo(ctx, &r.left, fmt.Errorf("create trace: %w", err))
 	}
 	if r.net != nil && len(att.nets) == 0 {
 		r.onError(fmt.Errorf("record trace %s: net observer attached to none of %v: %w", id, plan.components, domain.ErrNotFound))
@@ -448,13 +448,13 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 		return nil, fmt.Errorf("attach to %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
 	}
 	if fitted, err = setProbes(ctx, s, fitted); err != nil {
-		return nil, detachAfter(ctx, s, fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
+		return nil, rec.r.left.detachAfter(ctx, s, fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
 	}
 	unread = rec.settle(ctx, t, fitted)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if rec.closed {
-		return nil, detachAfter(ctx, s, rec.finished())
+		return nil, rec.r.left.detachAfter(ctx, s, rec.finished())
 	}
 	rec.setRolesLocked(t.Process.Component, probes)
 	rec.addLocked(s, t)
@@ -997,7 +997,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach net observer: %w", err))
 		}
 	}
-	if err := rec.captures.close(ctx, captureSessions); err != nil {
+	if err := rec.captures.close(ctx, captureSessions, &rec.r.left); err != nil {
 		detachErr = errors.Join(detachErr, err)
 	}
 	select {

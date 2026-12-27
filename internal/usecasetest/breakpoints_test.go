@@ -1,6 +1,7 @@
 package usecasetest_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -510,6 +511,61 @@ func TestBreakpointsClose(t *testing.T) {
 	}
 	if got := s.b.List(); len(got) != 0 {
 		t.Fatalf("List after Close = %+v", got)
+	}
+}
+
+// silentDebugger は、silent のデバッガを外す要求に、待つのをやめるまで応えないデバッガ。
+type silentDebugger struct {
+	port.Debugger
+	silent domain.ComponentName
+}
+
+func (d silentDebugger) Attach(ctx context.Context, p domain.Process) (port.DebugSession, error) {
+	s, err := d.Debugger.Attach(ctx, p)
+	return silentSession{DebugSession: s, silent: p.Component == d.silent}, err
+}
+
+type silentSession struct {
+	port.DebugSession
+	silent bool
+}
+
+func (s silentSession) Detach(ctx context.Context) error {
+	if s.silent {
+		<-ctx.Done()
+	}
+	return cmp.Or(ctx.Err(), s.DebugSession.Detach(ctx))
+}
+
+// 応えないエージェントが1つあっても、Close はほかのコンポーネントからデバッガを外す。外さないと、止まっていたコンポーネントが、次の
+// バックエンドまで止まったまま残る。
+func TestBreakpointsCloseWithASilentAgent(t *testing.T) {
+	for _, silent := range []domain.Process{bpKCM, bpEtcd} {
+		inner := debuggerfake.New(bpKCM, bpEtcd)
+		targets := &swappableTargets{}
+		targets.set(bpKCM, bpEtcd)
+		b, err := usecase.NewBreakpoints(usecase.BreakpointsConfig{
+			Debugger: silentDebugger{Debugger: inner, silent: silent.Component}, Targets: targets, Events: publisherfake.New(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := bpKCM
+		if silent == bpKCM {
+			other = bpEtcd
+		}
+		for _, p := range []domain.Process{bpKCM, bpEtcd} {
+			if _, err := b.Set(t.Context(), p.Component, bpLocation); err != nil {
+				t.Fatal(err)
+			}
+		}
+		resumed := inner.Hit(other, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{bpFrame}})
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		if err := b.Close(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Close with a silent agent of %s = %v, want DeadlineExceeded", silent.Component, err)
+		}
+		cancel()
+		waitClosed(t, resumed, fmt.Sprintf("%s did not resume while the agent of %s was silent", other.Component, silent.Component))
 	}
 }
 

@@ -224,7 +224,7 @@ func (rec *Recording) closeEnded(ctx context.Context, ts []captureTarget) {
 	}
 	rec.captures.sessions = kept
 	for _, s := range ended {
-		rec.captures.closing.Go(func() { rec.captures.closeEnded(context.WithoutCancel(ctx), s) })
+		rec.captures.closing.Go(func() { rec.captures.closeEnded(context.WithoutCancel(ctx), s, &rec.r.left) })
 	}
 	rec.mu.Unlock()
 	settled, cancel := context.WithTimeout(ctx, captureSettleLimit)
@@ -238,9 +238,10 @@ func (rec *Recording) closeEnded(ctx context.Context, ts []captureTarget) {
 	}
 }
 
-// closeEnded は、終わったプロセスのアタッチ s を外し、残りの通知を読み終える。外せなければ、そのエラーを覚える。
-func (run *captureRun) closeEnded(ctx context.Context, s captureAttachment) {
+// closeEnded は、終わったプロセスのアタッチ s を外し、残りの通知を読み終える。外せなければ、left に残し、そのエラーを覚える。
+func (run *captureRun) closeEnded(ctx context.Context, s captureAttachment, left *leftAttachments) {
 	if err := s.Close(ctx); err != nil {
+		left.add(captureDetacher{s.CaptureSession})
 		run.mu.Lock()
 		run.closeErrs = append(run.closeErrs, fmt.Errorf("close the capture of the ended %s: %w", s.component, err))
 		run.mu.Unlock()
@@ -266,8 +267,7 @@ func (r *Recorder) attachCapture(ctx context.Context, t captureTarget, maxBytes 
 		return nil, err
 	}
 	if err := s.SetPlan(ctx, capturePlan(t.functions, maxBytes)); err != nil {
-		_ = s.Close(context.WithoutCancel(ctx))
-		return nil, err
+		return nil, r.left.detachAfter(ctx, captureDetacher{s}, err)
 	}
 	return s, nil
 }
@@ -316,13 +316,14 @@ func (run *captureRun) result() ([]domain.CaptureMark, []domain.CaptureSkipMark)
 	return slices.Clone(run.marks), slices.Clone(run.skips)
 }
 
-// close は、sessions をすべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外す。記録の途中に外し始めたもの
+// close は、sessions をすべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外し、失敗したものは left に残す。記録の途中に外し始めたもの
 // （closeEnded）が終わるのも待ち、そのエラーも返す。sessions は、Stop を始めたあとに Recording.mu を持って写した run.sessions
 // （そのあとは増えない）。
-func (run *captureRun) close(ctx context.Context, sessions []captureAttachment) error {
+func (run *captureRun) close(ctx context.Context, sessions []captureAttachment, left *leftAttachments) error {
 	var errs []error
 	for _, s := range sessions {
 		if err := s.Close(ctx); err != nil {
+			left.add(captureDetacher{s.CaptureSession})
 			errs = append(errs, fmt.Errorf("close capture: %w", err))
 		}
 	}

@@ -14,9 +14,10 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// debuggerDetachLimit は、ブレークポイントの操作の後始末で、デバッガを外すのを待つ上限。待つあいだ、ほかのブレークポイントの操作も
-// 待つ。ふつうは1秒もかからない。バックエンドが終わるときの上限（10秒）の中で、この待ちのあとに Close が外せるよう、その半分にする。
-const debuggerDetachLimit = 5 * time.Second
+// debuggerDetachGrace は、操作を頼んだ相手がいなくなった（画面を閉じた、バックエンドが終わる）あと、デバッガを外し終えるのを待つ上限。
+// バックエンドが終わるときの上限（10秒）の中で、この待ちのあとに Close が外せるよう、その半分にする。相手がいるあいだは、アダプターの上限
+// （internal/adapter/debugger/agent）まで待つ。外したあとに観測する箇所を置き直すので、箇所が多いと10秒を超える。
+const debuggerDetachGrace = 5 * time.Second
 
 // BreakpointsConfig は Breakpoints の入力。
 type BreakpointsConfig struct {
@@ -652,16 +653,26 @@ func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
 }
 
 // Close は、すべてのコンポーネントからデバッガを外し（前に外せなかったものも外し直す）、ブレークポイントを忘れる。止まっていたものは
-// 動き出す。待つのは ctx が終わるまで。
+// 動き出す。待つのは ctx が終わるまで。コンポーネントごとに同時に外す。1つのエージェントが応えなくても、ほかを止めたまま残さないため。
 func (b *Breakpoints) Close(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// 先に忘れておき、消すものの状態の変化を配信しない。
 	clear(b.entries)
+	components := slices.Sorted(maps.Keys(b.attached))
+	failed := make([]error, len(components))
+	var wg sync.WaitGroup
+	for i, c := range components {
+		a := b.attached[c]
+		b.leave(ctx, c, a)
+		wg.Go(func() { failed[i] = a.session.Detach(ctx) })
+	}
+	wg.Wait()
 	var errs []error
-	for c, a := range b.attached {
-		if err := b.detachWithin(ctx, c, a); err != nil {
-			errs = append(errs, fmt.Errorf("detach from %s: %w", c, err))
+	for i, c := range components {
+		b.left(ctx, c, b.attached[c], failed[i])
+		if failed[i] != nil {
+			errs = append(errs, fmt.Errorf("detach from %s: %w", c, failed[i]))
 		}
 	}
 	return errors.Join(errs...)
@@ -781,31 +792,56 @@ func (b *Breakpoints) abandon(ctx context.Context, component domain.ComponentNam
 	delete(b.attached, component)
 }
 
-// detach は、debuggerDetachLimit を上限に、component からデバッガを外す（mu を持って呼ぶ）。操作を頼んだ相手がいなくなっていても
-// （ctx が終わっていても）外す。外さなければ、デバッガが付いたまま、だれも外せなくなる。
+// detach は、component からデバッガを外す（mu を持って呼ぶ）。操作を頼んだ相手がいなくなっても（ctx が終わっても）、
+// debuggerDetachGrace を上限に外す。外さなければ、デバッガが付いたまま、だれも外せなくなる。
 func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName, a *attachment) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), debuggerDetachLimit)
+	ctx, cancel := outlive(ctx, debuggerDetachGrace)
 	defer cancel()
 	return b.detachWithin(ctx, component, a)
+}
+
+// outlive は、ctx が終わってから grace だけ長く続くコンテキストを返す。
+func outlive(ctx context.Context, grace time.Duration) (context.Context, context.CancelFunc) {
+	longer, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() {
+		t := time.NewTimer(grace)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cancel()
+		case <-longer.Done():
+		}
+	})
+	return longer, func() { stop(); cancel() }
 }
 
 // detachWithin は、ctx が終わるまでを上限に、component からデバッガを外す（mu を持って呼ぶ）。止まっていれば、続きを実行し始めたことを
 // 配信する。外せなければ、次に外し直すまで attached に残す（attachment.leaving）。
 func (b *Breakpoints) detachWithin(ctx context.Context, component domain.ComponentName, a *attachment) error {
+	b.leave(ctx, component, a)
+	err := a.session.Detach(ctx)
+	b.left(ctx, component, a, err)
+	return err
+}
+
+// leave は、component からデバッガを外し始めることを記録し、置いていたブレークポイントの状態の変化を配信する（mu を持って呼ぶ）。
+func (b *Breakpoints) leave(ctx context.Context, component domain.ComponentName, a *attachment) {
 	a.leaving = true
 	for _, e := range b.ordered(component) {
 		before := e.view()
 		e.local = ""
 		b.changed(ctx, before, e)
 	}
-	err := a.session.Detach(ctx)
+}
+
+// left は、a を外した結果 err を記録する（mu を持って呼ぶ）。
+func (b *Breakpoints) left(ctx context.Context, component domain.ComponentName, a *attachment, err error) {
 	if err == nil {
 		delete(b.attached, component)
 	}
 	if a.stop != nil {
 		b.resumed(ctx, component, a)
 	}
-	return err
 }
 
 // resumed は、a が動き出したことを記録して配信する（mu を持って呼ぶ）。

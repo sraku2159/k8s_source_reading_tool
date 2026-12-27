@@ -68,22 +68,13 @@ type attachments struct {
 	fitted map[domain.ComponentName]domain.FittedProbes
 }
 
-// undo は、アタッチしたものを、追跡、接続の観測の順に外し、cause に外すときのエラーを足して返す。
-func (a attachments) undo(ctx context.Context, cause error) error {
+// undo は、アタッチしたものを、追跡、接続の観測の順に外し、cause に外すときのエラーを足して返す。外せなかったものは left に残す。
+func (a attachments) undo(ctx context.Context, left *leftAttachments, cause error) error {
 	for _, s := range a.sessions {
-		cause = detachAfter(ctx, s, cause)
+		cause = left.detachAfter(ctx, s, cause)
 	}
 	for _, s := range a.nets {
-		cause = detachAfter(ctx, s, cause)
-	}
-	return cause
-}
-
-// detachAfter は、cause で使わなくなったアタッチ s を外し、外すのにも失敗したらそのエラーを cause に足して返す。ctx が
-// 取り消されていても外す。
-func detachAfter(ctx context.Context, s interface{ Detach(context.Context) error }, cause error) error {
-	if err := s.Detach(context.WithoutCancel(ctx)); err != nil {
-		return fmt.Errorf("%w (and detach: %w)", cause, err)
+		cause = left.detachAfter(ctx, s, cause)
 	}
 	return cause
 }
