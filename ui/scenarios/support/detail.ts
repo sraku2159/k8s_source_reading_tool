@@ -7,7 +7,7 @@ import { deployment } from "./manifests";
 import { rpc } from "./rpc";
 
 /** コンポーネントのコンテナの名前の頭。コンテナの名前は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
-const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
+export const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
 
 /** コンテナの中でスナップショットのダンプを置くディレクトリ（cmd/kaidoku-dev/phase1.go の -snapshots）。 */
 const boxSnapshotDir = "/var/lib/kaidoku/snapshots";

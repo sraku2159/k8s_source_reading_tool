@@ -100,7 +100,8 @@ func (r *Runtime) eachBox(fn func(Box) error) error {
 	return errors.Join(errs...)
 }
 
-// errAbandonedBuild は、前のバックエンドが、ビルドの終わりを記録する前にいなくなったこと。
+// errAbandonedBuild は、前のバックエンドが、ビルドの終わりを記録する前にいなくなったこと。画面は、この文で見分けて、書き換えの誤りとは
+// 別の説明を出す（ui/src/pages/overview/BuildFailureAlert.tsx の isAbandonedBuild）。
 var errAbandonedBuild = errors.New("the backend restarted before this build finished; build the component again")
 
 // FailAbandonedBuilds は、前のバックエンドがビルドの途中（MarkBuildRunning と、InstallBuild か MarkBuildFailed のあいだ）で強制終了して、

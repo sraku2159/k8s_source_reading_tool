@@ -286,6 +286,7 @@ export function ClusterControls({
           opened={confirming?.op.confirm === "reset-data"}
           running={runningComponents(states)}
           stuck={unfinishedStops(states).stuck.map(({ name }) => name)}
+          unreadable={states.filter((s) => s.stateError !== "").map((s) => s.component)}
           operation={pending ? "" : operation}
           resetting={pending}
           failure={failure}

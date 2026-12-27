@@ -10,7 +10,7 @@ import (
 )
 
 // clusterState は、Cluster が覚えていて、操作の途中でも待たずに読めるもの（用意したソース、起動したプロセス、設定値など）。
-// 書き換えるのは、Cluster.lock を取った操作だけにする。failures、launches、unfinishedStops だけは、RelayStates が書き換える。どのメソッドも中で
+// 書き換えるのは、Cluster.lock を取った操作だけにする。failures、launches、unfinishedStops は RelayStates が、restartRetries は NoteRestartRetry が書き換える。どのメソッドも中で
 // ロックを取り、待たせるものを呼ばずに放すので、同時に呼んでよい。newClusterState で作る。
 type clusterState struct {
 	// mu は、changes のほかのすべてを守る。
@@ -37,6 +37,8 @@ type clusterState struct {
 	processes map[domain.ComponentName]domain.Process
 	// failures は、コンポーネントごとの、起動し直していないプロセスの失敗。
 	failures map[domain.ComponentName]ProcessFailure
+	// restartRetries は、コンポーネントごとの、自分で終わったあとの起動し直しを、もう一度試す時刻（Cluster.NoteRestartRetry）。
+	restartRetries map[domain.ComponentName]time.Time
 	// launches は、コンポーネントごとの、受け取った変化から分かる最後の起動。
 	launches map[domain.ComponentName]launch
 	// unfinishedStops は、コンポーネントごとの、プロセスを止め終えられない理由。止めている途中でなければ、ない。
@@ -85,6 +87,7 @@ func newClusterState(last LastStart) *clusterState {
 		launched:        map[domain.ComponentName]launchedBuild{},
 		processes:       map[domain.ComponentName]domain.Process{},
 		failures:        map[domain.ComponentName]ProcessFailure{},
+		restartRetries:  map[domain.ComponentName]time.Time{},
 		unfinishedStops: map[domain.ComponentName]string{},
 		launches:        map[domain.ComponentName]launch{},
 		fits:            map[domain.ComponentName]launchFit{},
@@ -281,6 +284,7 @@ func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	defer s.mu.Unlock()
 	s.started[name] = startedProcess{process: p}
 	s.processes[name] = p
+	delete(s.restartRetries, name)
 	if ps, ok := sourceOf(s.sources, name); ok {
 		s.launched[name] = launchedBuild{source: ps, settings: cloneSettings(s.settings[name])}
 	}
@@ -292,6 +296,7 @@ func (s *clusterState) clearStarted(name domain.ComponentName) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.started, name)
+	delete(s.restartRetries, name)
 }
 
 // setRestartFailed は、自分で終わった name の起動し直しに失敗したことを覚え、追跡の対象から外して、知らせる（notify）。起動し直しの
@@ -380,6 +385,23 @@ func (s *clusterState) recordFailure(change domain.StateChange) *ProcessFailure 
 	next.StartedAt = s.launches[change.Component].At
 	s.failures[change.Component] = *next
 	return next
+}
+
+// restartRetry は、name の起動し直しをもう一度試す時刻を返す。試さなければゼロ値。もう過ぎた時刻のこともある。
+func (s *clusterState) restartRetry(name domain.ComponentName) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.restartRetries[name]
+}
+
+// setRestartRetry は、name の起動し直しをもう一度試す時刻を at にする。そのあいだに利用者が止めたか、ビルドし直しているなら、もう
+// 試さないので、何もしない。
+func (s *clusterState) setRestartRetry(name domain.ComponentName, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.started[name]; ok {
+		s.restartRetries[name] = at
+	}
 }
 
 // unfinishedStop は、name のプロセスを止め終えられない理由を返す。なければ空。

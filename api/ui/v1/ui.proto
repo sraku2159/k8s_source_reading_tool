@@ -429,6 +429,9 @@ message ComponentState {
   ProcessFailure failure = 9;
   // launch_args は、最後の起動での引数の渡し方と、ツールが変えた引数と渡した環境変数。まだ起動していなければ載せない。
   LaunchArgs launch_args = 10;
+  // state_error は、GetStatus がこのコンポーネントの状態を読めなかった理由（コンテナのエージェントにつながらないなど）。読めなければ
+  // state、process、build は空で、動いているかは分からない。ほかのコンポーネントの状態は、いつもどおり返す。
+  string state_error = 11;
 }
 
 // LaunchArgs は、最後の起動での引数の渡し方（docs/decisions/0036-dynamic-capabilities.md の「合わせて起動するか、
@@ -478,6 +481,8 @@ message ProcessFailure {
   // started_at は、失敗したプロセスの起動を始めた時刻。実行のログから、前のプロセスの行を除くのに使う。バックエンドが起動を始めた
   // ときの変化を受け取っていなければ載せない。
   google.protobuf.Timestamp started_at = 3;
+  // retry_at は、リーダーを失って終わったコンポーネントの起動し直しに失敗し、このツールがもう一度試す時刻。試さなければ載せない。
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 message ListComponentsRequest {}

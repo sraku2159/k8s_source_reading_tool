@@ -26,6 +26,7 @@ func componentStateToProto(e usecase.ComponentStateEvent) *uiv1.ComponentState {
 		Edit:       e.Edit,
 		Failure:    processFailureToProto(e.Failure),
 		LaunchArgs: launchArgsToProto(e.LaunchArgs),
+		StateError: e.StateError,
 	}
 }
 
@@ -91,7 +92,7 @@ func processFailureToProto(f *usecase.ProcessFailure) *uiv1.ProcessFailure {
 	if f == nil {
 		return nil
 	}
-	out := &uiv1.ProcessFailure{Reason: f.Reason, StartedAt: commonproto.TimeToProto(f.StartedAt)}
+	out := &uiv1.ProcessFailure{Reason: f.Reason, StartedAt: commonproto.TimeToProto(f.StartedAt), RetryAt: commonproto.TimeToProto(f.RetryAt)}
 	if f.ExitCode != nil {
 		out.ExitCode = proto.Int32(int32(*f.ExitCode))
 	}

@@ -2,6 +2,7 @@ import { Badge, Group, NativeSelect, Stack, Title } from "@mantine/core";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { findState, componentStateLabel } from "../cluster/componentState";
 import { useComponentStates } from "../cluster/useComponentStates";
+import { UnreadableStates } from "../cluster/UnreadableStates";
 import { componentPagePath, componentPages } from "./component/componentPageLinks";
 import { BuildFailureAlert } from "./overview/BuildFailureAlert";
 import { ProcessFailureAlert } from "./overview/ProcessFailureAlert";
@@ -36,6 +37,7 @@ export function ComponentPage() {
         />
       ) : null}
       <UnfinishedStopAlert state={state} />
+      <UnreadableStates states={state ? [state] : []} />
       <FailureAlert failure={error} />
       <SubPageTabs />
       <Outlet />

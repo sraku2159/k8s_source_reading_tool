@@ -50,6 +50,9 @@ type LeaderLossConfig struct {
 	Targets TargetSource
 	// Tracing は、起動し直したことを記録の途中のトレースに伝える先。nil なら伝えない。
 	Tracing RestartListener
+	// OnRetry は、起動し直しに失敗して、at にもう一度試すときに呼ぶ。nil なら呼ばない。待つあいだに画面で知らせるためのもので、
+	// OnError と同じく、長く止めない。
+	OnRetry func(ctx context.Context, name domain.ComponentName, at time.Time)
 	// OnError は、起動し直すのに失敗したときや、上限（ErrRestartLimit）で起動し直さなかったときに呼ぶ。
 	// nil なら呼ばない。Watch が始めた goroutine から呼ぶので、長く止めない。
 	OnError func(error)
@@ -81,6 +84,7 @@ type LeaderLoss struct {
 	restarter ComponentRestarter
 	targets   TargetSource
 	tracing   RestartListener
+	onRetry   func(context.Context, domain.ComponentName, time.Time)
 	onError   func(error)
 	now       func() time.Time
 	limit     int
@@ -116,11 +120,15 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 		restarter: cfg.Restarter,
 		targets:   cfg.Targets,
 		tracing:   cfg.Tracing,
+		onRetry:   cfg.OnRetry,
 		onError:   cfg.OnError,
 		now:       cfg.Now,
 		limit:     cfg.RestartLimit,
 		window:    cfg.RestartWindow,
 		retryWait: cfg.RestartRetryWait,
+	}
+	if l.onRetry == nil {
+		l.onRetry = func(context.Context, domain.ComponentName, time.Time) {}
 	}
 	if l.onError == nil {
 		l.onError = func(error) {}
@@ -388,8 +396,10 @@ func (l *LeaderLoss) restartFailed(ctx context.Context, name domain.ComponentNam
 			return restarted, err
 		}
 		l.onError(fmt.Errorf("restart %s after losing leadership (attempt %d of %d, retry in %s): %w", name, attempt, l.limit, l.retryWait, err))
+		wait := time.After(l.retryWait)
+		l.onRetry(ctx, name, l.now().Add(l.retryWait))
 		select {
-		case <-time.After(l.retryWait):
+		case <-wait:
 		case <-ctx.Done():
 			return false, err
 		}

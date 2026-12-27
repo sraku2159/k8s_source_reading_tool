@@ -2,6 +2,7 @@ import { Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useComponentStates } from "../cluster/useComponentStates";
+import { UnreadableStates } from "../cluster/UnreadableStates";
 import { ClusterControls } from "./overview/ClusterControls";
 import { ComponentDiagram } from "./overview/ComponentDiagram";
 import { ComponentSummaryPanel } from "./overview/ComponentSummaryPanel";
@@ -45,6 +46,7 @@ export function OverviewPage() {
       {clusterSources.state === "loaded" ? <NotRestoredAlert problems={clusterSources.notRestored} /> : null}
       <ClusterControls list={list} clusterSources={clusterSources} states={states} />
       <UnfinishedStopsNotice states={states} />
+      <UnreadableStates states={states} />
       <FailureAlert failure={error} />
       <Diagram list={list} states={states} position={position} pace={pace} pins={pins} outside={outside} />
       <SummaryPanel list={list} states={states} position={position} skew={skew} />

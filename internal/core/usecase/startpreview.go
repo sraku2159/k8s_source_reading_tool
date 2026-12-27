@@ -115,6 +115,11 @@ func (p *StartPreviewer) Preview(ctx context.Context, pins domain.SourcePins) (S
 	if err != nil {
 		return fail(err)
 	}
+	for _, s := range states {
+		if s.StateError != "" {
+			return fail(errors.New(s.StateError)) // 動いているかと最後のビルドが分からないと、見込みを間違える。
+		}
+	}
 	last := p.cfg.Cluster.Sources()
 	planned := plannedReferences(defs, sources, pins, func(name domain.ComponentName, rule domain.DependencyRule, from domain.SourceSpec) domain.PlannedReference {
 		return p.followed(ctx, name, rule, from, last)

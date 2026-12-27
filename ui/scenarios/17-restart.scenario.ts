@@ -13,7 +13,7 @@ import {
   statesOf,
   waitAllState,
 } from "./support/component";
-import { deleteSnapshots, resume, stoppedComponents, waitNoRecording } from "./support/detail";
+import { boxPrefix, deleteSnapshots, resume, stoppedComponents, waitNoRecording } from "./support/detail";
 import { componentSelect, snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox, readGoal } from "./support/goals";
@@ -227,4 +227,27 @@ test("[250] バックエンドを起動し直したあと、同じバージョ�
     expect(seen, `${name} は起動し直している`).toContain("initializing");
     expect(seen, `${name} はビルドしていない`).not.toContain("building");
   }
+});
+
+test("1つのコンテナのエージェントにつながらなくても、ほかの状態は読め、戻ると「停止」になる", async ({ page }) => {
+  test.setTimeout(2 * startTimeoutMs);
+  const scheduler = "kube-scheduler";
+  const others = components.filter((c) => c !== scheduler);
+  const box = `${boxPrefix}${scheduler}-0`;
+  await openOverview(page);
+  await expect(componentState(page, scheduler)).toHaveText("起動中");
+  const notice = page.getByRole("alert").filter({ hasText: "状態を読めないコンポーネントがあります" });
+  execFileSync("docker", ["stop", box]);
+  try {
+    // 開いたままのページにも、読み直さなくても出る。
+    await expect(notice).toContainText(scheduler, { timeout: 60_000 });
+    await expect(componentState(page, scheduler)).toHaveText("不明");
+    for (const name of others) {
+      await expect(componentState(page, name)).toHaveText("起動中");
+    }
+  } finally {
+    execFileSync("docker", ["start", box]);
+  }
+  await expect(componentState(page, scheduler)).toHaveText("停止", { timeout: 2 * 60_000 });
+  await expect(notice).toHaveCount(0);
 });

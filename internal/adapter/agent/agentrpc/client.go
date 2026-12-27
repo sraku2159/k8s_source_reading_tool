@@ -50,7 +50,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 func call[Req, Res any](ctx context.Context, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error), msg *Req) (*Res, error) {
 	res, err := fn(ctx, connect.NewRequest(msg))
 	if err != nil {
-		return nil, fromConnectError(err)
+		return nil, fromCallError(ctx, err)
 	}
 	return res.Msg, nil
 }

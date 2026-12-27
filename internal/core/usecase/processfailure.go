@@ -16,6 +16,8 @@ type ProcessFailure struct {
 	ExitCode *int `json:"exitCode,omitempty"`
 	// StartedAt は、失敗したプロセスの起動を始めた時刻（launch）。変化を受け取っていなければ時刻のゼロ値。
 	StartedAt time.Time `json:"startedAt,omitzero"`
+	// RetryAt は、このツールが起動し直しをもう一度試す時刻（Cluster.NoteRestartRetry）。試さなければゼロ値。
+	RetryAt time.Time `json:"retryAt,omitzero"`
 }
 
 // launch は、コンポーネントの最後の起動。State は最後に受け取った変化の状態、At は起動を始めた時刻（受け取っていなければゼロ値）。

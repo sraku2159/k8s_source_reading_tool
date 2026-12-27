@@ -478,10 +478,28 @@ func (h *leaderLossHarness) waitErrors(n int) []error {
 	return nil
 }
 
-// 起動し直したプロセスが、準備ができる前に終わっても（ポートがまだ空いていないなど）、少し待って試し直し、マークを1つ残す。
+// 起動し直したプロセスが、準備ができる前に終わっても（ポートがまだ空いていないなど）、少し待って試し直し、マークを1つ残す。待っている
+// あいだは、もう一度試す時刻を失敗と一緒に返す。
 func TestLeaderLossRetriesAFailedRestart(t *testing.T) {
 	ctx := testContext(t)
-	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartRetryWait: 10 * time.Millisecond})
+	var retryAt, told time.Time
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartRetryWait: 200 * time.Millisecond}, func(h *harness, cfg *usecase.LeaderLossConfig) {
+		cfg.OnRetry = func(ctx context.Context, name domain.ComponentName, at time.Time) {
+			retryAt = at
+			if err := h.cluster.NoteRestartRetry(ctx, name, at); err != nil {
+				t.Errorf("NoteRestartRetry: %v", err)
+			}
+			states, err := h.cluster.Status(ctx)
+			if err != nil {
+				t.Errorf("Status: %v", err)
+			}
+			for _, s := range states {
+				if s.Component == string(name) && s.Failure != nil {
+					told = s.Failure.RetryAt
+				}
+			}
+		}
+	})
 	old := processOf(h.cluster.Targets(), kcm)
 	if err := h.runtime.ExitOnNextRelease(kcm); err != nil {
 		t.Fatal(err)
@@ -492,6 +510,9 @@ func TestLeaderLossRetriesAFailedRestart(t *testing.T) {
 	h.waitNewProcess(kcm, old)
 	if errs := h.errs.all(); len(errs) != 1 {
 		t.Errorf("errors = %v, want the one failed attempt", errs)
+	}
+	if retryAt.IsZero() || !told.Equal(retryAt) {
+		t.Errorf("Status said the restart is tried again at %v, want %v", told, retryAt)
 	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		if marks, _ := h.restarts.calls(); len(marks) == 1 {

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
@@ -22,6 +24,11 @@ func watchLeaderLoss(ctx context.Context, cluster *usecase.Cluster, catalog port
 		Restarter: rereadingRestarter{ComponentRestarter: cluster, store: store, log: log},
 		Targets:   cluster,
 		Tracing:   restartListener(recording),
+		OnRetry: func(ctx context.Context, name domain.ComponentName, at time.Time) {
+			if err := cluster.NoteRestartRetry(ctx, name, at); err != nil {
+				log.Warn("tell that the component restarts again", "component", name, "err", err)
+			}
+		},
 		OnError: func(err error) {
 			log.Error("restart a component that lost leadership", "err", err)
 		},

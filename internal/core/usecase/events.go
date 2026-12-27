@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -109,8 +110,9 @@ type ComponentStateEvent struct {
 	Process string `json:"process"`
 	Build   string `json:"build"`
 	// BuildError は、最後のビルドが失敗したときの原因の要約。詳しい原因はビルドのログで示す。
-	BuildError string    `json:"buildError,omitempty"`
-	Time       time.Time `json:"time"`
+	BuildError string `json:"buildError,omitempty"`
+	// Time は、この状態になった（Cluster.Status では、読んだ）時刻。ゼロ値なら載せず、受け取る側は、前に届いたものと新しさを比べない。
+	Time time.Time `json:"time,omitzero"`
 	// Reason は変化の理由（domain.StateChange.Reason）。Process が domain.StateShuttingDown なら、プロセスを止め終えられない
 	// 理由で、Cluster.Status も、止め終えるまでこれを返す。ほかの状態では、Cluster.Status の返す行では空。
 	Reason string `json:"reason,omitempty"`
@@ -122,6 +124,9 @@ type ComponentStateEvent struct {
 	Edit string `json:"edit,omitempty"`
 	// Failure は、プロセスの起動か実行に失敗したままのときの、その失敗。ビルドだけの失敗（BuildError）では nil。
 	Failure *ProcessFailure `json:"failure,omitempty"`
+	// StateError は、Cluster.Status がこのコンポーネントの状態を読めなかった理由（コンテナのエージェントにつながらないなど）。
+	// 読めれば空。読めなければ、State、Process、Build は空で、動いているかは分からない。
+	StateError string `json:"stateError,omitempty"`
 	// LaunchArgs は、最後の起動での引数の渡し方と、ツールが変えた引数と渡した環境変数。まだ起動していなければ nil。
 	LaunchArgs *LaunchArgsEvent `json:"launchArgs,omitempty"`
 }
@@ -243,32 +248,78 @@ func stepValue[T any](ctx context.Context, r progressReporter, s Step, target st
 	return v, nil
 }
 
+// stateReadTimeout は、Status が1つのコンポーネントの状態を待つ上限。応えないエージェントが、ほかの状態を待たせ続けないようにする。
+const stateReadTimeout = 5 * time.Second
+
 // Status は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図のページを開いたとき（開き直したとき）に、
 // RelayStates の配信を待たずに今の表示を出すために使う。操作の途中でも待たずに答える。
 // 失敗したプロセスの理由と終了コード（ProcessFailure）と、プロセスを止め終えられない理由は、RelayStates が受け取った変化から答える。
+// 状態を読めないコンポーネントがあっても、ほかの状態は返し、読めない理由をその行に入れる（ComponentStateEvent.StateError）。
+// エラーを返すのは、コンポーネントの一覧を読めないときと、ctx が終わったとき。
 func (c *Cluster) Status(ctx context.Context) ([]ComponentStateEvent, error) {
 	order, err := c.startOrder(ctx)
 	if err != nil {
 		return nil, err
 	}
 	now := c.now()
-	out := make([]ComponentStateEvent, 0, len(order))
-	for _, name := range order {
-		state, err := c.processes.State(ctx, name)
-		if err != nil {
-			return nil, fmt.Errorf("state of %s: %w", name, err)
-		}
-		build, err := c.builds.LastBuild(ctx, name)
-		if err != nil {
-			return nil, fmt.Errorf("last build of %s: %w", name, err)
-		}
-		reason := ""
-		if state == domain.StateShuttingDown {
-			reason = c.state.unfinishedStop(name)
-		}
-		out = append(out, componentStateEvent(name, state, build, c.state.edit(name), now, reason, currentFailure(c.state.failure(name), state, build), c.currentFit(name)))
+	out := make([]ComponentStateEvent, len(order))
+	var wg sync.WaitGroup
+	for i, name := range order {
+		wg.Go(func() { out[i] = c.currentState(ctx, name, now) })
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("states of the components: %w", err)
 	}
 	return out, nil
+}
+
+// currentState は、name の今の状態を、Status の1行にして返す。
+func (c *Cluster) currentState(ctx context.Context, name domain.ComponentName, now time.Time) ComponentStateEvent {
+	ctx, cancel := context.WithTimeout(ctx, stateReadTimeout)
+	defer cancel()
+	state, build, err := c.readState(ctx, name)
+	reason := ""
+	if state == domain.StateShuttingDown {
+		reason = c.state.unfinishedStop(name)
+	}
+	failure := c.withRetry(name, currentFailure(c.state.failure(name), state, build))
+	e := componentStateEvent(name, state, build, c.state.edit(name), now, reason, failure, c.currentFit(name))
+	if err != nil {
+		e.StateError = err.Error()
+	}
+	return e
+}
+
+func (c *Cluster) readState(ctx context.Context, name domain.ComponentName) (domain.ComponentState, domain.BuildStatus, error) {
+	state, err := c.processes.State(ctx, name)
+	if err != nil {
+		return "", domain.BuildStatus{}, fmt.Errorf("state of %s: %w", name, err)
+	}
+	build, err := c.builds.LastBuild(ctx, name)
+	if err != nil {
+		return "", domain.BuildStatus{}, fmt.Errorf("last build of %s: %w", name, err)
+	}
+	return state, build, nil
+}
+
+// withRetry は、name の失敗 f に、起動し直しをもう一度試す時刻（NoteRestartRetry）を入れたものを返す。f が nil なら nil。
+func (c *Cluster) withRetry(name domain.ComponentName, f *ProcessFailure) *ProcessFailure {
+	at := c.state.restartRetry(name)
+	if f == nil || !c.now().Before(at) {
+		return f
+	}
+	out := *f
+	out.RetryAt = at
+	return &out
+}
+
+// NoteRestartRetry は、自分で終わった name の起動し直し（RestartFailed）に失敗し、at にもう一度試すことを、その失敗と一緒に
+// 画面に出す（ProcessFailure.RetryAt）。待っているあいだは、ほかの操作もできるので、進行中の操作（Restarting）にはしない。
+func (c *Cluster) NoteRestartRetry(ctx context.Context, name domain.ComponentName, at time.Time) error {
+	c.state.setRestartRetry(name, at)
+	// 失敗したときの変化は、RelayStates があとから配信することがある。古いものとして捨てられないように、時刻を載せない。
+	return publish(ctx, c.events, domain.UIEventComponentState, c.currentState(ctx, name, time.Time{}))
 }
 
 // RelayStates は、ProcessSupervisor の状態の変化を、domain.UIEventComponentState のイベントとして
@@ -294,7 +345,7 @@ func (c *Cluster) RelayStates(ctx context.Context) (<-chan error, error) {
 				reason = unfinished
 			}
 			err := publish(ctx, c.events, domain.UIEventComponentState,
-				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, reason, failure, c.currentFit(change.Component)))
+				componentStateEvent(change.Component, change.State, change.Build, c.state.edit(change.Component), change.Time, reason, c.withRetry(change.Component, failure), c.currentFit(change.Component)))
 			if err != nil && first == nil && ctx.Err() == nil {
 				first = err
 			}

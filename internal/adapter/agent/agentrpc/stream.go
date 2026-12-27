@@ -92,7 +92,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 	stream, err := open(sctx)
 	if err != nil {
 		cancel()
-		return agent.Feed[T]{}, fromConnectError(err)
+		return agent.Feed[T]{}, fromCallError(sctx, err)
 	}
 	if !stream.Receive() {
 		err := stream.Err()
@@ -103,7 +103,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 			close(out)
 			return agent.Feed[T]{C: out}, nil
 		}
-		return agent.Feed[T]{}, fromConnectError(err)
+		return agent.Feed[T]{}, fromCallError(sctx, err)
 	}
 	first := stream.Msg()
 	out := make(chan T)
@@ -142,7 +142,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 				return
 			}
 		}
-		cut = fromConnectError(stream.Err())
+		cut = fromCallError(sctx, stream.Err())
 	}()
 	return agent.Feed[T]{C: out, Cut: func() error { return cut }}, nil
 }
