@@ -14,6 +14,7 @@ import (
 
 	sourcecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -748,5 +749,48 @@ func TestStatusTellsWhyTheProcessFailed(t *testing.T) {
 	}
 	if err := stopRelay(); err != nil {
 		t.Fatalf("relay: %v", err)
+	}
+}
+
+// checkedStop は、止める前に check を呼ぶ port.ProcessSupervisor。
+type checkedStop struct {
+	port.ProcessSupervisor
+	check func(domain.ComponentName)
+}
+
+func (s checkedStop) Stop(ctx context.Context, name domain.ComponentName) error {
+	s.check(name)
+	return s.ProcessSupervisor.Stop(ctx, name)
+}
+
+// TestTargetsWhileAnotherVersionStarts は、違うバージョンで起動し直すあいだ、まだ止めていないプロセスを、起動したときのソースと
+// 組にして返すことを確かめる。新しいソースと組にすると、そのあいだに始めた記録が、違う行を観測する。
+func TestTargetsWhileAnotherVersionStarts(t *testing.T) {
+	ctx := testContext(t)
+	h := newHarness(t, upstreamDefault())
+	parts := newSwitchable(h)
+	if _, err := h.start(ctx, tag("v1.37.0")); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	old := map[domain.Process]usecase.Target{}
+	for _, tg := range h.cluster.Targets() {
+		old[tg.Process] = tg
+	}
+	stops := 0
+	broken := h.config
+	broken.Processes = checkedStop{ProcessSupervisor: broken.Processes, check: func(name domain.ComponentName) {
+		stops++
+		for _, tg := range h.cluster.Targets() {
+			if tg != old[tg.Process] {
+				t.Errorf("target while %s stops = %+v, want the source it was launched from %+v", name, tg, old[tg.Process])
+			}
+		}
+	}}
+	parts.use(broken)
+	if _, err := h.start(ctx, tag("v1.36.0")); err != nil {
+		t.Fatalf("Start of another version: %v", err)
+	}
+	if stops != len(names()) {
+		t.Errorf("stopped %d components, want %d", stops, len(names()))
 	}
 }

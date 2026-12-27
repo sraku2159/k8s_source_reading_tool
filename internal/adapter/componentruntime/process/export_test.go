@@ -8,3 +8,6 @@ func ExpandDefinition(cfg Config, def domain.ComponentDefinition) ([]string, []d
 	r := &Runtime{cfg: cfg}
 	return launchArgs(def, domain.ArgChanges{}, domain.Settings{}, r.placeholders(def.Name))
 }
+
+// UnfinishedError は unfinishedError。
+var UnfinishedError = unfinishedError

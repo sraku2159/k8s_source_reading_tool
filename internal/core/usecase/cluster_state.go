@@ -28,8 +28,9 @@ type clusterState struct {
 	settings map[domain.ComponentName]domain.Settings
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。targets が返す。
 	started map[domain.ComponentName]domain.Process
-	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。started と違い、止めても残す（止められ
-	// なかったプロセスのソースも分かるように）。
+	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。sources は、次のビルドに成功すると、前の
+	// プロセスを止める前に新しくなるので、プロセスのソースはこちらで引く。started と違い、止めても残す（止められなかった
+	// プロセスのソースも分かるように）。
 	launched map[domain.ComponentName]domain.PreparedSource
 	// processes は、コンポーネントごとに、いまの sources と settings のビルドを起動したプロセスのうち、最後のもの。止めても残し、
 	// ソースを変えると消す。起動し直したバイナリが sources のものかを確かめるのと、LastStart に残すのに使う。
@@ -122,7 +123,7 @@ func (s *clusterState) edit(name domain.ComponentName) domain.EditVersionID {
 }
 
 // setSource は、最後に成功したビルドのソースと、最後に選んだソースの、name の行を ps にし、設定値を settings にする。
-// targets が返すソースも変わるが、通知は送らない。呼び出し側がこのあと再起動するときに、clearStarted が送るため。
+// targets が返すものは変わらない（動いているプロセスは、前のソースから起動したもの）。
 func (s *clusterState) setSource(name domain.ComponentName, ps domain.PreparedSource, settings domain.Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -243,14 +244,16 @@ func (s *clusterState) process(name domain.ComponentName) (domain.Process, bool)
 	return p, ok
 }
 
-// targets は、起動して止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す。
+// targets は、起動して止めていないプロセスを、そのプロセスを起動したソースの参照先と組にして、起動の順に返す。sources とは組にしない
+// （次のビルドに成功してから前のプロセスを止め終わるまで、違うソースの行で追跡してしまうため）。
 func (s *clusterState) targets() []Target {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Target
 	for _, v := range s.sources {
 		if p, ok := s.started[v.Component]; ok {
-			out = append(out, Target{Process: p, Source: v.Source.Build.Resolved, Edit: v.Source.Build.Edit})
+			src := s.launched[v.Component].Build
+			out = append(out, Target{Process: p, Source: src.Resolved, Edit: src.Edit})
 		}
 	}
 	return out
@@ -274,6 +277,14 @@ func (s *clusterState) clearStarted(name domain.ComponentName) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.started, name)
+}
+
+// isStarted は、name のプロセスを Cluster が起動して、そのあと止めていないかを返す。プロセスが自分で終わっていても true。
+func (s *clusterState) isStarted(name domain.ComponentName) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.started[name]
+	return ok
 }
 
 // launchedSources は、names のコンポーネントを最後に起動したソースを、names の順に返す。known が false なら、起動したことを

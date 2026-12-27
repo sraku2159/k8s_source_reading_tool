@@ -85,6 +85,7 @@ func TestOnlyComponentsInTheBox(t *testing.T) {
 	calls["Release"] = a.Release(ctx, other)
 	_, calls["Restart"] = a.Restart(ctx, other)
 	_, calls["State"] = a.State(ctx, other)
+	_, calls["Running"] = a.Running(ctx, other)
 	_, calls["LoadedSettings"] = a.LoadedSettings(ctx, other)
 	_, calls["Logs"] = a.Logs(ctx, other, domain.LogRun)
 	for name, err := range calls {

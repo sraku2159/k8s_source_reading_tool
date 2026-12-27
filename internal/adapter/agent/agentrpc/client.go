@@ -157,6 +157,15 @@ func (c *Client) States(ctx context.Context) (<-chan domain.StateChange, error) 
 		})
 }
 
+// Running は port.ProcessSupervisor を満たす。
+func (c *Client) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	res, err := call(ctx, c.rpc.Running, &agentv1.RunningRequest{Component: string(name)})
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return processFromProto(res.GetProcess()), nil
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (c *Client) LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error) {
 	res, err := call(ctx, c.rpc.LoadedSettings, &agentv1.LoadedSettingsRequest{Component: string(name)})

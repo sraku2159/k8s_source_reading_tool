@@ -371,6 +371,14 @@ func (a *Agent) States(ctx context.Context) (<-chan domain.StateChange, error) {
 	return out, nil
 }
 
+// Running は port.ProcessSupervisor を満たす。started は、自分で終わったプロセスも attachable が忘れるまで残すので、使わない。
+func (a *Agent) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	if err := a.check(name); err != nil {
+		return domain.Process{}, err
+	}
+	return a.cfg.Runtime.Running(ctx, name)
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (a *Agent) LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error) {
 	if err := a.check(name); err != nil {

@@ -22,6 +22,8 @@ type beforeRunCall struct {
 	state domain.ComponentState
 	// listed は、そのとき Targets が同じ対象を返したか。
 	listed bool
+	// restarting は、そのとき Restarting が返したもの。
+	restarting bool
 }
 
 func (b *beforeRuns) beforeRun(ctx context.Context, l usecase.Launch) {
@@ -29,7 +31,7 @@ func (b *beforeRuns) beforeRun(ctx context.Context, l usecase.Launch) {
 	if err != nil {
 		b.h.t.Errorf("State: %v", err)
 	}
-	b.calls = append(b.calls, beforeRunCall{Launch: l, state: st, listed: slices.Contains(b.h.cluster.Targets(), l.Target)})
+	b.calls = append(b.calls, beforeRunCall{Launch: l, state: st, listed: slices.Contains(b.h.cluster.Targets(), l.Target), restarting: b.h.cluster.Restarting()})
 }
 
 // take は、覚えたものを返して忘れる。どれも、動き出す前に、Targets に入ってから呼ばれたことを確かめる。
@@ -37,6 +39,9 @@ func (b *beforeRuns) take() []domain.ComponentName {
 	b.h.t.Helper()
 	var out []domain.ComponentName
 	for _, c := range b.calls {
+		if c.restarting != c.Again {
+			b.h.t.Errorf("Restarting while %s starts = %v, want %v only for a restart of the same build", c.Target.Process.Component, c.restarting, c.Again)
+		}
 		if c.state != domain.StateInitializing || !c.listed {
 			b.h.t.Errorf("BeforeRun(%+v) with state %q and listed in Targets %v, want %q and true", c.Target, c.state, c.listed, domain.StateInitializing)
 		}
@@ -88,6 +93,9 @@ func TestBeforeRunIsCalledWhileHeld(t *testing.T) {
 	}
 	if got := b.take(); !slices.Equal(got, []domain.ComponentName{kcm}) {
 		t.Errorf("BeforeRun during RestartFailed for %v, want %s", got, kcm)
+	}
+	if h.cluster.Restarting() {
+		t.Error("Restarting after RestartFailed returned, want false")
 	}
 }
 

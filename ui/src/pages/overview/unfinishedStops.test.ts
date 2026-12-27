@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { unfinishedStops } from "./unfinishedStops";
+// バックエンドのテスト（componentruntime/process の TestUnfinishedStopReasonsMatchTheScreen）が、本物のプロセスから出た文と比べるのと同じ表。
+import { unfinishedStops as reasons } from "../../../../internal/adapter/componentruntime/process/testdata/reasons.json";
+import { describeUnfinishedStop, unfinishedStops } from "./unfinishedStops";
+
+it.each(reasons)("explains a process that cannot stop: $name", ({ reason, text }) => {
+  expect(describeUnfinishedStop(reason)).toBe(text);
+});
 
 describe("unfinishedStops", () => {
   it("separates the components that cannot stop from the ones that still run", () => {

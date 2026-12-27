@@ -827,6 +827,7 @@ func (r *Runtime) terminate(ctx context.Context, p *proc) error {
 
 // unfinishedError は、SIGKILL を送ったプロセス pid が残っている理由を返す。アタッチしているプロセスが受け取るまで、終わった
 // プロセスは残り続ける（ptracer）。アタッチしているプロセスの名前と PID は、画面が文から読む（ui/src/pages/overview/unfinishedStops.ts）。
+// 文を変えるときは、testdata/reasons.json と画面も直す（reasons_test.go）。
 func unfinishedError(pid int) error {
 	if t, ok := ptracer.Of(pid); ok {
 		return fmt.Errorf("process %d was killed but does not go away until %s, which is attached to it with ptrace, exits: %w", pid, t, domain.ErrUnfinishedStop)
@@ -918,6 +919,20 @@ func (r *Runtime) State(_ context.Context, name domain.ComponentName) (domain.Co
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return c.state, nil
+}
+
+// Running は port.ProcessSupervisor を満たす。
+func (r *Runtime) Running(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.proc == nil || (c.state != domain.StateRunning && c.state != domain.StateInitializing) {
+		return domain.Process{}, fmt.Errorf("process runtime: %q is not running: %w", name, domain.ErrNotReady)
+	}
+	return processOf(name, c.proc), nil
 }
 
 // LoadedSettings は port.ProcessSupervisor を満たす。

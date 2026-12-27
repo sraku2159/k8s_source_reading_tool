@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -79,23 +81,26 @@ func TestCompareData(t *testing.T) {
 	}
 }
 
-// コミットが動かない参照先は、リリースのタグと、省略していないコミットのハッシュだけ。
+// コミットが動かない参照先は、リリースのタグと、省略していないコミットのハッシュだけ。testdata/fixedrefs.json は、画面の判定
+// （ui/src/pages/overview/kubernetesVersion.ts の isFixedRef）のテストも読む。
 func TestSourceSpecFixed(t *testing.T) {
-	hash := strings.Repeat("a1", 20)
-	for _, c := range []struct {
-		spec domain.SourceSpec
-		want bool
-	}{
-		{domain.SourceSpec{Ref: "v1.20.15"}, true},
-		{domain.SourceSpec{Ref: "v1.37.0-beta.0"}, true},
-		{domain.SourceSpec{Ref: hash}, true},
-		{domain.SourceSpec{Ref: hash[:12]}, false},
-		{domain.SourceSpec{Ref: "master"}, false},
-		{domain.SourceSpec{}, false},
-		{domain.SourceSpec{Ref: "v1.20.15", WorkingTree: true}, false},
-	} {
-		if got := c.spec.Fixed(); got != c.want {
-			t.Errorf("%+v.Fixed() = %v, want %v", c.spec, got, c.want)
+	data, err := os.ReadFile("testdata/fixedrefs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refs []struct {
+		Ref   string `json:"ref"`
+		Fixed bool   `json:"fixed"`
+	}
+	if err := json.Unmarshal(data, &refs); err != nil || len(refs) == 0 {
+		t.Fatalf("fixedrefs.json: %d refs, %v", len(refs), err)
+	}
+	for _, c := range refs {
+		if got := (domain.SourceSpec{Ref: c.Ref}).Fixed(); got != c.Fixed {
+			t.Errorf("%q.Fixed() = %v, want %v", c.Ref, got, c.Fixed)
+		}
+		if (domain.SourceSpec{Ref: c.Ref, WorkingTree: true}).Fixed() {
+			t.Errorf("the working tree of %q is fixed, want not", c.Ref)
 		}
 	}
 }

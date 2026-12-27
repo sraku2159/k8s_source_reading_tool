@@ -45,6 +45,8 @@ service AgentService {
   rpc State(StateRequest) returns (StateResponse);
   // States は、コンテナに置いたコンポーネントの状態の変化を流す。
   rpc States(StatesRequest) returns (stream StatesResponse);
+  // Running は、コンポーネントの、いま動いているか待たせているプロセスを返す。何も起動しない。
+  rpc Running(RunningRequest) returns (RunningResponse);
   // LoadedSettings は、動いているコンポーネントが読んだ設定を返す。
   rpc LoadedSettings(LoadedSettingsRequest) returns (LoadedSettingsResponse);
   // Logs は、コンポーネントのログを流す。
@@ -540,6 +542,13 @@ message StatesResponse {
     StateChange change = 1;
     Heartbeat heartbeat = 2;
   }
+}
+
+message RunningRequest {
+  string component = 1;
+}
+message RunningResponse {
+  Process process = 1;
 }
 
 message LoadedSettingsRequest {

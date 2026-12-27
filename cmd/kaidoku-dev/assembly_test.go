@@ -19,6 +19,8 @@ import (
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	snapshotfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/fake"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -203,7 +205,8 @@ func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
 func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 	use := useFakes()
 	use["tracer"], use["debugger"] = Fake, Fake
-	opts := options{workDir: t.TempDir(), use: use}
+	watched := &watchedRuntime{ComponentRuntime: newCloseRecorder(t).ComponentRuntime}
+	opts := options{workDir: t.TempDir(), use: use, runtime: watched}
 	log := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -216,6 +219,12 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.Catalog = parts.catalog
+	// リーダーの見張りは、状態の変化を求めたあと、いつでもコンポーネントを起動し直しうる。
+	watched.onStates = func() {
+		if parts.attach.tracing == nil || parts.attach.breakpoints == nil {
+			t.Error("a component could be restarted before what to attach was set")
+		}
+	}
 	shared, err := newSharedParts(env, opts, parts.edits)
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +241,9 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	if !watched.asked {
+		t.Error("nothing watches the component states")
+	}
 	if parts.attach.tracing == nil || parts.attach.breakpoints == nil {
 		t.Errorf("attached before a component runs: tracing %v, breakpoints %v, want both", parts.attach.tracing != nil, parts.attach.breakpoints != nil)
 	}
@@ -260,7 +272,7 @@ func TestNewAppClosesEverything(t *testing.T) {
 			cancel()
 			ln.Close()
 			if a != nil {
-				a.wait(log)
+				a.wait(context.Background(), log)
 			}
 		})
 		return a, err
@@ -306,4 +318,17 @@ func newCloseRecorder(t *testing.T) *closeRecorder {
 		t.Fatal(err)
 	}
 	return &closeRecorder{ComponentRuntime: runtime}
+}
+
+// watchedRuntime は、状態の変化を求められたときに onStates を呼ぶ実行環境。
+type watchedRuntime struct {
+	port.ComponentRuntime
+	onStates func()
+	asked    bool
+}
+
+func (r *watchedRuntime) States(ctx context.Context) (<-chan domain.StateChange, error) {
+	r.onStates()
+	r.asked = true
+	return r.ComponentRuntime.States(ctx)
 }

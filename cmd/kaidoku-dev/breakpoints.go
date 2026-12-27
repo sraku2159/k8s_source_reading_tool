@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"time"
@@ -59,10 +60,7 @@ func followBreakpoints(ctx context.Context, b *usecase.Breakpoints, targets usec
 		defer close(done)
 		_ = b.Follow(ctx, targets) // ctx の終わりでだけ戻る。Refresh のエラーは OnError に渡る
 	}()
-	return breakpointsCloser{b: b, stop: func() {
-		cancel()
-		<-done
-	}}
+	return breakpointsCloser{b: b, stop: cancel, stopped: done}
 }
 
 // breakpointsCloser は、終えるときに置き直しを止め（stop）、usecase.Breakpoints を閉じる io.Closer
@@ -70,11 +68,20 @@ func followBreakpoints(ctx context.Context, b *usecase.Breakpoints, targets usec
 type breakpointsCloser struct {
 	b    *usecase.Breakpoints
 	stop func()
+	// stopped は、置き直しが戻ると閉じる。
+	stopped <-chan struct{}
 }
 
+// Close は、置き直しが breakpointsCloseTimeout までに終わらなければ、デバッガを外さずにエラーを返す（ほかの後始末に進むため）。外せ
+// なかったものは、次のバックエンドが始まるときに外す（releaseLeftovers）。
 func (c breakpointsCloser) Close() error {
 	c.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), breakpointsCloseTimeout)
 	defer cancel()
-	return c.b.Close(ctx)
+	select {
+	case <-c.stopped:
+		return c.b.Close(ctx)
+	case <-ctx.Done():
+		return fmt.Errorf("close breakpoints: the refresh of breakpoints did not stop: %w", ctx.Err())
+	}
 }

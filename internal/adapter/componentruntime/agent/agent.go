@@ -94,6 +94,33 @@ func (r *Runtime) ReleaseAttachments(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// errAbandonedBuild は、前のバックエンドが、ビルドの終わりを記録する前にいなくなったこと。
+var errAbandonedBuild = errors.New("the backend restarted before this build finished; build the component again")
+
+// FailAbandonedBuilds は、前のバックエンドがビルドの途中（MarkBuildRunning と、InstallBuild か MarkBuildFailed のあいだ）で強制終了して、
+// ビルド中のまま残ったコンポーネントを、ビルドの失敗にする。ビルドのコンテナのビルドは、頼んだバックエンドとの接続が切れると止まるので、
+// 終わりを記録するものがもういない。残すと、止まっているコンポーネントが動いている側に数えられ、データの初期化などが断られ続ける。
+// バックエンドは1つだけなので、始まったとき、自分のビルドを始める前に1回呼ぶ。聞けないコンポーネントがあっても、ほかは直し、エラーを
+// まとめて返す。
+func (r *Runtime) FailAbandonedBuilds(ctx context.Context) error {
+	if r.build == nil {
+		return nil // コンポーネントのコンテナがビルドし、終わりも自分で記録する。
+	}
+	var errs []error
+	for _, b := range r.boxes {
+		for _, name := range b.Components {
+			last, err := b.Agent.LastBuild(ctx, name)
+			if err == nil && last.Phase == domain.BuildRunning {
+				err = b.Agent.MarkBuildFailed(ctx, name, errAbandonedBuild.Error())
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf("finish the abandoned build of %s: %w", name, err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Build は port.BuildRunner を満たす。
 func (r *Runtime) Build(ctx context.Context, name domain.ComponentName, plan domain.BuildPlan, settings domain.Settings) error {
 	a, err := r.agent(name)
@@ -210,6 +237,15 @@ func (r *Runtime) States(ctx context.Context) (<-chan domain.StateChange, error)
 		close(out)
 	}()
 	return out, nil
+}
+
+// Running は port.ProcessSupervisor を満たす。返す domain.Process の PID はコンテナの中の PID。
+func (r *Runtime) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	a, err := r.agent(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return a.Running(ctx, name)
 }
 
 // LoadedSettings は port.ProcessSupervisor を満たす。

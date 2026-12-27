@@ -96,10 +96,6 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	if err != nil {
 		return appFeatures{}, err
 	}
-	watchingLeader, err := watchLeaderLoss(ctx, parts.cluster, parts.catalog, env.Definitions, parts.runtime, recording.api.Control, log)
-	if err != nil {
-		return appFeatures{}, err
-	}
 	snapshots, err := newSnapshotAPI(opts, parts.cluster, shared, recording.api.Control, log)
 	if err != nil {
 		return appFeatures{}, err
@@ -107,6 +103,11 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	parts.attach.set(recording.api.Control, breakpoints, log)
 	if breakpoints != nil {
 		closers = append(closers, followBreakpoints(ctx, breakpoints, parts.cluster))
+	}
+	// 見張りは、戻る前に起動し直しを始めうるので、起動する前にアタッチするもの（parts.attach）を入れてから始める。
+	watchingLeader, err := watchLeaderLoss(ctx, parts.cluster, parts.catalog, env.Definitions, parts.runtime, recording.api.Control, log)
+	if err != nil {
+		return appFeatures{}, err
 	}
 	sources, view, err := newSourceAPI(env, opts, parts, shared)
 	if err != nil {
