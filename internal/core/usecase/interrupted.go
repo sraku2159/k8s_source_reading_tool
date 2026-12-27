@@ -12,17 +12,44 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
+// unfinishedTrace は、記録を終えたのに、まだ完了していないトレース。
+type unfinishedTrace struct {
+	id domain.TraceID
+	// known は、記録しているあいだにメモリにだけ残したもの。前のバックエンドが残したトレースでは空。
+	known knownOutcome
+}
+
+// knownOutcome は、完了するときに TraceResult に入れる、保存先から読み戻せないもの。ステップとアクセスは届くたびに保存するが、
+// これらは記録を終えるまでメモリにだけある。
+type knownOutcome struct {
+	captures      []domain.CaptureMark
+	captureSkips  []domain.CaptureSkipMark
+	overhead      *domain.Overhead
+	startError    string
+	submitFailure *domain.SubmitFailure
+	unplaced      map[domain.ComponentName][]domain.UnplacedProbe
+}
+
+// addTo は、保存したステップ steps と関連付けから作った結果 result に k を足して返す。純粋な関数。
+func (k knownOutcome) addTo(result domain.TraceResult, steps []domain.Step) domain.TraceResult {
+	result.Captures, result.CaptureSkips = linkCaptureMarks(k.captures, k.captureSkips, steps)
+	result.Overhead = k.overhead
+	result.StartError = k.startError
+	result.SubmitFailure = k.submitFailure
+	result.Unplaced = k.unplaced
+	return result
+}
+
 // FinishInterrupted は、記録の途中のまま残っているトレースを、保存したステップとアクセスから関連付けて完了し、途中で終わったことを
 // 残す（domain.TraceResult.Interrupted）。記録はバックエンドの中で続けるので、強制終了したバックエンドの記録は、だれも終えない。
-// ディスクの空きがないなどで、記録を終えるときに完了できなかったトレースも残る。
 // 残すと、画面には記録中と出続け、関数の入口で取ったスナップショットも、記録の途中のものとして空きを作るときに消せない。
 //
-// 記録していないときに呼ぶ（記録の途中に呼ぶと、いまの記録も完了してしまう）。バックエンドを起動したときと、記録を終えるのに失敗した
-// あとで次の記録を始めるときに呼ぶ。読めないトレースと、完了できないトレースがあっても、ほかは完了し、エラーをまとめて返す。
-func (r *Recorder) FinishInterrupted(ctx context.Context) error {
+// 記録していないときに呼ぶ（記録の途中に呼ぶと、いまの記録も完了してしまう）。バックエンドを起動したときに呼ぶ。読めないトレースと、
+// 完了できないトレースがあっても、ほかは完了し、エラーをまとめて返す。left は、完了できずに残ったトレース。
+func (r *Recorder) FinishInterrupted(ctx context.Context) (left []domain.TraceID, err error) {
 	summaries, unreadable, err := domain.SplitUnreadable(r.store.List(ctx, domain.TraceFilter{}))
 	if err != nil {
-		return fmt.Errorf("list traces: %w", err)
+		return nil, fmt.Errorf("list traces: %w", err)
 	}
 	var errs []error
 	for _, u := range unreadable {
@@ -32,24 +59,29 @@ func (r *Recorder) FinishInterrupted(ctx context.Context) error {
 		if s.Finished {
 			continue
 		}
-		if err := r.finishInterrupted(ctx, s.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			errs = append(errs, fmt.Errorf("finish the interrupted trace %s: %w", s.ID, err))
+		if err := r.finishInterrupted(ctx, unfinishedTrace{id: s.ID}); err != nil {
+			left = append(left, s.ID)
+			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return left, errors.Join(errs...)
 }
 
-// finishInterrupted は、記録を終えたトレース id を、保存した分だけで、途中で終わったものとして完了する。
-func (r *Recorder) finishInterrupted(ctx context.Context, id domain.TraceID) error {
-	t, err := r.store.Get(ctx, id)
-	if err != nil {
-		return err
+// finishInterrupted は、記録を終えたトレース u を、保存した分と u.known だけで、途中で終わったものとして完了する。トレースが消されて
+// いるか、もう完了していれば、することはないので nil を返す。
+func (r *Recorder) finishInterrupted(ctx context.Context, u unfinishedTrace) error {
+	t, err := r.store.Get(ctx, u.id)
+	if err == nil {
+		obs, ids := storedObservations(t)
+		result := u.known.addTo(r.resolve(t.Header.Object, len(t.Header.Startup) > 0, obs, ids), t.Steps)
+		result.Interrupted = true
+		result.FinishedAt = lastRecordedAt(t, result)
+		err = r.store.Finish(ctx, u.id, result)
 	}
-	obs, ids := storedObservations(t)
-	result := r.resolve(t.Header.Object, len(t.Header.Startup) > 0, obs, ids)
-	result.Interrupted = true
-	result.FinishedAt = lastRecordedAt(t)
-	return r.store.Finish(ctx, id, result)
+	if err == nil || errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrTraceFinished) {
+		return nil
+	}
+	return fmt.Errorf("finish trace %s as interrupted: %w", u.id, err)
 }
 
 // storedObservations は、トレースに保存したステップとアクセスを、記録したときの観測に戻し、届いた順に ID と一緒に返す。フレームの値は
@@ -79,8 +111,10 @@ func storedObservations(t domain.Trace) ([]domain.Observation, []domain.StepID) 
 	return obs, ids
 }
 
-// lastRecordedAt は、トレースに最後に記録したものの時刻を返す。何も記録していなければ、記録を始めた時刻。
-func lastRecordedAt(t domain.Trace) time.Time {
+// lastRecordedAt は、トレース t と、完了するときに足すマーク（result）のうち、最後に記録したものの時刻を返す。何も記録して
+// いなければ、記録を始めた時刻。マークも見るのは、スナップショットを取った時刻が、記録を始めてから終わるまでに入るようにするため
+// （captureOwnerCandidates）。
+func lastRecordedAt(t domain.Trace, result domain.TraceResult) time.Time {
 	last := t.Header.StartedAt
 	see := func(at time.Time) {
 		if at.After(last) {
@@ -100,6 +134,12 @@ func lastRecordedAt(t domain.Trace) time.Time {
 		see(m.TakenAt)
 	}
 	for _, m := range t.Restarts {
+		see(m.At)
+	}
+	for _, m := range result.Captures {
+		see(m.At)
+	}
+	for _, m := range result.CaptureSkips {
 		see(m.At)
 	}
 	return last

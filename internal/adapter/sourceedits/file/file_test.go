@@ -231,3 +231,84 @@ func TestConcurrentStoresOnOneRoot(t *testing.T) {
 		t.Errorf("%d versions saved, want %d", len(metas), len(ids))
 	}
 }
+
+// 壊れたバージョンと同じ中身を残すと、壊れたファイルを書き直し、残したあとは読める。壊れた中身を使うほかのバージョンも、読めるように
+// なる。壊れていないバージョンのファイルは書き直さない（残した時刻とメモを変えない）。
+func TestSaveRepairsABrokenVersion(t *testing.T) {
+	emptyBlobs := func(t *testing.T, s *Store, _ domain.EditVersionID) {
+		for _, b := range blobs(t, s) {
+			if err := os.WriteFile(filepath.Join(s.sourceDir("kubernetes"), blobsDir, b), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	writeVersion := func(data string) func(t *testing.T, s *Store, id domain.EditVersionID) {
+		return func(t *testing.T, s *Store, id domain.EditVersionID) {
+			if err := os.WriteFile(versionPath(s.sourceDir("kubernetes"), id), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, damage := range map[string]func(t *testing.T, s *Store, id domain.EditVersionID){
+		"empty version file":  writeVersion(""),
+		"broken version file": writeVersion("{"),
+		"another object":      writeVersion("{}"),
+		"empty contents":      emptyBlobs,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			id := save(t, s, edit("", "a\n", "b\n"))
+			damage(t, s, id)
+			if _, err := s.Get(t.Context(), id); err == nil {
+				t.Fatal("Get of the broken version succeeded")
+			}
+			if again := save(t, s, edit("", "a\n", "b\n")); again != id {
+				t.Errorf("Save = %s, want the same version %s", again, id)
+			}
+			if v, err := s.Get(t.Context(), id); err != nil || string(v.Files[0].Content) != "a\n" {
+				t.Errorf("Get after Save = %+v, %v, want the saved contents", v, err)
+			}
+			if list, err := s.List(t.Context(), "kubernetes"); err != nil || len(list) != 1 {
+				t.Errorf("List after Save = %v, %v, want one version", list, err)
+			}
+		})
+	}
+
+	t.Run("the content used by another version", func(t *testing.T) {
+		s := newStore(t)
+		emptyBlobs(t, s, save(t, s, edit("", "a\n")))
+		other := edit("", "a\n")
+		other.Commit = "othercommit"
+		if _, err := s.Get(t.Context(), save(t, s, other)); err != nil {
+			t.Errorf("Get of another version with the same content = %v", err)
+		}
+	})
+
+	t.Run("a readable version stays as it is", func(t *testing.T) {
+		s := newStore(t)
+		first := edit("", "a\n")
+		first.Note = "最初のメモ"
+		id := save(t, s, first)
+		save(t, s, edit("", "a\n"))
+		if v, err := s.Get(t.Context(), id); err != nil || v.Note != first.Note {
+			t.Errorf("note = %q, %v, want %q", v.Note, err, first.Note)
+		}
+	})
+}
+
+// いまより新しい形式で残したバージョンは、同じ中身を残しても書き直さず、エラーを返す。
+func TestSaveKeepsAVersionInANewerFormat(t *testing.T) {
+	s := newStore(t)
+	id := save(t, s, edit("", "a\n"))
+	path := versionPath(s.sourceDir("kubernetes"), id)
+	newer := []byte(`{"format":"kaidoku-dev/source-edit","version":2}`)
+	if err := os.WriteFile(path, newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Save(t.Context(), edit("", "a\n")); err == nil || got != "" {
+		t.Errorf("Save = %q, %v, want an error", got, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != string(newer) {
+		t.Errorf("the newer file = %q, %v, want it untouched", data, err)
+	}
+}

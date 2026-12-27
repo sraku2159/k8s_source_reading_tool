@@ -822,6 +822,17 @@ message DetachCaptureResponse {}
 message ListCapturesRequest {}
 message ListCapturesResponse {
   repeated Capture captures = 1;
+  // unreadable は、目録を読めないコピー。分かる分だけを captures にも入れる（function は空）。分からなければ captures にはない。
+  repeated UnreadableCapture unreadable = 2;
+}
+
+// UnreadableCapture は、目録を読めないコピー1つ（domain.Unreadable）。
+message UnreadableCapture {
+  string capture_id = 1;
+  // path は、目録のファイルの、コンテナの中のパス。
+  string path = 2;
+  // error は、読めなかった理由（英語）。
+  string error = 3;
 }
 
 message OpenCaptureRequest {

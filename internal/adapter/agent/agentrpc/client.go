@@ -475,7 +475,7 @@ func (c *Client) ListCaptures(ctx context.Context) ([]domain.Capture, error) {
 	if err != nil {
 		return nil, err
 	}
-	return capturesFromProto(res.GetCaptures()), nil
+	return capturesFromProto(res.GetCaptures()), domain.NewUnreadableError(commonproto.Map(res.GetUnreadable(), unreadableCaptureFromProto))
 }
 
 // OpenCapture は agent.API を満たす。

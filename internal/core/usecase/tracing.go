@@ -29,6 +29,10 @@ const (
 	DefaultRestartGrace = 30 * time.Second
 )
 
+// unfinishedRetryInterval は、完了できていないトレースを RetryUnfinished がもう一度試すまでの間隔。ディスクの空きができるのを待つ
+// ためのもので、画面に「途中で終了」の理由を出しているあいだに終わればよいので、細かく試さない。
+const unfinishedRetryInterval = 30 * time.Second
+
 // StopReason は記録が終わった理由。
 type StopReason string
 
@@ -125,13 +129,15 @@ type Tracing struct {
 	onStop   func(StopResult)
 	now      func() time.Time
 
-	// mu は cur と last を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
+	// mu は cur と last と unfinished を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
 	cur *activeRecording
 	// last は、最後に終わった記録。まだなければ nil。
 	last *EndedRecording
 	// startup は、RecordStart で、起動の操作を最初から記録しているときの様子。していなければ nil。mu で守る。
 	startup *startupRecording
+	// unfinished は、記録を終えたのに完了できていないトレース。完了できたら除く。mu で守る。
+	unfinished []unfinishedTrace
 }
 
 // startupRecording は、RecordStart の1回分。
@@ -239,11 +245,8 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	if header.StartedAt.IsZero() {
 		header.StartedAt = t.now()
 	}
-	if t.last != nil && t.last.Err != nil {
-		// 前の記録を保存できずに、記録の途中のまま残したかもしれない。まだ完了できなければ知らせて、記録は始める。
-		if err := t.recorder.FinishInterrupted(ctx); err != nil {
-			t.recorder.onError(err)
-		}
+	if err := t.finishLeftLocked(ctx); err != nil {
+		t.recorder.onError(err) // 前の記録を完了できなくても、次の記録は始める。
 	}
 	rec, err := t.recorder.start(ctx, header, targets, all)
 	if err != nil {
@@ -256,6 +259,55 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return a, nil
+}
+
+// FinishInterrupted は、前のバックエンドが途中のまま残したトレースを完了する（Recorder.FinishInterrupted）。完了できなかったものは
+// 覚えて、RetryUnfinished でもう一度試す。バックエンドを起動したときに、記録を始める前に呼ぶ。記録の途中なら domain.ErrAlreadyExists。
+func (t *Tracing) FinishInterrupted(ctx context.Context) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.cur != nil {
+		return fmt.Errorf("finish the interrupted traces: trace %s is being recorded: %w", t.cur.rec.ID(), domain.ErrAlreadyExists)
+	}
+	left, err := t.recorder.FinishInterrupted(ctx)
+	for _, id := range left {
+		t.unfinished = append(t.unfinished, unfinishedTrace{id: id})
+	}
+	return err
+}
+
+// RetryUnfinished は、記録を終えたのに完了できていないトレース（ディスクの空きがないなど）を、記録していないあいだ、
+// unfinishedRetryInterval ごとにもう一度完了しようとする。なければ何もせずに待つ。ctx が終わるまで戻らない。まだ完了できない
+// ことは、記録を終えたときに知らせてあるので、試すたびには知らせない。
+func (t *Tracing) RetryUnfinished(ctx context.Context) {
+	tick := time.NewTicker(unfinishedRetryInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			t.mu.Lock()
+			if t.cur == nil {
+				_ = t.finishLeftLocked(ctx)
+			}
+			t.mu.Unlock()
+		}
+	}
+}
+
+// finishLeftLocked は、完了できていないトレースを完了し、まだできないものだけを残して、そのエラーを返す。t.mu を持って呼ぶ。
+func (t *Tracing) finishLeftLocked(ctx context.Context) error {
+	var left []unfinishedTrace
+	var errs []error
+	for _, u := range t.unfinished {
+		if err := t.recorder.finishInterrupted(ctx, u); err != nil {
+			left = append(left, u)
+			errs = append(errs, err)
+		}
+	}
+	t.unfinished = left
+	return errors.Join(errs...)
 }
 
 // RecordStart は、コンポーネントを起動する操作 run（Cluster.Start など）を最初から記録する
@@ -512,6 +564,9 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 
 	t.mu.Lock()
 	t.last = &EndedRecording{ID: a.result.ID, Reason: a.result.Reason, At: t.now(), Err: a.result.Err}
+	if a.rec.unfinished != nil {
+		t.unfinished = append(t.unfinished, *a.rec.unfinished)
+	}
 	if t.cur == a {
 		t.cur = nil
 	}

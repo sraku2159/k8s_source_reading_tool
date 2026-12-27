@@ -765,10 +765,12 @@ message ListTracesResponse {
 
 // Unreadable は、保存先にあるのに読めないもの1つ（壊れている、知らないバージョンの形式など）。ツールは消さず、書き換えもしない。
 message Unreadable {
-  // kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）のどれか。
+  // kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）、capture（関数の入口で取ったスナップショットの目録）の
+  // どれか。
   string kind = 1;
   string id = 2;
-  // path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル）。
+  // path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル、スナップショットは
+  // コンポーネントのコンテナの中のファイル）。
   string path = 3;
   // error は、読めなかった理由（英語）。
   string error = 4;
@@ -1302,7 +1304,8 @@ message ListCapturesRequest {
 }
 message ListCapturesResponse {
   repeated Capture captures = 1;
-  // unreadable は、goal_id のゴールに結んだトレースのうち、読めないもの。これに付いたスナップショットは captures に入っていない。
+  // unreadable は、目録を読めないスナップショット（分かる分だけを captures にも入れる）と、goal_id のゴールに結んだトレースのうち
+  // 読めないもの（付いたスナップショットは captures に入っていない）。
   repeated Unreadable unreadable = 2;
 }
 

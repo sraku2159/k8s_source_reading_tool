@@ -80,6 +80,7 @@ function TraceListView({ kind }: { kind: string }) {
               <TraceCard
                 key={t.id}
                 trace={t}
+                left={list.left.has(t.id)}
                 selected={selected.includes(t.id)}
                 selectable={selected.includes(t.id) || selected.length < compareCount}
                 onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
@@ -134,6 +135,8 @@ function CompareBar({ pair }: { pair: { a: string; b: string } | undefined }) {
 
 interface TraceCardProps {
   trace: TraceSummary;
+  /** 記録は終わったのに、結果を保存し終えていないか。 */
+  left: boolean;
   selected: boolean;
   /** まだ選べるか（選んだものか、選んだ数が比べる数に満たないとき）。 */
   selectable: boolean;
@@ -141,7 +144,7 @@ interface TraceCardProps {
 }
 
 /** 1つのトレースのカード。選んだカードは、縁をアクセントの色にする。 */
-function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
+function TraceCard({ trace, left, selected, selectable, onToggle }: TraceCardProps) {
   const op = operationLabel(trace.object?.operation);
   const label = traceLabel(trace);
   return (
@@ -174,7 +177,7 @@ function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
               {" ・ "}
               {trace.stepCount} ステップ
             </Text>
-            <RecordingBadge state={recordingStateOf(trace.finished ? trace : undefined)} />
+            <RecordingBadge state={recordingStateOf(trace.finished ? trace : undefined, left)} />
           </Group>
         </Stack>
       </Group>

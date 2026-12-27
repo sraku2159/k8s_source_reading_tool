@@ -72,6 +72,27 @@ describe("UnreadableNotice", () => {
     expect(screen.getByRole("region", { name: "トレースを取っていないバージョン" })).toBeTruthy();
   });
 
+  it("shows the captures whose record could not be read, which can still be opened and removed", async () => {
+    const record = { kind: "capture", id: "kcm-1-2", path: "/data/captures/kcm-1-2.json", error: "unexpected end" };
+    open("/snapshots", {
+      captures: {
+        listCaptures: () => ({
+          captures: [
+            { id: "kcm-1-1", component: "kcm", function: "main.f" },
+            { id: "kcm-1-2", component: "kcm" },
+          ],
+          unreadable: [record],
+        }),
+      },
+    });
+    const notice = await expectNotice("読めないスナップショットの目録が 1 件あります", record);
+    expect(notice.textContent).toContain("コンテナの中のパス");
+    expect(notice.textContent).not.toContain("自動で消しません");
+    expect(screen.getByRole("listitem", { name: "関数の入口のスナップショット kcm-1-1" })).toBeTruthy();
+    const broken = screen.getByRole("listitem", { name: "関数の入口のスナップショット kcm-1-2" });
+    expect(within(broken).getByRole("link", { name: /goroutine を見る/ })).toBeTruthy();
+  });
+
   it("keeps the sources on the disk page, and still offers the build cache", async () => {
     open("/disk", {
       disk: {

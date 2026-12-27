@@ -2,8 +2,10 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -91,6 +93,47 @@ func TestListsReturnWhatTheyCouldNotRead(t *testing.T) {
 	es, err := f.sourceEditClient().ListSourceEdits(ctx, connect.NewRequest(&uiv1.ListSourceEditsRequest{Component: "kube-scheduler"}))
 	must(err)
 	check("ListSourceEdits", idsOf(es.Msg.GetEdits()), editIDs[1], es.Msg.GetUnreadable(), "edit", editIDs[0], editFile)
+}
+
+// 途中の行だけが壊れた、完了したトレースは一覧に出る。開くと、エラーの詳細に、一覧と同じく種類、ID、場所、理由（何行目か）を付けて返す。
+// 本物のファイルと HTTP の接続で確かめる。
+func TestGetTraceTellsWhatIsBroken(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	traces, err := tracestorefile.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := traces.Create(ctx, domain.TraceHeader{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := traces.Finish(ctx, id, domain.TraceResult{}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, string(id))
+	if err := os.WriteFile(filepath.Join(dir, "steps.jsonl"), []byte("\x00\x00\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Recording.Traces = traces })
+
+	list, err := f.traceClient().ListTraces(ctx, connect.NewRequest(&uiv1.ListTracesRequest{}))
+	if err != nil || len(list.Msg.GetTraces()) != 1 {
+		t.Errorf("ListTraces = %v, %v, want the trace listed", list, err)
+	}
+	_, err = f.traceClient().GetTrace(ctx, connect.NewRequest(&uiv1.GetTraceRequest{Id: string(id)}))
+	ce := new(connect.Error)
+	if !errors.As(err, &ce) || len(ce.Details()) != 1 {
+		t.Fatalf("GetTrace = %v, want one detail", err)
+	}
+	v, err := ce.Details()[0].Value()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, ok := v.(*uiv1.Unreadable)
+	if !ok || u.GetKind() != "trace" || u.GetId() != string(id) || u.GetPath() != dir || !strings.Contains(u.GetError(), "steps.jsonl line 1") {
+		t.Errorf("detail = %v, want the trace %s at %s and the line", v, id, dir)
+	}
 }
 
 func idsOf[T interface{ GetId() string }](xs []T) []string {

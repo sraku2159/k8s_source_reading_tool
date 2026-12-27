@@ -76,20 +76,27 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 }
 
 // List は port.CaptureStore を満たす。すべての Box のスナップショットを合わせ、入口に当たった時刻の古いものから順に返す。
+// 目録を読めないものは、どのコンポーネントのコンテナにあるかを理由に付けて、まとめて返す。
 func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 	var out []domain.Capture
+	var unreadable []domain.Unreadable
 	for _, b := range c.boxes() {
-		cs, err := b.agent.ListCaptures(ctx)
+		cs, broken, err := domain.SplitUnreadable(b.agent.ListCaptures(ctx))
 		if err != nil {
 			return nil, boxagent.InComponent(b.component, err)
 		}
 		for _, x := range cs {
 			c.remember(x.ID, b.agent)
 		}
+		for _, u := range broken {
+			c.remember(domain.CaptureID(u.ID), b.agent)
+			u.Err = boxagent.InComponent(b.component, u.Err)
+			unreadable = append(unreadable, u)
+		}
 		out = append(out, cs...)
 	}
 	slices.SortStableFunc(out, func(a, b domain.Capture) int { return a.At.Compare(b.At) })
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 // box は、1つの Box のエージェントと、エラーを包むときに使うそのコンポーネント（名前の順で最初のもの）。
@@ -118,7 +125,7 @@ func (c *Captures) find(ctx context.Context, id domain.CaptureID) (Agent, error)
 	if ok {
 		return a, nil
 	}
-	if _, err := c.List(ctx); err != nil {
+	if _, _, err := domain.SplitUnreadable(c.List(ctx)); err != nil {
 		return nil, err
 	}
 	c.mu.Lock()

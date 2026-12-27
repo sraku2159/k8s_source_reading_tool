@@ -46,7 +46,8 @@ describe("RecordingBadge", () => {
   });
 
   it("tells an interrupted recording from a finished one", () => {
-    expect([undefined, { interrupted: false }, { interrupted: true }].map(recordingStateOf)).toEqual([
+    expect(recordingStateOf(undefined, true)).toBe("interrupted");
+    expect([undefined, { interrupted: false }, { interrupted: true }].map((r) => recordingStateOf(r))).toEqual([
       "recording",
       "finished",
       "interrupted",

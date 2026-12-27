@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -110,4 +111,51 @@ func TestLoadValuesPastABrokenLine(t *testing.T) {
 	if _, err := s.LoadValues(ctx, id, steps[1].ID); err == nil || errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("LoadValues of the broken line's step = %v, want an error other than ErrNotFound", err)
 	}
+}
+
+// 一覧と値を読むあいだにトレースが消されても、壊れているとは言わない。消えたトレースは一覧に出さず、開くと domain.ErrNotFound を返す。
+func TestReadingWhileDeleting(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t, t.TempDir())
+	var ids []domain.TraceID
+	for range 300 {
+		ids = append(ids, record(t, s))
+	}
+	var readers, deleter sync.WaitGroup
+	done := make(chan struct{})
+	deleter.Go(func() {
+		for _, id := range ids {
+			if err := s.Delete(ctx, id); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	readers.Go(func() {
+		for {
+			if _, err := s.List(ctx, domain.TraceFilter{}); err != nil {
+				t.Errorf("List while deleting = %v", err)
+				return
+			}
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
+	})
+	readers.Go(func() {
+		for _, id := range ids {
+			for {
+				if _, err := s.Get(ctx, id); err != nil {
+					if !errors.Is(err, domain.ErrNotFound) {
+						t.Errorf("Get while deleting = %v", err)
+					}
+					break
+				}
+			}
+		}
+	})
+	deleter.Wait()
+	close(done)
+	readers.Wait()
 }

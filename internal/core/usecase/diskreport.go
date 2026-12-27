@@ -342,7 +342,7 @@ func (d *DiskReports) snapshotBytes(ctx context.Context) (int64, error) {
 		}
 	}
 	if d.cfg.Captures != nil {
-		list, err := d.cfg.Captures.List(ctx)
+		list, _, err := domain.SplitUnreadable(d.cfg.Captures.List(ctx)) // 目録を読めないものも、大きさは list に入っている。
 		if err != nil {
 			return 0, err
 		}

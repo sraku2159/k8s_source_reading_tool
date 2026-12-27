@@ -365,8 +365,8 @@ func (s *server) DetachCapture(ctx context.Context, req *connect.Request[agentv1
 }
 
 func (s *server) ListCaptures(ctx context.Context, _ *connect.Request[agentv1.ListCapturesRequest]) (*connect.Response[agentv1.ListCapturesResponse], error) {
-	cs, err := s.api.ListCaptures(ctx)
-	return reply(&agentv1.ListCapturesResponse{Captures: capturesToProto(cs)}, err)
+	cs, unreadable, err := domain.SplitUnreadable(s.api.ListCaptures(ctx))
+	return reply(&agentv1.ListCapturesResponse{Captures: capturesToProto(cs), Unreadable: commonproto.Map(unreadable, unreadableCaptureToProto)}, err)
 }
 
 func (s *server) OpenCapture(ctx context.Context, req *connect.Request[agentv1.OpenCaptureRequest]) (*connect.Response[agentv1.OpenCaptureResponse], error) {

@@ -66,7 +66,7 @@ func TestFinishInterrupted(t *testing.T) {
 	next := newRecorder(t, usecase.RecorderConfig{
 		Tracer: tracerfake.New(), Probes: probefake.New(probes...), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: store,
 	})
-	if err := next.FinishInterrupted(ctx); err != nil {
+	if _, err := next.FinishInterrupted(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.Get(ctx, left.ID)

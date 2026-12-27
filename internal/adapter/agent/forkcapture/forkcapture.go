@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,7 +67,7 @@ type Config struct {
 	// Now は時刻を返す。nil なら time.Now。
 	Now func() time.Time
 	// OnError は、呼び出し側に返さないエラー（前のエージェントが残したファイルを消せなかったこと、前に取ったものの
-	// バイナリを残せなかったこと、止めようとしたヘルパーがもう思いがけず終わっていたこと）を受け取る。nil なら捨てる。
+	// バイナリを残せなかったこと（目録を読めないことを含む）、止めようとしたヘルパーがもう思いがけず終わっていたこと）を受け取る。nil なら捨てる。
 	OnError func(error)
 }
 
@@ -150,6 +152,22 @@ func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.Ca
 	n := c.seq
 	c.mu.Unlock()
 	return domain.CaptureID(fmt.Sprintf("%s-%d-%d", component, at.UnixNano(), n))
+}
+
+// parseID は、newID が作った ID から、コンポーネントの名前と時刻を返す。newID の形でなければ false を返す。
+func parseID(id domain.CaptureID) (domain.ComponentName, time.Time, bool) {
+	parts := strings.Split(string(id), "-")
+	if len(parts) < 3 {
+		return "", time.Time{}, false
+	}
+	n := len(parts)
+	component := strings.Join(parts[:n-2], "-")
+	at, atErr := strconv.ParseInt(parts[n-2], 10, 64)
+	_, seqErr := strconv.Atoi(parts[n-1])
+	if component == "" || atErr != nil || seqErr != nil {
+		return "", time.Time{}, false
+	}
+	return domain.ComponentName(component), time.Unix(0, at), true
 }
 
 // detach は、終わったアタッチを外す（同じプロセスにもう一度アタッチできるように）。

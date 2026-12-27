@@ -18,10 +18,13 @@ type Outcome = Pick<Result, "interrupted"> & {
   startFailed?: boolean;
 };
 
-/** 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。 */
-export function recordingStateOf(result: Outcome | undefined): RecordingState {
+/**
+ * 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。left は、記録は終わったのに、結果を保存し終えて
+ * いないこと（ディスクの空きがないなど）で、途中で終わったものとする。
+ */
+export function recordingStateOf(result: Outcome | undefined, left = false): RecordingState {
   if (result === undefined) {
-    return "recording";
+    return left ? "interrupted" : "recording";
   }
   if (result.interrupted) {
     return "interrupted";

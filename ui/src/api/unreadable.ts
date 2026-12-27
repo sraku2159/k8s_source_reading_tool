@@ -1,4 +1,5 @@
-import type { Unreadable } from "../gen/ui/v1/ui_pb";
+import { ConnectError } from "@connectrpc/connect";
+import { UnreadableSchema, type Unreadable } from "../gen/ui/v1/ui_pb";
 
 /** 読めないもの1つのうち、画面の文を決めるのに要るもの。 */
 type UnreadableKind = Pick<Unreadable, "kind">;
@@ -8,6 +9,7 @@ const kindNames = new Map([
   ["goal", "ゴール"],
   ["trace", "トレース"],
   ["edit", "書き換えのバージョン"],
+  ["capture", "スナップショットの目録"],
 ]);
 
 /** 読めないものの種類と数の見出し（例: 読めないゴールとトレースが 2 件あります）。知らない種類は、そのままの名前で書く。 */
@@ -17,6 +19,11 @@ export function unreadableTitle(items: readonly UnreadableKind[]): string {
   const unknown = [...kinds].filter((k) => !kindNames.has(k));
   const names = [...known, ...unknown].map((k) => kindNames.get(k) ?? k);
   return `読めない${names.join("と")}が ${items.length} 件あります`;
+}
+
+/** 1つを読む操作のエラー err に付いた、読めないもの（httpapi の addUnreadable）。読めないことが理由でなければ空。 */
+export function unreadableIn(err: unknown): Unreadable[] {
+  return ConnectError.from(err).findDetails(UnreadableSchema);
 }
 
 /** 種類の表示名。 */

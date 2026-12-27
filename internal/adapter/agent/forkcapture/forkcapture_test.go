@@ -483,12 +483,12 @@ func TestRemovesLeftoversOfThePreviousAgent(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, ".dump-1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"half.core.zst", "half.bin", "half.json.tmp"} {
+	for _, name := range []string{"half.core.zst", "half.bin", "half.json.tmp", ".half.json.tmp-1"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := files(t, dir); len(got) != len(want)+5 {
+	if got := files(t, dir); len(got) != len(want)+6 {
 		t.Fatalf("files before the restart = %v, want the leftovers beside %v", got, want)
 	}
 

@@ -16,7 +16,8 @@
 //     書いても、Delete がほかのバージョンの使う中身を消すことはない。
 //   - 読み出し（Get、List、Export）はロックを取らない。Get は中身の SHA-256 と大きさを確かめ、合わなければエラーを返す。
 //   - バージョンの情報の source がそれを置いたディレクトリの名前と違えば、そのバージョンは読まずにエラーを返す。
-//   - 読めないバージョンは消さず、書き換えもしない。List は、読めるバージョンを domain.UnreadableError と一緒に返す。
+//   - 読めないバージョンは消さず、書き換えもしない。List は、読めるバージョンを domain.UnreadableError と一緒に返す。ただし、同じ中身を
+//     もう一度 Save すると、壊れた情報と中身を書き直す（いまより新しい形式のものは書き直さず、エラーを返す）。
 //   - Delete は、バージョンの情報を消せたら成功にする。どのバージョンも使わなくなった中身を消すのはそのあとで、消せなかった中身は
 //     次の Delete で消す。
 //
@@ -24,6 +25,7 @@
 package file
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -147,13 +149,6 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 				v.Parent, parent.GetSource(), parent.GetCommit(), v.Source, v.Commit, domain.ErrInvalidArgument)
 		}
 	}
-	id := domain.NewEditVersionID(v.Source, v.Commit, v.Files)
-	if _, err := os.Stat(versionPath(dir, id)); err == nil {
-		return id, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("file source edits: %w", err)
-	}
-
 	files := make([]*sourceeditv1.File, len(v.Files))
 	for i, f := range v.Files {
 		sum := sha256.Sum256(f.Content)
@@ -162,6 +157,12 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 			return "", err
 		}
 		files[i] = &sourceeditv1.File{Path: f.Path, Sha256: hash, Size: int64(len(f.Content))}
+	}
+	id := domain.NewEditVersionID(v.Source, v.Commit, v.Files)
+	if saved, err := savedAs(dir, id, files); err != nil {
+		return "", err
+	} else if saved {
+		return id, nil
 	}
 	seq, err := nextSeq(dir)
 	if err != nil {
@@ -183,6 +184,27 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 	return id, nil
 }
 
+// savedAs は、バージョン id が、中身のファイル files を指して残っているかを返す。情報のファイルが壊れていれば、同じ中身から作り直せる
+// ので、残っていないものとして false を返す（Save が書き直す）。いまより新しい形式のものと、読む権限がないなど、壊れているとは
+// 言えないものは、書き直すと残した人やメモを失うので、エラーを返す。
+func savedAs(dir string, id domain.EditVersionID, files []*sourceeditv1.File) (bool, error) {
+	path := versionPath(dir, id)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("file source edits: %w", err)
+	}
+	m, err := decodeMeta(dir, path, data)
+	if newer, ok := errors.AsType[newerFormatError](err); ok {
+		return false, newer
+	}
+	return err == nil && slices.EqualFunc(m.GetFiles(), files, func(a, b *sourceeditv1.File) bool {
+		return a.GetPath() == b.GetPath() && a.GetSha256() == b.GetSha256() && a.GetSize() == b.GetSize()
+	}), nil
+}
+
 // nextSeq は、残っているバージョンのどれよりも大きい番号を返す。同じ時刻に残したバージョンを並べるのに使う。ロックを持って呼ぶ。
 // 使うのは残っているバージョンどうしの並びだけなので、最後に使った番号は残さず、バージョンの情報から毎回求める
 // （前は .seq に残していて、それが壊れると Save がずっと失敗した）。読めないバージョンは並びに出ないので数えない。
@@ -198,11 +220,11 @@ func nextSeq(dir string) (int64, error) {
 	return last + 1, nil
 }
 
-// writeBlob は、中身のファイルがなければ書く。名前が中身のハッシュなので、あるものは同じ中身として書き直さない。
+// writeBlob は、中身のファイルがないか、中身が名前のハッシュと合わなくなっていれば（壊れている）、書く。
 func writeBlob(path string, content []byte) error {
-	if _, err := os.Stat(path); err == nil {
+	if stored, err := os.ReadFile(path); err == nil && bytes.Equal(stored, content) {
 		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("file source edits: %w", err)
 	}
 	if err := atomicfile.Write(path, content); err != nil {
@@ -241,9 +263,27 @@ func readMetaFile(dir, path string) (*sourceeditv1.Version, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeMeta(dir, path, data)
+}
+
+// newerFormatError は、バージョンの情報 path が、このツールの知らない新しい形式で書かれていること。
+type newerFormatError struct {
+	path    string
+	version int32
+}
+
+func (e newerFormatError) Error() string {
+	return fmt.Sprintf("file source edits: %s has format %q version %d, want %q version %d", e.path, formatName, e.version, formatName, formatVersion)
+}
+
+// decodeMeta は、dir にあるバージョンの情報のファイル path の中身 data を読み、readMetaFile のとおりに確かめる。
+func decodeMeta(dir, path string, data []byte) (*sourceeditv1.Version, error) {
 	m := new(sourceeditv1.Version)
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, m); err != nil {
 		return nil, fmt.Errorf("file source edits: decode %s: %w", path, err)
+	}
+	if m.GetFormat() == formatName && m.GetVersion() > formatVersion {
+		return nil, newerFormatError{path: path, version: m.GetVersion()}
 	}
 	if m.GetFormat() != formatName || m.GetVersion() != formatVersion {
 		return nil, fmt.Errorf("file source edits: %s has format %q version %d, want %q version %d",

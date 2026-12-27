@@ -3181,10 +3181,12 @@ func (x *ListTracesResponse) GetUnreadable() []*Unreadable {
 // Unreadable は、保存先にあるのに読めないもの1つ（壊れている、知らないバージョンの形式など）。ツールは消さず、書き換えもしない。
 type Unreadable struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）のどれか。
+	// kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）、capture（関数の入口で取ったスナップショットの目録）の
+	// どれか。
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Id   string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル）。
+	// path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル、スナップショットは
+	// コンポーネントのコンテナの中のファイル）。
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// error は、読めなかった理由（英語）。
 	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
@@ -6919,7 +6921,8 @@ func (x *ListCapturesRequest) GetGoalId() string {
 type ListCapturesResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Captures []*Capture             `protobuf:"bytes,1,rep,name=captures,proto3" json:"captures,omitempty"`
-	// unreadable は、goal_id のゴールに結んだトレースのうち、読めないもの。これに付いたスナップショットは captures に入っていない。
+	// unreadable は、目録を読めないスナップショット（分かる分だけを captures にも入れる）と、goal_id のゴールに結んだトレースのうち
+	// 読めないもの（付いたスナップショットは captures に入っていない）。
 	Unreadable    []*Unreadable `protobuf:"bytes,2,rep,name=unreadable,proto3" json:"unreadable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	capturesfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/fake"
 	diskfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/diskinventory/fake"
 	goalstorefile "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/file"
 	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
@@ -225,7 +226,7 @@ func TestFinishInterruptedSkipsUnreadableTraces(t *testing.T) {
 	rec := newRecorder(t, usecase.RecorderConfig{
 		Tracer: tracerfake.New(), Probes: probefake.New(), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: s.traces,
 	})
-	if err := rec.FinishInterrupted(ctx); err == nil || !strings.Contains(err.Error(), string(broken)) {
+	if _, err := rec.FinishInterrupted(ctx); err == nil || !strings.Contains(err.Error(), string(broken)) {
 		t.Errorf("FinishInterrupted = %v, want an error naming %s", err, broken)
 	}
 	if tr, err := s.traces.Get(ctx, left); err != nil || tr.Result == nil || !tr.Result.Interrupted {
@@ -278,3 +279,86 @@ func TestOtherGoalsWorkWhileSomethingIsUnreadable(t *testing.T) {
 type deletedSnapshots struct{ port.SnapshotStore }
 
 func (deletedSnapshots) Delete(context.Context, domain.SnapshotID) error { return nil }
+
+// brokenRecord は、目録を読めないスナップショット broken がある目録。分かる分は、包んだ目録の一覧に入っている。
+type brokenRecord struct {
+	port.Captures
+	broken domain.CaptureID
+}
+
+func (b brokenRecord) List(ctx context.Context) ([]domain.Capture, error) {
+	list, err := b.Captures.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].ID == b.broken {
+			list[i].Function, list[i].Goroutine = "", 0
+		}
+	}
+	return list, domain.NewUnreadableError([]domain.Unreadable{{Kind: domain.UnreadableCapture, ID: string(b.broken), Err: errDisk}})
+}
+
+// 目録を1つ読めなくても、詳しく記録する関数の入口のスナップショットを取り続け、読めないものの大きさも上限に数える。ゴールの一覧は、
+// そのゴールのスナップショットのときだけ、読めないことを知らせる。上限の片付けは、ゴールに結んだものを、読めなくても消さない。
+func TestCapturesWorkWhileARecordIsUnreadable(t *testing.T) {
+	ctx := testContext(t)
+	s := newDiskStores(t)
+	detailed := usecase.NewDetailedFunctions()
+	if err := detailed.Set(ctx, domain.DetailedFunction{Component: kcm, Function: fnSyncDeployment, Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	inner := capturesfake.New(capturesfake.Process{Process: kcmProcess, Functions: []string{fnSyncDeployment}})
+	captures := brokenRecord{Captures: inner, broken: "fake-capture-1"} // 最初に取るもの。
+	tracer := tracerfake.New(kcmProcess)
+	tracing, err := usecase.NewTracing(usecase.TracingConfig{
+		Recorder: newRecorder(t, usecase.RecorderConfig{
+			Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: s.traces, Captures: captures, DetailedFunctions: detailed,
+		}),
+		Targets: fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}}, QuietPeriod: time.Hour, MaxDuration: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := func() domain.Trace {
+		t.Helper()
+		if _, err := tracing.Start(ctx, deploymentHeader); err != nil {
+			t.Fatal(err)
+		}
+		hit(inner, kcmProcess, fnSyncDeployment, 1)
+		tr, err := tracing.Stop(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tr.Result.Captures) != 1 || len(tr.Result.CaptureSkips) != 0 {
+			t.Fatalf("captures = %+v, skips = %+v, want one capture", tr.Result.Captures, tr.Result.CaptureSkips)
+		}
+		return tr
+	}
+	first, second := record(), record()
+	firstGoal, secondGoal := linkedGoal(t, s.goals, first.ID), linkedGoal(t, s.goals, second.ID)
+	third := record()
+
+	uc, err := usecase.NewGoalCaptures(usecase.GoalCapturesConfig{Goals: s.goals, Traces: s.traces, Captures: captures})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for goal, want := range map[domain.GoalID][]string{firstGoal: {"capture fake-capture-1"}, secondGoal: nil} {
+		list, unreadable, err := domain.SplitUnreadable(uc.List(ctx, goal))
+		if err != nil || len(list) != 1 || !slices.Equal(unreadableIDs(unreadable), want) {
+			t.Errorf("List(%s) = %v, unreadable %v, %v, want one capture and unreadable %v", goal, capIDs(list), unreadableIDs(unreadable), err, want)
+		}
+	}
+
+	space := newCaptureSpace(t, captures, s.traces, s.goals, 1)
+	res, err := space.Evict(ctx, usecase.CaptureSpaceRequest{Processes: []domain.Process{spaceProc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []domain.CaptureID{third.Result.Captures[0].Capture}; !slices.Equal(capIDs(res.Deleted), want) {
+		t.Errorf("Evict deleted %v, want %v (not linked to a goal)", capIDs(res.Deleted), want)
+	}
+	if got, want := res.Estimate.Components[0].Used, 3*inner.DiskUsage; got != want {
+		t.Errorf("Used = %d, want %d with the unreadable one", got, want)
+	}
+}

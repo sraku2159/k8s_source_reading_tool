@@ -6914,8 +6914,10 @@ func (*ListCapturesRequest) Descriptor() ([]byte, []int) {
 }
 
 type ListCapturesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Captures      []*Capture             `protobuf:"bytes,1,rep,name=captures,proto3" json:"captures,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Captures []*Capture             `protobuf:"bytes,1,rep,name=captures,proto3" json:"captures,omitempty"`
+	// unreadable は、目録を読めないコピー。分かる分だけを captures にも入れる（function は空）。分からなければ captures にはない。
+	Unreadable    []*UnreadableCapture `protobuf:"bytes,2,rep,name=unreadable,proto3" json:"unreadable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6957,6 +6959,76 @@ func (x *ListCapturesResponse) GetCaptures() []*Capture {
 	return nil
 }
 
+func (x *ListCapturesResponse) GetUnreadable() []*UnreadableCapture {
+	if x != nil {
+		return x.Unreadable
+	}
+	return nil
+}
+
+// UnreadableCapture は、目録を読めないコピー1つ（domain.Unreadable）。
+type UnreadableCapture struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	CaptureId string                 `protobuf:"bytes,1,opt,name=capture_id,json=captureId,proto3" json:"capture_id,omitempty"`
+	// path は、目録のファイルの、コンテナの中のパス。
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// error は、読めなかった理由（英語）。
+	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnreadableCapture) Reset() {
+	*x = UnreadableCapture{}
+	mi := &file_agent_v1_agent_proto_msgTypes[127]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnreadableCapture) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnreadableCapture) ProtoMessage() {}
+
+func (x *UnreadableCapture) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_agent_proto_msgTypes[127]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnreadableCapture.ProtoReflect.Descriptor instead.
+func (*UnreadableCapture) Descriptor() ([]byte, []int) {
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{127}
+}
+
+func (x *UnreadableCapture) GetCaptureId() string {
+	if x != nil {
+		return x.CaptureId
+	}
+	return ""
+}
+
+func (x *UnreadableCapture) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *UnreadableCapture) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type OpenCaptureRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CaptureId     string                 `protobuf:"bytes,1,opt,name=capture_id,json=captureId,proto3" json:"capture_id,omitempty"`
@@ -6966,7 +7038,7 @@ type OpenCaptureRequest struct {
 
 func (x *OpenCaptureRequest) Reset() {
 	*x = OpenCaptureRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[127]
+	mi := &file_agent_v1_agent_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6978,7 +7050,7 @@ func (x *OpenCaptureRequest) String() string {
 func (*OpenCaptureRequest) ProtoMessage() {}
 
 func (x *OpenCaptureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[127]
+	mi := &file_agent_v1_agent_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6991,7 +7063,7 @@ func (x *OpenCaptureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenCaptureRequest.ProtoReflect.Descriptor instead.
 func (*OpenCaptureRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{127}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *OpenCaptureRequest) GetCaptureId() string {
@@ -7010,7 +7082,7 @@ type OpenCaptureResponse struct {
 
 func (x *OpenCaptureResponse) Reset() {
 	*x = OpenCaptureResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[128]
+	mi := &file_agent_v1_agent_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7022,7 +7094,7 @@ func (x *OpenCaptureResponse) String() string {
 func (*OpenCaptureResponse) ProtoMessage() {}
 
 func (x *OpenCaptureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[128]
+	mi := &file_agent_v1_agent_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7035,7 +7107,7 @@ func (x *OpenCaptureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenCaptureResponse.ProtoReflect.Descriptor instead.
 func (*OpenCaptureResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{128}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *OpenCaptureResponse) GetViewId() string {
@@ -7054,7 +7126,7 @@ type DeleteCaptureRequest struct {
 
 func (x *DeleteCaptureRequest) Reset() {
 	*x = DeleteCaptureRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[129]
+	mi := &file_agent_v1_agent_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7066,7 +7138,7 @@ func (x *DeleteCaptureRequest) String() string {
 func (*DeleteCaptureRequest) ProtoMessage() {}
 
 func (x *DeleteCaptureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[129]
+	mi := &file_agent_v1_agent_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7079,7 +7151,7 @@ func (x *DeleteCaptureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCaptureRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCaptureRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{129}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *DeleteCaptureRequest) GetCaptureId() string {
@@ -7097,7 +7169,7 @@ type DeleteCaptureResponse struct {
 
 func (x *DeleteCaptureResponse) Reset() {
 	*x = DeleteCaptureResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[130]
+	mi := &file_agent_v1_agent_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7109,7 +7181,7 @@ func (x *DeleteCaptureResponse) String() string {
 func (*DeleteCaptureResponse) ProtoMessage() {}
 
 func (x *DeleteCaptureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[130]
+	mi := &file_agent_v1_agent_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7122,7 +7194,7 @@ func (x *DeleteCaptureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCaptureResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCaptureResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{130}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{131}
 }
 
 type AttachNetRequest struct {
@@ -7134,7 +7206,7 @@ type AttachNetRequest struct {
 
 func (x *AttachNetRequest) Reset() {
 	*x = AttachNetRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[131]
+	mi := &file_agent_v1_agent_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7146,7 +7218,7 @@ func (x *AttachNetRequest) String() string {
 func (*AttachNetRequest) ProtoMessage() {}
 
 func (x *AttachNetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[131]
+	mi := &file_agent_v1_agent_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7159,7 +7231,7 @@ func (x *AttachNetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachNetRequest.ProtoReflect.Descriptor instead.
 func (*AttachNetRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{131}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *AttachNetRequest) GetComponent() string {
@@ -7178,7 +7250,7 @@ type AttachNetResponse struct {
 
 func (x *AttachNetResponse) Reset() {
 	*x = AttachNetResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[132]
+	mi := &file_agent_v1_agent_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7190,7 +7262,7 @@ func (x *AttachNetResponse) String() string {
 func (*AttachNetResponse) ProtoMessage() {}
 
 func (x *AttachNetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[132]
+	mi := &file_agent_v1_agent_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7203,7 +7275,7 @@ func (x *AttachNetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachNetResponse.ProtoReflect.Descriptor instead.
 func (*AttachNetResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{132}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *AttachNetResponse) GetNetId() string {
@@ -7222,7 +7294,7 @@ type NetEventsRequest struct {
 
 func (x *NetEventsRequest) Reset() {
 	*x = NetEventsRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[133]
+	mi := &file_agent_v1_agent_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7234,7 +7306,7 @@ func (x *NetEventsRequest) String() string {
 func (*NetEventsRequest) ProtoMessage() {}
 
 func (x *NetEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[133]
+	mi := &file_agent_v1_agent_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7247,7 +7319,7 @@ func (x *NetEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetEventsRequest.ProtoReflect.Descriptor instead.
 func (*NetEventsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{133}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *NetEventsRequest) GetNetId() string {
@@ -7270,7 +7342,7 @@ type NetEventsResponse struct {
 
 func (x *NetEventsResponse) Reset() {
 	*x = NetEventsResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[134]
+	mi := &file_agent_v1_agent_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7282,7 +7354,7 @@ func (x *NetEventsResponse) String() string {
 func (*NetEventsResponse) ProtoMessage() {}
 
 func (x *NetEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[134]
+	mi := &file_agent_v1_agent_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7295,7 +7367,7 @@ func (x *NetEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetEventsResponse.ProtoReflect.Descriptor instead.
 func (*NetEventsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{134}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *NetEventsResponse) GetMessage() isNetEventsResponse_Message {
@@ -7348,7 +7420,7 @@ type DetachNetRequest struct {
 
 func (x *DetachNetRequest) Reset() {
 	*x = DetachNetRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[135]
+	mi := &file_agent_v1_agent_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7360,7 +7432,7 @@ func (x *DetachNetRequest) String() string {
 func (*DetachNetRequest) ProtoMessage() {}
 
 func (x *DetachNetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[135]
+	mi := &file_agent_v1_agent_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7373,7 +7445,7 @@ func (x *DetachNetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetachNetRequest.ProtoReflect.Descriptor instead.
 func (*DetachNetRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{135}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *DetachNetRequest) GetNetId() string {
@@ -7391,7 +7463,7 @@ type DetachNetResponse struct {
 
 func (x *DetachNetResponse) Reset() {
 	*x = DetachNetResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[136]
+	mi := &file_agent_v1_agent_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7403,7 +7475,7 @@ func (x *DetachNetResponse) String() string {
 func (*DetachNetResponse) ProtoMessage() {}
 
 func (x *DetachNetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[136]
+	mi := &file_agent_v1_agent_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7416,7 +7488,7 @@ func (x *DetachNetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetachNetResponse.ProtoReflect.Descriptor instead.
 func (*DetachNetResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{136}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{137}
 }
 
 type ReleaseAttachmentsRequest struct {
@@ -7427,7 +7499,7 @@ type ReleaseAttachmentsRequest struct {
 
 func (x *ReleaseAttachmentsRequest) Reset() {
 	*x = ReleaseAttachmentsRequest{}
-	mi := &file_agent_v1_agent_proto_msgTypes[137]
+	mi := &file_agent_v1_agent_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7439,7 +7511,7 @@ func (x *ReleaseAttachmentsRequest) String() string {
 func (*ReleaseAttachmentsRequest) ProtoMessage() {}
 
 func (x *ReleaseAttachmentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[137]
+	mi := &file_agent_v1_agent_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7452,7 +7524,7 @@ func (x *ReleaseAttachmentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseAttachmentsRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseAttachmentsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{137}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{138}
 }
 
 type ReleaseAttachmentsResponse struct {
@@ -7463,7 +7535,7 @@ type ReleaseAttachmentsResponse struct {
 
 func (x *ReleaseAttachmentsResponse) Reset() {
 	*x = ReleaseAttachmentsResponse{}
-	mi := &file_agent_v1_agent_proto_msgTypes[138]
+	mi := &file_agent_v1_agent_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7475,7 +7547,7 @@ func (x *ReleaseAttachmentsResponse) String() string {
 func (*ReleaseAttachmentsResponse) ProtoMessage() {}
 
 func (x *ReleaseAttachmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_agent_proto_msgTypes[138]
+	mi := &file_agent_v1_agent_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7488,7 +7560,7 @@ func (x *ReleaseAttachmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseAttachmentsResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseAttachmentsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_v1_agent_proto_rawDescGZIP(), []int{138}
+	return file_agent_v1_agent_proto_rawDescGZIP(), []int{139}
 }
 
 var File_agent_v1_agent_proto protoreflect.FileDescriptor
@@ -7872,9 +7944,17 @@ const file_agent_v1_agent_proto_rawDesc = "" +
 	"\x14DetachCaptureRequest\x12,\n" +
 	"\x12capture_session_id\x18\x01 \x01(\tR\x10captureSessionId\"\x17\n" +
 	"\x15DetachCaptureResponse\"\x15\n" +
-	"\x13ListCapturesRequest\"M\n" +
+	"\x13ListCapturesRequest\"\x92\x01\n" +
 	"\x14ListCapturesResponse\x125\n" +
-	"\bcaptures\x18\x01 \x03(\v2\x19.kaidoku.agent.v1.CaptureR\bcaptures\"3\n" +
+	"\bcaptures\x18\x01 \x03(\v2\x19.kaidoku.agent.v1.CaptureR\bcaptures\x12C\n" +
+	"\n" +
+	"unreadable\x18\x02 \x03(\v2#.kaidoku.agent.v1.UnreadableCaptureR\n" +
+	"unreadable\"\\\n" +
+	"\x11UnreadableCapture\x12\x1d\n" +
+	"\n" +
+	"capture_id\x18\x01 \x01(\tR\tcaptureId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"3\n" +
 	"\x12OpenCaptureRequest\x12\x1d\n" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\".\n" +
@@ -7997,7 +8077,7 @@ func file_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 140)
+var file_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 141)
 var file_agent_v1_agent_proto_goTypes = []any{
 	(BuildPhase)(0),                    // 0: kaidoku.agent.v1.BuildPhase
 	(ComponentState)(0),                // 1: kaidoku.agent.v1.ComponentState
@@ -8131,75 +8211,76 @@ var file_agent_v1_agent_proto_goTypes = []any{
 	(*DetachCaptureResponse)(nil),      // 129: kaidoku.agent.v1.DetachCaptureResponse
 	(*ListCapturesRequest)(nil),        // 130: kaidoku.agent.v1.ListCapturesRequest
 	(*ListCapturesResponse)(nil),       // 131: kaidoku.agent.v1.ListCapturesResponse
-	(*OpenCaptureRequest)(nil),         // 132: kaidoku.agent.v1.OpenCaptureRequest
-	(*OpenCaptureResponse)(nil),        // 133: kaidoku.agent.v1.OpenCaptureResponse
-	(*DeleteCaptureRequest)(nil),       // 134: kaidoku.agent.v1.DeleteCaptureRequest
-	(*DeleteCaptureResponse)(nil),      // 135: kaidoku.agent.v1.DeleteCaptureResponse
-	(*AttachNetRequest)(nil),           // 136: kaidoku.agent.v1.AttachNetRequest
-	(*AttachNetResponse)(nil),          // 137: kaidoku.agent.v1.AttachNetResponse
-	(*NetEventsRequest)(nil),           // 138: kaidoku.agent.v1.NetEventsRequest
-	(*NetEventsResponse)(nil),          // 139: kaidoku.agent.v1.NetEventsResponse
-	(*DetachNetRequest)(nil),           // 140: kaidoku.agent.v1.DetachNetRequest
-	(*DetachNetResponse)(nil),          // 141: kaidoku.agent.v1.DetachNetResponse
-	(*ReleaseAttachmentsRequest)(nil),  // 142: kaidoku.agent.v1.ReleaseAttachmentsRequest
-	(*ReleaseAttachmentsResponse)(nil), // 143: kaidoku.agent.v1.ReleaseAttachmentsResponse
-	nil,                                // 144: kaidoku.agent.v1.Event.ExtractedEntry
-	(*v1.ResolvedSource)(nil),          // 145: kaidoku.common.v1.ResolvedSource
-	(*timestamppb.Timestamp)(nil),      // 146: google.protobuf.Timestamp
-	(*v1.Frame)(nil),                   // 147: kaidoku.common.v1.Frame
-	(*v1.FrameValues)(nil),             // 148: kaidoku.common.v1.FrameValues
-	(*v11.FlowFacts)(nil),              // 149: kaidoku.trace.v1.FlowFacts
-	(*durationpb.Duration)(nil),        // 150: google.protobuf.Duration
-	(*v1.Settings)(nil),                // 151: kaidoku.common.v1.Settings
-	(*v1.Value)(nil),                   // 152: kaidoku.common.v1.Value
+	(*UnreadableCapture)(nil),          // 132: kaidoku.agent.v1.UnreadableCapture
+	(*OpenCaptureRequest)(nil),         // 133: kaidoku.agent.v1.OpenCaptureRequest
+	(*OpenCaptureResponse)(nil),        // 134: kaidoku.agent.v1.OpenCaptureResponse
+	(*DeleteCaptureRequest)(nil),       // 135: kaidoku.agent.v1.DeleteCaptureRequest
+	(*DeleteCaptureResponse)(nil),      // 136: kaidoku.agent.v1.DeleteCaptureResponse
+	(*AttachNetRequest)(nil),           // 137: kaidoku.agent.v1.AttachNetRequest
+	(*AttachNetResponse)(nil),          // 138: kaidoku.agent.v1.AttachNetResponse
+	(*NetEventsRequest)(nil),           // 139: kaidoku.agent.v1.NetEventsRequest
+	(*NetEventsResponse)(nil),          // 140: kaidoku.agent.v1.NetEventsResponse
+	(*DetachNetRequest)(nil),           // 141: kaidoku.agent.v1.DetachNetRequest
+	(*DetachNetResponse)(nil),          // 142: kaidoku.agent.v1.DetachNetResponse
+	(*ReleaseAttachmentsRequest)(nil),  // 143: kaidoku.agent.v1.ReleaseAttachmentsRequest
+	(*ReleaseAttachmentsResponse)(nil), // 144: kaidoku.agent.v1.ReleaseAttachmentsResponse
+	nil,                                // 145: kaidoku.agent.v1.Event.ExtractedEntry
+	(*v1.ResolvedSource)(nil),          // 146: kaidoku.common.v1.ResolvedSource
+	(*timestamppb.Timestamp)(nil),      // 147: google.protobuf.Timestamp
+	(*v1.Frame)(nil),                   // 148: kaidoku.common.v1.Frame
+	(*v1.FrameValues)(nil),             // 149: kaidoku.common.v1.FrameValues
+	(*v11.FlowFacts)(nil),              // 150: kaidoku.trace.v1.FlowFacts
+	(*durationpb.Duration)(nil),        // 151: google.protobuf.Duration
+	(*v1.Settings)(nil),                // 152: kaidoku.common.v1.Settings
+	(*v1.Value)(nil),                   // 153: kaidoku.common.v1.Value
 }
 var file_agent_v1_agent_proto_depIdxs = []int32{
-	145, // 0: kaidoku.agent.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
+	146, // 0: kaidoku.agent.v1.BuildSource.resolved:type_name -> kaidoku.common.v1.ResolvedSource
 	6,   // 1: kaidoku.agent.v1.BuildPlan.source:type_name -> kaidoku.agent.v1.BuildSource
 	7,   // 2: kaidoku.agent.v1.BuildPlan.command:type_name -> kaidoku.agent.v1.Command
 	0,   // 3: kaidoku.agent.v1.BuildStatus.phase:type_name -> kaidoku.agent.v1.BuildPhase
-	146, // 4: kaidoku.agent.v1.BuildStatus.time:type_name -> google.protobuf.Timestamp
+	147, // 4: kaidoku.agent.v1.BuildStatus.time:type_name -> google.protobuf.Timestamp
 	1,   // 5: kaidoku.agent.v1.StateChange.state:type_name -> kaidoku.agent.v1.ComponentState
 	9,   // 6: kaidoku.agent.v1.StateChange.build:type_name -> kaidoku.agent.v1.BuildStatus
-	146, // 7: kaidoku.agent.v1.StateChange.time:type_name -> google.protobuf.Timestamp
+	147, // 7: kaidoku.agent.v1.StateChange.time:type_name -> google.protobuf.Timestamp
 	12,  // 8: kaidoku.agent.v1.StateChange.exit:type_name -> kaidoku.agent.v1.ProcessExit
 	2,   // 9: kaidoku.agent.v1.LogLine.kind:type_name -> kaidoku.agent.v1.LogKind
-	146, // 10: kaidoku.agent.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	147, // 10: kaidoku.agent.v1.LogLine.time:type_name -> google.protobuf.Timestamp
 	3,   // 11: kaidoku.agent.v1.Probe.detail:type_name -> kaidoku.agent.v1.DetailLevel
 	14,  // 12: kaidoku.agent.v1.Probe.extract:type_name -> kaidoku.agent.v1.Extraction
-	146, // 13: kaidoku.agent.v1.Event.time:type_name -> google.protobuf.Timestamp
-	147, // 14: kaidoku.agent.v1.Event.stack:type_name -> kaidoku.common.v1.Frame
-	148, // 15: kaidoku.agent.v1.Event.values:type_name -> kaidoku.common.v1.FrameValues
-	144, // 16: kaidoku.agent.v1.Event.extracted:type_name -> kaidoku.agent.v1.Event.ExtractedEntry
+	147, // 13: kaidoku.agent.v1.Event.time:type_name -> google.protobuf.Timestamp
+	148, // 14: kaidoku.agent.v1.Event.stack:type_name -> kaidoku.common.v1.Frame
+	149, // 15: kaidoku.agent.v1.Event.values:type_name -> kaidoku.common.v1.FrameValues
+	145, // 16: kaidoku.agent.v1.Event.extracted:type_name -> kaidoku.agent.v1.Event.ExtractedEntry
 	16,  // 17: kaidoku.agent.v1.TracerEvent.event:type_name -> kaidoku.agent.v1.Event
 	20,  // 18: kaidoku.agent.v1.TracerEvent.lost:type_name -> kaidoku.agent.v1.LostEvents
 	19,  // 19: kaidoku.agent.v1.NetEvent.access:type_name -> kaidoku.agent.v1.NetAccess
 	20,  // 20: kaidoku.agent.v1.NetEvent.lost:type_name -> kaidoku.agent.v1.LostEvents
-	146, // 21: kaidoku.agent.v1.NetAccess.time:type_name -> google.protobuf.Timestamp
-	149, // 22: kaidoku.agent.v1.NetAccess.flow:type_name -> kaidoku.trace.v1.FlowFacts
-	146, // 23: kaidoku.agent.v1.LostEvents.time:type_name -> google.protobuf.Timestamp
+	147, // 21: kaidoku.agent.v1.NetAccess.time:type_name -> google.protobuf.Timestamp
+	150, // 22: kaidoku.agent.v1.NetAccess.flow:type_name -> kaidoku.trace.v1.FlowFacts
+	147, // 23: kaidoku.agent.v1.LostEvents.time:type_name -> google.protobuf.Timestamp
 	21,  // 24: kaidoku.agent.v1.Breakpoint.location:type_name -> kaidoku.agent.v1.Location
-	146, // 25: kaidoku.agent.v1.SnapshotRecord.taken_at:type_name -> google.protobuf.Timestamp
-	150, // 26: kaidoku.agent.v1.SnapshotRecord.paused:type_name -> google.protobuf.Duration
+	147, // 25: kaidoku.agent.v1.SnapshotRecord.taken_at:type_name -> google.protobuf.Timestamp
+	151, // 26: kaidoku.agent.v1.SnapshotRecord.paused:type_name -> google.protobuf.Duration
 	23,  // 27: kaidoku.agent.v1.SnapshotRecord.dumps:type_name -> kaidoku.agent.v1.ComponentDump
 	24,  // 28: kaidoku.agent.v1.StoredSnapshot.record:type_name -> kaidoku.agent.v1.SnapshotRecord
 	23,  // 29: kaidoku.agent.v1.StoredSnapshot.dumps:type_name -> kaidoku.agent.v1.ComponentDump
-	146, // 30: kaidoku.agent.v1.StoredSnapshot.modified_at:type_name -> google.protobuf.Timestamp
+	147, // 30: kaidoku.agent.v1.StoredSnapshot.modified_at:type_name -> google.protobuf.Timestamp
 	26,  // 31: kaidoku.agent.v1.CapturePlan.targets:type_name -> kaidoku.agent.v1.CaptureTarget
-	146, // 32: kaidoku.agent.v1.Capture.at:type_name -> google.protobuf.Timestamp
-	150, // 33: kaidoku.agent.v1.Capture.paused:type_name -> google.protobuf.Duration
+	147, // 32: kaidoku.agent.v1.Capture.at:type_name -> google.protobuf.Timestamp
+	151, // 33: kaidoku.agent.v1.Capture.paused:type_name -> google.protobuf.Duration
 	4,   // 34: kaidoku.agent.v1.CaptureSkip.reason:type_name -> kaidoku.agent.v1.CaptureSkipReason
-	146, // 35: kaidoku.agent.v1.CaptureEvent.at:type_name -> google.protobuf.Timestamp
+	147, // 35: kaidoku.agent.v1.CaptureEvent.at:type_name -> google.protobuf.Timestamp
 	28,  // 36: kaidoku.agent.v1.CaptureEvent.taken:type_name -> kaidoku.agent.v1.Capture
 	29,  // 37: kaidoku.agent.v1.CaptureEvent.skipped:type_name -> kaidoku.agent.v1.CaptureSkip
 	30,  // 38: kaidoku.agent.v1.CaptureEvent.paused:type_name -> kaidoku.agent.v1.CapturePause
 	31,  // 39: kaidoku.agent.v1.CaptureEvent.resumed:type_name -> kaidoku.agent.v1.CaptureResume
-	147, // 40: kaidoku.agent.v1.Goroutine.current:type_name -> kaidoku.common.v1.Frame
-	146, // 41: kaidoku.agent.v1.StopEvent.time:type_name -> google.protobuf.Timestamp
+	148, // 40: kaidoku.agent.v1.Goroutine.current:type_name -> kaidoku.common.v1.Frame
+	147, // 41: kaidoku.agent.v1.StopEvent.time:type_name -> google.protobuf.Timestamp
 	8,   // 42: kaidoku.agent.v1.BuildRequest.plan:type_name -> kaidoku.agent.v1.BuildPlan
-	151, // 43: kaidoku.agent.v1.BuildRequest.settings:type_name -> kaidoku.common.v1.Settings
+	152, // 43: kaidoku.agent.v1.BuildRequest.settings:type_name -> kaidoku.common.v1.Settings
 	9,   // 44: kaidoku.agent.v1.LastBuildResponse.status:type_name -> kaidoku.agent.v1.BuildStatus
-	151, // 45: kaidoku.agent.v1.InstallBuildRequest.settings:type_name -> kaidoku.common.v1.Settings
+	152, // 45: kaidoku.agent.v1.InstallBuildRequest.settings:type_name -> kaidoku.common.v1.Settings
 	10,  // 46: kaidoku.agent.v1.StartResponse.process:type_name -> kaidoku.agent.v1.Process
 	10,  // 47: kaidoku.agent.v1.StartHeldResponse.process:type_name -> kaidoku.agent.v1.Process
 	10,  // 48: kaidoku.agent.v1.RestartResponse.process:type_name -> kaidoku.agent.v1.Process
@@ -8207,11 +8288,11 @@ var file_agent_v1_agent_proto_depIdxs = []int32{
 	11,  // 50: kaidoku.agent.v1.StatesResponse.change:type_name -> kaidoku.agent.v1.StateChange
 	5,   // 51: kaidoku.agent.v1.StatesResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
 	10,  // 52: kaidoku.agent.v1.RunningResponse.process:type_name -> kaidoku.agent.v1.Process
-	151, // 53: kaidoku.agent.v1.LoadedSettingsResponse.settings:type_name -> kaidoku.common.v1.Settings
+	152, // 53: kaidoku.agent.v1.LoadedSettingsResponse.settings:type_name -> kaidoku.common.v1.Settings
 	2,   // 54: kaidoku.agent.v1.LogsRequest.kind:type_name -> kaidoku.agent.v1.LogKind
 	13,  // 55: kaidoku.agent.v1.LogsResponse.line:type_name -> kaidoku.agent.v1.LogLine
 	5,   // 56: kaidoku.agent.v1.LogsResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
-	146, // 57: kaidoku.agent.v1.DataWriter.time:type_name -> google.protobuf.Timestamp
+	147, // 57: kaidoku.agent.v1.DataWriter.time:type_name -> google.protobuf.Timestamp
 	67,  // 58: kaidoku.agent.v1.DataHistory.writers:type_name -> kaidoku.agent.v1.DataWriter
 	67,  // 59: kaidoku.agent.v1.RecordDataWriterRequest.writer:type_name -> kaidoku.agent.v1.DataWriter
 	68,  // 60: kaidoku.agent.v1.DataHistoryResponse.history:type_name -> kaidoku.agent.v1.DataHistory
@@ -8223,9 +8304,9 @@ var file_agent_v1_agent_proto_depIdxs = []int32{
 	10,  // 66: kaidoku.agent.v1.AttachDebugRequest.process:type_name -> kaidoku.agent.v1.Process
 	21,  // 67: kaidoku.agent.v1.SetBreakpointRequest.location:type_name -> kaidoku.agent.v1.Location
 	22,  // 68: kaidoku.agent.v1.SetBreakpointResponse.breakpoint:type_name -> kaidoku.agent.v1.Breakpoint
-	147, // 69: kaidoku.agent.v1.StackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	148, // 70: kaidoku.agent.v1.StackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	152, // 71: kaidoku.agent.v1.LoadValueResponse.value:type_name -> kaidoku.common.v1.Value
+	148, // 69: kaidoku.agent.v1.StackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	149, // 70: kaidoku.agent.v1.StackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	153, // 71: kaidoku.agent.v1.LoadValueResponse.value:type_name -> kaidoku.common.v1.Value
 	34,  // 72: kaidoku.agent.v1.StoppedResponse.stop:type_name -> kaidoku.agent.v1.StopEvent
 	5,   // 73: kaidoku.agent.v1.StoppedResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
 	10,  // 74: kaidoku.agent.v1.FreezeForSnapshotRequest.processes:type_name -> kaidoku.agent.v1.Process
@@ -8234,127 +8315,128 @@ var file_agent_v1_agent_proto_depIdxs = []int32{
 	24,  // 77: kaidoku.agent.v1.RecordSnapshotRequest.record:type_name -> kaidoku.agent.v1.SnapshotRecord
 	25,  // 78: kaidoku.agent.v1.ListSnapshotsResponse.snapshots:type_name -> kaidoku.agent.v1.StoredSnapshot
 	33,  // 79: kaidoku.agent.v1.SnapshotGoroutinesResponse.goroutines:type_name -> kaidoku.agent.v1.Goroutine
-	147, // 80: kaidoku.agent.v1.SnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
-	148, // 81: kaidoku.agent.v1.SnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
-	152, // 82: kaidoku.agent.v1.SnapshotLoadValueResponse.value:type_name -> kaidoku.common.v1.Value
+	148, // 80: kaidoku.agent.v1.SnapshotStackResponse.frames:type_name -> kaidoku.common.v1.Frame
+	149, // 81: kaidoku.agent.v1.SnapshotStackResponse.values:type_name -> kaidoku.common.v1.FrameValues
+	153, // 82: kaidoku.agent.v1.SnapshotLoadValueResponse.value:type_name -> kaidoku.common.v1.Value
 	10,  // 83: kaidoku.agent.v1.AttachCaptureRequest.process:type_name -> kaidoku.agent.v1.Process
 	27,  // 84: kaidoku.agent.v1.SetCapturePlanRequest.plan:type_name -> kaidoku.agent.v1.CapturePlan
 	32,  // 85: kaidoku.agent.v1.CaptureEventsResponse.event:type_name -> kaidoku.agent.v1.CaptureEvent
 	5,   // 86: kaidoku.agent.v1.CaptureEventsResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
 	28,  // 87: kaidoku.agent.v1.ListCapturesResponse.captures:type_name -> kaidoku.agent.v1.Capture
-	18,  // 88: kaidoku.agent.v1.NetEventsResponse.event:type_name -> kaidoku.agent.v1.NetEvent
-	5,   // 89: kaidoku.agent.v1.NetEventsResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
-	35,  // 90: kaidoku.agent.v1.AgentService.Build:input_type -> kaidoku.agent.v1.BuildRequest
-	37,  // 91: kaidoku.agent.v1.AgentService.LastBuild:input_type -> kaidoku.agent.v1.LastBuildRequest
-	39,  // 92: kaidoku.agent.v1.AgentService.InstallBuild:input_type -> kaidoku.agent.v1.InstallBuildRequest
-	41,  // 93: kaidoku.agent.v1.AgentService.MarkBuildRunning:input_type -> kaidoku.agent.v1.MarkBuildRunningRequest
-	43,  // 94: kaidoku.agent.v1.AgentService.MarkBuildFailed:input_type -> kaidoku.agent.v1.MarkBuildFailedRequest
-	45,  // 95: kaidoku.agent.v1.AgentService.Start:input_type -> kaidoku.agent.v1.StartRequest
-	47,  // 96: kaidoku.agent.v1.AgentService.StartHeld:input_type -> kaidoku.agent.v1.StartHeldRequest
-	49,  // 97: kaidoku.agent.v1.AgentService.Release:input_type -> kaidoku.agent.v1.ReleaseRequest
-	51,  // 98: kaidoku.agent.v1.AgentService.Stop:input_type -> kaidoku.agent.v1.StopRequest
-	53,  // 99: kaidoku.agent.v1.AgentService.Restart:input_type -> kaidoku.agent.v1.RestartRequest
-	55,  // 100: kaidoku.agent.v1.AgentService.State:input_type -> kaidoku.agent.v1.StateRequest
-	57,  // 101: kaidoku.agent.v1.AgentService.States:input_type -> kaidoku.agent.v1.StatesRequest
-	59,  // 102: kaidoku.agent.v1.AgentService.Running:input_type -> kaidoku.agent.v1.RunningRequest
-	61,  // 103: kaidoku.agent.v1.AgentService.LoadedSettings:input_type -> kaidoku.agent.v1.LoadedSettingsRequest
-	63,  // 104: kaidoku.agent.v1.AgentService.Logs:input_type -> kaidoku.agent.v1.LogsRequest
-	65,  // 105: kaidoku.agent.v1.AgentService.ResetData:input_type -> kaidoku.agent.v1.ResetDataRequest
-	69,  // 106: kaidoku.agent.v1.AgentService.SetArgChanges:input_type -> kaidoku.agent.v1.SetArgChangesRequest
-	71,  // 107: kaidoku.agent.v1.AgentService.RecordDataWriter:input_type -> kaidoku.agent.v1.RecordDataWriterRequest
-	73,  // 108: kaidoku.agent.v1.AgentService.DataHistory:input_type -> kaidoku.agent.v1.DataHistoryRequest
-	75,  // 109: kaidoku.agent.v1.AgentService.AttachTrace:input_type -> kaidoku.agent.v1.AttachTraceRequest
-	77,  // 110: kaidoku.agent.v1.AgentService.SetProbes:input_type -> kaidoku.agent.v1.SetProbesRequest
-	80,  // 111: kaidoku.agent.v1.AgentService.TraceEvents:input_type -> kaidoku.agent.v1.TraceEventsRequest
-	82,  // 112: kaidoku.agent.v1.AgentService.DetachTrace:input_type -> kaidoku.agent.v1.DetachTraceRequest
-	84,  // 113: kaidoku.agent.v1.AgentService.AttachDebug:input_type -> kaidoku.agent.v1.AttachDebugRequest
-	86,  // 114: kaidoku.agent.v1.AgentService.SetBreakpoint:input_type -> kaidoku.agent.v1.SetBreakpointRequest
-	88,  // 115: kaidoku.agent.v1.AgentService.ClearBreakpoint:input_type -> kaidoku.agent.v1.ClearBreakpointRequest
-	90,  // 116: kaidoku.agent.v1.AgentService.Stack:input_type -> kaidoku.agent.v1.StackRequest
-	92,  // 117: kaidoku.agent.v1.AgentService.LoadValue:input_type -> kaidoku.agent.v1.LoadValueRequest
-	94,  // 118: kaidoku.agent.v1.AgentService.Continue:input_type -> kaidoku.agent.v1.ContinueRequest
-	96,  // 119: kaidoku.agent.v1.AgentService.Stopped:input_type -> kaidoku.agent.v1.StoppedRequest
-	98,  // 120: kaidoku.agent.v1.AgentService.DetachDebug:input_type -> kaidoku.agent.v1.DetachDebugRequest
-	100, // 121: kaidoku.agent.v1.AgentService.FreezeForSnapshot:input_type -> kaidoku.agent.v1.FreezeForSnapshotRequest
-	102, // 122: kaidoku.agent.v1.AgentService.DumpForSnapshot:input_type -> kaidoku.agent.v1.DumpForSnapshotRequest
-	104, // 123: kaidoku.agent.v1.AgentService.ThawAfterSnapshot:input_type -> kaidoku.agent.v1.ThawAfterSnapshotRequest
-	106, // 124: kaidoku.agent.v1.AgentService.RecordSnapshot:input_type -> kaidoku.agent.v1.RecordSnapshotRequest
-	108, // 125: kaidoku.agent.v1.AgentService.ListSnapshots:input_type -> kaidoku.agent.v1.ListSnapshotsRequest
-	110, // 126: kaidoku.agent.v1.AgentService.DeleteSnapshot:input_type -> kaidoku.agent.v1.DeleteSnapshotRequest
-	112, // 127: kaidoku.agent.v1.AgentService.OpenSnapshot:input_type -> kaidoku.agent.v1.OpenSnapshotRequest
-	114, // 128: kaidoku.agent.v1.AgentService.SnapshotGoroutines:input_type -> kaidoku.agent.v1.SnapshotGoroutinesRequest
-	116, // 129: kaidoku.agent.v1.AgentService.SnapshotStack:input_type -> kaidoku.agent.v1.SnapshotStackRequest
-	118, // 130: kaidoku.agent.v1.AgentService.SnapshotLoadValue:input_type -> kaidoku.agent.v1.SnapshotLoadValueRequest
-	120, // 131: kaidoku.agent.v1.AgentService.CloseSnapshot:input_type -> kaidoku.agent.v1.CloseSnapshotRequest
-	122, // 132: kaidoku.agent.v1.AgentService.AttachCapture:input_type -> kaidoku.agent.v1.AttachCaptureRequest
-	124, // 133: kaidoku.agent.v1.AgentService.SetCapturePlan:input_type -> kaidoku.agent.v1.SetCapturePlanRequest
-	126, // 134: kaidoku.agent.v1.AgentService.CaptureEvents:input_type -> kaidoku.agent.v1.CaptureEventsRequest
-	128, // 135: kaidoku.agent.v1.AgentService.DetachCapture:input_type -> kaidoku.agent.v1.DetachCaptureRequest
-	130, // 136: kaidoku.agent.v1.AgentService.ListCaptures:input_type -> kaidoku.agent.v1.ListCapturesRequest
-	132, // 137: kaidoku.agent.v1.AgentService.OpenCapture:input_type -> kaidoku.agent.v1.OpenCaptureRequest
-	134, // 138: kaidoku.agent.v1.AgentService.DeleteCapture:input_type -> kaidoku.agent.v1.DeleteCaptureRequest
-	136, // 139: kaidoku.agent.v1.AgentService.AttachNet:input_type -> kaidoku.agent.v1.AttachNetRequest
-	138, // 140: kaidoku.agent.v1.AgentService.NetEvents:input_type -> kaidoku.agent.v1.NetEventsRequest
-	140, // 141: kaidoku.agent.v1.AgentService.DetachNet:input_type -> kaidoku.agent.v1.DetachNetRequest
-	142, // 142: kaidoku.agent.v1.AgentService.ReleaseAttachments:input_type -> kaidoku.agent.v1.ReleaseAttachmentsRequest
-	36,  // 143: kaidoku.agent.v1.AgentService.Build:output_type -> kaidoku.agent.v1.BuildResponse
-	38,  // 144: kaidoku.agent.v1.AgentService.LastBuild:output_type -> kaidoku.agent.v1.LastBuildResponse
-	40,  // 145: kaidoku.agent.v1.AgentService.InstallBuild:output_type -> kaidoku.agent.v1.InstallBuildResponse
-	42,  // 146: kaidoku.agent.v1.AgentService.MarkBuildRunning:output_type -> kaidoku.agent.v1.MarkBuildRunningResponse
-	44,  // 147: kaidoku.agent.v1.AgentService.MarkBuildFailed:output_type -> kaidoku.agent.v1.MarkBuildFailedResponse
-	46,  // 148: kaidoku.agent.v1.AgentService.Start:output_type -> kaidoku.agent.v1.StartResponse
-	48,  // 149: kaidoku.agent.v1.AgentService.StartHeld:output_type -> kaidoku.agent.v1.StartHeldResponse
-	50,  // 150: kaidoku.agent.v1.AgentService.Release:output_type -> kaidoku.agent.v1.ReleaseResponse
-	52,  // 151: kaidoku.agent.v1.AgentService.Stop:output_type -> kaidoku.agent.v1.StopResponse
-	54,  // 152: kaidoku.agent.v1.AgentService.Restart:output_type -> kaidoku.agent.v1.RestartResponse
-	56,  // 153: kaidoku.agent.v1.AgentService.State:output_type -> kaidoku.agent.v1.StateResponse
-	58,  // 154: kaidoku.agent.v1.AgentService.States:output_type -> kaidoku.agent.v1.StatesResponse
-	60,  // 155: kaidoku.agent.v1.AgentService.Running:output_type -> kaidoku.agent.v1.RunningResponse
-	62,  // 156: kaidoku.agent.v1.AgentService.LoadedSettings:output_type -> kaidoku.agent.v1.LoadedSettingsResponse
-	64,  // 157: kaidoku.agent.v1.AgentService.Logs:output_type -> kaidoku.agent.v1.LogsResponse
-	66,  // 158: kaidoku.agent.v1.AgentService.ResetData:output_type -> kaidoku.agent.v1.ResetDataResponse
-	70,  // 159: kaidoku.agent.v1.AgentService.SetArgChanges:output_type -> kaidoku.agent.v1.SetArgChangesResponse
-	72,  // 160: kaidoku.agent.v1.AgentService.RecordDataWriter:output_type -> kaidoku.agent.v1.RecordDataWriterResponse
-	74,  // 161: kaidoku.agent.v1.AgentService.DataHistory:output_type -> kaidoku.agent.v1.DataHistoryResponse
-	76,  // 162: kaidoku.agent.v1.AgentService.AttachTrace:output_type -> kaidoku.agent.v1.AttachTraceResponse
-	78,  // 163: kaidoku.agent.v1.AgentService.SetProbes:output_type -> kaidoku.agent.v1.SetProbesResponse
-	81,  // 164: kaidoku.agent.v1.AgentService.TraceEvents:output_type -> kaidoku.agent.v1.TraceEventsResponse
-	83,  // 165: kaidoku.agent.v1.AgentService.DetachTrace:output_type -> kaidoku.agent.v1.DetachTraceResponse
-	85,  // 166: kaidoku.agent.v1.AgentService.AttachDebug:output_type -> kaidoku.agent.v1.AttachDebugResponse
-	87,  // 167: kaidoku.agent.v1.AgentService.SetBreakpoint:output_type -> kaidoku.agent.v1.SetBreakpointResponse
-	89,  // 168: kaidoku.agent.v1.AgentService.ClearBreakpoint:output_type -> kaidoku.agent.v1.ClearBreakpointResponse
-	91,  // 169: kaidoku.agent.v1.AgentService.Stack:output_type -> kaidoku.agent.v1.StackResponse
-	93,  // 170: kaidoku.agent.v1.AgentService.LoadValue:output_type -> kaidoku.agent.v1.LoadValueResponse
-	95,  // 171: kaidoku.agent.v1.AgentService.Continue:output_type -> kaidoku.agent.v1.ContinueResponse
-	97,  // 172: kaidoku.agent.v1.AgentService.Stopped:output_type -> kaidoku.agent.v1.StoppedResponse
-	99,  // 173: kaidoku.agent.v1.AgentService.DetachDebug:output_type -> kaidoku.agent.v1.DetachDebugResponse
-	101, // 174: kaidoku.agent.v1.AgentService.FreezeForSnapshot:output_type -> kaidoku.agent.v1.FreezeForSnapshotResponse
-	103, // 175: kaidoku.agent.v1.AgentService.DumpForSnapshot:output_type -> kaidoku.agent.v1.DumpForSnapshotResponse
-	105, // 176: kaidoku.agent.v1.AgentService.ThawAfterSnapshot:output_type -> kaidoku.agent.v1.ThawAfterSnapshotResponse
-	107, // 177: kaidoku.agent.v1.AgentService.RecordSnapshot:output_type -> kaidoku.agent.v1.RecordSnapshotResponse
-	109, // 178: kaidoku.agent.v1.AgentService.ListSnapshots:output_type -> kaidoku.agent.v1.ListSnapshotsResponse
-	111, // 179: kaidoku.agent.v1.AgentService.DeleteSnapshot:output_type -> kaidoku.agent.v1.DeleteSnapshotResponse
-	113, // 180: kaidoku.agent.v1.AgentService.OpenSnapshot:output_type -> kaidoku.agent.v1.OpenSnapshotResponse
-	115, // 181: kaidoku.agent.v1.AgentService.SnapshotGoroutines:output_type -> kaidoku.agent.v1.SnapshotGoroutinesResponse
-	117, // 182: kaidoku.agent.v1.AgentService.SnapshotStack:output_type -> kaidoku.agent.v1.SnapshotStackResponse
-	119, // 183: kaidoku.agent.v1.AgentService.SnapshotLoadValue:output_type -> kaidoku.agent.v1.SnapshotLoadValueResponse
-	121, // 184: kaidoku.agent.v1.AgentService.CloseSnapshot:output_type -> kaidoku.agent.v1.CloseSnapshotResponse
-	123, // 185: kaidoku.agent.v1.AgentService.AttachCapture:output_type -> kaidoku.agent.v1.AttachCaptureResponse
-	125, // 186: kaidoku.agent.v1.AgentService.SetCapturePlan:output_type -> kaidoku.agent.v1.SetCapturePlanResponse
-	127, // 187: kaidoku.agent.v1.AgentService.CaptureEvents:output_type -> kaidoku.agent.v1.CaptureEventsResponse
-	129, // 188: kaidoku.agent.v1.AgentService.DetachCapture:output_type -> kaidoku.agent.v1.DetachCaptureResponse
-	131, // 189: kaidoku.agent.v1.AgentService.ListCaptures:output_type -> kaidoku.agent.v1.ListCapturesResponse
-	133, // 190: kaidoku.agent.v1.AgentService.OpenCapture:output_type -> kaidoku.agent.v1.OpenCaptureResponse
-	135, // 191: kaidoku.agent.v1.AgentService.DeleteCapture:output_type -> kaidoku.agent.v1.DeleteCaptureResponse
-	137, // 192: kaidoku.agent.v1.AgentService.AttachNet:output_type -> kaidoku.agent.v1.AttachNetResponse
-	139, // 193: kaidoku.agent.v1.AgentService.NetEvents:output_type -> kaidoku.agent.v1.NetEventsResponse
-	141, // 194: kaidoku.agent.v1.AgentService.DetachNet:output_type -> kaidoku.agent.v1.DetachNetResponse
-	143, // 195: kaidoku.agent.v1.AgentService.ReleaseAttachments:output_type -> kaidoku.agent.v1.ReleaseAttachmentsResponse
-	143, // [143:196] is the sub-list for method output_type
-	90,  // [90:143] is the sub-list for method input_type
-	90,  // [90:90] is the sub-list for extension type_name
-	90,  // [90:90] is the sub-list for extension extendee
-	0,   // [0:90] is the sub-list for field type_name
+	132, // 88: kaidoku.agent.v1.ListCapturesResponse.unreadable:type_name -> kaidoku.agent.v1.UnreadableCapture
+	18,  // 89: kaidoku.agent.v1.NetEventsResponse.event:type_name -> kaidoku.agent.v1.NetEvent
+	5,   // 90: kaidoku.agent.v1.NetEventsResponse.heartbeat:type_name -> kaidoku.agent.v1.Heartbeat
+	35,  // 91: kaidoku.agent.v1.AgentService.Build:input_type -> kaidoku.agent.v1.BuildRequest
+	37,  // 92: kaidoku.agent.v1.AgentService.LastBuild:input_type -> kaidoku.agent.v1.LastBuildRequest
+	39,  // 93: kaidoku.agent.v1.AgentService.InstallBuild:input_type -> kaidoku.agent.v1.InstallBuildRequest
+	41,  // 94: kaidoku.agent.v1.AgentService.MarkBuildRunning:input_type -> kaidoku.agent.v1.MarkBuildRunningRequest
+	43,  // 95: kaidoku.agent.v1.AgentService.MarkBuildFailed:input_type -> kaidoku.agent.v1.MarkBuildFailedRequest
+	45,  // 96: kaidoku.agent.v1.AgentService.Start:input_type -> kaidoku.agent.v1.StartRequest
+	47,  // 97: kaidoku.agent.v1.AgentService.StartHeld:input_type -> kaidoku.agent.v1.StartHeldRequest
+	49,  // 98: kaidoku.agent.v1.AgentService.Release:input_type -> kaidoku.agent.v1.ReleaseRequest
+	51,  // 99: kaidoku.agent.v1.AgentService.Stop:input_type -> kaidoku.agent.v1.StopRequest
+	53,  // 100: kaidoku.agent.v1.AgentService.Restart:input_type -> kaidoku.agent.v1.RestartRequest
+	55,  // 101: kaidoku.agent.v1.AgentService.State:input_type -> kaidoku.agent.v1.StateRequest
+	57,  // 102: kaidoku.agent.v1.AgentService.States:input_type -> kaidoku.agent.v1.StatesRequest
+	59,  // 103: kaidoku.agent.v1.AgentService.Running:input_type -> kaidoku.agent.v1.RunningRequest
+	61,  // 104: kaidoku.agent.v1.AgentService.LoadedSettings:input_type -> kaidoku.agent.v1.LoadedSettingsRequest
+	63,  // 105: kaidoku.agent.v1.AgentService.Logs:input_type -> kaidoku.agent.v1.LogsRequest
+	65,  // 106: kaidoku.agent.v1.AgentService.ResetData:input_type -> kaidoku.agent.v1.ResetDataRequest
+	69,  // 107: kaidoku.agent.v1.AgentService.SetArgChanges:input_type -> kaidoku.agent.v1.SetArgChangesRequest
+	71,  // 108: kaidoku.agent.v1.AgentService.RecordDataWriter:input_type -> kaidoku.agent.v1.RecordDataWriterRequest
+	73,  // 109: kaidoku.agent.v1.AgentService.DataHistory:input_type -> kaidoku.agent.v1.DataHistoryRequest
+	75,  // 110: kaidoku.agent.v1.AgentService.AttachTrace:input_type -> kaidoku.agent.v1.AttachTraceRequest
+	77,  // 111: kaidoku.agent.v1.AgentService.SetProbes:input_type -> kaidoku.agent.v1.SetProbesRequest
+	80,  // 112: kaidoku.agent.v1.AgentService.TraceEvents:input_type -> kaidoku.agent.v1.TraceEventsRequest
+	82,  // 113: kaidoku.agent.v1.AgentService.DetachTrace:input_type -> kaidoku.agent.v1.DetachTraceRequest
+	84,  // 114: kaidoku.agent.v1.AgentService.AttachDebug:input_type -> kaidoku.agent.v1.AttachDebugRequest
+	86,  // 115: kaidoku.agent.v1.AgentService.SetBreakpoint:input_type -> kaidoku.agent.v1.SetBreakpointRequest
+	88,  // 116: kaidoku.agent.v1.AgentService.ClearBreakpoint:input_type -> kaidoku.agent.v1.ClearBreakpointRequest
+	90,  // 117: kaidoku.agent.v1.AgentService.Stack:input_type -> kaidoku.agent.v1.StackRequest
+	92,  // 118: kaidoku.agent.v1.AgentService.LoadValue:input_type -> kaidoku.agent.v1.LoadValueRequest
+	94,  // 119: kaidoku.agent.v1.AgentService.Continue:input_type -> kaidoku.agent.v1.ContinueRequest
+	96,  // 120: kaidoku.agent.v1.AgentService.Stopped:input_type -> kaidoku.agent.v1.StoppedRequest
+	98,  // 121: kaidoku.agent.v1.AgentService.DetachDebug:input_type -> kaidoku.agent.v1.DetachDebugRequest
+	100, // 122: kaidoku.agent.v1.AgentService.FreezeForSnapshot:input_type -> kaidoku.agent.v1.FreezeForSnapshotRequest
+	102, // 123: kaidoku.agent.v1.AgentService.DumpForSnapshot:input_type -> kaidoku.agent.v1.DumpForSnapshotRequest
+	104, // 124: kaidoku.agent.v1.AgentService.ThawAfterSnapshot:input_type -> kaidoku.agent.v1.ThawAfterSnapshotRequest
+	106, // 125: kaidoku.agent.v1.AgentService.RecordSnapshot:input_type -> kaidoku.agent.v1.RecordSnapshotRequest
+	108, // 126: kaidoku.agent.v1.AgentService.ListSnapshots:input_type -> kaidoku.agent.v1.ListSnapshotsRequest
+	110, // 127: kaidoku.agent.v1.AgentService.DeleteSnapshot:input_type -> kaidoku.agent.v1.DeleteSnapshotRequest
+	112, // 128: kaidoku.agent.v1.AgentService.OpenSnapshot:input_type -> kaidoku.agent.v1.OpenSnapshotRequest
+	114, // 129: kaidoku.agent.v1.AgentService.SnapshotGoroutines:input_type -> kaidoku.agent.v1.SnapshotGoroutinesRequest
+	116, // 130: kaidoku.agent.v1.AgentService.SnapshotStack:input_type -> kaidoku.agent.v1.SnapshotStackRequest
+	118, // 131: kaidoku.agent.v1.AgentService.SnapshotLoadValue:input_type -> kaidoku.agent.v1.SnapshotLoadValueRequest
+	120, // 132: kaidoku.agent.v1.AgentService.CloseSnapshot:input_type -> kaidoku.agent.v1.CloseSnapshotRequest
+	122, // 133: kaidoku.agent.v1.AgentService.AttachCapture:input_type -> kaidoku.agent.v1.AttachCaptureRequest
+	124, // 134: kaidoku.agent.v1.AgentService.SetCapturePlan:input_type -> kaidoku.agent.v1.SetCapturePlanRequest
+	126, // 135: kaidoku.agent.v1.AgentService.CaptureEvents:input_type -> kaidoku.agent.v1.CaptureEventsRequest
+	128, // 136: kaidoku.agent.v1.AgentService.DetachCapture:input_type -> kaidoku.agent.v1.DetachCaptureRequest
+	130, // 137: kaidoku.agent.v1.AgentService.ListCaptures:input_type -> kaidoku.agent.v1.ListCapturesRequest
+	133, // 138: kaidoku.agent.v1.AgentService.OpenCapture:input_type -> kaidoku.agent.v1.OpenCaptureRequest
+	135, // 139: kaidoku.agent.v1.AgentService.DeleteCapture:input_type -> kaidoku.agent.v1.DeleteCaptureRequest
+	137, // 140: kaidoku.agent.v1.AgentService.AttachNet:input_type -> kaidoku.agent.v1.AttachNetRequest
+	139, // 141: kaidoku.agent.v1.AgentService.NetEvents:input_type -> kaidoku.agent.v1.NetEventsRequest
+	141, // 142: kaidoku.agent.v1.AgentService.DetachNet:input_type -> kaidoku.agent.v1.DetachNetRequest
+	143, // 143: kaidoku.agent.v1.AgentService.ReleaseAttachments:input_type -> kaidoku.agent.v1.ReleaseAttachmentsRequest
+	36,  // 144: kaidoku.agent.v1.AgentService.Build:output_type -> kaidoku.agent.v1.BuildResponse
+	38,  // 145: kaidoku.agent.v1.AgentService.LastBuild:output_type -> kaidoku.agent.v1.LastBuildResponse
+	40,  // 146: kaidoku.agent.v1.AgentService.InstallBuild:output_type -> kaidoku.agent.v1.InstallBuildResponse
+	42,  // 147: kaidoku.agent.v1.AgentService.MarkBuildRunning:output_type -> kaidoku.agent.v1.MarkBuildRunningResponse
+	44,  // 148: kaidoku.agent.v1.AgentService.MarkBuildFailed:output_type -> kaidoku.agent.v1.MarkBuildFailedResponse
+	46,  // 149: kaidoku.agent.v1.AgentService.Start:output_type -> kaidoku.agent.v1.StartResponse
+	48,  // 150: kaidoku.agent.v1.AgentService.StartHeld:output_type -> kaidoku.agent.v1.StartHeldResponse
+	50,  // 151: kaidoku.agent.v1.AgentService.Release:output_type -> kaidoku.agent.v1.ReleaseResponse
+	52,  // 152: kaidoku.agent.v1.AgentService.Stop:output_type -> kaidoku.agent.v1.StopResponse
+	54,  // 153: kaidoku.agent.v1.AgentService.Restart:output_type -> kaidoku.agent.v1.RestartResponse
+	56,  // 154: kaidoku.agent.v1.AgentService.State:output_type -> kaidoku.agent.v1.StateResponse
+	58,  // 155: kaidoku.agent.v1.AgentService.States:output_type -> kaidoku.agent.v1.StatesResponse
+	60,  // 156: kaidoku.agent.v1.AgentService.Running:output_type -> kaidoku.agent.v1.RunningResponse
+	62,  // 157: kaidoku.agent.v1.AgentService.LoadedSettings:output_type -> kaidoku.agent.v1.LoadedSettingsResponse
+	64,  // 158: kaidoku.agent.v1.AgentService.Logs:output_type -> kaidoku.agent.v1.LogsResponse
+	66,  // 159: kaidoku.agent.v1.AgentService.ResetData:output_type -> kaidoku.agent.v1.ResetDataResponse
+	70,  // 160: kaidoku.agent.v1.AgentService.SetArgChanges:output_type -> kaidoku.agent.v1.SetArgChangesResponse
+	72,  // 161: kaidoku.agent.v1.AgentService.RecordDataWriter:output_type -> kaidoku.agent.v1.RecordDataWriterResponse
+	74,  // 162: kaidoku.agent.v1.AgentService.DataHistory:output_type -> kaidoku.agent.v1.DataHistoryResponse
+	76,  // 163: kaidoku.agent.v1.AgentService.AttachTrace:output_type -> kaidoku.agent.v1.AttachTraceResponse
+	78,  // 164: kaidoku.agent.v1.AgentService.SetProbes:output_type -> kaidoku.agent.v1.SetProbesResponse
+	81,  // 165: kaidoku.agent.v1.AgentService.TraceEvents:output_type -> kaidoku.agent.v1.TraceEventsResponse
+	83,  // 166: kaidoku.agent.v1.AgentService.DetachTrace:output_type -> kaidoku.agent.v1.DetachTraceResponse
+	85,  // 167: kaidoku.agent.v1.AgentService.AttachDebug:output_type -> kaidoku.agent.v1.AttachDebugResponse
+	87,  // 168: kaidoku.agent.v1.AgentService.SetBreakpoint:output_type -> kaidoku.agent.v1.SetBreakpointResponse
+	89,  // 169: kaidoku.agent.v1.AgentService.ClearBreakpoint:output_type -> kaidoku.agent.v1.ClearBreakpointResponse
+	91,  // 170: kaidoku.agent.v1.AgentService.Stack:output_type -> kaidoku.agent.v1.StackResponse
+	93,  // 171: kaidoku.agent.v1.AgentService.LoadValue:output_type -> kaidoku.agent.v1.LoadValueResponse
+	95,  // 172: kaidoku.agent.v1.AgentService.Continue:output_type -> kaidoku.agent.v1.ContinueResponse
+	97,  // 173: kaidoku.agent.v1.AgentService.Stopped:output_type -> kaidoku.agent.v1.StoppedResponse
+	99,  // 174: kaidoku.agent.v1.AgentService.DetachDebug:output_type -> kaidoku.agent.v1.DetachDebugResponse
+	101, // 175: kaidoku.agent.v1.AgentService.FreezeForSnapshot:output_type -> kaidoku.agent.v1.FreezeForSnapshotResponse
+	103, // 176: kaidoku.agent.v1.AgentService.DumpForSnapshot:output_type -> kaidoku.agent.v1.DumpForSnapshotResponse
+	105, // 177: kaidoku.agent.v1.AgentService.ThawAfterSnapshot:output_type -> kaidoku.agent.v1.ThawAfterSnapshotResponse
+	107, // 178: kaidoku.agent.v1.AgentService.RecordSnapshot:output_type -> kaidoku.agent.v1.RecordSnapshotResponse
+	109, // 179: kaidoku.agent.v1.AgentService.ListSnapshots:output_type -> kaidoku.agent.v1.ListSnapshotsResponse
+	111, // 180: kaidoku.agent.v1.AgentService.DeleteSnapshot:output_type -> kaidoku.agent.v1.DeleteSnapshotResponse
+	113, // 181: kaidoku.agent.v1.AgentService.OpenSnapshot:output_type -> kaidoku.agent.v1.OpenSnapshotResponse
+	115, // 182: kaidoku.agent.v1.AgentService.SnapshotGoroutines:output_type -> kaidoku.agent.v1.SnapshotGoroutinesResponse
+	117, // 183: kaidoku.agent.v1.AgentService.SnapshotStack:output_type -> kaidoku.agent.v1.SnapshotStackResponse
+	119, // 184: kaidoku.agent.v1.AgentService.SnapshotLoadValue:output_type -> kaidoku.agent.v1.SnapshotLoadValueResponse
+	121, // 185: kaidoku.agent.v1.AgentService.CloseSnapshot:output_type -> kaidoku.agent.v1.CloseSnapshotResponse
+	123, // 186: kaidoku.agent.v1.AgentService.AttachCapture:output_type -> kaidoku.agent.v1.AttachCaptureResponse
+	125, // 187: kaidoku.agent.v1.AgentService.SetCapturePlan:output_type -> kaidoku.agent.v1.SetCapturePlanResponse
+	127, // 188: kaidoku.agent.v1.AgentService.CaptureEvents:output_type -> kaidoku.agent.v1.CaptureEventsResponse
+	129, // 189: kaidoku.agent.v1.AgentService.DetachCapture:output_type -> kaidoku.agent.v1.DetachCaptureResponse
+	131, // 190: kaidoku.agent.v1.AgentService.ListCaptures:output_type -> kaidoku.agent.v1.ListCapturesResponse
+	134, // 191: kaidoku.agent.v1.AgentService.OpenCapture:output_type -> kaidoku.agent.v1.OpenCaptureResponse
+	136, // 192: kaidoku.agent.v1.AgentService.DeleteCapture:output_type -> kaidoku.agent.v1.DeleteCaptureResponse
+	138, // 193: kaidoku.agent.v1.AgentService.AttachNet:output_type -> kaidoku.agent.v1.AttachNetResponse
+	140, // 194: kaidoku.agent.v1.AgentService.NetEvents:output_type -> kaidoku.agent.v1.NetEventsResponse
+	142, // 195: kaidoku.agent.v1.AgentService.DetachNet:output_type -> kaidoku.agent.v1.DetachNetResponse
+	144, // 196: kaidoku.agent.v1.AgentService.ReleaseAttachments:output_type -> kaidoku.agent.v1.ReleaseAttachmentsResponse
+	144, // [144:197] is the sub-list for method output_type
+	91,  // [91:144] is the sub-list for method input_type
+	91,  // [91:91] is the sub-list for extension type_name
+	91,  // [91:91] is the sub-list for extension extendee
+	0,   // [0:91] is the sub-list for field type_name
 }
 
 func init() { file_agent_v1_agent_proto_init() }
@@ -8396,7 +8478,7 @@ func file_agent_v1_agent_proto_init() {
 		(*CaptureEventsResponse_Event)(nil),
 		(*CaptureEventsResponse_Heartbeat)(nil),
 	}
-	file_agent_v1_agent_proto_msgTypes[134].OneofWrappers = []any{
+	file_agent_v1_agent_proto_msgTypes[135].OneofWrappers = []any{
 		(*NetEventsResponse_Event)(nil),
 		(*NetEventsResponse_Heartbeat)(nil),
 	}
@@ -8406,7 +8488,7 @@ func file_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_v1_agent_proto_rawDesc), len(file_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   140,
+			NumMessages:   141,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
