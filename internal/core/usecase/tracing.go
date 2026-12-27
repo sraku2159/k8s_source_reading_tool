@@ -52,7 +52,7 @@ const (
 type StopResult struct {
 	ID     domain.TraceID
 	Reason StopReason
-	// Trace は完了したトレース。Err が nil でなければ、完了していないことがある。
+	// Trace は完了したトレース。Err が nil でなければ、空のことがある（保存に失敗して、途中で終わったものとして完了したか、完了できなかったとき）。
 	Trace domain.Trace
 	Err   error
 }
@@ -238,6 +238,12 @@ func (t *Tracing) start(ctx context.Context, header domain.TraceHeader, held boo
 func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets, all []Target, rule stopRule) (*activeRecording, error) {
 	if header.StartedAt.IsZero() {
 		header.StartedAt = t.now()
+	}
+	if t.last != nil && t.last.Err != nil {
+		// 前の記録を保存できずに、記録の途中のまま残したかもしれない。まだ完了できなければ知らせて、記録は始める。
+		if err := t.recorder.FinishInterrupted(ctx); err != nil {
+			t.recorder.onError(err)
+		}
 	}
 	rec, err := t.recorder.start(ctx, header, targets, all)
 	if err != nil {

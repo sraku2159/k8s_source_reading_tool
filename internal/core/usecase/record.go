@@ -954,8 +954,9 @@ func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []do
 //
 // 接続の観測（RecorderConfig.Net）も外し、届いたアクセスを読み終えてから関連付ける。
 //
-// ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
-// 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
+// ステップの保存か、トレースの完了に失敗したら、保存できた分だけで、途中で終わったトレースとして完了し
+// （domain.TraceResult.Interrupted。取りこぼしを隠さないため）、そのエラーを返す。それもできなければ（ディスクの空きがないなど）、
+// トレースは記録の途中のまま残り、次の記録を始めるときに Tracing がもう一度試す。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
 // トレースを完了してから、取り外しのエラーを返す。スナップショットのアタッチも、追跡を外したあとに外し、届いたマークを
 // TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
@@ -993,7 +994,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		return domain.Trace{}, errors.Join(detachErr, ctx.Err())
 	}
 	if rec.writeErr != nil {
-		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, rec.writeErr))
 	}
 	result := rec.r.resolve(rec.object, rec.startup, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
@@ -1005,11 +1006,20 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	result.Unplaced = unplaced
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
-		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, fmt.Errorf("finish trace %s: %w", rec.id, err)))
 	}
 	t, err := rec.r.store.Get(ctx, rec.id)
 	if err != nil {
 		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("get trace %s: %w", rec.id, err))
 	}
 	return t, detachErr
+}
+
+// interrupt は、cause で最後まで保存できなかったトレースを、保存できた分だけで、途中で終わったものとして完了する。cause に、完了
+// できなかったエラーがあれば足して返す。
+func (rec *Recording) interrupt(ctx context.Context, cause error) error {
+	if err := rec.r.finishInterrupted(ctx, rec.id); err != nil {
+		return errors.Join(cause, fmt.Errorf("finish trace %s as interrupted: %w", rec.id, err))
+	}
+	return cause
 }

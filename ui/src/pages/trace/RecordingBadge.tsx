@@ -5,8 +5,8 @@ import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
 
 /**
- * トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。submit-failed と start-failed は、
- * 記録は終わったが、記録を始めた送信か、記録した起動の操作が失敗したこと。
+ * トレースの記録の状態。interrupted は、記録しているバックエンドが止まったか、トレースを保存できなくなって、
+ * 途中で終わったこと。submit-failed と start-failed は、記録は終わったが、記録を始めた送信か、記録した起動の操作が失敗したこと。
  */
 export type RecordingState = "recording" | "finished" | "interrupted" | "submit-failed" | "start-failed";
 
