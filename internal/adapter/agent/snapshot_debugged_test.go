@@ -21,6 +21,8 @@ import (
 type holdingDebugger struct {
 	port.Debugger
 	holdErr error
+	// halfway は、ダンプを半分書いたところで呼ぶ。エラーを返せば、そこでやめる。nil なら呼ばない。
+	halfway func() error
 
 	mu   sync.Mutex
 	held bool
@@ -59,6 +61,14 @@ func (s holdingSession) HoldForDump(context.Context) (func(context.Context, stri
 	return func(_ context.Context, core string) error {
 		if !s.d.isHeld() {
 			return errors.New("dumped a running process")
+		}
+		if s.d.halfway != nil {
+			if err := os.WriteFile(core, []byte("core taken"), 0o600); err != nil {
+				return err
+			}
+			if err := s.d.halfway(); err != nil {
+				return err
+			}
 		}
 		return os.WriteFile(core, []byte("core taken by the debugger"), 0o600)
 	}, func() { s.d.hold(false) }, nil
@@ -110,6 +120,55 @@ func TestSnapshotWithADebugger(t *testing.T) {
 			t.Errorf("core = %q, %v, want the one taken by the debugger", got, err)
 		}
 	})
+}
+
+// filesIn は、dir の下にあるファイルのパスを返す。
+func filesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	if err := filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			out = append(out, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// デバッガが取っている途中でエージェントが終わっても、書きかけのダンプを次のエージェントが消す（gcore と同じ）。途中で失敗したら、
+// 書きかけを残さない。
+func TestUnfinishedDumpOfTheDebuggerIsRemoved(t *testing.T) {
+	broken := errors.New("the connection was closed")
+	d := &holdingDebugger{Debugger: debuggerfake.New(agenttest.Process)}
+	f := debuggedFixture(t, time.Hour, transports[0], d)
+	var left []string
+	d.halfway = func() error {
+		if n := len(filesIn(t, f.dir)); n != 1 {
+			t.Errorf("%d files halfway through the dump, want 1", n)
+		}
+		// 前のエージェントが、ここで強制終了したことにする。
+		if _, err := agent.New(agent.Config{Snapshots: agent.SnapshotConfig{Dir: f.dir, Dumper: newFakeDumper()}}); err != nil {
+			t.Error(err)
+		}
+		left = filesIn(t, f.dir)
+		return nil
+	}
+	if err := f.api.FreezeForSnapshot(t.Context(), []domain.Process{f.p}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.api.DumpForSnapshot(t.Context(), "killed", f.p) // 書いている先を消したので、失敗してよい。
+	if len(left) != 0 {
+		t.Errorf("the next agent left %v", left)
+	}
+	d.halfway = func() error { return broken }
+	if _, err := f.api.DumpForSnapshot(t.Context(), "failed", f.p); !errors.Is(err, broken) {
+		t.Errorf("DumpForSnapshot = %v, want %v", err, broken)
+	}
+	if left := filesIn(t, f.dir); len(left) != 0 {
+		t.Errorf("the failed dump left %v", left)
+	}
 }
 
 // 動かす指示が来なくても、デバッガに止めさせたプロセスを、MaxFreeze が過ぎたら動かす。
