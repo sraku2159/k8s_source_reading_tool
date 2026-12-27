@@ -1365,7 +1365,8 @@ export const ListTracesResponseSchema: GenMessage<ListTracesResponse> = /*@__PUR
  */
 export type Unreadable = Message<"kaidoku.ui.v1.Unreadable"> & {
   /**
-   * kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）のどれか。
+   * kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）、capture（関数の入口で取ったスナップショットの目録）の
+   * どれか。
    *
    * @generated from field: string kind = 1;
    */
@@ -1377,7 +1378,8 @@ export type Unreadable = Message<"kaidoku.ui.v1.Unreadable"> & {
   id: string;
 
   /**
-   * path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル）。
+   * path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル、スナップショットは
+   * コンポーネントのコンテナの中のファイル）。
    *
    * @generated from field: string path = 3;
    */
@@ -3227,7 +3229,8 @@ export type ListCapturesResponse = Message<"kaidoku.ui.v1.ListCapturesResponse">
   captures: Capture[];
 
   /**
-   * unreadable は、goal_id のゴールに結んだトレースのうち、読めないもの。これに付いたスナップショットは captures に入っていない。
+   * unreadable は、目録を読めないスナップショット（分かる分だけを captures にも入れる）と、goal_id のゴールに結んだトレースのうち
+   * 読めないもの（付いたスナップショットは captures に入っていない）。
    *
    * @generated from field: repeated kaidoku.ui.v1.Unreadable unreadable = 2;
    */

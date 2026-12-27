@@ -557,7 +557,7 @@ func evictionCandidates(stored []domain.Capture, protected map[domain.CaptureID]
 var errCaptureProtected = fmt.Errorf("capture is linked to a goal or recording: %w", domain.ErrConflict)
 
 func (s *CaptureSpace) deleteUnprotected(ctx context.Context, id domain.CaptureID) error {
-	stored, err := s.captures.List(ctx)
+	stored, _, err := domain.SplitUnreadable(s.captures.List(ctx)) // 目録を読めないものも、大きさと時刻は stored に入っている。
 	if err != nil {
 		return err
 	}
@@ -573,7 +573,7 @@ func (s *CaptureSpace) deleteUnprotected(ctx context.Context, id domain.CaptureI
 
 // input は、見積もりの入力を集める。
 func (s *CaptureSpace) input(ctx context.Context, req CaptureSpaceRequest) (CaptureSpaceInput, error) {
-	stored, err := s.captures.List(ctx)
+	stored, _, err := domain.SplitUnreadable(s.captures.List(ctx)) // 目録を読めないものも、大きさと時刻は stored に入っている。
 	if err != nil {
 		return CaptureSpaceInput{}, err
 	}

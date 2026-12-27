@@ -16,6 +16,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -28,8 +29,8 @@ const (
 	coreSuffix = ".core.zst"
 	binSuffix  = ".bin"
 	metaSuffix = ".json"
-	// tmpSuffix は、名前を変える前の目録に付ける。
-	tmpSuffix = ".tmp"
+	// tmpInfix は、名前を変える前の目録の名前で、目録の名前のあとに付くもの。後ろに乱数が続くことがある（atomicfile）。
+	tmpInfix = ".tmp"
 )
 
 // meta は目録のファイルの中身。
@@ -84,14 +85,14 @@ func (c *Captures) storeDump(ctx context.Context, x domain.Capture, binary strin
 	}
 	x.DiskUsage = usedBytes(info)
 	m := meta{Capture: x, Binary: binary}
-	if err := writeMeta(filepath.Join(c.cfg.Dir, string(x.ID)+metaSuffix), m); err != nil {
-		_ = os.Remove(core)
+	if err := writeMeta(c.metaPath(x.ID), m); err != nil {
+		_ = errors.Join(os.Remove(c.metaPath(x.ID)), os.Remove(core))
 		return x, err
 	}
 	return c.withBinary(m)
 }
 
-// compressFile は src を zstd で縮めて dst（0600）に書く。
+// compressFile は src を zstd で縮めて dst（0600）に書き、ディスクに書き出す（目録だけが残って、中身のないコアダンプを指さないように）。
 func compressFile(src, dst string) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
@@ -117,6 +118,9 @@ func compressFile(src, dst string) (err error) {
 	}
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("forkcapture: compress: %w", err)
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("forkcapture: %w", err)
 	}
 	return nil
 }
@@ -148,33 +152,61 @@ func decompressFile(src, dst string) (err error) {
 	return nil
 }
 
-// writeMeta は目録を一時ファイルに書いてから名前を変える（読み手が書きかけを見ないように）。
+// writeMeta は目録を書く（読み手が書きかけを見ないように、落ちても空の目録が残らないように、atomicfile で書く）。
 func writeMeta(path string, m meta) error {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
-	tmp := path + tmpSuffix
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("forkcapture: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	if err := atomicfile.Write(path, b); err != nil {
 		return fmt.Errorf("forkcapture: %w", err)
 	}
 	return nil
 }
 
-func readMeta(path string) (meta, error) {
+// readMeta は、スナップショット id の目録 path を読む。中身が id のものでなければエラーを返す。
+func readMeta(path string, id domain.CaptureID) (meta, error) {
 	var m meta
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return m, err
+		return m, fmt.Errorf("forkcapture: %w", err)
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		return m, fmt.Errorf("forkcapture: %s: %w", filepath.Base(path), err)
 	}
+	if m.Capture.ID != id {
+		return m, fmt.Errorf("forkcapture: %s names the capture %q", filepath.Base(path), m.Capture.ID)
+	}
 	return m, nil
+}
+
+// recoverMeta は、目録を読めないスナップショット id の目録を、ファイルの名前（newID）とコアダンプの大きさから分かる分だけで作る。
+// 関数、goroutine、止めた時間、プロセスの PID、取ったときのバイナリのパスは分からない。名前から分からないか、コアダンプがなければ
+// false を返す。
+func (c *Captures) recoverMeta(id domain.CaptureID) (meta, bool) {
+	component, at, ok := parseID(id)
+	info, err := os.Stat(filepath.Join(c.cfg.Dir, string(id)+coreSuffix))
+	if !ok || err != nil {
+		return meta{}, false
+	}
+	return meta{Capture: domain.Capture{ID: id, Component: component, At: at, DiskUsage: usedBytes(info)}}, true
+}
+
+// load は、スナップショット id の目録を返す。目録を読めなければ、理由 damage と、ファイルから分かる分だけで作った目録を返す。
+// それも作れなければ、理由を err で返す。
+func (c *Captures) load(id domain.CaptureID) (m meta, damage, err error) {
+	m, err = readMeta(c.metaPath(id), id)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return m, nil, err
+	}
+	if m, ok := c.recoverMeta(id); ok {
+		return m, err, nil
+	}
+	return meta{}, nil, err
+}
+
+func (c *Captures) metaPath(id domain.CaptureID) string {
+	return filepath.Join(c.cfg.Dir, string(id)+metaSuffix)
 }
 
 // paths はスナップショット id の目録とコアダンプのパス。ファイルの名前にできない ID は domain.ErrNotFound（そういうスナップショットはない）。
@@ -183,38 +215,49 @@ func (c *Captures) paths(id domain.CaptureID) (metaPath, corePath string, err er
 	if s == "" || strings.HasPrefix(s, ".") || strings.ContainsAny(s, `/\`) || strings.ContainsRune(s, 0) {
 		return "", "", fmt.Errorf("forkcapture: capture %q: %w", id, domain.ErrNotFound)
 	}
-	return filepath.Join(c.cfg.Dir, s+metaSuffix), filepath.Join(c.cfg.Dir, s+coreSuffix), nil
+	return c.metaPath(id), filepath.Join(c.cfg.Dir, s+coreSuffix), nil
 }
 
-// lookup はスナップショット id の目録を読む。目録がなければ domain.ErrNotFound。
+// lookup はスナップショット id の目録を読む（load）。目録がなければ domain.ErrNotFound。
 func (c *Captures) lookup(id domain.CaptureID) (meta, string, error) {
-	mp, cp, err := c.paths(id)
+	_, cp, err := c.paths(id)
 	if err != nil {
 		return meta{}, "", err
 	}
-	m, err := readMeta(mp)
+	m, _, err := c.load(id)
 	if errors.Is(err, fs.ErrNotExist) {
 		return meta{}, "", fmt.Errorf("forkcapture: capture %q: %w", id, domain.ErrNotFound)
 	}
 	return m, cp, err
 }
 
-// List は port.CaptureStore を満たす。
+// List は port.CaptureStore を満たす。目録を読めないものがあれば、読めたものを domain.UnreadableError と一緒に返す。目録を
+// 読めないものも、ファイルから分かる分だけで一覧に入れる（使っている大きさに数え、開き、消せるように）。
 func (c *Captures) List(context.Context) ([]domain.Capture, error) {
-	metas, err := c.readMetas()
+	ids, err := c.storedIDs()
 	if err != nil {
 		return nil, err
 	}
 	var out []domain.Capture
-	for _, m := range metas {
-		x, err := c.withBinary(m)
-		if err != nil {
-			return nil, err
+	var unreadable []domain.Unreadable
+	for _, id := range ids {
+		m, damage, err := c.load(id)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // 一覧を読むあいだに消された。
 		}
-		out = append(out, x)
+		var x domain.Capture
+		if err == nil {
+			x, err = c.withBinary(m)
+		}
+		if err == nil {
+			out = append(out, x)
+		}
+		if err := errors.Join(damage, err); err != nil {
+			unreadable = append(unreadable, domain.Unreadable{Kind: domain.UnreadableCapture, ID: string(id), Path: c.metaPath(id), Err: err})
+		}
 	}
 	slices.SortStableFunc(out, func(a, b domain.Capture) int { return a.At.Compare(b.At) })
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 // Open は port.CaptureStore を満たす。コアダンプを一時ファイルに伸ばして開き、ビューを閉じると一時ファイルを消す。

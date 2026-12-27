@@ -45,7 +45,9 @@ type CaptureSession interface {
 
 // CaptureStore は、取ったスナップショットの一覧を返し、開き、消す。
 type CaptureStore interface {
-	// List は、残しているスナップショットを At の古いものから順に返す。
+	// List は、残しているスナップショットを At の古いものから順に返す。目録を読めないものがあれば、*domain.UnreadableError
+	// （domain.UnreadableCapture）と一緒に返す。そのうちコンポーネント、時刻、大きさが分かるものは、分かる分だけを入れて一覧に
+	// 含める（domain.Capture.Function は空）。
 	List(ctx context.Context) ([]domain.Capture, error)
 	// Open はスナップショットを開く。返す SnapshotView の Goroutines にはスナップショットを取ったプロセスの goroutine が、Stack には
 	// domain.Capture.Goroutine の入口のフレームが入る。知らない ID、ファイルが消えているとき、取ったときのバイナリが残って

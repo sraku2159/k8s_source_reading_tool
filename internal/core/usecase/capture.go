@@ -156,7 +156,7 @@ func (rec *Recording) capture(ctx context.Context, targets []Target) {
 	if ts = withRemaining(ts, marks); len(ts) == 0 {
 		return
 	}
-	stored, err := r.captures.List(ctx)
+	stored, _, err := domain.SplitUnreadable(r.captures.List(ctx)) // 目録を読めないものも、大きさは stored に入っている。
 	if err != nil {
 		for _, t := range ts {
 			rec.captures.skipAll(t, r.now(), domain.CaptureFailed)

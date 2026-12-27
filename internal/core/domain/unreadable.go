@@ -12,6 +12,9 @@ const (
 	UnreadableGoal  UnreadableKind = "goal"
 	UnreadableTrace UnreadableKind = "trace"
 	UnreadableEdit  UnreadableKind = "edit"
+	// UnreadableCapture は、関数の入口で取ったスナップショットの目録。コアダンプは読めるので、分かる分だけで一覧にも入れる
+	// （port.CaptureStore.List）。
+	UnreadableCapture UnreadableKind = "capture"
 )
 
 // Unreadable は、保存先にあるのに読めないもの1つ（壊れている、知らないバージョンの形式、読む権限がないなど）。
