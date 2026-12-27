@@ -14,10 +14,11 @@ import (
 
 // FinishInterrupted は、記録の途中のまま残っているトレースを、保存したステップとアクセスから関連付けて完了し、途中で終わったことを
 // 残す（domain.TraceResult.Interrupted）。記録はバックエンドの中で続けるので、強制終了したバックエンドの記録は、だれも終えない。
+// ディスクの空きがないなどで、記録を終えるときに完了できなかったトレースも残る。
 // 残すと、画面には記録中と出続け、関数の入口で取ったスナップショットも、記録の途中のものとして空きを作るときに消せない。
 //
-// 記録を始める前に、1回だけ呼ぶ（始めたあとに呼ぶと、いまの記録も完了してしまう）。読めないトレースと、完了できないトレースが
-// あっても、ほかは完了し、エラーをまとめて返す。
+// 記録していないときに呼ぶ（記録の途中に呼ぶと、いまの記録も完了してしまう）。バックエンドを起動したときと、記録を終えるのに失敗した
+// あとで次の記録を始めるときに呼ぶ。読めないトレースと、完了できないトレースがあっても、ほかは完了し、エラーをまとめて返す。
 func (r *Recorder) FinishInterrupted(ctx context.Context) error {
 	summaries, unreadable, err := domain.SplitUnreadable(r.store.List(ctx, domain.TraceFilter{}))
 	if err != nil {
@@ -38,6 +39,7 @@ func (r *Recorder) FinishInterrupted(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// finishInterrupted は、記録を終えたトレース id を、保存した分だけで、途中で終わったものとして完了する。
 func (r *Recorder) finishInterrupted(ctx context.Context, id domain.TraceID) error {
 	t, err := r.store.Get(ctx, id)
 	if err != nil {

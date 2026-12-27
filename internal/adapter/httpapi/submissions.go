@@ -11,15 +11,15 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// 失敗した送信のために始めた記録を、エラーのメタデータで運ぶ見出し。画面が、記録がどうなったかを知らせるのに使う。
+// 失敗した操作のために始めた記録を、エラーのメタデータで運ぶ見出し。画面が、記録がどうなったかを知らせるのに使う。
 const (
-	// failedRecordingHeader は、その送信のために始めた記録のトレースの ID。
+	// failedRecordingHeader は、その操作（送信か StartRecording）のために始めた記録のトレースの ID。
 	failedRecordingHeader = "Kaidoku-Failed-Recording"
 	// failedRecordingStateHeader は、その記録がどうなったか（recordingState）。
 	failedRecordingStateHeader = "Kaidoku-Failed-Recording-State"
 )
 
-// recordingState は、失敗した送信のために始めた記録が、どうなったか。
+// recordingState は、失敗した操作のために始めた記録が、どうなったか。
 type recordingState string
 
 const (
@@ -34,7 +34,7 @@ const (
 	recordingContinuing recordingState = "continuing"
 )
 
-// endRecordingTimeout は、失敗した送信の記録が終わるのを待つ時間の上限。記録を終えるときは、届いたステップの関連付けと
+// endRecordingTimeout は、失敗した操作の記録が終わるのを待つ時間の上限。記録を終えるときは、届いたステップの関連付けと
 // 保存をするので、数秒かかることがある。
 const endRecordingTimeout = 10 * time.Second
 
@@ -74,7 +74,7 @@ func (s *submissions) settle(ctx context.Context) error {
 		return nil
 	}
 	// 終えるときに起きたエラーは、記録が終わっていれば、次の送信の妨げにならない。
-	if ended, err := s.end(ctx, s.unfinished); !ended {
+	if ended, err := endRecording(ctx, s.recording, s.unfinished); !ended {
 		return connect.NewError(connect.CodeAborted, fmt.Errorf("the recording %s of the previous failed submission has not ended: %w", s.unfinished, err))
 	}
 	s.unfinished = ""
@@ -110,12 +110,12 @@ func (s *submissions) keep(started domain.TraceID, err error) error {
 	if started == "" {
 		return toConnectError(err)
 	}
-	if !s.isCurrent(started) {
-		return failedSubmission(err, started, recordingEnded)
+	if !isCurrent(s.recording, started) {
+		return failedOperation(err, started, recordingEnded)
 	}
 	s.recording.SubmissionFailed(started, domain.SubmitFailure{Reason: err.Error(), OutcomeUnknown: true})
 	s.unfinished = started
-	return failedSubmission(err, started, recordingContinuing)
+	return failedOperation(err, started, recordingContinuing)
 }
 
 // abandon は、送信のために始めた記録 started（なければ空）を終えて、送信のエラー err を、記録がどうなったかと一緒に返す。
@@ -127,41 +127,47 @@ func (s *submissions) abandon(ctx context.Context, started domain.TraceID, err e
 		return toConnectError(err)
 	}
 	s.recording.SubmissionFailed(started, domain.SubmitFailure{Reason: err.Error()})
-	// 送信を取り消されても、記録は終える。
-	ended, endErr := s.end(context.WithoutCancel(ctx), started)
-	state := recordingEnded
-	switch {
-	case !ended:
-		state, s.unfinished = recordingEnding, started
-		err = fmt.Errorf("%w (the recording %s started for this submission has not ended: %v)", err, started, endErr)
-	case endErr != nil:
-		state = recordingIncomplete
-		err = fmt.Errorf("%w (the recording %s started for this submission ended with an error: %v)", err, started, endErr)
+	state, err := abandonRecording(ctx, s.recording, started, err)
+	if state == recordingEnding {
+		s.unfinished = started
 	}
-	return failedSubmission(err, started, state)
+	return failedOperation(err, started, state)
 }
 
-// failedSubmission は、送信のエラー err を、その送信のために始めた記録 started と、それがどうなったかを運ぶ Connect のエラーにする。
-func failedSubmission(err error, started domain.TraceID, state recordingState) error {
+// abandonRecording は、エラー err で失敗した操作のために始めた記録 started を終えて、どうなったかを返す。操作を取り消されても、
+// 記録は終える。終えられないか、終えるときにエラーが起きたら、その理由を文に足した err を返す。
+func abandonRecording(ctx context.Context, r Recording, started domain.TraceID, err error) (recordingState, error) {
+	ended, endErr := endRecording(context.WithoutCancel(ctx), r, started)
+	switch {
+	case !ended:
+		return recordingEnding, fmt.Errorf("%w (the recording %s started for this request has not ended: %v)", err, started, endErr)
+	case endErr != nil:
+		return recordingIncomplete, fmt.Errorf("%w (the recording %s started for this request ended with an error: %v)", err, started, endErr)
+	}
+	return recordingEnded, err
+}
+
+// failedOperation は、操作のエラー err を、その操作のために始めた記録 started と、それがどうなったかを運ぶ Connect のエラーにする。
+func failedOperation(err error, started domain.TraceID, state recordingState) error {
 	ce := toConnectError(err)
 	ce.Meta().Set(failedRecordingHeader, string(started))
 	ce.Meta().Set(failedRecordingStateHeader, string(state))
 	return ce
 }
 
-// end は、トレース id の記録を終えて、終わったかを返す。err は、終わるのを待ちきれなかったか、終えるときに
+// endRecording は、トレース id の記録を終えて、終わったかを返す。err は、終わるのを待ちきれなかったか、終えるときに
 // 起きたエラー（トレースを保存できなかったなど）。ほかの理由で先に終わっていたら、そのまま終わったと返す。
-func (s *submissions) end(ctx context.Context, id domain.TraceID) (ended bool, err error) {
+func endRecording(ctx context.Context, r Recording, id domain.TraceID) (ended bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, endRecordingTimeout)
 	defer cancel()
-	if err = s.recording.StopTrace(ctx, id); errors.Is(err, domain.ErrNotFound) {
+	if err = r.StopTrace(ctx, id); errors.Is(err, domain.ErrNotFound) {
 		err = nil
 	}
-	return !s.isCurrent(id), err
+	return !isCurrent(r, id), err
 }
 
 // isCurrent は、トレース id の記録の途中かを返す。
-func (s *submissions) isCurrent(id domain.TraceID) bool {
-	current, recording := s.recording.Current()
+func isCurrent(r Recording, id domain.TraceID) bool {
+	current, recording := r.Current()
 	return recording && current == id
 }

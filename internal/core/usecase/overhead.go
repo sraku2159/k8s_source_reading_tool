@@ -18,6 +18,9 @@ const (
 	DefaultSettlePeriod = 3 * time.Second
 	// DefaultSettleLimit は、1回の送信が落ち着くのを待つ上限。
 	DefaultSettleLimit = time.Minute
+	// overheadCleanupLimit は、測定に失敗したあと、作ったオブジェクトを1つ消すのを待つ上限。測定を取り消されたあと（バックエンドを
+	// 終えるときなど）でも消すので、取り消しとは別に決める。
+	overheadCleanupLimit = 10 * time.Second
 )
 
 // OverheadRecording は、追跡ありの回を記録する interface。*Tracing が満たす。
@@ -130,6 +133,10 @@ func TracedName(i int, name string) string {
 // 名前が空、組の数が負か MaxOverheadRuns より多い、req.Object がない、返したオブジェクトの名前が違うか種類と
 // namespace が組で変わるなら domain.ErrInvalidArgument を返す。すでに記録の途中なら、何も送らずに
 // domain.ErrAlreadyExists を返す。追跡ありの回を始めたあとに失敗しても記録は終え、そのトレース（負荷はない）を返す。
+//
+// 途中で失敗するか ctx が取り消されたら、この測定で作ったオブジェクトを、見出しにするものも含めて消してから返す（同じ名前で測り
+// 直せるように）。消せなければ、どれが残っているかをエラーに書く。作る送信がエラーになったものは、同じ名前の別のオブジェクトかも
+// しれないので消さない。
 func (m *OverheadMeter) Measure(ctx context.Context, req OverheadRequest) (domain.Trace, error) {
 	runs := cmp.Or(req.Runs, DefaultOverheadRuns)
 	switch {
@@ -160,22 +167,28 @@ func (m *OverheadMeter) Measure(ctx context.Context, req OverheadRequest) (domai
 	if err != nil {
 		return domain.Trace{}, fmt.Errorf("measure overhead: %w", err)
 	}
-	err = m.measureTraced(ctx, id, objs.traced, without)
+	headLeft, err := m.measureTraced(ctx, id, objs.traced, without)
 	trace, stopErr := m.recording.Stop(ctx)
-	return trace, errors.Join(err, stopErr)
+	if err = errors.Join(err, stopErr); err != nil && headLeft {
+		err = m.discard(ctx, head, err)
+	}
+	return trace, err
 }
 
-// measureTraced は、記録の途中に追跡ありの回を測り、without と組にした負荷を id のトレースに入れる。
-func (m *OverheadMeter) measureTraced(ctx context.Context, id domain.TraceID, traced []domain.Object, without []time.Duration) error {
+// measureTraced は、記録の途中に追跡ありの回を測り、without と組にした負荷を id のトレースに入れる。headLeft は、見出しにする
+// 1つ目のオブジェクトが残っていること（失敗したときも、それだけは消さずに返す。消した処理をトレースに入れないため、記録を
+// 終えてから Measure が消す）。
+func (m *OverheadMeter) measureTraced(ctx context.Context, id domain.TraceID, traced []domain.Object, without []time.Duration) (headLeft bool, err error) {
 	runs := make([]domain.OverheadRun, len(traced))
 	for i, obj := range traced {
 		with, err := m.measureOnce(ctx, obj, i > 0)
 		if err != nil {
-			return fmt.Errorf("measure overhead with tracing (run %d): %w", i+1, err)
+			return headLeft, fmt.Errorf("measure overhead with tracing (run %d): %w", i+1, err)
 		}
+		headLeft = true
 		runs[i] = domain.OverheadRun{WithTracing: with, WithoutTracing: without[i]}
 	}
-	return m.recording.SetOverhead(id, domain.NewOverhead(runs))
+	return headLeft, m.recording.SetOverhead(id, domain.NewOverhead(runs))
 }
 
 type overheadObjectSet struct{ untraced, traced []domain.Object }
@@ -208,40 +221,70 @@ func overheadObjects(req OverheadRequest, runs int) (overheadObjectSet, error) {
 	return set, nil
 }
 
-// measureOnce は、obj を作成して落ち着くまでの時間を返す。cleanup なら、続けて obj を削除し、削除が落ち着くまで待つ。
+// measureOnce は、obj を作成して落ち着くまでの時間を返す。cleanup なら、続けて obj を削除し、削除が落ち着くまで待つ。作ったあとで
+// 失敗したら、cleanup でなくても、obj を消してからエラーを返す（discard）。
 func (m *OverheadMeter) measureOnce(ctx context.Context, obj domain.Object, cleanup bool) (time.Duration, error) {
-	took, res, err := m.settleAfter(ctx, obj, domain.OperationCreate, "")
-	if err != nil || !cleanup {
-		return took, err
+	made, err := m.settleAfter(ctx, obj, domain.OperationCreate, "")
+	switch {
+	case err != nil && made.sent:
+		return 0, m.discard(ctx, obj, err)
+	case err != nil || !cleanup:
+		return made.took, err
 	}
-	if _, _, err := m.settleAfter(ctx, obj, domain.OperationDelete, res.UID); err != nil {
-		return 0, fmt.Errorf("clean up: %w", err)
+	deleted, err := m.settleAfter(ctx, obj, domain.OperationDelete, made.uid)
+	if err != nil {
+		if err = fmt.Errorf("clean up: %w", err); !deleted.sent {
+			err = m.discard(ctx, obj, err)
+		}
+		return 0, err
 	}
-	return took, nil
+	return made.took, nil
 }
 
-// settleAfter は、obj に op を送ってから、obj に関係するオブジェクトの変更が Settle のあいだ来なくなるまで待ち、
-// 送り始めてから最後の変更を受け取るまでの時間と送信の結果を返す。uid は削除のときに分かっている obj の UID
-// （作成なら送信の結果から取る）。関係する変更が1つも来なければ error を返す。
-func (m *OverheadMeter) settleAfter(ctx context.Context, obj domain.Object, op domain.Operation, uid string) (time.Duration, domain.SubmitResult, error) {
+// discard は、測るために作った obj を、測定に失敗した理由 cause のあとで消し、cause を返す。ctx が取り消されていても消し、
+// 落ち着くのは待たない。もうなければそのままにする。消せなければ、残っていることを cause に足す。
+func (m *OverheadMeter) discard(ctx context.Context, obj domain.Object, cause error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), overheadCleanupLimit)
+	defer cancel()
+	if _, err := m.submitter.Submit(ctx, obj, domain.OperationDelete); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%w (and %s %s/%s, which the measurement created, may be left: %w)", cause, obj.GVK.Kind, obj.Namespace, obj.Name, err)
+	}
+	return cause
+}
+
+// settled は、settleAfter の結果。
+type settled struct {
+	// took は、送り始めてから、関係する最後の変更を受け取るまでの時間。
+	took time.Duration
+	// sent は、送信が成功したこと。落ち着くのを待てずにエラーになったときも true。
+	sent bool
+	// uid は、送ったオブジェクトの UID。
+	uid string
+}
+
+// settleAfter は、obj に op を送ってから、obj に関係するオブジェクトの変更が Settle のあいだ来なくなるまで待つ。uid は削除の
+// ときに分かっている obj の UID（作成なら送信の結果から取る）。関係する変更が1つも来なければ error を返す。
+func (m *OverheadMeter) settleAfter(ctx context.Context, obj domain.Object, op domain.Operation, uid string) (settled, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	changes, err := m.watcher.WatchChanges(ctx, obj.Namespace)
 	if err != nil {
-		return 0, domain.SubmitResult{}, fmt.Errorf("watch %s: %w", obj.Namespace, err)
+		return settled{}, fmt.Errorf("watch %s: %w", obj.Namespace, err)
 	}
 	start := m.now()
 	res, err := m.submitter.Submit(ctx, obj, op)
 	if err != nil {
-		return 0, res, err
+		return settled{}, err
 	}
+	out := settled{sent: true, uid: cmp.Or(res.UID, uid)}
 	rel := newRelatedObjects(domain.ObjectRef{Namespace: obj.Namespace, Name: obj.Name})
-	rel.addAll([]domain.ObjectRef{{Namespace: obj.Namespace, Name: obj.Name, UID: cmp.Or(res.UID, uid)}})
+	rel.addAll([]domain.ObjectRef{{Namespace: obj.Namespace, Name: obj.Name, UID: out.uid}})
 	last, err := waitSettled(ctx, changes, rel, m.settle, m.limit)
 	if err != nil {
-		return 0, res, fmt.Errorf("%s %s %s/%s: %w", op, obj.GVK.Kind, obj.Namespace, obj.Name, err)
+		return out, fmt.Errorf("%s %s %s/%s: %w", op, obj.GVK.Kind, obj.Namespace, obj.Name, err)
 	}
-	return last.Sub(start), res, nil
+	out.took = last.Sub(start)
+	return out, nil
 }
 
 // waitSettled は、rel に関係する変更が settle のあいだ来なくなるまで changes を読み、最後に関係する変更を

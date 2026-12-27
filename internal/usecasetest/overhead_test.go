@@ -322,14 +322,14 @@ func TestOverheadMeterRejects(t *testing.T) {
 }
 
 // TestOverheadMeterFailsWithoutChanges は、関係する変更が来なければ、上限の時間でエラーを返し、追跡ありの回を
-// 始めないことを確かめる。
+// 始めないことを確かめる。作ったオブジェクトは消す。
 func TestOverheadMeterFailsWithoutChanges(t *testing.T) {
 	s := newOverheadMeter(t, nil)
 	if _, err := s.meter.Measure(testContext(t), request("web", 2)); err == nil {
 		t.Fatal("Measure succeeded without any change")
 	}
-	if got := submitted(s.cluster); !slices.Equal(got, []scriptKey{created("untraced-1-web")}) {
-		t.Errorf("submitted %v, want only the first untraced one", got)
+	if got := submitted(s.cluster); !slices.Equal(got, []scriptKey{created("untraced-1-web"), deleted("untraced-1-web")}) {
+		t.Errorf("submitted %v, want only the first untraced one created and deleted", got)
 	}
 	if _, ok := s.tracing.tracing.Current(); ok {
 		t.Error("recording started although the untraced run failed")
@@ -366,6 +366,27 @@ func TestOverheadMeterStopsRecordingWhenTracedRunFails(t *testing.T) {
 	}
 	if _, ok := s.tracing.tracing.Current(); ok {
 		t.Error("recording is still running after Measure failed")
+	}
+}
+
+// TestOverheadMeterRemovesTheHeadWhenALaterRunFails は、追跡ありの2組目で失敗したら、見出しにした1組目のオブジェクトも消すことを
+// 確かめる。消すのは記録を終えてからで、作る送信を断られたもの（同じ名前の別のオブジェクト）は消さない。
+func TestOverheadMeterRemovesTheHeadWhenALaterRunFails(t *testing.T) {
+	runs := [2]time.Duration{10 * time.Millisecond, 12 * time.Millisecond}
+	s := newOverheadMeter(t, meterScripts("web", runs, runs))
+	ctx := testContext(t)
+	if _, err := s.cluster.Submitter.Submit(ctx, objectNamed("traced-2-web"), domain.OperationCreate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.meter.Measure(ctx, request("web", 2)); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Fatalf("Measure = %v, want ErrAlreadyExists of traced-2-web", err)
+	}
+	got := submitted(s.cluster)
+	if last := got[len(got)-1]; last != deleted("web") || slices.Contains(got, deleted("traced-2-web")) {
+		t.Errorf("submitted %v, want web deleted at the end and traced-2-web kept", got)
+	}
+	if r := s.tracing.waitStopped(t); r.Err != nil || r.Trace.Result.Interrupted {
+		t.Errorf("OnStop = %+v, want the recording finished", r)
 	}
 }
 

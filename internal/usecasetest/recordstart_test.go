@@ -296,7 +296,7 @@ func (brokenLossStore) AppendLoss(context.Context, domain.TraceID, domain.TraceL
 }
 
 // 捨てた数の通知は、保存してから UI に配信する。配信に失敗しても記録は続ける。保存に失敗したら、配信せず、トレースを
-// 完了せずにエラーを返す。
+// 途中で終わったものとして完了し、エラーを返す。
 func TestRecordWritesLosses(t *testing.T) {
 	lost := domain.LostEvents{Component: kcm, Time: deploymentHeader.StartedAt, Count: 3}
 	cases := []struct {
@@ -327,8 +327,8 @@ func TestRecordWritesLosses(t *testing.T) {
 			}
 			tr, err := mem.Get(ctx, recording.ID())
 			mustDo(t, err)
-			if (tr.Result != nil) == c.broken {
-				t.Errorf("finished = %t, want %t", tr.Result != nil, !c.broken)
+			if tr.Result == nil || tr.Result.Interrupted != c.broken {
+				t.Errorf("result = %+v, want interrupted: %t", tr.Result, c.broken)
 			}
 			if want := []domain.TraceLoss{{ID: "s1", Lost: lost}}; !c.broken && !slices.Equal(tr.Losses, want) {
 				t.Errorf("losses = %+v, want %+v", tr.Losses, want)

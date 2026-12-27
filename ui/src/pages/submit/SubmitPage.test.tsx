@@ -688,6 +688,31 @@ describe("SubmitPage", () => {
     );
   });
 
+  it.each([
+    ["送信の失敗", new ConnectError("already exists", Code.AlreadyExists, { "Kaidoku-Evicted-Captures": "c-1,c-2" })],
+    [
+      "記録を始められなかった",
+      new ConnectError("no tracefs", Code.FailedPrecondition, { "Kaidoku-Evicted-Captures": "c-1,c-2" }, [
+        { desc: RecordingStartFailureSchema, value: { reason: RecordingFailureReason.TRACEFS_MISSING } },
+      ]),
+    ],
+  ])("tells which snapshots were deleted before it ended as %s", async (label, error) => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw error;
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    const alert = await screen.findByLabelText(label);
+    expect(within(alert).getByLabelText("上限のため消したスナップショット").textContent).toContain(
+      "古いスナップショットを 2 個消しました（c-1、c-2）。",
+    );
+  });
+
   describe("while the submission gets no answer", () => {
     afterEach(() => vi.useRealTimers());
 

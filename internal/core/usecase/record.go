@@ -48,7 +48,7 @@ type RecorderConfig struct {
 	// OnError は、記録は続けるが知らせたいエラーを受け取る。いまは、Net があるのにどのコンポーネントにも接続の観測が
 	// 付かなかったとき（domain.ErrNotFound を包んだエラー）に呼ぶ。nil なら捨てる。
 	OnError func(error)
-	// DetailedFunctions は、スナップショットを取る関数の一覧。Start のときに読む。
+	// DetailedFunctions は、詳しく記録する関数の一覧。Start のときに1回だけ読み、記録のあいだはその一覧を使う。
 	DetailedFunctions DetailedFunctionLister
 	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの大きさの合計（domain.CaptureDiskUsage）の上限（バイト）。
 	// 0 なら DefaultCaptureBudget。負なら error。
@@ -136,8 +136,8 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 
 // probesFor は、t のプロセスに付ける観測する箇所の定義を Probes に入れて返す。ビルドしたバイナリにない項目を読む値は
 // 除く（fit）。ビルドに書き換えのバージョンを重ねていれば、行の観測をバージョンの中身の行に移し、バージョンで書き換えた行と消した行の観測は除く
-// （EditedProbeLines）。
-func (r *Recorder) probesFor(ctx context.Context, t Target) (domain.FittedProbes, error) {
+// （EditedProbeLines）。detailed の関数を観測する定義は、値をすべて読む（withDetailedFunctions）。
+func (r *Recorder) probesFor(ctx context.Context, t Target, detailed []domain.DetailedFunction) (domain.FittedProbes, error) {
 	fitted, err := r.fit(ctx, t)
 	if err != nil {
 		return domain.FittedProbes{}, err
@@ -146,12 +146,16 @@ func (r *Recorder) probesFor(ctx context.Context, t Target) (domain.FittedProbes
 	if err != nil {
 		return domain.FittedProbes{}, fmt.Errorf("probes for %s: %w", t.Process.Component, err)
 	}
-	var detailed []domain.DetailedFunction
-	if r.detailed != nil {
-		detailed = r.detailed.List()
-	}
 	fitted.Probes = withDetailedFunctions(moved, t.Process.Component, detailed)
 	return fitted, nil
+}
+
+// detailedFunctions は、いま指定されている詳しく記録する関数の一覧を返す。
+func (r *Recorder) detailedFunctions() []domain.DetailedFunction {
+	if r.detailed == nil {
+		return nil
+	}
+	return r.detailed.List()
 }
 
 // fit は、t の観測する箇所の定義を引き、ビルドしたバイナリにない runtime.curg の項目を読む値を除く
@@ -255,6 +259,9 @@ type Recording struct {
 	object domain.SubmittedObject
 	// startup は、起動の記録（domain.TraceHeader.Startup）か。送信したデータに関係する処理に絞らない。
 	startup bool
+	// detailed は、記録を始めたときの、詳しく記録する関数の一覧。記録の途中に指定を変えても、アタッチし直したり定義を置き直したり
+	// するときはこの一覧を使う（指定は次の記録から効く。DetailedFunctions）。
+	detailed []domain.DetailedFunction
 	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の通知）を書き手に
 	// 渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan recorded
@@ -291,8 +298,8 @@ type Recording struct {
 	startError string
 	// submitFailure は、完了するときにトレースに入れる、送信の失敗（setSubmitFailure）。
 	submitFailure *domain.SubmitFailure
-	// captures は、Start でアタッチしたスナップショットのアタッチと、届いたマーク。
-	captures *captureRun
+	// captures は、スナップショットのアタッチと、届いたマーク。sessions と tried は mu で守る。
+	captures captureRun
 
 	// done は、すべてのセッションのイベントを読み終えて、書き手が終わったら閉じる。
 	done chan struct{}
@@ -326,7 +333,6 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // 定義の取得、アタッチ、観測する箇所の設定、トレースの作成のどれかに失敗したら、アタッチしたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
 // トレースを作ったあと、詳しく記録する関数があるプロセスにスナップショットのアタッチをする（RecorderConfig.Captures）。
-// スナップショットは Start のときのプロセスにだけアタッチする（記録の途中の Attach ではアタッチしない）。
 // ctx は準備のあいだだけ使う。記録は Stop を呼ぶまで続ける（ステップの保存には ctx の値だけを引き継ぐ）。
 func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets []Target) (*Recording, error) {
 	return r.start(ctx, header, targets, targets)
@@ -336,9 +342,10 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 // 接続の観測をすべてにアタッチし、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
 // ネットワークを見るので、まだ起動していないコンポーネントを含めてよい。
 func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets, all []Target) (*Recording, error) {
+	detailed := r.detailedFunctions()
 	fitted := make([]domain.FittedProbes, len(targets))
 	for i, t := range targets {
-		f, err := r.probesFor(ctx, t)
+		f, err := r.probesFor(ctx, t, detailed)
 		if err != nil {
 			return nil, err
 		}
@@ -362,13 +369,13 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	}
 
 	rec := &Recording{
-		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, in: make(chan recorded), roles: plan.roles,
+		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, detailed: detailed, in: make(chan recorded), roles: plan.roles,
 		unread:   map[domain.ComponentName][]unreadPart{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
-		captures:        r.startCaptures(ctx, targets),
 		sessionsChanged: make(chan struct{}, 1),
 		done:            make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
+	rec.capture(ctx, targets)
 	rec.mu.Lock()
 	for i, s := range att.sessions {
 		rec.addLocked(s, plan.traced[i])
@@ -393,7 +400,19 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 // それだけを外し、完了するときにトレースに残す（TraceResult.Unplaced）。
 // 同じプロセス（コンポーネントと PID）に、イベントの終わっていないセッションがもうあれば何もしない（Reload と
 // 起動し直しの通知が重なっても、二重にアタッチしない）。
+//
+// target に詳しく記録する関数があれば、追跡のほかにスナップショットのアタッチもする。取る回数は、同じ記録でもう取った分を引いた
+// 残り（capture）。スナップショットのアタッチの失敗は、Start と同じくエラーにせず、取らなかったマークを残す。
 func (rec *Recording) Attach(ctx context.Context, t Target) error {
+	rec.reloadMu.Lock()
+	defer rec.reloadMu.Unlock()
+	_, err := rec.attach(ctx, t)
+	rec.capture(ctx, []Target{t})
+	return err
+}
+
+// attachTracing は、スナップショットのアタッチをしない Attach。起動の記録で、続くコンポーネントに使う（Tracing.Starting）。
+func (rec *Recording) attachTracing(ctx context.Context, t Target) error {
 	rec.reloadMu.Lock()
 	defer rec.reloadMu.Unlock()
 	_, err := rec.attach(ctx, t)
@@ -405,7 +424,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 	if rec.live(t.Process) != nil {
 		return nil, nil
 	}
-	fitted, err := rec.r.probesFor(ctx, t)
+	fitted, err := rec.r.probesFor(ctx, t, rec.detailed)
 	if err != nil {
 		return nil, err
 	}
@@ -490,7 +509,7 @@ func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 
 // reload は、1つの target の Reload。新しく外した値と定義を返す。
 func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error) {
-	fitted, err := rec.r.probesFor(ctx, t)
+	fitted, err := rec.r.probesFor(ctx, t, rec.detailed)
 	if err != nil {
 		return nil, err
 	}
@@ -935,8 +954,9 @@ func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []do
 //
 // 接続の観測（RecorderConfig.Net）も外し、届いたアクセスを読み終えてから関連付ける。
 //
-// ステップの保存に失敗していたら、トレースを完了せずにそのエラーを返す（保存できなかったステップを含まない関連付けで
-// 完了すると、取りこぼしを隠すことになる）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
+// ステップの保存か、トレースの完了に失敗したら、保存できた分だけで、途中で終わったトレースとして完了し
+// （domain.TraceResult.Interrupted。取りこぼしを隠さないため）、そのエラーを返す。それもできなければ（ディスクの空きがないなど）、
+// トレースは記録の途中のまま残り、次の記録を始めるときに Tracing がもう一度試す。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
 // トレースを完了してから、取り外しのエラーを返す。スナップショットのアタッチも、追跡を外したあとに外し、届いたマークを
 // TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
@@ -950,6 +970,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	rec.closeInIfDrainedLocked()
 	sessions := slices.Clone(rec.sessions)
 	nets := slices.Clone(rec.nets)
+	captureSessions := slices.Clone(rec.captures.sessions)
 	overhead, startError, submitFailure := rec.overhead, rec.startError, rec.submitFailure
 	unplaced := changedUnplaced(rec.declared, rec.unplaced)
 	rec.mu.Unlock()
@@ -964,7 +985,7 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach net observer: %w", err))
 		}
 	}
-	if err := rec.captures.close(ctx); err != nil {
+	if err := rec.captures.close(ctx, captureSessions); err != nil {
 		detachErr = errors.Join(detachErr, err)
 	}
 	select {
@@ -973,22 +994,32 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 		return domain.Trace{}, errors.Join(detachErr, ctx.Err())
 	}
 	if rec.writeErr != nil {
-		return domain.Trace{}, errors.Join(detachErr, rec.writeErr)
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, rec.writeErr))
 	}
 	result := rec.r.resolve(rec.object, rec.startup, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
-	result.Captures, result.CaptureSkips = linkCaptureMarks(rec.captures.marks, rec.captures.skips, linkSteps(events, eventIDs))
+	marks, skips := rec.captures.result()
+	result.Captures, result.CaptureSkips = linkCaptureMarks(marks, skips, linkSteps(events, eventIDs))
 	result.Overhead = overhead
 	result.StartError = startError
 	result.SubmitFailure = submitFailure
 	result.Unplaced = unplaced
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
-		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("finish trace %s: %w", rec.id, err))
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, fmt.Errorf("finish trace %s: %w", rec.id, err)))
 	}
 	t, err := rec.r.store.Get(ctx, rec.id)
 	if err != nil {
 		return domain.Trace{}, errors.Join(detachErr, fmt.Errorf("get trace %s: %w", rec.id, err))
 	}
 	return t, detachErr
+}
+
+// interrupt は、cause で最後まで保存できなかったトレースを、保存できた分だけで、途中で終わったものとして完了する。cause に、完了
+// できなかったエラーがあれば足して返す。
+func (rec *Recording) interrupt(ctx context.Context, cause error) error {
+	if err := rec.r.finishInterrupted(ctx, rec.id); err != nil {
+		return errors.Join(cause, fmt.Errorf("finish trace %s as interrupted: %w", rec.id, err))
+	}
+	return cause
 }
