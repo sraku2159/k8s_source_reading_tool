@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Operation } from "../../gen/trace/v1/trace_pb";
-import { RecordingEndReason, type ListTracesRequest, type TraceSchema } from "../../gen/ui/v1/ui_pb";
+import { RecordingEndReason, type ListTracesRequest, type TraceSchema, UnreadableSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -38,6 +38,7 @@ describe("TraceListPage", () => {
           { id: "new", object: { ...deployment, name: "api" }, startedAt: { seconds: 200n }, stepCount: 3 },
         ],
       }),
+      getRecording: () => ({ recording: true, traceId: "new" }),
     });
     const list = await screen.findByRole("list", { name: "トレース" });
     const items = within(list).getAllByRole("listitem");
@@ -60,6 +61,27 @@ describe("TraceListPage", () => {
     });
     const list = await screen.findByRole("list", { name: "トレース" });
     expect(within(list).getByLabelText("記録の状態").textContent).toBe("起動に失敗");
+  });
+
+  it("reads the list again when the recording ends, and does not call a trace left unfinished recording", async () => {
+    let finished = false;
+    let recording = true;
+    open("/traces", {
+      listTraces: () => ({
+        traces: [
+          { id: "left", startedAt: { seconds: 100n } },
+          { id: "now", startedAt: { seconds: 200n }, finished },
+        ],
+      }),
+      getRecording: () => ({ recording, traceId: recording ? "now" : "" }),
+    });
+    const states = () => screen.getAllByLabelText("記録の状態").map((s) => s.textContent);
+    await screen.findByRole("list", { name: "トレース" });
+    expect(within(screen.getByRole("list", { name: "トレース" })).getAllByLabelText("記録の状態")).toHaveLength(2);
+    expect(states().slice(-2)).toEqual(["記録中", "途中で終了"]);
+    finished = true;
+    recording = false;
+    await vi.waitFor(() => expect(states()).toEqual(["完了", "途中で終了"]), { timeout: 5000 });
   });
 
   it("filters by the kind in the URL and can show every trace again", async () => {
@@ -166,6 +188,44 @@ describe("TracePage", () => {
     await screen.findByRole("alert", { name: "この記録は途中で終わっています" });
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^途中で終了 最後の記録: \d/);
     expect(screen.queryByRole("button", { name: "トレースを読み直す" })).toBeNull();
+  });
+
+  it("says that the captures are not listed only when the backend that knew them is gone", async () => {
+    const lost = "一覧は残りません";
+    const note = () => screen.findByRole("alert", { name: "この記録は途中で終わっています" });
+    const result = { interrupted: true, finishedAt: { seconds: 160n } };
+    open("/traces/t1", { getTrace: () => ({ trace: { id: "t1", result } }) });
+    expect((await note()).textContent).toContain(lost);
+    cleanup();
+
+    const captures = [{ capture: "c1", component: "kcm", function: "main.f" }];
+    open("/traces/t1", { getTrace: () => ({ trace: { id: "t1", result: { ...result, captures } } }) });
+    expect((await note()).textContent).not.toContain(lost);
+    cleanup();
+
+    // 記録を終えたバックエンドがまだ動いているので、取っていないと分かる。
+    open("/traces/t1", {
+      getTrace: () => ({ trace: { id: "t1", result } }),
+      getRecording: () => ({ lastEnded: { traceId: "t1", error: "disk is full" } }),
+    });
+    await screen.findByLabelText("記録が終わった理由");
+    expect((await note()).textContent).not.toContain(lost);
+  });
+
+  it("tells what is broken, where and what to do when the trace cannot be read", async () => {
+    const detail = { kind: "trace", id: "t1", path: "/work/traces/t1", error: "steps.jsonl line 3: syntax error" };
+    open("/traces/t1", {
+      getTrace: () => {
+        throw new ConnectError("steps.jsonl line 3", Code.Internal, undefined, [
+          { desc: UnreadableSchema, value: detail },
+        ]);
+      },
+    });
+    const notice = await screen.findByRole("alert", { name: "読めないトレースが 1 件あります" });
+    for (const part of [detail.path, detail.error, "バックアップがあれば", "このトレースを自動で消しません"]) {
+      expect(notice.textContent).toContain(part);
+    }
+    expect(screen.queryByText(/トレースの取得に失敗しました/)).toBeNull();
   });
 
   it("does not call the start time the last record when nothing was recorded", async () => {
@@ -326,6 +386,13 @@ describe("TracePage", () => {
       "終えるときにエラーが起きたので、トレースがそろっていないことがあります。元のエラーを見るdisk is full",
     );
     expect(screen.queryByLabelText("止まっているあいだの記録")).toBeNull();
+    // 終わったのに「記録中」とは出さず、保存し終えていないことと、このあとどうなるかを出す。
+    expect((await screen.findByRole("alert", { name: /保存し終えていません/ })).textContent).toContain(
+      "もう一度保存します",
+    );
+    expect(screen.getByLabelText("記録の状態").textContent?.trim()).toBe("途中で終了");
+    expect(screen.queryByText("記録中")).toBeNull();
+    expect(screen.getByRole("button", { name: "トレースを読み直す" })).toBeTruthy();
   });
 
   it("tells that the recording goes on while a component is stopped at a breakpoint", async () => {

@@ -1,5 +1,5 @@
 import { Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
-import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type CSSProperties, type ReactNode } from "react";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Access, Loss, Result } from "../gen/trace/v1/trace_pb";
@@ -13,7 +13,7 @@ import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { PausedRecordingNote } from "./trace/PausedRecordingNote";
-import { InterruptedNote } from "./trace/InterruptedNote";
+import { InterruptedNote, LeftUnfinishedNote } from "./trace/InterruptedNote";
 import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import { RecordingEndNote } from "./trace/RecordingEndNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
@@ -46,6 +46,7 @@ import {
   unrelatedParam,
 } from "./trace/traceView";
 import { stepNumber } from "./trace/stepNumber";
+import type { TraceState } from "./trace/traceState";
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
 import { RetentionNote } from "./trace/RetentionNote";
@@ -89,6 +90,9 @@ const stepPaneStyle: CSSProperties = {
   overflowY: "auto",
 };
 
+/** 保存し終えていないトレースを取り直す間隔（ミリ秒）。バックエンドが保存を試す間隔（usecase の unfinishedRetryInterval）に合わせる。 */
+const leftReloadMs = 30_000;
+
 function TraceBody({ traceId }: { traceId: string }) {
   const { trace, reload } = useTrace(traceId);
   // 開いているステップ（子のページの URL の stepId）。並びの中のその行を目立たせる。
@@ -96,16 +100,38 @@ function TraceBody({ traceId }: { traceId: string }) {
   const recording = trace.state === "loaded" && trace.trace.result === undefined;
   // 終わったトレースでも、終わった理由を出すために一度だけ読む。
   const { status } = useRecording({ active: trace.state === "loaded", once: !recording });
-  // 終わったと分かったときに1回だけ取り直す（状態を読み直すたびには取り直さない）。
+  // 終わったと分かったら取り直す（状態を読み直すたびには取り直さない）。保存し終えていなければ、間隔を置いて取り直す。
   const ended = recording && recordingEnded(traceId, status);
-  const onEnded = useEffectEvent(reload);
+  // 記録が終わったと分かったあとで取り直せたか。それでも結果がなければ、保存し終えていない（バックエンドは、保存を終えてから、
+  // 記録が終わったと答える）。
+  const [reread, setReread] = useState(false);
+  const left = ended && reread;
+  const onEnded = useEffectEvent(() => {
+    void reload().then((read) => {
+      if (read) {
+        setReread(true);
+      }
+    });
+  });
   useEffect(() => {
-    if (ended) {
-      onEnded();
+    if (!ended) {
+      return;
     }
+    onEnded();
+    const timer = setInterval(onEnded, leftReloadMs);
+    return () => clearInterval(timer);
   }, [ended]);
   const step = useOutlet({ trace } satisfies TraceOutlet);
-  const summary = <TraceSummary trace={trace} reload={reload} selected={stepId} status={status} traceId={traceId} />;
+  const summary = (
+    <TraceSummary
+      trace={trace}
+      reload={() => void reload()}
+      selected={stepId}
+      status={status}
+      left={left}
+      traceId={traceId}
+    />
+  );
   if (!step) {
     return summary;
   }
@@ -124,8 +150,16 @@ function TraceSummary({
   reload,
   selected,
   status,
+  left,
   traceId,
-}: ReturnType<typeof useTrace> & { selected: string | undefined; status: RecordingStatus; traceId: string }) {
+}: {
+  trace: TraceState;
+  reload: () => void;
+  selected: string | undefined;
+  status: RecordingStatus;
+  left: boolean;
+  traceId: string;
+}) {
   const [params] = useSearchParams();
   const showUnrelated = params.get(unrelatedParam) === "show";
   switch (trace.state) {
@@ -146,6 +180,7 @@ function TraceSummary({
             view={buildTraceView(trace.trace, { showUnrelated })}
             reload={reload}
             selected={selected}
+            left={left}
             recordingNow={status.state === "recording" && status.traceId === traceId}
             end={endOf(traceId, status)}
           />
@@ -161,6 +196,8 @@ interface TraceContentProps {
   selected: string | undefined;
   /** このトレースを今記録しているか。記録が最後まで終わらなかったトレースは、結果がなくても記録していない。 */
   recordingNow: boolean;
+  /** 記録は終わったのに、結果を保存し終えていないか。 */
+  left: boolean;
   /** このトレースの記録の終わり。分からなければ undefined（前に記録したトレースなど）。 */
   end: RecordingEnd | undefined;
 }
@@ -184,7 +221,7 @@ function FinishedTime({ startedAt, result }: { startedAt: Timestamp | undefined;
   );
 }
 
-function TraceContent({ trace, view, reload, selected, recordingNow, end }: TraceContentProps) {
+function TraceContent({ trace, view, reload, selected, recordingNow, left, end }: TraceContentProps) {
   const op = operationLabel(trace.header?.object?.operation);
   return (
     <>
@@ -196,7 +233,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
           <time>{formatDateTime(trace.header?.startedAt)}</time>
         </Text>
         <Text size="sm" span>
-          <RecordingBadge state={recordingStateOf(trace.result)}>
+          <RecordingBadge state={recordingStateOf(trace.result, left)}>
             <FinishedTime startedAt={trace.header?.startedAt} result={trace.result} />
           </RecordingBadge>
         </Text>
@@ -210,8 +247,9 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
       {trace.result?.submitFailure ? <SubmitFailureNote failure={trace.result.submitFailure} /> : null}
-      {trace.result?.interrupted ? <InterruptedNote result={trace.result} /> : null}
-      {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
+      {trace.result?.interrupted ? <InterruptedNote result={trace.result} endKnown={end !== undefined} /> : null}
+      {left ? <LeftUnfinishedNote /> : null}
+      {view.recording && !left ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />
       <UnplacedProbesNote trace={trace} />
