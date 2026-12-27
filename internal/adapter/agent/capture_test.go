@@ -73,15 +73,15 @@ func testCaptureInTheBox(t *testing.T, tr transport) {
 		t.Fatalf("CaptureEvents: %v", err)
 	}
 	f.fake.Pause(f.p)
-	if e := nextCaptureEvent(t, events); e.Kind != domain.CapturePaused {
+	if e := nextCaptureEvent(t, events.C); e.Kind != domain.CapturePaused {
 		t.Errorf("event = %+v, want paused", e)
 	}
 	f.fake.Resume(f.p)
-	if e := nextCaptureEvent(t, events); e.Kind != domain.CaptureResumed {
+	if e := nextCaptureEvent(t, events.C); e.Kind != domain.CaptureResumed {
 		t.Errorf("event = %+v, want resumed", e)
 	}
 	f.fake.Hit(f.p, captureFunction, 7)
-	e := nextCaptureEvent(t, events)
+	e := nextCaptureEvent(t, events.C)
 	if e.Kind != domain.CaptureTaken || e.Capture.Function != captureFunction || e.Capture.Goroutine != 7 ||
 		e.Capture.Component != f.p.Component || e.Capture.PID != f.p.PID || e.Capture.Paused != time.Millisecond || e.Capture.DiskUsage == 0 {
 		t.Fatalf("event = %+v, want a capture of goroutine 7", e)
@@ -114,7 +114,7 @@ func testCaptureInTheBox(t *testing.T, tr transport) {
 	if err := f.api.DetachCapture(ctx, id); err != nil {
 		t.Fatalf("DetachCapture: %v", err)
 	}
-	for range events {
+	for range events.C {
 	}
 	if err := f.api.DetachCapture(ctx, id); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("detach twice: got %v, want ErrNotFound", err)
@@ -187,7 +187,7 @@ func TestCloseDetachesCaptures(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 	select {
-	case _, ok := <-events:
+	case _, ok := <-events.C:
 		if ok {
 			t.Error("an event after Close")
 		}

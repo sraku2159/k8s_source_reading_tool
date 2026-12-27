@@ -25,11 +25,11 @@ func (b *brokenBox) AttachDebug(context.Context, domain.Process) (boxagent.Debug
 	return "id-1", nil
 }
 
-func (b *brokenBox) Stopped(context.Context, boxagent.DebugID) (<-chan domain.StopEvent, error) {
+func (b *brokenBox) Stopped(context.Context, boxagent.DebugID) (boxagent.Feed[domain.StopEvent], error) {
 	if b.openErr != nil {
-		return nil, b.openErr
+		return boxagent.Feed[domain.StopEvent]{}, b.openErr
 	}
-	return make(chan domain.StopEvent), nil
+	return boxagent.Feed[domain.StopEvent]{C: make(chan domain.StopEvent)}, nil
 }
 
 func (b *brokenBox) DetachDebug(context.Context, boxagent.DebugID) error {

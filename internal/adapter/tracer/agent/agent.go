@@ -43,7 +43,7 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 		return nil, boxagent.InComponent(p.Component, err)
 	}
 	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.TracerEvent]{
-		Open:   func(ctx context.Context) (<-chan domain.TracerEvent, error) { return a.TraceEvents(ctx, id) },
+		Open:   func(ctx context.Context) (boxagent.Feed[domain.TracerEvent], error) { return a.TraceEvents(ctx, id) },
 		Detach: func(ctx context.Context) error { return a.DetachTrace(ctx, id) },
 		Buffer: bufferSize,
 		Lost:   func() domain.TracerEvent { return domain.TracerLost(domain.LostUncounted(p.Component, time.Now())) },

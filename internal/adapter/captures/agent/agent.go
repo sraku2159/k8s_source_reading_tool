@@ -65,7 +65,7 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 		return nil, boxagent.InComponent(p.Component, err)
 	}
 	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.CaptureEvent]{
-		Open:   func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return a.CaptureEvents(ctx, id) },
+		Open:   func(ctx context.Context) (boxagent.Feed[domain.CaptureEvent], error) { return a.CaptureEvents(ctx, id) },
 		Detach: func(ctx context.Context) error { return a.DetachCapture(ctx, id) },
 		Buffer: bufferSize,
 	})

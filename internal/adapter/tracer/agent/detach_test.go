@@ -25,11 +25,11 @@ func (b *brokenBox) AttachTrace(context.Context, domain.Process) (boxagent.Trace
 	return "id-1", nil
 }
 
-func (b *brokenBox) TraceEvents(context.Context, boxagent.TraceID) (<-chan domain.TracerEvent, error) {
+func (b *brokenBox) TraceEvents(context.Context, boxagent.TraceID) (boxagent.Feed[domain.TracerEvent], error) {
 	if b.openErr != nil {
-		return nil, b.openErr
+		return boxagent.Feed[domain.TracerEvent]{}, b.openErr
 	}
-	return make(chan domain.TracerEvent), nil
+	return boxagent.Feed[domain.TracerEvent]{C: make(chan domain.TracerEvent)}, nil
 }
 
 func (b *brokenBox) DetachTrace(context.Context, boxagent.TraceID) error {

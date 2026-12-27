@@ -22,13 +22,14 @@ const (
 // Attachment は、OpenStream が読む、エージェントのアタッチ1つ。
 type Attachment[T any] struct {
 	// Open は、アタッチのストリームを開く（TraceEvents など）。
-	Open func(context.Context) (<-chan T, error)
+	Open func(context.Context) (Feed[T], error)
 	// Detach は、エージェントにデタッチさせる。
 	Detach func(context.Context) error
 	// Buffer は、エージェントから受け取って、まだ読まれていないものを溜める数。溢れたら捨てずに、エージェントから読むのを待つ。
 	// 捨てるのは Box の中の実装で、その数を Lost などで知らせる（docs/decisions/0010-agent-api.md の「イベントの流し方」）。
 	Buffer int
-	// Lost は、すべて届いたかを確かめられずに読むのをやめたことの通知を作る。nil なら知らせない（T に通知がないもの）。
+	// Lost は、すべて届いたかを確かめられないこと（ストリームが途中で切れた、読むのをやめた）の通知を作る。nil なら知らせない
+	// （T に通知がないもの）。
 	Lost func() T
 }
 
@@ -49,8 +50,8 @@ type Stream[T any] struct {
 }
 
 // OpenStream は、エージェントのアタッチ at のストリームを開き、Events に流し続ける。ctx が終わっても止めない。通信が
-// 切れたら開き直し、開き直せなければ Events を閉じる（Follow）。すべて届いたかを確かめられずに閉じるときは、その前に at.Lost の
-// 通知を流す。初めから開けなければ、デタッチしてから、at.Open のエラーを返す。
+// 切れたら開き直し、開き直せなければ Events を閉じる（Follow）。すべて届いたかを確かめられないときは、開き直した続きを流す前か、
+// 閉じる前に、at.Lost の通知を流す。初めから開けなければ、デタッチしてから、at.Open のエラーを返す。
 func OpenStream[T any](ctx context.Context, at Attachment[T]) (*Stream[T], error) {
 	streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s := &Stream[T]{at: at, events: make(chan T, at.Buffer), cancel: cancel}
@@ -65,9 +66,9 @@ func OpenStream[T any](ctx context.Context, at Attachment[T]) (*Stream[T], error
 }
 
 // run は、ストリームを終わりまで流し、Events を閉じる。
-func (s *Stream[T]) run(ctx context.Context, in <-chan T) {
+func (s *Stream[T]) run(ctx context.Context, in Feed[T]) {
 	defer close(s.events)
-	err := Follow(ctx, in, s.events, s.at.Open, s.detachedCleanly)
+	err := Follow(ctx, in, s.events, s.at.Open, s.detachedCleanly, s.at.Lost)
 	s.cancel()
 	if (err != nil || s.detachUnsure()) && s.at.Lost != nil {
 		// 読み手は閉じるまで読む（残ったものを流すときと同じ）ので、空くのを待つ。

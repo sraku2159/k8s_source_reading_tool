@@ -222,9 +222,9 @@ func TestCloseDetachesEverything(t *testing.T) {
 	if err := a.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for range events {
+	for range events.C {
 	}
-	for range stopped {
+	for range stopped.C {
 	}
 	if _, err := a.TraceEvents(ctx, tid); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("TraceEvents after Close: %v, want ErrNotFound", err)

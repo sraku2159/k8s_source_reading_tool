@@ -66,7 +66,7 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 		t.Errorf("a goroutine of the running process is in %s", probeFunction)
 	}
 	select {
-	case e := <-stops:
+	case e := <-stops.C:
 		t.Fatalf("taking a snapshot reported a stop: %+v", e)
 	default:
 	}
@@ -75,7 +75,7 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	tg.write(t, "web-1")
 	var stop domain.StopEvent
 	select {
-	case stop = <-stops:
+	case stop = <-stops.C:
 	case <-ctx.Done():
 		t.Fatal("the breakpoint did not stop the process after the snapshot")
 	}

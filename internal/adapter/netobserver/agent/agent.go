@@ -42,7 +42,7 @@ func (o *Observer) Attach(ctx context.Context, component domain.ComponentName) (
 		return nil, boxagent.InComponent(component, err)
 	}
 	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.NetEvent]{
-		Open:   func(ctx context.Context) (<-chan domain.NetEvent, error) { return a.NetEvents(ctx, id) },
+		Open:   func(ctx context.Context) (boxagent.Feed[domain.NetEvent], error) { return a.NetEvents(ctx, id) },
 		Detach: func(ctx context.Context) error { return a.DetachNet(ctx, id) },
 		Buffer: bufferSize,
 		Lost: func() domain.NetEvent {

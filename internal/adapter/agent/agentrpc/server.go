@@ -218,7 +218,7 @@ func (s *server) TraceEvents(ctx context.Context, req *connect.Request[agentv1.T
 	if err != nil {
 		return toConnectError(err)
 	}
-	return serveAttached(ctx, in, stream, s.heartbeat,
+	return serveAttached(ctx, in.C, stream, s.heartbeat,
 		func(e domain.TracerEvent) (*agentv1.TraceEventsResponse, error) {
 			p, err := tracerEventToProto(e)
 			if err != nil {
@@ -269,7 +269,7 @@ func (s *server) Stopped(ctx context.Context, req *connect.Request[agentv1.Stopp
 	if err != nil {
 		return toConnectError(err)
 	}
-	return serveAttached(ctx, in, stream, s.heartbeat,
+	return serveAttached(ctx, in.C, stream, s.heartbeat,
 		func(e domain.StopEvent) (*agentv1.StoppedResponse, error) {
 			return &agentv1.StoppedResponse{Message: &agentv1.StoppedResponse_Stop{Stop: stopEventToProto(e)}}, nil
 		},
@@ -347,7 +347,7 @@ func (s *server) CaptureEvents(ctx context.Context, req *connect.Request[agentv1
 	if err != nil {
 		return toConnectError(err)
 	}
-	return serveAttached(ctx, in, stream, s.heartbeat,
+	return serveAttached(ctx, in.C, stream, s.heartbeat,
 		func(e domain.CaptureEvent) (*agentv1.CaptureEventsResponse, error) {
 			pe, err := captureEventToProto(e)
 			if err != nil {
@@ -388,7 +388,7 @@ func (s *server) NetEvents(ctx context.Context, req *connect.Request[agentv1.Net
 	if err != nil {
 		return toConnectError(err)
 	}
-	return serveAttached(ctx, in, stream, s.heartbeat,
+	return serveAttached(ctx, in.C, stream, s.heartbeat,
 		func(e domain.NetEvent) (*agentv1.NetEventsResponse, error) {
 			p, err := netEventToProto(e)
 			if err != nil {

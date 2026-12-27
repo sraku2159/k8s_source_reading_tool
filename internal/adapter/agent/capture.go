@@ -25,7 +25,7 @@ type CaptureAPI interface {
 	// SetCapturePlan は port.CaptureSession.SetPlan。
 	SetCapturePlan(ctx context.Context, id CaptureSessionID, plan domain.CapturePlan) error
 	// CaptureEvents は port.CaptureSession.Events のチャネルを返す。チャネルは DetachCapture で閉じる。
-	CaptureEvents(ctx context.Context, id CaptureSessionID) (<-chan domain.CaptureEvent, error)
+	CaptureEvents(ctx context.Context, id CaptureSessionID) (Feed[domain.CaptureEvent], error)
 	// DetachCapture は port.CaptureSession.Close をして、ID を忘れる。取ったスナップショットは消さない。
 	DetachCapture(ctx context.Context, id CaptureSessionID) error
 
@@ -166,12 +166,12 @@ func (a *Agent) SetCapturePlan(ctx context.Context, id CaptureSessionID, plan do
 }
 
 // CaptureEvents は CaptureAPI を満たす。
-func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (Feed[domain.CaptureEvent], error) {
 	s, err := a.caps.session(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.CaptureEvent]{}, err
 	}
-	return s.Events(), nil
+	return Feed[domain.CaptureEvent]{C: s.Events()}, nil
 }
 
 // DetachCapture は CaptureAPI を満たす。
