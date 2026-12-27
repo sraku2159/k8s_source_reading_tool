@@ -60,3 +60,41 @@ func TestClusterStateKeepsItsOwnSources(t *testing.T) {
 		}
 	}
 }
+
+// ソースを変えて起動し直すときも、ビルドし直したときも、前のプロセスを止めるまでは、追跡の対象のソースは前のプロセスを起動した
+// ときのもの。新しいソースと組にすると、違う行で追跡してしまう。
+func TestTargetsKeepTheSourceTheProcessWasLaunchedFrom(t *testing.T) {
+	const name = domain.ComponentName("etcd")
+	built := func(commit string, edit domain.EditVersionID) domain.PreparedSource {
+		return domain.PreparedSource{Name: "etcd", Build: domain.BuildSource{Resolved: domain.ResolvedSource{Commit: commit}, Edit: edit}}
+	}
+	list := func(src domain.PreparedSource) []ComponentSource {
+		return []ComponentSource{{Component: name, Source: src}}
+	}
+	for _, tt := range []struct {
+		name  string
+		build func(*clusterState, domain.PreparedSource)
+	}{
+		{"start another version", func(s *clusterState, src domain.PreparedSource) { s.setAllSources(list(src), nil) }},
+		{"rebuild", func(s *clusterState, src domain.PreparedSource) { s.setSource(name, src, domain.Settings{}) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newClusterState(LastStart{})
+			s.setAllSources(list(built("old", "edit-1")), nil)
+			old := domain.Process{Component: name, PID: 1}
+			s.setStarted(name, old)
+			check := func(when string, want Target) {
+				t.Helper()
+				if got := s.targets(); len(got) != 1 || got[0] != want {
+					t.Errorf("targets %s = %+v, want %+v", when, got, want)
+				}
+			}
+			check("after the first launch", Target{Process: old, Source: domain.ResolvedSource{Commit: "old"}, Edit: "edit-1"})
+			tt.build(s, built("new", "edit-2"))
+			check("after the build of the new source", Target{Process: old, Source: domain.ResolvedSource{Commit: "old"}, Edit: "edit-1"})
+			p := domain.Process{Component: name, PID: 2}
+			s.setStarted(name, p)
+			check("after the second launch", Target{Process: p, Source: domain.ResolvedSource{Commit: "new"}, Edit: "edit-2"})
+		})
+	}
+}

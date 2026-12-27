@@ -369,7 +369,8 @@ func cloneSources(list []ComponentSource) []ComponentSource {
 	return out
 }
 
-// Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す
+// Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのプロセスを起動したソースの参照先（Sources がもう新しい
+// ビルドのソースを返していても、前のもの）と組にして、起動の順に返す
 // （記録の対象。TargetSource を満たす）。Start と Rebuild で起動したプロセスを加え、止める手順を始めたものと、
 // 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡のアタッチが失敗して分かる）。
 // 操作の途中でも待たずに答える。
@@ -665,8 +666,7 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 // 更新し続けるので、止める前に消しても作り直される）。again は Launch.Again。
 func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, again bool) (domain.Process, error) {
 	return stepValue(ctx, c.report, StepStart, string(def.Name), func() (domain.Process, error) {
-		// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外しておき、launch が足し直す。前の
-		// プロセスが動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
+		// 途中で失敗すると、前のプロセスが止まったかどうか分からない。先に追跡の対象から外しておき、launch が足し直す。
 		c.state.clearStarted(def.Name)
 		if err := c.recordDataWriter(ctx, def); err != nil {
 			return domain.Process{}, err
