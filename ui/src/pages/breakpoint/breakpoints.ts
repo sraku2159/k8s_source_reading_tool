@@ -135,31 +135,73 @@ export function applyChangedBreakpoint(breakpoints: Breakpoint[], changed: Break
 /** 止まっているコンポーネントの集まり（コンポーネントの名前から止まった位置）。 */
 export type Stops = ReadonlyMap<string, BreakpointStopped>;
 
-export type StopsAction =
-  | { type: "loaded"; stops: readonly BreakpointStopped[] }
+/** 置いたブレークポイントの一覧の状態。 */
+export type BreakpointList =
+  { state: "loading" } | { state: "failed"; failure: FailureNotice } | { state: "loaded"; breakpoints: Breakpoint[] };
+
+/** 一覧のほかに、イベントで届くこと（breakpoint-stopped、breakpoint-continued、breakpoint-changed）。 */
+export type BreakpointEvent =
   | { type: "stopped"; stop: BreakpointStopped }
-  | { type: "continued"; component: string };
+  | { type: "continued"; component: string }
+  | { type: "changed"; breakpoint: Breakpoint };
+
+/** ブレークポイントの画面の状態。 */
+export interface BreakpointsState {
+  list: BreakpointList;
+  stops: Stops;
+  /** 一覧（ListBreakpoints）を頼んでから届いたイベント。応答を待っていなければ undefined。 */
+  sinceAsked: readonly BreakpointEvent[] | undefined;
+}
+
+export type BreakpointsAction =
+  | { type: "asked" }
+  | { type: "loaded"; breakpoints: Breakpoint[]; stops: readonly BreakpointStopped[] }
+  | { type: "failed"; failure: FailureNotice }
+  | BreakpointEvent;
+
+export const initialBreakpoints: BreakpointsState = {
+  list: { state: "loading" },
+  stops: new Map(),
+  sinceAsked: undefined,
+};
 
 /**
- * 止まっているコンポーネントを、一覧の読み込みと breakpoint-stopped / breakpoint-continued のイベントから組み立てる。
- * 読み込みは、そのときの全体で置き換える。
+ * ブレークポイントの一覧と止まっているコンポーネントを、一覧の読み込みとイベントから組み立てる。
+ *
+ * 一覧の応答は、そのときの全体で置き換える。ただし、応答は頼んだあとのどこかの時点のもので、イベントとは別の接続で届くので、
+ * 先に届いたイベントより古いことがある。頼んでから届いたイベントを覚えておき、応答にもう一度重ねる。応答のほうが新しければ、
+ * まだ届いていない続きのイベントが届いて、同じところに落ち着く。頼む前に届いていたイベントは、応答に必ず入っている（バックエンドは
+ * 状態を変えてから配信する）。
  */
-export function reduceStops(state: Stops, action: StopsAction): Stops {
+export function reduceBreakpoints(state: BreakpointsState, action: BreakpointsAction): BreakpointsState {
   switch (action.type) {
+    case "asked":
+      return { ...state, sinceAsked: [] };
     case "loaded":
-      return new Map(action.stops.map((s) => [s.component, s]));
-    case "stopped": {
-      const next = new Map(state);
-      next.set(action.stop.component, action.stop);
-      return next;
-    }
-    case "continued": {
-      if (!state.has(action.component)) {
-        return state;
-      }
-      const next = new Map(state);
-      next.delete(action.component);
-      return next;
+      return (state.sinceAsked ?? []).reduce(applyEvent, {
+        list: { state: "loaded", breakpoints: action.breakpoints },
+        stops: new Map(action.stops.map((s) => [s.component, s])),
+        sinceAsked: undefined,
+      });
+    case "failed":
+      return { ...state, list: { state: "failed", failure: action.failure }, sinceAsked: undefined };
+    default:
+      return { ...applyEvent(state, action), sinceAsked: state.sinceAsked && [...state.sinceAsked, action] };
+  }
+}
+
+/** 届いたイベント event を、一覧と止まっているコンポーネントに重ねる。 */
+function applyEvent(state: BreakpointsState, event: BreakpointEvent): BreakpointsState {
+  switch (event.type) {
+    case "stopped":
+      return { ...state, stops: new Map(state.stops).set(event.stop.component, event.stop) };
+    case "continued":
+      return { ...state, stops: new Map([...state.stops].filter(([component]) => component !== event.component)) };
+    case "changed": {
+      const { list } = state;
+      return list.state === "loaded"
+        ? { ...state, list: { ...list, breakpoints: applyChangedBreakpoint(list.breakpoints, event.breakpoint) } }
+        : state;
     }
   }
 }

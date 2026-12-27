@@ -3,7 +3,7 @@
 // 止めたコンポーネントは必ず続きを実行し、足したもの（ブレークポイント、詳しく記録する関数、観測する箇所）は最後に戻す。
 // 外した観測する箇所は戻す（RestoreProbe）。どれも、ほかのシナリオが動くように、失敗したときも finally で戻す。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { call, submit, waitForTrace } from "./support/api";
+import { call, cleanUp, submit, waitForTrace } from "./support/api";
 import { waitRunning } from "./support/cluster";
 import { sampleStates, statesOf } from "./support/component";
 import {
@@ -23,9 +23,9 @@ import {
   syncDeploymentShort,
   topArgText,
   traceUrl,
-  tryCall,
   waitNoRecording,
   waitStopMatching,
+  deleteSnapshots,
 } from "./support/detail";
 import { addProbe, componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { components } from "./support/env";
@@ -33,6 +33,7 @@ import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
 import { openKind, openSendStep, replaceEditorLine } from "./support/submit";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 const scheduler = "kube-scheduler";
@@ -46,6 +47,11 @@ function newName(prefix: string): string {
   created.push(name);
   return name;
 }
+
+/** このファイルで取ったスナップショット。各テストのあとに消す。 */
+const snapshots: string[] = [];
+
+test.afterEach(({ request }) => deleteSnapshots(request, snapshots));
 
 test.afterAll(() => {
   deleteDeployments(created);
@@ -235,10 +241,13 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await expect(page.getByRole("status")).toHaveText(`${syncDeploymentShort} を外しました。`);
     await expect(item).toHaveCount(0);
   } finally {
-    await tryCall(request, "DetailedFunctionService", "RemoveDetailedFunction", {
-      component: kcm,
-      function: syncDeploymentFn,
-    });
+    await cleanUp(
+      request,
+      rpc("DetailedFunctionService", "RemoveDetailedFunction", {
+        component: kcm,
+        function: syncDeploymentFn,
+      }),
+    );
   }
   expect(errors).toEqual([]);
 });
@@ -340,6 +349,7 @@ test("Deployment を送信している最中に、ブラウザからスナップ
   await expect(result).toContainText("にスナップショットのマークを付けました");
   const snapshotId = /スナップショット (\S+) を取りました/.exec(await result.innerText())?.[1] ?? "";
   expect(snapshotId).not.toBe("");
+  snapshots.push(snapshotId);
 
   // すべてのコンポーネントのダンプが、1つのスナップショット（同じ瞬間）として並ぶ。
   const item = snapshotItem(page, snapshotId);
@@ -366,6 +376,7 @@ test("スナップショットを UI から消す", async ({ page, request }) =>
   const errors = collectErrors(page);
   const name = newName("detail-snap-del");
   const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name);
+  snapshots.push(snapshotId);
   for (const c of components) {
     expect(boxHasSnapshot(c, snapshotId), `${c} のコンテナにダンプがありません`).toBe(true);
   }
@@ -400,7 +411,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
   const addedFn = "k8s.io/kubernetes/pkg/controller/deployment.(*DeploymentController).getReplicaSetsForDeployment";
   await waitNoRecording(request);
   // 先に記録を始め、記録の途中に足す（足した変更はその記録にすぐ反映される）。
-  const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   // 足してから確かめるまで、kube-controller-manager の状態を1秒ごとに取り続ける（起動し直せば running 以外を通る）。
   const sampler = sampleStates(request);
   try {
@@ -418,7 +429,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await submit(request, "create", deployment(name, 1));
     await page.goto(traceUrl(traceId));
     await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible({ timeout: 5 * 60_000 });
-    await tryCall(request, "TraceService", "StopRecording");
+    await cleanUp(request, rpc("TraceService", "StopRecording"));
     await openFinishedTrace(page, traceId);
     // 足した箇所には関連付けのルールがないので、記録を止めて関連付けが決まると「ステップ」の一覧から外れ、
     // 最後の「関連付けられなかった処理」に入る（docs/requirements.md の「関連付けられなかった処理」）。
@@ -437,8 +448,8 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
   } finally {
     // 確かめで止めていれば2回目は何もしない。途中で投げたときも、状態を取り続けないように止める。
     await sampler.stop().catch(() => []);
-    await tryCall(request, "TraceService", "StopRecording");
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);
 });
@@ -470,7 +481,7 @@ test("観測する箇所を1つ外して、Deployment を送信する", async ({
     await expect(page.getByRole("status")).toHaveText(`${removed} を戻しました。`);
     await expect(item).not.toContainText("外している");
   } finally {
-    await tryCall(request, "ProbeService", "RestoreProbe", { component: scheduler, id: removed });
+    await cleanUp(request, rpc("ProbeService", "RestoreProbe", { component: scheduler, id: removed }));
   }
   expect(errors).toEqual([]);
 });
@@ -508,7 +519,7 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   await expect(state).toContainText(`${name} を ${overheadRuns} 回ずつ送って測り終えました`, {
     timeout: overheadRuns * 4 * 60_000,
   });
-  const measured = await call<{ traceId?: string }>(request, "TraceService", "GetOverheadMeasurement", {});
+  const measured = await call<{ traceId?: string }>(request, rpc("TraceService", "GetOverheadMeasurement", {}));
   expect(measured.traceId).toBeTruthy();
   const traceId = measured.traceId as string;
 
@@ -540,7 +551,7 @@ test("追跡を有効にした状態と無効にした状態で、同じデー�
   // API でも、組ごとの値がトレースに残っている。
   const res = await call<{
     trace: { overheadSummary?: Record<string, unknown>; result?: { overhead?: { runs?: unknown[] } } };
-  }>(request, "TraceService", "GetTrace", { id: traceId });
+  }>(request, rpc("TraceService", "GetTrace", { id: traceId }));
   expect(res.trace.overheadSummary).toBeTruthy();
   expect(res.trace.result?.overhead?.runs ?? []).toHaveLength(overheadRuns);
 

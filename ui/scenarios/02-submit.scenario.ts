@@ -25,6 +25,7 @@ import {
   shownHover,
 } from "./support/submit";
 import { getTrace, mentions, submitWithoutRecording, waitForTraceOf, waitIdle } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 const deploymentKind = "apps/v1 Deployment";
 
@@ -271,13 +272,12 @@ async function waitKind(request: APIRequestContext, group: string): Promise<void
       async () => {
         const { kinds = [] } = await call<{ kinds?: { group?: string; kind?: string }[] }>(
           request,
-          "ObjectService",
-          "ListKinds",
+          rpc("ObjectService", "ListKinds"),
         );
         if (!kinds.some((k) => k.group === group && k.kind === "Widget")) {
           return false;
         }
-        const res = await call(request, "ObjectService", "GetKind", { kind });
+        const res = await call(request, rpc("ObjectService", "GetKind", { kind }));
         return JSON.stringify(res).includes("Size of the widget");
       },
       { timeout: 2 * 60_000, intervals: [2_000, 5_000] },

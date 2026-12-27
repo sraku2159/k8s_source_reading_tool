@@ -24,6 +24,7 @@ import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail"
 import { components, namePrefix } from "./support/env";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, uniqueSuffix } from "./support/page";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 
@@ -53,11 +54,14 @@ test.afterAll(() => {
 
 /** kube-controller-manager が今のビルドに重ねているバージョンの ID（OpenSource の edit）。重ねていなければ空。 */
 async function currentEdit(request: APIRequestContext): Promise<string> {
-  const res = await call<{ edit?: string }>(request, "SourceService", "OpenSource", {
-    component: kcm,
-    file: controllerFile,
-    line: syncDeploymentFuncLine,
-  });
+  const res = await call<{ edit?: string }>(
+    request,
+    rpc("SourceService", "OpenSource", {
+      component: kcm,
+      file: controllerFile,
+      line: BigInt(syncDeploymentFuncLine),
+    }),
+  );
   return res.edit ?? "";
 }
 
@@ -71,7 +75,7 @@ async function rebuildWithoutEdit(request: APIRequestContext, settings: Settings
   if (await restored()) {
     return;
   }
-  await callWhenIdle(request, "RebuildComponent", { component: kcm, settings, edit: "" });
+  await callWhenIdle(request, rpc("ClusterService", "RebuildComponent", { component: kcm, settings, edit: "" }));
   await expect
     .poll(async () => (await restored()) && settledRunning(await clusterStatus(request), components), {
       timeout: rebuildTimeoutMs,
@@ -104,9 +108,7 @@ async function openSyncDeployment(page: Page, request: APIRequestContext, name: 
 async function traceEdits(request: APIRequestContext, traceId: string): Promise<Record<string, string>> {
   const res = await call<{ trace?: { header?: { edits?: Record<string, string> } } }>(
     request,
-    "TraceService",
-    "GetTrace",
-    { id: traceId },
+    rpc("TraceService", "GetTrace", { id: traceId }),
   );
   return res.trace?.header?.edits ?? {};
 }
@@ -159,9 +161,7 @@ async function editAndRebuild(page: Page, request: APIRequestContext, suffix: st
   // 3. バージョンが残り、kube-controller-manager のビルドに重なっている。
   const { edits = [] } = await call<{ edits?: { id?: string; note?: string; files?: { path?: string }[] }[] }>(
     request,
-    "SourceEditService",
-    "ListSourceEdits",
-    { component: kcm },
+    rpc("SourceEditService", "ListSourceEdits", { component: kcm }),
   );
   const saved = edits.find((e) => e.note === note);
   expect(saved?.id, `メモ「${note}」のバージョン`).toBeTruthy();

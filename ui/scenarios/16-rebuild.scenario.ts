@@ -22,6 +22,7 @@ import { components } from "./support/env";
 import { GoalBox, openGoalPage, submitForGoal } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, openOverview, testName, uniqueSuffix } from "./support/page";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 const goals = new GoalBox();
@@ -53,7 +54,10 @@ test.afterEach(async ({ request }) => {
   const failed = (await clusterStatus(request)).components.some((s) => s.component === kcm && s.buildError);
   const changed = !sameSettings(currentSettings(await getSettings(request, kcm)), before);
   if (failed || changed || (await buildEdit(request)) !== "") {
-    await callWhenIdle(request, "RebuildComponent", { component: kcm, settings: before, edit: "" });
+    await callWhenIdle(
+      request,
+      rpc("ClusterService", "RebuildComponent", { component: kcm, settings: before, edit: "" }),
+    );
     await expect
       .poll(
         async () => {
@@ -192,7 +196,7 @@ test("[68][62] リースの期間を延ばす値を入れ、起動を最初か�
   const errors = collectErrors(page);
   await waitNoRecording(request);
   const list = () =>
-    call<{ traces?: { id: string; startup?: string[] }[] }>(request, "TraceService", "ListTraces").then(
+    call<{ traces?: { id: string; startup?: string[] }[] }>(request, rpc("TraceService", "ListTraces")).then(
       (r) => r.traces ?? [],
     );
   const old = new Set((await list()).map((t) => t.id));
@@ -234,7 +238,7 @@ test("[63] コンポーネントが受け取れない値は、ビルドの前に
   test.setTimeout(3 * rebuildTimeoutMs);
   await waitNoRecording(request);
   const list = () =>
-    call<{ traces?: { id: string }[] }>(request, "TraceService", "ListTraces").then((r) => r.traces ?? []);
+    call<{ traces?: { id: string }[] }>(request, rpc("TraceService", "ListTraces")).then((r) => r.traces ?? []);
   const old = new Set((await list()).map((t) => t.id));
   const region = await openSettings(page, kcm);
   const button = region.getByRole("button", { name: "ビルドし直す" });
@@ -294,7 +298,10 @@ test("[53] ほかの操作の途中は起動を始められず、開いていた
   await expect(start).toBeEnabled();
 
   // 確認を開いたまま、別の画面でビルドし直したのと同じ操作を始める。
-  await callWhenIdle(request, "RebuildComponent", { component: kcm, settings: before, edit: "" });
+  await callWhenIdle(
+    request,
+    rpc("ClusterService", "RebuildComponent", { component: kcm, settings: before, edit: "" }),
+  );
   await expect(dialog.getByRole("alert", { name: "別の操作が進行中です" })).toContainText(
     "コンポーネントのビルドし直しが進行中です。",
   );
@@ -308,7 +315,10 @@ test("[53] ほかの操作の途中は起動を始められず、開いていた
   await expect(dialog).toBeHidden();
 
   // 途中のあいだは、クラスタの操作のボタンをどれも押せず、理由が出ている。
-  await callWhenIdle(request, "RebuildComponent", { component: kcm, settings: before, edit: "" });
+  await callWhenIdle(
+    request,
+    rpc("ClusterService", "RebuildComponent", { component: kcm, settings: before, edit: "" }),
+  );
   await expect(controls.getByLabel("進行中の操作")).toContainText(
     "クラスタの起動、停止、データの初期化は始められません。",
   );

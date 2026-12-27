@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { ClusterClient } from "../../api/client";
 import { sleep } from "../../api/sleep";
+import { defaultHeartbeatTimeoutMs, readWatched } from "../../api/watchedStream";
 import type { LogKind, LogStreamEvent } from "./logLines";
 import { failureReason, originalError } from "../../api/failure";
 
@@ -12,6 +13,8 @@ export interface LogStreamOptions {
   signal: AbortSignal;
   retryDelayMs?: number;
   maxRetryDelayMs?: number;
+  /** 何も届かなければ切れたとみなす長さ。デフォルトは defaultHeartbeatTimeoutMs。 */
+  heartbeatTimeoutMs?: number;
 }
 
 /** 開き直しても同じエラーになるもの（知らないコンポーネント、受け付けられない種類）。 */
@@ -19,8 +22,8 @@ const permanentCodes: ReadonlySet<Code> = new Set([Code.NotFound, Code.InvalidAr
 
 /**
  * component の kind のログのストリームを読み、起きたことを順に返す。ストリームが終わるか切れたら、待ってから開き直す
- * （開き直すと、サーバーはそれまでのログを最初から送り直す）。開き直しても同じエラーになるときは、failed を
- * 返して終わる。signal で中断すると終わる。
+ * （開き直すと、サーバーはそれまでのログを最初から送り直す）。つないだままにするための空の応答も届かなくなったら、切れたとみなす。
+ * 開き直しても同じエラーになるときは、failed を返して終わる。signal で中断すると終わる。
  */
 export async function* watchLogStream(
   cluster: Pick<ClusterClient, "watchLogs">,
@@ -31,11 +34,16 @@ export async function* watchLogStream(
   const { signal } = options;
   const firstDelay = options.retryDelayMs ?? defaultRetryDelayMs;
   const maxDelay = options.maxRetryDelayMs ?? defaultMaxRetryDelayMs;
+  const timeoutMs = options.heartbeatTimeoutMs ?? defaultHeartbeatTimeoutMs;
   let delay = firstDelay;
   while (!signal.aborted) {
     try {
       let opened = false;
-      for await (const res of cluster.watchLogs({ component, kind }, { signal })) {
+      const responses = readWatched((attempt) => cluster.watchLogs({ component, kind }, { signal: attempt }), {
+        signal,
+        timeoutMs,
+      });
+      for await (const res of responses) {
         if (!opened) {
           opened = true;
           delay = firstDelay;

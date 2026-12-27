@@ -1,10 +1,10 @@
 // 詳しい記録、スナップショット、ブレークポイント、観測する箇所のシナリオ（05-detail.scenario.ts）で使う部品。
 import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext } from "@playwright/test";
-import { call, submit, waitForTrace, type TraceSummary } from "./api";
+import { call, cleanUp, post, submit, type TraceSummary, waitForTrace } from "./api";
 import { kubectl } from "./kubectl";
 import { deployment } from "./manifests";
-import { rpcPath } from "./rpc";
+import { rpc } from "./rpc";
 
 /** コンポーネントのコンテナの名前の頭。コンテナの名前は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
 const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
@@ -48,22 +48,12 @@ interface StackJson {
   running?: boolean;
 }
 
-/** エラーを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
-export async function tryCall(
-  request: APIRequestContext,
-  service: string,
-  method: string,
-  body: object = {},
-): Promise<number> {
-  const res = await request.post(rpcPath(service, method), { data: body });
-  return res.status();
-}
-
 /** 記録の途中なら、終わるまで待つ。記録の途中に送ると、そのトレースに混ざって自分のトレースができないため。 */
 export async function waitNoRecording(request: APIRequestContext, timeout = 5 * 60_000): Promise<void> {
   await expect
     .poll(
-      async () => (await call<{ recording?: boolean }>(request, "TraceService", "GetRecording")).recording ?? false,
+      async () =>
+        (await call<{ recording?: boolean }>(request, rpc("TraceService", "GetRecording"))).recording ?? false,
       {
         timeout,
         intervals: [2_000, 5_000],
@@ -81,10 +71,13 @@ export async function submitAndWait(request: APIRequestContext, name: string, re
 
 /** トレースのステップ（関係しない処理も含む）。 */
 async function traceSteps(request: APIRequestContext, traceId: string): Promise<TraceStep[]> {
-  const res = await call<{ trace?: { steps?: TraceStep[] } }>(request, "TraceService", "GetTrace", {
-    id: traceId,
-    includeUnrelated: true,
-  });
+  const res = await call<{ trace?: { steps?: TraceStep[] } }>(
+    request,
+    rpc("TraceService", "GetTrace", {
+      id: traceId,
+      includeUnrelated: true,
+    }),
+  );
   return res.trace?.steps ?? [];
 }
 
@@ -111,13 +104,13 @@ export function deleteDeployments(names: readonly string[]): void {
 
 /** 止まっているコンポーネントの名前。 */
 export async function stoppedComponents(request: APIRequestContext): Promise<string[]> {
-  const res = await call<{ stops?: { component?: string }[] }>(request, "BreakpointService", "ListBreakpoints");
+  const res = await call<{ stops?: { component?: string }[] }>(request, rpc("BreakpointService", "ListBreakpoints"));
   return (res.stops ?? []).map((s) => s.component ?? "");
 }
 
 /** 止まっているコンポーネントのスタックと値。 */
 function breakpointStack(request: APIRequestContext, component: string): Promise<StackJson> {
-  return call<StackJson>(request, "BreakpointService", "GetBreakpointStack", { component });
+  return call<StackJson>(request, rpc("BreakpointService", "GetBreakpointStack", { component }));
 }
 
 /** 止まったところを1行で表す。止まった関数と、その引数 key の値（ないときは空）。 */
@@ -157,7 +150,11 @@ export async function waitStopMatching(
           if (matched) {
             return true;
           }
-          await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+          // 失敗しても、まだ止まっていれば次の回でもう一度続きを実行する。
+          const res = await post(request, rpc("BreakpointService", "ContinueBreakpoint", { component }));
+          if (!res.ok()) {
+            console.log(`[waitStopMatching] ${component} の続きを実行できない: ${res.status()} ${await res.text()}`);
+          }
           return false;
         },
         { timeout, intervals: [1_000, 2_000] },
@@ -181,8 +178,7 @@ export function topArgText(stack: StackJson, name: string): string {
 export async function breakpointIds(request: APIRequestContext, component: string, fn: string): Promise<string[]> {
   const res = await call<{ breakpoints?: { id: string; component?: string; location?: { function?: string } }[] }>(
     request,
-    "BreakpointService",
-    "ListBreakpoints",
+    rpc("BreakpointService", "ListBreakpoints"),
   );
   return (res.breakpoints ?? [])
     .filter((b) => b.component === component && b.location?.function === fn)
@@ -195,19 +191,22 @@ export async function breakpointIds(request: APIRequestContext, component: strin
  */
 export async function releaseBreakpoints(request: APIRequestContext, component: string, fn: string): Promise<void> {
   for (const id of await breakpointIds(request, component, fn)) {
-    await tryCall(request, "BreakpointService", "ClearBreakpoint", { id });
+    await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id }));
   }
   if ((await stoppedComponents(request)).includes(component)) {
-    await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+    await resume(request, component);
   }
+}
+
+/** 止まっている component の続きを実行する後始末。先に動き出していた（failed_precondition）ことは許す。 */
+export function resume(request: APIRequestContext, component: string): Promise<void> {
+  return cleanUp(request, rpc("BreakpointService", "ContinueBreakpoint", { component }), ["failed_precondition"]);
 }
 
 /** 待ちを長くして Deployment を送る（etcd を止めているあいだは、送信の応答が続きを実行するまで返らない）。 */
 export async function submitSlowly(request: APIRequestContext, name: string, timeout = 10 * 60_000): Promise<number> {
-  const res = await request.post(rpcPath("ObjectService", "SubmitObject"), {
-    data: { operation: "create", manifest: deployment(name, 1) },
-    timeout,
-  });
+  const submitted = rpc("ObjectService", "SubmitObject", { operation: "create", manifest: deployment(name, 1) });
+  const res = await post(request, submitted, timeout);
   return res.status();
 }
 
@@ -236,8 +235,15 @@ export function boxHasSnapshot(component: string, snapshotId: string): boolean {
 
 /** スナップショットの目録にある ID。 */
 export async function snapshotIds(request: APIRequestContext): Promise<string[]> {
-  const res = await call<{ snapshots?: { id: string }[] }>(request, "SnapshotService", "ListSnapshots");
+  const res = await call<{ snapshots?: { id: string }[] }>(request, rpc("SnapshotService", "ListSnapshots"));
   return (res.snapshots ?? []).map((s) => s.id);
+}
+
+/** 取ったスナップショット ids を消す後始末。シナリオがもう消したものは飛ばす。ids は空にする。 */
+export async function deleteSnapshots(request: APIRequestContext, ids: string[]): Promise<void> {
+  for (const id of ids.splice(0)) {
+    await cleanUp(request, rpc("SnapshotService", "DeleteSnapshot", { id }));
+  }
 }
 
 /** Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。 */
@@ -247,7 +253,10 @@ export async function snapshotWhileSubmitting(
 ): Promise<{ snapshotId: string; traceId: string }> {
   await waitNoRecording(request);
   await submit(request, "create", deployment(name, 1));
-  const res = await call<{ snapshot?: { id: string }; traceId?: string }>(request, "SnapshotService", "TakeSnapshot");
+  const res = await call<{ snapshot?: { id: string }; traceId?: string }>(
+    request,
+    rpc("SnapshotService", "TakeSnapshot"),
+  );
   expect(res.traceId, "記録の途中に取れませんでした（トレースにマークが付いていません）").toBeTruthy();
   return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
 }

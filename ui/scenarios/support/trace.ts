@@ -1,6 +1,7 @@
 // トレースを API で読み、受入条件の言葉（「同じ形のトレース」など）で確かめる部品。記録の始まりと終わりを待つ部品もここに置く。
 import { expect, type APIRequestContext } from "@playwright/test";
 import { call, traces, type TraceSummary } from "./api";
+import { rpc } from "./rpc";
 
 /** 関連付けのキー（kaidoku.trace.v1.CorrelationKey）。 */
 export interface KeyJson {
@@ -49,14 +50,14 @@ export const recordingTimeoutMs = 5 * 60_000;
 
 /** GetTrace でトレースを読む。includeUnrelated は、送信したデータに関係しない処理も含めるか（画面はこれで読む）。 */
 export async function getTrace(request: APIRequestContext, id: string, includeUnrelated = false): Promise<TraceJson> {
-  const res = await call<{ trace?: TraceJson }>(request, "TraceService", "GetTrace", { id, includeUnrelated });
+  const res = await call<{ trace?: TraceJson }>(request, rpc("TraceService", "GetTrace", { id, includeUnrelated }));
   expect(res.trace, `GetTrace ${id} の応答が空`).toBeDefined();
   return res.trace as TraceJson;
 }
 
 /** 今の記録の状態。 */
 export async function recording(request: APIRequestContext): Promise<{ recording?: boolean; traceId?: string }> {
-  return call(request, "TraceService", "GetRecording");
+  return call(request, rpc("TraceService", "GetRecording"));
 }
 
 /**
@@ -115,7 +116,7 @@ export async function submitWithoutRecording(
   operation: string,
   manifest: string,
 ): Promise<{ resourceVersion?: string; uid?: string }> {
-  return call(request, "ObjectService", "SubmitObject", { operation, manifest, withoutRecording: true });
+  return call(request, rpc("ObjectService", "SubmitObject", { operation, manifest, withoutRecording: true }));
 }
 
 /** 画面でステップを呼ぶ番号（「ステップ N」の N）。ID（sN）の番号と同じ。 */

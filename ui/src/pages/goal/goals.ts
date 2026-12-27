@@ -2,6 +2,7 @@ import { create, equals } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import {
+  GoalSchema,
   GoalStepRangeSchema,
   GoalSubgoalSchema,
   type Goal,
@@ -165,6 +166,15 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
     goal.note !== edits.note ||
     !sameSubgoals(edits.subgoals, editsOf(goal).subgoals)
   );
+}
+
+/**
+ * UpdateGoal で書き換える項目が、a と b で同じか。UpdateGoal で変わらない項目（バックエンドが決める時刻とバージョン、ほかの操作で変わる
+ * トレース、ブレークポイント、スナップショット）は比べない。
+ */
+export function sameContent(a: Goal, b: Goal): boolean {
+  const { createdAt, updatedAt, traces, breakpoints, snapshots, revision } = a;
+  return equals(GoalSchema, a, { ...b, createdAt, updatedAt, traces, breakpoints, snapshots, revision });
 }
 
 /** 読んでいるゴールをやめると何が起きるか。 */

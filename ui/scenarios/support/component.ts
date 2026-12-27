@@ -2,9 +2,9 @@
 // 01-cluster と 03-overview で使う。
 import { spawnSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page, type Response } from "@playwright/test";
-import { call, clusterStatus, settledRunning, statuses, type ComponentState } from "./api";
+import { call, clusterStatus, type ComponentState, post, settledRunning, statuses } from "./api";
 import { components, kubeSourceBox } from "./env";
-import { isCallOf, rpcPath } from "./rpc";
+import { isCallOf, type MethodName, type Rpc, rpc } from "./rpc";
 
 /** ビルドし直してから起動し終わるまで待つ時間。kube-apiserver の make は数分かかる。 */
 export const rebuildTimeoutMs = Number(process.env.KAIDOKU_REBUILD_TIMEOUT_MS ?? 20 * 60_000);
@@ -78,7 +78,10 @@ export interface StateSample {
 
 /** component の設定値と feature gate（GetComponentSettings）。 */
 export async function getSettings(request: APIRequestContext, component: string): Promise<SettingsResponse> {
-  const res = await call<Partial<SettingsResponse>>(request, "ClusterService", "GetComponentSettings", { component });
+  const res = await call<Partial<SettingsResponse>>(
+    request,
+    rpc("ClusterService", "GetComponentSettings", { component }),
+  );
   return { flags: res.flags ?? [], featureGates: res.featureGates ?? [], running: res.running ?? false };
 }
 
@@ -110,8 +113,7 @@ export function sameSettings(a: SettingsInput, b: SettingsInput): boolean {
 export async function listSources(request: APIRequestContext): Promise<Map<string, PreparedSource>> {
   const res = await call<{ sources?: { component: string; source?: PreparedSource }[] }>(
     request,
-    "ClusterService",
-    "ListSources",
+    rpc("ClusterService", "ListSources"),
   );
   return new Map((res.sources ?? []).map((s) => [s.component, s.source ?? {}]));
 }
@@ -120,15 +122,10 @@ export async function listSources(request: APIRequestContext): Promise<Map<strin
  * クラスタの操作の RPC を呼ぶ。別の操作が進行中（409 aborted）なら、終わるまで呼び直す
  * （起動は、4つが動いたあとも Node をそろえる手順が続くため、すぐには次の操作を受け付けない）。
  */
-export async function callWhenIdle(
-  request: APIRequestContext,
-  method: string,
-  body: object = {},
-  timeout = idleTimeoutMs,
-): Promise<void> {
+export async function callWhenIdle(request: APIRequestContext, operation: Rpc, timeout = idleTimeoutMs): Promise<void> {
   await expect(async () => {
-    const res = await request.post(rpcPath("ClusterService", method), { data: body });
-    expect(res.status(), `${method}: ${await res.text()}`).toBe(200);
+    const res = await post(request, operation);
+    expect(res.status(), `${operation.name}: ${await res.text()}`).toBe(200);
   }).toPass({ timeout, intervals: [2_000, 5_000] });
 }
 
@@ -161,7 +158,7 @@ export async function restoreSettings(
   if (sameSettings(currentSettings(await getSettings(request, component)), settings)) {
     return;
   }
-  await callWhenIdle(request, "RebuildComponent", { component, settings });
+  await callWhenIdle(request, rpc("ClusterService", "RebuildComponent", { component, settings }));
   await expect
     .poll(
       async () =>
@@ -245,7 +242,11 @@ export async function pressRebuild(region: Locator): Promise<void> {
  * press で画面のボタンを押し、ClusterService の method の呼び出しが通るまで待つ。別の操作が進行中で断られたら（409 aborted）、
  * 押し直す。ほかのエラーと、応答が見つからないときは、待ち続けずに失敗する。
  */
-async function pressForCall(page: Page, method: string, press: () => Promise<void>): Promise<void> {
+async function pressForCall(
+  page: Page,
+  method: MethodName<"ClusterService">,
+  press: () => Promise<void>,
+): Promise<void> {
   const deadline = Date.now() + idleTimeoutMs;
   let res = await answerTo(page, method, press);
   while (res.status() === 409 && Date.now() < deadline) {
@@ -256,7 +257,11 @@ async function pressForCall(page: Page, method: string, press: () => Promise<voi
 }
 
 /** press のあいだか、そのあと answerTimeoutMs までに届いた、ClusterService の method の応答を返す。なければ、届いた API の応答を挙げて失敗する。 */
-async function answerTo(page: Page, method: string, press: () => Promise<void>): Promise<Response> {
+async function answerTo(
+  page: Page,
+  method: MethodName<"ClusterService">,
+  press: () => Promise<void>,
+): Promise<Response> {
   const seen: Response[] = [];
   const onResponse = (r: Response) => seen.push(r);
   const answer = () => seen.find((r) => isCallOf(r.url(), "ClusterService", method));
@@ -274,7 +279,7 @@ async function answerTo(page: Page, method: string, press: () => Promise<void>):
   if (!found) {
     const calls = seen.filter((r) => r.request().method() === "POST").map((r) => `${r.status()} ${r.url()}`);
     throw new Error(
-      `ボタンを押してから ${answerTimeoutMs / 1000} 秒待っても、${rpcPath("ClusterService", method)} の応答がない。届いた応答: ${calls.join(", ") || "なし"}`,
+      `ボタンを押してから ${answerTimeoutMs / 1000} 秒待っても、ClusterService/${method} の応答がない。届いた応答: ${calls.join(", ") || "なし"}`,
     );
   }
   return found;

@@ -35,6 +35,7 @@ import { components, startTimeoutMs } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
+import { rpc } from "./support/rpc";
 
 /** kube-apiserver をビルドし直したあと、リーダーを失って終わるコンポーネントがないか見続ける長さ。 */
 const leaderLossWindowMs = 15_000;
@@ -120,7 +121,7 @@ test("UI でクラスタの起動ボタンを押す", async ({ page, request }) 
   test.setTimeout(3 * startTimeoutMs);
   const errors = collectErrors(page);
   // 動いているクラスタでは起動ボタンを押しても何も変わらないので、先に止めてから押す（データは残る）。
-  await callWhenIdle(request, "StopCluster");
+  await callWhenIdle(request, rpc("ClusterService", "StopCluster"));
   await waitAllState(request, "stopped");
   await openOverview(page);
   for (const name of components) {

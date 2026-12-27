@@ -8,6 +8,7 @@ import { waitRunning } from "./cluster";
 import { callWhenIdle, execInBox, listSources } from "./component";
 import { kubeSourceBox } from "./env";
 import { testName } from "./page";
+import { rpc } from "./rpc";
 
 /** 参照先の指定（kaidoku.common.v1.SourceSpec）。 */
 export interface SourceSpecJson {
@@ -34,7 +35,7 @@ export async function runningKubernetes(request: APIRequestContext): Promise<Sou
 
 /** API で起動し、すべてのコンポーネントが動くまで待つ。画面では、場所（location）と作業ツリーを指定できない。 */
 export async function startWith(request: APIRequestContext, start: StartJson): Promise<void> {
-  await callWhenIdle(request, "StartCluster", start);
+  await callWhenIdle(request, rpc("ClusterService", "StartCluster", start));
   await waitRunning(request);
 }
 
@@ -129,7 +130,7 @@ export interface DiskVersionJson {
 
 /** 取り出したソースのバージョンの一覧。大きさを数え直すので、数十秒かかることがある。 */
 export async function diskVersions(request: APIRequestContext): Promise<DiskVersionJson[]> {
-  const res = await call<{ versions?: DiskVersionJson[] }>(request, "DiskService", "GetDiskUsage");
+  const res = await call<{ versions?: DiskVersionJson[] }>(request, rpc("DiskService", "GetDiskUsage"));
   return res.versions ?? [];
 }
 
@@ -139,6 +140,6 @@ export async function removeNewVersions(request: APIRequestContext, before: Read
     .filter((v) => !before.has(v.commit) && (v.keep ?? "") === "")
     .map((v) => ({ kind: "source", source: v.source, commit: v.commit }));
   if (removals.length > 0) {
-    await call(request, "DiskService", "RemoveDiskVersions", { removals });
+    await call(request, rpc("DiskService", "RemoveDiskVersions", { removals }));
   }
 }

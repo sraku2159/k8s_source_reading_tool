@@ -22,6 +22,7 @@ import { deleteDeployments, firstStepOf, stepUrl, submitAndWait } from "./suppor
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
 import { goplsTimeoutMs } from "./support/source";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 
@@ -266,9 +267,12 @@ test("[169] 最初のステップでは前に、最後のステップでは次�
   const errors = collectErrors(page);
   const { traceId } = await syncStep(request);
   // GetTrace は、関係するステップだけを処理の流れの順に返す（読む画面が並べるものと同じ）。
-  const { trace } = await call<{ trace?: { steps?: { id: string }[] } }>(request, "TraceService", "GetTrace", {
-    id: traceId,
-  });
+  const { trace } = await call<{ trace?: { steps?: { id: string }[] } }>(
+    request,
+    rpc("TraceService", "GetTrace", {
+      id: traceId,
+    }),
+  );
   const ids = (trace?.steps ?? []).map((s) => s.id);
   expect(ids.length).toBeGreaterThan(1);
   const moves = page.getByRole("group", { name: "ステップの移動" });
@@ -357,9 +361,7 @@ test("[179][182] 観測する箇所とスナップショットのタブに、API
   await expect(page).toHaveURL(/panel=probes/);
   const { probes = [] } = await call<{ probes?: { definition?: { id?: string } }[] }>(
     request,
-    "ProbeService",
-    "ListProbes",
-    { component: kcm },
+    rpc("ProbeService", "ListProbes", { component: kcm }),
   );
   expect(probes.length).toBeGreaterThan(0);
   for (const p of probes) {
@@ -368,7 +370,10 @@ test("[179][182] 観測する箇所とスナップショットのタブに、API
 
   await panelTab(page, "スナップショット").click();
   await expect(page).toHaveURL(/panel=snapshots/);
-  const { snapshots = [] } = await call<{ snapshots?: { id: string }[] }>(request, "SnapshotService", "ListSnapshots");
+  const { snapshots = [] } = await call<{ snapshots?: { id: string }[] }>(
+    request,
+    rpc("SnapshotService", "ListSnapshots"),
+  );
   const items = page.getByRole("list", { name: "スナップショット", exact: true }).getByRole("listitem", {
     name: /^スナップショット /,
   });

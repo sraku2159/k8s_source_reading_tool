@@ -2,7 +2,7 @@
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
-import { call, submit } from "./support/api";
+import { call, cleanUp, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { openSettings } from "./support/component";
 import {
@@ -14,7 +14,6 @@ import {
   syncDeploymentFn,
   topArgText,
   traceUrl,
-  tryCall,
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
@@ -26,6 +25,7 @@ import { goplsTimeoutMs } from "./support/source";
 import { chooseOperation, openKind, pressSubmit, replaceEditorLine, submitResult } from "./support/submit";
 import { recording } from "./support/trace";
 import { diskVersions } from "./support/versions";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 const deploymentKind = "apps/v1 Deployment";
@@ -82,7 +82,7 @@ test("[134][136] トレースの一覧で記録を始めて終えると、終わ
     await expect(note).not.toContainText("エラーが起きた");
     await openFinishedTrace(page, traceId);
   } finally {
-    await tryCall(request, "TraceService", "StopRecording");
+    await cleanUp(request, rpc("TraceService", "StopRecording"));
   }
   expect(errors).toEqual([]);
 });
@@ -153,7 +153,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
   test.setTimeout(15 * 60_000);
   const errors = collectErrors(page);
   const id = testName("wrong-expr");
-  const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   try {
     await page.goto(`/components/${kcm}/probes`);
     await addProbe(page, id, helperFn, [["wrong", "d.NoSuchField"]]);
@@ -188,9 +188,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
         async () => {
           const res = await call<{ trace?: { steps?: { probe?: string; extracted?: Record<string, string> }[] } }>(
             request,
-            "TraceService",
-            "GetTrace",
-            { id: traceId, includeUnrelated: true },
+            rpc("TraceService", "GetTrace", { id: traceId, includeUnrelated: true }),
           );
           return res.trace?.steps?.some((s) => s.probe === id && s.extracted?.name === name) ?? false;
         },
@@ -198,8 +196,8 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
       )
       .toBe(true);
   } finally {
-    await tryCall(request, "TraceService", "StopRecording");
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);
 });

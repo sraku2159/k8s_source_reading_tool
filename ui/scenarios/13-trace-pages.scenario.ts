@@ -1,13 +1,14 @@
 // トレースの一覧、比較、トレースのページのうち、04-trace.scenario.ts にない操作を、本物の kaidoku-dev で確かめる。
 // 名前の頭の [番号] は、画面と操作の一覧の番号。送るものと記録は、どのテストも自分で作る。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, submit, traces } from "./support/api";
-import { snapshotWhileSubmitting, traceUrl, tryCall } from "./support/detail";
+import { call, post, submit, traces } from "./support/api";
+import { deleteSnapshots, snapshotWhileSubmitting, traceUrl } from "./support/detail";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, expectOriginalOnOpen, testName } from "./support/page";
 import { deleteDeployments } from "./support/submit";
 import { getTrace, recording, waitForTraceOf, waitIdle } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 /** このファイルで作った Deployment とスナップショット。各テストのあとに消す。 */
 const created: string[] = [];
@@ -15,9 +16,7 @@ const snapshots: string[] = [];
 
 test.afterEach(async ({ request }) => {
   await waitIdle(request);
-  for (const snapshotId of snapshots.splice(0)) {
-    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
-  }
+  await deleteSnapshots(request, snapshots);
   deleteDeployments(created.splice(0));
 });
 
@@ -213,7 +212,8 @@ test("[158] 断られた送信のトレースで、失敗したと分かる", as
   await waitIdle(request);
   // selector と template のラベルが合わないので、kube-apiserver が断る。
   const manifest = deployment(name, 1).replace(`matchLabels:\n      app: ${name}`, "matchLabels:\n      app: other");
-  await tryCall(request, "ObjectService", "SubmitObject", { operation: "create", manifest });
+  const res = await post(request, rpc("ObjectService", "SubmitObject", { operation: "create", manifest }));
+  expect(res.ok(), "kube-apiserver が断る").toBe(false);
   await waitIdle(request);
   const found = (await traces(request)).find((t) => t.object?.name === name);
   expect(found, "断られた送信のトレースも残る").toBeDefined();
@@ -241,9 +241,7 @@ test("[153][251] 新しいトレースに、Docker の名前解決のアクセ�
   const id = await record(request, testName("retention"), 1);
   const { trace } = await call<{ trace?: { accesses?: { flow?: { original?: { dstIp?: string } } }[] } }>(
     request,
-    "TraceService",
-    "GetTrace",
-    { id, includeUnrelated: true },
+    rpc("TraceService", "GetTrace", { id, includeUnrelated: true }),
   );
   const targets = (trace?.accesses ?? []).map((a) => a.flow?.original?.dstIp ?? "");
   expect(targets.filter((ip) => ip.startsWith("127."))).toEqual([]);

@@ -1,8 +1,8 @@
 // クラスタを起動して、すべてのコンポーネントが動くまで待つ部品。
 import { expect, type APIRequestContext } from "@playwright/test";
-import { call, clusterStatus, settledRunning } from "./api";
+import { call, clusterStatus, post, settledRunning } from "./api";
 import { components, kubernetesRef, startTimeoutMs } from "./env";
-import { rpcPath } from "./rpc";
+import { rpc } from "./rpc";
 
 /**
  * 進行中の操作がなく、すべてのコンポーネントが running になるまで待つ。そうでなければ、先に kubernetesRef での起動を頼む
@@ -12,9 +12,8 @@ export async function ensureClusterRunning(request: APIRequestContext, timeout =
   if (settledRunning(await clusterStatus(request), components)) {
     return;
   }
-  const res = await request.post(rpcPath("ClusterService", "StartCluster"), {
-    data: { pins: { kubernetes: { ref: kubernetesRef } } },
-  });
+  const start = rpc("ClusterService", "StartCluster", { pins: { kubernetes: { ref: kubernetesRef } } });
+  const res = await post(request, start);
   // 409（aborted）は別の操作が進行中のとき。起動の途中とみなして待つ。
   expect([200, 409], `StartCluster: ${res.status()} ${await res.text()}`).toContain(res.status());
   await waitRunning(request, timeout);
@@ -32,5 +31,5 @@ export async function waitRunning(request: APIRequestContext, timeout = startTim
 
 /** クラスタを停止する（データは残す）。 */
 export async function stopCluster(request: APIRequestContext): Promise<void> {
-  await call(request, "ClusterService", "StopCluster");
+  await call(request, rpc("ClusterService", "StopCluster"));
 }

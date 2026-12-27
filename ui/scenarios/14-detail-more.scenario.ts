@@ -1,23 +1,24 @@
 // 詳しく記録する関数、スナップショット、ブレークポイント、観測する箇所のうち、05-detail.scenario.ts にない操作を、本物の
 // kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { call } from "./support/api";
+import { call, cleanUp } from "./support/api";
 import { waitRunning } from "./support/cluster";
 import {
   deleteDeployments,
+  deleteSnapshots,
   firstStepOf,
   releaseBreakpoints,
   snapshotWhileSubmitting,
   stepUrl,
   submitAndWait,
   syncDeploymentFn,
-  tryCall,
   waitNoRecording,
 } from "./support/detail";
 import { componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
 import { getTrace } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 
@@ -54,14 +55,13 @@ interface CaptureJson {
 /** 詳しく記録した関数のスナップショット。 */
 async function captures(request: APIRequestContext): Promise<CaptureJson[]> {
   // 画面が読むのと同じ RPC。
-  return (await call<{ captures?: CaptureJson[] }>(request, "CaptureService", "ListCaptures")).captures ?? [];
+  return (await call<{ captures?: CaptureJson[] }>(request, rpc("CaptureService", "ListCaptures"))).captures ?? [];
 }
 
 async function detailedLimit(request: APIRequestContext, fn: string): Promise<number | undefined> {
   const res = await call<{ functions?: { component?: string; function?: string; limit?: number }[] }>(
     request,
-    "DetailedFunctionService",
-    "ListDetailedFunctions",
+    rpc("DetailedFunctionService", "ListDetailedFunctions"),
   );
   return res.functions?.find((f) => f.component === kcm && f.function === fn)?.limit;
 }
@@ -135,10 +135,13 @@ test("[165][217][157][225][227] ステップから関数を指定し、回数を
     await page.goto(`/traces/${trace.id}`);
     await expect(page.getByRole("listitem", { name: `関数の入口のスナップショット ${id}`, exact: true })).toBeVisible();
   } finally {
-    await tryCall(request, "DetailedFunctionService", "RemoveDetailedFunction", { component: kcm, function: helperFn });
+    await cleanUp(
+      request,
+      rpc("DetailedFunctionService", "RemoveDetailedFunction", { component: kcm, function: helperFn }),
+    );
     for (const c of await captures(request)) {
       if (!before.has(c.id) && c.function === helperFn) {
-        await tryCall(request, "CaptureService", "DeleteCapture", { id: c.id });
+        await cleanUp(request, rpc("CaptureService", "DeleteCapture", { id: c.id }));
       }
     }
   }
@@ -191,7 +194,7 @@ test("[220][221] スナップショットの goroutine を絞り込み、スタ�
     await page.getByRole("searchbox", { name: "絞り込み" }).fill("check9-no-such-function");
     await expect(count).toContainText(`${total} 個のうち 0 個が一致しました`);
   } finally {
-    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
+    await deleteSnapshots(request, [snapshotId]);
   }
   expect(errors).toEqual([]);
 });
@@ -216,10 +219,10 @@ test("[214] 観測する箇所と同じ行にブレークポイントを置く�
   } finally {
     const { breakpoints = [] } = await call<{
       breakpoints?: { id: string; component?: string; location?: { file?: string; line?: string | number } }[];
-    }>(request, "BreakpointService", "ListBreakpoints");
+    }>(request, rpc("BreakpointService", "ListBreakpoints"));
     for (const b of breakpoints) {
       if (b.component === kcm && `${b.location?.file}:${b.location?.line}` === at) {
-        await tryCall(request, "BreakpointService", "ClearBreakpoint", { id: b.id });
+        await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id: b.id }));
       }
     }
     await releaseBreakpoints(request, kcm, "");
@@ -263,7 +266,7 @@ test("[101][102] 取り出す値を増やしてから消し、説明を付けて
 
     const { probes = [] } = await call<{
       probes?: { definition?: { id?: string; description?: string; extract?: { name?: string; expr?: string }[] } }[];
-    }>(request, "ProbeService", "ListProbes", { component: kcm });
+    }>(request, rpc("ProbeService", "ListProbes", { component: kcm }));
     const added = probes.find((p) => p.definition?.id === id)?.definition;
     expect(added?.description).toBe("持っている ReplicaSet を選ぶ。");
     expect(added?.extract?.map((e) => e.name)).toEqual(["namespace", "name"]);
@@ -280,7 +283,7 @@ test("[101][102] 取り出す値を増やしてから消し、説明を付けて
     await page.getByRole("button", { name: `${id} を外す` }).click();
     await expect(page.getByRole("status")).toHaveText(`${id} を外しました。`);
   } finally {
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);
 });
@@ -290,9 +293,12 @@ test("[93][98] 組み込みの定義をコピーして足し、外すと、組�
   const id = "kcm-deployment-sync-got";
   const kind = "check9-replaced";
   const listed = async () => {
-    const { probes = [] } = await call<{ probes?: ListedProbe[] }>(request, "ProbeService", "ListProbes", {
-      component: kcm,
-    });
+    const { probes = [] } = await call<{ probes?: ListedProbe[] }>(
+      request,
+      rpc("ProbeService", "ListProbes", {
+        component: kcm,
+      }),
+    );
     return probes.filter((p) => p.definition?.id === id);
   };
   await waitNoRecording(request);
@@ -326,9 +332,9 @@ test("[93][98] 組み込みの定義をコピーして足し、外すと、組�
   } finally {
     const [now] = await listed();
     if (now?.added) {
-      await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+      await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
     } else if (now?.removed) {
-      await tryCall(request, "ProbeService", "RestoreProbe", { component: kcm, id });
+      await cleanUp(request, rpc("ProbeService", "RestoreProbe", { component: kcm, id }));
     }
   }
   expect(errors).toEqual([]);
@@ -366,7 +372,7 @@ test("[96][99] 関数の中の行を観測する定義を足すと、一覧に�
     const steps = (await getTrace(request, trace.id, true)).steps?.filter((s) => s.probe === id) ?? [];
     expect(steps.map((s) => (s as { extracted?: Record<string, string> }).extracted?.key)).toContain(`default/${name}`);
   } finally {
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);
 });

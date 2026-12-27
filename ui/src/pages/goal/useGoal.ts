@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useFetched, type Loadable } from "../../api/loadable";
 import type { Goal } from "../../gen/ui/v1/ui_pb";
-import { describeGoalError, withEdits, type GoalEdits } from "./goals";
+import { describeGoalError, sameContent, withEdits, type GoalEdits } from "./goals";
 import type { FailureNotice } from "../../api/failure";
 
 /**
@@ -26,10 +26,14 @@ function requireGoal(goal: Goal | undefined): Goal {
 
 const readFailure = (err: unknown) => describeGoalError("ゴールの読み込み", err);
 
+/** 保存したが、まだ読み直せていないゴールの revision。バックエンドは UpdateGoal の応答で新しいバージョンを返さないので、分からない。 */
+const unknownRevision = "";
+
 /**
  * id のゴールを読む。ブレークポイントと観測する箇所は替えない（替えるのは CurrentGoal の read）。run は書き換える項目を、
  * 読んだときのバージョンを添えて UpdateGoal で保存し、GetGoal で読み直したゴールを出す。ほかのタブが先に保存していたら
- * （aborted）、保存せずに conflict にする。reload は GetGoal で読み直したゴールを出す（書きかけの中身は捨てる）。
+ * （aborted）、保存せずに conflict にする。保存したあとの読み直しに失敗したら、保存した中身を出しておき、次の run で読み直して
+ * から保存する。reload は GetGoal で読み直したゴールを出す（書きかけの中身は捨てる）。
  */
 export function useGoal(id: string) {
   const { goals } = useApi();
@@ -48,9 +52,10 @@ export function useGoal(id: string) {
     if (current.state !== "loaded") {
       return;
     }
+    const next = withEdits(current.goal, edits);
     setSave({ id, value: { state: "saving" } });
     try {
-      await goals.updateGoal({ goal: withEdits(current.goal, edits), revision: current.goal.revision });
+      await goals.updateGoal({ goal: next, revision: await revisionOf(current.goal) });
     } catch (err) {
       const conflict = ConnectError.from(err).code === Code.Aborted;
       setSave({
@@ -59,7 +64,23 @@ export function useGoal(id: string) {
       });
       return;
     }
+    setSaved({ id, goal: { ...next, revision: unknownRevision } });
     await readAgain({ state: "saved" }, "保存したゴールの読み直し");
+  };
+
+  /**
+   * goal の今のバージョン。保存したまま読み直せていないゴールなら読み直し、中身が保存したときのままなら、そのバージョンを使う。
+   * 中身が違えば、保存したあとでほかのタブが保存しているので、UpdateGoal の競合と同じ aborted のエラーを投げる。
+   */
+  const revisionOf = async (goal: Goal): Promise<string> => {
+    if (goal.revision !== unknownRevision) {
+      return goal.revision;
+    }
+    const read = requireGoal((await goals.getGoal({ id })).goal);
+    if (!sameContent(goal, read)) {
+      throw new ConnectError("goal was changed after this tab saved it", Code.Aborted);
+    }
+    return read.revision;
   };
 
   const reload = () => readAgain({ state: "idle" }, "ゴールの読み直し");
