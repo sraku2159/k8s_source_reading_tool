@@ -29,6 +29,8 @@ type tracingSetup struct {
 	tracing *usecase.Tracing
 	tracer  *tracerfake.Tracer
 	store   *storefake.Store
+	// targets は、記録の対象。要素を置き換えると、対象のプロセスを替えられる。
+	targets fixedTargets
 	stopped chan usecase.StopResult
 }
 
@@ -42,14 +44,17 @@ func newTracing(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet
 
 func newTracingWithGrace(t *testing.T, tracer port.Tracer, fake *tracerfake.Tracer, quiet, maxDuration, grace time.Duration) tracingSetup {
 	t.Helper()
-	s := tracingSetup{tracer: fake, store: storefake.New(), stopped: make(chan usecase.StopResult, 4)}
+	s := tracingSetup{
+		tracer: fake, store: storefake.New(), stopped: make(chan usecase.StopResult, 4),
+		targets: fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}},
+	}
 	rec := newRecorder(t, usecase.RecorderConfig{
 		Tracer: tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: s.store,
 	})
 	var err error
 	s.tracing, err = usecase.NewTracing(usecase.TracingConfig{
 		Recorder:     rec,
-		Targets:      fixedTargets{{Process: kcmProcess, Source: deploymentHeader.Source}},
+		Targets:      s.targets,
 		QuietPeriod:  quiet,
 		MaxDuration:  maxDuration,
 		RestartGrace: grace,
@@ -441,11 +446,6 @@ func TestTracingStarting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ビルドし直したプロセスは、見出しの参照先や設定値と合わないのでアタッチしない。
-	if err := s.tracing.Starting(ctx, usecase.Launch{Target: target}); err != nil {
-		t.Fatalf("Starting a rebuilt process = %v", err)
-	}
-	fake.Run(restarted, workqueueAdd("default/rebuilt"))
 	if err := s.tracing.Starting(ctx, again); err != nil {
 		t.Fatalf("Starting = %v", err)
 	}
@@ -464,6 +464,26 @@ func TestTracingStarting(t *testing.T) {
 	}
 	if err := s.tracing.Starting(ctx, again); err != nil {
 		t.Errorf("Starting after Stop = %v", err)
+	}
+
+	// 記録の途中にビルドし直したプロセスは、見出しの参照先や設定値と合わないので、そのあと定義を変えても、起動し直しても、アタッチしない。
+	// ここから先が入らないことを、マークで1度だけ残す。
+	if _, err := s.tracing.Start(ctx, deploymentHeader); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tracing.Starting(ctx, usecase.Launch{Target: target}); err != nil {
+		t.Fatalf("Starting a rebuilt process = %v", err)
+	}
+	s.targets[0] = target
+	if err := errors.Join(s.tracing.ReloadProbes(ctx), s.tracing.Starting(ctx, again), s.tracing.Restarted(ctx, target, mark)); err != nil {
+		t.Fatalf("after the rebuild: %v", err)
+	}
+	fake.Run(restarted, workqueueAdd("default/rebuilt"))
+	if tr, err = s.tracing.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Steps) != 0 || len(tr.Restarts) != 1 || tr.Restarts[0].Component != kcm || tr.Restarts[0].Reason != domain.RestartUnrecorded {
+		t.Errorf("trace after the rebuild = %d steps, restarts %+v, want no steps and one unrecorded mark", len(tr.Steps), tr.Restarts)
 	}
 }
 

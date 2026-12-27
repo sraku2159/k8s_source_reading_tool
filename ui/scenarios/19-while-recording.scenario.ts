@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
 import { call, cleanUp, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
-import { openSettings } from "./support/component";
+import { openSettings, rebuildOnPage, rebuildTimeoutMs } from "./support/component";
 import {
   deleteDeployments,
   etcdTxnFn,
@@ -199,6 +199,32 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
     await stopRecording(request);
     await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
+  expect(errors).toEqual([]);
+});
+
+test("記録の途中にビルドし直したコンポーネントは記録に入らないことを、押す前と、トレースに出す", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(rebuildTimeoutMs + 5 * 60_000);
+  const errors = collectErrors(page);
+  const scheduler = "kube-scheduler";
+  const region = await openSettings(page, scheduler);
+  await expect(page.getByLabel("記録への影響")).toHaveCount(0);
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
+  try {
+    await expect(page.getByLabel("記録への影響")).toContainText("この記録には入りません");
+    await rebuildOnPage(region);
+  } finally {
+    await stopRecording(request);
+    await waitRunning(request);
+  }
+  await page.goto(traceUrl(traceId));
+  const note = page.getByRole("alert").filter({ hasText: "途中から記録に入っていないコンポーネントがあります" });
+  await expect(note).toContainText(scheduler);
+  await expect(page.getByRole("listitem", { name: `${scheduler} の起動し直し` })).toContainText(
+    "新しいプロセスのステップは、このトレースに入っていません",
+  );
   expect(errors).toEqual([]);
 });
 

@@ -197,6 +197,10 @@ const (
 	// RestartLeaderLost は、Delve で止めているあいだにリーダーを失って自分で終わったコンポーネントを、
 	// エージェントが起動し直したこと（docs/decisions/0005 の案C）。
 	RestartLeaderLost RestartReason = "leader-lost"
+	// RestartUnrecorded は、記録の途中に、利用者がコンポーネントをビルドし直したか、クラスタを起動し直したこと。新しいプロセスは
+	// 参照先、設定値、書き換えがトレースの見出しと違いうるので、記録に入れない（docs/decisions/0037-hold-at-start.md の4）。
+	// ほかの理由と違い、マークの後に、そのコンポーネントのステップはない。
+	RestartUnrecorded RestartReason = "unrecorded"
 )
 
 // RestartMark は、記録の途中にコンポーネントを起動し直したマーク（#124）。ステップと同じ時間の軸に並べて表示し、

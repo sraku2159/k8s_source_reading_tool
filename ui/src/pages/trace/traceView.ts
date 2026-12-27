@@ -172,7 +172,7 @@ export interface SnapshotMarkRow {
 export interface RestartMarkRow {
   component: string;
   at?: Timestamp;
-  /** 起動し直した理由。"leader-lost" のほかは、理由の分からない起動し直しとして読む。 */
+  /** 起動し直した理由。"leader-lost" と "unrecorded"（isLeftOut）のほかは、理由の分からない起動し直しとして読む。 */
   reason: string;
 }
 
@@ -352,6 +352,14 @@ export function groupLosses(lines: readonly TraceLine[]): TraceLine[] {
  */
 export function describeRestartReason(reason: string): string {
   return reason === "leader-lost" ? "リースを更新できず、リーダーを失って終わったため" : "";
+}
+
+/**
+ * 起動し直したプロセスが、記録に入っていないか。記録の途中に、利用者がビルドし直したか、クラスタを起動し直したとき
+ * （domain.RestartUnrecorded）。マークの後に、そのコンポーネントのステップはない。
+ */
+export function isLeftOut({ reason }: Pick<RestartMarkRow, "reason">): boolean {
+  return reason === "unrecorded";
 }
 
 /** 接続の組の片方の端の表示（IP:port。IPv6 は角括弧で囲む）。 */

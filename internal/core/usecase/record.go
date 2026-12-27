@@ -293,6 +293,8 @@ type Recording struct {
 	netReaders int
 	// sessionsChanged は、sessionCounts の結果が変わりうるたびに、空いていれば1つ送る。
 	sessionsChanged chan struct{}
+	// excluded は、記録の途中にビルドし直すなどして、ここから先を記録に入れないコンポーネント（exclude）。
+	excluded map[domain.ComponentName]bool
 	// closed は、Stop を始めたこと。以降は Attach でアタッチしない。inClosed は、in を閉じたこと。
 	closed, inClosed bool
 	// overhead は、完了するときにトレースに入れる追跡の負荷の計測値（SetOverhead）。
@@ -379,6 +381,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	rec := &Recording{
 		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, detailed: detailed, in: make(chan recorded), roles: plan.roles,
 		unread:   map[domain.ComponentName][]unreadPart{},
+		excluded: map[domain.ComponentName]bool{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
 		sessionsChanged: make(chan struct{}, 1),
 		done:            make(chan struct{}), stepped: make(chan struct{}, 1),
@@ -411,9 +414,14 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 //
 // target に詳しく記録する関数があれば、追跡のほかにスナップショットのアタッチもする。取る回数は、同じ記録でもう取った分を引いた
 // 残り（capture）。スナップショットのアタッチの失敗は、Start と同じくエラーにせず、取らなかったマークを残す。
+//
+// 前に exclude したコンポーネントには、何もアタッチしない。
 func (rec *Recording) Attach(ctx context.Context, t Target) error {
 	rec.reloadMu.Lock()
 	defer rec.reloadMu.Unlock()
+	if rec.isExcluded(t.Process.Component) {
+		return nil
+	}
 	_, err := rec.attach(ctx, t)
 	rec.capture(ctx, []Target{t})
 	return err
@@ -517,6 +525,9 @@ func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 
 // reload は、1つの target の Reload。新しく外した値と定義を返す。
 func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error) {
+	if rec.isExcluded(t.Process.Component) {
+		return nil, nil
+	}
 	fitted, err := rec.r.probesFor(ctx, t, rec.detailed)
 	if err != nil {
 		return nil, err
@@ -596,6 +607,27 @@ func (rec *Recording) MarkRestart(ctx context.Context, mark domain.RestartMark) 
 		return fmt.Errorf("mark restart of %s in trace %s: %w", mark.Component, rec.id, err)
 	}
 	return nil
+}
+
+// exclude は、at に起動し直したプロセス p を、この記録に入れないことにして、そのマーク（domain.RestartUnrecorded）をトレースに
+// 足す。そのあと、定義を変えても（Reload）、そのプロセスを起動し直しても（Attach）、アタッチしない。p にもうアタッチしていれば
+// （p が追跡の対象になったあとに始めた記録）、何もしない。接続の観測は、プロセスではなくコンテナのネットワークを見るので、続ける。
+func (rec *Recording) exclude(ctx context.Context, p domain.Process, at time.Time) error {
+	rec.reloadMu.Lock()
+	defer rec.reloadMu.Unlock()
+	if rec.live(p) != nil {
+		return nil
+	}
+	rec.mu.Lock()
+	rec.excluded[p.Component] = true
+	rec.mu.Unlock()
+	return rec.MarkRestart(ctx, domain.RestartMark{Component: p.Component, At: at, Reason: domain.RestartUnrecorded})
+}
+
+func (rec *Recording) isExcluded(component domain.ComponentName) bool {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	return rec.excluded[component]
 }
 
 func (rec *Recording) finished() error {

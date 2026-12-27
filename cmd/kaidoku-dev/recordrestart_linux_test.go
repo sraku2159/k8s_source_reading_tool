@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -104,7 +105,26 @@ func (r *runningTargets) Targets() []usecase.Target {
 // 記録の途中に自分で終わって起動し直したコンポーネントでも、詳しく記録する関数のスナップショットを取り続け、回数は起動し直しの前と
 // 合わせて数える。本物のプロセスを、関数を呼ぶ前に待たせて、本物の ptrace のヘルパーをアタッチする。追跡だけはフェイクを使う
 // （eBPF は root と tracefs が要り、ここで確かめるスナップショットとは関係しないため）。
+//
+// ビルドし直したプロセスには（again が false）、スナップショットもアタッチせず、ここから先が記録に入らないことをトレースに残す
+// （docs/decisions/0037-hold-at-start.md の4）。
 func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		again    bool
+		captures int
+		reason   domain.RestartReason
+	}{
+		{"restarted with the same build", true, 3, domain.RestartLeaderLost},
+		{"rebuilt", false, 2, domain.RestartUnrecorded},
+	} {
+		t.Run(tt.name, func(t *testing.T) { recordARestart(t, tt.again, tt.captures, tt.reason) })
+	}
+}
+
+// recordARestart は、2回の呼び出しで自分で終わるプロセスを記録し、again のし方で起動したプロセスが動いたあとに、スナップショットの数と
+// マークの理由を確かめる。
+func recordARestart(t *testing.T, again bool, wantCaptures int, reason domain.RestartReason) {
 	const leader = domain.ComponentName("leader")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -179,21 +199,25 @@ func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 	// ここから、Cluster の起動し直し（launch と LeaderLoss）と同じ順番。Cluster は、最初の命令の前で待たせたプロセスで行う。
 	second := usecase.Target{Process: startWaiting(t, ctx, runtime, leader, gate), Source: source}
 	targets.set(second)
-	_ = tracing.Starting(ctx, usecase.Launch{Target: second, Again: true})
+	_ = tracing.Starting(ctx, usecase.Launch{Target: second, Again: again})
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_ = tracing.Restarted(ctx, second, domain.RestartMark{Component: leader, At: time.Now(), Reason: domain.RestartLeaderLost})
-	eventually(t, ctx, "3 captures", func() bool {
+	eventually(t, ctx, "the captures and the calls of the second process", func() bool {
 		cs, err := captures.List(ctx)
-		return err == nil && len(cs) >= 3
+		_, waiting := os.Stat(gate)
+		return err == nil && len(cs) >= wantCaptures && errors.Is(waiting, os.ErrNotExist)
 	})
 	tr, err := tracing.Stop(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, skips := tr.Result.Captures, tr.Result.CaptureSkips; len(got) != 3 || len(skips) != 0 {
-		t.Errorf("captures = %+v, skips = %+v, want 3 captures over the two processes", got, skips)
+	if got, skips := tr.Result.Captures, tr.Result.CaptureSkips; len(got) != wantCaptures || len(skips) != 0 {
+		t.Errorf("captures = %+v, skips = %+v, want %d captures over the two processes", got, skips, wantCaptures)
+	}
+	if len(tr.Restarts) != 1 || tr.Restarts[0].Component != leader || tr.Restarts[0].Reason != reason {
+		t.Errorf("restarts = %+v, want one %q mark", tr.Restarts, reason)
 	}
 }
 

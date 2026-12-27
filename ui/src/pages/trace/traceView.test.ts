@@ -17,6 +17,7 @@ import {
   hasLaterTimeFirst,
   hasNumbersOutOfOrder,
   describeRestartReason,
+  isLeftOut,
   groupLosses,
   interleaveMarks,
   interleaveSnapshots,
@@ -327,6 +328,12 @@ describe("mergeMarks and interleaveMarks", () => {
     expect(describeRestartReason("leader-lost")).toBe("リースを更新できず、リーダーを失って終わったため");
     expect(describeRestartReason("")).toBe("");
     expect(describeRestartReason("something-new")).toBe("");
+    expect(["unrecorded", "leader-lost", "", "something-new"].map((reason) => isLeftOut({ reason }))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 

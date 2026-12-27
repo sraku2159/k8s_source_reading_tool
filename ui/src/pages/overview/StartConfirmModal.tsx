@@ -8,6 +8,7 @@ import { ActionError } from "../../ui/ActionError";
 import { AppModal } from "../../ui/AppModal";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { ErrorDetail } from "../../ui/ErrorDetail";
+import { LeftOutOfRecordingNote } from "../component/LeftOutOfRecordingNote";
 import { BuildSpaceNotice } from "../disk/BuildSpaceNotice";
 import { ChangedSettings } from "./ChangedSettings";
 import { withReset } from "./changedOptions";
@@ -109,6 +110,7 @@ function Confirm({
       <PlannedVersionSkew version={version} pins={pins} />
       <LaunchModePicker pins={pins} chosen={launch} disabled={false} onChange={onLaunchChange} />
       {record ? <Text size="sm">起動を最初から記録します。記録は「トレース」の一覧に入ります。</Text> : null}
+      <LeftOutOfRecordingNote />
       <OperationNotice gate={gate} action="クラスタを起動できません" />
       <ActionError failure={failure} />
       <Group gap="xs" justify="flex-end">

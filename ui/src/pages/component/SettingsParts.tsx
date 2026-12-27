@@ -11,6 +11,7 @@ import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import type { ComponentSettings } from "./useComponentSettings";
 import { Loading } from "../../ui/Loading";
 import type { EmptyReason, Filtered, SettingsFilter } from "./settingsFilter";
+import { LeftOutOfRecordingNote } from "./LeftOutOfRecordingNote";
 import { RecordRebuild } from "./RecordRebuild";
 import type { RebuildCause } from "./settings";
 import type { Rebuild } from "./useRebuild";
@@ -92,6 +93,7 @@ export function RebuildControls({
           </Alert>
         ) : null}
         <RunningOperationNote operation={rebuild.operation} blocked="ビルドし直せません" />
+        <LeftOutOfRecordingNote />
         <RecordRebuild choice={rebuild} disabled={rebuild.sending} />
         {rebuild.notice ? (
           <Text size="sm" role="status">

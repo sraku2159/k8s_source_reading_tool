@@ -1105,7 +1105,9 @@ type RestartMark struct {
 	Component string                 `protobuf:"bytes,1,opt,name=component,proto3" json:"component,omitempty"`
 	At        *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
 	// reason は、起動し直した理由（domain.RestartReason）。"leader-lost" は、止めているあいだにリーダーを失って
-	// 自分で終わったコンポーネントを起動し直したこと。知らない値は、理由の分からない起動し直しとして読む。
+	// 自分で終わったコンポーネントを起動し直したこと。"unrecorded" は、利用者がビルドし直したか、クラスタを起動し直したことで、
+	// 新しいプロセスは記録に入らない（このマークの後に、そのコンポーネントのステップはない）。知らない値は、理由の分からない
+	// 起動し直しとして読む。
 	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

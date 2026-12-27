@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, useState, type CSSProperties, type ReactNode } from "react";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
@@ -36,6 +36,7 @@ import {
   formatKey,
   formatNumbers,
   describeRestartReason,
+  isLeftOut,
   groupLosses,
   interleaveMarks,
   mergeMarks,
@@ -248,6 +249,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, left, end }
       {view.recording && !left ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />
+      <LeftOutNote restarts={trace.restarts} />
       <UnplacedProbesNote trace={trace} />
       <MissingValuesNote header={trace.header} />
       <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} origin={originOf(trace)} />
@@ -573,6 +575,20 @@ function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
   );
 }
 
+/**
+ * 記録の途中に起動し直して、そこから先が記録に入っていないコンポーネント。並びの中のマークだけでは気づきにくいので、並びの前に出す。
+ * なければ何も出さない。
+ */
+function LeftOutNote({ restarts }: { restarts: readonly RestartMarkRow[] }) {
+  const names = [...new Set(restarts.filter(isLeftOut).map((m) => m.component))];
+  return names.length === 0 ? null : (
+    <Alert color="warning" title="途中から記録に入っていないコンポーネントがあります">
+      記録の途中に {names.join("、")}{" "}
+      をビルドし直したか、クラスタを起動し直しました。新しいプロセスは、ソースや設定値が記録を始めたときと違うことがあるので、そのステップはこのトレースに入っていません。続きを読むには、いまのプロセスで記録を始めてください。
+    </Alert>
+  );
+}
+
 /** ステップの並びの中の、コンポーネントを起動し直したマーク。これより後の、そのコンポーネントのステップは新しいプロセスのもの。 */
 function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
   const reason = describeRestartReason(mark.reason);
@@ -589,8 +605,18 @@ function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
         </>
       ) : null}
       <Text span size="sm">
-        {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
-        のステップは、新しいプロセスのものです
+        {isLeftOut(mark) ? (
+          <>
+            {mark.component}{" "}
+            を起動し直しました（ビルドし直したか、クラスタを起動し直したため）。新しいプロセスのステップは、このトレースに入っていません。ここから後に{" "}
+            {mark.component} のステップがなくても、動いていなかったとは限りません
+          </>
+        ) : (
+          <>
+            {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
+            のステップは、新しいプロセスのものです
+          </>
+        )}
       </Text>
     </Row>
   );
