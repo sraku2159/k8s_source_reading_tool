@@ -4,7 +4,10 @@ export interface FailureReason {
   detail: string;
 }
 
-/** 元の文（internal/adapter/componentruntime/process の wait、waitReady、settleStart）の形と、その意味。先に書いたものから比べる。 */
+/**
+ * 元の文（internal/adapter/componentruntime/process の wait、waitReady、settleStart）の形と、その意味。先に書いたものから比べる。
+ * バックエンドの文を変えると合わなくなるので、同じ表（componentruntime/process の testdata/reasons.json）を両方のテストで読む。
+ */
 const known: readonly { pattern: RegExp; text: (match: RegExpExecArray) => string }[] = [
   { pattern: /^exited: signal: (.+)$/, text: ([, signal]) => `シグナル（${signal}）を受け取って終わりました。` },
   { pattern: /exited before it became ready/, text: () => "準備ができる前に、プロセスが終わりました。" },
