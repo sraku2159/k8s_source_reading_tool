@@ -1,7 +1,8 @@
 import { useCallback } from "react";
-import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
+import { useApi } from "../../api/ApiProvider";
 import { readNotice } from "../../api/failure";
 import { useReloadable, type Loadable } from "../../api/loadable";
+import { useStepsEnded } from "../../cluster/useStepsEnded";
 import { LaunchMode, type ComponentSource, type RestoreProblem } from "../../gen/ui/v1/ui_pb";
 import { kubernetesSource } from "./kubernetesVersion";
 
@@ -49,11 +50,6 @@ export function useClusterSources(): ClusterSources {
     [cluster],
   );
   const { value, reload } = useReloadable(fetch, readFailure);
-  useEvents("cluster-progress", (p) => {
-    if (p.status === "succeeded" || p.status === "failed") {
-      reload();
-    }
-  });
-  useDropped(reload);
+  useStepsEnded(reload);
   return value;
 }

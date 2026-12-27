@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useApi } from "../../api/ApiProvider";
+import { useApi, useDropped } from "../../api/ApiProvider";
 import { useAction, useReloadable, type Loadable } from "../../api/loadable";
 import type { DetailedFunction } from "../../gen/ui/v1/ui_pb";
 import { describeDetailedError, type CaptureLimits } from "./detailed";
@@ -11,7 +11,7 @@ const listFailure = (err: unknown) => describeDetailedError("詳しく記録す�
 
 /**
  * 詳しく記録する関数の一覧。開いたときに ListDetailedFunctions で読み、操作（指定、回数の変更、外す）のあとに
- * 読み直す。操作に失敗したときの文は actionError に出す。
+ * 読み直す。バックエンドは指定を覚えているだけで、起動し直すと消えるので、イベントが欠けたときにも読み直す。操作に失敗したときの文は actionError に出す。
  */
 export function useDetailedFunctions() {
   const { detailed } = useApi();
@@ -24,6 +24,7 @@ export function useDetailedFunctions() {
     [detailed],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
+  useDropped(reload);
   const { error: actionError, act } = useAction(describeDetailedError, reload);
   const run = (action: string, call: () => Promise<unknown>) => act(action, call).then((r) => r.ok);
 
