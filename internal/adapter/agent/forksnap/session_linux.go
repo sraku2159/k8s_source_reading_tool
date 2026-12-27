@@ -186,6 +186,7 @@ type tracer struct {
 	bps     map[uint64]*breakpoint // 実行中のアドレスから
 	placed  map[uint64]bool        // 一度でも int3 を置いたアドレス（外したあとに届いた当たりを見分ける）
 	pending map[int]syscall.Signal // 止まっているスレッドに届いた、続けさせるときに渡すシグナル
+	taken   map[int]Hit            // 止まっているスレッドの当たり。続けさせるか外したあとで知らせる（notify）
 	quota   quota                  // 関数ごとのスナップショットの上限と作った数（上限は SetFunctions で置き換える）
 }
 
@@ -193,7 +194,7 @@ func (t *tracer) run(started chan<- error, reqs <-chan request) error {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGCHLD)
 	defer signal.Stop(sigs)
-	t.pending = map[int]syscall.Signal{}
+	t.pending, t.taken = map[int]syscall.Signal{}, map[int]Hit{}
 	if err := t.attach(); err != nil {
 		t.detachAll()
 		started <- err
@@ -374,14 +375,30 @@ func (t *tracer) handle(tid int, st unix.WaitStatus) error {
 	return nil
 }
 
-// cont は、止まっているスレッド tid を続けさせ、預かっていたシグナルがあれば渡す。
+// cont は、止まっているスレッド tid を続けさせ、預かっていたシグナルがあれば渡す。当たっていたら、続けさせてから知らせる。
 func (t *tracer) cont(tid int) error {
 	sig := t.pending[tid]
 	delete(t.pending, tid)
-	if err := unix.PtraceCont(tid, int(sig)); err != nil && !errors.Is(err, unix.ESRCH) {
+	err := unix.PtraceCont(tid, int(sig))
+	t.notify(tid)
+	if err != nil && !errors.Is(err, unix.ESRCH) {
 		return fmt.Errorf("forksnap: cont %d: %w", tid, err)
 	}
 	return nil
+}
+
+// notify は、スレッド tid の当たりのうち、まだ知らせていないものを知らせる。スレッドを続けさせるか外したあとで呼ぶ。止めたまま
+// 知らせると、受け取った側がすぐにヘルパーを終わらせたとき、対象も落ちる（hit、#1042）。
+func (t *tracer) notify(tid int) {
+	h, ok := t.taken[tid]
+	if !ok {
+		return
+	}
+	delete(t.taken, tid)
+	t.hits.push(h)
+	if afterNotify != nil {
+		afterNotify()
+	}
 }
 
 // trap は SIGTRAP の停止を処理する。置いている int3 ならスナップショットを取る。外した int3 に外す前に当たっていたなら、
@@ -408,6 +425,11 @@ func (t *tracer) trap(tid int) error {
 // hit は、スレッド tid が addr の int3 に当たったときにスナップショットを作り、元の命令を1つ進めて int3 を置き直す。
 // スナップショットを作るときは、そのあいだスレッドのシグナルをブロックする（holdSignals）。届いたシグナルで clone が失敗したり、
 // シグナルが届き続けて1命令も進まず、スレッドを長く止めたりしないようにするため（#956）。
+//
+// 当たりは、呼んだ側がスレッドを続けさせたあとで知らせる（notify）。ここから返ったとき、スレッドは1命令進めた SIGTRAP で止まって
+// いる。ptrace を付けたヘルパーがこのまま終わると、カーネルはその SIGTRAP を対象に渡し（Linux v6.12 kernel/signal.c:2367、
+// ptrace_stop と、2627、ptrace_signal）、Go のプロセスは落ちる。知らせる前にヘルパーが落ちたときに対象も落ちるのは、ptrace の
+// 決まりなので避けられない。そのとき、作り終えていた子プロセスは、エージェントが pid を知らないので残る。
 func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	start := time.Now()
 	saved := regs
@@ -423,7 +445,7 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 		return err
 	}
 	h.Paused = time.Since(start)
-	t.hits.push(h)
+	t.taken[tid] = h
 	return nil
 }
 
@@ -501,6 +523,9 @@ var beforeClone func(pid, tid int)
 
 // afterHold は、テストが、シグナルをブロックした直後にヘルパーを終わらせるためのもの。ふだんは nil。
 var afterHold func()
+
+// afterNotify は、テストが、当たりを知らせた直後のヘルパーを、そこで待たせるためのもの。ふだんは nil。
+var afterNotify func()
 
 // beforeDetach は、テストが、外すために止めたスレッドにシグナルを残すためのもの。ふだんは nil。
 var beforeDetach func(pid, tid int)
@@ -764,6 +789,7 @@ func (t *tracer) detachAll() {
 			if t.threads[tid] {
 				_ = detachWithSignal(tid, t.pending[tid])
 			}
+			t.notify(tid)
 			delete(t.threads, tid)
 			delete(t.pending, tid)
 		}

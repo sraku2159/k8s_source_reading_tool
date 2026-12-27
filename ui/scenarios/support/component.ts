@@ -306,32 +306,37 @@ export async function clickClusterButton(page: Page, label: keyof typeof cluster
   });
 }
 
-/** 状態を取り続けた記録。stop で止め、それまでに取った状態の一覧を返す。 */
+/** 状態を取り続けた記録。stop で、もう1回取ってから止め、取った状態の一覧を返す（2回目からは、同じ一覧を返すだけ）。 */
 interface StateSampler {
   stop: () => Promise<StateSample[]>;
 }
 
 /**
  * API で状態を intervalMs ごとに取り続ける（ビルドし直しのあいだ、ほかのコンポーネントが動き続けたかを見る。
- * 全体図に状態が出るまでの遅れを測る基準にもする）。
+ * 全体図に状態が出るまでの遅れを測る基準にもする）。最後に取ってから stop までのあいだに変わった状態も記録に入るように、
+ * stop でもう1回取る。
  */
 export function sampleStates(request: APIRequestContext, intervalMs = 1_000): StateSampler {
   const samples: StateSample[] = [];
   let running = true;
+  const sample = async () => {
+    const states = await statuses(request);
+    samples.push({ at: Date.now(), states });
+  };
   const loop = (async () => {
     while (running) {
-      const states = await statuses(request);
-      samples.push({ at: Date.now(), states });
+      await sample();
       await new Promise((r) => setTimeout(r, intervalMs));
     }
   })();
-  return {
-    stop: async () => {
-      running = false;
-      await loop;
-      return samples;
-    },
+  const finish = async () => {
+    running = false;
+    await loop;
+    await sample();
+    return samples;
   };
+  let finished: Promise<StateSample[]> | undefined;
+  return { stop: () => (finished ??= finish()) };
 }
 
 /** 記録の中で、component がとった状態の集まり。 */

@@ -133,10 +133,13 @@ test("クラスタの起動からビルドし直しまでを全体図で見る",
     await callWhenIdle(request, "RebuildComponent", { component: target, settings });
     const progress = page.getByLabel("手順", { exact: true });
     await expect(progress).toHaveText(`ビルド（${target}）: 実行中`);
+    // 手順が「完了」になるのは、API の状態が起動中になったあと。なので、止めるときに取る状態は、ビルドし直したあとの起動中になる。
     await expect(progress).toHaveText(`起動（${target}）: 完了`, { timeout: rebuildTimeoutMs });
   } finally {
     samples = await sampler.stop();
   }
+  // 状態の表示は手順の表示より遅れることがある。API の最後の起動中を、画面の前の起動中と比べないように、出るまで待つ。
+  await expect(componentState(page, target)).toHaveText("起動中");
   const shown = await shownStates(page);
   const labelsOf = (name: string) => new Set(shown.filter((s) => s.component === name).map((s) => s.label));
 
