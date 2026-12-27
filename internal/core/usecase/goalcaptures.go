@@ -43,20 +43,23 @@ func NewGoalCaptures(cfg GoalCapturesConfig) (*GoalCaptures, error) {
 // List は、ゴール goal に結んだトレースのマークが指すスナップショットのうち、目録に残っているものを、目録の順
 // （port.CaptureStore.List）で返す。見つからないトレース（消したものなど）は飛ばし、記録の途中のトレース（Result がない）は
 // まだマークがないので何も足さない。消したスナップショットは目録にないので出ない。知らないゴールには domain.ErrNotFound を返す。
+// 結んだトレースに読めないものがあれば、ほかのトレースのスナップショットを *domain.UnreadableError と一緒に返す。
 func (c *GoalCaptures) List(ctx context.Context, goal domain.GoalID) ([]domain.Capture, error) {
 	g, err := c.goals.Get(ctx, goal)
 	if err != nil {
 		return nil, fmt.Errorf("list goal captures: %w", err)
 	}
 	ids := map[domain.CaptureID]bool{}
+	var unreadable []domain.Unreadable
 	for _, id := range g.Traces {
-		t, err := c.traces.Get(ctx, id)
+		t, broken, err := domain.SplitUnreadable(c.traces.Get(ctx, id))
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 			continue
 		case err != nil:
 			return nil, fmt.Errorf("list goal captures: trace %s: %w", id, err)
 		}
+		unreadable = append(unreadable, broken...)
 		for _, m := range captureMarks(t) {
 			ids[m.Capture] = true
 		}
@@ -65,7 +68,7 @@ func (c *GoalCaptures) List(ctx context.Context, goal domain.GoalID) ([]domain.C
 	if err != nil {
 		return nil, fmt.Errorf("list goal captures: %w", err)
 	}
-	return keepCaptures(all, ids), nil
+	return keepCaptures(all, ids), domain.NewUnreadableError(unreadable)
 }
 
 // captureMarks は、トレース t に付いたスナップショットのマークを返す。記録の途中（Result がない）なら空。

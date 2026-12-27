@@ -51,11 +51,13 @@ func (s captureService) ListCaptures(ctx context.Context, req *connect.Request[u
 	if s.store == nil {
 		return connect.NewResponse(&uiv1.ListCapturesResponse{}), nil
 	}
-	list, err := s.list(ctx, domain.GoalID(req.Msg.GetGoalId()))
+	list, unreadable, err := domain.SplitUnreadable(s.list(ctx, domain.GoalID(req.Msg.GetGoalId())))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.ListCapturesResponse{Captures: commonproto.Map(list, captureToProto)}), nil
+	return connect.NewResponse(&uiv1.ListCapturesResponse{
+		Captures: commonproto.Map(list, captureToProto), Unreadable: commonproto.Map(unreadable, unreadableToProto),
+	}), nil
 }
 
 // list は、goal が空なら目録のすべてを、空でなければそのゴールに結んだトレースに付いたものを返す。

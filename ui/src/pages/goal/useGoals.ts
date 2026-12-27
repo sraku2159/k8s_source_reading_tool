@@ -1,11 +1,11 @@
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useAction, useReloadable, type Loadable } from "../../api/loadable";
-import type { Goal } from "../../gen/ui/v1/ui_pb";
+import type { Goal, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { describeGoalError } from "./goals";
 
-/** ゴールの一覧の状態。並びはバックエンドのまま（書き換えた時刻の新しいものから）。 */
-export type GoalList = Loadable<{ goals: Goal[] }>;
+/** ゴールの一覧の状態。並びはバックエンドのまま（書き換えた時刻の新しいものから）。unreadable は、一覧に入っていない読めないゴール。 */
+export type GoalList = Loadable<{ goals: Goal[]; unreadable: Unreadable[] }>;
 
 const listFailure = (err: unknown) => describeGoalError("ゴールの一覧の取得", err);
 
@@ -16,7 +16,8 @@ const listFailure = (err: unknown) => describeGoalError("ゴールの一覧の�
 export function useGoals() {
   const { goals } = useApi();
   const fetch = useCallback(
-    (signal: AbortSignal) => goals.listGoals({}, { signal }).then((res) => ({ goals: res.goals })),
+    (signal: AbortSignal) =>
+      goals.listGoals({}, { signal }).then((res) => ({ goals: res.goals, unreadable: res.unreadable })),
     [goals],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);

@@ -34,6 +34,9 @@
 //     次に追記するときに切り詰める。追記は性能のために fsync しない（落ちたときは最後の数行を失いうる）。
 //   - 書き込み（AppendStep、Finish）は、トレースごとに meta.json の flock で排他にする。別の Store や別の
 //     プロセスが同じ保存先に書いても、完了したトレースにステップが足されることはない。
+//   - 読めないトレースは、読み出しでは消さず、書き換えもしない。List は、読めるトレースを domain.UnreadableError と一緒に返し、Get は
+//     そのトレースの domain.UnreadableError を返す。途中の行が壊れているときに、その行を飛ばして読むことはしない（処理の流れが
+//     途中で抜けたことに気づけなくなるため）。
 //   - 読み出しはロックを取らない。Get は result.json を steps.jsonl より先に読み、完了したトレースでは
 //     すべてのステップがそろった状態を返す。
 //
@@ -49,6 +52,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -405,13 +409,21 @@ func (s *Store) Get(ctx context.Context, id domain.TraceID) (domain.Trace, error
 	}
 	l, err := s.load(id)
 	if err != nil {
-		return domain.Trace{}, err
+		return domain.Trace{}, s.unreadable(id, err)
 	}
 	stored, err := decodeLines(l.steps, l.codec.step)
 	if err != nil {
-		return domain.Trace{}, fmt.Errorf("file trace store: trace %q: %s %w", id, stepsFile, err)
+		return domain.Trace{}, s.unreadable(id, fmt.Errorf("file trace store: trace %q: %s %w", id, stepsFile, err))
 	}
 	return withStoredSteps(l.trace, stored), nil
+}
+
+// unreadable は、トレース id を読めなかった理由 err を、domain.UnreadableError にして返す。トレースがなければ err をそのまま返す。
+func (s *Store) unreadable(id domain.TraceID, err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return domain.NewUnreadableError([]domain.Unreadable{{Kind: domain.UnreadableTrace, ID: string(id), Path: s.dir(id), Err: err}})
 }
 
 // decodeLines は、.jsonl の行を decode で読む。エラーには、何行目かを付ける。
@@ -511,7 +523,19 @@ func (s *Store) load(id domain.TraceID) (loaded, error) {
 	return loaded{trace: t, steps: lines, createdAt: m.CreatedAt, codec: c}, nil
 }
 
-// List は port.TraceStore を満たす。StartedAt が同じなら、あとに作ったものを先にする。
+// checkSteps は、記録の途中のトレース id のステップの行が JSON として読めるかを確かめる。壊れた行があると、途中で止まった記録を
+// 次の起動で完了できない（usecase.Recorder.FinishInterrupted）ので、一覧に「記録中」と出し続けないように、読めないものとして返す。
+func checkSteps(id domain.TraceID, lines [][]byte) error {
+	for i, line := range lines {
+		if !json.Valid(line) {
+			return fmt.Errorf("file trace store: trace %q: %s line %d is not JSON", id, stepsFile, i+1)
+		}
+	}
+	return nil
+}
+
+// List は port.TraceStore を満たす。StartedAt が同じなら、あとに作ったものを先にする。完了したトレースのステップの行は確かめないので、
+// steps.jsonl の行だけが壊れた完了したトレースは一覧に出て、Get が何行目を読めないかを返す。
 func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -525,6 +549,7 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 		createdAt time.Time
 	}
 	var items []item
+	var unreadable []domain.Unreadable
 	for _, e := range entries {
 		id := domain.TraceID(e.Name())
 		// 作っている途中の隠しディレクトリや、名前が ID の形でないものは数えない。
@@ -535,11 +560,15 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 			return nil, err
 		}
 		l, err := s.load(id)
+		if err == nil && l.trace.Result == nil {
+			err = checkSteps(id, l.steps)
+		}
 		if errors.Is(err, domain.ErrNotFound) {
 			continue // meta.json のないディレクトリはトレースではない。
 		}
 		if err != nil {
-			return nil, err
+			unreadable = append(unreadable, domain.Unreadable{Kind: domain.UnreadableTrace, ID: string(id), Path: s.dir(id), Err: err})
+			continue
 		}
 		// ステップは解釈せずに行を数える（バージョン 4 までの捨てた数のステップも数える）。
 		sum := l.trace.Summarize()
@@ -561,10 +590,11 @@ func (s *Store) List(ctx context.Context, filter domain.TraceFilter) ([]domain.T
 	for i, it := range items {
 		out[i] = it.summary
 	}
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
-// LoadValues は port.TraceStore を満たす。同じステップの ID の行が複数あれば、最後の行を返す。
+// LoadValues は port.TraceStore を満たす。同じステップの ID の行が複数あれば、最後の行を返す。どのステップのものか分からない壊れた行は
+// 飛ばして探し、見つからなければ、その行を読めないというエラーを返す（1行が壊れても、ほかのステップの値は読めるように）。
 func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.StepValues{}, err
@@ -577,13 +607,15 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 	if err != nil {
 		return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
+	missing := fmt.Errorf("file trace store: step %q of trace %q: %w", step, id, domain.ErrNotFound)
 	for i := len(lines) - 1; i >= 0; i-- {
 		// ステップの ID は、どのバージョンでも "step" の項目にあるので、値を解釈する前に比べる。
 		head, err := decodeJSON[struct {
 			Step domain.StepID `json:"step"`
 		}](lines[i])
 		if err != nil {
-			return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %s line %d: %w", id, valuesFile, i+1, err)
+			missing = fmt.Errorf("file trace store: values of step %q were not found; trace %q: %s line %d: %w", step, id, valuesFile, i+1, err)
+			continue
 		}
 		if head.Step != step {
 			continue
@@ -594,7 +626,7 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 		}
 		return v, nil
 	}
-	return domain.StepValues{}, fmt.Errorf("file trace store: step %q of trace %q: %w", step, id, domain.ErrNotFound)
+	return domain.StepValues{}, missing
 }
 
 // readLines は、改行で終わる行を返す。改行で終わらない末尾（追記の途中か、落ちて残った書きかけ）は含めない。

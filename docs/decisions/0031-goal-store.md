@@ -104,7 +104,8 @@ type GoalStore interface {
 	Create(ctx context.Context, g domain.Goal) (domain.GoalID, error)
 	// Get はゴールを返す。知らない ID には domain.ErrNotFound を返す。
 	Get(ctx context.Context, id domain.GoalID) (domain.Goal, error)
-	// List はゴールを UpdatedAt の新しいものから順に返す。
+	// List はゴールを UpdatedAt の新しいものから順に返す。読めないゴールがあれば、読めたゴールと一緒に
+	// *domain.UnreadableError を返す（2026-12-27）。
 	List(ctx context.Context) ([]domain.Goal, error)
 	// Update はゴールを g で置き換える。UpdatedAt は保存先が決める。知らない ID には domain.ErrNotFound を返す。
 	Update(ctx context.Context, g domain.Goal) error

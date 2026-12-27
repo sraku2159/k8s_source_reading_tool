@@ -18,6 +18,8 @@ type GoalStoreFixture struct {
 	Clock func(now time.Time)
 	// Reopen は、同じ保存先を開き直したものを返す（nil なら確かめない）。ファイルのディレクトリで、残したものが残ることを確かめる。
 	Reopen func(t *testing.T) port.GoalStore
+	// Break は、残してあるゴール id を読めなくする（ファイルを壊すなど）。
+	Break func(t *testing.T, id domain.GoalID)
 }
 
 func sampleGoal(title string) domain.Goal {
@@ -214,6 +216,30 @@ func RunGoalStore(t *testing.T, newFixture func(t *testing.T) GoalStoreFixture) 
 		if got, want := goalIDs(gs), []domain.GoalID{a, c, b}; !slices.Equal(got, want) {
 			t.Fatalf("List after updating %s = %v, want %v", a, got, want)
 		}
+	})
+
+	t.Run("ListWithAnUnreadableGoal", func(t *testing.T) {
+		f := newFixture(t)
+		t0 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+		var ids []domain.GoalID
+		for i, title := range []string{"a", "b", "c"} {
+			f.Clock(t0.Add(time.Duration(i) * time.Minute))
+			ids = append(ids, createGoal(t, f.Store, sampleGoal(title)))
+		}
+		f.Break(t, ids[1])
+		gs, err := f.Store.List(testContext(t))
+		expectUnreadable(t, err, domain.UnreadableGoal, ids[1], "List")
+		if got, want := goalIDs(gs), []domain.GoalID{ids[2], ids[0]}; !slices.Equal(got, want) {
+			t.Errorf("List = %v, want the readable goals %v", got, want)
+		}
+		if _, err := f.Store.Get(testContext(t), ids[1]); err == nil || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Get(unreadable) = %v, want an error other than ErrNotFound", err)
+		}
+		if d := createGoal(t, f.Store, sampleGoal("d")); slices.Contains(ids, d) {
+			t.Errorf("Create returned %s, want an ID no other goal uses", d)
+		}
+		_, err = f.Store.List(testContext(t))
+		expectUnreadable(t, err, domain.UnreadableGoal, ids[1], "List after Create")
 	})
 
 	t.Run("UpdateReplaces", func(t *testing.T) {

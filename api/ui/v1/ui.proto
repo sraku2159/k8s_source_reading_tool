@@ -758,6 +758,19 @@ message ListTracesRequest {
 }
 message ListTracesResponse {
   repeated TraceSummary traces = 1;
+  // unreadable は、保存先にあるのに読めないので traces に入っていないトレース。kind などの条件に合うかが分からないので、条件によらず入れる。
+  repeated Unreadable unreadable = 2;
+}
+
+// Unreadable は、保存先にあるのに読めないもの1つ（壊れている、知らないバージョンの形式など）。ツールは消さず、書き換えもしない。
+message Unreadable {
+  // kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）のどれか。
+  string kind = 1;
+  string id = 2;
+  // path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル）。
+  string path = 3;
+  // error は、読めなかった理由（英語）。
+  string error = 4;
 }
 
 // TraceSummary は、トレースの一覧に出す要約（domain.TraceSummary）。
@@ -823,6 +836,8 @@ enum TraceRetentionState {
   // RUNNING は、使われなくなったことがあるが、いま動いているクラスタのバージョンなので、まだ消えないトレース。別のバージョンに
   // 替えると SCHEDULED に戻り、期限を過ぎていればすぐに消える。
   TRACE_RETENTION_STATE_RUNNING = 4;
+  // HELD は、読めないゴールかトレースがあるので、いつ消えるかを決められないトレース。読めないものがなくなるまで、自動では消えない。
+  TRACE_RETENTION_STATE_HELD = 5;
 }
 
 message StartRecordingRequest {
@@ -1286,6 +1301,8 @@ message ListCapturesRequest {
 }
 message ListCapturesResponse {
   repeated Capture captures = 1;
+  // unreadable は、goal_id のゴールに結んだトレースのうち、読めないもの。これに付いたスナップショットは captures に入っていない。
+  repeated Unreadable unreadable = 2;
 }
 
 message DeleteCaptureRequest {
@@ -1302,6 +1319,9 @@ message EstimateCaptureSpaceResponse {
   repeated CaptureSpaceComponent components = 1;
   // functions は、詳しく記録する関数ごとの見積もり（警告の関数ごとの行）。コンポーネントと関数の名前の順。
   repeated CaptureSpaceFunction functions = 2;
+  // unreadable は、読めないゴールとトレース。1つでもあれば、どのスナップショットを残すかを確かめられないので、そのまま始めても
+  // 何も消さない（CaptureSpaceComponent.evict は空）。
+  repeated Unreadable unreadable = 3;
 }
 
 // CaptureSizeSource は、スナップショット1つの大きさ（M̂(c)、M̄(c)）をどのスナップショットから出したか。
@@ -1947,6 +1967,8 @@ message ListSourceEditsRequest {
 }
 message ListSourceEditsResponse {
   repeated SourceEdit edits = 1;
+  // unreadable は、保存先にあるのに読めないので edits に入っていないバージョン。
+  repeated Unreadable unreadable = 2;
 }
 
 message GetSourceEditRequest {
@@ -2043,6 +2065,8 @@ message GetGoalResponse {
 message ListGoalsRequest {}
 message ListGoalsResponse {
   repeated Goal goals = 1;
+  // unreadable は、保存先にあるのに読めないので goals に入っていないゴール。
+  repeated Unreadable unreadable = 2;
 }
 
 message UpdateGoalRequest {
@@ -2327,6 +2351,9 @@ message GetDiskUsageResponse {
   bool components_known = 6;
   // snapshots_error は、スナップショットの大きさを数えられなかった理由。数えられたら空。
   string snapshots_error = 7;
+  // unreadable は、読めないゴールとトレース。1つでもあれば、ゴールに結んだトレースのソースかを確かめられないので、どのバージョンの
+  // ソースも消せない（DiskVersion.keep の unreadable）。
+  repeated Unreadable unreadable = 8;
 }
 
 // DiskSpace は、保存先のディスクの大きさ（バイト、domain.DiskSpace）。free_bytes は、ツールが使える空き。
@@ -2354,6 +2381,7 @@ message DiskVersion {
   // keep は、消さずに残すものと、その理由（usecase.DiskKeep の値）。空なら、ビルドのキャッシュもソースも消せる。in-use は、
   // コンポーネントが使っているので何も消さない。unknown は、動いているコンポーネントがどのバージョンを使っているか
   // 分からないので何も消さない。goal-source は、ゴールに結んだトレースのソースなので、ビルドのキャッシュだけ消せる。
+  // unreadable は、読めないゴールかトレースがあり、goal-source かを確かめられないので、ビルドのキャッシュだけ消せる。
   string keep = 9;
 }
 

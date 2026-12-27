@@ -6,7 +6,6 @@
 //	<root>/
 //	  <参照先>/
 //	    .lock                  Save と Delete の排他に使う空のファイル（flock）
-//	    .seq                   最後に残したバージョンの seq（10進数）。同じ時刻のバージョンを並べるのに使う
 //	    versions/<バージョンの ID>.json バージョンの情報（中身を除く）。Save のときに1回だけ書く
 //	    blobs/<sha256>          書き換えたファイルの中身。同じ中身は1つだけ置く
 //
@@ -17,6 +16,7 @@
 //     書いても、Delete がほかのバージョンの使う中身を消すことはない。
 //   - 読み出し（Get、List、Export）はロックを取らない。Get は中身の SHA-256 と大きさを確かめ、合わなければエラーを返す。
 //   - バージョンの情報の source がそれを置いたディレクトリの名前と違えば、そのバージョンは読まずにエラーを返す。
+//   - 読めないバージョンは消さず、書き換えもしない。List は、読めるバージョンを domain.UnreadableError と一緒に返す。
 //   - Delete は、バージョンの情報を消せたら成功にする。どのバージョンも使わなくなった中身を消すのはそのあとで、消せなかった中身は
 //     次の Delete で消す。
 //
@@ -42,7 +42,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/seqfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	sourceeditv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/sourceedit/v1"
@@ -53,7 +52,6 @@ const (
 	formatVersion = 1
 
 	lockFileName = ".lock"
-	seqFileName  = ".seq"
 	versionsDir  = "versions"
 	blobsDir     = "blobs"
 	versionExt   = ".json"
@@ -185,19 +183,19 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 	return id, nil
 }
 
-// nextSeq は .seq の数に1を足して書き、その数を返す。ロックを持って呼ぶ。.seq がなければ 0 から数える。
-// バージョンの情報を書く前に進めるので、途中で落ちると番号が1つ飛ぶ（並びは変わらない）。
+// nextSeq は、残っているバージョンのどれよりも大きい番号を返す。同じ時刻に残したバージョンを並べるのに使う。ロックを持って呼ぶ。
+// 使うのは残っているバージョンどうしの並びだけなので、最後に使った番号は残さず、バージョンの情報から毎回求める
+// （前は .seq に残していて、それが壊れると Save がずっと失敗した）。読めないバージョンは並びに出ないので数えない。
 func nextSeq(dir string) (int64, error) {
-	path := filepath.Join(dir, seqFileName)
-	seq, err := seqfile.Read(path)
+	metas, _, err := domain.SplitUnreadable(readMetas(dir))
 	if err != nil {
-		return 0, fmt.Errorf("file source edits: %w", err)
+		return 0, err
 	}
-	seq++
-	if err := seqfile.Write(path, seq); err != nil {
-		return 0, fmt.Errorf("file source edits: write seq: %w", err)
+	var last int64
+	for _, m := range metas {
+		last = max(last, m.GetSeq())
 	}
-	return seq, nil
+	return last + 1, nil
 }
 
 // writeBlob は、中身のファイルがなければ書く。名前が中身のハッシュなので、あるものは同じ中身として書き直さない。
@@ -236,7 +234,7 @@ func (s *Store) readMeta(id domain.EditVersionID) (string, *sourceeditv1.Version
 	return "", nil, notFound(id)
 }
 
-// readMetaFile は、参照先のディレクトリ dir にあるバージョンの情報のファイルを1つ読み、形式とバージョン、ID、参照先を確かめる。
+// readMetaFile は、参照先のディレクトリ dir にあるバージョンの情報のファイルを1つ読み、形式とバージョン、ID、参照先、作者を確かめる。
 // ファイルがなければ fs.ErrNotExist を包んで返す。
 func readMetaFile(dir, path string) (*sourceeditv1.Version, error) {
 	data, err := os.ReadFile(path)
@@ -258,10 +256,24 @@ func readMetaFile(dir, path string) (*sourceeditv1.Version, error) {
 	if m.GetSource() != filepath.Base(dir) {
 		return nil, fmt.Errorf("file source edits: %s has source %q, want %q", path, m.GetSource(), filepath.Base(dir))
 	}
+	if authorOf(m) == "" {
+		return nil, fmt.Errorf("file source edits: version %s has author %v", m.GetId(), m.GetAuthor())
+	}
 	return m, nil
 }
 
+// authorOf は、バージョンの作者の種類を返す。知らない値なら空。
+func authorOf(m *sourceeditv1.Version) domain.EditAuthorKind {
+	for k, a := range authors {
+		if a == m.GetAuthor() {
+			return k
+		}
+	}
+	return ""
+}
+
 // readMetas は、参照先のディレクトリ dir にあるバージョンの情報をすべて読む。一時ファイルと、ID の形でない名前は読まない。
+// 読めないものがあれば、読めたものを domain.UnreadableError と一緒に返す。
 func readMetas(dir string) ([]*sourceeditv1.Version, error) {
 	entries, err := os.ReadDir(filepath.Join(dir, versionsDir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -271,43 +283,37 @@ func readMetas(dir string) ([]*sourceeditv1.Version, error) {
 		return nil, fmt.Errorf("file source edits: %w", err)
 	}
 	var metas []*sourceeditv1.Version
+	var unreadable []domain.Unreadable
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), versionExt)
 		if !ok || !validID(domain.EditVersionID(id)) {
 			continue
 		}
-		m, err := readMetaFile(dir, filepath.Join(dir, versionsDir, e.Name()))
+		path := filepath.Join(dir, versionsDir, e.Name())
+		m, err := readMetaFile(dir, path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // 読むあいだに Delete で消えた
 		}
 		if err != nil {
-			return nil, err
+			unreadable = append(unreadable, domain.Unreadable{Kind: domain.UnreadableEdit, ID: id, Path: path, Err: err})
+			continue
 		}
 		metas = append(metas, m)
 	}
-	return metas, nil
+	return metas, domain.NewUnreadableError(unreadable)
 }
 
 // fromMeta は、バージョンの情報を中身のない domain.EditVersion にする。
-func fromMeta(m *sourceeditv1.Version) (domain.EditVersion, error) {
-	var author domain.EditAuthorKind
-	for k, a := range authors {
-		if a == m.GetAuthor() {
-			author = k
-		}
-	}
-	if author == "" {
-		return domain.EditVersion{}, fmt.Errorf("file source edits: version %s has author %v", m.GetId(), m.GetAuthor())
-	}
+func fromMeta(m *sourceeditv1.Version) domain.EditVersion {
 	files := make([]domain.EditedFile, len(m.GetFiles()))
 	for i, f := range m.GetFiles() {
 		files[i] = domain.EditedFile{Path: f.GetPath()}
 	}
 	return domain.EditVersion{
 		ID: domain.EditVersionID(m.GetId()), Source: domain.SourceName(m.GetSource()), Commit: m.GetCommit(),
-		Parent: domain.EditVersionID(m.GetParent()), Files: files, Author: author, Note: m.GetNote(),
+		Parent: domain.EditVersionID(m.GetParent()), Files: files, Author: authorOf(m), Note: m.GetNote(),
 		CreatedAt: m.GetCreatedAt().AsTime(),
-	}, nil
+	}
 }
 
 // Get は port.SourceEdits.Get を満たす。
@@ -319,10 +325,7 @@ func (s *Store) Get(ctx context.Context, id domain.EditVersionID) (domain.EditVe
 	if err != nil {
 		return domain.EditVersion{}, err
 	}
-	v, err := fromMeta(m)
-	if err != nil {
-		return domain.EditVersion{}, err
-	}
+	v := fromMeta(m)
 	for i, f := range m.GetFiles() {
 		content, err := readBlob(dir, f)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -365,7 +368,7 @@ func (s *Store) List(ctx context.Context, source domain.SourceName) ([]domain.Ed
 	if checkSource(source) != nil {
 		return nil, nil // 受け付けない名前の参照先には、バージョンがない
 	}
-	metas, err := readMetas(s.sourceDir(source))
+	metas, unreadable, err := domain.SplitUnreadable(readMetas(s.sourceDir(source)))
 	if err != nil {
 		return nil, err
 	}
@@ -376,15 +379,11 @@ func (s *Store) List(ctx context.Context, source domain.SourceName) ([]domain.Ed
 		}
 		return int(b.GetSeq() - a.GetSeq())
 	})
-	list := make([]domain.EditVersion, 0, len(metas))
-	for _, m := range metas {
-		v, err := fromMeta(m)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, v)
+	list := make([]domain.EditVersion, len(metas))
+	for i, m := range metas {
+		list[i] = fromMeta(m)
 	}
-	return list, nil
+	return list, domain.NewUnreadableError(unreadable)
 }
 
 // Delete は port.SourceEdits.Delete を満たす。バージョンの情報を消してから、どのバージョンも使わなくなった中身を消す。

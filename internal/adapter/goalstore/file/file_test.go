@@ -35,6 +35,11 @@ func TestContract(t *testing.T) {
 			Store:  s,
 			Clock:  func(now time.Time) { s.now = func() time.Time { return now } },
 			Reopen: func(t *testing.T) port.GoalStore { return newStore(t, root) },
+			Break: func(t *testing.T, id domain.GoalID) {
+				if err := os.WriteFile(s.goalPath(id), []byte(`{"format": "kaidoku-dev/goal", "ver`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
 		}
 	})
 }
@@ -156,8 +161,9 @@ func TestUnknownFormatVersionIsAnError(t *testing.T) {
 	if _, err := s.Get(ctx, id); err == nil || errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Get of version 2 = %v, want a format error", err)
 	}
-	if _, err := s.List(ctx); err == nil {
-		t.Fatal("List with a version 2 goal = nil error, want a format error")
+	_, unreadable, err := domain.SplitUnreadable(s.List(ctx))
+	if err != nil || len(unreadable) != 1 || unreadable[0].ID != string(id) || unreadable[0].Path != filepath.Dir(path) {
+		t.Fatalf("List with a version 2 goal = unreadable %+v, %v, want %s at %s", unreadable, err, id, filepath.Dir(path))
 	}
 }
 

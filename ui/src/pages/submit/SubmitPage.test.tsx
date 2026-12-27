@@ -395,6 +395,24 @@ describe("SubmitPage", () => {
     );
   });
 
+  it("says that nothing is deleted when the space is short but a goal is unreadable", async () => {
+    const unreadable = [{ kind: "goal", id: "goal-2", path: "/work/goals/goal-2", error: "unexpected end" }];
+    const component = { component: "kube-controller-manager", upper: 30n, short: true, shortfall: 20n };
+    const functions = [{ component: "kube-controller-manager", function: "pkg.syncDeployment" }];
+    renderPage({
+      objects: fakeObjects().objects,
+      captures: { estimateCaptureSpace: () => ({ components: [component], functions, unreadable }) },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n" } });
+    toSendStep();
+    const warning = await screen.findByRole("alert", { name: "スナップショットの空きが足りません" });
+    expect(warning.textContent).toContain("このまま送っても何も消しません");
+    expect(warning.textContent).toContain("/work/goals/goal-2");
+    expect(warning.textContent).not.toContain("で消すスナップショット");
+  });
+
   it("does not ask the backend to delete snapshots when the space is enough", async () => {
     const fake = fakeObjects();
     renderPage({ objects: fake.objects });

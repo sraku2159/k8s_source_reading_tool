@@ -16,14 +16,17 @@ import (
 // 残す（domain.TraceResult.Interrupted）。記録はバックエンドの中で続けるので、強制終了したバックエンドの記録は、だれも終えない。
 // 残すと、画面には記録中と出続け、関数の入口で取ったスナップショットも、記録の途中のものとして空きを作るときに消せない。
 //
-// 記録を始める前に、1回だけ呼ぶ（始めたあとに呼ぶと、いまの記録も完了してしまう）。完了できないトレースがあっても、ほかは完了し、
-// エラーをまとめて返す。
+// 記録を始める前に、1回だけ呼ぶ（始めたあとに呼ぶと、いまの記録も完了してしまう）。読めないトレースと、完了できないトレースが
+// あっても、ほかは完了し、エラーをまとめて返す。
 func (r *Recorder) FinishInterrupted(ctx context.Context) error {
-	summaries, err := r.store.List(ctx, domain.TraceFilter{})
+	summaries, unreadable, err := domain.SplitUnreadable(r.store.List(ctx, domain.TraceFilter{}))
 	if err != nil {
 		return fmt.Errorf("list traces: %w", err)
 	}
 	var errs []error
+	for _, u := range unreadable {
+		errs = append(errs, fmt.Errorf("skip the unreadable trace %s: %w", u.ID, u.Err))
+	}
 	for _, s := range summaries {
 		if s.Finished {
 			continue

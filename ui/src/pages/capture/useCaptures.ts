@@ -1,12 +1,15 @@
 import { useCallback, useMemo } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { type Loadable, useAction, useReloadable } from "../../api/loadable";
-import type { Capture } from "../../gen/ui/v1/ui_pb";
+import type { Capture, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { type DumpReader, loadedValue } from "../dump/dumpReader";
 import { describeCaptureError } from "./captures";
 
-/** 関数の入口で取ったスナップショットの一覧の状態。並びはバックエンドのまま（取った時刻の古いものから）。 */
-export type CaptureList = Loadable<{ captures: Capture[] }>;
+/**
+ * 関数の入口で取ったスナップショットの一覧の状態。並びはバックエンドのまま（取った時刻の古いものから）。unreadable は、ゴールに結んだ
+ * トレースのうち、読めないもの（付いているスナップショットが分からないので、captures に入っていない）。
+ */
+export type CaptureList = Loadable<{ captures: Capture[]; unreadable: Unreadable[] }>;
 
 const listFailure = (err: unknown) => describeCaptureError("関数の入口で取ったスナップショットの一覧の取得", err);
 
@@ -18,7 +21,10 @@ const listFailure = (err: unknown) => describeCaptureError("関数の入口で�
 export function useCaptures(goalId = "") {
   const { captures } = useApi();
   const fetch = useCallback(
-    (signal: AbortSignal) => captures.listCaptures({ goalId }, { signal }).then((res) => ({ captures: res.captures })),
+    (signal: AbortSignal) =>
+      captures
+        .listCaptures({ goalId }, { signal })
+        .then((res) => ({ captures: res.captures, unreadable: res.unreadable })),
     [captures, goalId],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);

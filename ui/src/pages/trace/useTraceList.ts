@@ -1,12 +1,12 @@
 import { useCallback, useRef } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { type Loadable, useReloadable } from "../../api/loadable";
-import type { TraceSummary } from "../../gen/ui/v1/ui_pb";
+import type { TraceSummary, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { sortNewestFirst } from "./traceList";
 import { describeTraceError } from "./traceView";
 
-/** トレースの一覧の状態。 */
-export type TraceList = Loadable<{ traces: TraceSummary[] }>;
+/** トレースの一覧の状態。unreadable は、一覧に入っていない読めないトレース。 */
+export type TraceList = Loadable<{ traces: TraceSummary[]; unreadable: Unreadable[] }>;
 
 const failure = (err: unknown) => describeTraceError("トレースの一覧の取得", err);
 
@@ -21,7 +21,9 @@ export function useTraceList(kind: string): TraceList {
   const asked = useRef(new Set<string>());
   const fetch = useCallback(
     (signal: AbortSignal) =>
-      traces.listTraces({ kind }, { signal }).then((res) => ({ traces: sortNewestFirst(res.traces) })),
+      traces
+        .listTraces({ kind }, { signal })
+        .then((res) => ({ traces: sortNewestFirst(res.traces), unreadable: res.unreadable })),
     [traces, kind],
   );
   const { value: list, reload } = useReloadable(fetch, failure);

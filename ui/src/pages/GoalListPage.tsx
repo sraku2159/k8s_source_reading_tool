@@ -10,6 +10,7 @@ import { goalUrl, isValidTitle, subgoalProgress } from "./goal/goals";
 import { useGoals } from "./goal/useGoals";
 import { formatDateTime } from "../api/timestamp";
 import { FailureAlert } from "../ui/FailureAlert";
+import { UnreadableNotice } from "../ui/UnreadableNotice";
 
 /**
  * ゴールの一覧（docs/decisions/0023-goal-driven-reading.md の1）。確かめたいことを書いてゴールを立てると、そのゴールの
@@ -73,19 +74,31 @@ function GoalListView({ list }: { list: ReturnType<typeof useGoals>["list"] }) {
     case "failed":
       return <FailureAlert failure={list.failure} />;
     case "loaded":
-      if (list.goals.length === 0) {
-        return <EmptyState>ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</EmptyState>;
-      }
       return (
-        <Paper withBorder radius="sm">
-          <ol aria-label="ゴール" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {list.goals.map((g, i) => (
-              <GoalItem key={g.id} goal={g} first={i === 0} />
-            ))}
-          </ol>
-        </Paper>
+        <>
+          <UnreadableNotice items={list.unreadable} />
+          <ReadableGoals goals={list.goals} allRead={list.unreadable.length === 0} />
+        </>
       );
   }
+}
+
+/** 読めたゴールの一覧。allRead は、読めないゴールがないこと（1つも読めなかっただけなら「まだありません」とは出さない）。 */
+function ReadableGoals({ goals, allRead }: { goals: readonly Goal[]; allRead: boolean }) {
+  if (goals.length === 0) {
+    return allRead ? (
+      <EmptyState>ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</EmptyState>
+    ) : null;
+  }
+  return (
+    <Paper withBorder radius="sm">
+      <ol aria-label="ゴール" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {goals.map((g, i) => (
+          <GoalItem key={g.id} goal={g} first={i === 0} />
+        ))}
+      </ol>
+    </Paper>
+  );
 }
 
 function GoalItem({ goal, first }: { goal: Goal; first: boolean }) {

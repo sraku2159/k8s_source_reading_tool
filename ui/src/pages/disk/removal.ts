@@ -48,6 +48,7 @@ export function whyKept(keep: string): string | undefined {
   switch (keep) {
     case "":
     case "goal-source":
+    case "unreadable":
       return undefined;
     case "in-use":
       return "コンポーネントが使っているので、消せません";
@@ -56,9 +57,21 @@ export function whyKept(keep: string): string | undefined {
   }
 }
 
+/** 取り出したソースを残す理由（DiskVersion.keep ごと）。ソースも消せるなら undefined。 */
+export function whySourceKept(keep: string): string | undefined {
+  switch (keep) {
+    case "goal-source":
+      return "ゴールに結んだトレースのソースなので、取り出したソースは残します";
+    case "unreadable":
+      return "読めないゴールかトレースがあり、ゴールに結んだトレースのソースかを確かめられないので、取り出したソースは残します";
+    default:
+      return undefined;
+  }
+}
+
 /**
  * versions のうち selected に入っているものを消すときに、消えるものを決める。withSource なら、取り出したソースも消す。
- * ゴールに結んだトレースのソースは残し、ビルドのキャッシュだけを消す。消せなくなったバージョンは、選んでいても入れない。
+ * 残すソース（whySourceKept）は残し、ビルドのキャッシュだけを消す。消せなくなったバージョンは、選んでいても入れない。
  */
 export function planRemoval(
   versions: readonly DiskVersion[],
@@ -69,11 +82,11 @@ export function planRemoval(
     .filter((v) => selected.has(versionKey(v)) && whyKept(v.keep) === undefined)
     .map((v): RemovalItem => {
       const id = { source: v.source, commit: v.commit };
-      const goal = v.keep === "goal-source";
-      if (withSource && !goal) {
+      const sourceKept = whySourceKept(v.keep);
+      if (withSource && sourceKept === undefined) {
         return { version: v, removal: { kind: "source", ...id }, bytes: v.sourceBytes + v.cacheBytes };
       }
-      const note = withSource && goal ? "ゴールに結んだトレースのソースなので、取り出したソースは残します" : undefined;
+      const note = withSource ? sourceKept : undefined;
       return v.cacheBytes > 0n
         ? { version: v, removal: { kind: "build-cache", ...id }, bytes: v.cacheBytes, note }
         : { version: v, bytes: 0n, note: note ?? "ビルドのキャッシュはありません" };

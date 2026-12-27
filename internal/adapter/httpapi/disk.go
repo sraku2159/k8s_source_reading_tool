@@ -44,6 +44,7 @@ func (s diskService) GetDiskUsage(ctx context.Context, _ *connect.Request[uiv1.G
 		Others:     commonproto.Map(r.Others, diskEntryToProto),
 		UsedBytes:  r.Used(),
 		MeasuredAt: commonproto.TimeToProto(r.MeasuredAt),
+		Unreadable: commonproto.Map(r.Unreadable, unreadableToProto),
 
 		ComponentsKnown: r.ComponentsKnown,
 	}
