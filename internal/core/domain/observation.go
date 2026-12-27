@@ -204,12 +204,18 @@ func (e Event) Carried(values map[string]string) Event {
 	return e
 }
 
-// LostEvents は、観測した側が読み手の遅れで溜めきれずに捨てた数の通知。Count は1以上。
-// 追跡（TracerEvent）と接続の観測（NetEvent）のどちらも、捨てた位置にこれを流す。
+// LostEvents は、観測したのに届かなかったイベントの数の通知。追跡（TracerEvent）と接続の観測（NetEvent）のどちらも、抜けた位置に
+// これを流す。流すのは、観測した側が読み手の遅れで溜めきれずに捨てたときと、通信が切れたかデタッチに失敗して、すべて届いたかを
+// 確かめられなかったとき（LostUncounted）。Count は、分かっている数で、1以上。実際はそれより多いことがある。
 type LostEvents struct {
 	Component ComponentName
 	Time      time.Time
 	Count     int
+}
+
+// LostUncounted は、すべて届いたかを確かめられず、数の分からない通知を返す。Count は、いちばん小さい 1 にする。
+func LostUncounted(component ComponentName, at time.Time) LostEvents {
+	return LostEvents{Component: component, Time: at, Count: 1}
 }
 
 // Validate は、Count が1以上であることを確かめる。満たさないときは ErrInvalidArgument を包んで返す。

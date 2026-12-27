@@ -38,9 +38,11 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 		return nil, err
 	}
 	// 1回の停止に通知は1つで、Continue するまで次は来ないので、溜めるのは1つで足りる。
-	stream, err := boxagent.OpenStream(ctx, 1,
-		func(ctx context.Context) (<-chan domain.StopEvent, error) { return a.Stopped(ctx, id) },
-		func(ctx context.Context) error { return a.DetachDebug(ctx, id) })
+	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.StopEvent]{
+		Open:   func(ctx context.Context) (<-chan domain.StopEvent, error) { return a.Stopped(ctx, id) },
+		Detach: func(ctx context.Context) error { return a.DetachDebug(ctx, id) },
+		Buffer: 1,
+	})
 	if err != nil {
 		return nil, err
 	}

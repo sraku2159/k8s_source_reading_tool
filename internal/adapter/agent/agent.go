@@ -81,6 +81,7 @@ type TraceAPI interface {
 	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error)
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
 	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
+	// アタッチの側のチャネルがもう閉じていて、残りもなければ、通信の実装は domain.ErrNotFound を返す（続きがないことを知らせる）。
 	// 読まなかったイベントはアタッチの中に残り、溜めきれない分は Tracer が Lost で知らせる。
 	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。

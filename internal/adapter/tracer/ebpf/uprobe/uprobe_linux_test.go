@@ -291,3 +291,17 @@ func removeUprobe(name string) {
 	defer f.Close()
 	fmt.Fprintf(f, "-:%s\n", name)
 }
+
+// MaxProbes は、カーネルのマップに置ける数と同じ。
+func TestMaxProbesIsTheMapSize(t *testing.T) {
+	o := load(t)
+	set := func(i int) error { return o.Set(uint64(i), 0, uint32(i), 0, &expr.Program{}) }
+	for i := range uprobe.MaxProbes {
+		if err := set(i); err != nil {
+			t.Fatalf("Set %d of %d: %v", i+1, uprobe.MaxProbes, err)
+		}
+	}
+	if err := set(uprobe.MaxProbes); !errors.Is(err, unix.E2BIG) {
+		t.Errorf("Set over MaxProbes = %v, want E2BIG", err)
+	}
+}

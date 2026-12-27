@@ -9,11 +9,14 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/binfo"
+	debuggeragent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/delve"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/ptracer"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
@@ -175,6 +178,57 @@ func TestDelveDebuggerTargetExits(t *testing.T) {
 	}
 	if rest, _ := filepath.Glob(filepath.Join(parent, "*")); len(rest) != 0 {
 		t.Errorf("socket directory is left: %v", rest)
+	}
+}
+
+// streamCounter は、止まった通知のストリームを求められた回数を数えるエージェント。
+type streamCounter struct {
+	agent.API
+	asked atomic.Int32
+}
+
+func (c *streamCounter) Stopped(ctx context.Context, id agent.DebugID) (<-chan domain.StopEvent, error) {
+	c.asked.Add(1)
+	return c.API.Stopped(ctx, id)
+}
+
+// エージェント越しでも、対象が終わるとバックエンドの側の Stopped が閉じ、通知を求め直し続けない。
+func TestStoppedEndsAcrossTheAgentWhenTheTargetExits(t *testing.T) {
+	tg := startTarget(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	component := tg.process.Component
+	a, err := agent.New(agent.Config{
+		Components: []domain.ComponentName{component},
+		Debugger:   newDebugger(t, t.TempDir()),
+		Runtime:    targetRuntime{process: tg.process},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Start(ctx, component); err != nil {
+		t.Fatal(err)
+	}
+	counter := &streamCounter{API: a}
+	d := debuggeragent.New(map[domain.ComponentName]agent.API{component: agentrpctest.Serve(t, counter)})
+	s, err := d.Attach(ctx, tg.process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tg.stdin.Close() // 対象は標準入力の終わりで終わる
+	select {
+	case _, ok := <-s.Stopped():
+		if ok {
+			t.Fatal("unexpected stop")
+		}
+	case <-time.After(contract.WaitTimeout):
+		t.Errorf("Stopped was not closed after the target exited")
+	}
+	if got := counter.asked.Load(); got > 2 {
+		t.Errorf("the agent was asked for the stops %d times, want at most 2", got)
+	}
+	if err := s.Detach(ctx); err != nil {
+		t.Errorf("Detach after the target exited: %v", err)
 	}
 }
 
