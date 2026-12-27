@@ -27,15 +27,20 @@ type DetailedFunctionLister interface {
 // captureRun は、1回の記録でアタッチしたスナップショットのアタッチ（port.CaptureSession）と、届いたマークを持つ。
 // スナップショットは記録の付け足しで、アタッチや計画に失敗しても記録は止めない（スナップショットを取らなかったマークを残す）。
 type captureRun struct {
-	// sessions は、アタッチしたもの。tried は、アタッチを試したプロセス（失敗したものも含む）。同じプロセスの起動が二度知らされても、
-	// 取らなかったマークを重ねない。どちらも、記録の途中にアタッチすることがあるので、追跡のセッションと同じく Recording.mu で守る。
+	// sessions は、アタッチしたもの（終わったプロセスのものは、closeEnded が除いて外す）。tried は、アタッチを試したプロセス（失敗した
+	// ものも含む）。同じプロセスの起動が二度知らされても、取らなかったマークを重ねない。どちらも、記録の途中にアタッチすることがあるので、追跡のセッションと同じく Recording.mu で守る。
 	sessions []captureAttachment
 	tried    []domain.Process
 
-	// mu は、下のマークを守る。
+	// closing は、終わったプロセスのアタッチを外している途中の goroutine（closeEnded）。Recording.mu を持って、Stop を始める前に足す。
+	closing sync.WaitGroup
+
+	// mu は、下のものを守る。
 	mu    sync.Mutex
 	marks []domain.CaptureMark
 	skips []domain.CaptureSkipMark
+	// closeErrs は、終わったプロセスのアタッチを外せなかったエラー。通知がすべて届いたか分からないので、close が返す。
+	closeErrs []error
 }
 
 // captureAttachment は、component のプロセス1つへのスナップショットのアタッチ。done は、通知を読み終えたら閉じる。
@@ -199,30 +204,48 @@ func (rec *Recording) untried(ts []captureTarget) []captureTarget {
 }
 
 // closeEnded は、ts のコンポーネントにもうあるアタッチを外し、当たっていたスナップショットの保存が終わって、通知を読み終えるまで、
-// captureSettleLimit を上限に待つ。Cluster はコンポーネントごとにプロセスを1つだけ動かし、前のものを止めてから次を起動するので、
+// captureSettleLimit を上限に待つ。上限が過ぎても、外すのと通知を読むのは裏で続け、あとから届いたスナップショットもマークにする（終わるのは
+// close が待つ）。Cluster はコンポーネントごとにプロセスを1つだけ動かし、前のものを止めてから次を起動するので、
 // 新しいプロセスにアタッチするときには、前のアタッチのプロセスはもうない。終わるのを待つだけにしないのは、デバッガが付いていて
 // スナップショットを止めていたアタッチは、プロセスが終わっても閉じないため。
 func (rec *Recording) closeEnded(ctx context.Context, ts []captureTarget) {
 	rec.mu.Lock()
-	ended := slices.DeleteFunc(slices.Clone(rec.captures.sessions), func(s captureAttachment) bool {
-		return !slices.ContainsFunc(ts, func(t captureTarget) bool { return t.process.Component == s.component })
-	})
-	rec.mu.Unlock()
-	if len(ended) == 0 {
+	if rec.closed {
+		rec.mu.Unlock()
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, captureSettleLimit)
+	var ended, kept []captureAttachment
+	for _, s := range rec.captures.sessions {
+		if slices.ContainsFunc(ts, func(t captureTarget) bool { return t.process.Component == s.component }) {
+			ended = append(ended, s)
+		} else {
+			kept = append(kept, s)
+		}
+	}
+	rec.captures.sessions = kept
+	for _, s := range ended {
+		rec.captures.closing.Go(func() { rec.captures.closeEnded(context.WithoutCancel(ctx), s) })
+	}
+	rec.mu.Unlock()
+	settled, cancel := context.WithTimeout(ctx, captureSettleLimit)
 	defer cancel()
 	for _, s := range ended {
-		if err := s.Close(ctx); err != nil {
-			rec.r.onError(fmt.Errorf("close the capture of the ended %s: %w", s.component, err))
-		}
 		select {
 		case <-s.done:
-		case <-ctx.Done():
+		case <-settled.Done():
 			return
 		}
 	}
+}
+
+// closeEnded は、終わったプロセスのアタッチ s を外し、残りの通知を読み終える。外せなければ、そのエラーを覚える。
+func (run *captureRun) closeEnded(ctx context.Context, s captureAttachment) {
+	if err := s.Close(ctx); err != nil {
+		run.mu.Lock()
+		run.closeErrs = append(run.closeErrs, fmt.Errorf("close the capture of the ended %s: %w", s.component, err))
+		run.mu.Unlock()
+	}
+	<-s.done
 }
 
 // followCapture は、s の通知を読んでマークにする読み手を始める。Stop を始めていれば始めずに false を返す。
@@ -293,8 +316,9 @@ func (run *captureRun) result() ([]domain.CaptureMark, []domain.CaptureSkipMark)
 	return slices.Clone(run.marks), slices.Clone(run.skips)
 }
 
-// close は、sessions をすべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外す。sessions は、Stop を始めたあとに
-// Recording.mu を持って写した run.sessions（そのあとは増えない）。
+// close は、sessions をすべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外す。記録の途中に外し始めたもの
+// （closeEnded）が終わるのも待ち、そのエラーも返す。sessions は、Stop を始めたあとに Recording.mu を持って写した run.sessions
+// （そのあとは増えない）。
 func (run *captureRun) close(ctx context.Context, sessions []captureAttachment) error {
 	var errs []error
 	for _, s := range sessions {
@@ -305,7 +329,10 @@ func (run *captureRun) close(ctx context.Context, sessions []captureAttachment) 
 	for _, s := range sessions {
 		<-s.done
 	}
-	return errors.Join(errs...)
+	run.closing.Wait()
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return errors.Join(append(errs, run.closeErrs...)...)
 }
 
 // linkCaptureMarks は、マークごとに同じ呼び出しを観測したステップ（domain.LinkCaptureStep）を入れ、At の順に並べて

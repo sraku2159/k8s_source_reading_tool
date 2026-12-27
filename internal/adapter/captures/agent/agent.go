@@ -12,6 +12,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -21,6 +22,10 @@ import (
 // bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.Attachment）。受信側が遅いときに
 // 取らないのは Box の中の実装で、domain.CaptureBusy で知らせる。
 const bufferSize = 64
+
+// detachTimeout は、エージェントがアタッチを外すのを待つ上限。外すときは、もう取ったスナップショット（多くて forkcapture.DefaultPending
+// と1つ）の保存を待つ。1つは1秒もかからない（docs/decisions/0019-detailed-functions.md）。
+const detachTimeout = 2 * time.Minute
 
 // Agent は、Captures が使うエージェントの操作。取ったスナップショットは CaptureAPI で開き、SnapshotViewAPI で読む。
 type Agent interface {
@@ -65,9 +70,10 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 		return nil, boxagent.InComponent(p.Component, err)
 	}
 	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.CaptureEvent]{
-		Open:   func(ctx context.Context) (boxagent.Feed[domain.CaptureEvent], error) { return a.CaptureEvents(ctx, id) },
-		Detach: func(ctx context.Context) error { return a.DetachCapture(ctx, id) },
-		Buffer: bufferSize,
+		Open:          func(ctx context.Context) (boxagent.Feed[domain.CaptureEvent], error) { return a.CaptureEvents(ctx, id) },
+		Detach:        func(ctx context.Context) error { return a.DetachCapture(ctx, id) },
+		Buffer:        bufferSize,
+		DetachTimeout: detachTimeout,
 	})
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
