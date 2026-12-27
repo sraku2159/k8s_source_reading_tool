@@ -4,7 +4,13 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { traces } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
-import { deleteDeployments, firstStepOf, snapshotWhileSubmitting, submitAndWait, tryCall } from "./support/detail";
+import {
+  deleteDeployments,
+  deleteSnapshots,
+  firstStepOf,
+  snapshotWhileSubmitting,
+  submitAndWait,
+} from "./support/detail";
 import { components } from "./support/env";
 import { GoalBox, openGoalPage } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
@@ -243,7 +249,7 @@ test("見た目: スナップショットの中身", async ({ page, request }) =
     await expect(page.getByLabel("goroutine の数")).toContainText("goroutine は", { timeout: 5 * 60_000 });
     await shoot(page, "snapshot-dump", () => settled(page));
   } finally {
-    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
+    await deleteSnapshots(request, [snapshotId]);
   }
   expect(errors).toEqual([]);
 });

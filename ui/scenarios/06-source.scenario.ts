@@ -24,12 +24,16 @@ import {
   sourceLine,
   sourcePane,
 } from "./support/source";
+import { rpc } from "./support/rpc";
 
 const component = "kube-controller-manager";
 
 /** その行を変更した PR に書かれた KEP を、調べていないか（GitHub のトークンがないとき）。 */
 async function lineKepsSkipped(request: APIRequestContext, path: string, line: number): Promise<boolean> {
-  const res = await call<{ kepsSkipped?: boolean }>(request, "SourceService", "GetLineInfo", { component, path, line });
+  const res = await call<{ kepsSkipped?: boolean }>(
+    request,
+    rpc("SourceService", "GetLineInfo", { component, path, line: BigInt(line) }),
+  );
   return res.kepsSkipped ?? false;
 }
 
@@ -120,11 +124,14 @@ async function openSyncDeploymentStep(page: Page, traceId: string) {
 
 /** 作った Deployment を消す。消す送信で新しい記録を始めない（ほかの行の送信のトレースを妨げない）。 */
 async function removeDeployment(request: APIRequestContext, name: string) {
-  await call(request, "ObjectService", "SubmitObject", {
-    operation: "delete",
-    manifest: deployment(name),
-    withoutRecording: true,
-  });
+  await call(
+    request,
+    rpc("ObjectService", "SubmitObject", {
+      operation: "delete",
+      manifest: deployment(name),
+      withoutRecording: true,
+    }),
+  );
 }
 
 test.describe("ソースコードの閲覧と周辺情報", () => {

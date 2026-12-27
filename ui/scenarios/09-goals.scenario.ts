@@ -3,8 +3,8 @@
 // 「このゴールで読む」を押すとブレークポイントと観測する箇所が替わるので、始める前に読んでいたゴールに最後に戻す（support/goals.ts）。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readCenter } from "../e2e/tests/readScreen";
-import { call } from "./support/api";
-import { breakpointIds, deleteDeployments, releaseBreakpoints, snapshotIds, tryCall } from "./support/detail";
+import { call, cleanUp } from "./support/api";
+import { breakpointIds, deleteDeployments, deleteSnapshots, releaseBreakpoints, snapshotIds } from "./support/detail";
 import { componentSelect, locationInput } from "./support/detailPage";
 import {
   currentGoalId,
@@ -25,6 +25,7 @@ import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
 import { chooseOperation, editorLines, formField, kindSelect, pressSubmit } from "./support/submit";
 import { getTrace, recording, waitFinished, waitForTraceOf, waitIdle } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 
@@ -404,7 +405,7 @@ test("[197][200] 「やめる」を押すと、ブレークポイントと観測
   await readGoal(page, id);
   await placeBreakpoint(page, kcm, quietFn);
   await expect(placed(page)).toContainText("設定済み");
-  await call(request, "ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed });
+  await call(request, rpc("ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed }));
   expect(await unsavedProbeChanges(request)).toEqual([`kube-scheduler ${removed}`]);
 
   // ゴールのページのボタンでやめる。
@@ -481,17 +482,20 @@ test("[199] 知らないゴールを開くと、理由を出す", async ({ page 
 test("[198] 「このゴールで読む」を押すと外れる観測する箇所を知らせ、変更を外して読む", async ({ page, request }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await call(request, "GoalService", "LeaveGoal");
+  await call(request, rpc("GoalService", "LeaveGoal"));
   expect(await currentGoalId(request)).toBeUndefined();
 
   const probe = testName("probe");
   const removed = "scheduler-scheduling-cycle";
   const id = await goals.create(request, { title: testName("unsaved") });
   try {
-    await call(request, "ProbeService", "SetProbe", {
-      definition: { id: probe, component: kcm, function: quietFn, stepKind: "scenario-added" },
-    });
-    await call(request, "ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed });
+    await call(
+      request,
+      rpc("ProbeService", "SetProbe", {
+        definition: { id: probe, component: kcm, function: quietFn, stepKind: "scenario-added" },
+      }),
+    );
+    await call(request, rpc("ProbeService", "RemoveProbe", { component: "kube-scheduler", id: removed }));
 
     await openGoalPage(page, id);
     const notice = page.getByLabel("このゴールで読むと外れる観測する箇所");
@@ -510,8 +514,8 @@ test("[198] 「このゴールで読む」を押すと外れる観測する箇�
     await expect.poll(() => currentGoalId(request)).toBe(id);
     expect(await unsavedProbeChanges(request)).toEqual([]);
   } finally {
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id: probe });
-    await tryCall(request, "ProbeService", "RestoreProbe", { component: "kube-scheduler", id: removed });
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id: probe }));
+    await cleanUp(request, rpc("ProbeService", "RestoreProbe", { component: "kube-scheduler", id: removed }));
   }
   expect(errors).toEqual([]);
 });
@@ -558,9 +562,7 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
     expect(await snapshotIds(request)).not.toContain(snapshot);
     expect((await getGoal(request, a)).snapshots ?? []).toEqual([]);
   } finally {
-    for (const id of taken) {
-      await tryCall(request, "SnapshotService", "DeleteSnapshot", { id });
-    }
+    await deleteSnapshots(request, taken);
   }
   expect(errors).toEqual([]);
 });

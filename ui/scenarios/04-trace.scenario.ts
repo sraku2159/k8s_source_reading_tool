@@ -26,6 +26,7 @@ import {
   type StepJson,
   type TraceJson,
 } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 /** このファイルで作った Deployment。各テストのあとに消す。 */
 const created: string[] = [];
@@ -376,7 +377,7 @@ test("kubectl apply で Deployment を送信する", async ({ page, request }) =
 
   // kubectl は送信を待たない記録（StartRecording）に入れる。記録を始めてから kubectl apply で送る。
   await waitIdle(request);
-  const { traceId } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  const { traceId } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   expect(traceId).toBeTruthy();
   kubectl(["apply", "-f", "-"], deployment(fromKubectl, 3));
   created.push(fromKubectl);

@@ -20,6 +20,7 @@ import { components } from "./support/env";
 import { GoalBox, submitForGoal } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, openOverview, testName } from "./support/page";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 const apiserver = "kube-apiserver";
@@ -290,9 +291,12 @@ interface GateJson {
 
 const gatesOf = async (request: APIRequestContext) =>
   (
-    await call<{ featureGates?: GateJson[] }>(request, "ClusterService", "GetComponentSettings", {
-      component: apiserver,
-    })
+    await call<{ featureGates?: GateJson[] }>(
+      request,
+      rpc("ClusterService", "GetComponentSettings", {
+        component: apiserver,
+      }),
+    )
   ).featureGates ?? [];
 
 test("[71][73] feature gate を名前と KEP の番号で絞り込み、固定された gate は変えられない", async ({

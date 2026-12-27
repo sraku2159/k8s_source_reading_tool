@@ -62,6 +62,10 @@ npx playwright test -c playwright.scenarios.config.ts -g "replicas: 3 の Deploy
 - 設定値、feature gate、ブレークポイント、詳しく記録する関数、観測する箇所は、シナリオの終わりに元に戻す。
 - シナリオが作るもの（Deployment、CRD、ゴール、足した観測する箇所）の名前は `check9-` で始め、終わりに消す。前からあるゴール、トレース、
   オブジェクトは変えない。トレースは消す API がないので残る。
+- 後始末の API の呼び出し（`support/api.ts` の `cleanUp`）が失敗すると、残りの後始末を続けたうえで、そのシナリオを失敗にする。
+  レポートに「後始末に失敗しました。」と、呼び出しと応答が出るので、残ったもの（スナップショットなど）を画面から消す。
+- API は `support/rpc.ts` の `rpc` で要求を作って呼ぶ。サーバーは知らない項目を黙って捨てるので、項目の名前の間違いは
+  `npm run typecheck` で見つける。
 - etcd のデータを消すシナリオは `erase/` に分けた。前からあるオブジェクトもすべて消えるので、バックアップを取ってから
   `KAIDOKU_ERASE_DATA=1 npx playwright test -c playwright.scenarios.config.ts` で回す（このときは `erase/` だけが動く）。
 - 名前の先頭の `[番号]` は、画面と操作の一覧（2026-12-25 に作った251項目）の番号。
