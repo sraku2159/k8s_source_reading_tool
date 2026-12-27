@@ -137,7 +137,7 @@ type recordingControl struct {
 }
 
 func (r recordingControl) Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error) {
-	return r.tracing.Start(ctx, traceHeader(object, r.cluster.Targets(), r.cluster.ComponentSettings))
+	return r.tracing.Start(ctx, runningTraceHeader(object, r.cluster))
 }
 
 func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
@@ -217,7 +217,7 @@ type overheadRecording struct {
 func (r overheadRecording) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
 func (r overheadRecording) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
-	return r.tracing.StartHeld(ctx, traceHeader(header.Object, r.cluster.Targets(), r.cluster.ComponentSettings))
+	return r.tracing.StartHeld(ctx, runningTraceHeader(header.Object, r.cluster))
 }
 
 func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) error {
@@ -226,6 +226,12 @@ func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) err
 
 func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
 	return r.tracing.Stop(ctx)
+}
+
+// runningTraceHeader は、動いているプロセスの記録の見出しを作る。参照先も設定値も、そのプロセスを起動したときのものにする。最後の
+// ビルドのもの（ComponentSettings）は、次のビルドに成功してから前のプロセスを止め終わるまで、動いているプロセスと違う。
+func runningTraceHeader(object domain.SubmittedObject, cluster *usecase.Cluster) domain.TraceHeader {
+	return traceHeader(object, cluster.Targets(), cluster.LaunchedSettings)
 }
 
 // traceHeader は、トレースの見出しを作る。Sources には、コンポーネントごとの参照先をすべて入れる。代表の参照先は

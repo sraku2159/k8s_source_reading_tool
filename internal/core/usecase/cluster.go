@@ -340,6 +340,13 @@ func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 	return c.state.componentSettings(name)
 }
 
+// LaunchedSettings は、name を最後に起動したときの設定値を返す。ComponentSettings は、次のビルドに成功すると、前のプロセスを止め
+// 終わる前に新しくなるので、動いているプロセス（Targets）の設定値はこちらで引く。起動していなければ、空の設定値を返す。操作の途中
+// でも待たずに読める。返した値を書き換えても Cluster には響かない。
+func (c *Cluster) LaunchedSettings(name domain.ComponentName) domain.Settings {
+	return c.state.launchedSettings(name)
+}
+
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
 // （要件の「各コンポーネントについて、使っている参照先と、その参照先を選んだ根拠を UI で確認できます」）。
 // すべてのコンポーネントのビルドに成功した Start で全体を置き換え、そのあとの Rebuild と RebuildEdited は、

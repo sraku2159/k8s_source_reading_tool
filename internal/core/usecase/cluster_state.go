@@ -28,10 +28,10 @@ type clusterState struct {
 	settings map[domain.ComponentName]domain.Settings
 	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。
 	started map[domain.ComponentName]startedProcess
-	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。sources は、次のビルドに成功すると、前の
-	// プロセスを止める前に新しくなるので、プロセスのソースはこちらで引く。started と違い、止めても残す（止められなかった
+	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのビルド。sources と settings は、次のビルドに成功すると、
+	// 前のプロセスを止める前に新しくなるので、プロセスのソースと設定値はこちらで引く。started と違い、止めても残す（止められなかった
 	// プロセスのソースも分かるように）。
-	launched map[domain.ComponentName]domain.PreparedSource
+	launched map[domain.ComponentName]launchedBuild
 	// processes は、コンポーネントごとに、いまの sources と settings のビルドを起動したプロセスのうち、最後のもの。止めても残し、
 	// ソースを変えると消す。起動し直したバイナリが sources のものかを確かめるのと、LastStart に残すのに使う。
 	processes map[domain.ComponentName]domain.Process
@@ -58,6 +58,12 @@ type startedProcess struct {
 	restartFailed bool
 }
 
+// launchedBuild は、起動したプロセスのビルドの、ソースと設定値。
+type launchedBuild struct {
+	source   domain.PreparedSource
+	settings domain.Settings
+}
+
 // finishedBuild は、成功したビルド。
 type finishedBuild struct {
 	// id は計画の ID（domain.BuildPlan.ID）。
@@ -76,7 +82,7 @@ func newClusterState(last LastStart) *clusterState {
 		builds:          map[domain.ComponentName]finishedBuild{},
 		settings:        map[domain.ComponentName]domain.Settings{},
 		started:         map[domain.ComponentName]startedProcess{},
-		launched:        map[domain.ComponentName]domain.PreparedSource{},
+		launched:        map[domain.ComponentName]launchedBuild{},
 		processes:       map[domain.ComponentName]domain.Process{},
 		failures:        map[domain.ComponentName]ProcessFailure{},
 		unfinishedStops: map[domain.ComponentName]string{},
@@ -196,7 +202,7 @@ func (s *clusterState) restore(last LastStart, running map[domain.ComponentName]
 		s.processes[v.Component] = p
 		if running[v.Component] {
 			s.started[v.Component] = startedProcess{process: p}
-			s.launched[v.Component] = v.Source
+			s.launched[v.Component] = launchedBuild{source: v.Source, settings: cloneSettings(last.Components[v.Component].Settings)}
 		}
 	}
 }
@@ -261,14 +267,14 @@ func (s *clusterState) targets() []Target {
 	var out []Target
 	for _, v := range s.sources {
 		if p, ok := s.started[v.Component]; ok && !p.restartFailed {
-			src := s.launched[v.Component].Build
+			src := s.launched[v.Component].source.Build
 			out = append(out, Target{Process: p.process, Source: src.Resolved, Edit: src.Edit})
 		}
 	}
 	return out
 }
 
-// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースを覚える。通知（notify）は送らない。呼び出し側が、
+// setStarted は、name のプロセス p を追跡の対象に入れ、そのソースと設定値を覚える。通知（notify）は送らない。呼び出し側が、
 // ClusterConfig.BeforeRun のあとに送るため。
 func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	s.mu.Lock()
@@ -276,7 +282,7 @@ func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	s.started[name] = startedProcess{process: p}
 	s.processes[name] = p
 	if ps, ok := sourceOf(s.sources, name); ok {
-		s.launched[name] = ps
+		s.launched[name] = launchedBuild{source: ps, settings: cloneSettings(s.settings[name])}
 	}
 }
 
@@ -316,13 +322,20 @@ func (s *clusterState) launchedSources(names []domain.ComponentName) (sources []
 	defer s.mu.Unlock()
 	known = true
 	for _, name := range names {
-		if ps, ok := s.launched[name]; ok {
-			sources = append(sources, ComponentSource{Component: name, Source: ps})
+		if b, ok := s.launched[name]; ok {
+			sources = append(sources, ComponentSource{Component: name, Source: b.source})
 		} else {
 			known = false
 		}
 	}
 	return cloneSources(sources), known
+}
+
+// launchedSettings は、name を最後に起動したビルドの設定値を返す。起動していなければ空の設定値。
+func (s *clusterState) launchedSettings(name domain.ComponentName) domain.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cloneSettings(s.launched[name].settings)
 }
 
 // fit は、name の最後の起動での、引数の渡し方と合わせた結果を返す。まだ起動していなければ false。
