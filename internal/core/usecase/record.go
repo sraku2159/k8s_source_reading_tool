@@ -77,6 +77,9 @@ type Recorder struct {
 	captures      port.Captures
 	detailed      DetailedFunctionLister
 	captureBudget int64
+
+	// left は、記録を終えるときに外せなかったアタッチ。次の記録を始めるときに外し直す。
+	left leftAttachments
 }
 
 // NewRecorder は Recorder を返す。入力に欠けがあれば error を返す。
@@ -342,6 +345,9 @@ func (r *Recorder) Start(ctx context.Context, header domain.TraceHeader, targets
 // 接続の観測をすべてにアタッチし、置けなかった定義をすべての分だけ見出しに書く。接続の観測はプロセスではなくコンテナの
 // ネットワークを見るので、まだ起動していないコンポーネントを含めてよい。
 func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets, all []Target) (*Recording, error) {
+	if err := r.left.detach(ctx); err != nil {
+		r.onError(err)
+	}
 	detailed := r.detailedFunctions()
 	fitted := make([]domain.FittedProbes, len(targets))
 	for i, t := range targets {
@@ -977,11 +983,13 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	var detachErr error
 	for _, b := range sessions {
 		if err := b.s.Detach(ctx); err != nil {
+			rec.r.left.add(b.s)
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach: %w", err))
 		}
 	}
 	for _, s := range nets {
 		if err := s.Detach(ctx); err != nil {
+			rec.r.left.add(s)
 			detachErr = errors.Join(detachErr, fmt.Errorf("detach net observer: %w", err))
 		}
 	}
