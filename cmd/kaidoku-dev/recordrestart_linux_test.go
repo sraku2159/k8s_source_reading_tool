@@ -33,12 +33,15 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// leaderSource は、1回めの起動では main.handle を2回呼んでから自分で終わり（リーダーを失ったときの代わり）、2回めの起動では
-// 5回呼んで動き続けるプログラム。
+// leaderSource は、gate のファイルができるのを待ってから、1回めの起動では main.handle を2回呼んで自分で終わり（リーダーを失ったときの
+// 代わり）、2回めの起動では5回呼んで動き続けるプログラム。待つ前に、祖先でないプロセスのアタッチを許す（PR_SET_PTRACER_ANY）。Yama の
+// ptrace_scope が 1 のマシン（GitHub のランナーなど）で、root でなくてもヘルパーがアタッチできるようにするため。本番のコンテナでは
+// CAP_SYS_PTRACE でアタッチするので要らない。
 const leaderSource = `package main
 
 import (
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -48,7 +51,16 @@ var handled int
 func handle(n int) { handled += n }
 
 func main() {
-	marker := os.Args[1]
+	marker, gate := os.Args[1], os.Args[2]
+	syscall.RawSyscall(syscall.SYS_PRCTL, 0x59616d61, ^uintptr(0), 0)
+	os.WriteFile(gate+".waiting", nil, 0o600)
+	for {
+		if _, err := os.Stat(gate); err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	os.Remove(gate)
 	_, err := os.Stat(marker)
 	if err != nil {
 		os.WriteFile(marker, nil, 0o600)
@@ -90,19 +102,20 @@ func (r *runningTargets) Targets() []usecase.Target {
 }
 
 // 記録の途中に自分で終わって起動し直したコンポーネントでも、詳しく記録する関数のスナップショットを取り続け、回数は起動し直しの前と
-// 合わせて数える。本物のプロセスを、最初の命令の前で待たせて、本物の ptrace のヘルパーをアタッチする。追跡だけはフェイクを使う
+// 合わせて数える。本物のプロセスを、関数を呼ぶ前に待たせて、本物の ptrace のヘルパーをアタッチする。追跡だけはフェイクを使う
 // （eBPF は root と tracefs が要り、ここで確かめるスナップショットとは関係しないため）。
 func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 	const leader = domain.ComponentName("leader")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	src, dir := t.TempDir(), t.TempDir()
+	gate := filepath.Join(dir, "gate")
 	for name, content := range map[string]string{"go.mod": "module example.invalid/leader\n\ngo 1.22\n", "main.go": leaderSource} {
 		if err := os.WriteFile(filepath.Join(src, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	catalog, err := catalogfake.New(domain.ComponentDefinition{Name: leader, Args: []string{filepath.Join(dir, "marker")}})
+	catalog, err := catalogfake.New(domain.ComponentDefinition{Name: leader, Args: []string{filepath.Join(dir, "marker"), gate}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +149,7 @@ func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := startHeld(t, ctx, runtime, leader)
+	first := startWaiting(t, ctx, runtime, leader, gate)
 	targets := &runningTargets{}
 	targets.set(usecase.Target{Process: first, Source: source})
 	// フェイクの追跡は、アタッチするプロセスを先に知らせておく。2つめのプロセスには、起動してから作ったものを足せないので、
@@ -155,7 +168,7 @@ func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 	if _, err := tracing.Start(ctx, domain.TraceHeader{Source: source}); err != nil {
 		t.Fatal(err)
 	}
-	if err := runtime.Release(ctx, leader); err != nil {
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, ctx, "the first process to exit by itself", func() bool {
@@ -163,11 +176,11 @@ func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 		return err == nil && st == domain.StateFailed
 	})
 
-	// ここから、Cluster の起動し直し（launch と LeaderLoss）と同じ順番。
-	second := usecase.Target{Process: startHeld(t, ctx, runtime, leader), Source: source}
+	// ここから、Cluster の起動し直し（launch と LeaderLoss）と同じ順番。Cluster は、最初の命令の前で待たせたプロセスで行う。
+	second := usecase.Target{Process: startWaiting(t, ctx, runtime, leader, gate), Source: source}
 	targets.set(second)
 	_ = tracing.Starting(ctx, usecase.Launch{Target: second, Again: true})
-	if err := runtime.Release(ctx, leader); err != nil {
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_ = tracing.Restarted(ctx, second, domain.RestartMark{Component: leader, At: time.Now(), Reason: domain.RestartLeaderLost})
@@ -184,12 +197,14 @@ func TestRecordingCapturesTheRestartedProcess(t *testing.T) {
 	}
 }
 
-func startHeld(t *testing.T, ctx context.Context, r *process.Runtime, name domain.ComponentName) domain.Process {
+// startWaiting は、leaderSource のプログラムを起動し、gate を待ち始めたら返す。
+func startWaiting(t *testing.T, ctx context.Context, r *process.Runtime, name domain.ComponentName, gate string) domain.Process {
 	t.Helper()
-	p, err := r.StartHeld(ctx, name)
+	p, err := r.Start(ctx, name)
 	if err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, ctx, "the process to wait for the gate", func() bool { return os.Remove(gate+".waiting") == nil })
 	return p
 }
 
