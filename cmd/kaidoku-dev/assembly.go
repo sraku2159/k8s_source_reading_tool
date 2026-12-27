@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -67,7 +68,7 @@ type appFeatures struct {
 	api httpapi.Config
 	// watchingLeader と pruning は app の同じ名前の項目。
 	watchingLeader, pruning <-chan struct{}
-	// closers は、終えるときに後始末するもの。作った順。
+	// closers は、終えるときに後始末するもの。閉じるのと逆の順（closeAll）。ブレークポイントを最後に置き、最初に閉じる。
 	closers []io.Closer
 }
 
@@ -113,7 +114,9 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	if err != nil {
 		return appFeatures{}, err
 	}
-	closers = append(closers, view)
+	// ブレークポイントを先に閉じる。ソースの閲覧は gopls の終わりを最大10秒待つので、先に閉じると、Docker の強制終了までに、
+	// ブレークポイントで止まったコンポーネントからデバッガを外せないことがある。
+	closers = slices.Insert(closers, 0, io.Closer(view))
 	goals, err := newGoalAPI(opts, shared, breakpoints, recording.editor)
 	if err != nil {
 		return appFeatures{}, err
