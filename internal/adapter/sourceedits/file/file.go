@@ -6,7 +6,6 @@
 //	<root>/
 //	  <参照先>/
 //	    .lock                  Save と Delete の排他に使う空のファイル（flock）
-//	    .seq                   最後に残したバージョンの seq（10進数）。同じ時刻のバージョンを並べるのに使う
 //	    versions/<バージョンの ID>.json バージョンの情報（中身を除く）。Save のときに1回だけ書く
 //	    blobs/<sha256>          書き換えたファイルの中身。同じ中身は1つだけ置く
 //
@@ -43,7 +42,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/seqfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	sourceeditv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/sourceedit/v1"
@@ -54,7 +52,6 @@ const (
 	formatVersion = 1
 
 	lockFileName = ".lock"
-	seqFileName  = ".seq"
 	versionsDir  = "versions"
 	blobsDir     = "blobs"
 	versionExt   = ".json"
@@ -186,19 +183,19 @@ func (s *Store) Save(ctx context.Context, v domain.EditVersion) (domain.EditVers
 	return id, nil
 }
 
-// nextSeq は .seq の数に1を足して書き、その数を返す。ロックを持って呼ぶ。.seq がなければ 0 から数える。
-// バージョンの情報を書く前に進めるので、途中で落ちると番号が1つ飛ぶ（並びは変わらない）。
+// nextSeq は、残っているバージョンのどれよりも大きい番号を返す。同じ時刻に残したバージョンを並べるのに使う。ロックを持って呼ぶ。
+// 使うのは残っているバージョンどうしの並びだけなので、最後に使った番号は残さず、バージョンの情報から毎回求める
+// （前は .seq に残していて、それが壊れると Save がずっと失敗した）。読めないバージョンは並びに出ないので数えない。
 func nextSeq(dir string) (int64, error) {
-	path := filepath.Join(dir, seqFileName)
-	seq, err := seqfile.Read(path)
+	metas, _, err := domain.SplitUnreadable(readMetas(dir))
 	if err != nil {
-		return 0, fmt.Errorf("file source edits: %w", err)
+		return 0, err
 	}
-	seq++
-	if err := seqfile.Write(path, seq); err != nil {
-		return 0, fmt.Errorf("file source edits: write seq: %w", err)
+	var last int64
+	for _, m := range metas {
+		last = max(last, m.GetSeq())
 	}
-	return seq, nil
+	return last + 1, nil
 }
 
 // writeBlob は、中身のファイルがなければ書く。名前が中身のハッシュなので、あるものは同じ中身として書き直さない。
