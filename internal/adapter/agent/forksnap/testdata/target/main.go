@@ -1,11 +1,13 @@
 // Command target は forksnap のテストがスナップショットを取る小さなプログラム。main の goroutine が handle を 5ms ごとに呼び、
 // 別の goroutine が ticks を 1ms ごとに増やし続ける（スナップショットを取っているあいだ、ほかのスレッドが止まらないことを確かめる）。
 // SIGUSR1 を受け取るたびに usr1 を増やす（スナップショットのあいだに届いたシグナルが、あとで届くことを確かめる）。
+// 環境変数 LISTEN があれば、空いているポートで待ち受け、そのアドレスを LISTEN のファイルに書く（終わったあとに、同じポートをもう一度使えることを確かめる）。
 // 環境変数 THREADS があれば、スレッドを作っては終わらせ続ける（スレッドが増えるあいだに付けたり外したりできることを確かめる）。
 package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"runtime"
@@ -75,6 +77,16 @@ func main() {
 			usr1.Add(1)
 		}
 	}()
+	if file := os.Getenv("LISTEN"); file != "" {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err == nil {
+			err = os.WriteFile(file, []byte(l.Addr().String()), 0o600)
+		}
+		if err != nil {
+			fmt.Println("listen:", err)
+			os.Exit(1)
+		}
+	}
 	if os.Getenv("THREADS") != "" {
 		go churnThreads()
 	}

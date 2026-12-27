@@ -13,9 +13,8 @@ func setPC(r *unix.PtraceRegs, v uint64)   { r.Pc = v }
 func gPointer(r *unix.PtraceRegs) uint64   { return r.Regs[28] } // Go の ABIInternal で runtime.g を指すレジスタ
 func syscallRet(r *unix.PtraceRegs) uint64 { return r.Regs[0] }
 
-// setupClone は、syscall 命令 at（`SVC #0`）で clone(flags, 0, 0, 0, 0) を呼ぶレジスタにする。arm64 には fork の
-// syscall がないので、どちらの CPU でも clone を使う。
-func setupClone(r *unix.PtraceRegs, at, flags uint64) {
-	r.Regs[8], r.Pc = unix.SYS_CLONE, at
-	r.Regs[0], r.Regs[1], r.Regs[2], r.Regs[3], r.Regs[4] = flags, 0, 0, 0, 0
+// setupSyscall は、syscall 命令 at（`SVC #0`）で、システムコール nr を引数 a0、a1（残りは 0）で呼ぶレジスタにする。
+func setupSyscall(r *unix.PtraceRegs, at, nr, a0, a1 uint64) {
+	r.Regs[8], r.Pc = nr, at
+	r.Regs[0], r.Regs[1], r.Regs[2], r.Regs[3], r.Regs[4] = a0, a1, 0, 0, 0
 }
