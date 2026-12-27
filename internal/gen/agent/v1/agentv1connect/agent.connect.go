@@ -70,6 +70,8 @@ const (
 	AgentServiceStateProcedure = "/kaidoku.agent.v1.AgentService/State"
 	// AgentServiceStatesProcedure is the fully-qualified name of the AgentService's States RPC.
 	AgentServiceStatesProcedure = "/kaidoku.agent.v1.AgentService/States"
+	// AgentServiceRunningProcedure is the fully-qualified name of the AgentService's Running RPC.
+	AgentServiceRunningProcedure = "/kaidoku.agent.v1.AgentService/Running"
 	// AgentServiceLoadedSettingsProcedure is the fully-qualified name of the AgentService's
 	// LoadedSettings RPC.
 	AgentServiceLoadedSettingsProcedure = "/kaidoku.agent.v1.AgentService/LoadedSettings"
@@ -211,6 +213,8 @@ type AgentServiceClient interface {
 	State(context.Context, *connect.Request[v1.StateRequest]) (*connect.Response[v1.StateResponse], error)
 	// States は、コンテナに置いたコンポーネントの状態の変化を流す。
 	States(context.Context, *connect.Request[v1.StatesRequest]) (*connect.ServerStreamForClient[v1.StatesResponse], error)
+	// Running は、コンポーネントの、いま動いているか待たせているプロセスを返す。何も起動しない。
+	Running(context.Context, *connect.Request[v1.RunningRequest]) (*connect.Response[v1.RunningResponse], error)
 	// LoadedSettings は、動いているコンポーネントが読んだ設定を返す。
 	LoadedSettings(context.Context, *connect.Request[v1.LoadedSettingsRequest]) (*connect.Response[v1.LoadedSettingsResponse], error)
 	// Logs は、コンポーネントのログを流す。
@@ -385,6 +389,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceStatesProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("States")),
+			connect.WithClientOptions(opts...),
+		),
+		running: connect.NewClient[v1.RunningRequest, v1.RunningResponse](
+			httpClient,
+			baseURL+AgentServiceRunningProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("Running")),
 			connect.WithClientOptions(opts...),
 		),
 		loadedSettings: connect.NewClient[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse](
@@ -644,6 +654,7 @@ type agentServiceClient struct {
 	restart            *connect.Client[v1.RestartRequest, v1.RestartResponse]
 	state              *connect.Client[v1.StateRequest, v1.StateResponse]
 	states             *connect.Client[v1.StatesRequest, v1.StatesResponse]
+	running            *connect.Client[v1.RunningRequest, v1.RunningResponse]
 	loadedSettings     *connect.Client[v1.LoadedSettingsRequest, v1.LoadedSettingsResponse]
 	logs               *connect.Client[v1.LogsRequest, v1.LogsResponse]
 	resetData          *connect.Client[v1.ResetDataRequest, v1.ResetDataResponse]
@@ -744,6 +755,11 @@ func (c *agentServiceClient) State(ctx context.Context, req *connect.Request[v1.
 // States calls kaidoku.agent.v1.AgentService.States.
 func (c *agentServiceClient) States(ctx context.Context, req *connect.Request[v1.StatesRequest]) (*connect.ServerStreamForClient[v1.StatesResponse], error) {
 	return c.states.CallServerStream(ctx, req)
+}
+
+// Running calls kaidoku.agent.v1.AgentService.Running.
+func (c *agentServiceClient) Running(ctx context.Context, req *connect.Request[v1.RunningRequest]) (*connect.Response[v1.RunningResponse], error) {
+	return c.running.CallUnary(ctx, req)
 }
 
 // LoadedSettings calls kaidoku.agent.v1.AgentService.LoadedSettings.
@@ -975,6 +991,8 @@ type AgentServiceHandler interface {
 	State(context.Context, *connect.Request[v1.StateRequest]) (*connect.Response[v1.StateResponse], error)
 	// States は、コンテナに置いたコンポーネントの状態の変化を流す。
 	States(context.Context, *connect.Request[v1.StatesRequest], *connect.ServerStream[v1.StatesResponse]) error
+	// Running は、コンポーネントの、いま動いているか待たせているプロセスを返す。何も起動しない。
+	Running(context.Context, *connect.Request[v1.RunningRequest]) (*connect.Response[v1.RunningResponse], error)
 	// LoadedSettings は、動いているコンポーネントが読んだ設定を返す。
 	LoadedSettings(context.Context, *connect.Request[v1.LoadedSettingsRequest]) (*connect.Response[v1.LoadedSettingsResponse], error)
 	// Logs は、コンポーネントのログを流す。
@@ -1145,6 +1163,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceStatesProcedure,
 		svc.States,
 		connect.WithSchema(agentServiceMethods.ByName("States")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceRunningHandler := connect.NewUnaryHandler(
+		AgentServiceRunningProcedure,
+		svc.Running,
+		connect.WithSchema(agentServiceMethods.ByName("Running")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceLoadedSettingsHandler := connect.NewUnaryHandler(
@@ -1413,6 +1437,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceStateHandler.ServeHTTP(w, r)
 		case AgentServiceStatesProcedure:
 			agentServiceStatesHandler.ServeHTTP(w, r)
+		case AgentServiceRunningProcedure:
+			agentServiceRunningHandler.ServeHTTP(w, r)
 		case AgentServiceLoadedSettingsProcedure:
 			agentServiceLoadedSettingsHandler.ServeHTTP(w, r)
 		case AgentServiceLogsProcedure:
@@ -1548,6 +1574,10 @@ func (UnimplementedAgentServiceHandler) State(context.Context, *connect.Request[
 
 func (UnimplementedAgentServiceHandler) States(context.Context, *connect.Request[v1.StatesRequest], *connect.ServerStream[v1.StatesResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.States is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) Running(context.Context, *connect.Request[v1.RunningRequest]) (*connect.Response[v1.RunningResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.agent.v1.AgentService.Running is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) LoadedSettings(context.Context, *connect.Request[v1.LoadedSettingsRequest]) (*connect.Response[v1.LoadedSettingsResponse], error) {

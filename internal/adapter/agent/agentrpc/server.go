@@ -148,6 +148,11 @@ func (s *server) States(ctx context.Context, _ *connect.Request[agentv1.StatesRe
 		})
 }
 
+func (s *server) Running(ctx context.Context, req *connect.Request[agentv1.RunningRequest]) (*connect.Response[agentv1.RunningResponse], error) {
+	p, err := s.api.Running(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	return reply(&agentv1.RunningResponse{Process: processToProto(p)}, err)
+}
+
 func (s *server) LoadedSettings(ctx context.Context, req *connect.Request[agentv1.LoadedSettingsRequest]) (*connect.Response[agentv1.LoadedSettingsResponse], error) {
 	st, err := s.api.LoadedSettings(ctx, domain.ComponentName(req.Msg.GetComponent()))
 	return reply(&agentv1.LoadedSettingsResponse{Settings: commonproto.SettingsToProto(st)}, err)

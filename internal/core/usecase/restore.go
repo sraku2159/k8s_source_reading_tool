@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -198,7 +199,15 @@ func (c *Cluster) restoreComponent(ctx context.Context, def domain.ComponentDefi
 	case domain.StateInitializing, domain.StateShuttingDown:
 		return fail(RestoreChanging, fmt.Errorf("%s was %s", def.Name, state))
 	case domain.StateRunning:
-		if err := c.checkRunning(ctx, def.Name, started.Process); err != nil {
+		got, err := c.processes.Running(ctx, def.Name)
+		if errors.Is(err, domain.ErrNotReady) {
+			// 状態を聞いたあとに自分で終わった。先に終わっていたときと同じく、止まっているものとして読み戻す。
+			return ps, false, nil
+		}
+		if err != nil {
+			return fail(RestoreState, err)
+		}
+		if err := checkProcess(got, started.Process); err != nil {
 			return fail(RestoreOtherProcess, err)
 		}
 		return ps, true, nil
@@ -222,28 +231,17 @@ func (c *Cluster) restoreBuild(ctx context.Context, name domain.ComponentName, s
 	c.state.setBuild(name, finishedBuild{id: saved.Build.ID, source: src, settings: cloneSettings(saved.Settings), at: saved.Build.At})
 }
 
-// checkRunning は、動いている name のプロセスが want かを確かめる。StartHeld は、もう起動していれば、そのプロセスを返すだけで
-// 何も始めない（port.ProcessSupervisor）。答えるのは、いま動いているプロセスを子として持つエージェントなので、コンテナを
-// 作り直したあとに同じ PID が別のプロセスに付いても、間違えない。バイナリの複製のパスはビルドごとに違い、書き換えられない
-// （domain.Process.BinaryPath）ので、同じパスなら、同じソースからビルドしたもの。
-func (c *Cluster) checkRunning(ctx context.Context, name domain.ComponentName, want domain.Process) error {
-	if want == (domain.Process{}) {
-		return fmt.Errorf("the record has no process of %s", name)
-	}
-	got, err := c.processes.StartHeld(ctx, name)
-	if err != nil {
-		return err
-	}
-	if got == want {
+// checkProcess は、動いているプロセス got が、記録にある want と同じかを確かめる。got を答えるのは、いま動いているプロセスを子として
+// 持つエージェントなので、コンテナを作り直したあとに同じ PID が別のプロセスに付いても、間違えない。バイナリの複製のパスはビルド
+// ごとに違い、書き換えられない（domain.Process.BinaryPath）ので、同じパスなら、同じソースからビルドしたもの。
+func checkProcess(got, want domain.Process) error {
+	switch want {
+	case got:
 		return nil
+	case domain.Process{}:
+		return fmt.Errorf("the record has no process of %s", got.Component)
 	}
-	// 状態を聞いたあとに自分で終わっていると、StartHeld が新しいプロセスを始めている。何のソースかを確かめていないので止める。
-	if state, err := c.processes.State(ctx, name); err == nil && state == domain.StateInitializing {
-		if err := c.processes.Stop(ctx, name); err != nil {
-			return fmt.Errorf("%s exited while it was checked, and the new process was not stopped: %w", name, err)
-		}
-	}
-	return fmt.Errorf("%s runs as process %d of %s, but the record has process %d of %s", name, got.PID, got.BinaryPath, want.PID, want.BinaryPath)
+	return fmt.Errorf("%s runs as process %d of %s, but the record has process %d of %s", got.Component, got.PID, got.BinaryPath, want.PID, want.BinaryPath)
 }
 
 // restoreSource は、記録のソース saved に、記録に残さないもの（取り出したディレクトリ、ビルドに使う Go、書き換えの JSON の場所）を

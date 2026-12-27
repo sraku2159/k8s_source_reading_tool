@@ -921,6 +921,20 @@ func (r *Runtime) State(_ context.Context, name domain.ComponentName) (domain.Co
 	return c.state, nil
 }
 
+// Running は port.ProcessSupervisor を満たす。
+func (r *Runtime) Running(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+	c, err := r.component(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c.proc == nil || (c.state != domain.StateRunning && c.state != domain.StateInitializing) {
+		return domain.Process{}, fmt.Errorf("process runtime: %q is not running: %w", name, domain.ErrNotReady)
+	}
+	return processOf(name, c.proc), nil
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (r *Runtime) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
 	c, err := r.component(name)

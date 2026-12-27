@@ -239,6 +239,15 @@ func (r *Runtime) States(ctx context.Context) (<-chan domain.StateChange, error)
 	return out, nil
 }
 
+// Running は port.ProcessSupervisor を満たす。返す domain.Process の PID はコンテナの中の PID。
+func (r *Runtime) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	a, err := r.agent(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return a.Running(ctx, name)
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (r *Runtime) LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error) {
 	a, err := r.agent(name)

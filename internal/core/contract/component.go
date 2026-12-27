@@ -294,6 +294,9 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		_, err = f.Runtime.StartHeld(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "StartHeld before Build")
 		expectErrorIs(t, f.Runtime.Release(ctx, f.Good), domain.ErrNotReady, "Release before StartHeld")
+		_, err = f.Runtime.Running(ctx, f.Missing)
+		expectErrorIs(t, err, domain.ErrNotFound, "Running of an unknown component")
+		expectNotRunning(t, f.Runtime, f.Good)
 	})
 
 	t.Run("HeldStart", func(t *testing.T) {
@@ -315,6 +318,7 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		if again != p {
 			t.Errorf("second StartHeld returned %+v, want the held process %+v", again, p)
 		}
+		expectRunning(t, f.Runtime, f.Good, p)
 		_, err = f.Runtime.LoadedSettings(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings of a held process")
 
@@ -323,6 +327,7 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		expectState(t, f.Runtime, f.Good, domain.StateRunning)
 		expectStates(t, states, f.Good, domain.StateInitializing, domain.StateRunning)
 		expectLoaded(t, f.Runtime, f.Good, f.Settings)
+		expectRunning(t, f.Runtime, f.Good, p)
 		must(t, f.Runtime.Release(ctx, f.Good), "second Release")
 		started, err := f.Runtime.Start(ctx, f.Good)
 		must(t, err, "Start after Release")
@@ -430,6 +435,7 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 		expectStates(t, states, f.Good, domain.StateShuttingDown, domain.StateStopped)
 		_, err = f.Runtime.LoadedSettings(ctx, f.Good)
 		expectErrorIs(t, err, domain.ErrNotReady, "LoadedSettings after Stop")
+		expectNotRunning(t, f.Runtime, f.Good)
 		must(t, f.Runtime.Stop(ctx, f.Good), "second Stop")
 	})
 
@@ -461,6 +467,7 @@ func RunProcessSupervisor(t *testing.T, newFixture func(t *testing.T) ComponentR
 			break
 		}
 		expectState(t, f.Runtime, f.Good, domain.StateFailed)
+		expectNotRunning(t, f.Runtime, f.Good)
 		// 止めて起動し直す変化には、終わり方を載せない。
 		restarted, err := f.Runtime.States(ctx)
 		must(t, err, "States before Restart")
@@ -550,6 +557,26 @@ func expectBuild(t *testing.T, s port.BuildRunner, name domain.ComponentName, ph
 		t.Errorf("LastBuild(%q) = %+v has no time", name, got)
 	}
 	return got
+}
+
+// expectRunning は、Running が want を返すことを確かめる。
+func expectRunning(t *testing.T, s port.ProcessSupervisor, name domain.ComponentName, want domain.Process) {
+	t.Helper()
+	got, err := s.Running(testContext(t), name)
+	must(t, err, "Running")
+	if got != want {
+		t.Errorf("Running(%q) = %+v, want %+v", name, got, want)
+	}
+}
+
+// expectNotRunning は、止まっているコンポーネントでは Running が domain.ErrNotReady を返し、起動もしないことを確かめる。
+func expectNotRunning(t *testing.T, s port.ProcessSupervisor, name domain.ComponentName) {
+	t.Helper()
+	before, err := s.State(testContext(t), name)
+	must(t, err, "State")
+	_, err = s.Running(testContext(t), name)
+	expectErrorIs(t, err, domain.ErrNotReady, "Running of a "+string(before)+" component")
+	expectState(t, s, name, before)
 }
 
 func expectLoaded(t *testing.T, s port.ProcessSupervisor, name domain.ComponentName, want domain.Settings) {
