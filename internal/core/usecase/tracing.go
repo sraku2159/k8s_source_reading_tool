@@ -446,7 +446,8 @@ func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecordin
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s := t.startup
-	if s == nil || s.begun {
+	// 起動し直し（Again）は RecordStart の操作の起動ではないので、それでは始めない。操作が起動し直しの終わりを待っているときに来る。
+	if s == nil || s.begun || l.Again {
 		// 起動の記録を途中で終えたら（Stop）、続くコンポーネントで始め直さない。
 		recordingStart = s != nil && s.rec != nil && s.rec == t.cur
 		if recordingStart || l.Again {

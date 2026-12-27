@@ -42,16 +42,23 @@ type remembered struct {
 	Selected []usecase.ComponentSource
 	Targets  []usecase.Target
 	Settings map[domain.ComponentName]domain.Settings
+	// Launched は、動いているプロセス（Targets）の設定値。
+	Launched map[domain.ComponentName]domain.Settings
 }
 
 func rememberedBy(c *usecase.Cluster) remembered {
-	out := remembered{Sources: c.Sources(), Selected: c.SelectedSources(), Targets: c.Targets(), Settings: map[domain.ComponentName]domain.Settings{}}
-	for _, name := range names() {
+	out := remembered{Sources: c.Sources(), Selected: c.SelectedSources(), Targets: c.Targets(), Settings: map[domain.ComponentName]domain.Settings{}, Launched: map[domain.ComponentName]domain.Settings{}}
+	keep := func(in map[domain.ComponentName]domain.Settings, name domain.ComponentName, s domain.Settings) {
 		// 空と nil は区別しない。
-		s := c.ComponentSettings(name)
 		if len(s.Flags) > 0 || len(s.FeatureGates) > 0 {
-			out.Settings[name] = s
+			in[name] = s
 		}
+	}
+	for _, name := range names() {
+		keep(out.Settings, name, c.ComponentSettings(name))
+	}
+	for _, t := range out.Targets {
+		keep(out.Launched, t.Process.Component, c.LaunchedSettings(t.Process.Component))
 	}
 	return out
 }

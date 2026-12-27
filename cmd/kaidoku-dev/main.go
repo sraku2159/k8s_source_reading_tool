@@ -193,7 +193,7 @@ type app struct {
 	closers []io.Closer
 }
 
-// Close は、選んだ実装のうち io.Closer を満たすものを、作ったのと逆の順に閉じる。
+// Close は、選んだ実装のうち io.Closer を満たすものを、closers の逆の順に閉じる（ブレークポイント、ソースの閲覧、実行環境の順）。
 func (a *app) Close() error {
 	return closeAll(a.closers)
 }

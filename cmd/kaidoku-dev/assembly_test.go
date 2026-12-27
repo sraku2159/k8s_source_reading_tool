@@ -200,8 +200,9 @@ func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
 	}
 }
 
-// 機能の組み立ては、コンポーネントを動かす前にアタッチするものを渡し、後始末するものを作った順に返す。app は実行環境を最初に持つので、
-// 閉じるのは最後になる（ソースの閲覧、ブレークポイント、実行環境の順）。
+// 機能の組み立ては、コンポーネントを動かす前にアタッチするものを渡し、後始末するものを、閉じるのと逆の順に返す。app は実行環境を最初に
+// 持つので、ブレークポイント、ソースの閲覧、実行環境の順に閉じる。ソースの閲覧は gopls の終わりを待つので、ブレークポイントより先に
+// 閉じると、止まったコンポーネントからデバッガを外す前に強制終了されうる。
 func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 	use := useFakes()
 	use["tracer"], use["debugger"] = Fake, Fake
@@ -249,13 +250,13 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 		t.Errorf("attached before a component runs: tracing %v, breakpoints %v, want both", parts.attach.tracing != nil, parts.attach.breakpoints != nil)
 	}
 	if len(features.closers) != 2 {
-		t.Fatalf("closers = %v, want the breakpoints and the source view", features.closers)
+		t.Fatalf("closers = %v, want the source view and the breakpoints", features.closers)
 	}
-	if _, ok := features.closers[0].(breakpointsCloser); !ok {
-		t.Errorf("closers[0] = %T, want breakpointsCloser", features.closers[0])
+	if _, ok := features.closers[0].(*usecase.SourceView); !ok {
+		t.Errorf("closers[0] = %T, want *usecase.SourceView", features.closers[0])
 	}
-	if _, ok := features.closers[1].(*usecase.SourceView); !ok {
-		t.Errorf("closers[1] = %T, want *usecase.SourceView", features.closers[1])
+	if _, ok := features.closers[1].(breakpointsCloser); !ok {
+		t.Errorf("closers[1] = %T, want breakpointsCloser", features.closers[1])
 	}
 }
 

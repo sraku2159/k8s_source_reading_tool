@@ -81,14 +81,20 @@ func (r *Runtime) agent(name domain.ComponentName) (boxagent.API, error) {
 // （boxagent.API.ReleaseAttachments）。前のバックエンドが強制終了していると残っているので、バックエンドが始まったとき、アタッチする
 // 前に1回呼ぶ。外せない Box があっても、ほかの Box では外し、エラーをまとめて返す。
 func (r *Runtime) ReleaseAttachments(ctx context.Context) error {
+	return r.eachBox(func(b Box) error {
+		if err := b.Agent.ReleaseAttachments(ctx); err != nil {
+			return fmt.Errorf("release the attachments in the box of %v: %w", b.Components, err)
+		}
+		return nil
+	})
+}
+
+// eachBox は、すべての Box に同時に fn を行い、エラーをまとめて返す。応えないエージェントが1つあっても、ほかの Box を待たせない。
+func (r *Runtime) eachBox(fn func(Box) error) error {
 	errs := make([]error, len(r.boxes))
 	var wg sync.WaitGroup
 	for i, b := range r.boxes {
-		wg.Go(func() {
-			if err := b.Agent.ReleaseAttachments(ctx); err != nil {
-				errs[i] = fmt.Errorf("release the attachments in the box of %v: %w", b.Components, err)
-			}
-		})
+		wg.Go(func() { errs[i] = fn(b) })
 	}
 	wg.Wait()
 	return errors.Join(errs...)
@@ -106,8 +112,8 @@ func (r *Runtime) FailAbandonedBuilds(ctx context.Context) error {
 	if r.build == nil {
 		return nil // コンポーネントのコンテナがビルドし、終わりも自分で記録する。
 	}
-	var errs []error
-	for _, b := range r.boxes {
+	return r.eachBox(func(b Box) error {
+		var errs []error
 		for _, name := range b.Components {
 			last, err := b.Agent.LastBuild(ctx, name)
 			if err == nil && last.Phase == domain.BuildRunning {
@@ -117,8 +123,8 @@ func (r *Runtime) FailAbandonedBuilds(ctx context.Context) error {
 				errs = append(errs, fmt.Errorf("finish the abandoned build of %s: %w", name, err))
 			}
 		}
-	}
-	return errors.Join(errs...)
+		return errors.Join(errs...)
+	})
 }
 
 // Build は port.BuildRunner を満たす。
