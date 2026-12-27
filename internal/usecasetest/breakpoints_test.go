@@ -1,7 +1,6 @@
 package usecasetest_test
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -534,7 +533,10 @@ func (s silentSession) Detach(ctx context.Context) error {
 	if s.silent {
 		<-ctx.Done()
 	}
-	return cmp.Or(ctx.Err(), s.DebugSession.Detach(ctx))
+	if err := ctx.Err(); err != nil {
+		return err // 要求はエージェントに届かない
+	}
+	return s.DebugSession.Detach(ctx)
 }
 
 // 応えないエージェントが1つあっても、Close はほかのコンポーネントからデバッガを外す。外さないと、止まっていたコンポーネントが、次の
