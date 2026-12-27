@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,10 +12,9 @@ import (
 )
 
 const (
-	// detachTimeout は、エージェントがデタッチを終えるのを待つ上限。答えないエージェントを待ち続けると、記録の停止が終わらない。
-	// uprobe を外すのはカーネルの中で1か所ずつ進み、時間がかかる（2026-12-27 に Linux 6.18 の VM で、100 か所が 14 秒、200 か所が
+	// defaultDetachTimeout は、Attachment.DetachTimeout のデフォルト。いちばん時間のかかる uprobe に合わせる。uprobe を外すのはカーネルの中で1か所ずつ進み、時間がかかる（2026-12-27 に Linux 6.18 の VM で、100 か所が 14 秒、200 か所が
 	// 28 秒）。1つのプロセスに置ける 4096 か所でも、途中で打ち切らない長さにする。
-	detachTimeout = 15 * time.Minute
+	defaultDetachTimeout = 15 * time.Minute
 	// drainTimeout は、デタッチに失敗したあと、残っているものを読む上限。アタッチが残っていれば、ストリームは閉じない。
 	drainTimeout = 3 * time.Second
 )
@@ -25,6 +25,9 @@ type Attachment[T any] struct {
 	Open func(context.Context) (Feed[T], error)
 	// Detach は、エージェントにデタッチさせる。
 	Detach func(context.Context) error
+	// DetachTimeout は、エージェントがデタッチを終えるのを待つ上限。答えないエージェントを待ち続けると、記録の停止やブレークポイントの
+	// 操作が終わらない。0 なら defaultDetachTimeout。
+	DetachTimeout time.Duration
 	// Buffer は、エージェントから受け取って、まだ読まれていないものを溜める数。溢れたら捨てずに、エージェントから読むのを待つ。
 	// 捨てるのは Box の中の実装で、その数を Lost などで知らせる（docs/decisions/0010-agent-api.md の「イベントの流し方」）。
 	Buffer int
@@ -130,9 +133,9 @@ func (s *Stream[T]) Detach(ctx context.Context) error {
 	return err
 }
 
-// askDetach は、エージェントに1回デタッチさせる。detachTimeout より長くは待たない。
+// askDetach は、エージェントに1回デタッチさせる。Attachment.DetachTimeout より長くは待たない。
 func (s *Stream[T]) askDetach(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, detachTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.at.DetachTimeout, defaultDetachTimeout))
 	defer cancel()
 	return s.at.Detach(ctx)
 }

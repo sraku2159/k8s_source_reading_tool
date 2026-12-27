@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
@@ -19,6 +20,8 @@ type brokenBox struct {
 	boxagent.API
 	openErr  error
 	detached int
+	// silent なら、デタッチの要求に答えない。
+	silent bool
 }
 
 func (b *brokenBox) AttachDebug(context.Context, domain.Process) (boxagent.DebugID, error) {
@@ -32,8 +35,12 @@ func (b *brokenBox) Stopped(context.Context, boxagent.DebugID) (boxagent.Feed[do
 	return boxagent.Feed[domain.StopEvent]{C: make(chan domain.StopEvent)}, nil
 }
 
-func (b *brokenBox) DetachDebug(context.Context, boxagent.DebugID) error {
+func (b *brokenBox) DetachDebug(ctx context.Context, _ boxagent.DebugID) error {
 	b.detached++
+	if b.silent {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	return errBox
 }
 
@@ -74,4 +81,24 @@ func TestAttachWithoutStream(t *testing.T) {
 	if b.detached != 1 {
 		t.Errorf("the box was asked to detach %d times, want 1", b.detached)
 	}
+}
+
+// エージェントが答えなくても、デバッガを外すのは30秒でやめる（待つあいだ、ほかのブレークポイントの操作も待つため）。追跡を外すのと同じ長さ
+// （15分）は待たない。
+func TestDetachDoesNotWaitLongForASilentAgent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, err := attach(t, &brokenBox{silent: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if err := s.Detach(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Detach = %v, want DeadlineExceeded", err)
+		}
+		if got, want := time.Since(start), 30*time.Second; got != want {
+			t.Errorf("Detach waited %v, want %v", got, want)
+		}
+		for range s.Stopped() { // 閉じるのを待つ。
+		}
+	})
 }
