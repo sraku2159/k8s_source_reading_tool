@@ -2,7 +2,7 @@
 // 「このゴールで読む」を押すと、ブレークポイントと観測する箇所がそのゴールのものに替わるので、始める前に読んでいたゴールを
 // 覚えておき、終わったら戻す。
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { call, cleanUp, type TraceSummary } from "./api";
+import { call, cleanUp, cleanUpStep, type TraceSummary } from "./api";
 import { deployment } from "./manifests";
 import { waitNoRecording } from "./detail";
 import { waitForTraceOf } from "./trace";
@@ -128,14 +128,16 @@ export class GoalBox {
 
   /** 作ったゴールを消し（結んだトレースは残る）、始める前に読んでいたゴールに戻す。 */
   async finish(request: APIRequestContext): Promise<void> {
-    const current = await currentGoalId(request);
-    if (this.before !== undefined) {
-      if (current !== this.before) {
-        await call(request, rpc("GoalService", "OpenGoal", { id: this.before, discardUnsavedProbes: true }));
+    await cleanUpStep(async () => {
+      const current = await currentGoalId(request);
+      if (this.before !== undefined) {
+        if (current !== this.before) {
+          await call(request, rpc("GoalService", "OpenGoal", { id: this.before, discardUnsavedProbes: true }));
+        }
+      } else if (current !== undefined && this.created.has(current)) {
+        await call(request, rpc("GoalService", "LeaveGoal"));
       }
-    } else if (current !== undefined && this.created.has(current)) {
-      await call(request, rpc("GoalService", "LeaveGoal"));
-    }
+    });
     for (const id of this.created) {
       await cleanUp(request, rpc("GoalService", "DeleteGoal", { id }));
     }

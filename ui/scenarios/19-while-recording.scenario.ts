@@ -2,7 +2,7 @@
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
-import { call, cleanUp, submit } from "./support/api";
+import { call, cleanUp, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { openSettings } from "./support/component";
 import {
@@ -82,7 +82,7 @@ test("[134][136] トレースの一覧で記録を始めて終えると、終わ
     await expect(note).not.toContainText("エラーが起きた");
     await openFinishedTrace(page, traceId);
   } finally {
-    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await stopRecording(request);
   }
   expect(errors).toEqual([]);
 });
@@ -196,7 +196,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
       )
       .toBe(true);
   } finally {
-    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await stopRecording(request);
     await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);

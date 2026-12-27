@@ -2,7 +2,7 @@
 // 画面と操作の一覧の番号。kube-controller-manager だけをビルドし直し、終わったら、始める前の設定値で、書き換えのないビルドに戻す。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { editorLines, readCenter } from "../e2e/tests/readScreen";
-import { call, clusterStatus, settledRunning } from "./support/api";
+import { call, cleanUpStep, clusterStatus, settledRunning } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
 import {
   callWhenIdle,
@@ -48,7 +48,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.afterEach(async ({ request }) => {
-  await waitNoRecording(request);
+  await cleanUpStep(() => waitNoRecording(request));
   await goals.finish(request);
   // 始める前の設定値で、書き換えのないビルドに戻す。
   const failed = (await clusterStatus(request)).components.some((s) => s.component === kcm && s.buildError);
