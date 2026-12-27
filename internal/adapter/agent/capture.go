@@ -153,7 +153,19 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	return keep(ctx, c.sessions.add(captureEntry{session: s, pid: p.PID}), a.DetachCapture)
+	return keep(ctx, c.sessions.add(captureEntry{session: s, pid: p.PID}), func(ctx context.Context, id CaptureSessionID) error {
+		discardEvents(s)
+		return a.DetachCapture(ctx, id)
+	})
+}
+
+// discardEvents は、読み手がもういない s の残りの通知を、s が閉じるまで読んで捨てる。通知は、対象を待たせないように上限なしで溜まり
+// （forkcapture）、読まれるまで残るため。外す直前に呼ぶ。追跡と接続の観測、デバッガは、溜める数に上限があり、読まれなくても終わる。
+func discardEvents(s port.CaptureSession) {
+	go func() {
+		for range s.Events() {
+		}
+	}()
 }
 
 // SetCapturePlan は CaptureAPI を満たす。

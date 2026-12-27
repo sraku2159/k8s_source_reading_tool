@@ -680,6 +680,7 @@ func (a *Agent) ReleaseAttachments(ctx context.Context) error {
 	}{traces(ctx), debugs(ctx), nets(ctx), sessions(ctx)}
 	var errs []error
 	for _, e := range left.captures {
+		discardEvents(e.session)
 		errs = append(errs, e.session.Close(ctx))
 	}
 	for _, e := range left.traces {
