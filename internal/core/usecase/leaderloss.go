@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -230,8 +231,9 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 
 // Watch は、leader election に加わるコンポーネントを見張り始める。定義を読み、状態の変化と動いているあいだの
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
-// （定義、状態、ログを読めなければ）エラーを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
-// （起動し直している途中のものと、試し直すのを待っているものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
+// （定義、状態、ログを読めなければ）エラーを返す。ctx が終わるまで見張りを続け、起動し直している途中のものと、
+// 試し直すのを待っているものが止まるのを待ってから、返すチャネルを閉じる（どれも ctx に従って止まる。途中のものは、待たせたままの
+// プロセスを止める後始末をしてから戻る）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
 // 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文と終了コードは起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	defs, err := l.catalog.List(ctx)
@@ -272,9 +274,14 @@ func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	return finished, nil
 }
 
-// watch は、ctx が終わるまで、状態の変化とログの行から、リーダーを失ったコンポーネントを見分けて起動し直す。
+// watch は、ctx が終わるまで、状態の変化とログの行から、リーダーを失ったコンポーネントを見分けて起動し直す。始めた起動し直しを
+// 取り消して、終わるのを待ってから戻る。
 func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]leaderRun, states <-chan domain.StateChange, logs <-chan componentLog) {
 	done := make(chan restartDone)
+	var restarts sync.WaitGroup
+	defer restarts.Wait()
+	ctx, cancel := context.WithCancel(ctx) // states が閉じて戻るときも、起動し直しを取り消してから待つ。
+	defer cancel()
 	for {
 		select {
 		case <-ctx.Done():
@@ -312,13 +319,13 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			r.restarting = true
 			r.restarts = append(r.restarts, now)
 			runs[name] = r
-			go func() {
+			restarts.Go(func() {
 				skipped, err := l.restart(ctx, name, now)
 				select {
 				case done <- restartDone{name: name, at: now, skipped: skipped, err: err}:
 				case <-ctx.Done():
 				}
-			}()
+			})
 		}
 	}
 }

@@ -585,3 +585,71 @@ func TestLeaderLossLeavesAStoppedCluster(t *testing.T) {
 		h.expectNotRestarted(kcm)
 	})
 }
+
+// cleaningRestarter は、取り消されるまで起動し直しを続け、後始末をしてから戻る usecase.ComponentRestarter。
+type cleaningRestarter struct {
+	entered, cleaning, cleaned chan struct{}
+}
+
+func (r cleaningRestarter) RestartFailed(ctx context.Context, _ domain.ComponentName) (domain.Process, bool, error) {
+	close(r.entered)
+	<-ctx.Done()
+	close(r.cleaning)
+	<-r.cleaned
+	return domain.Process{}, false, ctx.Err()
+}
+
+// closedStates は、closing を閉じると、States のチャネルも閉じる port.ProcessSupervisor。
+type closedStates struct {
+	port.ProcessSupervisor
+	closing chan struct{}
+}
+
+func (s closedStates) States(ctx context.Context) (<-chan domain.StateChange, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		<-s.closing
+		cancel()
+	}()
+	return s.ProcessSupervisor.States(ctx)
+}
+
+// 見張りは、起動し直しの途中に終わるとき、起動し直しが後始末（待たせたままのプロセスを止める）を終えるのを待ってから、終わったと
+// 知らせる。先に知らせると、後始末の途中でバックエンドが終わる。
+func TestLeaderLossWaitsForTheRestartToCleanUp(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		end  func(cancel func(), closing chan struct{})
+	}{
+		{"canceled", func(cancel func(), _ chan struct{}) { cancel() }},
+		{"the states ended", func(_ func(), closing chan struct{}) { close(closing) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(testContext(t))
+			defer cancel()
+			r := cleaningRestarter{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+			closing := make(chan struct{})
+			h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+				cfg.Restarter = r
+				cfg.Processes = closedStates{ProcessSupervisor: cfg.Processes, closing: closing}
+			})
+			if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+				t.Fatal(err)
+			}
+			<-r.entered
+			tt.end(cancel, closing)
+			<-r.cleaning
+			select {
+			case <-h.finished:
+				t.Error("the watch finished while the restart was still cleaning up")
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(r.cleaned)
+			select {
+			case <-h.finished:
+			case <-time.After(10 * time.Second):
+				t.Error("the watch did not finish after the restart")
+			}
+		})
+	}
+}
