@@ -635,7 +635,7 @@ func (a *Agent) detachDebugLocked(ctx context.Context, id DebugID) error {
 	err = e.detach(ctx)
 	// 外すのに失敗しても、命令の一部はもう元に戻っているかもしれないので置き直す。
 	a.reprobe(ctx, e.pid)
-	return errors.Join(err, a.resumeCapturesLocked(ctx, e.pid))
+	return errors.Join(err, a.resumeCapturesLocked(context.WithoutCancel(ctx), e.pid))
 }
 
 // debugging は、プロセス pid にデバッガを付けているかを返す。
@@ -650,7 +650,10 @@ func (a *Agent) debugging(pid int) bool {
 // 「Delve が先」の場合）。デバッガはエラーを返さず、記録が黙って欠けるので、デバッガが命令を元に戻す操作（ブレークポイントを
 // 外す、デバッガを外す）のたびに置き直す（0017 の案A）。外して置き直すあいだの、ごく短いあいだの記録は欠けうる。
 // 置き直しのエラーは Config.OnError に渡す。
+//
+// 呼び出し側が待つのをやめても（ctx が終わっても）、置き直すところまで行う。外したところで止めると、記録が黙って止まる。
 func (a *Agent) reprobe(ctx context.Context, pid int) {
+	ctx = context.WithoutCancel(ctx)
 	for _, e := range a.traces.filter(func(e *traceEntry) bool { return e.pid == pid }) {
 		if err := e.reprobe(ctx); err != nil && a.cfg.OnError != nil {
 			a.cfg.OnError(fmt.Errorf("agent: set probes again in process %d after the debugger restored instructions: %w", pid, err))
