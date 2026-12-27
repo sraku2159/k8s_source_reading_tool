@@ -80,6 +80,8 @@ export function EditsPage() {
 
 function EditsView({ groups, unreadable }: EditsList) {
   const total = groups.traced.length + groups.untraced.length;
+  // 読めないトレースをどのバージョンで取ったかは分からないので、「取っていない」とは言い切らない。
+  const uncertain = unreadable.some((u) => u.kind === "trace");
   return (
     <Stack component="section" aria-label="書き換えのバージョン" gap="sm">
       <Title order={2} size="h3">
@@ -95,15 +97,15 @@ function EditsView({ groups, unreadable }: EditsList) {
         )
       ) : (
         <>
-          <TracedVersions versions={groups.traced} />
-          <UntracedVersions edits={groups.untraced} />
+          <TracedVersions versions={groups.traced} uncertain={uncertain} />
+          <UntracedVersions edits={groups.untraced} uncertain={uncertain} />
         </>
       )}
     </Stack>
   );
 }
 
-function TracedVersions({ versions }: { versions: VersionGroups["traced"] }) {
+function TracedVersions({ versions, uncertain }: { versions: VersionGroups["traced"]; uncertain: boolean }) {
   return (
     <Stack component="section" aria-label="トレースを取ったバージョン" gap="xs">
       <Title order={3} size="h4">
@@ -111,7 +113,9 @@ function TracedVersions({ versions }: { versions: VersionGroups["traced"] }) {
       </Title>
       {versions.length === 0 ? (
         <EmptyState>
-          トレースを取ったバージョンはまだありません。バージョンを残してビルドし直したあとにデータを送ると、ここに出ます。
+          {uncertain
+            ? "読めたトレースの中に、書き換えのバージョンで取ったものはありません。読めないトレースをどのバージョンで取ったかは分かりません。"
+            : "トレースを取ったバージョンはまだありません。バージョンを残してビルドし直したあとにデータを送ると、ここに出ます。"}
         </EmptyState>
       ) : (
         versions.map((v) => (
@@ -124,8 +128,11 @@ function TracedVersions({ versions }: { versions: VersionGroups["traced"] }) {
   );
 }
 
-/** トレースを取っていないバージョンのまとまり。件数を見出しに出し、開くボタンで中を出す。 */
-function UntracedVersions({ edits }: { edits: readonly SourceEdit[] }) {
+/**
+ * トレースを取っていないバージョンのまとまり。件数を見出しに出し、開くボタンで中を出す。uncertain は、読めないトレースがあり、
+ * 取っていないとは言い切れないこと。
+ */
+function UntracedVersions({ edits, uncertain }: { edits: readonly SourceEdit[]; uncertain: boolean }) {
   const [opened, setOpened] = useState(false);
   if (edits.length === 0) {
     return null;
@@ -141,7 +148,9 @@ function UntracedVersions({ edits }: { edits: readonly SourceEdit[] }) {
         </Button>
       </Group>
       <Text size="sm" c="dimmed">
-        取ったトレースが残っていないバージョンです。まだデータを送っていないバージョンと、古いトレースを消したバージョンが入ります。
+        {uncertain
+          ? "取ったトレースが見つからないバージョンです。まだデータを送っていないバージョンと、古いトレースを消したバージョンのほかに、読めないトレースを取ったバージョンも入っていることがあります。"
+          : "取ったトレースが残っていないバージョンです。まだデータを送っていないバージョンと、古いトレースを消したバージョンが入ります。"}
       </Text>
       {opened ? (
         <Stack gap="xs">

@@ -72,6 +72,27 @@ describe("UnreadableNotice", () => {
     expect(screen.getByRole("region", { name: "トレースを取っていないバージョン" })).toBeTruthy();
   });
 
+  it("does not say that a version was never traced while a trace cannot be read", async () => {
+    open("/components/kube-controller-manager/edits", {
+      sourceEdits: { listSourceEdits: () => ({ edits: [{ id: "readable00001" }] }) },
+      traces: { listTraces: () => ({ traces: [], unreadable: [trace] }) },
+    });
+    const untraced = await screen.findByRole("region", { name: "トレースを取っていないバージョン" });
+    expect(untraced.textContent).toContain("読めないトレースを取ったバージョンも入っている");
+    const traced = screen.getByRole("region", { name: "トレースを取ったバージョン" });
+    expect(traced.textContent).not.toContain("まだありません");
+  });
+
+  it("does not say that every trace of the goal ran without edits while one cannot be read", async () => {
+    open("/goals/g1", {
+      goals: { getGoal: () => ({ goal: { id: "g1", title: "g", traces: [trace.id] } }) },
+      traces: { listTraces: () => ({ traces: [], unreadable: [trace] }) },
+    });
+    const versions = await screen.findByRole("region", { name: "このゴールのトレースを取ったバージョン" });
+    expect(await within(versions).findByText(/どのバージョンで取ったかは分かりません/)).toBeTruthy();
+    expect(versions.textContent).not.toContain("書き換えずに取ったもの");
+  });
+
   it("shows the captures whose record could not be read, which can still be opened and removed", async () => {
     const record = { kind: "capture", id: "kcm-1-2", path: "/data/captures/kcm-1-2.json", error: "unexpected end" };
     open("/snapshots", {
