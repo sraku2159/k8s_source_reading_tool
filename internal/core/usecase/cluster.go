@@ -308,10 +308,12 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
 				return err
 			}
-			if err := c.fitArgs(ctx, defs[name]); err != nil {
+			fit, err := c.fitArgs(ctx, defs[name])
+			if err != nil {
 				return err
 			}
-			_, err := c.launch(ctx, name, false)
+			c.state.setFit(name, fit)
+			_, err = c.launch(ctx, name, false)
 			return err
 		}); err != nil {
 			return nil, err
@@ -705,8 +707,10 @@ func (c *Cluster) relaunch(ctx context.Context, def domain.ComponentDefinition, 
 	if err := c.recordDataWriter(ctx, def); err != nil {
 		return domain.Process{}, err
 	}
-	// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。
-	if err := c.fitArgs(ctx, def); err != nil {
+	// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。合わせられなければ、前のプロセスを
+	// 止めずに失敗する。
+	fit, err := c.fitArgs(ctx, def)
+	if err != nil {
 		return domain.Process{}, err
 	}
 	if err := c.processes.Stop(ctx, def.Name); err != nil {
@@ -715,6 +719,8 @@ func (c *Cluster) relaunch(ctx context.Context, def domain.ComponentDefinition, 
 	if err := c.removeLease(ctx, def); err != nil {
 		return domain.Process{}, err
 	}
+	// 止め終わるまでは、画面の起動の引数と設定値は、動いている前のプロセスのもの。
+	c.state.setFit(def.Name, fit)
 	return c.launch(ctx, def.Name, again)
 }
 
@@ -751,19 +757,18 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 	return nil
 }
 
-// fitArgs は、def のコンポーネントを起動する前に、環境変数と起動の引数の渡し方を、ビルドしたバイナリの事実から決め、結果を
-// 覚える（Status と RelayStates が返す）。引数を変えるのは、合わせて起動するときだけ。事実が分からないものは変えずに、
-// 起動は続ける。
-func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) error {
+// fitArgs は、def のコンポーネントを起動する前に、環境変数と起動の引数の渡し方を、ビルドしたバイナリの事実から決め、次の起動に使わせる
+// （port.LaunchArgs）。動いているプロセスには効かない。返す結果は、呼び出し側が、起動する直前に覚える（clusterState.setFit。Status と
+// RelayStates が返す）。引数を変えるのは、合わせて起動するときだけ。事実が分からないものは変えずに、起動は続ける。
+func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) (launchFit, error) {
 	fit, err := c.fit(ctx, def)
 	if err != nil {
-		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+		return launchFit{}, fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
 	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
-		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+		return launchFit{}, fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
-	c.state.setFit(def.Name, launchFit{mode: c.launchMode, fit: fit, settings: c.state.componentSettings(def.Name)})
-	return nil
+	return launchFit{mode: c.launchMode, fit: fit, settings: c.state.componentSettings(def.Name)}, nil
 }
 
 // fit は、def の環境変数と、合わせて起動するなら引数を、事実から決める。
