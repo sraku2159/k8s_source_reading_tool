@@ -17,7 +17,8 @@ import (
 // close を送るか stdin を閉じると、int3 を戻して nil を返す。対象が終わったときも、当たりを書き終えて nil を返す。
 //
 // int3 を書く前に patches を送り、エージェントの ack を待つ。ヘルパーが思いがけず終わっても、エージェントは
-// 受け取った patches で Restore して元に戻せる。
+// 受け取った patches で Restore して元に戻せる。子プロセスを作ったときも、ptrace を外す前に forked を送るので、
+// エージェントは、hit が届かなかった子プロセスを捨てられる。
 func RunHelper(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("forksnap", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -47,7 +48,7 @@ type helperLoop struct {
 }
 
 func (h *helperLoop) run(ctx context.Context, pid int, binary string) error {
-	s, err := Start(ctx, pid, binary, Options{BeforePatch: h.beforePatch})
+	s, err := Start(ctx, pid, binary, Options{BeforePatch: h.beforePatch, OnFork: h.onFork})
 	if err != nil {
 		h.out.write(helperEvent{Fatal: toWireError(err)})
 		return err
@@ -99,6 +100,9 @@ func (h *helperLoop) beforePatch(patches []Patch) error {
 		}
 	}
 }
+
+// onFork は、作った子プロセスをエージェントに知らせる。
+func (h *helperLoop) onFork(hit Hit) { h.out.write(helperEvent{Forked: toWireHit(hit)}) }
 
 // read は stdin の要求を振り分ける。stdin が閉じるか読めなくなったら closing を閉じる。
 func (h *helperLoop) read(stdin io.Reader) {

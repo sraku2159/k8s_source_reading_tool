@@ -48,7 +48,7 @@ type Hit struct {
 	Paused time.Duration
 	// At は当たった時刻。
 	At time.Time
-	// Err はスナップショットを作れなかった理由。
+	// Err はスナップショットを作れなかった理由。nil でなければ、Child があっても、当たった瞬間のものとして読めない。
 	Err error
 }
 
@@ -85,4 +85,8 @@ type Options struct {
 	// 追跡するプロセス（ヘルパー）が思いがけず終わって int3 が残ったとき、受け取った側が Restore で元に戻すために
 	// 使う。int3 を外すときは知らせない（元の機械語を書き直しても害はない）。
 	BeforePatch func([]Patch) error
+	// OnFork は、子プロセスを作った直後、まだ ptrace が付いているうちに、その pid を Hit.Child に入れて知らせる。当たり（Hits）を
+	// 知らせる前に、追跡するプロセス（ヘルパー）が思いがけず終わっても、受け取った側が子プロセスを捨てられるようにするため（#1048）。
+	// 子プロセスの準備は終わっていないので、まだ読まないこと。
+	OnFork func(Hit)
 }

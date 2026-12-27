@@ -106,7 +106,8 @@ func (s *session) nextFork(cur ForkSession) (ForkSession, bool) {
 }
 
 // receiveFrom は当たりを受け取ってすぐ振り分ける（ヘルパーの列を詰まらせない）。コアダンプを待つ当たりが溢れたら、
-// スナップショットを捨てて domain.CaptureBusy で知らせる。
+// スナップショットを捨てて domain.CaptureBusy で知らせる。エラーのある当たりは、子プロセスがあっても中身を読めないので、捨てて
+// domain.CaptureFailed で知らせる。
 func (s *session) receiveFrom(fs ForkSession) {
 	for h := range fs.Hits() {
 		if h.Child != 0 {
@@ -114,7 +115,8 @@ func (s *session) receiveFrom(fs ForkSession) {
 			s.forked[h.Function]++
 			s.mu.Unlock()
 		}
-		if h.Child == 0 {
+		if h.Child == 0 || h.Err != nil {
+			s.discard(h)
 			s.skip(h, domain.CaptureFailed, h.Err)
 			continue
 		}
@@ -277,7 +279,12 @@ func (s *session) Resume(ctx context.Context) error {
 		return err
 	}
 	if err := fs.SetFunctions(ctx, forkTargets(plan, base)); err != nil {
-		return errors.Join(err, fs.Close(ctx))
+		// 使わないヘルパーの当たりは receive に渡らないので、ここで捨てる（子プロセスを残さない）。
+		err = errors.Join(err, fs.Close(ctx))
+		for h := range fs.Hits() {
+			s.discard(h)
+		}
+		return err
 	}
 	s.mu.Lock()
 	s.fs, s.base, s.paused = fs, base, false

@@ -4,11 +4,14 @@ package forksnap_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,6 +35,11 @@ const (
 	helperFakeEnd = "fake-exit" // int3 を書くと知らせ、ack を受けたら何もせずに異常終了する
 	helperDieHold = "die-hold"  // 当たったスレッドのシグナルをブロックした直後に、SIGKILL で終わる
 	helperStall   = "stall"     // 当たりを知らせた直後に、何もしなくなる
+
+	helperKillTarget = "kill-target" // 子プロセスを作り終えた直後に、対象を SIGKILL で終わらせる
+	helperDieForked  = "die-forked"  // 子プロセスを作ったと知らせた直後（ptrace を外す前）に、SIGKILL で終わる
+	helperKillChild  = "kill-child"  // 子プロセスの準備を始める直前に、子プロセスを SIGKILL で終わらせ、続ける
+	helperDieReady   = "die-ready"   // 子プロセスを作り終えた直後（ptrace を外したあと）に、SIGKILL で終わる
 )
 
 func runTestHelper(mode string) int {
@@ -47,6 +55,17 @@ func runTestHelper(mode string) int {
 	case helperStall:
 		forksnap.SetAfterNotify(func() { time.Sleep(time.Minute) })
 		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
+	case helperKillTarget:
+		forksnap.SetAfterInject(func(pid int) { _ = unix.Kill(pid, unix.SIGKILL) })
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
+	case helperDieForked:
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, dieAfterForked{os.Stdout})
+	case helperKillChild:
+		forksnap.SetBeforePrepare(func(child int) { _ = unix.Kill(child, unix.SIGKILL) })
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
+	case helperDieReady:
+		forksnap.SetAfterInject(func(int) { _ = unix.Kill(os.Getpid(), unix.SIGKILL) })
+		err = forksnap.RunHelper(context.Background(), os.Args[1:], os.Stdin, os.Stdout)
 	default:
 		err = fmt.Errorf("unknown helper mode %q", mode)
 	}
@@ -55,6 +74,18 @@ func runTestHelper(mode string) int {
 		return 1
 	}
 	return 0
+}
+
+// dieAfterForked は、forked の行を書いた直後に、このプロセスを SIGKILL で終わらせる。
+type dieAfterForked struct{ w io.Writer }
+
+func (d dieAfterForked) Write(b []byte) (int, error) {
+	n, err := d.w.Write(b)
+	if bytes.HasPrefix(b, []byte(`{"forked":`)) {
+		_ = unix.Kill(os.Getpid(), unix.SIGKILL)
+		select {} // シグナルが届くまでに先へ進まない
+	}
+	return n, err
 }
 
 // fakeExit は、ready を知らせ、最初の set に対して patches を知らせて ack を待ち、結果を返さずに終わる（int3 を
@@ -300,6 +331,93 @@ func TestHelperKilledAfterSnapshot(t *testing.T) {
 			waitFor(t, "no thread to keep the signals blocked", func() bool { return blockingThreads(pid) <= before })
 		})
 	}
+}
+
+// 子プロセスを作ったあと、当たりを知らせる前に対象かヘルパーが終わっても、子プロセスの pid が届く。受け取った側が捨てれば、
+// 子プロセスは残らず、対象が開いていたポートをもう一度使える（#1048）。
+func TestHelperForkedChildIsReported(t *testing.T) {
+	for _, c := range []struct {
+		mode string
+		// readable は、対象が終わる前に子プロセスを作り終えていて、中身を読めること。
+		readable bool
+	}{
+		{helperKillTarget, true},
+		{helperDieForked, false},
+		{helperDieReady, false},
+		{helperKillChild, false},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			addrFile := filepath.Join(t.TempDir(), "addr")
+			t.Setenv("LISTEN", addrFile)
+			bin := binaries["optimized"]
+			tg := startTarget(t, bin)
+			pid := tg.cmd.Process.Pid
+			addr, err := os.ReadFile(addrFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			s, err := testHelper(c.mode).Fork(ctx, domain.Process{Component: "target", PID: pid, BinaryPath: bin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetFunctions(ctx, handleTarget(1)); err != nil && !errors.Is(err, forksnap.ErrClosed) {
+				t.Fatal(err)
+			}
+			h := collectHelper(t, s, 1)[0]
+			if h.Child == 0 || h.Function != "main.handle" || (h.Err == nil) != c.readable {
+				t.Errorf("hit = %+v, want a child of main.handle, readable %v", h, c.readable)
+			}
+			if c.readable {
+				if _, n := inspectAndRelease(t, h.Child); n <= 0 {
+					t.Errorf("child %d: payload N = %d", h.Child, n)
+				}
+			} else {
+				release(h.Child)
+			}
+			if err := s.Close(ctx); err != nil && c.mode == helperKillChild {
+				t.Errorf("Close = %v", err)
+			}
+			if h, ok := <-s.Hits(); ok {
+				t.Errorf("another hit: %+v", h)
+			}
+			_ = tg.cmd.Process.Kill()
+			_ = tg.cmd.Wait()
+			if left := childrenOf(t, os.Getpid(), bin); len(left) > 0 {
+				t.Errorf("children %v are left", left)
+			}
+			l, err := net.Listen("tcp", string(addr))
+			if err != nil {
+				t.Fatalf("the port of the target is still in use: %v", err)
+			}
+			l.Close()
+		})
+	}
+}
+
+// childrenOf は、プロセス parent の子のうち、名前がバイナリ bin のもの（終わって回収されていないものを含む）の pid を返す。
+func childrenOf(t *testing.T, parent int, bin string) []string {
+	t.Helper()
+	files, err := filepath.Glob("/proc/[0-9]*/stat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue // 読むあいだに終わったプロセス
+		}
+		var ppid int
+		open, end := bytes.IndexByte(b, '('), bytes.LastIndexByte(b, ')')
+		if _, err := fmt.Sscanf(string(b[end+2:]), "%s %d", new(string), &ppid); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if ppid == parent && string(b[open+1:end]) == filepath.Base(bin) {
+			out = append(out, filepath.Base(filepath.Dir(f)))
+		}
+	}
+	return out
 }
 
 // blockingThreads は、プロセス pid の動いているスレッドのうち、シグナルをブロックしているものの数を返す。Go のランタイムには、

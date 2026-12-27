@@ -26,6 +26,20 @@ func SetAfterHold(f func()) (restore func()) {
 	return func() { afterHold = prev }
 }
 
+// SetBeforePrepare はテストのために、子プロセスの準備を始める直前に呼ぶ関数を置く。返す関数で元に戻す。
+func SetBeforePrepare(f func(child int)) (restore func()) {
+	prev := beforePrepare
+	beforePrepare = f
+	return func() { beforePrepare = prev }
+}
+
+// SetAfterInject はテストのために、子プロセスを作り終えた直後に呼ぶ関数を置く。返す関数で元に戻す。
+func SetAfterInject(f func(pid int)) (restore func()) {
+	prev := afterInject
+	afterInject = f
+	return func() { afterInject = prev }
+}
+
 // SetAfterNotify はテストのために、当たりを知らせた直後に呼ぶ関数を置く。返す関数で元に戻す。
 func SetAfterNotify(f func()) (restore func()) {
 	prev := afterNotify

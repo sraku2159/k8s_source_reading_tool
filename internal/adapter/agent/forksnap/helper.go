@@ -61,7 +61,7 @@ func (h *Helper) Fork(ctx context.Context, p domain.Process) (*HelperSession, er
 		return nil, fmt.Errorf("forksnap: start the helper: %w", err)
 	}
 	s := &HelperSession{pid: p.PID, cmd: cmd, in: in, hits: newQueue(), results: map[int64]chan error{},
-		ready: make(chan error, 1), done: make(chan struct{})}
+		forked: map[int]Hit{}, ready: make(chan error, 1), done: make(chan struct{})}
 	go s.read(out)
 	select {
 	case err := <-s.ready:
@@ -90,7 +90,8 @@ type HelperSession struct {
 	mu       sync.Mutex
 	nextID   int64
 	results  map[int64]chan error
-	patches  []Patch // ヘルパーに書かせた箇所（ヘルパーが思いがけず終わったら、これで元に戻す）
+	patches  []Patch     // ヘルパーに書かせた箇所（ヘルパーが思いがけず終わったら、これで元に戻す）
+	forked   map[int]Hit // 作ったと知らされ、当たりがまだ届いていない子プロセス（pid から。finish が受け取る側に渡す）
 	closing  bool
 	ready    chan error
 	readyErr bool
@@ -217,7 +218,14 @@ func (s *HelperSession) handle(ev helperEvent) error {
 		if ok {
 			reply <- fromWireError(ev.Result.Error)
 		}
+	case ev.Forked != nil:
+		s.mu.Lock()
+		s.forked[ev.Forked.Child] = fromWireHit(ev.Forked)
+		s.mu.Unlock()
 	case ev.Hit != nil:
+		s.mu.Lock()
+		delete(s.forked, ev.Hit.Child)
+		s.mu.Unlock()
 		s.hits.push(fromWireHit(ev.Hit))
 	}
 	return nil
@@ -232,13 +240,18 @@ func (s *HelperSession) signalReady(err error) {
 	}
 }
 
-// finish はヘルパーの終わりを待ち、Close で頼んで終わったのでなければ、書かせた箇所を元に戻す。
+// finish はヘルパーの終わりを待ち、Close で頼んで終わったのでなければ、書かせた箇所を元に戻す。当たりが届かなかった子プロセスは、
+// 受け取る側が捨てられるよう、エラーを添えた当たりにして渡す。
 func (s *HelperSession) finish(readErr error) {
 	_ = s.in.Close()
 	waitErr := s.cmd.Wait()
 	s.mu.Lock()
-	closing, patches := s.closing, s.patches
+	closing, patches, forked := s.closing, s.patches, s.forked
 	s.mu.Unlock()
+	for _, h := range forked {
+		h.Err = fmt.Errorf("forksnap: helper ended before the snapshot was ready: %w", ErrClosed)
+		s.hits.push(h)
+	}
 	s.signalReady(fmt.Errorf("helper ended before attaching: %w", errors.Join(readErr, waitErr)))
 	var err error
 	if !closing || readErr != nil || waitErr != nil {

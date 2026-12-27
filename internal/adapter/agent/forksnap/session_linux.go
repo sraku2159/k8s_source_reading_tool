@@ -429,7 +429,7 @@ func (t *tracer) trap(tid int) error {
 // 当たりは、呼んだ側がスレッドを続けさせたあとで知らせる（notify）。ここから返ったとき、スレッドは1命令進めた SIGTRAP で止まって
 // いる。ptrace を付けたヘルパーがこのまま終わると、カーネルはその SIGTRAP を対象に渡し（Linux v6.12 kernel/signal.c:2367、
 // ptrace_stop と、2627、ptrace_signal）、Go のプロセスは落ちる。知らせる前にヘルパーが落ちたときに対象も落ちるのは、ptrace の
-// 決まりなので避けられない。そのとき、作り終えていた子プロセスは、エージェントが pid を知らないので残る。
+// 決まりなので避けられない。そのとき、作り終えていた子プロセスは、エージェントが捨てる（Options.OnFork）。
 func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint) error {
 	start := time.Now()
 	saved := regs
@@ -441,10 +441,15 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 	} else {
 		err = t.snapshotAndStep(&h, saved, addr, bp)
 	}
+	h.Paused = time.Since(start)
 	if err != nil {
+		// 子プロセスを作ったあとに対象が終わったなど。続けさせるスレッドはないので、ここで知らせる。知らせないと、子プロセスが
+		// 止まったまま残り、対象が開いていたポートをふさぐ（#1048）。
+		if h.Child != 0 {
+			t.hits.push(h)
+		}
 		return err
 	}
-	h.Paused = time.Since(start)
 	t.taken[tid] = h
 	return nil
 }
@@ -457,9 +462,12 @@ func (t *tracer) snapshotAndStep(h *Hit, saved unix.PtraceRegs, addr uint64, bp 
 		return err
 	}
 	return holdSignals(h.TID, func(mask signalSet) error {
-		h.Child, h.Err = t.inject(h.TID, saved, mask)
+		h.Err = t.inject(h, saved, mask)
 		if h.Child != 0 {
 			t.quota = t.quota.counted(bp.function)
+		}
+		if afterInject != nil {
+			afterInject(t.pid)
 		}
 		return t.stepOver(h.TID, saved, addr, bp)
 	})
@@ -524,20 +532,52 @@ var beforeClone func(pid, tid int)
 // afterHold は、テストが、シグナルをブロックした直後にヘルパーを終わらせるためのもの。ふだんは nil。
 var afterHold func()
 
+// beforePrepare は、テストが、子プロセスの準備を始める直前に、子プロセスを終わらせるためのもの。ふだんは nil。
+var beforePrepare func(child int)
+
+// afterInject は、テストが、子プロセスを作り終えた直後に対象かヘルパーを終わらせるためのもの。ふだんは nil。
+var afterInject func(pid int)
+
 // afterNotify は、テストが、当たりを知らせた直後のヘルパーを、そこで待たせるためのもの。ふだんは nil。
 var afterNotify func()
 
 // beforeDetach は、テストが、外すために止めたスレッドにシグナルを残すためのもの。ふだんは nil。
 var beforeDetach func(pid, tid int)
 
-// inject は、止まっているスレッド tid に clone を実行させてスナップショットを作り、子プロセスを当たった瞬間のレジスタと命令に戻して、
-// 止めたまま外す。mask は、当たった瞬間にスレッドがブロックしていたシグナル。
-func (t *tracer) inject(tid int, saved unix.PtraceRegs, mask signalSet) (int, error) {
-	child, err := retryClone(func() (int, error) { return t.clone(tid, saved) })
+// inject は、当たって止まっているスレッド h.TID に clone を実行させてスナップショットを作り、pid を h.Child に入れる。子プロセスは、
+// 当たった瞬間のレジスタと命令に戻して、止めたまま外す。mask は、当たった瞬間にスレッドがブロックしていたシグナル。
+//
+// 外す前に、子プロセスを知らせる（Options.OnFork）。外す前なら、ヘルパーが落ちると、カーネルが子プロセスも終わらせる（子プロセスは
+// 対象のスレッドの PTRACE_O_EXITKILL を引き継ぐ。Linux v6.12 include/linux/ptrace.h:208-210、ptrace_init_task）。なので、
+// どの時点でヘルパーが落ちても、ポートやメモリを持った子プロセスが、だれにも知られずに残ることはない。
+func (t *tracer) inject(h *Hit, saved unix.PtraceRegs, mask signalSet) error {
+	child, err := retryClone(func() (int, error) { return t.clone(h.TID, saved) })
 	if err != nil {
-		return 0, err
+		return err
 	}
-	return child, t.finishClone(tid, child, saved, mask)
+	h.Child = child
+	if t.opts.OnFork != nil {
+		t.opts.OnFork(*h)
+	}
+	if err := t.finishClone(h.TID, child, saved, mask); err != nil {
+		abandonChild(child)
+		return err
+	}
+	return nil
+}
+
+// abandonChild は、準備の途中の子プロセスを終わらせ、ptrace を付けた側として回収する。回収しないと、親のエージェントが
+// 子プロセスを捨てるとき、ヘルパーが終わるまで wait4 が返らない。もう外れていれば、終わらせるだけ。
+func abandonChild(child int) {
+	if unix.Kill(child, unix.SIGKILL) != nil {
+		return
+	}
+	for {
+		var st unix.WaitStatus
+		if _, err := wait4(child, &st, unix.WALL); err != nil || st.Exited() || st.Signaled() {
+			return
+		}
+	}
 }
 
 // retryClone は、clone が errRestartNoIntr を返すあいだ、全部で cloneAttempts 回まで呼ぶ。ほかのエラーはすぐに返す。
@@ -603,6 +643,9 @@ func (t *tracer) finishClone(tid, child int, saved unix.PtraceRegs, mask signalS
 func (t *tracer) prepareChild(child int, saved unix.PtraceRegs, mask signalSet) error {
 	if err := waitStopped(child); err != nil {
 		return err
+	}
+	if beforePrepare != nil {
+		beforePrepare(child)
 	}
 	if err := unix.PtraceSetRegs(child, &saved); err != nil {
 		return fmt.Errorf("forksnap: child registers: %w", err)

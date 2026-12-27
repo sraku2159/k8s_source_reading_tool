@@ -28,6 +28,7 @@ import (
 //	{"fatal":{"kind":"not_found","message":…}}   アタッチできなかった（このあと終わる）
 //	{"patches":{"id":1,"patches":[{"addr":"0x4b90ca","orig":"55"}]}}  int3 を書く前に、書く箇所を知らせる
 //	{"result":{"id":1,"error":null}}            set の結果
+//	{"forked":{"function":…,"child":…}}         子プロセスを作った（形は hit と同じ。続く hit がなければ、エージェントが捨てる）
 //	{"hit":{"function":…,"tid":…,"goroutine":…,"child":…,"paused_ns":…,"at":…,"error":null}}
 
 // helperRequest はエージェントからヘルパーへの1行。
@@ -57,6 +58,7 @@ type helperEvent struct {
 	Fatal   *wireError    `json:"fatal,omitempty"`
 	Patches *patchesEvent `json:"patches,omitempty"`
 	Result  *resultEvent  `json:"result,omitempty"`
+	Forked  *wireHit      `json:"forked,omitempty"`
 	Hit     *wireHit      `json:"hit,omitempty"`
 }
 
