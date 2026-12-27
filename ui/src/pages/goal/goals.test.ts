@@ -1,10 +1,11 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
   GoalBreakpointFailureSchema,
   GoalSchema,
   GoalStepRangeSchema,
   UnsavedProbesSchema,
+  type Goal,
 } from "../../gen/ui/v1/ui_pb";
 import {
   addSubgoal,
@@ -19,12 +20,15 @@ import {
   isValidTitle,
   parseGoalPanel,
   removeSubgoal,
+  sameContent,
   subgoalProgress,
   updateSubgoal,
   withEdits,
 } from "./goals";
 
-const goal = create(GoalSchema, {
+type GoalInit = Exclude<MessageInitShape<typeof GoalSchema>, Goal>;
+
+const goalInit: GoalInit = {
   id: "g1",
   title: "Pod を増やすのはだれか",
   object: "kind: Deployment",
@@ -34,7 +38,8 @@ const goal = create(GoalSchema, {
     { title: "a", done: true, note: "a のメモ", steps: { trace: "t1", from: "s1", to: "s3" } },
     { title: "b", done: false },
   ],
-});
+};
+const goal = create(GoalSchema, goalInit);
 
 describe("goals", () => {
   it("escapes the goal ID in the URL", () => {
@@ -52,6 +57,29 @@ describe("goals", () => {
   it("counts the finished subgoals", () => {
     expect(subgoalProgress(goal)).toBe("サブゴール 1/2 済み");
     expect(subgoalProgress(create(GoalSchema, { title: "x" }))).toBe("");
+  });
+
+  it("compares only what saving a goal writes", () => {
+    const kept: GoalInit = {
+      revision: "r2",
+      traces: ["t1", "t2"],
+      snapshots: ["s1"],
+      breakpoints: [{ component: "etcd" }],
+      updatedAt: { seconds: 9n },
+    };
+    expect(sameContent(goal, create(GoalSchema, { ...goalInit, ...kept }))).toBe(true);
+    const written: GoalInit[] = [
+      { title: "x" },
+      { object: "" },
+      { note: "" },
+      { conclusion: "x" },
+      { closed: true },
+      { subgoals: [] },
+      { stepNotes: [{ trace: "t1", step: "s1", note: "x" }] },
+    ];
+    for (const change of written) {
+      expect(sameContent(goal, create(GoalSchema, { ...goalInit, ...change })), JSON.stringify(change)).toBe(false);
+    }
   });
 
   it("replaces only the edited fields and trims the title", () => {

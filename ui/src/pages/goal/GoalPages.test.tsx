@@ -620,6 +620,81 @@ describe("GoalPage", () => {
     expect(await screen.findByText("保存しました")).toBeTruthy();
   });
 
+  describe("when the saved goal cannot be read again", () => {
+    /** 1回目の保存はできるが、そのあとの読み直しだけが失敗するフェイク。restore で読めるようにする。 */
+    function unreadableAfterSave() {
+      const fake = createGoalCatalog([goal]);
+      let broken = false;
+      const service: FakeServices["goals"] = {
+        ...fake.service,
+        updateGoal: async (req, ctx) => {
+          const res = await fake.service.updateGoal?.(req, ctx);
+          broken = fake.updated.length === 1;
+          return res ?? {};
+        },
+        getGoal: (req, ctx) => {
+          if (broken) {
+            throw new ConnectError("connection refused", Code.Unavailable);
+          }
+          return fake.service.getGoal?.(req, ctx) ?? {};
+        },
+      };
+      return { ...fake, service, restore: () => (broken = false) };
+    }
+
+    const memo = () => screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement;
+    const saveMemo = async (value: string) => {
+      fireEvent.change(memo(), { target: { value } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+      });
+    };
+
+    it("saves again without blaming another tab", async () => {
+      const fake = unreadableAfterSave();
+      open(fake.service, "/goals/g1");
+      await screen.findByRole("textbox", { name: "メモ" });
+      await saveMemo("一回目");
+      expect(await screen.findByText(/保存したゴールの読み直しに失敗しました/)).toBeTruthy();
+      expect(memo().value).toBe("一回目");
+
+      fake.restore();
+      await saveMemo("二回目");
+      await waitFor(() => expect(fake.updated).toHaveLength(2));
+      expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
+      expect(fake.updated[1]?.goal?.note).toBe("二回目");
+      expect(await screen.findByText("保存しました")).toBeTruthy();
+    });
+
+    it("shows the saved goal, with nothing left to save", async () => {
+      const fake = unreadableAfterSave();
+      open(fake.service, "/goals/g1");
+      fireEvent.change(await screen.findByRole("textbox", { name: "ゴールの文" }), { target: { value: "新しい文" } });
+      await saveMemo("メモ");
+      await screen.findByText(/保存したゴールの読み直しに失敗しました/);
+      expect(screen.getByRole("heading", { name: "新しい文" })).toBeTruthy();
+      expect((screen.getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("still does not save over a save from another tab", async () => {
+      const fake = unreadableAfterSave();
+      open(fake.service, "/goals/g1");
+      await screen.findByRole("textbox", { name: "メモ" });
+      await saveMemo("このタブの一回目");
+      await screen.findByText(/保存したゴールの読み直しに失敗しました/);
+
+      fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
+      fake.restore();
+      await saveMemo("このタブの二回目");
+      const notice = await screen.findByRole("alert", { name: "ほかのタブで保存されています" });
+      expect(memo().value).toBe("このタブの二回目");
+      await act(async () => {
+        fireEvent.click(within(notice).getByRole("button", { name: "読み直す" }));
+      });
+      await waitFor(() => expect(memo().value).toBe("ほかのタブのメモ"));
+    });
+  });
+
   it("shows why the goal could not be opened", async () => {
     open(createGoalCatalog([]).service, "/goals/missing");
     expect(await screen.findByText(/ゴールの読み込みに失敗しました。ゴールが見つかりません/)).toBeTruthy();
