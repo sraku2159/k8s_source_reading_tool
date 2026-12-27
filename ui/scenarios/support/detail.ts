@@ -1,7 +1,7 @@
 // 詳しい記録、スナップショット、ブレークポイント、観測する箇所のシナリオ（05-detail.scenario.ts）で使う部品。
 import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext } from "@playwright/test";
-import { call, cleanUp, post, submit, type TraceSummary, waitForTrace } from "./api";
+import { call, cleanUp, cleanUpStep, post, submit, type TraceSummary, waitForTrace } from "./api";
 import { kubectl } from "./kubectl";
 import { deployment } from "./manifests";
 import { rpc } from "./rpc";
@@ -190,12 +190,16 @@ export async function breakpointIds(request: APIRequestContext, component: strin
  * まだ止まっていれば続きを実行する。
  */
 export async function releaseBreakpoints(request: APIRequestContext, component: string, fn: string): Promise<void> {
-  for (const id of await breakpointIds(request, component, fn)) {
-    await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id }));
-  }
-  if ((await stoppedComponents(request)).includes(component)) {
-    await resume(request, component);
-  }
+  await cleanUpStep(async () => {
+    for (const id of await breakpointIds(request, component, fn)) {
+      await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id }));
+    }
+  });
+  await cleanUpStep(async () => {
+    if ((await stoppedComponents(request)).includes(component)) {
+      await resume(request, component);
+    }
+  });
 }
 
 /** 止まっている component の続きを実行する後始末。先に動き出していた（failed_precondition）ことは許す。 */
@@ -246,10 +250,82 @@ export async function deleteSnapshots(request: APIRequestContext, ids: string[])
   }
 }
 
-/** Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。 */
+/**
+ * take（画面でスナップショットを取る操作）のあいだに増えたスナップショットの ID を taken に入れる。取ったあとの確かめで失敗しても
+ * 消せるように、画面の文から読まずに目録から選ぶ。
+ */
+export async function collectSnapshots(
+  request: APIRequestContext,
+  taken: string[],
+  take: () => Promise<void>,
+): Promise<void> {
+  const before = new Set(await snapshotIds(request));
+  try {
+    await take();
+  } finally {
+    await cleanUpStep(async () => {
+      taken.push(...(await snapshotIds(request)).filter((id) => !before.has(id)));
+    });
+  }
+}
+
+/** 関数の入口で取ったスナップショット（CaptureService.ListCaptures の JSON のうち使う所）。 */
+export interface CaptureJson {
+  id: string;
+  component?: string;
+  function?: string;
+}
+
+/** 関数の入口で取ったスナップショットの一覧。 */
+export async function captures(request: APIRequestContext): Promise<CaptureJson[]> {
+  return (await call<{ captures?: CaptureJson[] }>(request, rpc("CaptureService", "ListCaptures"))).captures ?? [];
+}
+
+/**
+ * run のあいだ component の fn を詳しく記録する。run が終わるか失敗したら、指定を run の前に戻し、増えた fn のスナップショットを
+ * 消す。前からあるスナップショットは残す。指定は run が画面で行う。
+ */
+export async function withDetailedFunction(
+  request: APIRequestContext,
+  component: string,
+  fn: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  const { functions = [] } = await call<{ functions?: { component?: string; function?: string; limit?: number }[] }>(
+    request,
+    rpc("DetailedFunctionService", "ListDetailedFunctions"),
+  );
+  const previous = functions.find((f) => f.component === component && f.function === fn);
+  const before = new Set((await captures(request)).map((c) => c.id));
+  try {
+    await run();
+  } finally {
+    await cleanUp(
+      request,
+      previous
+        ? rpc("DetailedFunctionService", "SetDetailedFunction", { function: previous })
+        : rpc("DetailedFunctionService", "RemoveDetailedFunction", { component, function: fn }),
+    );
+    // 途中の記録は、指定を外しても、終わるまで取る。
+    await cleanUpStep(() => waitNoRecording(request));
+    await cleanUpStep(async () => {
+      for (const c of await captures(request)) {
+        if (!before.has(c.id) && c.component === component && c.function === fn) {
+          await cleanUp(request, rpc("CaptureService", "DeleteCapture", { id: c.id }));
+        }
+      }
+    });
+  }
+}
+
+/**
+ * Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。取った
+ * スナップショットの ID は、このあと失敗しても消せるように、確かめる前に taken に入れる。
+ */
 export async function snapshotWhileSubmitting(
   request: APIRequestContext,
   name: string,
+  taken: string[],
 ): Promise<{ snapshotId: string; traceId: string }> {
   await waitNoRecording(request);
   await submit(request, "create", deployment(name, 1));
@@ -257,6 +333,9 @@ export async function snapshotWhileSubmitting(
     request,
     rpc("SnapshotService", "TakeSnapshot"),
   );
+  const snapshotId = res.snapshot?.id ?? "";
+  expect(snapshotId, "取ったスナップショットの ID が空").not.toBe("");
+  taken.push(snapshotId);
   expect(res.traceId, "記録の途中に取れませんでした（トレースにマークが付いていません）").toBeTruthy();
-  return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
+  return { snapshotId, traceId: res.traceId ?? "" };
 }

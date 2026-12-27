@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { call, cleanUp } from "./support/api";
 import { waitRunning } from "./support/cluster";
 import {
+  captures,
   deleteDeployments,
   deleteSnapshots,
   firstStepOf,
@@ -13,6 +14,7 @@ import {
   submitAndWait,
   syncDeploymentFn,
   waitNoRecording,
+  withDetailedFunction,
 } from "./support/detail";
 import { componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { cleanupKubeconfig } from "./support/kubectl";
@@ -47,17 +49,6 @@ interface ListedProbe {
   removed?: boolean;
 }
 
-interface CaptureJson {
-  id: string;
-  function?: string;
-}
-
-/** 詳しく記録した関数のスナップショット。 */
-async function captures(request: APIRequestContext): Promise<CaptureJson[]> {
-  // 画面が読むのと同じ RPC。
-  return (await call<{ captures?: CaptureJson[] }>(request, rpc("CaptureService", "ListCaptures"))).captures ?? [];
-}
-
 async function detailedLimit(request: APIRequestContext, fn: string): Promise<number | undefined> {
   const res = await call<{ functions?: { component?: string; function?: string; limit?: number }[] }>(
     request,
@@ -87,7 +78,7 @@ test("[165][217][157][225][227] ステップから関数を指定し、回数を
   test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);
   const before = new Set((await captures(request)).map((c) => c.id));
-  try {
+  await withDetailedFunction(request, kcm, helperFn, async () => {
     // 関数の流れの「詳しく記録する」を押すと、コンポーネントと関数が入ったフォームが開く。
     const first = await submitAndWait(request, newName("from-step"));
     const step = await firstStepOf(request, first.id, "kcm-deployment-sync");
@@ -134,17 +125,7 @@ test("[165][217][157][225][227] ステップから関数を指定し、回数を
     expect(left).toContain(taken[1].id);
     await page.goto(`/traces/${trace.id}`);
     await expect(page.getByRole("listitem", { name: `関数の入口のスナップショット ${id}`, exact: true })).toBeVisible();
-  } finally {
-    await cleanUp(
-      request,
-      rpc("DetailedFunctionService", "RemoveDetailedFunction", { component: kcm, function: helperFn }),
-    );
-    for (const c of await captures(request)) {
-      if (!before.has(c.id) && c.function === helperFn) {
-        await cleanUp(request, rpc("CaptureService", "DeleteCapture", { id: c.id }));
-      }
-    }
-  }
+  });
   expect(errors).toEqual([]);
 });
 
@@ -154,8 +135,9 @@ test("[220][221] スナップショットの goroutine を絞り込み、スタ�
 }) => {
   test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);
-  const { snapshotId } = await snapshotWhileSubmitting(request, newName("filter-goroutines"));
+  const taken: string[] = [];
   try {
+    const { snapshotId } = await snapshotWhileSubmitting(request, newName("filter-goroutines"), taken);
     await page.goto("/snapshots");
     await snapshotItem(page, snapshotId)
       .getByRole("link", { name: `${kcm} のダンプの goroutine を見る` })
@@ -194,7 +176,7 @@ test("[220][221] スナップショットの goroutine を絞り込み、スタ�
     await page.getByRole("searchbox", { name: "絞り込み" }).fill("check9-no-such-function");
     await expect(count).toContainText(`${total} 個のうち 0 個が一致しました`);
   } finally {
-    await deleteSnapshots(request, [snapshotId]);
+    await deleteSnapshots(request, taken);
   }
   expect(errors).toEqual([]);
 });

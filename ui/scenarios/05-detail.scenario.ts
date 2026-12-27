@@ -3,12 +3,13 @@
 // 止めたコンポーネントは必ず続きを実行し、足したもの（ブレークポイント、詳しく記録する関数、観測する箇所）は最後に戻す。
 // 外した観測する箇所は戻す（RestoreProbe）。どれも、ほかのシナリオが動くように、失敗したときも finally で戻す。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { call, cleanUp, submit, waitForTrace } from "./support/api";
+import { call, cleanUp, stopRecording, submit, waitForTrace } from "./support/api";
 import { waitRunning } from "./support/cluster";
 import { sampleStates, statesOf } from "./support/component";
 import {
   boxHasSnapshot,
   breakpointIds,
+  collectSnapshots,
   deleteDeployments,
   etcdTxnFn,
   etcdTxnShort,
@@ -26,6 +27,7 @@ import {
   waitNoRecording,
   waitStopMatching,
   deleteSnapshots,
+  withDetailedFunction,
 } from "./support/detail";
 import { addProbe, componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { components } from "./support/env";
@@ -192,7 +194,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
   test.setTimeout(20 * 60_000);
   const errors = collectErrors(page);
   const name = newName("detail-full");
-  try {
+  await withDetailedFunction(request, kcm, syncDeploymentFn, async () => {
     // 画面で syncDeployment を詳しく記録する関数に指定する（スナップショットを取る回数はデフォルトのまま）。
     await page.goto("/detailed-functions");
     // 指定するフォームはモーダルの中にある（#526）。
@@ -240,15 +242,7 @@ test("syncDeployment を詳しく記録する関数に指定して、Deployment 
     await item.getByRole("button", { name: `${syncDeploymentShort} を外す` }).click();
     await expect(page.getByRole("status")).toHaveText(`${syncDeploymentShort} を外しました。`);
     await expect(item).toHaveCount(0);
-  } finally {
-    await cleanUp(
-      request,
-      rpc("DetailedFunctionService", "RemoveDetailedFunction", {
-        component: kcm,
-        function: syncDeploymentFn,
-      }),
-    );
-  }
+  });
   expect(errors).toEqual([]);
 });
 
@@ -341,15 +335,15 @@ test("Deployment を送信している最中に、ブラウザからスナップ
   await expect(page.getByRole("heading", { name: "スナップショット", exact: true })).toBeVisible();
   await waitNoRecording(request);
   await submit(request, "create", deployment(name, 3));
-  await page.getByRole("button", { name: "スナップショットを取る" }).click();
-
-  // 止めた時間が出て、記録中のトレースにマークが付く（送信の最中に取れた）。
   const result = page.getByLabel("スナップショットの結果");
-  await expect(result).toContainText("止めた時間", { timeout: 5 * 60_000 });
+  await collectSnapshots(request, snapshots, async () => {
+    await page.getByRole("button", { name: "スナップショットを取る" }).click();
+    // 止めた時間が出て、記録中のトレースにマークが付く（送信の最中に取れた）。
+    await expect(result).toContainText("止めた時間", { timeout: 5 * 60_000 });
+  });
   await expect(result).toContainText("にスナップショットのマークを付けました");
   const snapshotId = /スナップショット (\S+) を取りました/.exec(await result.innerText())?.[1] ?? "";
-  expect(snapshotId).not.toBe("");
-  snapshots.push(snapshotId);
+  expect(snapshots).toEqual([snapshotId]);
 
   // すべてのコンポーネントのダンプが、1つのスナップショット（同じ瞬間）として並ぶ。
   const item = snapshotItem(page, snapshotId);
@@ -375,8 +369,7 @@ test("Deployment を送信している最中に、ブラウザからスナップ
 test("スナップショットを UI から消す", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = newName("detail-snap-del");
-  const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name);
-  snapshots.push(snapshotId);
+  const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name, snapshots);
   for (const c of components) {
     expect(boxHasSnapshot(c, snapshotId), `${c} のコンテナにダンプがありません`).toBe(true);
   }
@@ -429,7 +422,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
     await submit(request, "create", deployment(name, 1));
     await page.goto(traceUrl(traceId));
     await expect(stepRows(page).filter({ hasText: addedFn }).first()).toBeVisible({ timeout: 5 * 60_000 });
-    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await stopRecording(request);
     await openFinishedTrace(page, traceId);
     // 足した箇所には関連付けのルールがないので、記録を止めて関連付けが決まると「ステップ」の一覧から外れ、
     // 最後の「関連付けられなかった処理」に入る（docs/requirements.md の「関連付けられなかった処理」）。
@@ -448,7 +441,7 @@ test("追跡したまま、観測する箇所を1つ足して、Deployment を�
   } finally {
     // 確かめで止めていれば2回目は何もしない。途中で投げたときも、状態を取り続けないように止める。
     await sampler.stop().catch(() => []);
-    await cleanUp(request, rpc("TraceService", "StopRecording"));
+    await stopRecording(request);
     await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
   expect(errors).toEqual([]);

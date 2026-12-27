@@ -243,13 +243,14 @@ test("見た目: スナップショットの中身", async ({ page, request }) =
   const errors = collectErrors(page);
   const name = testName("look-snapshot");
   created.push(name);
-  const { snapshotId } = await snapshotWhileSubmitting(request, name);
+  const taken: string[] = [];
   try {
+    const { snapshotId } = await snapshotWhileSubmitting(request, name, taken);
     await openWithSystemColor(page, `/snapshots/${snapshotId}/kube-controller-manager`);
     await expect(page.getByLabel("goroutine の数")).toContainText("goroutine は", { timeout: 5 * 60_000 });
     await shoot(page, "snapshot-dump", () => settled(page));
   } finally {
-    await deleteSnapshots(request, [snapshotId]);
+    await deleteSnapshots(request, taken);
   }
   expect(errors).toEqual([]);
 });

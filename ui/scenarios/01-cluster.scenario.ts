@@ -177,11 +177,11 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
   test.setTimeout(3 * rebuildTimeoutMs);
   const errors = collectErrors(page);
   const name = testName("keep");
-  const created = await submit(request, "create", deployment(name, 1));
-  // 記録の途中で kube-apiserver を止めないよう、記録が終わるのを待つ。
-  await waitForTrace(request, name);
-  expect(deploymentUid(name)).toBe(created.uid);
   try {
+    const created = await submit(request, "create", deployment(name, 1));
+    // 記録の途中で kube-apiserver を止めないよう、記録が終わるのを待つ。
+    await waitForTrace(request, name);
+    expect(deploymentUid(name)).toBe(created.uid);
     const region = await openSettings(page, "kube-apiserver");
     await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
     await rebuildOnPage(region);

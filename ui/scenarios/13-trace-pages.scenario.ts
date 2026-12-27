@@ -1,7 +1,7 @@
 // トレースの一覧、比較、トレースのページのうち、04-trace.scenario.ts にない操作を、本物の kaidoku-dev で確かめる。
 // 名前の頭の [番号] は、画面と操作の一覧の番号。送るものと記録は、どのテストも自分で作る。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, post, submit, traces } from "./support/api";
+import { call, cleanUpStep, post, submit, traces } from "./support/api";
 import { deleteSnapshots, snapshotWhileSubmitting, traceUrl } from "./support/detail";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -15,7 +15,7 @@ const created: string[] = [];
 const snapshots: string[] = [];
 
 test.afterEach(async ({ request }) => {
-  await waitIdle(request);
+  await cleanUpStep(() => waitIdle(request));
   await deleteSnapshots(request, snapshots);
   deleteDeployments(created.splice(0));
 });
@@ -192,8 +192,7 @@ test("[156] トレースのスナップショットの行から、一覧のそ�
   const name = testName("snapshot-row");
   await waitIdle(request);
   created.push(name);
-  const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name);
-  snapshots.push(snapshotId);
+  const { snapshotId, traceId } = await snapshotWhileSubmitting(request, name, snapshots);
   await waitIdle(request);
 
   await page.goto(traceUrl(traceId));
