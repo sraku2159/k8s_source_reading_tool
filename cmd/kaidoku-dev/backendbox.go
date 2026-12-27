@@ -262,15 +262,19 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 	return nil
 }
 
-// releaseTimeout は、前のバックエンドが残したデタッチの完了を待つ上限。Delve を外せずに強制終了するときの時間より長くする。
+// releaseTimeout は、前のバックエンドが残したものの後始末を待つ上限。Delve を外せずに強制終了するときの時間より長くする。
 const releaseTimeout = 20 * time.Second
 
 // releaseLeftovers は、前のバックエンドが付けたまま残したもの（ブレークポイントの Delve、記録の観測など）を、すべてのエージェントに
 // 外させる。強制終了したバックエンドは外さずにいなくなるので、残すと、止まったままのコンポーネントが動き出さず、次のブレークポイントと
-// 記録がぶつかる（docs/decisions/0018-box-restart.md）。外せなくても、画面からクラスタを起動し直せるように、ログに書いて続ける。
+// 記録がぶつかる（docs/decisions/0018-box-restart.md）。ビルドの途中でいなくなっていたら、そのビルドも失敗にする。片付けられなくても、
+// 画面からクラスタを起動し直せるように、ログに書いて続ける。
 func releaseLeftovers(ctx context.Context, runtime *agentruntime.Runtime, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
+	if err := runtime.FailAbandonedBuilds(ctx); err != nil {
+		log.Warn("finish the builds the previous backend left running", "err", err)
+	}
 	if err := runtime.ReleaseAttachments(ctx); err != nil {
 		log.Warn("release what the previous backend left attached", "err", err)
 	}

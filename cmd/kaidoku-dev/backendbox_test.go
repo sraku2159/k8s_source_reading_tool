@@ -21,6 +21,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	tracestorefile "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/file"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -232,6 +233,47 @@ func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
 	}
 	if st, err := api.State(t.Context(), "etcd"); err != nil || st != domain.StateRunning {
 		t.Errorf("State(etcd) = %v, %v, want running", st, err)
+	}
+}
+
+// バックエンドは、強制終了した前のバックエンドがビルドの途中のまま残したコンポーネントを、始まるときにビルドの失敗にする。残すと、止まって
+// いるのに動いている側に数えられ、データを初期化できない。動いているコンポーネントは止めない。
+func TestServeBackendBoxFinishesAbandonedBuilds(t *testing.T) {
+	catalog, err := catalogfake.New(catalogfake.ControlPlane()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := process.New(process.Config{Dir: t.TempDir(), Catalog: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
+	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: runtime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := api.MarkBuildRunning(t.Context(), "etcd"); err != nil {
+		t.Fatal(err)
+	}
+
+	uiLine, _, _ := startBackendBox(t, api, t.TempDir())
+	base := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(uiLine, "UI と API: ")), "/")
+	client := uiv1connect.NewClusterServiceClient(http.DefaultClient, base+"/api")
+	res, err := client.GetStatus(t.Context(), connect.NewRequest(&uiv1.GetStatusRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range res.Msg.GetComponents() {
+		want := domain.BuildNone
+		if c.GetComponent() == "etcd" {
+			want = domain.BuildFailed
+		}
+		if c.GetBuild() != string(want) || (c.GetBuildError() != "") != (want == domain.BuildFailed) {
+			t.Errorf("%s: build %q (%q), want %q", c.GetComponent(), c.GetBuild(), c.GetBuildError(), want)
+		}
+	}
+	if st, err := api.State(t.Context(), "etcd"); err != nil || st != domain.StateFailed {
+		t.Errorf("state of etcd = %q, %v, want %q", st, err, domain.StateFailed)
 	}
 }
 
