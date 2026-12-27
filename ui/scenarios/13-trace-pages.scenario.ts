@@ -51,7 +51,8 @@ test("[133] トレースの一覧を種類で絞り込み、「すべて出す�
 
   await page.goto("/traces?kind=ConfigMap");
   await expect(page.getByLabel("絞り込み")).toContainText("種類が ConfigMap のトレースだけを出しています。");
-  await expect(page.getByText(id)).toHaveCount(0);
+  // ID は、一覧の上の「最後の記録（トレース …）は…に終わりました」にも出るので、一覧の中だけを見る。
+  await expect(cards.filter({ hasText: id })).toHaveCount(0);
   await page.getByRole("link", { name: "すべて出す" }).click();
   await expect(page).toHaveURL(/\/traces$/);
   await expect(page.getByLabel("絞り込み")).toHaveCount(0);
