@@ -59,6 +59,7 @@ func recordedStart(r Recording, component domain.ComponentName, run func(context
 // StartRecording は uiv1connect.TraceServiceHandler を満たす。
 // goal_id を添えると、記録を始める前にゴールがあるかを確かめ、始めたトレースをそのゴールに足す。evict_captures を添えると、
 // 記録を始める直前に、空きが足りないコンポーネントで古いスナップショットを消す（docs/decisions/0033-capture-space.md）。
+// ゴールに足せなければ、始めた記録を終えてからエラーを返す。
 func (t traceService) StartRecording(ctx context.Context, req *connect.Request[uiv1.StartRecordingRequest]) (*connect.Response[uiv1.StartRecordingResponse], error) {
 	if t.recording == nil {
 		return nil, toConnectError(errNoRecording)
@@ -76,7 +77,8 @@ func (t traceService) StartRecording(ctx context.Context, req *connect.Request[u
 		return nil, toConnectError(err)
 	}
 	if err := addTrace(ctx, t.goals, goal, id); err != nil {
-		return nil, toConnectError(err)
+		state, err := abandonRecording(ctx, t.recording, id, err)
+		return nil, failedOperation(err, id, state)
 	}
 	return connect.NewResponse(&uiv1.StartRecordingResponse{TraceId: string(id), EvictedCaptures: evicted}), nil
 }

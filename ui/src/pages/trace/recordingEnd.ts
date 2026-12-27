@@ -9,7 +9,7 @@ export function describeEndReason(reason: RecordingEndReason): string | undefine
     case RecordingEndReason.REQUESTED:
       return "記録を終える操作をしたか、オーバーヘッドの測定が終わったため";
     case RecordingEndReason.BY_STARTER:
-      return "送信に失敗したか、成否の分からない送信のあとで次を送ったため";
+      return "記録を始めたあとにゴールに入れられなかったか、送信に失敗したか、成否の分からない送信のあとで次を送ったため";
     case RecordingEndReason.START_DONE:
       return "起動の操作が終わったため";
     case RecordingEndReason.QUIET:
