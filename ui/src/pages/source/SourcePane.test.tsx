@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { ApiProvider } from "../../api/ApiProvider";
@@ -193,6 +193,71 @@ describe("SourcePane", () => {
     fireEvent.click(screen.getByRole("button", { name: "前の位置に戻る" }));
     await screen.findByText("pkg/controller/deployment/sync.go:5");
     expect(screen.queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
+  });
+
+  describe("while a search is on its way", () => {
+    /** 定義の答えを、release を呼ぶまで返さないフェイク。asked は、探した列。 */
+    function slowDefinitions() {
+      const release: (() => void)[] = [];
+      const fake = fakeSources({
+        findDefinition: async (req) => {
+          await new Promise<void>((resolve) => release.push(resolve));
+          return { links: [{ position: { path: "pkg/controller/utils.go", line: req.position?.column ?? 1n } }] };
+        },
+      });
+      return { ...fake, release };
+    }
+    const find = (line: HTMLElement, name: string) => {
+      fireEvent.click(within(line).getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "定義へ" }));
+    };
+    const answer = (release: () => void) =>
+      act(async () => {
+        release();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+    it("drops the answer when another identifier is chosen", async () => {
+      const fake = slowDefinitions();
+      show(fake.service);
+      const line = await screen.findByRole("listitem", { name: "5 行目" });
+      find(line, "syncStatusOnly");
+      await waitFor(() => expect(fake.release).toHaveLength(1));
+      fireEvent.click(within(line).getByRole("button", { name: "deployment" }));
+      await answer(fake.release[0]);
+      expect(fake.opened).toHaveLength(1);
+      expect(screen.getByRole("group", { name: "選んだ識別子" }).textContent).toContain("deployment");
+      expect((screen.getByRole("button", { name: "定義へ" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("answers only the last of two searches, even when the first answers later", async () => {
+      const fake = slowDefinitions();
+      show(fake.service);
+      const line = await screen.findByRole("listitem", { name: "5 行目" });
+      find(line, "syncStatusOnly");
+      await waitFor(() => expect(fake.release).toHaveLength(1));
+      find(line, "deployment");
+      await waitFor(() => expect(fake.release).toHaveLength(2));
+      await answer(fake.release[1]);
+      await answer(fake.release[0]);
+      expect(fake.opened.slice(1).map((o) => o.line)).toEqual([32n]);
+    });
+
+    it("drops the answer after going back to the previous place", async () => {
+      const fake = slowDefinitions();
+      show(fake.service);
+      find(await screen.findByRole("listitem", { name: "5 行目" }), "syncStatusOnly");
+      await waitFor(() => expect(fake.release).toHaveLength(1));
+      await answer(fake.release[0]);
+      find(await screen.findByRole("listitem", { name: "12 行目" }), "line");
+      await waitFor(() => expect(fake.release).toHaveLength(2));
+      fireEvent.click(screen.getByRole("button", { name: "前の位置に戻る" }));
+      await screen.findByText("pkg/controller/deployment/sync.go:5");
+      const opened = fake.opened.length;
+      await answer(fake.release[1]);
+      expect(fake.opened).toHaveLength(opened);
+      expect(screen.getByText("pkg/controller/deployment/sync.go:5")).toBeTruthy();
+    });
   });
 
   it("lists the implementations and opens one", async () => {
