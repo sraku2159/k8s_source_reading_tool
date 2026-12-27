@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -35,7 +36,7 @@ func TestAppWaitWaitsForEverythingItStarted(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				a.wait(slog.New(slog.DiscardHandler))
+				a.wait(t.Context(), slog.New(slog.DiscardHandler))
 			}()
 			select {
 			case <-done:
@@ -64,8 +65,34 @@ func TestAppWaitLogsTheRelayError(t *testing.T) {
 	close(pruning)
 	var buf bytes.Buffer
 	a := &app{api: &httpapi.Server{}, relay: relay, keeping: keeping, watchingLeader: watchingLeader, pruning: pruning}
-	a.wait(slog.New(slog.NewTextHandler(&buf, nil)))
+	a.wait(t.Context(), slog.New(slog.NewTextHandler(&buf, nil)))
 	if got := buf.String(); !strings.Contains(got, "relay component states") || !strings.Contains(got, "publish failed") {
 		t.Errorf("log = %q, want the relay error", got)
+	}
+}
+
+// 終わらない処理があっても、上限で戻り、何が終わっていないかをログに出す。戻らないと、子プロセスやデバッガの後始末に進めない。
+func TestAppWaitGivesUpAtTheDeadline(t *testing.T) {
+	closed := make(chan struct{})
+	close(closed)
+	stuck := make(chan struct{})
+	relay := make(chan error, 1)
+	relay <- nil
+	var buf bytes.Buffer
+	a := &app{api: &httpapi.Server{}, relay: relay, keeping: closed, watchingLeader: stuck, pruning: closed}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.wait(ctx, slog.New(slog.NewTextHandler(&buf, nil)))
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("wait did not return at the deadline")
+	}
+	if got := buf.String(); strings.Count(got, "running=") != 1 || !strings.Contains(got, "the watch for lost leadership") {
+		t.Errorf("log = %q, want only the watch for lost leadership", got)
 	}
 }

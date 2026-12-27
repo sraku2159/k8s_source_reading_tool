@@ -272,7 +272,7 @@ func TestNewAppClosesEverything(t *testing.T) {
 			cancel()
 			ln.Close()
 			if a != nil {
-				a.wait(log)
+				a.wait(context.Background(), log)
 			}
 		})
 		return a, err

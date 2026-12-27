@@ -388,7 +388,8 @@ func nodeOfBox(ctx context.Context, r hostResolver, nodeBox string) (simulatedNo
 }
 
 // serveBackendAndAgent は、UI と API のサーバー（ui）とコンテナのエージェントのサーバー（agentLn）を動かす。どちらかが
-// 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。
+// 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。止めるのと待つのに使う時間は、合わせて
+// shutdownTimeout まで。Docker は、止めるように頼んでから10秒で強制終了するので、残りを後始末（ブレークポイントのデバッガを外すなど）に残す。
 func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app, ui net.Listener, srv *http.Server, agentLn net.Listener, log *slog.Logger) error {
 	errc := make(chan error, 2)
 	go func() { errc <- a.server.Serve(ui) }()
@@ -402,7 +403,7 @@ func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app
 	shutdownCtx, stop := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer stop()
 	err = errors.Join(err, a.server.Shutdown(shutdownCtx), srv.Shutdown(shutdownCtx))
-	a.wait(log)
+	a.wait(shutdownCtx, log)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
