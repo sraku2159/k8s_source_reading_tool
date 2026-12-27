@@ -2,6 +2,7 @@ package contract
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +22,8 @@ type SourceEditsFixture struct {
 	Clock func(now time.Time)
 	// ReadFile は、Export が返した File（ビルドを行うマシンの中の絶対パス）の中身を返す。
 	ReadFile func(t *testing.T, file string) []byte
+	// Break は、残してあるバージョン id を読めなくする（ファイルを壊すなど）。
+	Break func(t *testing.T, id domain.EditVersionID)
 }
 
 const editCommit = "0123456789abcdef0123456789abcdef01234567"
@@ -186,6 +189,24 @@ func RunSourceEdits(t *testing.T, newFixture func(t *testing.T) SourceEditsFixtu
 		if len(empty) != 0 {
 			t.Errorf("List of a source without versions = %v, want empty", listIDs(empty))
 		}
+	})
+
+	t.Run("ListWithAnUnreadableVersion", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		broken := saveEdit(t, f, newEdit("kubernetes", "", domain.EditByHuman, "package scheduler // 1\n"))
+		kept := saveEdit(t, f, newEdit("kubernetes", "", domain.EditByHuman, "package scheduler // 2\n"))
+		f.Break(t, broken)
+		list, err := f.Edits.List(ctx, "kubernetes")
+		expectUnreadable(t, err, domain.UnreadableEdit, broken, "List")
+		if got, want := listIDs(list), []domain.EditVersionID{kept}; !slices.Equal(got, want) {
+			t.Errorf("List = %v, want the readable version %v", got, want)
+		}
+		if _, err := f.Edits.Get(ctx, broken); err == nil || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Get(unreadable) = %v, want an error other than ErrNotFound", err)
+		}
+		// 読めないバージョンがあっても、新しいバージョンは残せる。
+		saveEdit(t, f, newEdit("kubernetes", kept, domain.EditByHuman, "package scheduler // 3\n"))
 	})
 
 	t.Run("DeleteKeepsChildren", func(t *testing.T) {

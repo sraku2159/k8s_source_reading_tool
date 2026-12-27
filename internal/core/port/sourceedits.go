@@ -23,7 +23,8 @@ type SourceEdits interface {
 	// Get はバージョンを、ファイルの中身を含めて返す。ファイルの順は決めない。知らない ID には domain.ErrNotFound を返す。
 	Get(ctx context.Context, id domain.EditVersionID) (domain.EditVersion, error)
 	// List は、参照先 source のバージョンを CreatedAt の新しいものから順に返す（同じ時刻なら後に残したものが先）。ファイルは Path だけを持ち、Content は空。
-	// バージョンのない参照先には空を返す。
+	// バージョンのない参照先には空を返す。保存先にあるのに読めないバージョンがあれば、読めたバージョンと一緒に、読めなかったものを持つ
+	// *domain.UnreadableError を返す（ほかのエラーのときは、バージョンを返さない）。
 	List(ctx context.Context, source domain.SourceName) ([]domain.EditVersion, error)
 	// Delete はバージョンを消す。そのバージョンを Parent に持つバージョンは消さず、そのまま残す。知らない ID には domain.ErrNotFound を返す。
 	Delete(ctx context.Context, id domain.EditVersionID) error

@@ -17,6 +17,7 @@
 //   - Create は、ゴールのディレクトリを新しく作れたときだけ書く。前からあるゴールは、読めないものでも上書きしない。
 //   - 読み出し（Get、List）はロックを取らない。
 //   - goal.json の id がそれを置いたディレクトリの名前と違えば、そのゴールは読まずにエラーを返す。
+//   - 読めないゴールは消さず、書き換えもしない。List は、読めるゴールを domain.UnreadableError と一緒に返す。
 //
 // 形式を変えるときは formatVersion を上げる。知らないバージョンのファイルは、読まずにエラーを返す。
 package file
@@ -146,6 +147,7 @@ func (s *Store) List(ctx context.Context) ([]domain.Goal, error) {
 		return nil, fmt.Errorf("file goal store: %w", err)
 	}
 	var ms []*goalv1.Goal
+	var unreadable []domain.Unreadable
 	for _, e := range entries {
 		id := domain.GoalID(e.Name())
 		if !e.IsDir() || !validID(id) {
@@ -156,7 +158,10 @@ func (s *Store) List(ctx context.Context) ([]domain.Goal, error) {
 			continue // 作っている途中か、消している途中
 		}
 		if err != nil {
-			return nil, err
+			unreadable = append(unreadable, domain.Unreadable{
+				Kind: domain.UnreadableGoal, ID: string(id), Path: filepath.Join(s.root, string(id)), Err: err,
+			})
+			continue
 		}
 		ms = append(ms, m)
 	}
@@ -167,7 +172,7 @@ func (s *Store) List(ctx context.Context) ([]domain.Goal, error) {
 	for i, m := range ms {
 		out[i] = fromProto(m)
 	}
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 // Update は port.GoalStore.Update を満たす。

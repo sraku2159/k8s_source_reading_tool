@@ -13,6 +13,7 @@ import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/tra
 import { formatDateTime } from "../api/timestamp";
 import { useTraceList } from "./trace/useTraceList";
 import { FailureAlert } from "../ui/FailureAlert";
+import { UnreadableNotice } from "../ui/UnreadableNotice";
 
 /**
  * 保存したトレースの一覧。トレースを1つずつカードにして、送信した時刻の新しいものから順に並べ、押すとそのトレースを
@@ -52,15 +53,19 @@ function TraceListView({ kind }: { kind: string }) {
     case "failed":
       return <FailureAlert failure={list.failure} />;
     case "loaded":
-      if (list.traces.length === 0) {
+      if (list.traces.length === 0 && list.unreadable.length === 0) {
         return (
           <EmptyState>
             保存したトレースはまだありません。データを送信すると、その処理のトレースが記録されます。
           </EmptyState>
         );
       }
+      if (list.traces.length === 0) {
+        return <UnreadableNotice items={list.unreadable} />;
+      }
       return (
         <Stack gap="sm">
+          <UnreadableNotice items={list.unreadable} />
           <SelectHint count={selected.length} />
           <SimpleGrid
             component="ol"

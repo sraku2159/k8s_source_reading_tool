@@ -12,6 +12,7 @@ import { formatDateTime } from "../../api/timestamp";
 import { captureAnchor, captureListDescription, captureUrl, missingCaptureNote } from "./captures";
 import { useCaptures } from "./useCaptures";
 import { FailureAlert } from "../../ui/FailureAlert";
+import { UnreadableNotice } from "../../ui/UnreadableNotice";
 
 /**
  * 詳しく記録する関数の入口で取ったスナップショット（docs/decisions/0019-detailed-functions.md の案G）の一覧。
@@ -49,27 +50,39 @@ function CaptureListView({
     case "failed":
       return <FailureAlert failure={list.failure} />;
     case "loaded":
+      if (list.unreadable.length > 0) {
+        return (
+          <>
+            <UnreadableNotice items={list.unreadable} />
+            <CaptureItems captures={list.captures} onRemove={onRemove} />
+          </>
+        );
+      }
       if (list.captures.length === 0 && forGoal) {
         return <EmptyState>このゴールのトレースで取った、関数の入口のスナップショットはまだありません。</EmptyState>;
       }
       if (list.captures.length === 0) {
         return <EmptyState>関数の入口で取ったスナップショットはまだありません。</EmptyState>;
       }
-      return (
-        <Stack
-          component="ol"
-          aria-label="関数の入口で取ったスナップショット"
-          gap="xs"
-          m={0}
-          p={0}
-          style={{ listStyle: "none" }}
-        >
-          {list.captures.map((c) => (
-            <CaptureItem key={c.id} capture={c} onRemove={() => onRemove(c.id)} />
-          ))}
-        </Stack>
-      );
+      return <CaptureItems captures={list.captures} onRemove={onRemove} />;
   }
+}
+
+function CaptureItems({ captures, onRemove }: { captures: readonly Capture[]; onRemove: (id: string) => void }) {
+  return (
+    <Stack
+      component="ol"
+      aria-label="関数の入口で取ったスナップショット"
+      gap="xs"
+      m={0}
+      p={0}
+      style={{ listStyle: "none" }}
+    >
+      {captures.map((c) => (
+        <CaptureItem key={c.id} capture={c} onRemove={() => onRemove(c.id)} />
+      ))}
+    </Stack>
+  );
 }
 
 function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => void }) {

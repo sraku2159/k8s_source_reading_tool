@@ -1,0 +1,44 @@
+import { Alert, Code, List, Stack, Text } from "@mantine/core";
+import { holdsCleanup, unreadableKindName, unreadableTitle } from "../api/unreadable";
+import type { Unreadable } from "../gen/ui/v1/ui_pb";
+import { ErrorDetail } from "./ErrorDetail";
+
+/**
+ * 保存先にあるのに読めないものの知らせ。どれが、どこにあり、なぜ読めないかと、どうすればよいかを出す。読めるものの一覧の上に置き、
+ * 読めないものがなければ何も出さない。
+ */
+export function UnreadableNotice({ items }: { items: readonly Unreadable[] }) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <Alert color="warning" title={unreadableTitle(items)}>
+      <Stack gap="xs">
+        <Text size="sm">
+          ファイルが壊れているか、このツールが知らない形式か、読む権限がありません。ファイルは消さずに残しています。ほかのものはそのまま使えます。
+        </Text>
+        <List size="sm" aria-label="読めないもの">
+          {items.map((u) => (
+            <List.Item key={`${u.kind}/${u.id}`}>
+              {unreadableKindName(u.kind)} <Code style={{ overflowWrap: "anywhere" }}>{u.id}</Code>
+              {u.path === "" ? null : (
+                <>
+                  （場所: <Code style={{ overflowWrap: "anywhere" }}>{u.path}</Code>）
+                </>
+              )}
+              <ErrorDetail text={u.error} />
+            </List.Item>
+          ))}
+        </List>
+        {holdsCleanup(items) ? (
+          <Text size="sm">
+            どのトレースがゴールに結んであるかを確かめられないので、これがなくなるまで、古いトレースとスナップショットを自動で消しません。取り出したソースも消せません。
+          </Text>
+        ) : null}
+        <Text size="sm">
+          バックアップがあれば、同じ場所に戻してください。要らなければ、その場所のファイルやディレクトリを保存先の外に移してください。そのあとでこのページを開き直すと、この知らせは出なくなります。
+        </Text>
+      </Stack>
+    </Alert>
+  );
+}

@@ -30,7 +30,12 @@ func TestContract(t *testing.T) {
 		return contract.SourceEditsFixture{
 			Edits: s,
 			Clock: func(now time.Time) { s.now = func() time.Time { return now } },
-			Dir:   filepath.Join(t.TempDir(), "export"),
+			Break: func(t *testing.T, id domain.EditVersionID) {
+				if err := os.WriteFile(versionPath(s.sourceDir("kubernetes"), id), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			Dir: filepath.Join(t.TempDir(), "export"),
 			ReadFile: func(t *testing.T, file string) []byte {
 				t.Helper()
 				b, err := os.ReadFile(file)
@@ -143,8 +148,9 @@ func TestRejectsUnknownFormatVersion(t *testing.T) {
 	if _, err := s.Get(context.Background(), id); err == nil || !strings.Contains(err.Error(), "version 2") {
 		t.Errorf("Get of version 2 = %v, want an unknown version error", err)
 	}
-	if _, err := s.List(context.Background(), "kubernetes"); err == nil {
-		t.Error("List with a version 2 file succeeded")
+	_, unreadable, err := domain.SplitUnreadable(s.List(context.Background(), "kubernetes"))
+	if err != nil || len(unreadable) != 1 || unreadable[0].ID != string(id) || unreadable[0].Path != path {
+		t.Errorf("List with a version 2 file = unreadable %+v, %v, want %s at %s", unreadable, err, id, path)
 	}
 }
 

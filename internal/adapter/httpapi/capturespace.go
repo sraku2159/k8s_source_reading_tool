@@ -55,6 +55,7 @@ func captureSpaceToProto(e usecase.CaptureSpaceEstimate) *uiv1.EstimateCaptureSp
 	return &uiv1.EstimateCaptureSpaceResponse{
 		Components: commonproto.Map(e.Components, captureSpaceComponentToProto),
 		Functions:  commonproto.Map(e.Functions, captureSpaceFunctionToProto),
+		Unreadable: commonproto.Map(e.Unreadable, unreadableToProto),
 	}
 }
 

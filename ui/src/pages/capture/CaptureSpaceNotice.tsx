@@ -1,5 +1,5 @@
 import { Alert, Code, List, Paper, Stack, Table, Text } from "@mantine/core";
-import type { CaptureSpaceComponent, CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
+import type { CaptureSpaceComponent, CaptureSpaceFunction, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { ComponentCell } from "../../ui/ComponentCell";
 import { formatBytes } from "../../api/bytes";
 import { shortFunction } from "../../api/functionName";
@@ -15,6 +15,7 @@ import {
 } from "./captureSpace";
 import type { CaptureSpace } from "./useCaptureSpace";
 import { FailureAlert } from "../../ui/FailureAlert";
+import { UnreadableNotice } from "../../ui/UnreadableNotice";
 
 /**
  * 記録を始める画面に出す、関数の入口のスナップショットの空きの見積もり（docs/decisions/0033-capture-space.md）。
@@ -31,21 +32,31 @@ export function CaptureSpaceNotice({ space }: { space: CaptureSpace }) {
       if (space.functions.length === 0) {
         return null;
       }
-      return <Estimate components={space.components} functions={space.functions} />;
+      return <Estimate components={space.components} functions={space.functions} unreadable={space.unreadable} />;
   }
 }
 
 function Estimate({
   components,
   functions,
+  unreadable,
 }: {
   components: CaptureSpaceComponent[];
   functions: CaptureSpaceFunction[];
+  unreadable: Unreadable[];
 }) {
   const short = shortComponents(components);
+  const held = unreadable.length > 0;
   const body = (
     <Stack gap="sm">
-      {short.length > 0 ? (
+      {short.length > 0 && held ? (
+        <>
+          <Text size="sm">
+            詳しく記録する関数のスナップショットを置く場所の空きが足りませんが、読めないゴールかトレースがあり、どのスナップショットを残すかを確かめられないので、このまま送っても何も消しません。空きがなくなると、記録の途中からスナップショットを取りません。
+          </Text>
+          <UnreadableNotice items={unreadable} />
+        </>
+      ) : short.length > 0 ? (
         <Text size="sm">
           詳しく記録する関数のスナップショットを置く場所の空きが足りません。このまま送ると、記録を始める前に、ゴールに結んでいない古いスナップショットから順に、空きが上限
           U に届くまで消します。消すのは下の一覧のものです。
@@ -53,9 +64,7 @@ function Estimate({
       ) : (
         <Text size="sm">詳しく記録する関数のスナップショットを置く場所の空きは足りています。</Text>
       )}
-      {short.map((c) => (
-        <EvictList key={c.component} component={c} />
-      ))}
+      {held ? null : short.map((c) => <EvictList key={c.component} component={c} />)}
       <ComponentTable components={components} functions={functions} />
       <Text size="sm" c="dimmed">
         {captureSpaceUsedNote}

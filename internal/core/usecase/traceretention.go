@@ -23,6 +23,9 @@ import (
 // 使われなくなってから After がたったトレースのうち、どのゴールにも結んでいないもの（閉じたゴールを含む）を消す。
 // トレースを消すときは、そのトレースのマークが指す、関数の入口で取ったスナップショットも消す。すべてのコンポーネントを
 // 同じ瞬間に止めて取ったスナップショット（port.Snapshots）は、ゴールが ID を持つので消さない。
+//
+// 読めないゴールかトレースがあるあいだは、どのトレースも消さない。読めないゴールに結んだトレースが分からず、読めないトレースが、使って
+// いるバージョンの一番新しいトレースなら、使われなくなった時刻を早く決めてしまうため。
 
 // DefaultTraceRetention は、バージョンが使われなくなってからトレースを消すまでのデフォルトの日数。
 // 0029 では 7日を例として挙げ、トレース1本の大きさを測ってから決めることにした。決まるまでの値として 7日を使う。
@@ -195,9 +198,12 @@ func NewTraceRetention(cfg TraceRetentionConfig) (*TraceRetention, error) {
 	return &TraceRetention{traces: cfg.Traces, goals: cfg.Goals, captures: cfg.Captures, running: running, after: after, now: now}, nil
 }
 
-// Plan は、今の時刻での消す計画を返す。何も消さない。
+// Plan は、今の時刻での消す計画を返す。何も消さない。読めないゴールかトレースがあれば *domain.UnreadableError を返す。
 func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
 	in, err := r.read(ctx)
+	if err == nil && len(in.unreadable) > 0 {
+		err = fmt.Errorf("plan trace retention: %w", domain.NewUnreadableError(in.unreadable))
+	}
 	if err != nil {
 		return RetentionPlan{}, err
 	}
@@ -208,16 +214,18 @@ func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
 type retentionInput struct {
 	traces []domain.TraceSummary
 	linked map[domain.TraceID]bool
-	plan   RetentionPlan
+	// unreadable は、読めないトレースとゴール。あれば plan は当てにならない。
+	unreadable []domain.Unreadable
+	plan       RetentionPlan
 }
 
 // read は、トレースとゴールを1回ずつ読み、今の時刻での消す計画を作る。
 func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
-	traces, err := r.traces.List(ctx, domain.TraceFilter{})
+	traces, brokenTraces, err := domain.SplitUnreadable(r.traces.List(ctx, domain.TraceFilter{}))
 	if err != nil {
 		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
-	linked, err := r.linked(ctx)
+	linked, brokenGoals, err := domain.SplitUnreadable(r.linked(ctx))
 	if err != nil {
 		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
@@ -225,7 +233,10 @@ func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
 	if v, ok := r.running(); ok {
 		running = &v
 	}
-	return retentionInput{traces: traces, linked: linked, plan: PlanTraceRetention(traces, linked, running, r.after, r.now())}, nil
+	return retentionInput{
+		traces: traces, linked: linked, unreadable: slices.Concat(brokenTraces, brokenGoals),
+		plan: PlanTraceRetention(traces, linked, running, r.after, r.now()),
+	}, nil
 }
 
 // TraceKeepState は、トレースが自動で消えるかの分け方。
@@ -241,6 +252,8 @@ const (
 	TraceScheduled TraceKeepState = "scheduled"
 	// TraceLinked は、ゴールに結んだトレース。自動では消えない。
 	TraceLinked TraceKeepState = "linked"
+	// TraceHeld は、読めないゴールかトレースがあるため、いつ消えるかを決められず、それがなくなるまで自動では消えないトレース。
+	TraceHeld TraceKeepState = "held"
 )
 
 // TraceKeeping は、トレース1本がいつ自動で消えるか。
@@ -253,8 +266,8 @@ type TraceKeeping struct {
 	After time.Duration
 }
 
-// Keeping は、トレース id が、今の時刻でいつ消えるかを返す。何も消さない。知らない id なら domain.ErrNotFound を返す。すべての
-// トレースの要約を読むので、トレースの数と大きさに応じて時間がかかる。
+// Keeping は、トレース id が、今の時刻でいつ消えるかを返す。何も消さない。知らない id なら domain.ErrNotFound を返す。読めない
+// トレースも知らない id として返す。すべてのトレースの要約を読むので、トレースの数と大きさに応じて時間がかかる。
 func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceKeeping, error) {
 	in, err := r.read(ctx)
 	if err != nil {
@@ -265,6 +278,9 @@ func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceK
 	}
 	if in.linked[id] {
 		return TraceKeeping{State: TraceLinked, After: r.after}, nil
+	}
+	if len(in.unreadable) > 0 {
+		return TraceKeeping{State: TraceHeld, After: r.after}, nil
 	}
 	if at, ok := expiryOf(in.plan.Running, id); ok {
 		return TraceKeeping{State: TraceRunning, ExpiresAt: at, After: r.after}, nil
@@ -368,9 +384,10 @@ func (r *TraceRetention) deleteUnlinked(ctx context.Context, id domain.TraceID) 
 	return deleted, nil
 }
 
-// linked は、どれかのゴール（閉じたゴールを含む）に結んだトレースの集まりを返す。
+// linked は、どれかのゴール（閉じたゴールを含む）に結んだトレースの集まりを返す。読めないゴールがあれば、読めたゴールの分を
+// *domain.UnreadableError と一緒に返す。
 func (r *TraceRetention) linked(ctx context.Context) (map[domain.TraceID]bool, error) {
-	goals, err := r.goals.List(ctx)
+	goals, unreadable, err := domain.SplitUnreadable(r.goals.List(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -380,5 +397,5 @@ func (r *TraceRetention) linked(ctx context.Context) (map[domain.TraceID]bool, e
 			out[id] = true
 		}
 	}
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }

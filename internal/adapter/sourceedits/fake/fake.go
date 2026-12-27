@@ -23,6 +23,8 @@ type Edits struct {
 	mu       sync.Mutex
 	versions map[domain.EditVersionID]saved
 	seq      int
+	// broken は、Break で読めなくしたバージョンと、その理由。
+	broken map[domain.EditVersionID]error
 	// Now は Save が使う時刻。nil なら time.Now。
 	Now func() time.Time
 }
@@ -35,6 +37,16 @@ type saved struct {
 
 // New は空の保存先を返す。
 func New() *Edits { return &Edits{} }
+
+// Break は、残してあるバージョン id を、理由 err で読めないものにする（テスト用。ファイルが壊れたときの代わり）。
+func (e *Edits) Break(id domain.EditVersionID, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.broken == nil {
+		e.broken = map[domain.EditVersionID]error{}
+	}
+	e.broken[id] = err
+}
 
 func (e *Edits) now() time.Time {
 	if e.Now != nil {
@@ -88,14 +100,22 @@ func (e *Edits) Get(_ context.Context, id domain.EditVersionID) (domain.EditVers
 	if !ok {
 		return domain.EditVersion{}, fmt.Errorf("edit version %s: %w", id, domain.ErrNotFound)
 	}
+	if err := e.broken[id]; err != nil {
+		return domain.EditVersion{}, err
+	}
 	return clone(s.version), nil
 }
 
 func (e *Edits) List(_ context.Context, source domain.SourceName) ([]domain.EditVersion, error) {
 	e.mu.Lock()
 	var found []saved
-	for _, s := range e.versions {
-		if s.version.Source == source {
+	var unreadable []domain.Unreadable
+	for id, s := range e.versions {
+		switch err := e.broken[id]; {
+		case s.version.Source != source:
+		case err != nil:
+			unreadable = append(unreadable, domain.Unreadable{Kind: domain.UnreadableEdit, ID: string(id), Err: err})
+		default:
 			found = append(found, s)
 		}
 	}
@@ -112,7 +132,7 @@ func (e *Edits) List(_ context.Context, source domain.SourceName) ([]domain.Edit
 		}
 		list[i] = v
 	}
-	return list, nil
+	return list, domain.NewUnreadableError(unreadable)
 }
 
 func (e *Edits) Delete(_ context.Context, id domain.EditVersionID) error {

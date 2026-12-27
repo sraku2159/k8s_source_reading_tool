@@ -16,7 +16,9 @@ import (
 )
 
 type record struct {
-	seq    int
+	seq int
+	// broken は、Break で読めなくした理由。読めるなら nil。
+	broken error
 	trace  domain.Trace
 	values map[domain.StepID]domain.StepValues
 }
@@ -38,6 +40,21 @@ var _ port.TraceStore = (*Store)(nil)
 // New は新しい保存先を持つ Store を返す。
 func New() *Store {
 	return &Store{backend: &Backend{traces: map[domain.TraceID]*record{}}}
+}
+
+// Break は、残してあるトレース id を、理由 err で読めないものにする（テスト用。ファイルが壊れたときの代わり）。知らない ID なら
+// 何もしない。
+func (s *Store) Break(id domain.TraceID, err error) {
+	b := s.backend
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if r, ok := b.traces[id]; ok {
+		r.broken = err
+	}
+}
+
+func (r *record) unreadable() domain.Unreadable {
+	return domain.Unreadable{Kind: domain.UnreadableTrace, ID: string(r.trace.ID), Err: r.broken}
 }
 
 // Reopen は、同じ保存先を読む新しい Store を返す。
@@ -198,6 +215,9 @@ func (s *Store) Get(_ context.Context, id domain.TraceID) (domain.Trace, error) 
 	if err != nil {
 		return domain.Trace{}, err
 	}
+	if r.broken != nil {
+		return domain.Trace{}, domain.NewUnreadableError([]domain.Unreadable{r.unreadable()})
+	}
 	return deepCopy(r.trace), nil
 }
 
@@ -207,7 +227,12 @@ func (s *Store) List(_ context.Context, filter domain.TraceFilter) ([]domain.Tra
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	records := make([]*record, 0, len(b.traces))
+	var unreadable []domain.Unreadable
 	for _, r := range b.traces {
+		if r.broken != nil {
+			unreadable = append(unreadable, r.unreadable())
+			continue
+		}
 		if filter.Matches(r.trace.Summarize()) {
 			records = append(records, r)
 		}
@@ -222,7 +247,7 @@ func (s *Store) List(_ context.Context, filter domain.TraceFilter) ([]domain.Tra
 	for i, r := range records {
 		out[i] = deepCopy(r.trace.Summarize())
 	}
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 // LoadValues は port.TraceStore を満たす。

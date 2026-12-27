@@ -30,6 +30,8 @@ export function describeRetention(retention: TraceRetention | undefined): string
       return `いま使っているバージョンのトレースなので、まだ消えません。別のバージョンで記録すると、そこから${after}たったあとに消えます。残すときは、ゴールに結んでください。`;
     case TraceRetentionState.RUNNING:
       return `いま動いているバージョンのトレースなので、まだ消えません。ただし、前に別のバージョンに替えたときに期限が決まっていて、記録しないまま別のバージョンに替えると、${formatDateTime(retention.expiresAt)} を過ぎていれば、次に記録を終えたときか、ツールを起動したときに消えます。残すときは、ゴールに結んでください。`;
+    case TraceRetentionState.HELD:
+      return "読めないゴールかトレースがあり、どのトレースを残すかを確かめられないので、それがなくなるまで自動では消えません。読めないものは、ゴールの一覧とトレースの一覧に出ます。";
     case TraceRetentionState.UNSPECIFIED:
       return undefined;
   }

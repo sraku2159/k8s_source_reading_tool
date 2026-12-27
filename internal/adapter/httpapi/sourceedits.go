@@ -75,11 +75,13 @@ func (s sourceEditService) ListSourceEdits(ctx context.Context, req *connect.Req
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	vs, err := s.edits.List(ctx, domain.ComponentName(req.Msg.GetComponent()))
+	vs, unreadable, err := domain.SplitUnreadable(s.edits.List(ctx, domain.ComponentName(req.Msg.GetComponent())))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.ListSourceEditsResponse{Edits: commonproto.Map(vs, sourceEditToProto)}), nil
+	return connect.NewResponse(&uiv1.ListSourceEditsResponse{
+		Edits: commonproto.Map(vs, sourceEditToProto), Unreadable: commonproto.Map(unreadable, unreadableToProto),
+	}), nil
 }
 
 // GetSourceEdit は uiv1connect.SourceEditServiceHandler を満たす。

@@ -18,6 +18,8 @@ type TraceStoreFixture struct {
 	// SkipRestartMarks が空でなければ、起動し直したマークの検査をその理由で飛ばす。マークを書く場所をまだ持たない実装が
 	// interface の変更に追いつくまでのあいだだけ使う。
 	SkipRestartMarks string
+	// Break は、残してあるトレース id を読めなくする（ファイルを壊すなど）。
+	Break func(t *testing.T, id domain.TraceID)
 }
 
 // RunTraceStore は TraceStore の契約テスト。
@@ -395,6 +397,31 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 
 		expectErrorIs(t, f.Store.Delete(ctx, finished), domain.ErrNotFound, "second Delete")
 		expectErrorIs(t, f.Store.Delete(ctx, "kaidoku-contract-unknown"), domain.ErrNotFound, "Delete an unknown trace")
+	})
+
+	t.Run("ListWithAnUnreadableTrace", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := testContext(t)
+		var ids []domain.TraceID
+		for i := range 3 {
+			id, err := f.Store.Create(ctx, sampleHeader("Deployment", "aaa", i))
+			must(t, err, "Create")
+			ids = append(ids, id)
+		}
+		f.Break(t, ids[1])
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			// 読めないトレースは条件に合うかが分からないので、どの条件でも知らせる。
+			for _, filter := range []domain.TraceFilter{{}, {Kind: "Deployment"}} {
+				list, err := s.List(ctx, filter)
+				expectUnreadable(t, err, domain.UnreadableTrace, ids[1], name+": List")
+				if len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[0] {
+					t.Errorf("%s: List(%+v) = %+v, want the readable traces %s and %s", name, filter, list, ids[2], ids[0])
+				}
+			}
+			_, err := s.Get(ctx, ids[1])
+			expectUnreadable(t, err, domain.UnreadableTrace, ids[1], name+": Get")
+			expectErrorIs(t, func() error { _, err := s.Get(ctx, "kaidoku-contract-unknown"); return err }(), domain.ErrNotFound, name+": Get an unknown trace")
+		}
 	})
 
 	t.Run("ListOrderAndFilter", func(t *testing.T) {

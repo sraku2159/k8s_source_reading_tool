@@ -3,13 +3,14 @@ import { useCallback } from "react";
 import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
 import { useFetched } from "../../api/loadable";
-import type { TraceSummary } from "../../gen/ui/v1/ui_pb";
+import type { TraceSummary, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../../ui/Loading";
 import { operationLabel, traceLabel, traceUrl } from "../trace/traceList";
 import { formatDateTime } from "../../api/timestamp";
 import { describeGoalError, goalTraceRows } from "./goals";
 import { FailureAlert } from "../../ui/FailureAlert";
+import { UnreadableNotice } from "../../ui/UnreadableNotice";
 
 const listFailure = (err: unknown) => describeGoalError("トレースの一覧の取得", err);
 
@@ -37,7 +38,8 @@ export function GoalTraces({ traceIds }: { traceIds: readonly string[] }) {
 function TraceRows({ traceIds }: { traceIds: readonly string[] }) {
   const { traces } = useApi();
   const fetch = useCallback(
-    (signal: AbortSignal) => traces.listTraces({}, { signal }).then((res) => ({ summaries: res.traces })),
+    (signal: AbortSignal) =>
+      traces.listTraces({}, { signal }).then((res) => ({ summaries: res.traces, unreadable: res.unreadable })),
     [traces],
   );
   const list = useFetched("all", fetch, listFailure);
@@ -48,22 +50,50 @@ function TraceRows({ traceIds }: { traceIds: readonly string[] }) {
       return <FailureAlert failure={list.failure} />;
     case "loaded":
       return (
-        <Stack component="ol" aria-label="このゴールのトレース" gap={4} m={0} p={0} style={{ listStyle: "none" }}>
-          {goalTraceRows(traceIds, list.summaries).map((row) => (
-            <TraceRow key={row.id} id={row.id} summary={row.summary} />
-          ))}
-        </Stack>
+        <LoadedRows
+          traceIds={traceIds}
+          summaries={list.summaries}
+          unreadable={list.unreadable.filter((u) => traceIds.includes(u.id))}
+        />
       );
   }
 }
 
-function TraceRow({ id, summary }: { id: string; summary: TraceSummary | undefined }) {
+/** 結んだトレースの行。unreadable は、結んだトレースのうち読めないもの。 */
+function LoadedRows({
+  traceIds,
+  summaries,
+  unreadable,
+}: {
+  traceIds: readonly string[];
+  summaries: readonly TraceSummary[];
+  unreadable: readonly Unreadable[];
+}) {
+  return (
+    <>
+      <UnreadableNotice items={unreadable} />
+      <Stack component="ol" aria-label="このゴールのトレース" gap={4} m={0} p={0} style={{ listStyle: "none" }}>
+        {goalTraceRows(traceIds, summaries).map((row) => (
+          <TraceRow
+            key={row.id}
+            id={row.id}
+            summary={row.summary}
+            missing={unreadable.some((u) => u.id === row.id) ? "トレースを読めません" : "トレースが見つかりません"}
+          />
+        ))}
+      </Stack>
+    </>
+  );
+}
+
+/** 1つのトレースの行。missing は、summary がない理由。 */
+function TraceRow({ id, summary, missing }: { id: string; summary: TraceSummary | undefined; missing: string }) {
   if (!summary) {
     return (
       <Group component="li" gap="sm">
         <Code>{id}</Code>
         <Text size="sm" c="dimmed">
-          トレースが見つかりません
+          {missing}
         </Text>
       </Group>
     );

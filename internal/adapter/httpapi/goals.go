@@ -191,11 +191,13 @@ func (s goalService) ListGoals(ctx context.Context, _ *connect.Request[uiv1.List
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	gs, err := s.cfg.Store.List(ctx)
+	gs, unreadable, err := domain.SplitUnreadable(s.cfg.Store.List(ctx))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
-	return connect.NewResponse(&uiv1.ListGoalsResponse{Goals: commonproto.Map(gs, s.goalToProto)}), nil
+	return connect.NewResponse(&uiv1.ListGoalsResponse{
+		Goals: commonproto.Map(gs, s.goalToProto), Unreadable: commonproto.Map(unreadable, unreadableToProto),
+	}), nil
 }
 
 // UpdateGoal は uiv1connect.GoalServiceHandler を満たす。

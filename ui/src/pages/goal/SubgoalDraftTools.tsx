@@ -48,7 +48,7 @@ export function SubgoalDraftTools({
   );
 }
 
-/** ゴールに結んだトレースの要約。一覧（ListTraces）にないトレース（消したものなど）は選べない。 */
+/** ゴールに結んだトレースの要約。一覧（ListTraces）にないトレース（消したもの、読めないものなど）は選べない。 */
 function useGoalTraces(traceIds: readonly string[]) {
   const { traces } = useApi();
   const key = traceIds.join("\u0000");
@@ -83,7 +83,9 @@ function DraftFromTraces({
     return <FailureAlert failure={list.failure} />;
   }
   if (list.traces.length === 0) {
-    return <EmptyState kind="reason">このゴールに結んだトレースは、一覧に残っていません。</EmptyState>;
+    return (
+      <EmptyState kind="reason">このゴールに結んだトレースは、消したか読めないため、一覧にありません。</EmptyState>
+    );
   }
   const traceId = picked ?? newestTrace(list.traces)?.id ?? "";
   return (

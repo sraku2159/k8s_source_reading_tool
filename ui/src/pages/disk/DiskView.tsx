@@ -13,6 +13,7 @@ import { versionKey, type RemovalPlan } from "./removal";
 import { RemovalPanel } from "./RemovalPanel";
 import { DiskOthersTable, DiskVersionsTable } from "./DiskTables";
 import { FailureAlert } from "../../ui/FailureAlert";
+import { UnreadableNotice } from "../../ui/UnreadableNotice";
 import type { FailureNotice } from "../../api/failure";
 
 /** ディスクの使用量の一覧のページの中身。counting は、数え直している途中か。 */
@@ -122,6 +123,7 @@ function DiskUsage({ list, ...removal }: { list: Loadable<{ usage: GetDiskUsageR
               <ErrorDetail text={list.usage.snapshotsError} />
             </Alert>
           ) : null}
+          <UnreadableNotice items={list.usage.unreadable} />
           <Versions usage={list.usage} {...removal} />
           <DiskOthersTable entries={list.usage.others} />
         </>
