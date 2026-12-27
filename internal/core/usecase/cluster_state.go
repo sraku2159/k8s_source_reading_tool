@@ -26,8 +26,8 @@ type clusterState struct {
 	// settings は、コンポーネントごとに、sources のビルドに使った設定値。ないものはデフォルトの設定にする。ほかのコンポーネントの
 	// ビルドに失敗した Start の設定値は入れない（動いているのは前のビルドなので）。
 	settings map[domain.ComponentName]domain.Settings
-	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。targets が返す。
-	started map[domain.ComponentName]domain.Process
+	// started は、コンポーネントごとに、Cluster が最後に起動して、そのあと止めていないプロセス。
+	started map[domain.ComponentName]startedProcess
 	// launched は、コンポーネントごとに、Cluster が最後に起動したプロセスのソース。sources は、次のビルドに成功すると、前の
 	// プロセスを止める前に新しくなるので、プロセスのソースはこちらで引く。started と違い、止めても残す（止められなかった
 	// プロセスのソースも分かるように）。
@@ -50,6 +50,14 @@ type clusterState struct {
 	changes notifier
 }
 
+// startedProcess は、Cluster が起動して、そのあと止めていないプロセス。
+type startedProcess struct {
+	process domain.Process
+	// restartFailed は、自分で終わったあとの起動し直しに失敗したか。もう起動し直しを試したので、process が終わっていることは分かって
+	// いる。アタッチできないので targets には入れないが、利用者が止めたものとは違い、起動し直しをまた試してよい（isStarted）。
+	restartFailed bool
+}
+
 // finishedBuild は、成功したビルド。
 type finishedBuild struct {
 	// id は計画の ID（domain.BuildPlan.ID）。
@@ -67,7 +75,7 @@ func newClusterState(last LastStart) *clusterState {
 		lastStarted:     last.clone(),
 		builds:          map[domain.ComponentName]finishedBuild{},
 		settings:        map[domain.ComponentName]domain.Settings{},
-		started:         map[domain.ComponentName]domain.Process{},
+		started:         map[domain.ComponentName]startedProcess{},
 		launched:        map[domain.ComponentName]domain.PreparedSource{},
 		processes:       map[domain.ComponentName]domain.Process{},
 		failures:        map[domain.ComponentName]ProcessFailure{},
@@ -187,7 +195,7 @@ func (s *clusterState) restore(last LastStart, running map[domain.ComponentName]
 		}
 		s.processes[v.Component] = p
 		if running[v.Component] {
-			s.started[v.Component] = p
+			s.started[v.Component] = startedProcess{process: p}
 			s.launched[v.Component] = v.Source
 		}
 	}
@@ -245,15 +253,16 @@ func (s *clusterState) process(name domain.ComponentName) (domain.Process, bool)
 }
 
 // targets は、起動して止めていないプロセスを、そのプロセスを起動したソースの参照先と組にして、起動の順に返す。sources とは組にしない
-// （次のビルドに成功してから前のプロセスを止め終わるまで、違うソースの行で追跡してしまうため）。
+// （次のビルドに成功してから前のプロセスを止め終わるまで、違うソースの行で追跡してしまうため）。起動し直しに失敗したものは入れない
+// （終わったプロセスにはアタッチできず、ほかのコンポーネントの記録も始められなくなるため）。
 func (s *clusterState) targets() []Target {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Target
 	for _, v := range s.sources {
-		if p, ok := s.started[v.Component]; ok {
+		if p, ok := s.started[v.Component]; ok && !p.restartFailed {
 			src := s.launched[v.Component].Build
-			out = append(out, Target{Process: p, Source: src.Resolved, Edit: src.Edit})
+			out = append(out, Target{Process: p.process, Source: src.Resolved, Edit: src.Edit})
 		}
 	}
 	return out
@@ -264,7 +273,7 @@ func (s *clusterState) targets() []Target {
 func (s *clusterState) setStarted(name domain.ComponentName, p domain.Process) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.started[name] = p
+	s.started[name] = startedProcess{process: p}
 	s.processes[name] = p
 	if ps, ok := sourceOf(s.sources, name); ok {
 		s.launched[name] = ps
@@ -279,7 +288,20 @@ func (s *clusterState) clearStarted(name domain.ComponentName) {
 	delete(s.started, name)
 }
 
-// isStarted は、name のプロセスを Cluster が起動して、そのあと止めていないかを返す。プロセスが自分で終わっていても true。
+// setRestartFailed は、自分で終わった name の起動し直しに失敗したことを覚え、追跡の対象から外して、知らせる（notify）。起動し直しの
+// 途中で clearStarted を呼んでいたら、何もしない。
+func (s *clusterState) setRestartFailed(name domain.ComponentName) {
+	defer s.notify()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.started[name]; ok {
+		p.restartFailed = true
+		s.started[name] = p
+	}
+}
+
+// isStarted は、name のプロセスを Cluster が起動して、そのあと止めていないかを返す。プロセスが自分で終わっていても、その起動し直しに
+// 失敗していても true。
 func (s *clusterState) isStarted(name domain.ComponentName) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
