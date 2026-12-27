@@ -91,6 +91,8 @@ describe("UnreadableNotice", () => {
     expect(screen.getByRole("listitem", { name: "関数の入口のスナップショット kcm-1-1" })).toBeTruthy();
     const broken = screen.getByRole("listitem", { name: "関数の入口のスナップショット kcm-1-2" });
     expect(within(broken).getByRole("link", { name: /goroutine を見る/ })).toBeTruthy();
+    expect(broken.textContent).toContain("取った関数、goroutine、止めた時間は分かりません");
+    expect(within(broken).queryByText("止めた時間")).toBeNull();
   });
 
   it("keeps the sources on the disk page, and still offers the build cache", async () => {

@@ -12,6 +12,9 @@ import { recordingEnded, toRecordingStatus, useRecording, type RecordingStatus }
  */
 export type TraceList = Loadable<{ traces: TraceSummary[]; unreadable: Unreadable[]; left: ReadonlySet<string> }>;
 
+/** 一覧を出す前に、記録の状態を待つ上限。過ぎたら分からないものとして一覧を出し、useRecording が読んだときに取り直す。 */
+const recordingStatusTimeoutMs = 2_000;
+
 const failure = (err: unknown) => describeTraceError("トレースの一覧の取得", err);
 
 /**
@@ -28,9 +31,12 @@ export function useTraceList(kind: string): TraceList {
     async (signal: AbortSignal) => {
       // 記録の状態を先に読む。バックエンドは保存を終えてから記録が終わったと答えるので、終わったあとに読んだ一覧でも終わっていない
       // ものは、保存し終えていない。
-      const status = await traces.getRecording({}, { signal }).then(toRecordingStatus, (): RecordingStatus => ({
-        state: "unknown",
-      }));
+      // 記録を始めている途中のバックエンドは、始め終えるまで答えないので、待つ上限を付けて一覧を出す。
+      const status = await traces
+        .getRecording({}, { signal, timeoutMs: recordingStatusTimeoutMs })
+        .then(toRecordingStatus, (): RecordingStatus => ({
+          state: "unknown",
+        }));
       const res = await traces.listTraces({ kind }, { signal });
       const left = res.traces.filter((t) => !t.finished && recordingEnded(t.id, status)).map((t) => t.id);
       return { traces: sortNewestFirst(res.traces), unreadable: res.unreadable, left: new Set(left) };

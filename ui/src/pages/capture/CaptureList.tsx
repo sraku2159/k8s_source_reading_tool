@@ -9,7 +9,14 @@ import { formatDuration } from "../../api/duration";
 import { RemoveButton } from "../../ui/RemoveButton";
 import { shortFunction } from "../../api/functionName";
 import { formatDateTime } from "../../api/timestamp";
-import { captureAnchor, captureListDescription, captureUrl, missingCaptureNote } from "./captures";
+import {
+  captureAnchor,
+  captureListDescription,
+  captureUrl,
+  missingCaptureNote,
+  recordUnreadable,
+  unreadableRecordNote,
+} from "./captures";
 import { useCaptures } from "./useCaptures";
 import { FailureAlert } from "../../ui/FailureAlert";
 import { UnreadableNotice } from "../../ui/UnreadableNotice";
@@ -121,14 +128,24 @@ function CaptureItem({ capture, onRemove }: { capture: Capture; onRemove: () => 
           </Group>
         </Group>
         <Text size="sm">
-          {capture.component} の{" "}
-          <Code title={capture.function} style={{ overflowWrap: "anywhere" }}>
-            {shortFunction(capture.function)}
-          </Code>
+          {recordUnreadable(capture) ? (
+            `${capture.component} のスナップショットです。${unreadableRecordNote}`
+          ) : (
+            <>
+              {capture.component} の{" "}
+              <Code title={capture.function} style={{ overflowWrap: "anywhere" }}>
+                {shortFunction(capture.function)}
+              </Code>
+            </>
+          )}
         </Text>
         <Group gap="lg">
-          <LabeledValue label="goroutine">{capture.goroutine.toString()}</LabeledValue>
-          <LabeledValue label="止めた時間">{formatDuration(capture.paused)}</LabeledValue>
+          {recordUnreadable(capture) ? null : (
+            <>
+              <LabeledValue label="goroutine">{capture.goroutine.toString()}</LabeledValue>
+              <LabeledValue label="止めた時間">{formatDuration(capture.paused)}</LabeledValue>
+            </>
+          )}
           <LabeledValue label="ディスクの使用量">{formatBytes(capture.diskUsage)}</LabeledValue>
           {capture.binaryDiskUsage > 0n ? (
             <LabeledValue label="一緒に残したバイナリ">

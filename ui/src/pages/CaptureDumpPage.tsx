@@ -2,7 +2,7 @@ import { Alert, Anchor, Code, Group, Paper, Stack, Text, Title } from "@mantine/
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type { Capture } from "../gen/ui/v1/ui_pb";
-import { captureListUrl, missingCaptureNote } from "./capture/captures";
+import { captureListUrl, missingCaptureNote, recordUnreadable, unreadableRecordNote } from "./capture/captures";
 import { Loading } from "../ui/Loading";
 import { useCaptureDumpReader, useCaptures } from "./capture/useCaptures";
 import { DumpGoroutines } from "./dump/DumpGoroutines";
@@ -65,12 +65,21 @@ function CaptureView({
       {header}
       <Paper withBorder p="sm" radius="sm" aria-label="スナップショットを取ったところ">
         <Text size="sm">
-          goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に {capture.component}{" "}
-          の{" "}
-          <Code fw={600} title={capture.function}>
-            {shortFunction(capture.function)}
-          </Code>{" "}
-          を呼んだときに取りました。止めた時間は {formatDuration(capture.paused)}です。
+          {recordUnreadable(capture) ? (
+            <>
+              <time>{formatDateTime(capture.at)}</time> に取った {capture.component} のスナップショットです。
+              {unreadableRecordNote}
+            </>
+          ) : (
+            <>
+              goroutine {capture.goroutine.toString()} が <time>{formatDateTime(capture.at)}</time> に{" "}
+              {capture.component} の{" "}
+              <Code fw={600} title={capture.function}>
+                {shortFunction(capture.function)}
+              </Code>{" "}
+              を呼んだときに取りました。止めた時間は {formatDuration(capture.paused)}です。
+            </>
+          )}
         </Text>
       </Paper>
     </>
@@ -87,7 +96,7 @@ function CaptureView({
     <DumpGoroutines
       key={reader.key}
       reader={reader}
-      entry={capture.goroutine}
+      entry={recordUnreadable(capture) ? undefined : capture.goroutine}
       header={
         <>
           {taken}

@@ -13,6 +13,7 @@ import {
   describeFunctionEstimate,
   shortComponents,
 } from "./captureSpace";
+import { recordUnreadable } from "./captures";
 import type { CaptureSpace } from "./useCaptureSpace";
 import { FailureAlert } from "../../ui/FailureAlert";
 import { UnreadableNotice } from "../../ui/UnreadableNotice";
@@ -97,7 +98,8 @@ function EvictList({ component: c }: { component: CaptureSpaceComponent }) {
         <List size="sm" aria-label={`${c.component} で消すスナップショット`}>
           {c.evict.map((x) => (
             <List.Item key={x.id}>
-              <Code>{x.id}</Code>（<time>{formatDateTime(x.at)}</time>、{shortFunction(x.function)}、
+              <Code>{x.id}</Code>（<time>{formatDateTime(x.at)}</time>、
+              {recordUnreadable(x) ? "目録を読めないので、取った関数は分かりません" : shortFunction(x.function)}、
               {formatBytes(x.diskUsage)}）
             </List.Item>
           ))}

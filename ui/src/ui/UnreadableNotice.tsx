@@ -33,7 +33,7 @@ export function UnreadableNotice({ items, opened = false }: { items: readonly Un
         </List>
         {opened ? (
           <Text size="sm">
-            読めるようになるまで、このトレースを自動で消しません。どのスナップショットを残すかを確かめられないときは、古いトレースとスナップショットの自動の片付けも止めます。
+            読めるようになるまで、このトレースを自動で消しません。ゴールに結んであれば、どのスナップショットを残すかを確かめられないので、古いスナップショットも自動で消しません。トレースの一覧にも読めないと出るときは、古いトレースも自動で消しません。
           </Text>
         ) : holdsCleanup(items) ? (
           <Text size="sm">

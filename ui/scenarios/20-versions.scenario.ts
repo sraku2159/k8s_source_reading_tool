@@ -40,15 +40,17 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   await cleanUpStep(() => waitNoRecording(request));
+  const made = dirs.splice(0);
   await cleanUpStep(async () => {
     const changed = [...(await listSources(request)).values()].some((s) => s.rule === "component-pinned");
     if (changed) {
       await startWith(request, { pins: { kubernetes: original } });
     }
+    // 元の参照先に戻せなかったときは、コンポーネントがまだこのディレクトリを使っているので残す。
+    for (const d of made) {
+      d.remove();
+    }
   });
-  for (const d of dirs.splice(0)) {
-    await cleanUpStep(() => void d.remove());
-  }
   await cleanUpStep(() => removeNewVersions(request, known));
 });
 

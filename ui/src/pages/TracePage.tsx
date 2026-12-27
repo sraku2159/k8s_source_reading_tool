@@ -53,7 +53,7 @@ import { RetentionNote } from "./trace/RetentionNote";
 import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 import { FailureAlert } from "../ui/FailureAlert";
-import { UnreadableNotice } from "../ui/UnreadableNotice";
+import { TraceFailure } from "./trace/TraceFailure";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを処理の流れの順に並べ、workqueue で1回の処理にまとまった
@@ -166,11 +166,7 @@ function TraceSummary({
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return trace.unreadable.length > 0 ? (
-        <UnreadableNotice items={trace.unreadable} opened />
-      ) : (
-        <FailureAlert failure={trace.failure} />
-      );
+      return <TraceFailure failed={trace} />;
     case "loaded":
       return (
         <Stack gap="md">
