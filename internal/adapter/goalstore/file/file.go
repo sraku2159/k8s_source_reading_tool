@@ -5,7 +5,8 @@
 //
 //	<root>/
 //	  .lock                 Create、Update、Delete の排他に使う空のファイル（flock）
-//	  .seq                  最後に使った番号（10進数）。ID と、同じ時刻のゴールの並びに使う
+//	  .seq                  最後に使った番号（10進数）。ID と、同じ時刻のゴールの並びに使う。なくなっても、残っているゴールから
+//	                        数え直す（seq.go）
 //	  goal-<番号>/goal.json  ゴール。Create と Update のたびに、ファイル全体を書き直す
 //
 // 壊れたゴールを残さないために、次のように書く。
@@ -13,6 +14,7 @@
 //     どちらかを読む。
 //   - Create、Update、Delete は .lock の flock で排他にする。別の Store や別のプロセスが同じ保存先に書いても、
 //     番号は重ならず、Update が Delete の消したゴールを書き戻すこともない。
+//   - Create は、ゴールのディレクトリを新しく作れたときだけ書く。前からあるゴールは、読めないものでも上書きしない。
 //   - 読み出し（Get、List）はロックを取らない。
 //   - goal.json の id がそれを置いたディレクトリの名前と違えば、そのゴールは読まずにエラーを返す。
 //
@@ -35,7 +37,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/atomicfile"
-	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/seqfile"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	goalv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/goal/v1"
@@ -100,7 +101,7 @@ func (s *Store) Create(ctx context.Context, g domain.Goal) (domain.GoalID, error
 		return "", err
 	}
 	defer unlock()
-	seq, err := nextSeq(s.root)
+	seq, err := s.nextSeq()
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +109,7 @@ func (s *Store) Create(ctx context.Context, g domain.Goal) (domain.GoalID, error
 	g = g.Clone()
 	g.ID = domain.GoalID(idPrefix + strconv.FormatInt(seq, 10))
 	g.CreatedAt, g.UpdatedAt = now, now
-	if err := os.MkdirAll(filepath.Join(s.root, string(g.ID)), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(s.root, string(g.ID)), 0o700); err != nil {
 		return "", fmt.Errorf("file goal store: create %s: %w", g.ID, err)
 	}
 	if err := s.write(g, seq); err != nil {
@@ -192,7 +193,7 @@ func (s *Store) Update(ctx context.Context, g domain.Goal) error {
 	if err != nil {
 		return err
 	}
-	seq, err := nextSeq(s.root)
+	seq, err := s.nextSeq()
 	if err != nil {
 		return err
 	}
@@ -257,18 +258,4 @@ func (s *Store) read(id domain.GoalID) (*goalv1.Goal, error) {
 		return nil, fmt.Errorf("file goal store: %s has id %q", path, m.GetId())
 	}
 	return m, nil
-}
-
-// nextSeq は .seq の数に1を足して書き、その数を返す。ロックを持って呼ぶ。.seq がなければ 0 から数える。
-func nextSeq(root string) (int64, error) {
-	path := filepath.Join(root, seqFileName)
-	seq, err := seqfile.Read(path)
-	if err != nil {
-		return 0, fmt.Errorf("file goal store: %w", err)
-	}
-	seq++
-	if err := seqfile.Write(path, seq); err != nil {
-		return 0, fmt.Errorf("file goal store: write %s: %w", path, err)
-	}
-	return seq, nil
 }
