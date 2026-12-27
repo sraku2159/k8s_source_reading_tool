@@ -642,7 +642,8 @@ func (*GetStatusRequest) Descriptor() ([]byte, []int) {
 type GetStatusResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Components []*ComponentState      `protobuf:"bytes,1,rep,name=components,proto3" json:"components,omitempty"`
-	// operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild）。進行中の操作がなければ空。
+	// operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild と、リーダーを失って終わったコンポーネントを
+	// バックエンドが起動し直す restart）。進行中の操作がなければ空。
 	// StartCluster などは操作を裏で始めてすぐに返るので、操作が終わったかはこれで分かる。操作の途中の components は、
 	// 操作が止める前の古い状態のことがある。
 	Operation     string `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`

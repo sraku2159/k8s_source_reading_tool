@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -110,6 +111,8 @@ type Cluster struct {
 
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、built と launchMode を読み書きする。
 	running chan struct{}
+	// restarting は、自分で終わったコンポーネントを起動し直している途中か（Restarting）。running を持っているあいだだけ書き換える。
+	restarting atomic.Bool
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
 	built *preparedSources
 	// launchMode は、最後の Start の、起動の引数の渡し方。Rebuild も同じ渡し方にする。
@@ -659,9 +662,15 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 	if state != domain.StateFailed || !c.state.isStarted(name) {
 		return domain.Process{}, false, nil
 	}
+	c.restarting.Store(true)
+	defer c.restarting.Store(false)
 	p, err = c.restart(ctx, def, true)
 	return p, err == nil, err
 }
+
+// Restarting は、RestartFailed が、自分で終わったコンポーネントを起動し直している途中かを返す。ほかの操作はこれが終わるまで待つので、
+// 画面に、進行中の操作として出す。操作の途中でも待たずに答える。
+func (c *Cluster) Restarting() bool { return c.restarting.Load() }
 
 // restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し（launch）、追跡の対象を新しいプロセスにする。
 // Lease を消すコンポーネント（removesLease）では、止めてから起動するまでのあいだに消す（動いている前のプロセスは Lease を
