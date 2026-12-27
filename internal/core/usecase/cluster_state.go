@@ -279,6 +279,14 @@ func (s *clusterState) clearStarted(name domain.ComponentName) {
 	delete(s.started, name)
 }
 
+// isStarted は、name のプロセスを Cluster が起動して、そのあと止めていないかを返す。プロセスが自分で終わっていても true。
+func (s *clusterState) isStarted(name domain.ComponentName) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.started[name]
+	return ok
+}
+
 // launchedSources は、names のコンポーネントを最後に起動したソースを、names の順に返す。known が false なら、起動したことを
 // 覚えていないコンポーネントがある。
 func (s *clusterState) launchedSources(names []domain.ComponentName) (sources []ComponentSource, known bool) {

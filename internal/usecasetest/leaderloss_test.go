@@ -465,3 +465,123 @@ func TestLeaderLossLeavesAComponentStartedByAnotherOperation(t *testing.T) {
 		t.Errorf("errors = %v, want none", errs)
 	}
 }
+
+// waitErrors は、OnError に渡ったエラーが n 個になるまで待つ。
+func (h *leaderLossHarness) waitErrors(n int) []error {
+	h.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if errs := h.errs.all(); len(errs) >= n {
+			return errs
+		}
+	}
+	h.t.Fatalf("errors = %v, want %d of them", h.errs.all(), n)
+	return nil
+}
+
+// 起動し直したプロセスが、準備ができる前に終わっても（ポートがまだ空いていないなど）、少し待って試し直し、マークを1つ残す。
+func TestLeaderLossRetriesAFailedRestart(t *testing.T) {
+	ctx := testContext(t)
+	h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartRetryWait: 10 * time.Millisecond})
+	old := processOf(h.cluster.Targets(), kcm)
+	if err := h.runtime.ExitOnNextRelease(kcm); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatalf("Exit: %v", err)
+	}
+	h.waitNewProcess(kcm, old)
+	if errs := h.errs.all(); len(errs) != 1 {
+		t.Errorf("errors = %v, want the one failed attempt", errs)
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if marks, _ := h.restarts.calls(); len(marks) == 1 {
+			return
+		}
+	}
+	marks, _ := h.restarts.calls()
+	t.Errorf("restart marks = %+v, want one", marks)
+}
+
+// failingRestarter は、いつも失敗する usecase.ComponentRestarter。
+type failingRestarter struct {
+	err   error
+	calls atomic.Int32
+}
+
+func (r *failingRestarter) RestartFailed(context.Context, domain.ComponentName) (domain.Process, bool, error) {
+	r.calls.Add(1)
+	return domain.Process{}, false, r.err
+}
+
+// 起動し直しに失敗し続けたら、上限の回数でやめる。試し直しても直らない失敗では、試し直さない。
+func TestLeaderLossGivesUpRestarting(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int32
+	}{
+		{"keeps failing", errors.New("exited before it became ready"), 3},
+		{"the last build is from another source", fmt.Errorf("start the cluster again: %w", domain.ErrConflict), 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := testContext(t)
+			restarter := &failingRestarter{err: tt.err}
+			h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartRetryWait: time.Millisecond}, func(_ *harness, cfg *usecase.LeaderLossConfig) {
+				cfg.Restarter = restarter
+			})
+			if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+				t.Fatalf("Exit: %v", err)
+			}
+			h.waitErrors(int(tt.want))
+			h.expectNotRestarted(kcm)
+			if got := restarter.calls.Load(); got != tt.want {
+				t.Errorf("tried %d times, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// リーダーを失って終わったコンポーネントを起動し直す前に、利用者がクラスタを止めたら、起動しない。終わったままのコンポーネントを
+// 止めても状態は変わらないので、状態だけでは見分けられない。
+func TestLeaderLossLeavesAStoppedCluster(t *testing.T) {
+	stop := func(h *harness) {
+		if err := h.cluster.Stop(context.Background()); err != nil {
+			t.Errorf("Stop: %v", err)
+		}
+	}
+	t.Run("stopped while the restart waited", func(t *testing.T) {
+		ctx := testContext(t)
+		h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(h *harness, cfg *usecase.LeaderLossConfig) {
+			cfg.Restarter = &startFirst{cluster: h.cluster, start: func() error { stop(h); return nil }}
+		})
+		if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+			t.Fatalf("Exit: %v", err)
+		}
+		h.expectNotRestarted(kcm)
+	})
+	t.Run("stopped before the late log", func(t *testing.T) {
+		ctx := testContext(t)
+		h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{}, func(h *harness, cfg *usecase.LeaderLossConfig) {
+			cfg.Logs = delayedLogs{LogSource: h.runtime, delay: 100 * time.Millisecond}
+		})
+		if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+			t.Fatalf("Exit: %v", err)
+		}
+		stop(h.harness)
+		time.Sleep(200 * time.Millisecond)
+		h.expectNotRestarted(kcm)
+	})
+	t.Run("stopped before the retry", func(t *testing.T) {
+		ctx := testContext(t)
+		h := newLeaderLossHarness(t, ctx, usecase.LeaderLossConfig{RestartRetryWait: 100 * time.Millisecond})
+		if err := h.runtime.ExitOnNextRelease(kcm); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+			t.Fatalf("Exit: %v", err)
+		}
+		h.waitErrors(1)
+		stop(h.harness)
+		h.expectNotRestarted(kcm)
+	})
+}
