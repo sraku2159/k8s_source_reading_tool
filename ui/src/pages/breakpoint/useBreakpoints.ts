@@ -1,47 +1,40 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import { useAction } from "../../api/loadable";
-import type { Breakpoint, BreakpointLocation } from "../../gen/ui/v1/ui_pb";
+import type { BreakpointLocation } from "../../gen/ui/v1/ui_pb";
 import { useCurrentGoal } from "../goal/CurrentGoal";
 import {
-  applyChangedBreakpoint,
   describeBreakpointError,
   describeBreakpointFailure,
-  reduceStops,
-  type Stops,
+  initialBreakpoints,
+  reduceBreakpoints,
 } from "./breakpoints";
-import type { FailureNotice } from "../../api/failure";
-
-/** 置いたブレークポイントの一覧の状態。 */
-export type BreakpointList =
-  { state: "loading" } | { state: "failed"; failure: FailureNotice } | { state: "loaded"; breakpoints: Breakpoint[] };
 
 /**
  * ブレークポイントの一覧と、止まっているコンポーネント。開いたときに ListBreakpoints で読み、止まったことと
- * 続きを実行し始めたこと、ブレークポイントの状態（準備中、設定済み、失敗）が変わったことはイベントで更新する。
+ * 続きを実行し始めたこと、ブレークポイントの状態（準備中、設定済み、失敗）が変わったことはイベントで更新する（reduceBreakpoints）。
  * イベントが欠けたら読み直す。操作（置く、外す、続ける）のあとと、読んでいるゴールを替えたあとも
  * 読み直す。操作に失敗したときの文は actionError に出す。
  */
 export function useBreakpoints() {
   const { breakpoints } = useApi();
-  const [list, setList] = useState<BreakpointList>({ state: "loading" });
-  const [stops, dispatch] = useReducer(reduceStops, new Map() as Stops);
+  const [{ list, stops }, dispatch] = useReducer(reduceBreakpoints, initialBreakpoints);
   const { changes } = useCurrentGoal();
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
+    dispatch({ type: "asked" });
     breakpoints.listBreakpoints({}, { signal: controller.signal }).then(
       (res) => {
         if (!controller.signal.aborted) {
-          setList({ state: "loaded", breakpoints: res.breakpoints });
-          dispatch({ type: "loaded", stops: res.stops });
+          dispatch({ type: "loaded", breakpoints: res.breakpoints, stops: res.stops });
         }
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          setList({ state: "failed", failure: describeBreakpointError("ブレークポイントの一覧の取得", err) });
+          dispatch({ type: "failed", failure: describeBreakpointError("ブレークポイントの一覧の取得", err) });
         }
       },
     );
@@ -50,9 +43,7 @@ export function useBreakpoints() {
 
   useEvents("breakpoint-stopped", (stop) => dispatch({ type: "stopped", stop }));
   useEvents("breakpoint-continued", (e) => dispatch({ type: "continued", component: e.component }));
-  useEvents("breakpoint-changed", (changed) =>
-    setList((l) => (l.state === "loaded" ? { ...l, breakpoints: applyChangedBreakpoint(l.breakpoints, changed) } : l)),
-  );
+  useEvents("breakpoint-changed", (breakpoint) => dispatch({ type: "changed", breakpoint }));
   useDropped(reload);
 
   const { error: actionError, act } = useAction(describeBreakpointFailure, reload);
