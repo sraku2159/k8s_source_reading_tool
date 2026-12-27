@@ -50,17 +50,17 @@ func (s *session) plan(p domain.Probe) ([]planned, error) {
 	return out, nil
 }
 
-// planAll は、probes のうち対象のコンポーネントの定義を付けるアドレスと読む手順を決める。決められない定義と、同じアドレスに付けられる数を
-// 超える定義は、理由と一緒に外す。
+// planAll は、probes のうち対象のコンポーネントの定義を付けるアドレスと読む手順を決める。決められない定義と、置ける数を超える定義は、
+// 理由と一緒に外す。
 func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []domain.RejectedProbe) {
-	perAddr := map[uint64]int{}
+	used := usage{perAddr: map[uint64]int{}}
 	for _, p := range probes {
 		if p.Component != s.process.Component {
 			continue
 		}
 		ps, err := s.plan(p)
 		if err == nil {
-			err = reserve(perAddr, p.ID, ps)
+			err = used.add(p.ID, ps)
 		}
 		if err != nil {
 			rejected = append(rejected, domain.NewRejectedProbe(p.ID, err))
@@ -71,18 +71,31 @@ func (s *session) planAll(probes []domain.Probe) (plan []planned, rejected []dom
 	return plan, rejected
 }
 
-// reserve は、アドレスごとの観測の数 perAddr に ps の分を足す。uprobe.MaxPerAddress を超えるアドレスがあれば、何も足さずにエラーを返す。
-func reserve(perAddr map[uint64]int, id domain.ProbeID, ps []planned) error {
+// usage は、置くと決めた観測の数。
+type usage struct {
+	total   int
+	perAddr map[uint64]int
+}
+
+// add は、定義 id の観測 ps の分を足す。合計が uprobe.MaxProbes を、1つのアドレスで uprobe.MaxPerAddress を超えるなら、何も足さずに
+// エラーを返す。
+func (u *usage) add(id domain.ProbeID, ps []planned) error {
+	if u.total+len(ps) > uprobe.MaxProbes {
+		err := fmt.Errorf("ebpf: probe %q: needs %d places, but %d of the %d places in one process are used: %w",
+			id, len(ps), u.total, uprobe.MaxProbes, domain.ErrInvalidArgument)
+		return domain.WithRejectCause(err, domain.RejectTooManyProbes)
+	}
 	added := map[uint64]int{}
 	for _, x := range ps {
-		if added[x.addr]++; perAddr[x.addr]+added[x.addr] > uprobe.MaxPerAddress {
+		if added[x.addr]++; u.perAddr[x.addr]+added[x.addr] > uprobe.MaxPerAddress {
 			err := fmt.Errorf("ebpf: probe %q: more than %d probes at %#x: %w", id, uprobe.MaxPerAddress, x.addr, domain.ErrInvalidArgument)
 			return domain.WithRejectCause(err, domain.RejectTooManyProbes)
 		}
 	}
 	for addr, n := range added {
-		perAddr[addr] += n
+		u.perAddr[addr] += n
 	}
+	u.total += len(ps)
 	return nil
 }
 

@@ -139,7 +139,7 @@ function rejectedSentence(p: UnplacedProbe): string {
     case "bad-expression":
       return "条件か取り出す値の式を、この位置で評価できません。式の書き方、フィールドの名前、型のどれかが合わないか、式が長すぎます。";
     case "too-many-probes":
-      return "同じ位置を観測する定義が多すぎます。使わない定義を外してください。";
+      return "同じ位置を観測する定義か、このコンポーネントで観測する位置の合計が多すぎます。多くの場所に埋め込まれた関数は、1つの定義でも多くの位置を使います。使わない定義を外してください。";
     default:
       return "トレーサーがこの定義を観測できないので外しました。";
   }

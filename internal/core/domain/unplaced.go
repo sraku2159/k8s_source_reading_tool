@@ -122,7 +122,7 @@ const (
 	RejectVariableMissing RejectCause = "variable-missing"
 	// RejectBadExpression は、条件か取り出す式の書き方、フィールドの名前、型が合わないか、式の上限を超えたこと。
 	RejectBadExpression RejectCause = "bad-expression"
-	// RejectTooManyProbes は、同じアドレスに付ける定義が多すぎること。
+	// RejectTooManyProbes は、同じアドレスに付ける定義か、1つのプロセスで観測する位置の合計が多すぎること。
 	RejectTooManyProbes RejectCause = "too-many-probes"
 )
 
