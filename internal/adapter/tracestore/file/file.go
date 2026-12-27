@@ -449,9 +449,25 @@ type loaded struct {
 	codec     codec
 }
 
-// load は、ステップを除いたトレースと、steps.jsonl の行と、作った時刻を返す。
-// 完了したトレースにはステップもマークも足されないので、result.json を先に読めば、ステップとマークはすべてそろっている。
+// load は、ステップを除いたトレースと、steps.jsonl の行と、作った時刻を返す。読むあいだに Delete がディレクトリを移すと、ファイルが
+// ないというエラーになるので、読めなかったときは meta.json を見直し、もうなければ domain.ErrNotFound を返す（壊れているのではない）。
 func (s *Store) load(id domain.TraceID) (loaded, error) {
+	l, err := s.read(id)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) && s.deleted(id) {
+		return loaded{}, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+	}
+	return l, err
+}
+
+// deleted は、トレース id の meta.json がないかを返す。
+func (s *Store) deleted(id domain.TraceID) bool {
+	_, err := os.Stat(filepath.Join(s.dir(id), metaFile))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// read は load の中身。
+// 完了したトレースにはステップもマークも足されないので、result.json を先に読めば、ステップとマークはすべてそろっている。
+func (s *Store) read(id domain.TraceID) (loaded, error) {
 	m, c, err := s.readMeta(id)
 	if err != nil {
 		return loaded{}, err
@@ -604,6 +620,9 @@ func (s *Store) LoadValues(ctx context.Context, id domain.TraceID, step domain.S
 		return domain.StepValues{}, err
 	}
 	lines, err := readLines(filepath.Join(s.dir(id), valuesFile))
+	if err != nil && s.deleted(id) {
+		return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %w", id, domain.ErrNotFound)
+	}
 	if err != nil {
 		return domain.StepValues{}, fmt.Errorf("file trace store: trace %q: %w", id, err)
 	}
