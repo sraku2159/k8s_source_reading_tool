@@ -3,7 +3,7 @@ import { Alert, Anchor, Button, Checkbox, Group, Paper, Stack, Text, Title, type
 import { failureNotice, type FailureNotice } from "../../api/failure";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useApi, useEvents } from "../../api/ApiProvider";
+import { useApi, useDropped, useEvents } from "../../api/ApiProvider";
 import type { ClusterClient } from "../../api/client";
 import { ActionError } from "../../ui/ActionError";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
@@ -93,7 +93,7 @@ export function describeFailure(name: string, err: unknown): FailureNotice {
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
  * 入力と、起動とデータの初期化の前の確認、手順の進み具合。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
  * 参照先と渡し方と、デフォルトのバージョン、states はコンポーネントの今の状態。
- * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。
+ * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。イベントが欠けたら、実行中の手順は消す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
  * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。前に起動したバージョンが分からないとき
  * （forgotLastStart）は、入力が空のままでは起動できないようにする。
@@ -128,6 +128,9 @@ export function ClusterControls({
       setProgress(p);
     }
   });
+  // 欠けたイベントに、この手順の終わりが入っていたかもしれない。続いていれば、次の手順のイベントでまた出る。操作が続いているかは
+  // RunningOperationNote に出る。
+  useDropped(() => setProgress((p) => (p?.status === "started" ? undefined : p)));
   const components = list.state === "loaded" ? list.components : [];
   const loading = clusterSources.state === "loading";
   const releaseSources = releases.list?.sources ?? [];

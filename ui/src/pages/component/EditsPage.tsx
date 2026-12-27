@@ -2,9 +2,10 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { useCallback, useState } from "react";
 import { useParams } from "react-router";
-import { useApi, useEvents } from "../../api/ApiProvider";
+import { useApi } from "../../api/ApiProvider";
 import { readNotice } from "../../api/failure";
 import { type Loadable, useReloadable } from "../../api/loadable";
+import { useStepsEnded } from "../../cluster/useStepsEnded";
 import type { SourceEdit, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { groupVersions, type VersionGroups } from "./editVersions";
@@ -26,7 +27,7 @@ type EditsState = Loadable<{ list?: EditsList }>;
 
 /**
  * component のバージョン（ListSourceEdits）とトレースの一覧（ListTraces）を読み、バージョンをトレースのあるなしで分ける。
- * 起動の手順が終わるたびに読み直す（ビルドし直すとバージョンが増え、記録を終えるとトレースが増えるため）。
+ * 起動の手順が終わるたびと、イベントが欠けたときに読み直す（ビルドし直すとバージョンが増え、記録を終えるとトレースが増えるため）。
  */
 function useEditVersions(component: string): EditsState {
   const { sourceEdits, traces } = useApi();
@@ -50,11 +51,7 @@ function useEditVersions(component: string): EditsState {
     [sourceEdits, traces, component],
   );
   const { value, reload } = useReloadable(fetch, listFailure);
-  useEvents("cluster-progress", (p) => {
-    if (p.status === "succeeded" || p.status === "failed") {
-      reload();
-    }
-  });
+  useStepsEnded(reload);
   return value;
 }
 

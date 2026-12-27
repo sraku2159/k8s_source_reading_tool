@@ -3,8 +3,15 @@
 // 「このゴールで読む」を押すとブレークポイントと観測する箇所が替わるので、始める前に読んでいたゴールに最後に戻す（support/goals.ts）。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readCenter } from "../e2e/tests/readScreen";
-import { call, cleanUp } from "./support/api";
-import { breakpointIds, deleteDeployments, deleteSnapshots, releaseBreakpoints, snapshotIds } from "./support/detail";
+import { call, cleanUp, cleanUpStep } from "./support/api";
+import {
+  breakpointIds,
+  collectSnapshots,
+  deleteDeployments,
+  deleteSnapshots,
+  releaseBreakpoints,
+  snapshotIds,
+} from "./support/detail";
 import { componentSelect, locationInput } from "./support/detailPage";
 import {
   currentGoalId,
@@ -52,7 +59,7 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   await releaseBreakpoints(request, kcm, quietFn);
-  await waitIdle(request);
+  await cleanUpStep(() => waitIdle(request));
   await goals.finish(request);
 });
 
@@ -534,11 +541,13 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
     await expect(placed(page)).toContainText("設定済み");
     await page.getByRole("tab", { name: "スナップショット" }).click();
     await expect(empty).toBeVisible();
-    await page.getByRole("button", { name: "スナップショットを取る" }).click();
     const result = page.getByLabel("スナップショットの結果");
-    await expect(result).toBeVisible({ timeout: 5 * 60_000 });
+    await collectSnapshots(request, taken, async () => {
+      await page.getByRole("button", { name: "スナップショットを取る" }).click();
+      await expect(result).toBeVisible({ timeout: 5 * 60_000 });
+    });
     const snapshot = /スナップショット (\S+) を取りました/.exec(await result.innerText())?.[1] ?? "";
-    taken.push(snapshot);
+    expect(taken).toEqual([snapshot]);
     const item = page.getByRole("listitem", { name: `スナップショット ${snapshot}`, exact: true });
     await expect(item).toBeVisible();
     expect((await getGoal(request, a)).snapshots).toEqual([snapshot]);

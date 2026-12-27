@@ -2,7 +2,7 @@
 // 名前の頭の [番号] は、画面と操作の一覧の番号。etcd のデータは消さず、終わったら動いている状態に戻す。
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, clusterStatus, post, traces } from "./support/api";
+import { call, cleanUpStep, clusterStatus, post, traces } from "./support/api";
 import { ensureClusterRunning, stopCluster, waitRunning } from "./support/cluster";
 import {
   clickClusterButton,
@@ -39,9 +39,11 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.afterEach(async ({ request }) => {
-  for (const component of await stoppedComponents(request)) {
-    await resume(request, component);
-  }
+  await cleanUpStep(async () => {
+    for (const component of await stoppedComponents(request)) {
+      await resume(request, component);
+    }
+  });
   await deleteSnapshots(request, snapshots);
   await goals.finish(request);
   await ensureClusterRunning(request);

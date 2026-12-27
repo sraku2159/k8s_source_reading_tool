@@ -26,7 +26,8 @@ export function useProbes(component: string) {
     [probes, component],
   );
   const { value: list, reload } = useReloadable(fetch, listFailure);
-  // 読んでいるゴールを替えると、観測する箇所もそのゴールのものに替わる。
+  // 読んでいるゴールを替えると、観測する箇所もそのゴールのものに替わる。changes は、イベントが欠けたとき（バックエンドが起動し
+  // 直したときも含む）にも増える。
   const { changes } = useCurrentGoal();
   useEffect(() => {
     if (changes > 0) {

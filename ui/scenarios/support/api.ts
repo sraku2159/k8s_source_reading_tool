@@ -2,7 +2,7 @@
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { cleanUpProblem, rpc, type Rpc } from "./rpc";
 
-/** RPC を呼び、エラーの応答も失敗にせずに返す。timeout は応答を待つ上限（ミリ秒。渡さなければ Playwright のデフォルト）。 */
+/** RPC を呼び、エラーの応答も失敗にせずに返す。timeout は応答を待つ上限（ミリ秒。渡さなければ Playwright のデフォルトの30秒）。 */
 export function post(request: APIRequestContext, { path, body }: Rpc, timeout?: number): Promise<APIResponse> {
   return request.post(path, { data: body, timeout });
 }
@@ -15,20 +15,60 @@ export async function call<T = Record<string, unknown>>(request: APIRequestConte
 }
 
 /**
- * 後始末の RPC を呼ぶ。done は、もう済んでいたことを表すエラーの種類で、許す（デフォルトは not_found。消すものがもうない）。
- * ほかの失敗は、クラスタや Mac に残したまま次に進むと気づけないので、シナリオを失敗にする。残りの後始末は続け、本文の失敗も
- * 隠さないように、投げずに残す（expect.soft）。
+ * 後始末の1つ step を行う。失敗は、クラスタや Mac に残したまま次に進むと気づけないので、シナリオを失敗にする。残りの後始末は続け、
+ * 本文の失敗も隠さないように、投げずに残す（expect.soft）。step が投げなくても、返した文があれば失敗にする。
  */
-export async function cleanUp(
+export async function cleanUpStep(step: () => unknown): Promise<void> {
+  let problem: unknown;
+  try {
+    problem = await step();
+  } catch (e) {
+    problem = `後始末に失敗しました。${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (typeof problem === "string") {
+    expect.soft(problem).toBeUndefined();
+  }
+}
+
+/**
+ * 後始末の RPC を呼び、失敗ならその説明を返す。応答がないこと（時間切れ、切断）も失敗にする。引数は cleanUp と同じ。
+ */
+export async function cleanUpFailure(
+  request: APIRequestContext,
+  sent: Rpc,
+  done: readonly string[],
+  timeout?: number,
+): Promise<string | undefined> {
+  try {
+    const res = await post(request, sent, timeout);
+    return cleanUpProblem(sent, res.status(), await res.text(), done);
+  } catch (e) {
+    return `後始末に失敗しました。${sent.name} ${JSON.stringify(sent.body)}: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
+/**
+ * 後始末の RPC を呼ぶ。done は、もう済んでいたことを表すエラーの種類で、許す（デフォルトは not_found。消すものがもうない）。
+ * ほかの失敗は cleanUpStep のとおりに残す。timeout は post と同じ。
+ */
+export function cleanUp(
   request: APIRequestContext,
   sent: Rpc,
   done: readonly string[] = ["not_found"],
+  timeout?: number,
 ): Promise<void> {
-  const res = await post(request, sent);
-  const problem = cleanUpProblem(sent, res.status(), await res.text(), done);
-  if (problem !== undefined) {
-    expect.soft(problem).toBeUndefined();
-  }
+  return cleanUpStep(() => cleanUpFailure(request, sent, done, timeout));
+}
+
+/**
+ * 記録を止める応答を待つ上限。uprobe を外し終えるまで返らず、100 か所で 14 秒ほどかかる（internal/adapter/agent/stream.go の
+ * detachTimeout）。シナリオの上限（15 分）より短くして、残りの後始末の時間を残す。
+ */
+const stopRecordingTimeoutMs = 5 * 60_000;
+
+/** 記録を止める後始末。もう終わっていたことは許す。 */
+export function stopRecording(request: APIRequestContext): Promise<void> {
+  return cleanUp(request, rpc("TraceService", "StopRecording"), ["not_found"], stopRecordingTimeoutMs);
 }
 
 export interface ComponentState {

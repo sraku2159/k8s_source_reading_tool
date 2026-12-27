@@ -2,7 +2,7 @@
 // 設定値を画面で変えるシナリオでは、ビルドし直しは押さない（長いログのシナリオだけが、ログを詳しくしてビルドし直し、最後に戻す）。名前の [番号] は、画面と操作の一覧の番号。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { chooseTone, backgroundColor } from "../e2e/tests/readScreen";
-import { call } from "./support/api";
+import { call, cleanUpStep } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
 import {
   currentSettings,
@@ -506,7 +506,7 @@ test.describe("ディスクのページ", () => {
   });
 
   test.afterEach(async ({ request }) => {
-    await waitNoRecording(request);
+    await cleanUpStep(() => waitNoRecording(request));
     deleteDeployments(created.splice(0));
     await box.finish(request);
   });

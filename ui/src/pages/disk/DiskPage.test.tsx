@@ -195,6 +195,22 @@ describe("BuildSpaceNotice in the confirmation of the start", () => {
     short: free < 4n * gib,
   });
 
+  it("reads the free space again when events were dropped", async () => {
+    let free = 60n * gib;
+    const feed = createEventFeed();
+    renderAt(
+      routes,
+      "/",
+      createFakeTransport({ disk: { getBuildSpace: () => build(free) }, watchEvents: feed.watchEvents }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "クラスタを起動" }));
+    await screen.findByLabelText("ディスクの空き");
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    free = gib;
+    act(() => feed.drop(1n, 9n));
+    expect(await screen.findByRole("alert", { name: "ディスクの空きが足りないかもしれません" })).toBeTruthy();
+  });
+
   it("shows the free space before a build, warns when it is short, and never blocks the start", async () => {
     let free = 60n * gib;
     const feed = createEventFeed();

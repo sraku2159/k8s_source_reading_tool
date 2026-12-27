@@ -620,6 +620,70 @@ describe("GoalPage", () => {
     expect(await screen.findByText("保存しました")).toBeTruthy();
   });
 
+  describe("when a save gives no answer", () => {
+    /** mode が lost のあいだは保存だけして応答を返さず、down のあいだは保存もしない UpdateGoal。 */
+    function unanswered() {
+      const fake = createGoalCatalog([goal]);
+      let mode: "lost" | "down" | "up" = "up";
+      const service: FakeServices["goals"] = {
+        ...fake.service,
+        updateGoal: async (req, ctx) => {
+          const res = mode === "down" ? undefined : await fake.service.updateGoal?.(req, ctx);
+          if (mode !== "up") {
+            throw new ConnectError("connection reset", Code.Unavailable);
+          }
+          return res ?? {};
+        },
+      };
+      return { ...fake, service, set: (next: typeof mode) => (mode = next) };
+    }
+
+    const memo = () => screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement;
+    const saveMemo = async (value: string) => {
+      fireEvent.change(memo(), { target: { value } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+      });
+    };
+    const conflict = () => screen.queryByRole("alert", { name: "ほかのタブで保存されています" });
+
+    it("saves again without blaming another tab", async () => {
+      const fake = unanswered();
+      open(fake.service, "/goals/g1");
+      await screen.findByRole("textbox", { name: "メモ" });
+      fake.set("lost");
+      await saveMemo("一回目");
+      expect(await screen.findByText(/ゴールの保存に失敗しました/)).toBeTruthy();
+      // 2回目は保存先に届いていない。それでも、1回目に送った中身を覚えている。
+      fake.set("down");
+      await saveMemo("二回目");
+      expect(await screen.findByText(/ゴールの保存に失敗しました/)).toBeTruthy();
+
+      fake.set("up");
+      await saveMemo("三回目");
+      expect(await screen.findByText("保存しました")).toBeTruthy();
+      expect(conflict()).toBeNull();
+      expect(memo().value).toBe("三回目");
+      expect(fake.updated.at(-1)?.goal?.note).toBe("三回目");
+    });
+
+    it("still does not save over a save from another tab", async () => {
+      const fake = unanswered();
+      open(fake.service, "/goals/g1");
+      await screen.findByRole("textbox", { name: "メモ" });
+      fake.set("lost");
+      await saveMemo("このタブの一回目");
+      await screen.findByText(/ゴールの保存に失敗しました/);
+
+      fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
+      fake.set("up");
+      await saveMemo("このタブの二回目");
+      await waitFor(() => expect(conflict()).toBeTruthy());
+      expect(memo().value).toBe("このタブの二回目");
+      expect(fake.updated).toHaveLength(2);
+    });
+  });
+
   describe("when the saved goal cannot be read again", () => {
     /** 1回目の保存はできるが、そのあとの読み直しだけが失敗するフェイク。restore で読めるようにする。 */
     function unreadableAfterSave() {
@@ -660,10 +724,9 @@ describe("GoalPage", () => {
 
       fake.restore();
       await saveMemo("二回目");
-      await waitFor(() => expect(fake.updated).toHaveLength(2));
-      expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
-      expect(fake.updated[1]?.goal?.note).toBe("二回目");
       expect(await screen.findByText("保存しました")).toBeTruthy();
+      expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
+      expect(fake.updated.at(-1)?.goal?.note).toBe("二回目");
     });
 
     it("shows the saved goal, with nothing left to save", async () => {

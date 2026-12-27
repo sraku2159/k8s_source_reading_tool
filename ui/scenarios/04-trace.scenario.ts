@@ -4,7 +4,7 @@
 // 追跡の負荷の行は、ほかのシナリオのファイルで扱う。
 // トレースの中身は GetTrace の応答（support/trace.ts）で数え、画面にも同じものが出ることを確かめる。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, submit } from "./support/api";
+import { call, cleanUpStep, submit } from "./support/api";
 import { deploymentPathComponents, namePrefix } from "./support/env";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
@@ -33,7 +33,7 @@ const created: string[] = [];
 
 test.afterEach(async ({ request }) => {
   // 記録の途中に消すと、その記録に入るので、記録が終わってから消す。
-  await waitIdle(request);
+  await cleanUpStep(() => waitIdle(request));
   deleteDeployments(created.splice(0));
 });
 
@@ -46,16 +46,16 @@ async function sendFromUi(page: Page, request: APIRequestContext, name: string, 
   await formField(page, "spec.selector.matchLabels.app").fill(name);
   await formField(page, "spec.template.metadata.labels.app").fill(name);
   await formField(page, "spec.replicas").fill(String(replicas));
-  const result = await pressSubmit(page, "作成");
   created.push(name);
+  const result = await pressSubmit(page, "作成");
   return resultValue(result, "resourceVersion");
 }
 
 /** API で Deployment を作成し、そのトレースの記録が終わるまで待って、トレースの ID を返す。 */
 async function sendFromApi(request: APIRequestContext, name: string, replicas = 3): Promise<string> {
   await waitIdle(request);
-  await submit(request, "create", deployment(name, replicas));
   created.push(name);
+  await submit(request, "create", deployment(name, replicas));
   return (await waitForTraceOf(request, name, "OPERATION_CREATE")).id;
 }
 
@@ -231,8 +231,8 @@ test("送信の直後に全体図を見る", async ({ page, request }) => {
   await openOverview(page);
   const seen = await watchPosition(page);
 
-  await submit(request, "create", deployment(name));
   created.push(name);
+  await submit(request, "create", deployment(name));
   await waitForTraceOf(request, name, "OPERATION_CREATE");
 
   // 順に強調される: 処理の現在地が4つのコンポーネントを移り、kube-scheduler は kube-controller-manager の後に来る
@@ -379,8 +379,8 @@ test("kubectl apply で Deployment を送信する", async ({ page, request }) =
   await waitIdle(request);
   const { traceId } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   expect(traceId).toBeTruthy();
-  kubectl(["apply", "-f", "-"], deployment(fromKubectl, 3));
   created.push(fromKubectl);
+  kubectl(["apply", "-f", "-"], deployment(fromKubectl, 3));
   const applied = await waitFinished(request, traceId as string);
   expect(missingCounts(applied, 3)).toEqual([]);
 

@@ -3,7 +3,7 @@
 // 行は参照先 v1.36.0 の kube-controller-manager のソースで選ぶ。定義、実装、呼び出し元は gopls が、行を変更した PR と KEP は
 // git の履歴と GitHub が返すので、実在して PR の履歴がある行を使う。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { call, submit, waitForTrace } from "./support/api";
+import { call, cleanUp, submit, waitForTrace } from "./support/api";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
 import {
@@ -124,7 +124,7 @@ async function openSyncDeploymentStep(page: Page, traceId: string) {
 
 /** 作った Deployment を消す。消す送信で新しい記録を始めない（ほかの行の送信のトレースを妨げない）。 */
 async function removeDeployment(request: APIRequestContext, name: string) {
-  await call(
+  await cleanUp(
     request,
     rpc("ObjectService", "SubmitObject", {
       operation: "delete",

@@ -2,6 +2,7 @@
 // 長くかかり、etcd のデータも別のバージョンで開くことになるので、kube-controller-manager か etcd だけを変える。etcd は、同じ
 // バージョンのソースに1行足すだけにする（データは開ける）。終わったら前の参照先で起動し直し、増えたソースを消す。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { cleanUpStep } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { definitionOf, listSources, openSettings, rebuildOnPage } from "./support/component";
 import { deleteDeployments, submitAndWait, waitNoRecording } from "./support/detail";
@@ -38,15 +39,17 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.afterEach(async ({ request }) => {
-  await waitNoRecording(request);
-  const changed = [...(await listSources(request)).values()].some((s) => s.rule === "component-pinned");
-  if (changed) {
-    await startWith(request, { pins: { kubernetes: original } });
-  }
+  await cleanUpStep(() => waitNoRecording(request));
+  await cleanUpStep(async () => {
+    const changed = [...(await listSources(request)).values()].some((s) => s.rule === "component-pinned");
+    if (changed) {
+      await startWith(request, { pins: { kubernetes: original } });
+    }
+  });
   for (const d of dirs.splice(0)) {
-    d.remove();
+    await cleanUpStep(() => void d.remove());
   }
-  await removeNewVersions(request, known);
+  await cleanUpStep(() => removeNewVersions(request, known));
 });
 
 test.afterAll(() => {

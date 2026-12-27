@@ -1,8 +1,9 @@
 import { Alert, Anchor, Text } from "@mantine/core";
 import { useCallback } from "react";
 import { Link } from "react-router";
-import { useApi, useEvents } from "../../api/ApiProvider";
+import { useApi } from "../../api/ApiProvider";
 import { useReloadable } from "../../api/loadable";
+import { useStepsEnded } from "../../cluster/useStepsEnded";
 import { describeBuildSpace, describeDiskError } from "./disk";
 import { FailureText } from "../../ui/FailureAlert";
 
@@ -10,7 +11,8 @@ const failure = (err: unknown) => describeDiskError("ディスクの空きの取
 
 /**
  * クラスタを起動する前に出す、ディスクの空きと、新しいバージョンのビルドに使う見込み（docs/decisions/0036-dynamic-capabilities.md
- * の「ディスク管理」の2）。足りないときは警告にするが、起動は止めない。クラスタの操作の手順が進むたびに読み直す。
+ * の「ディスク管理」の2）。足りないときは警告にするが、起動は止めない。クラスタの操作の手順が終わるたびと、イベントが
+ * 欠けたときに読み直す。
  */
 export function BuildSpaceNotice() {
   const { disk } = useApi();
@@ -19,11 +21,7 @@ export function BuildSpaceNotice() {
     [disk],
   );
   const { value, reload } = useReloadable(fetch, failure);
-  useEvents("cluster-progress", (p) => {
-    if (p.status !== "started") {
-      reload();
-    }
-  });
+  useStepsEnded(reload);
   if (value.state === "failed") {
     return (
       <Text component="div" size="sm" c="dimmed">

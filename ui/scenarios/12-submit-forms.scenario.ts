@@ -1,6 +1,7 @@
 // 送信のページのうち、02-submit.scenario.ts にない操作を、本物の kaidoku-dev で確かめる。フォームでの構造の変更、読めない YAML、
 // scale を使えない種類、記録を途中で止めること、横の説明のパネル。名前の頭の [番号] は、画面と操作の一覧の番号。
 import { expect, test, type Page } from "@playwright/test";
+import { cleanUpStep } from "./support/api";
 import { collectErrors, expectOriginalOnOpen, testName } from "./support/page";
 import {
   chooseOperation,
@@ -25,7 +26,7 @@ const created: string[] = [];
 
 test.afterEach(async ({ request }) => {
   // 記録の途中に消すと、その記録に入るので、記録が終わってから消す。
-  await waitIdle(request);
+  await cleanUpStep(() => waitIdle(request));
   deleteDeployments(created.splice(0));
 });
 
@@ -68,8 +69,8 @@ test("[110] フォームで、要素を足し、フィールドを消し、キ�
   await expect(editorLines(page)).not.toContainText("replicas:");
 
   await chooseOperation(page, "作成");
-  await pressSubmit(page, "作成");
   created.push(name);
+  await pressSubmit(page, "作成");
 
   const spec = getObject("deployment", name).spec as {
     replicas?: number;
@@ -132,8 +133,8 @@ test("[122] 送信のページの「記録を止める」で、記録がすぐ�
   await openKind(page, deploymentKind);
   await nameDeployment(page, name);
   await chooseOperation(page, "作成");
-  await pressSubmit(page, "作成");
   created.push(name);
+  await pressSubmit(page, "作成");
   const { traceId = "" } = await recording(request);
   expect(traceId, "送信の直後は記録の途中").not.toBe("");
 
@@ -211,8 +212,8 @@ test("[113] 更新で、kubectl で作ったものと同じ名前の Deployment 
   const errors = collectErrors(page);
   const name = testName("update");
   await waitIdle(request);
-  await submitWithoutRecording(request, "create", deployment(name, 1));
   created.push(name);
+  await submitWithoutRecording(request, "create", deployment(name, 1));
   await openKind(page, deploymentKind);
   await nameDeployment(page, name);
   await formField(page, "spec.replicas").fill("2");
