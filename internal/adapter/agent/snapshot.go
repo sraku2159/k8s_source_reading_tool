@@ -467,14 +467,24 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	if _, err := os.Lstat(core); err == nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot %s already has %s: %w", id, p.Component, domain.ErrAlreadyExists)
 	}
-	if err := dump(ctx, core); err != nil {
-		_ = os.Remove(core)
+	// 途中で強制終了しても次のエージェントが消せるよう（removeUnfinished）、どの取り方でも、. で始まるディレクトリの中に書いてから移す。
+	tmp, err := os.MkdirTemp(dir, ".dump-")
+	if err != nil {
+		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	unfinished := filepath.Join(tmp, filepath.Base(core))
+	if err := dump(ctx, unfinished); err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
 	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
-	if err := KeepBinary(frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
-		_ = os.Remove(core)
+	bin := filepath.Join(dir, string(p.Component)+binSuffix)
+	if err := KeepBinary(frozen.BinaryPath, bin); err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
+	}
+	if err := os.Rename(unfinished, core); err != nil {
+		_ = os.Remove(bin)
+		return domain.ComponentDump{}, fmt.Errorf("agent: keep the dump of %s: %w", p.Component, err)
 	}
 	info, err := os.Stat(core)
 	if err != nil {

@@ -25,11 +25,11 @@ func (b *brokenBox) AttachNet(context.Context, domain.ComponentName) (boxagent.N
 	return "id-1", nil
 }
 
-func (b *brokenBox) NetEvents(context.Context, boxagent.NetID) (<-chan domain.NetEvent, error) {
+func (b *brokenBox) NetEvents(context.Context, boxagent.NetID) (boxagent.Feed[domain.NetEvent], error) {
 	if b.openErr != nil {
-		return nil, b.openErr
+		return boxagent.Feed[domain.NetEvent]{}, b.openErr
 	}
-	return make(chan domain.NetEvent), nil
+	return boxagent.Feed[domain.NetEvent]{C: make(chan domain.NetEvent)}, nil
 }
 
 func (b *brokenBox) DetachNet(context.Context, boxagent.NetID) error {

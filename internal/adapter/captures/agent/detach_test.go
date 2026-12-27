@@ -25,11 +25,11 @@ func (b *brokenBox) AttachCapture(context.Context, domain.Process) (boxagent.Cap
 	return "id-1", nil
 }
 
-func (b *brokenBox) CaptureEvents(context.Context, boxagent.CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+func (b *brokenBox) CaptureEvents(context.Context, boxagent.CaptureSessionID) (boxagent.Feed[domain.CaptureEvent], error) {
 	if b.openErr != nil {
-		return nil, b.openErr
+		return boxagent.Feed[domain.CaptureEvent]{}, b.openErr
 	}
-	return make(chan domain.CaptureEvent), nil
+	return boxagent.Feed[domain.CaptureEvent]{C: make(chan domain.CaptureEvent)}, nil
 }
 
 func (b *brokenBox) DetachCapture(context.Context, boxagent.CaptureSessionID) error {

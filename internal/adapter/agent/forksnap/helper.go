@@ -134,7 +134,7 @@ func (s *HelperSession) Hits() <-chan Hit { return s.hits.Out() }
 func (s *HelperSession) Done() <-chan struct{} { return s.done }
 
 // Err は、Close で頼まないのにヘルパーが終わった理由を返す。対象が終わったので終わったときは ErrClosed だけを包む。ほかのエラーは、
-// ヘルパーが思いがけず終わったこと。Close で終わったときと、まだ動いているときは nil。
+// ヘルパーが思いがけず終わったこと。Close で終わったときと、まだ動いているときは nil。Hits が閉じたあとは、終わった理由が決まっている。
 func (s *HelperSession) Err() error {
 	select {
 	case <-s.done:
@@ -266,6 +266,6 @@ func (s *HelperSession) finish(readErr error) {
 		}
 	}
 	s.err = err
+	close(s.done) // 当たりを読み終えた側が Err で理由を読めるよう、hits より先に閉じる。
 	s.hits.Close()
-	close(s.done)
 }

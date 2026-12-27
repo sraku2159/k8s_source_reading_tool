@@ -5,11 +5,16 @@ package agent
 import (
 	"context"
 	"fmt"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
+
+// detachTimeout は、エージェントがデバッガを外すのを待つ上限。エージェントは10秒で打ち切る（agent の debugDetachTimeout）ので、順番を
+// 待つ分を足す。待つあいだ、ほかのブレークポイントの操作も待つ（usecase.Breakpoints）。
+const detachTimeout = 30 * time.Second
 
 // Debugger は port.Debugger を満たす。
 type Debugger struct {
@@ -39,9 +44,10 @@ func (d *Debugger) Attach(ctx context.Context, p domain.Process) (port.DebugSess
 	}
 	// 1回の停止に通知は1つで、Continue するまで次は来ないので、溜めるのは1つで足りる。
 	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.StopEvent]{
-		Open:   func(ctx context.Context) (<-chan domain.StopEvent, error) { return a.Stopped(ctx, id) },
-		Detach: func(ctx context.Context) error { return a.DetachDebug(ctx, id) },
-		Buffer: 1,
+		Open:          func(ctx context.Context) (boxagent.Feed[domain.StopEvent], error) { return a.Stopped(ctx, id) },
+		Detach:        func(ctx context.Context) error { return a.DetachDebug(ctx, id) },
+		DetachTimeout: detachTimeout,
+		Buffer:        1,
 	})
 	if err != nil {
 		return nil, err

@@ -187,7 +187,7 @@ type streamCounter struct {
 	asked atomic.Int32
 }
 
-func (c *streamCounter) Stopped(ctx context.Context, id agent.DebugID) (<-chan domain.StopEvent, error) {
+func (c *streamCounter) Stopped(ctx context.Context, id agent.DebugID) (agent.Feed[domain.StopEvent], error) {
 	c.asked.Add(1)
 	return c.API.Stopped(ctx, id)
 }
@@ -427,7 +427,7 @@ func TestAgentReleasesAStoppedTarget(t *testing.T) {
 		}
 		tg.write(t, name)
 		select {
-		case <-stops:
+		case <-stops.C:
 		case <-time.After(contract.WaitTimeout):
 			t.Fatalf("%s did not stop at the breakpoint", name)
 		}

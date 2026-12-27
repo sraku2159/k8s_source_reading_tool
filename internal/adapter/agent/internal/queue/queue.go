@@ -13,7 +13,8 @@ type Queue[T any] struct {
 	closed bool
 }
 
-// New は、空の Queue を返す。Close し、Out が閉じるまで受け取ると、中の goroutine が終わる。
+// New は、空の Queue を返す。Close し、Out が閉じるまで受け取ると、中の goroutine が終わる。読み手が
+// いなくなったら、閉じるまで読み捨てる（agent.discardEvents）。
 func New[T any]() *Queue[T] {
 	q := &Queue[T]{out: make(chan T), wake: make(chan struct{}, 1)}
 	go q.forward()

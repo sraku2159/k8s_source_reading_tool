@@ -23,24 +23,24 @@ type endedBox struct {
 	asked    atomic.Int32
 }
 
-func (b *endedBox) TraceEvents(context.Context, agent.TraceID) (<-chan domain.TracerEvent, error) {
+func (b *endedBox) TraceEvents(context.Context, agent.TraceID) (agent.Feed[domain.TracerEvent], error) {
 	b.asked.Add(1)
-	return b.traces, nil
+	return agent.Feed[domain.TracerEvent]{C: b.traces}, nil
 }
 
-func (b *endedBox) Stopped(context.Context, agent.DebugID) (<-chan domain.StopEvent, error) {
+func (b *endedBox) Stopped(context.Context, agent.DebugID) (agent.Feed[domain.StopEvent], error) {
 	b.asked.Add(1)
-	return b.stops, nil
+	return agent.Feed[domain.StopEvent]{C: b.stops}, nil
 }
 
-func (b *endedBox) CaptureEvents(context.Context, agent.CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+func (b *endedBox) CaptureEvents(context.Context, agent.CaptureSessionID) (agent.Feed[domain.CaptureEvent], error) {
 	b.asked.Add(1)
-	return b.captures, nil
+	return agent.Feed[domain.CaptureEvent]{C: b.captures}, nil
 }
 
-func (b *endedBox) NetEvents(context.Context, agent.NetID) (<-chan domain.NetEvent, error) {
+func (b *endedBox) NetEvents(context.Context, agent.NetID) (agent.Feed[domain.NetEvent], error) {
 	b.asked.Add(1)
-	return b.nets, nil
+	return agent.Feed[domain.NetEvent]{C: b.nets}, nil
 }
 
 // ended は、items を溜めて閉じたチャネルを返す。
@@ -54,7 +54,7 @@ func ended[T any](items ...T) chan T {
 }
 
 // follow は、本物の通信の向こうのストリームを OpenStream で読み、終わるまでに届いた数を返す。5秒で終わらなければ失敗にする。
-func follow[T any](t *testing.T, open func(context.Context) (<-chan T, error)) int {
+func follow[T any](t *testing.T, open func(context.Context) (agent.Feed[T], error)) int {
 	t.Helper()
 	s, err := agent.OpenStream(t.Context(), agent.Attachment[T]{Open: open, Detach: func(context.Context) error { return nil }, Buffer: 1})
 	if err != nil {
@@ -100,16 +100,16 @@ func TestEndedAttachmentIsNotAskedAgainAndAgain(t *testing.T) {
 		read func(*testing.T, *agentrpc.Client) int
 	}{
 		{"TraceEvents", func(t *testing.T, c *agentrpc.Client) int {
-			return follow(t, func(ctx context.Context) (<-chan domain.TracerEvent, error) { return c.TraceEvents(ctx, "id") })
+			return follow(t, func(ctx context.Context) (agent.Feed[domain.TracerEvent], error) { return c.TraceEvents(ctx, "id") })
 		}},
 		{"Stopped", func(t *testing.T, c *agentrpc.Client) int {
-			return follow(t, func(ctx context.Context) (<-chan domain.StopEvent, error) { return c.Stopped(ctx, "id") })
+			return follow(t, func(ctx context.Context) (agent.Feed[domain.StopEvent], error) { return c.Stopped(ctx, "id") })
 		}},
 		{"CaptureEvents", func(t *testing.T, c *agentrpc.Client) int {
-			return follow(t, func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return c.CaptureEvents(ctx, "id") })
+			return follow(t, func(ctx context.Context) (agent.Feed[domain.CaptureEvent], error) { return c.CaptureEvents(ctx, "id") })
 		}},
 		{"NetEvents", func(t *testing.T, c *agentrpc.Client) int {
-			return follow(t, func(ctx context.Context) (<-chan domain.NetEvent, error) { return c.NetEvents(ctx, "id") })
+			return follow(t, func(ctx context.Context) (agent.Feed[domain.NetEvent], error) { return c.NetEvents(ctx, "id") })
 		}},
 	}
 	for _, tt := range tests {

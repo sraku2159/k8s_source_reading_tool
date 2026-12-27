@@ -25,7 +25,7 @@ type CaptureAPI interface {
 	// SetCapturePlan は port.CaptureSession.SetPlan。
 	SetCapturePlan(ctx context.Context, id CaptureSessionID, plan domain.CapturePlan) error
 	// CaptureEvents は port.CaptureSession.Events のチャネルを返す。チャネルは DetachCapture で閉じる。
-	CaptureEvents(ctx context.Context, id CaptureSessionID) (<-chan domain.CaptureEvent, error)
+	CaptureEvents(ctx context.Context, id CaptureSessionID) (Feed[domain.CaptureEvent], error)
 	// DetachCapture は port.CaptureSession.Close をして、ID を忘れる。取ったスナップショットは消さない。
 	DetachCapture(ctx context.Context, id CaptureSessionID) error
 
@@ -153,7 +153,19 @@ func (a *Agent) AttachCapture(ctx context.Context, p domain.Process) (CaptureSes
 	if err != nil {
 		return "", err
 	}
-	return keep(ctx, c.sessions.add(captureEntry{session: s, pid: p.PID}), a.DetachCapture)
+	return keep(ctx, c.sessions.add(captureEntry{session: s, pid: p.PID}), func(ctx context.Context, id CaptureSessionID) error {
+		discardEvents(s)
+		return a.DetachCapture(ctx, id)
+	})
+}
+
+// discardEvents は、読み手がもういない s の残りの通知を、s が閉じるまで読んで捨てる。通知は、対象を待たせないように上限なしで溜まり
+// （forkcapture）、読まれるまで残るため。外す直前に呼ぶ。追跡と接続の観測、デバッガは、溜める数に上限があり、読まれなくても終わる。
+func discardEvents(s port.CaptureSession) {
+	go func() {
+		for range s.Events() {
+		}
+	}()
 }
 
 // SetCapturePlan は CaptureAPI を満たす。
@@ -166,12 +178,12 @@ func (a *Agent) SetCapturePlan(ctx context.Context, id CaptureSessionID, plan do
 }
 
 // CaptureEvents は CaptureAPI を満たす。
-func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+func (a *Agent) CaptureEvents(_ context.Context, id CaptureSessionID) (Feed[domain.CaptureEvent], error) {
 	s, err := a.caps.session(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.CaptureEvent]{}, err
 	}
-	return s.Events(), nil
+	return Feed[domain.CaptureEvent]{C: s.Events()}, nil
 }
 
 // DetachCapture は CaptureAPI を満たす。

@@ -11,6 +11,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
 	netfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
@@ -158,5 +159,59 @@ func TestLateReleaseKeepsNewAttachments(t *testing.T) {
 	}
 	if err := a.DetachNet(ctx, oldNet); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("detach the old net = %v, want ErrNotFound", err)
+	}
+}
+
+// noForks は、デバッガが付いているあいだ使われない、ヘルパーとコアダンプの実装。
+type noForks struct{}
+
+func (noForks) Fork(context.Context, domain.Process) (forkcapture.ForkSession, error) {
+	return nil, errors.New("must not fork")
+}
+
+func (noForks) Dump(context.Context, int, string) error { return errors.New("must not dump") }
+
+func (noForks) OpenDump(context.Context, string, string) (port.SnapshotView, error) {
+	return nil, errors.New("must not open")
+}
+
+// queues は、読まれるのを待っている通知の待ち行列（internal/queue）の数。
+func queues() int {
+	buf := make([]byte, 1<<20)
+	return strings.Count(string(buf[:runtime.Stack(buf, true)]), "created by github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/internal/queue.New[")
+}
+
+// 前のバックエンドが読まずにいなくなった関数の入口のスナップショットの通知は、アタッチを外すときに捨てる。捨てないと、バックエンドが
+// 強制終了するたびに、通知と goroutine が残る。
+func TestReleaseDiscardsUnreadCaptureEvents(t *testing.T) {
+	captures, err := forkcapture.New(forkcapture.Config{Dir: t.TempDir(), Forker: noForks{}, Dumper: noForks{}, Opener: noForks{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	components := runtimefake.New(runtimefake.Component{Name: agenttest.Component})
+	a, p := agenttest.StartWithConfig(t, components, agent.Config{Debugger: debuggerfake.New(agenttest.Process), Captures: captures})
+	before := queues()
+	const backends = 5
+	for range backends {
+		if _, err := a.AttachDebug(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		// デバッガが付いているので、止めていることを知らせる通知が、読まれないまま溜まる。
+		if _, err := a.AttachCapture(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if n := queues(); n <= before {
+			t.Fatalf("%d queues while captures are attached, want more than %d", n, before)
+		}
+		if err := a.ReleaseAttachments(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := queues()
+	for deadline := time.Now().Add(5 * time.Second); n > before && time.Now().Before(deadline); n = queues() {
+		time.Sleep(time.Millisecond)
+	}
+	if n > before {
+		t.Errorf("%d queues of unread events are left after %d backends, want %d", n, backends, before)
 	}
 }

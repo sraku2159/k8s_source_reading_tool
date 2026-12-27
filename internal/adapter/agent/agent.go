@@ -80,10 +80,11 @@ type TraceAPI interface {
 	// SetProbes は port.TraceSession.SetProbes。
 	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error)
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
-	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
+	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。そのとき、送る途中の
+	// ものは失われていることがあるので、最後まで届いていないことを Feed.Cut で返す。
 	// アタッチの側のチャネルがもう閉じていて、残りもなければ、通信の実装は domain.ErrNotFound を返す（続きがないことを知らせる）。
 	// 読まなかったイベントはアタッチの中に残り、溜めきれない分は Tracer が Lost で知らせる。
-	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
+	TraceEvents(ctx context.Context, id TraceID) (Feed[domain.TracerEvent], error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
 	DetachTrace(ctx context.Context, id TraceID) error
 }
@@ -99,7 +100,7 @@ type DebugAPI interface {
 	LoadValue(ctx context.Context, id DebugID, ref domain.ValueRef) (domain.Value, error)
 	Continue(ctx context.Context, id DebugID) error
 	// Stopped は port.DebugSession.Stopped のチャネルを返す。チャネルは DetachDebug で閉じる。ctx は TraceEvents と同じ。
-	Stopped(ctx context.Context, id DebugID) (<-chan domain.StopEvent, error)
+	Stopped(ctx context.Context, id DebugID) (Feed[domain.StopEvent], error)
 	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
 	DetachDebug(ctx context.Context, id DebugID) error
 }
@@ -496,12 +497,12 @@ func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe
 }
 
 // TraceEvents は API を満たす。
-func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.TracerEvent, error) {
+func (a *Agent) TraceEvents(_ context.Context, id TraceID) (Feed[domain.TracerEvent], error) {
 	e, err := a.traces.get(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.TracerEvent]{}, err
 	}
-	return e.session.Events(), nil
+	return Feed[domain.TracerEvent]{C: e.session.Events()}, nil
 }
 
 // DetachTrace は API を満たす。
@@ -609,12 +610,12 @@ func (a *Agent) Continue(ctx context.Context, id DebugID) error {
 }
 
 // Stopped は API を満たす。
-func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent, error) {
+func (a *Agent) Stopped(_ context.Context, id DebugID) (Feed[domain.StopEvent], error) {
 	s, err := a.debug(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.StopEvent]{}, err
 	}
-	return s.Stopped(), nil
+	return Feed[domain.StopEvent]{C: s.Stopped()}, nil
 }
 
 // DetachDebug は API を満たす。同じプロセスにほかのデバッガがなく、スナップショットのために止めてもいなければ、
@@ -679,6 +680,7 @@ func (a *Agent) ReleaseAttachments(ctx context.Context) error {
 	}{traces(ctx), debugs(ctx), nets(ctx), sessions(ctx)}
 	var errs []error
 	for _, e := range left.captures {
+		discardEvents(e.session)
 		errs = append(errs, e.session.Close(ctx))
 	}
 	for _, e := range left.traces {

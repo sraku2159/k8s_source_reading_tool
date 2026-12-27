@@ -7,6 +7,7 @@ package delve_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -30,12 +31,13 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	tg.send(t, "ready")
 	dlv := dlvPath(t)
 	cfg := delve.Config{Launcher: func(string) []string { return []string{dlv} }, SocketParent: t.TempDir(), StartTimeout: time.Minute}
+	dir := filepath.Join(t.TempDir(), "snapshots")
 	a, err := agent.New(agent.Config{
 		Components: []domain.ComponentName{tg.process.Component},
 		Runtime:    targetRuntime{process: tg.process},
 		Debugger:   delve.NewDebugger(cfg),
 		Snapshots: agent.SnapshotConfig{
-			Dir:    filepath.Join(t.TempDir(), "snapshots"),
+			Dir:    dir,
 			Dumper: procdump.New(procdump.Config{}),
 			Opener: delve.NewCoreOpener(cfg),
 		},
@@ -65,8 +67,25 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	} else if _, ok := stackWith(ctx, t, takeAndOpen(ctx, t, a, "running", tg.process), probeFunction); ok {
 		t.Errorf("a goroutine of the running process is in %s", probeFunction)
 	}
+	if !cannotDump {
+		// 取り消したら、書きかけのダンプを残さない。
+		if err := a.FreezeForSnapshot(ctx, []domain.Process{tg.process}); err != nil {
+			t.Fatal(err)
+		}
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, err := a.DumpForSnapshot(canceled, "canceled", tg.process); !errors.Is(err, context.Canceled) {
+			t.Errorf("DumpForSnapshot = %v, want context.Canceled", err)
+		}
+		if err := a.ThawAfterSnapshot(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if left, err := os.ReadDir(filepath.Join(dir, "canceled")); err != nil || len(left) != 0 {
+			t.Errorf("the canceled dump left %v (%v)", left, err)
+		}
+	}
 	select {
-	case e := <-stops:
+	case e := <-stops.C:
 		t.Fatalf("taking a snapshot reported a stop: %+v", e)
 	default:
 	}
@@ -75,7 +94,7 @@ func TestSnapshotOfADebuggedProcess(t *testing.T) {
 	tg.write(t, "web-1")
 	var stop domain.StopEvent
 	select {
-	case stop = <-stops:
+	case stop = <-stops.C:
 	case <-ctx.Done():
 		t.Fatal("the breakpoint did not stop the process after the snapshot")
 	}

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -36,8 +37,8 @@ func serveAttached[T, R any](ctx context.Context, in <-chan T, stream *connect.S
 // （クライアントが、ストリームを始められたことと、始められなかったエラーを見分けるため）、そのあとは every ごとに空のメッセージを送る。
 // in が閉じたらストリームを終える。クライアントが切れたら（ctx が終わったら）、in を読むのをやめて終える。
 //
-// 送る途中で切れたときは、in から受け取っていた1件が失われうる。in はアタッチの中に残るので、それ以外は
-// 次にストリームを求めた読み手が続きから読む。
+// 途中で切れたときは、送ってまだ届いていなかったものと、in から受け取っていた1件が失われうる（クライアントは agent.Feed.Cut で知る）。
+// in はアタッチの中に残るので、それ以外は次にストリームを求めた読み手が続きから読む。
 func serveStream[T, R any](ctx context.Context, first []T, in <-chan T, stream *connect.ServerStream[R], every time.Duration, item func(T) (*R, error), heartbeat func() *R) error {
 	send := func(v T) error {
 		r, err := item(v)
@@ -76,21 +77,22 @@ func serveStream[T, R any](ctx context.Context, first []T, in <-chan T, stream *
 	}
 }
 
-// followStream は、open で始めたストリームを読み、中身を読み手の速さでチャネルに流す。最初のメッセージ（サーバーは
+// followStream は、open で始めたストリームを読み、中身を読み手の速さで agent.Feed の C に流す。最初のメッセージ（サーバーは
 // 空のメッセージを送る）かエラーが来るまで待ち、エラーなら domain のエラーにして返す。
 //
-// チャネルは、ストリームが終わったとき、エラーが来たとき、timeout のあいだ何も来なかったとき、ctx が終わったときに閉じる。
+// C は、ストリームが終わったとき、エラーが来たとき、timeout のあいだ何も来なかったとき、ctx が終わったときに閉じる。
 // 読み手に渡すのを待っているあいだは、何も来なくても切れたとはみなさない（読み手が遅いと、通信のストリームの制御で
 // サーバーも送れないため）。読み手は、閉じたら必要に応じてもう一度ストリームを求める（agent.API の決まり）。
+// サーバーがストリームを終えたので閉じたときのほかは、送る途中のものが失われているかもしれないので、閉じた理由を Cut で返す。
 //
 // unwrap は、メッセージが中身なら (中身, true, nil)、空のメッセージなら (_, false, nil) を返す。変換できない
 // メッセージは、ストリームを終える。
-func followStream[R, T any](ctx context.Context, timeout time.Duration, open func(context.Context) (*connect.ServerStreamForClient[R], error), unwrap func(*R) (T, bool, error)) (<-chan T, error) {
+func followStream[R, T any](ctx context.Context, timeout time.Duration, open func(context.Context) (*connect.ServerStreamForClient[R], error), unwrap func(*R) (T, bool, error)) (agent.Feed[T], error) {
 	sctx, cancel := context.WithCancel(ctx)
 	stream, err := open(sctx)
 	if err != nil {
 		cancel()
-		return nil, fromConnectError(err)
+		return agent.Feed[T]{}, fromConnectError(err)
 	}
 	if !stream.Receive() {
 		err := stream.Err()
@@ -99,12 +101,13 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 		if err == nil {
 			out := make(chan T)
 			close(out)
-			return out, nil
+			return agent.Feed[T]{C: out}, nil
 		}
-		return nil, fromConnectError(err)
+		return agent.Feed[T]{}, fromConnectError(err)
 	}
 	first := stream.Msg()
 	out := make(chan T)
+	var cut error // out を閉じる前に決め、閉じたあとに読む。
 	go func() {
 		defer cancel()
 		defer func() { _ = stream.Close() }()
@@ -114,6 +117,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 		deliver := func(msg *R) bool {
 			v, isItem, err := unwrap(msg)
 			if err != nil {
+				cut = err
 				return false
 			}
 			if !isItem {
@@ -123,6 +127,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 			select {
 			case out <- v:
 			case <-sctx.Done():
+				cut = sctx.Err()
 				return false
 			}
 			watchdog.Reset(timeout)
@@ -137,6 +142,7 @@ func followStream[R, T any](ctx context.Context, timeout time.Duration, open fun
 				return
 			}
 		}
+		cut = fromConnectError(stream.Err())
 	}()
-	return out, nil
+	return agent.Feed[T]{C: out, Cut: func() error { return cut }}, nil
 }

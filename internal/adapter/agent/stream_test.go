@@ -21,7 +21,7 @@ func TestStreamOutlivesContextAndDrains(t *testing.T) {
 	in := make(chan int, 3)
 	ctx, cancel := context.WithCancel(t.Context())
 	s, err := agent.OpenStream(ctx, agent.Attachment[int]{
-		Open: func(context.Context) (<-chan int, error) { return in, nil },
+		Open: func(context.Context) (agent.Feed[int], error) { return agent.Feed[int]{C: in}, nil },
 		Detach: func(context.Context) error {
 			in <- 2
 			in <- 3
@@ -68,7 +68,9 @@ type box struct {
 	asked   int
 }
 
-func (b *box) open(context.Context) (<-chan int, error) { return b.events, nil }
+func (b *box) open(context.Context) (agent.Feed[int], error) {
+	return agent.Feed[int]{C: b.events}, nil
+}
 
 func (b *box) detach(context.Context) error {
 	err := b.answers[b.asked]
@@ -141,7 +143,7 @@ func TestFailedDetach(t *testing.T) {
 func TestDetachDoesNotWaitForASilentAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, err := agent.OpenStream(t.Context(), agent.Attachment[int]{
-			Open:   func(context.Context) (<-chan int, error) { return make(chan int), nil },
+			Open:   func(context.Context) (agent.Feed[int], error) { return agent.Feed[int]{C: make(chan int)}, nil },
 			Detach: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
 			Lost:   lost,
 		})
@@ -157,29 +159,32 @@ func TestDetachDoesNotWaitForASilentAgent(t *testing.T) {
 	})
 }
 
-// デタッチする前に通信が切れ、つなぎ直せなかったら、すべて届いたかを確かめられないことを知らせてから閉じる。アタッチが終わって
-// いたときと、通知のないストリーム（Lost が nil）では、そのまま閉じる。
+// デタッチする前にストリームが閉じ、つなぎ直せなかったら、すべて届いたかを確かめられないことを1回だけ知らせてから閉じる。最後まで届いていて
+// アタッチが終わっていたときと、通知のないストリーム（Lost が nil）では、そのまま閉じる。
 func TestStreamThatCannotBeReopened(t *testing.T) {
 	tests := []struct {
-		name string
-		err  error
-		lost func() int
-		want []int
+		name  string
+		first agent.Feed[int]
+		err   error
+		lost  func() int
+		want  []int
 	}{
-		{"unreachable", domain.ErrAgentUnreachable, lost, []int{1, lost()}},
-		{"the attachment ended", domain.ErrNotFound, lost, []int{1}},
-		{"no notice", domain.ErrAgentUnreachable, nil, []int{1}},
+		{"unreachable", closed(1), domain.ErrAgentUnreachable, lost, []int{1, lost()}},
+		{"cut and unreachable", cut(1), domain.ErrAgentUnreachable, lost, []int{1, lost()}},
+		{"the attachment ended", closed(1), domain.ErrNotFound, lost, []int{1}},
+		{"cut and the attachment is gone", cut(1), domain.ErrNotFound, lost, []int{1, lost()}},
+		{"no notice", cut(1), domain.ErrAgentUnreachable, nil, []int{1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			opened := false
 			s, err := agent.OpenStream(t.Context(), agent.Attachment[int]{
-				Open: func(context.Context) (<-chan int, error) {
+				Open: func(context.Context) (agent.Feed[int], error) {
 					if opened {
-						return nil, tt.err
+						return agent.Feed[int]{}, tt.err
 					}
 					opened = true
-					return closed(1), nil
+					return tt.first, nil
 				},
 				Detach: func(context.Context) error { return nil },
 				Lost:   tt.lost,
