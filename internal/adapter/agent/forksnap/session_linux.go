@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/signal"
 	"runtime"
@@ -18,11 +19,13 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/internal/queue"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/loadbias"
 )
 
 // cloneFlags はスナップショットを作る clone の引数。CLONE_PARENT で子プロセスの親を対象の親にし（対象の子のゾンビにしない）、
-// 終わったときに親へ SIGCHLD を送る（ptrace には PTRACE_EVENT_FORK として届く）。
+// 終わったときに親へ SIGCHLD を送る（ptrace には PTRACE_EVENT_FORK として届く）。arm64 には fork の syscall がないので、どちらの
+// CPU でも clone を使う。CLONE_FILES は付けない（子プロセスが閉じるファイルは、子プロセスの分だけ。closeFiles）。
 const cloneFlags = unix.CLONE_PARENT | uint64(unix.SIGCHLD)
 
 // traceOptions は、対象のスレッドに付ける ptrace のオプション。
@@ -36,7 +39,7 @@ type Session struct {
 	reqs   chan request
 	done   chan struct{}
 	err    error // done が閉じたあとに読む
-	hits   *queue
+	hits   *queue.Queue[Hit]
 	closed sync.Once
 }
 
@@ -58,7 +61,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 		syms.close()
 		return nil, err
 	}
-	s := &Session{reqs: make(chan request), done: make(chan struct{}), hits: newQueue()}
+	s := &Session{reqs: make(chan request), done: make(chan struct{}), hits: queue.New[Hit]()}
 	started := make(chan error, 1)
 	go func() {
 		// ptrace の要求は、アタッチしたスレッドからしか出せない。
@@ -67,7 +70,7 @@ func Start(ctx context.Context, pid int, binary string, opts Options) (*Session,
 		t := &tracer{pid: pid, syms: syms, bias: bias, opts: opts, hits: s.hits,
 			threads: map[int]bool{}, bps: map[uint64]*breakpoint{}, placed: map[uint64]bool{}}
 		s.err = t.run(started, s.reqs)
-		s.hits.close()
+		s.hits.Close()
 		close(s.done)
 	}()
 	select {
@@ -112,7 +115,7 @@ func (s *Session) SetFunctions(ctx context.Context, targets []Target) error {
 
 // Hits は、当たるたびに1つ届く。Close するか対象が終わると閉じる。子プロセスを捨てるのは受け取った側なので、閉じるまで
 // 読み続けること。
-func (s *Session) Hits() <-chan Hit { return s.hits.out }
+func (s *Session) Hits() <-chan Hit { return s.hits.Out() }
 
 // Done は、ptrace が外れると閉じる（Close したか、対象が終わったか）。
 func (s *Session) Done() <-chan struct{} { return s.done }
@@ -180,7 +183,7 @@ type tracer struct {
 	syms *symbols
 	bias uint64
 	opts Options
-	hits *queue
+	hits *queue.Queue[Hit]
 
 	threads map[int]bool
 	bps     map[uint64]*breakpoint // 実行中のアドレスから
@@ -221,10 +224,27 @@ func (t *tracer) run(started chan<- error, reqs <-chan request) error {
 		case <-tick.C:
 		}
 		if err := t.drain(); err != nil {
+			if errors.Is(err, unix.ESRCH) && t.targetGone() {
+				return errTargetExited
+			}
 			return err
 		}
 	}
 }
+
+// targetGone は、止めていたスレッドがなくなったのが、対象が終わったからかを返す。当たりの途中で対象が SIGKILL で終わると、終わりの
+// 知らせ（wait4）より先に、ptrace の操作が ESRCH で失敗する。区別しないと、対象が終わっただけなのに、ヘルパーが壊れたことになる。
+func (t *tracer) targetGone() bool {
+	for deadline := time.Now().Add(exitWait); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if st, err := readStatus(t.pid); err != nil || st.exited {
+			return err == nil
+		}
+	}
+	return false
+}
+
+// exitWait は、スレッドがなくなった対象が終わるのを待つ上限。
+const exitWait = time.Second
 
 // attach は、プロセスのすべてのスレッドに PTRACE_SEIZE で付く。付けているあいだに増えたスレッドも、もう一度
 // 読んで付ける（付いたあとに増えたスレッドは PTRACE_O_TRACECLONE で自動で付く）。
@@ -395,7 +415,7 @@ func (t *tracer) notify(tid int) {
 		return
 	}
 	delete(t.taken, tid)
-	t.hits.push(h)
+	t.hits.Push(h)
 	if afterNotify != nil {
 		afterNotify()
 	}
@@ -446,7 +466,7 @@ func (t *tracer) hit(tid int, regs unix.PtraceRegs, addr uint64, bp *breakpoint)
 		// 子プロセスを作ったあとに対象が終わったなど。続けさせるスレッドはないので、ここで知らせる。知らせないと、子プロセスが
 		// 止まったまま残り、対象が開いていたポートをふさぐ（#1048）。
 		if h.Child != 0 {
-			t.hits.push(h)
+			t.hits.Push(h)
 		}
 		return err
 	}
@@ -622,7 +642,7 @@ func (t *tracer) clone(tid int, saved unix.PtraceRegs) (int, error) {
 
 // setCloneRegs は、止まっているスレッド tid のレジスタを、次の1命令で clone を呼ぶものに変える。
 func (t *tracer) setCloneRegs(tid int, saved unix.PtraceRegs) error {
-	setupClone(&saved, t.syms.syscall+t.bias, cloneFlags)
+	setupSyscall(&saved, t.syms.syscall+t.bias, unix.SYS_CLONE, cloneFlags, 0)
 	if err := unix.PtraceSetRegs(tid, &saved); err != nil {
 		return fmt.Errorf("forksnap: set registers: %w", err)
 	}
@@ -638,14 +658,17 @@ func (t *tracer) finishClone(tid, child int, saved unix.PtraceRegs, mask signalS
 	return t.prepareChild(child, saved, mask)
 }
 
-// prepareChild は、子プロセスの最初の停止を待ち、レジスタとブロックするシグナルを当たった瞬間に戻し（子プロセスは heldSignals を
-// 引き継いでいる）、子プロセスに残った int3 をすべて元の命令に戻して、止めたまま外す。
+// prepareChild は、子プロセスの最初の停止を待ち、開いているファイルをすべて閉じさせ、レジスタとブロックするシグナルを当たった瞬間に
+// 戻し（子プロセスは heldSignals を引き継いでいる）、子プロセスに残った int3 をすべて元の命令に戻して、止めたまま外す。
 func (t *tracer) prepareChild(child int, saved unix.PtraceRegs, mask signalSet) error {
 	if err := waitStopped(child); err != nil {
 		return err
 	}
 	if beforePrepare != nil {
 		beforePrepare(child)
+	}
+	if err := t.closeFiles(child, saved); err != nil {
+		return err
 	}
 	if err := unix.PtraceSetRegs(child, &saved); err != nil {
 		return fmt.Errorf("forksnap: child registers: %w", err)
@@ -658,6 +681,38 @@ func (t *tracer) prepareChild(child int, saved unix.PtraceRegs, mask signalSet) 
 	}
 	return detachStopped(child)
 }
+
+// closeFiles は、最初の停止で止まっている子プロセス child に、対象から引き継いだファイルをすべて閉じさせる（close_range）。子プロセスは
+// コアダンプを取り終えるまで残るので、開いたままだと、対象が先に終わったあとも待ち受けのポートをふさぎ、起動し直しが address already
+// in use で失敗する。通信の相手や標準出力を読む側にも、対象が終わったことが伝わらない。対象の側は開いたまま変わらない（cloneFlags）。
+// コアダンプはメモリとレジスタだけを読むので、閉じても中身は変わらない。
+//
+// close_range のないカーネル（Linux 5.9 より前）では閉じずに続ける。スナップショットは同じように読める。
+func (t *tracer) closeFiles(child int, saved unix.PtraceRegs) error {
+	defer delete(t.pending, child) // 子プロセスに届いたシグナルは、渡さずに捨てる
+	at := t.syms.syscall + t.bias
+	setupSyscall(&saved, at, unix.SYS_CLOSE_RANGE, 0, math.MaxUint32)
+	if err := unix.PtraceSetRegs(child, &saved); err != nil {
+		return fmt.Errorf("forksnap: child registers: %w", err)
+	}
+	// clone から戻る途中の子プロセスでは、1命令も実行しないうちに SIGTRAP の停止が来ることがある。命令を過ぎるまで進める。
+	for range closeSteps {
+		if _, err := t.step(child); err != nil {
+			return err
+		}
+		var after unix.PtraceRegs
+		if err := unix.PtraceGetRegs(child, &after); err != nil {
+			return fmt.Errorf("forksnap: child registers: %w", err)
+		}
+		if pc(&after) != at {
+			return nil
+		}
+	}
+	return fmt.Errorf("forksnap: child %d did not run close_range", child)
+}
+
+// closeSteps は、closeFiles で子プロセスを進める回数の上限。
+const closeSteps = 3
 
 // releaseForeign は、対象が自分で作った子（exec の前の fork など）から int3 を消して外す。
 func (t *tracer) releaseForeign(child int) {
@@ -707,7 +762,7 @@ func (t *tracer) step(tid int) (unix.WaitStatus, error) {
 		switch {
 		case st.Exited() || st.Signaled():
 			delete(t.threads, tid)
-			return st, fmt.Errorf("forksnap: thread %d exited while stepping", tid)
+			return st, fmt.Errorf("forksnap: thread %d exited while stepping: %w", tid, unix.ESRCH)
 		case !st.Stopped():
 		case event(st) == unix.PTRACE_EVENT_STOP:
 			// interrupt が頼んだときに、もうほかの停止で止まっていた。頼んだ停止が今ごろ来ただけで、命令は進んでいない。

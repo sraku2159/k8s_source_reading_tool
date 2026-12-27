@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/internal/queue"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
@@ -60,7 +61,7 @@ func (h *Helper) Fork(ctx context.Context, p domain.Process) (*HelperSession, er
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("forksnap: start the helper: %w", err)
 	}
-	s := &HelperSession{pid: p.PID, cmd: cmd, in: in, hits: newQueue(), results: map[int64]chan error{},
+	s := &HelperSession{pid: p.PID, cmd: cmd, in: in, hits: queue.New[Hit](), results: map[int64]chan error{},
 		forked: map[int]Hit{}, ready: make(chan error, 1), done: make(chan struct{})}
 	go s.read(out)
 	select {
@@ -81,7 +82,7 @@ func (h *Helper) Fork(ctx context.Context, p domain.Process) (*HelperSession, er
 type HelperSession struct {
 	pid  int
 	cmd  *exec.Cmd
-	hits *queue
+	hits *queue.Queue[Hit]
 
 	writeMu sync.Mutex // 要求の行が混ざらないよう
 	in      io.WriteCloser
@@ -127,12 +128,13 @@ func (s *HelperSession) SetFunctions(ctx context.Context, targets []Target) erro
 }
 
 // Hits は、当たるたびに1つ届く。ヘルパーが終わると閉じる。
-func (s *HelperSession) Hits() <-chan Hit { return s.hits.out }
+func (s *HelperSession) Hits() <-chan Hit { return s.hits.Out() }
 
 // Done は、ヘルパーが終わると閉じる。
 func (s *HelperSession) Done() <-chan struct{} { return s.done }
 
-// Err は、ヘルパーが思いがけず終わった理由を返す。Close で終わったときと、まだ動いているときは nil。
+// Err は、Close で頼まないのにヘルパーが終わった理由を返す。対象が終わったので終わったときは ErrClosed だけを包む。ほかのエラーは、
+// ヘルパーが思いがけず終わったこと。Close で終わったときと、まだ動いているときは nil。
 func (s *HelperSession) Err() error {
 	select {
 	case <-s.done:
@@ -226,7 +228,7 @@ func (s *HelperSession) handle(ev helperEvent) error {
 		s.mu.Lock()
 		delete(s.forked, ev.Hit.Child)
 		s.mu.Unlock()
-		s.hits.push(fromWireHit(ev.Hit))
+		s.hits.Push(fromWireHit(ev.Hit))
 	}
 	return nil
 }
@@ -250,7 +252,7 @@ func (s *HelperSession) finish(readErr error) {
 	s.mu.Unlock()
 	for _, h := range forked {
 		h.Err = fmt.Errorf("forksnap: helper ended before the snapshot was ready: %w", ErrClosed)
-		s.hits.push(h)
+		s.hits.Push(h)
 	}
 	s.signalReady(fmt.Errorf("helper ended before attaching: %w", errors.Join(readErr, waitErr)))
 	var err error
@@ -264,6 +266,6 @@ func (s *HelperSession) finish(readErr error) {
 		}
 	}
 	s.err = err
-	s.hits.close()
+	s.hits.Close()
 	close(s.done)
 }

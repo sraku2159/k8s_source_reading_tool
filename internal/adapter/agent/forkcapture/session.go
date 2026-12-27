@@ -9,15 +9,19 @@ import (
 	"sync"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forksnap"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/internal/queue"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 // session は、1つのプロセスへのアタッチ。Delve を付けるあいだは Pause でヘルパーを外し（ptrace は1つのプロセスに
 // 1つだけ）、Resume で付け直す。止めているあいだに当たっても、スナップショットは取らない。
+//
+// 終わるのは、Close したときと、付けているヘルパーが自分で終わったとき（プロセスが終わったか、ヘルパーが思いがけず終わった）。
+// 終わったあとは ptrace を付けていないので、Pause と Resume は何もしない。
 type session struct {
 	c       *Captures
 	process domain.Process
-	events  chan domain.CaptureEvent
+	events  *queue.Queue[domain.CaptureEvent]
 	// work は、コアダンプを待つ当たり。容量が Config.Pending。
 	work chan forksnap.Hit
 	done sync.WaitGroup
@@ -36,17 +40,17 @@ type session struct {
 	used int64
 	// forked は、関数ごとに作らせたスナップショットの数（アタッチのあいだの合計）。base は、いまのヘルパーを
 	// 付けたときの forked（ヘルパーは付けてからの数を数えるので、上限からこの分を引いて渡す）。
-	forked       map[string]int
-	base         map[string]int
-	paused       bool
-	closed       bool
-	eventsClosed bool
+	forked map[string]int
+	base   map[string]int
+	paused bool
+	// closed は、終わったこと（Close したか、ヘルパーが自分で終わった）。
+	closed bool
 }
 
 // newSession はアタッチを返す。fs が nil なら、止めた状態で始める（Delve が付いているプロセス）。
 func newSession(c *Captures, p domain.Process, fs ForkSession) *session {
 	s := &session{
-		c: c, process: p, events: make(chan domain.CaptureEvent, eventBuffer), work: make(chan forksnap.Hit, c.cfg.Pending),
+		c: c, process: p, events: queue.New[domain.CaptureEvent](), work: make(chan forksnap.Hit, c.cfg.Pending),
 		next: make(chan ForkSession, 1), stop: make(chan struct{}), drained: make(chan struct{}, 1),
 		fs: fs, forked: map[string]int{}, base: map[string]int{}, paused: fs == nil,
 	}
@@ -56,10 +60,7 @@ func newSession(c *Captures, p domain.Process, fs ForkSession) *session {
 	go func() {
 		s.done.Wait()
 		c.detach(s)
-		s.mu.Lock()
-		s.eventsClosed = true
-		close(s.events)
-		s.mu.Unlock()
+		s.events.Close()
 	}()
 	if fs == nil {
 		s.send(domain.CaptureEvent{Kind: domain.CapturePaused, At: c.cfg.Now()})
@@ -85,12 +86,20 @@ func (s *session) receive(fs ForkSession) {
 
 // nextFork は、cur の当たりを読み終えたあとに読むヘルパーを返す。止めているか、Resume で別のヘルパーを付けた
 // なら（付けたのが receive の始まりより先でも）、それを待つ。Close したあとでも、付け直したヘルパーが残って
-// いれば返す（その当たりも置き切る）。そうでなければ（プロセスが終わった、Close した）false を返す。
+// いれば返す（その当たりも置き切る）。そうでなければ（cur が自分で終わった、Close した）、アタッチを終えて false を返す。
 func (s *session) nextFork(cur ForkSession) (ForkSession, bool) {
 	s.mu.Lock()
-	closed, waiting := s.closed, s.paused || s.fs != cur
+	closed := s.closed
+	if !closed && !s.paused && s.fs == cur {
+		// Pause と Resume が、もういないヘルパーを付け外ししたり、読まれない当たりを作らせたりしないよう、ここで終わりを決める。
+		s.closed, s.fs = true, nil
+		left := forkTargets(s.plan, s.forked)
+		s.mu.Unlock()
+		s.lost(left, cur.Err())
+		return nil, false
+	}
 	s.mu.Unlock()
-	if !closed && waiting {
+	if !closed {
 		select {
 		case fs := <-s.next:
 			return fs, true
@@ -102,6 +111,17 @@ func (s *session) nextFork(cur ForkSession) (ForkSession, bool) {
 		return fs, true
 	default:
 		return nil, false
+	}
+}
+
+// lost は、ヘルパーが思いがけず終わったとき、取るはずだった関数 left ごとに、取れないことを知らせる（何も知らせないと、入口に
+// 当たらなかったように見える）。プロセスが終わったとき（forksnap.ErrClosed）は、取るものがないので知らせない。
+func (s *session) lost(left []forksnap.Target, err error) {
+	if err == nil || errors.Is(err, forksnap.ErrClosed) {
+		return
+	}
+	for _, t := range left {
+		s.skip(forksnap.Hit{Function: t.Function}, domain.CaptureFailed, err)
 	}
 }
 
@@ -182,18 +202,8 @@ func (s *session) skip(h forksnap.Hit, reason domain.CaptureSkipReason, err erro
 	s.send(e)
 }
 
-// send は、溢れていなければ送る。閉じたあとは何もしない。
-func (s *session) send(e domain.CaptureEvent) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.eventsClosed {
-		return
-	}
-	select {
-	case s.events <- e:
-	default:
-	}
-}
+// send は、受信側を待たずに知らせる（待つと、コアダンプが止まる）。終わったあとは何もしない。
+func (s *session) send(e domain.CaptureEvent) { s.events.Push(e) }
 
 func (s *session) SetPlan(ctx context.Context, plan domain.CapturePlan) error {
 	if err := plan.Validate(); err != nil {
@@ -231,44 +241,39 @@ func forkTargets(plan domain.CapturePlan, base map[string]int) []forksnap.Target
 }
 
 // Pause は、ヘルパーを外して（int3 を戻して ptrace を外す）スナップショットを取るのを止め、domain.CapturePaused で
-// 知らせる。外したヘルパーの当たりを読み終えてから返す。止めていれば何もしない。
+// 知らせる。外したヘルパーの当たりを読み終えてから返す。止めているか、もう終わっていれば何もしない。ヘルパーが思いがけず終わって
+// いても、ptrace は外れているので、エラーにしない（エラーにすると、呼ぶ側がデバッガを付けられない）。
 func (s *session) Pause(ctx context.Context) error {
 	s.switching.Lock()
 	defer s.switching.Unlock()
 	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return fmt.Errorf("forkcapture: the session is closed: %w", domain.ErrNotReady)
-	}
-	if s.paused {
+	if s.closed || s.paused {
 		s.mu.Unlock()
 		return nil
 	}
 	fs := s.fs
 	s.fs, s.paused = nil, true
 	s.mu.Unlock()
-	err := fs.Close(ctx)
-	select {
-	case <-s.drained:
-	case <-ctx.Done():
-		err = errors.Join(err, ctx.Err())
+	if err := fs.Close(ctx); err != nil && !errors.Is(err, forksnap.ErrClosed) {
+		s.c.report(fmt.Errorf("forkcapture: pause captures of %s (PID %d): %w", s.process.Component, s.process.PID, err))
 	}
 	s.send(domain.CaptureEvent{Kind: domain.CapturePaused, At: s.c.cfg.Now()})
-	return err
+	select {
+	case <-s.drained:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Resume は、ヘルパーを付け直して、いまの計画の残りの数だけスナップショットを取るのを再開し、domain.CaptureResumed
 // で知らせる。付け直せなければ、止めたままエラーを返す（プロセスが終わっていれば domain.ErrNotFound）。止めて
-// いなければ何もしない。
+// いないか、もう終わっていれば何もしない。
 func (s *session) Resume(ctx context.Context) error {
 	s.switching.Lock()
 	defer s.switching.Unlock()
 	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return fmt.Errorf("forkcapture: the session is closed: %w", domain.ErrNotReady)
-	}
-	if !s.paused {
+	if s.closed || !s.paused {
 		s.mu.Unlock()
 		return nil
 	}
@@ -294,22 +299,19 @@ func (s *session) Resume(ctx context.Context) error {
 	return nil
 }
 
-func (s *session) Events() <-chan domain.CaptureEvent { return s.events }
+func (s *session) Events() <-chan domain.CaptureEvent { return s.events.Out() }
 
-// Close は int3 を戻して外し、受け取っていたスナップショットを置き切ってから返す。2回目以降は何もしない。
+// Close は int3 を戻して外し、受け取っていたスナップショットを置き切ってから返す。もう終わっていれば、置き切るのを待つだけ。
 func (s *session) Close(ctx context.Context) error {
 	s.switching.Lock()
 	defer s.switching.Unlock()
 	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return nil
-	}
-	s.closed = true
-	fs := s.fs
-	s.fs = nil
+	ended, fs := s.closed, s.fs
+	s.closed, s.fs = true, nil
 	s.mu.Unlock()
-	close(s.stop)
+	if !ended {
+		close(s.stop)
+	}
 	var err error
 	if fs != nil {
 		err = fs.Close(ctx)

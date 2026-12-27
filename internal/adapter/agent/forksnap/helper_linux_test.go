@@ -381,6 +381,9 @@ func TestHelperForkedChildIsReported(t *testing.T) {
 			if h, ok := <-s.Hits(); ok {
 				t.Errorf("another hit: %+v", h)
 			}
+			if err := s.Err(); c.mode == helperKillTarget && err != nil && !errors.Is(err, forksnap.ErrClosed) {
+				t.Errorf("the helper failed because the target was killed at the hit: %v", err)
+			}
 			_ = tg.cmd.Process.Kill()
 			_ = tg.cmd.Wait()
 			if left := childrenOf(t, os.Getpid(), bin); len(left) > 0 {
@@ -392,6 +395,63 @@ func TestHelperForkedChildIsReported(t *testing.T) {
 			}
 			l.Close()
 		})
+	}
+}
+
+// スナップショットは、対象が開いていたファイルを持たない。コアダンプを待つあいだに対象が終わっても、待ち受けのポートをすぐにもう一度
+// 使え、標準出力を読む側は終わりを受け取る。中身は変わらず読める。
+func TestSnapshotHoldsNoFiles(t *testing.T) {
+	addrFile := filepath.Join(t.TempDir(), "addr")
+	t.Setenv("LISTEN", addrFile)
+	bin := binaries["optimized"]
+	tg := startTarget(t, bin)
+	addr, err := os.ReadFile(addrFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := testHelper(helperReal).Fork(ctx, domain.Process{Component: "target", PID: tg.cmd.Process.Pid, BinaryPath: bin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 3
+	if err := s.SetFunctions(ctx, handleTarget(n)); err != nil {
+		t.Fatal(err)
+	}
+	hits := collectHelper(t, s, n)
+	for _, h := range hits {
+		if h.Child == 0 || h.Err != nil {
+			t.Fatalf("hit %+v, want a snapshot", h)
+		}
+		files, err := os.ReadDir(fmt.Sprintf("/proc/%d/fd", h.Child))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) != 0 {
+			t.Errorf("snapshot %d holds %d files", h.Child, len(files))
+		}
+	}
+	if conn, err := net.Dial("tcp", string(addr)); err != nil {
+		t.Errorf("the target stopped listening: %v", err)
+	} else {
+		conn.Close()
+	}
+	_ = tg.cmd.Process.Kill()
+	_ = tg.cmd.Wait()
+	l, err := net.Listen("tcp", string(addr))
+	if err != nil {
+		t.Errorf("the port of the target is still in use: %v", err)
+	} else {
+		l.Close()
+	}
+	for _, h := range hits {
+		if _, n := inspectAndRelease(t, h.Child); n <= 0 {
+			t.Errorf("snapshot %d: payload N = %d", h.Child, n)
+		}
+	}
+	<-s.Done()
+	if err := s.Err(); !errors.Is(err, forksnap.ErrClosed) {
+		t.Errorf("Err() after the target exited = %v, want ErrClosed", err)
 	}
 }
 
