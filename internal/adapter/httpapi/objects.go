@@ -144,17 +144,17 @@ func (o objectService) SubmitObject(ctx context.Context, req *connect.Request[ui
 			return nil, toConnectError(err)
 		}
 		if started, err = startRecordingFor(ctx, o.recording, obj, op); err != nil {
-			return nil, recordingStartError(err)
+			return nil, withEvicted(recordingStartError(err), evicted)
 		}
 	}
 	// 記録を始めたトレースか、記録の途中のトレースをゴールに足す。送信に失敗しても、トレースはゴールに残す
 	// （docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。
 	if err := addCurrentTrace(ctx, o.recording, o.goals, goal); err != nil {
-		return nil, o.submissions.abandon(ctx, started, err) // まだ送っていない。
+		return nil, withEvicted(o.submissions.abandon(ctx, started, err), evicted) // まだ送っていない。
 	}
 	res, err := o.submitter.Submit(ctx, obj, op)
 	if err != nil {
-		return nil, o.submissions.fail(ctx, started, err)
+		return nil, withEvicted(o.submissions.fail(ctx, started, err), evicted)
 	}
 	return connect.NewResponse(&uiv1.SubmitObjectResponse{
 		Kind:            objectKindToProto(obj.GVK),

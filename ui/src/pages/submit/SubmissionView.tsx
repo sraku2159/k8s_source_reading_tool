@@ -46,6 +46,7 @@ export function SubmissionView({
                 ）{submission.recording.note}
               </Text>
             ) : null}
+            <EvictedCaptures ids={submission.evicted} />
           </Stack>
         </Alert>
       );
@@ -62,6 +63,7 @@ export function SubmissionView({
               ))}
             </List>
             <ErrorDetail text={submission.detail} />
+            <EvictedCaptures ids={submission.evicted} />
             {/* 送った同じマニフェストを、記録なしで送り直す。エディタの今の中身ではない（送ったものと理由を対にするため）。 */}
             <Group gap="sm">
               <Text size="sm">記録しないで送ると、この送信のトレースは残りません。</Text>
@@ -88,6 +90,16 @@ export function SubmissionView({
   }
 }
 
+/** 記録を始める前に、空きを作るために消したスナップショット ids。送信に失敗しても、消したものは戻らないので出す。 */
+function EvictedCaptures({ ids }: { ids: readonly string[] }) {
+  return ids.length > 0 ? (
+    <Text size="sm" aria-label="上限のため消したスナップショット">
+      スナップショットの空きが足りなかったので、記録を始める前に、ゴールに結んでいない古いスナップショットを{" "}
+      {ids.length} 個消しました（{ids.join("、")}）。
+    </Text>
+  ) : null;
+}
+
 function SubmitResult({
   operation,
   withoutRecording,
@@ -111,12 +123,7 @@ function SubmitResult({
             記録なしで送ったので、この送信のトレースはありません。
           </Text>
         ) : null}
-        {result.evictedCaptures.length > 0 ? (
-          <Text size="sm" aria-label="上限のため消したスナップショット">
-            スナップショットの空きが足りなかったので、記録を始める前に、ゴールに結んでいない古いスナップショットを{" "}
-            {result.evictedCaptures.length} 個消しました（{result.evictedCaptures.join("、")}）。
-          </Text>
-        ) : null}
+        <EvictedCaptures ids={result.evictedCaptures} />
         <FactList
           monospace
           facts={[
