@@ -3,9 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { EventsDroppedSchema, type EventsDropped, type UIEvent } from "../gen/ui/v1/ui_pb";
 import type { EventClient } from "./client";
 import { sleep } from "./sleep";
-
-/** 何も来なければストリームが切れたとみなす長さ（api/ui/v1 の WatchEvents の決まり）。 */
-export const defaultHeartbeatTimeoutMs = 45_000;
+import { defaultHeartbeatTimeoutMs, readWatched } from "./watchedStream";
 
 /** ストリームが切れてから求め直すまでの待ち。 */
 export const defaultRetryDelayMs = 1_000;
@@ -34,25 +32,19 @@ export async function* watchEvents(
   options: WatchOptions,
 ): AsyncGenerator<UIEvent, void, undefined> {
   const { signal, onDropped } = options;
-  const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? defaultHeartbeatTimeoutMs;
+  const timeoutMs = options.heartbeatTimeoutMs ?? defaultHeartbeatTimeoutMs;
   const retryDelayMs = options.retryDelayMs ?? defaultRetryDelayMs;
   let after = "";
   // connected は、前にストリームがつながったことがあるか。
   let connected = false;
   while (!signal.aborted) {
-    const attempt = new AbortController();
-    const abortAttempt = () => attempt.abort();
-    signal.addEventListener("abort", abortAttempt, { once: true });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stopWatchdog = () => clearTimeout(timer);
-    const startWatchdog = () => {
-      stopWatchdog();
-      timer = setTimeout(abortAttempt, heartbeatTimeoutMs);
-    };
     try {
-      startWatchdog();
       let lost = connected && after === "";
-      for await (const res of client.watchEvents({ after }, { signal: attempt.signal })) {
+      const messages = readWatched((attempt) => client.watchEvents({ after }, { signal: attempt }), {
+        signal,
+        timeoutMs,
+      });
+      for await (const res of messages) {
         connected = true;
         if (lost) {
           lost = false;
@@ -61,15 +53,12 @@ export async function* watchEvents(
         switch (res.message.case) {
           case "event":
             after = res.message.value.id;
-            // 読み手に渡すのを待っているあいだは、何も来なくても切れたとはみなさない。
-            stopWatchdog();
             yield res.message.value;
             break;
           case "dropped":
             onDropped?.(res.message.value);
             break;
         }
-        startWatchdog();
       }
     } catch (err) {
       if (signal.aborted) {
@@ -79,9 +68,6 @@ export async function* watchEvents(
       if (ConnectError.from(err).code === Code.InvalidArgument) {
         after = "";
       }
-    } finally {
-      stopWatchdog();
-      signal.removeEventListener("abort", abortAttempt);
     }
     await sleep(retryDelayMs, signal);
   }
