@@ -317,6 +317,8 @@ type Recording struct {
 	stopOnce sync.Once
 	trace    domain.Trace
 	stopErr  error
+	// unfinished は、Stop がトレースを完了できなかったときに、あとで完了するのに要るもの。完了できれば nil。Stop が返ったあとに読む。
+	unfinished *unfinishedTrace
 }
 
 // ID は記録しているトレースの ID。
@@ -956,7 +958,7 @@ func (r *Recorder) resolve(object domain.SubmittedObject, startup bool, obs []do
 //
 // ステップの保存か、トレースの完了に失敗したら、保存できた分だけで、途中で終わったトレースとして完了し
 // （domain.TraceResult.Interrupted。取りこぼしを隠さないため）、そのエラーを返す。それもできなければ（ディスクの空きがないなど）、
-// トレースは記録の途中のまま残り、次の記録を始めるときに Tracing がもう一度試す。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
+// トレースは記録の途中のまま残り、Tracing がもう一度試す（Tracing.RetryUnfinished）。取り外しに失敗しても、残りのセッションは外し、イベントを読み終えて
 // トレースを完了してから、取り外しのエラーを返す。スナップショットのアタッチも、追跡を外したあとに外し、届いたマークを
 // TraceResult.Captures と CaptureSkips に入れる（外すのに失敗したときも、取り外しのエラーと同じく扱う）。
 func (rec *Recording) Stop(ctx context.Context) (domain.Trace, error) {
@@ -971,8 +973,10 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	sessions := slices.Clone(rec.sessions)
 	nets := slices.Clone(rec.nets)
 	captureSessions := slices.Clone(rec.captures.sessions)
-	overhead, startError, submitFailure := rec.overhead, rec.startError, rec.submitFailure
-	unplaced := changedUnplaced(rec.declared, rec.unplaced)
+	known := knownOutcome{
+		overhead: rec.overhead, startError: rec.startError, submitFailure: rec.submitFailure,
+		unplaced: changedUnplaced(rec.declared, rec.unplaced),
+	}
 	rec.mu.Unlock()
 	var detachErr error
 	for _, b := range sessions {
@@ -993,20 +997,15 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	case <-ctx.Done():
 		return domain.Trace{}, errors.Join(detachErr, ctx.Err())
 	}
+	known.captures, known.captureSkips = rec.captures.result()
 	if rec.writeErr != nil {
-		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, rec.writeErr))
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, known, rec.writeErr))
 	}
-	result := rec.r.resolve(rec.object, rec.startup, rec.observed, rec.ids)
 	events, eventIDs := recordedEvents(rec.observed, rec.ids)
-	marks, skips := rec.captures.result()
-	result.Captures, result.CaptureSkips = linkCaptureMarks(marks, skips, linkSteps(events, eventIDs))
-	result.Overhead = overhead
-	result.StartError = startError
-	result.SubmitFailure = submitFailure
-	result.Unplaced = unplaced
+	result := known.addTo(rec.r.resolve(rec.object, rec.startup, rec.observed, rec.ids), linkSteps(events, eventIDs))
 	result.FinishedAt = rec.r.now()
 	if err := rec.r.store.Finish(ctx, rec.id, result); err != nil {
-		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, fmt.Errorf("finish trace %s: %w", rec.id, err)))
+		return domain.Trace{}, errors.Join(detachErr, rec.interrupt(ctx, known, fmt.Errorf("finish trace %s: %w", rec.id, err)))
 	}
 	t, err := rec.r.store.Get(ctx, rec.id)
 	if err != nil {
@@ -1015,11 +1014,13 @@ func (rec *Recording) stop(ctx context.Context) (domain.Trace, error) {
 	return t, detachErr
 }
 
-// interrupt は、cause で最後まで保存できなかったトレースを、保存できた分だけで、途中で終わったものとして完了する。cause に、完了
-// できなかったエラーがあれば足して返す。
-func (rec *Recording) interrupt(ctx context.Context, cause error) error {
-	if err := rec.r.finishInterrupted(ctx, rec.id); err != nil {
-		return errors.Join(cause, fmt.Errorf("finish trace %s as interrupted: %w", rec.id, err))
+// interrupt は、cause で最後まで保存できなかったトレースを、保存できた分と known だけで、途中で終わったものとして完了する。それも
+// できなければ、あとで完了できるように rec.unfinished に残し、そのエラーを cause に足して返す。
+func (rec *Recording) interrupt(ctx context.Context, known knownOutcome, cause error) error {
+	u := unfinishedTrace{id: rec.id, known: known}
+	if err := rec.r.finishInterrupted(ctx, u); err != nil {
+		rec.unfinished = &u
+		return errors.Join(cause, err)
 	}
 	return cause
 }

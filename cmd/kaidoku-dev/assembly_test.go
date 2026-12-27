@@ -237,6 +237,7 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 		cancel()
 		<-features.watchingLeader
 		<-features.pruning
+		<-features.finishing
 		if err := closeAll(features.closers); err != nil {
 			t.Error(err)
 		}

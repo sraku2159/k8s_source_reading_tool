@@ -185,7 +185,10 @@ type app struct {
 	watchingLeader <-chan struct{}
 	// pruning は、古いバージョンのトレースを消す処理（prunePeriodically）が終わると閉じる。ctx が終わると終わる。
 	pruning <-chan struct{}
-	address string
+	// finishing は、完了できていないトレースをもう一度完了しようとする処理（usecase.Tracing.RetryUnfinished）が終わると閉じる。
+	// ctx が終わると終わる。
+	finishing <-chan struct{}
+	address   string
 	// closers は、終えるときに Close で後始末する実装（子プロセスを動かす ComponentRuntime など）。
 	closers []io.Closer
 }
@@ -195,7 +198,7 @@ func (a *app) Close() error {
 	return closeAll(a.closers)
 }
 
-// wait は、app が始めた処理（API の操作、状態の配信、Node の模擬の維持、リーダーの見張り、古いトレースの整理）が終わるのを、ctx が
+// wait は、app が始めた処理（API の操作、状態の配信、Node の模擬の維持、リーダーの見張り、古いトレースの整理、残ったトレースの完了）が終わるのを、ctx が
 // 終わるまで待つ。newApp に渡した ctx が終わったあとに呼ぶ。時間内に終わらなかったものと、状態の配信のエラーはログに出す。どれかが
 // 終わらなくても（応えないエージェントへの要求など）戻るので、呼び出し側は必ず後始末（Close）に進める。終わらなかったものは、
 // プロセスが終わるときに終わる。
@@ -220,6 +223,7 @@ func (a *app) wait(ctx context.Context, log *slog.Logger) {
 		{"the keeping of simulated nodes", a.keeping},
 		{"the watch for lost leadership", a.watchingLeader},
 		{"the pruning of old traces", a.pruning},
+		{"the finishing of the traces left unfinished", a.finishing},
 	} {
 		select {
 		case <-w.done:
@@ -316,6 +320,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 		keeping:        keepNodes(ctx, parts, opts.pods, log),
 		watchingLeader: features.watchingLeader,
 		pruning:        features.pruning,
+		finishing:      features.finishing,
 		address:        ln.Addr().String(),
 		closers:        closers,
 	}, nil

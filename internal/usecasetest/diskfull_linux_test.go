@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	probefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
@@ -101,4 +102,45 @@ func TestTracingFinishesTheTraceLeftByAFullDisk(t *testing.T) {
 	if list, err := store.List(ctx, domain.TraceFilter{}); err != nil || len(list) != 2 {
 		t.Errorf("traces = %+v, %v, want 2", list, err)
 	}
+}
+
+// 完了できないまま残ったトレースは、空きができれば、次の記録を始めなくても完了する。本物のいっぱいのディスクで確かめる。時間は
+// synctest で進める。
+func TestRetryUnfinishedAfterAFullDisk(t *testing.T) {
+	disk := smallDisk(t)
+	store, err := storefile.New(filepath.Join(disk, "traces"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		tracing, tracer, captures := captureTracing(t, store)
+		go tracing.RetryUnfinished(ctx)
+		id, err := tracing.Start(ctx, deploymentHeader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tracer.Run(kcmProcess, workqueueAdd("default/web"))
+		waitSteps(t, store, id, 1)
+		addKnownOutcome(t, tracing, captures, id)
+		filler := fill(t, disk)
+		if _, err := tracing.Stop(ctx); !errors.Is(err, syscall.ENOSPC) {
+			t.Fatalf("Stop on a full disk = %v, want no space left", err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if tr, err := store.Get(ctx, id); err != nil || tr.Result != nil {
+			t.Fatalf("trace on a full disk = %+v, %v, want an unfinished one", tr.Result, err)
+		}
+		if err := os.Remove(filler); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		tr, err := store.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkKnownOutcome(t, tr)
+	})
 }

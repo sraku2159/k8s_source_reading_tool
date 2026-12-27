@@ -65,8 +65,8 @@ func newSharedParts(env Env, opts options, edits port.SourceEdits) (sharedParts,
 type appFeatures struct {
 	// api は、API に渡す設定のうち機能の分。UI、Port、Context、Logger は newApp が入れる。
 	api httpapi.Config
-	// watchingLeader と pruning は app の同じ名前の項目。
-	watchingLeader, pruning <-chan struct{}
+	// watchingLeader、pruning、finishing は app の同じ名前の項目。
+	watchingLeader, pruning, finishing <-chan struct{}
 	// closers は、終えるときに後始末するもの。作った順。
 	closers []io.Closer
 }
@@ -147,6 +147,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 		},
 		watchingLeader: watchingLeader,
 		pruning:        recording.pruning,
+		finishing:      recording.finishing,
 		closers:        closers,
 	}, nil
 }

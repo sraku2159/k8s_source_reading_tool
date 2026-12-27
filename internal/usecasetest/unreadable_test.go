@@ -225,7 +225,7 @@ func TestFinishInterruptedSkipsUnreadableTraces(t *testing.T) {
 	rec := newRecorder(t, usecase.RecorderConfig{
 		Tracer: tracerfake.New(), Probes: probefake.New(), Rules: builtinRules(t), Objects: identifierbuiltin.Identifier{}, Store: s.traces,
 	})
-	if err := rec.FinishInterrupted(ctx); err == nil || !strings.Contains(err.Error(), string(broken)) {
+	if _, err := rec.FinishInterrupted(ctx); err == nil || !strings.Contains(err.Error(), string(broken)) {
 		t.Errorf("FinishInterrupted = %v, want an error naming %s", err, broken)
 	}
 	if tr, err := s.traces.Get(ctx, left); err != nil || tr.Result == nil || !tr.Result.Interrupted {
