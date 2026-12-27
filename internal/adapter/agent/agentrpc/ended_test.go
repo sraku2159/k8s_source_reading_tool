@@ -56,7 +56,7 @@ func ended[T any](items ...T) chan T {
 // follow は、本物の通信の向こうのストリームを OpenStream で読み、終わるまでに届いた数を返す。5秒で終わらなければ失敗にする。
 func follow[T any](t *testing.T, open func(context.Context) (<-chan T, error)) int {
 	t.Helper()
-	s, err := agent.OpenStream(t.Context(), 1, open, func(context.Context) error { return nil })
+	s, err := agent.OpenStream(t.Context(), agent.Attachment[T]{Open: open, Detach: func(context.Context) error { return nil }, Buffer: 1})
 	if err != nil {
 		t.Fatalf("OpenStream: %v", err)
 	}

@@ -18,7 +18,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.OpenStream）。受信側が遅いときに
+// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.Attachment）。受信側が遅いときに
 // 取らないのは Box の中の実装で、domain.CaptureBusy で知らせる。
 const bufferSize = 64
 
@@ -64,9 +64,11 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}
-	stream, err := boxagent.OpenStream(ctx, bufferSize,
-		func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return a.CaptureEvents(ctx, id) },
-		func(ctx context.Context) error { return a.DetachCapture(ctx, id) })
+	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.CaptureEvent]{
+		Open:   func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return a.CaptureEvents(ctx, id) },
+		Detach: func(ctx context.Context) error { return a.DetachCapture(ctx, id) },
+		Buffer: bufferSize,
+	})
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}

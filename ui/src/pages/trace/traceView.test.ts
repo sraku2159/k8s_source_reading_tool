@@ -166,7 +166,7 @@ describe("describeStep", () => {
 
 describe("describeLoss", () => {
   it("shows the count of dropped events", () => {
-    expect(describeLoss(create(LossSchema, { id: "l1", count: 4n }))).toBe("取りこぼしたイベント 4 件");
+    expect(describeLoss(create(LossSchema, { id: "l1", count: 4n }))).toBe("取りこぼしたイベント 4 件以上");
   });
 });
 

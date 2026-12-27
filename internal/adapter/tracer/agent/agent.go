@@ -5,13 +5,14 @@ package agent
 import (
 	"context"
 	"fmt"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていないイベントを溜める数（boxagent.OpenStream）。
+// bufferSize は、エージェントから受け取って、まだ読まれていないイベントを溜める数（boxagent.Attachment）。
 const bufferSize = 64
 
 // Tracer は port.Tracer を満たす。
@@ -41,9 +42,12 @@ func (t *Tracer) Attach(ctx context.Context, p domain.Process) (port.TraceSessio
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}
-	stream, err := boxagent.OpenStream(ctx, bufferSize,
-		func(ctx context.Context) (<-chan domain.TracerEvent, error) { return a.TraceEvents(ctx, id) },
-		func(ctx context.Context) error { return a.DetachTrace(ctx, id) })
+	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.TracerEvent]{
+		Open:   func(ctx context.Context) (<-chan domain.TracerEvent, error) { return a.TraceEvents(ctx, id) },
+		Detach: func(ctx context.Context) error { return a.DetachTrace(ctx, id) },
+		Buffer: bufferSize,
+		Lost:   func() domain.TracerEvent { return domain.TracerLost(domain.LostUncounted(p.Component, time.Now())) },
+	})
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}

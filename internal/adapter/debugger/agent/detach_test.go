@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/agent"
@@ -41,25 +42,27 @@ func attach(t *testing.T, b *brokenBox) (port.DebugSession, error) {
 	return agent.New(map[domain.ComponentName]boxagent.API{"etcd": b}).Attach(t.Context(), domain.Process{Component: "etcd", PID: 1})
 }
 
-// デタッチに失敗したら、ストリームが閉じるのを待たずに Stopped を閉じ、エラーをそのまま返す（コンポーネントの名前は付けない）。2回目は何もしない。
+// デタッチに失敗したら、ストリームの続きを時間を限って待ってから Stopped を閉じ、エラーをそのまま返す（コンポーネントの名前は付けない）。もう一度呼ぶと、
+// エージェントにもう一度デタッチさせる。
 func TestDetachFailure(t *testing.T) {
-	b := &brokenBox{}
-	s, err := attach(t, b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := s.Detach(t.Context()), errBox; got != want {
-		t.Errorf("Detach = %#v, want %#v", got, want)
-	}
-	if _, ok := <-s.Stopped(); ok {
-		t.Error("Stopped must be closed after a failed Detach")
-	}
-	if err := s.Detach(t.Context()); err != nil {
-		t.Errorf("second Detach = %v, want nil", err)
-	}
-	if b.detached != 1 {
-		t.Errorf("the box was asked to detach %d times, want 1", b.detached)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		b := &brokenBox{}
+		s, err := attach(t, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if got, want := s.Detach(t.Context()), errBox; got != want {
+				t.Errorf("Detach = %#v, want %#v", got, want)
+			}
+		}
+		if _, ok := <-s.Stopped(); ok {
+			t.Error("Stopped must be closed after a failed Detach")
+		}
+		if b.detached != 2 {
+			t.Errorf("the box was asked to detach %d times, want 2", b.detached)
+		}
+	})
 }
 
 // ストリームを開けなければ、デタッチしてから、開けなかったエラーを返す。

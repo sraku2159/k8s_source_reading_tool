@@ -142,9 +142,9 @@ export function describeStep(step: Step): string {
   return step.function || step.probe || step.kind;
 }
 
-/** 捨てた数の通知の説明（例: 取りこぼしたイベント 4 件）。 */
+/** 捨てた数の通知の説明（例: 取りこぼしたイベント 4 件以上）。件数は分かっている数なので、実際はそれより多いことがある。 */
 export function describeLoss(loss: Loss): string {
-  return `取りこぼしたイベント ${loss.count} 件`;
+  return `取りこぼしたイベント ${loss.count} 件以上`;
 }
 
 /** 関連付けのキーの表示（例: workqueue-key=default/web）。 */
@@ -182,7 +182,7 @@ export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 /** 記録の途中に観測した Service へのアクセス（Trace.accesses、docs/decisions/0030-service-access-events.md）。 */
 export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
 /**
- * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたイベントの数（Trace.losses、
+ * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたか、すべて届いたかを確かめられなかったイベントの数（Trace.losses、
  * docs/decisions/0032-lost-events-sum-type.md）。続けて届いた通知を1行にまとめたとき（groupLosses）は、loss の件数が合計、
  * until が最後の通知の時刻になる。
  */

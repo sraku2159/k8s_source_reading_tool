@@ -501,8 +501,8 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
 }
 
 /**
- * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの通知。この位置の前後で、その
- * コンポーネントの観測に抜けがある。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
+ * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたか、通信が切れるなどで、すべて届いたかを
+ * 確かめられなかったことの通知。この位置の前後で、そのコンポーネントの観測に抜けがあるとみなす。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
  */
 function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
   const text = describeLoss(loss);
@@ -524,7 +524,9 @@ function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
         </>
       ) : null}
       <Text span size="sm">
-        {loss.component} の{text}。追跡が追いつかずに捨てたので、この前後の {loss.component} の観測に抜けがあります
+        {loss.component} の{text}
+        。追跡が追いつかずに捨てたか、すべて届いたかを確かめられないまま追跡が終わりました。この前後の {loss.component}{" "}
+        の観測には抜けがあると考えてください
       </Text>
     </Row>
   );

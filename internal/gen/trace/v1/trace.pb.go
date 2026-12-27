@@ -1375,8 +1375,9 @@ func (x *Access) GetFlow() *FlowFacts {
 }
 
 // Loss は、トレースの中の捨てた数の通知（domain.TraceLoss、docs/decisions/0032-lost-events-sum-type.md）。
-// 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたイベントの数。id はステップと同じ ID の空間に置き、
-// 記録した位置を残す。Link や Result の一覧からは指さない。count は1以上。
+// 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたか、すべて届いたかを確かめられなかったイベントの数。id は
+// ステップと同じ ID の空間に置き、記録した位置を残す。Link や Result の一覧からは指さない。count は、分かっている数で、1以上
+// （数が分からなければ 1。実際はそれより多いことがある）。
 type Loss struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`

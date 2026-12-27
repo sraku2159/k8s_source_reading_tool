@@ -216,7 +216,7 @@ type TraceAccess struct {
 }
 
 // TraceLoss は、トレースの中の捨てた数の通知（LostEvents）。追跡の方式か接続の観測が、読み手の遅れで溜めきれずに
-// 捨てたイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
+// 捨てたか、すべて届いたかを確かめられなかったイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
 // 持つ。ID はステップと同じ StepID の空間に置き、記録した位置を残す。関連付け、まとまり、TraceResult.Uncorrelated、
 // TraceResult.Unrelated からは指さない。ステップと同じ時間の軸に並べて表示する。
 type TraceLoss struct {

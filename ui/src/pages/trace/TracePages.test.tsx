@@ -135,9 +135,9 @@ describe("TracePage", () => {
       "4. kube-controller-manager syncDeployment 繰り返し 1/3 回目",
       "5. kube-controller-manager syncDeployment 繰り返し 2/3 回目",
       "6. kube-controller-manager syncDeployment 繰り返し 3/3 回目",
-      "取りこぼし etcd の取りこぼしたイベント 2 件。追跡が追いつかずに捨てたので、この前後の etcd の観測に抜けがあります",
+      "取りこぼし etcd の取りこぼしたイベント 2 件以上。追跡が追いつかずに捨てたか、すべて届いたかを確かめられないまま追跡が終わりました。この前後の etcd の観測には抜けがあると考えてください",
     ]);
-    expect(within(steps).getByRole("listitem", { name: "etcd の取りこぼしたイベント 2 件" })).toBeTruthy();
+    expect(within(steps).getByRole("listitem", { name: "etcd の取りこぼしたイベント 2 件以上" })).toBeTruthy();
     expect(screen.getByLabelText("記録の状態").textContent).toMatch(/^完了 記録の終了: \d/);
     const merges = screen.getByRole("region", { name: "1回の処理にまとまったステップ" });
     expect(within(merges).getByRole("listitem").textContent).toBe(
