@@ -7631,8 +7631,8 @@ export enum RecordingEndReason {
   REQUESTED = 1,
 
   /**
-   * BY_STARTER は、送信のために始めた記録を、送信に失敗したので終えたこと。成否の分からない失敗では記録を続け、次の送信の
-   * 前に終える（ObjectService.SubmitObject）。
+   * BY_STARTER は、送信のために始めた記録を、送信に失敗したか、ゴールに足せなかったので終えたこと。成否の分からない失敗では記録を
+   * 続け、次の送信の前に終える（ObjectService.SubmitObject）。
    *
    * @generated from enum value: RECORDING_END_REASON_BY_STARTER = 2;
    */

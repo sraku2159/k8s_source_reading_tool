@@ -166,8 +166,8 @@ const (
 	RecordingEndReason_RECORDING_END_REASON_UNSPECIFIED RecordingEndReason = 0
 	// REQUESTED は、StopRecording で終えたか、オーバーヘッドの測定（MeasureOverhead）が終わったこと。
 	RecordingEndReason_RECORDING_END_REASON_REQUESTED RecordingEndReason = 1
-	// BY_STARTER は、送信のために始めた記録を、送信に失敗したので終えたこと。成否の分からない失敗では記録を続け、次の送信の
-	// 前に終える（ObjectService.SubmitObject）。
+	// BY_STARTER は、送信のために始めた記録を、送信に失敗したか、ゴールに足せなかったので終えたこと。成否の分からない失敗では記録を
+	// 続け、次の送信の前に終える（ObjectService.SubmitObject）。
 	RecordingEndReason_RECORDING_END_REASON_BY_STARTER RecordingEndReason = 2
 	// START_DONE は、記録していた起動の操作が、成功か失敗で終わったこと。
 	RecordingEndReason_RECORDING_END_REASON_START_DONE RecordingEndReason = 3

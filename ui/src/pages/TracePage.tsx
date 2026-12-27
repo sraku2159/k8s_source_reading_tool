@@ -525,7 +525,9 @@ function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
       ) : null}
       <Text span size="sm">
         {loss.component} の{text}
-        。追跡が追いつかずに捨てたか、すべて届いたかを確かめられないまま追跡が終わりました。この前後の {loss.component}{" "}
+        。追跡が追いつかずに捨てたか、すべて届いたかを確かめられないまま追跡が終わりました。この前後の {
+          loss.component
+        }{" "}
         の観測には抜けがあると考えてください
       </Text>
     </Row>
