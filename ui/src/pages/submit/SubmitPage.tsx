@@ -90,10 +90,11 @@ export function SubmitPage() {
   // 送信で記録が始まるので、送信が終わったらすぐ読み直す（間隔を待たずに送信を待たせ、トレースへのリンクを出す）。失敗した
   // ときも、始めた記録を終えたか、前からの記録が続いているかを出す。
   const refreshRecording = useEffectEvent(recording.refresh);
-  // 送信で消したり取ったりするので、スナップショットの空きの見積もりも読み直す。
+  // 送信で消したり取ったりするので、スナップショットの空きの見積もりも読み直す。記録を始められずに送らなかったときも、その前に
+  // 消していることがある。
   const reloadCaptureSpace = useEffectEvent(captureSpace.reload);
   useEffect(() => {
-    if (submission.state === "done" || submission.state === "failed") {
+    if (submission.state !== "idle" && submission.state !== "submitting") {
       refreshRecording();
       reloadCaptureSpace();
     }

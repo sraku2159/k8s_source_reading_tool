@@ -395,6 +395,38 @@ describe("SubmitPage", () => {
     );
   });
 
+  it("does not say it will delete what it already deleted, when the recording then could not start", async () => {
+    let deleted = false;
+    const fake = fakeObjects({
+      submitObject: () => {
+        deleted = true;
+        throw new ConnectError("start recording: tracefs is not mounted", Code.FailedPrecondition, undefined, [
+          {
+            desc: RecordingStartFailureSchema,
+            value: create(RecordingStartFailureSchema, { component: "etcd", message: "tracefs is not mounted" }),
+          },
+        ]);
+      },
+    });
+    const evict = [{ id: "c-old", component: "etcd", function: "main.main", diskUsage: 30n }];
+    renderPage({
+      objects: fake.objects,
+      captures: {
+        estimateCaptureSpace: () => ({
+          components: [{ component: "etcd", upper: 30n, short: !deleted, evict: deleted ? [] : evict }],
+          functions: [{ component: "etcd", function: "main.main" }],
+        }),
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    await screen.findByRole("list", { name: "etcd で消すスナップショット" });
+    fireEvent.click(sendButton());
+    await screen.findByLabelText("記録を始められなかった");
+    await vi.waitFor(() => expect(screen.queryByRole("list", { name: "etcd で消すスナップショット" })).toBeNull());
+  });
+
   it("says that nothing is deleted when the space is short but a goal is unreadable", async () => {
     const unreadable = [{ kind: "goal", id: "goal-2", path: "/work/goals/goal-2", error: "unexpected end" }];
     const component = { component: "kube-controller-manager", upper: 30n, short: true, shortfall: 20n };
