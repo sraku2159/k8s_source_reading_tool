@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc/agentrpctest"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agenttest"
 	catalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/fake"
+	agentruntime "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/agent"
 	runtimefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentruntime/process"
 	debuggerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/debugger/fake"
@@ -190,24 +192,19 @@ func controlPlaneRuntime() *runtimefake.Runtime {
 	return runtimefake.New(fakes...)
 }
 
-// バックエンドは、強制終了した前のバックエンドがブレークポイントで止めたまま残したコンポーネントを、始まるときに動き出させる。
-// コンポーネントは止めない。
-func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
-	// フェイクのビルドと起動の実装は、最初のプロセスに PID 1001 を付ける。
-	debugger := debuggerfake.New(domain.Process{Component: "etcd", PID: 1001})
-	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime(), Debugger: debugger})
-	if err != nil {
-		t.Fatal(err)
-	}
+// stopAtBreakpoint は、api の name をビルドして起動し、前のバックエンドが残したものとして、ブレークポイントで止める。返すチャネルは、
+// 動き出すと閉じる。
+func stopAtBreakpoint(t *testing.T, api *agent.Agent, debugger *debuggerfake.Debugger, name domain.ComponentName) (resumed <-chan struct{}) {
+	t.Helper()
 	dir := t.TempDir()
 	plan := domain.BuildPlan{
-		Source: domain.BuildSource{Dir: dir, GoVersion: "1.26.2"}, Target: "cmd/etcd",
-		Command: domain.Command{Args: []string{"true"}, Dir: dir}, Binary: dir + "/etcd",
+		Source: domain.BuildSource{Dir: dir, GoVersion: "1.26.2"}, Target: "cmd/" + string(name),
+		Command: domain.Command{Args: []string{"true"}, Dir: dir}, Binary: filepath.Join(dir, string(name)),
 	}
-	if err := api.Build(t.Context(), "etcd", plan, domain.Settings{}); err != nil {
+	if err := api.Build(t.Context(), name, plan, domain.Settings{}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := api.Start(t.Context(), "etcd")
+	p, err := api.Start(t.Context(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,12 +216,25 @@ func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
 	if _, err := api.SetBreakpoint(t.Context(), id, domain.Location{Function: function}); err != nil {
 		t.Fatal(err)
 	}
-	resumed := debugger.Hit(p, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{{Function: function}}})
+	resumed = debugger.Hit(p, debuggerfake.Call{Goroutine: 1, Stack: []domain.Frame{{Function: function}}})
 	select {
 	case <-resumed:
-		t.Fatal("etcd did not stop at the breakpoint")
+		t.Fatal(string(name) + " did not stop at the breakpoint")
 	default:
 	}
+	return resumed
+}
+
+// バックエンドは、強制終了した前のバックエンドがブレークポイントで止めたまま残したコンポーネントを、始まるときに動き出させる。
+// コンポーネントは止めない。
+func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
+	// フェイクのビルドと起動の実装は、最初のプロセスに PID 1001 を付ける。
+	debugger := debuggerfake.New(domain.Process{Component: "etcd", PID: 1001})
+	api, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime(), Debugger: debugger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := stopAtBreakpoint(t, api, debugger, "etcd")
 
 	startBackendBox(t, api, t.TempDir())
 	select {
@@ -234,6 +244,54 @@ func TestServeBackendBoxReleasesLeftovers(t *testing.T) {
 	}
 	if st, err := api.State(t.Context(), "etcd"); err != nil || st != domain.StateRunning {
 		t.Errorf("State(etcd) = %v, %v, want running", st, err)
+	}
+}
+
+// unresponsiveAgent は、始まりの後始末に、要求が取り消されるまで答えないエージェント。
+type unresponsiveAgent struct{ agent.API }
+
+func (unresponsiveAgent) LastBuild(ctx context.Context, _ domain.ComponentName) (domain.BuildStatus, error) {
+	<-ctx.Done()
+	return domain.BuildStatus{}, ctx.Err()
+}
+
+func (unresponsiveAgent) ReleaseAttachments(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// 応えないエージェントが1つあっても、ほかのコンテナに前のバックエンドが残したものは片付ける（ブレークポイントで止まっているコンポーネントを
+// 動き出させ、途中のビルドを失敗にする）。エージェントとは、本物の接続（mTLS）でつなぐ。
+func TestReleaseLeftoversWithAnUnresponsiveAgent(t *testing.T) {
+	const component = domain.ComponentName("kube-scheduler")
+	debugger := debuggerfake.New(domain.Process{Component: component, PID: 1001})
+	inner, err := agent.New(agent.Config{Components: controlPlane, Runtime: controlPlaneRuntime(), Debugger: debugger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := stopAtBreakpoint(t, inner, debugger, component)
+	if err := inner.MarkBuildRunning(t.Context(), component); err != nil {
+		t.Fatal(err)
+	}
+	unresponsive, answering := agentrpctest.Serve(t, unresponsiveAgent{inner}), agentrpctest.Serve(t, inner)
+	runtime, err := agentruntime.NewWithBuildBox(answering,
+		agentruntime.Box{Agent: unresponsive, Components: []domain.ComponentName{"etcd"}},
+		agentruntime.Box{Agent: answering, Components: []domain.ComponentName{component}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	releaseLeftovers(ctx, runtime, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
+	select {
+	case <-resumed:
+	default:
+		t.Errorf("%s is still stopped at the breakpoint", component)
+	}
+	if got, err := inner.LastBuild(t.Context(), component); err != nil || got.Phase != domain.BuildFailed {
+		t.Errorf("last build of %s = %+v, %v, want the abandoned build failed", component, got, err)
 	}
 }
 
