@@ -267,8 +267,9 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 //
 // run のエラーをそのまま返す。記録できなかったことは起動の失敗ではないので、手順（StepRecord）の失敗として UI に知らせる。
 // すでに記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。run がまだ何も動かしていないあいだ（ソースの取得と
-// ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントだけで取る
-// （Recorder.Start と同じく、始めたときのプロセスだけ）。
+// ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントと、起動し直した
+// プロセス（Launch.Again、Restarted）だけで取り、続くコンポーネントの最初の起動では取らない。送信の前と違って、起動の画面では
+// 置き場所の空きを見せず、アタッチを待つあいだコンポーネントは動き出さないため（docs/decisions/0037-hold-at-start.md の6）。
 func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHeader, []Target), run func(context.Context) error) error {
 	s := &startupRecording{plan: plan}
 	t.mu.Lock()
@@ -326,7 +327,7 @@ func (t *Tracing) LastEnded() (EndedRecording, bool) {
 }
 
 // Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。マークを足し、
-// 新しいプロセス（target）に追跡をアタッチし直して、その後のイベントも同じトレースに足す。記録していなければ
+// 新しいプロセス（target）に追跡とスナップショットをアタッチし直して、その後のイベントも同じトレースに足す。記録していなければ
 // 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。マークとアタッチは、片方に失敗しても
 // もう片方を試し、両方のエラーを返す。
 func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
@@ -357,7 +358,11 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 func (t *Tracing) Starting(ctx context.Context, l Launch) error {
 	a, recordingStart, err := t.recordingFor(ctx, l)
 	if err == nil && a != nil {
-		if err = a.rec.Attach(ctx, l.Target); errors.Is(err, domain.ErrTraceFinished) {
+		attach := a.rec.attachTracing
+		if l.Again {
+			attach = a.rec.Attach
+		}
+		if err = attach(ctx, l.Target); errors.Is(err, domain.ErrTraceFinished) {
 			err = nil
 		}
 	}
@@ -392,7 +397,7 @@ func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecordin
 		return nil, false, nil
 	}
 	s.launched = true
-	fitted, err := t.recorder.probesFor(ctx, l.Target)
+	fitted, err := t.recorder.probesFor(ctx, l.Target, nil) // 定義があるかだけを見る。
 	if err == nil && len(fitted.Probes) == 0 {
 		return nil, true, nil // 観測する箇所の定義がない。次のコンポーネントで始める。
 	}
