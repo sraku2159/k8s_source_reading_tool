@@ -5,9 +5,10 @@ import { ErrorDetail } from "./ErrorDetail";
 
 /**
  * 保存先にあるのに読めないものの知らせ。どれが、どこにあり、なぜ読めないかと、どうすればよいかを出す。読めるものの一覧の上に置き、
- * 読めないものがなければ何も出さない。
+ * 読めないものがなければ何も出さない。opened は、一覧ではなく、読めないトレースそのものを開いたページに出すこと（ステップの行だけが
+ * 壊れたトレースは、一覧には読めるものとして出るので、止まる片付けの範囲が違う）。
  */
-export function UnreadableNotice({ items }: { items: readonly Unreadable[] }) {
+export function UnreadableNotice({ items, opened = false }: { items: readonly Unreadable[]; opened?: boolean }) {
   if (items.length === 0) {
     return null;
   }
@@ -30,7 +31,11 @@ export function UnreadableNotice({ items }: { items: readonly Unreadable[] }) {
             </List.Item>
           ))}
         </List>
-        {holdsCleanup(items) ? (
+        {opened ? (
+          <Text size="sm">
+            読めるようになるまで、このトレースを自動で消しません。どのスナップショットを残すかを確かめられないときは、古いトレースとスナップショットの自動の片付けも止めます。
+          </Text>
+        ) : holdsCleanup(items) ? (
           <Text size="sm">
             どのトレースがゴールに結んであるかを確かめられないので、これがなくなるまで、古いトレースとスナップショットを自動で消しません。取り出したソースも消せません。
           </Text>

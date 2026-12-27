@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { Loss, Step } from "../../gen/trace/v1/trace_pb";
-import { RepetitionSchema, type Repetition, type Trace } from "../../gen/ui/v1/ui_pb";
+import { RepetitionSchema, type Repetition, type Trace, type Unreadable } from "../../gen/ui/v1/ui_pb";
 import { toNanos } from "./traceView";
 import type { FailureNotice } from "../../api/failure";
 
@@ -94,14 +94,17 @@ interface Pending {
 export type TraceState =
   /** GetTrace の応答を待っている。 */
   | ({ state: "loading" } & Pending)
-  /** 読めなかった。イベントが欠けたときなどに取り直すので、そのあいだに届いたものも溜める。 */
-  | ({ state: "failed"; failure: FailureNotice } & Pending)
+  /**
+   * 読めなかった。イベントが欠けたときなどに取り直すので、そのあいだに届いたものも溜める。unreadable は、保存先にあるのに
+   * 読めないトレース（ファイルが壊れているなど）。ほかの理由なら空。
+   */
+  | ({ state: "failed"; failure: FailureNotice; unreadable: readonly Unreadable[] } & Pending)
   /** reloadError は、取り直しに失敗したときの通知（前に読んだトレースは出したままにする）。 */
   | { state: "loaded"; trace: Trace; reloadError?: FailureNotice };
 
 export type TraceAction =
   | { type: "fetched"; trace: Trace }
-  | { type: "fetchFailed"; failure: FailureNotice }
+  | { type: "fetchFailed"; failure: FailureNotice; unreadable?: readonly Unreadable[] }
   /** 記録の途中のトレースにステップが加わった（trace-step のイベント）。 */
   | { type: "stepAdded"; step: Step }
   /** 記録の途中のトレースに捨てた数の通知が加わった（trace-loss のイベント）。 */
@@ -126,7 +129,7 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
     case "fetchFailed":
       return state.state === "loaded"
         ? { ...state, reloadError: action.failure }
-        : { ...state, state: "failed", failure: action.failure };
+        : { ...state, state: "failed", failure: action.failure, unreadable: action.unreadable ?? [] };
     case "stepAdded":
       return withIncoming(
         state,

@@ -480,5 +480,9 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 // 対応表にあるエラーは、エラーのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
 // この名前でエラーを見分ける。
 func toConnectError(err error) *connect.Error {
-	return connecterr.New(err, connect.CodeInternal)
+	ce := connecterr.New(err, connect.CodeInternal)
+	if u, ok := errors.AsType[*domain.UnreadableError](err); ok {
+		addUnreadable(ce, u.Items)
+	}
+	return ce
 }
