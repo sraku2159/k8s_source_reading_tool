@@ -33,6 +33,7 @@ var kinds = []Kind{
 	{domain.ErrTracefsMissing, connect.CodeFailedPrecondition, "tracefs-missing"},
 	{domain.ErrTracingPermission, connect.CodePermissionDenied, "tracing-permission"},
 	// ErrNotFound の1つなので、ErrNotFound より先に調べる。
+	{domain.ErrProcessExited, connect.CodeNotFound, "process-exited"},
 	{domain.ErrFunctionNotInBinary, connect.CodeNotFound, "function-not-in-binary"},
 	{domain.ErrFileNotInBinary, connect.CodeNotFound, "file-not-in-binary"},
 	{domain.ErrLineNotInBinary, connect.CodeNotFound, "line-not-in-binary"},

@@ -384,7 +384,7 @@ func cloneSources(list []ComponentSource) []ComponentSource {
 // Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのプロセスを起動したソースの参照先（Sources がもう新しい
 // ビルドのソースを返していても、前のもの）と組にして、起動の順に返す
 // （記録の対象。TargetSource を満たす）。Start と Rebuild で起動したプロセスを加え、止める手順を始めたものと、
-// 起動に失敗したもの（RestartFailed の失敗を含む）を外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡のアタッチが失敗して分かる）。
+// 起動に失敗したもの（RestartFailed の失敗を含む）を外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（アタッチするときに分かり、記録はそのプロセスを飛ばして始まる。Recorder.Start）。
 // 操作の途中でも待たずに答える。
 func (c *Cluster) Targets() []Target {
 	return c.state.targets()

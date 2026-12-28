@@ -47,7 +47,8 @@ export function stopFailureNotice(err: unknown): FailureNotice | undefined {
 /**
  * 記録の状態。unknown は、まだ読んでいないか、読めなかったこと（読めなかったときだけ message がある）。last は、最後に
  * 終わった記録（バックエンドを起動してから終わった記録がなければない）。object は記録の途中のトレースの送信した
- * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。
+ * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。exited は、
+ * 記録を始めたときにプロセスが終わっていたので飛ばしたコンポーネント。
  */
 export type RecordingStatus =
   | { state: "unknown"; failure?: FailureNotice }
@@ -57,6 +58,7 @@ export type RecordingStatus =
       traceId: string;
       object?: SubmittedObject;
       startup: readonly string[];
+      exited: readonly string[];
       last?: RecordingEnd;
     };
 
@@ -66,10 +68,18 @@ export function toRecordingStatus(res: {
   traceId: string;
   object?: SubmittedObject;
   startup: readonly string[];
+  exited: readonly string[];
   lastEnded?: RecordingEnd;
 }): RecordingStatus {
   return res.recording
-    ? { state: "recording", traceId: res.traceId, object: res.object, startup: res.startup, last: res.lastEnded }
+    ? {
+        state: "recording",
+        traceId: res.traceId,
+        object: res.object,
+        startup: res.startup,
+        exited: res.exited,
+        last: res.lastEnded,
+      }
     : { state: "idle", last: res.lastEnded };
 }
 

@@ -53,7 +53,7 @@ func TestHeaderAndObjectRoundTrip(t *testing.T) {
 			"kube-scheduler": {{Probe: "scheduler-bind", Name: "parentGoroutine", Expr: "runtime.curg.parentGoid", Fact: "dwarf-field:runtime.g#parentGoid"}},
 		},
 	}
-	for _, want := range []domain.TraceHeader{h, {Startup: []domain.ComponentName{"etcd", "kube-apiserver"}}, {}} {
+	for _, want := range []domain.TraceHeader{h, {Startup: []domain.ComponentName{"etcd", "kube-apiserver"}}, {Exited: []domain.ComponentName{"kube-proxy"}}, {}} {
 		p, err := HeaderToProto(want)
 		if err != nil {
 			t.Fatal(err)

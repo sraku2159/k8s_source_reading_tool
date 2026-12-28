@@ -2,7 +2,7 @@
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
-import { call, cleanUp, stopRecording, submit } from "./support/api";
+import { call, cleanUp, statuses, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { openSettings, rebuildOnPage, rebuildTimeoutMs } from "./support/component";
 import {
@@ -10,6 +10,7 @@ import {
   etcdTxnFn,
   firstStepOf,
   releaseBreakpoints,
+  signalComponent,
   submitAndWait,
   syncDeploymentFn,
   topArgText,
@@ -18,12 +19,13 @@ import {
   waitStopMatching,
 } from "./support/detail";
 import { addProbe, componentSelect, locationInput, openFinishedTrace, setBreakpoint } from "./support/detailPage";
+import { startTimeoutMs } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
 import { goplsTimeoutMs } from "./support/source";
 import { chooseOperation, openKind, pressSubmit, replaceEditorLine, submitResult } from "./support/submit";
-import { recording } from "./support/trace";
+import { getTrace, recording } from "./support/trace";
 import { diskVersions } from "./support/versions";
 import { rpc } from "./support/rpc";
 
@@ -225,6 +227,52 @@ test("記録の途中にビルドし直したコンポーネントは記録に�
   await expect(page.getByRole("listitem", { name: `${scheduler} の起動し直し` })).toContainText(
     "新しいプロセスのステップは、このトレースに入っていません",
   );
+  expect(errors).toEqual([]);
+});
+
+test("コンポーネントが1つ終わっていても、飛ばして記録を始め、飛ばしたことを記録の途中とトレースに出す", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(startTimeoutMs + 5 * 60_000);
+  const errors = collectErrors(page);
+  const scheduler = "kube-scheduler";
+  const traceIds: string[] = [];
+  try {
+    expect(signalComponent(scheduler, "KILL")).not.toEqual([]);
+    await expect
+      .poll(async () => (await statuses(request)).find((s) => s.component === scheduler)?.state, { timeout: 60_000 })
+      .toBe("failed");
+    await page.goto("/traces");
+    const region = page.getByRole("region", { name: "画面の外から送るときの記録" });
+    // 前は、1回目と2回目でエラーが違った（#1053）ので、2回始める。
+    for (const round of ["first", "second"]) {
+      await region.getByRole("button", { name: "記録を始める" }).click();
+      await expect(region).toContainText(
+        `記録を始めたとき、${scheduler} のプロセスは終わっていたので、飛ばして記録しています。`,
+        { timeout: 60_000 },
+      );
+      const { traceId = "" } = await recording(request);
+      expect(traceId).not.toBe("");
+      traceIds.push(traceId);
+      kubectl(["apply", "-f", "-"], deployment(newName(`exited-${round}`), 0));
+      await region.getByRole("button", { name: "記録を終える" }).click();
+      await expect(region.getByLabel("記録が終わった理由")).toContainText(`トレース ${traceId}`, { timeout: 60_000 });
+    }
+  } finally {
+    await stopRecording(request);
+    // 「残して起動」で、終わったコンポーネントを戻す。
+    await ensureClusterRunning(request);
+  }
+  for (const id of traceIds) {
+    const { steps = [] } = await getTrace(request, id, true);
+    expect(steps.some((s) => s.component === kcm)).toBe(true);
+    expect(steps.some((s) => s.component === scheduler)).toBe(false);
+    await page.goto(traceUrl(id));
+    await expect(
+      page.getByRole("alert").filter({ hasText: "記録を始めたときに終わっていたコンポーネントがあります" }),
+    ).toContainText(scheduler);
+  }
   expect(errors).toEqual([]);
 });
 

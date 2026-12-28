@@ -162,6 +162,23 @@ func RunTraceStore(t *testing.T, newFixture func(t *testing.T) TraceStoreFixture
 		}
 	})
 
+	t.Run("Exited", func(t *testing.T) {
+		// 記録を始めたときに終わっていたコンポーネント（domain.TraceHeader.Exited）。
+		f := newFixture(t)
+		ctx := testContext(t)
+		header := sampleHeader("Deployment", "c0ffee", 0)
+		header.Exited = []domain.ComponentName{"kube-controller-manager", "kube-proxy"}
+		id, err := f.Store.Create(ctx, header)
+		must(t, err, "Create")
+		for name, s := range map[string]port.TraceStore{"same instance": f.Store, "reopened": f.Reopen(t)} {
+			got, err := s.Get(ctx, id)
+			must(t, err, name+": Get")
+			if !reflect.DeepEqual(got.Header, header) {
+				t.Errorf("%s: Get = %+v, want the header %+v", name, got.Header, header)
+			}
+		}
+	})
+
 	t.Run("FailedSubmission", func(t *testing.T) {
 		// 失敗した送信の記録（#969）。
 		f := newFixture(t)

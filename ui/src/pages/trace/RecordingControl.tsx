@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { useGoals } from "../goal/useGoals";
+import { ExitedLine } from "./ExitedNote";
 import { PausedRecordingNote } from "./PausedRecordingNote";
 import { RecordingBadge } from "./RecordingBadge";
 import { RecordingEndNote } from "./RecordingEndNote";
@@ -95,6 +96,7 @@ function RecordingControlView({ status, start, stop, error, pending, goals }: Re
             </Text>
           </Group>
         )}
+        {status.state === "recording" ? <ExitedLine exited={status.exited} /> : null}
         {status.state === "recording" ? <PausedRecordingNote /> : null}
         {status.state === "idle" && status.last ? <RecordingEndNote end={status.last} linkToTrace /> : null}
         <Text size="xs" c="dimmed">

@@ -45,8 +45,10 @@ const (
 	RecordingFailureReason_RECORDING_FAILURE_REASON_PERMISSION_DENIED RecordingFailureReason = 2
 	// AGENT_UNREACHABLE は、コンポーネントのコンテナのエージェントにつながらない。
 	RecordingFailureReason_RECORDING_FAILURE_REASON_AGENT_UNREACHABLE RecordingFailureReason = 3
-	// OTHER は、上のどれでもない（クラスタが動いていないなどを含む）。message を見る。
+	// OTHER は、ほかのどれでもない（クラスタが動いていないなどを含む）。message を見る。
 	RecordingFailureReason_RECORDING_FAILURE_REASON_OTHER RecordingFailureReason = 4
+	// COMPONENTS_EXITED は、クラスタは動いているが、観測するコンポーネントのプロセスがどれも終わっている。
+	RecordingFailureReason_RECORDING_FAILURE_REASON_COMPONENTS_EXITED RecordingFailureReason = 5
 )
 
 // Enum value maps for RecordingFailureReason.
@@ -57,6 +59,7 @@ var (
 		2: "RECORDING_FAILURE_REASON_PERMISSION_DENIED",
 		3: "RECORDING_FAILURE_REASON_AGENT_UNREACHABLE",
 		4: "RECORDING_FAILURE_REASON_OTHER",
+		5: "RECORDING_FAILURE_REASON_COMPONENTS_EXITED",
 	}
 	RecordingFailureReason_value = map[string]int32{
 		"RECORDING_FAILURE_REASON_UNSPECIFIED":       0,
@@ -64,6 +67,7 @@ var (
 		"RECORDING_FAILURE_REASON_PERMISSION_DENIED": 2,
 		"RECORDING_FAILURE_REASON_AGENT_UNREACHABLE": 3,
 		"RECORDING_FAILURE_REASON_OTHER":             4,
+		"RECORDING_FAILURE_REASON_COMPONENTS_EXITED": 5,
 	}
 )
 
@@ -3899,7 +3903,10 @@ type GetRecordingResponse struct {
 	// 記録では、name が空。記録していなければ持たない。
 	Object *v11.SubmittedObject `protobuf:"bytes,4,opt,name=object,proto3" json:"object,omitempty"`
 	// startup は、起動の記録の途中なら、その操作で起動するコンポーネントの名前（TraceSummary.startup と同じ）。それ以外では空。
-	Startup       []string `protobuf:"bytes,5,rep,name=startup,proto3" json:"startup,omitempty"`
+	Startup []string `protobuf:"bytes,5,rep,name=startup,proto3" json:"startup,omitempty"`
+	// exited は、記録を始めたときにプロセスが終わっていたので、飛ばして記録を始めたコンポーネントの名前（Header.exited と同じ）。
+	// 記録していなければ空。
+	Exited        []string `protobuf:"bytes,6,rep,name=exited,proto3" json:"exited,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3965,6 +3972,13 @@ func (x *GetRecordingResponse) GetObject() *v11.SubmittedObject {
 func (x *GetRecordingResponse) GetStartup() []string {
 	if x != nil {
 		return x.Startup
+	}
+	return nil
+}
+
+func (x *GetRecordingResponse) GetExited() []string {
+	if x != nil {
+		return x.Exited
 	}
 	return nil
 }
@@ -16017,14 +16031,15 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\x14StopRecordingRequest\"2\n" +
 	"\x15StopRecordingResponse\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\"\x15\n" +
-	"\x13GetRecordingRequest\"\xe0\x01\n" +
+	"\x13GetRecordingRequest\"\xf8\x01\n" +
 	"\x14GetRecordingResponse\x12\x1c\n" +
 	"\trecording\x18\x01 \x01(\bR\trecording\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12:\n" +
 	"\n" +
 	"last_ended\x18\x03 \x01(\v2\x1b.kaidoku.ui.v1.RecordingEndR\tlastEnded\x129\n" +
 	"\x06object\x18\x04 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x12\x18\n" +
-	"\astartup\x18\x05 \x03(\tR\astartup\"\xb1\x01\n" +
+	"\astartup\x18\x05 \x03(\tR\astartup\x12\x16\n" +
+	"\x06exited\x18\x06 \x03(\tR\x06exited\"\xb1\x01\n" +
 	"\fRecordingEnd\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x129\n" +
 	"\x06reason\x18\x02 \x01(\x0e2!.kaidoku.ui.v1.RecordingEndReasonR\x06reason\x125\n" +
@@ -16838,13 +16853,14 @@ const file_ui_v1_ui_proto_rawDesc = "" +
 	"\fDiskEstimate\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12\x1a\n" +
-	"\bmeasured\x18\x03 \x01(\bR\bmeasured*\xf4\x01\n" +
+	"\bmeasured\x18\x03 \x01(\bR\bmeasured*\xa4\x02\n" +
 	"\x16RecordingFailureReason\x12(\n" +
 	"$RECORDING_FAILURE_REASON_UNSPECIFIED\x10\x00\x12,\n" +
 	"(RECORDING_FAILURE_REASON_TRACEFS_MISSING\x10\x01\x12.\n" +
 	"*RECORDING_FAILURE_REASON_PERMISSION_DENIED\x10\x02\x12.\n" +
 	"*RECORDING_FAILURE_REASON_AGENT_UNREACHABLE\x10\x03\x12\"\n" +
-	"\x1eRECORDING_FAILURE_REASON_OTHER\x10\x04*\xe8\x01\n" +
+	"\x1eRECORDING_FAILURE_REASON_OTHER\x10\x04\x12.\n" +
+	"*RECORDING_FAILURE_REASON_COMPONENTS_EXITED\x10\x05*\xe8\x01\n" +
 	"\x13TraceRetentionState\x12%\n" +
 	"!TRACE_RETENTION_STATE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cTRACE_RETENTION_STATE_IN_USE\x10\x01\x12#\n" +

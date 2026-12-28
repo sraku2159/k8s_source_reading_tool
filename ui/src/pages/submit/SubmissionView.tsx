@@ -6,6 +6,7 @@ import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { traceListUrl, traceUrl } from "../trace/traceList";
 import type { RecordingStatus } from "../trace/useRecording";
+import { ExitedLine } from "../trace/ExitedNote";
 import { SubmittingView } from "./SubmittingView";
 import { FactList } from "../../ui/FactList";
 import { describeRecordingFailure, kindLabel, operations, type Operation } from "./submit";
@@ -134,6 +135,7 @@ function SubmitResult({
             { label: "resourceVersion", value: result.resourceVersion },
           ]}
         />
+        {!withoutRecording && recording.state === "recording" ? <ExitedLine exited={recording.exited} /> : null}
         {/* 送信とトレースの対応は応答にないので、記録の途中ならそのトレースを、そうでなければ送信した種類で絞った
             トレースの一覧を開く。送信の直後は、送信で始まった記録の途中のはず。 */}
         {withoutRecording ? null : (

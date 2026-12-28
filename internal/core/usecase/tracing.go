@@ -77,6 +77,8 @@ type CurrentRecording struct {
 	Object domain.SubmittedObject
 	// Startup は、起動の記録（RecordStart）で起動するコンポーネント。それ以外では空。
 	Startup []domain.ComponentName
+	// Exited は、記録を始めたときにプロセスが終わっていたので、飛ばして記録を始めたコンポーネント（domain.TraceHeader.Exited）。
+	Exited []domain.ComponentName
 }
 
 // TargetSource は記録の対象を返す。*Cluster が満たす。
@@ -370,7 +372,7 @@ func (t *Tracing) CurrentRecording() (CurrentRecording, bool) {
 	if t.cur == nil {
 		return CurrentRecording{}, false
 	}
-	return CurrentRecording{ID: t.cur.rec.ID(), Object: t.cur.object, Startup: slices.Clone(t.cur.startup)}, true
+	return CurrentRecording{ID: t.cur.rec.ID(), Object: t.cur.object, Startup: slices.Clone(t.cur.startup), Exited: t.cur.rec.Exited()}, true
 }
 
 // LastEnded は、最後に終わった記録を返す。この Tracing でまだ終わった記録がなければ false を返す（保存しないので、バックエンドを

@@ -50,6 +50,9 @@ var (
 	ErrTracingPermission = errors.New("tracing is not permitted")
 	// ErrAgentUnreachable は、コンポーネントの Box のエージェントにつながらないことを表す。
 	ErrAgentUnreachable = errors.New("agent is unreachable")
+	// ErrProcessExited は、アタッチする相手のプロセスがもう終わっていて、同じコンポーネントのほかのプロセスも動いていないことを表す。
+	// ErrNotFound の1つで、errors.Is で ErrNotFound とも一致する。確かめられないとき（別のプロセスに起動し直したなど）は ErrNotFound にする。
+	ErrProcessExited = fmt.Errorf("the process has exited: %w", ErrNotFound)
 )
 
 // ComponentError は、どのコンポーネントで起きたかを添えたエラー。Unwrap で元のエラーに戻るので、errors.Is で元の

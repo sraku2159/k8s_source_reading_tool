@@ -431,19 +431,22 @@ func (a *Agent) DataHistory(ctx context.Context, name domain.ComponentName) (dom
 
 // attachable は、アタッチしてよいプロセスを、エージェントが起動したときの値で返す。呼び出し側が渡した BinaryPath は使わない。
 // アタッチの相手（eBPF の uprobe を張るファイル、Delve に渡すファイル）を、通信の向こうから指せないようにするため。
-// 起動したプロセスが自分で終わっていたら（状態が動いているものでなければ）忘れて断る。終わったプロセスの PID が
-// 別のプロセスに使い回されたとき、そのプロセスにアタッチしないため。
+// コンポーネントのプロセスがなければ（自分で終わった、止めた）、何度聞かれても domain.ErrProcessExited で断る。状態が動いているもので
+// なければ、起動したプロセスを忘れる。終わったプロセスの PID が別のプロセスに使い回されたとき、そのプロセスにアタッチしないため。
 func (a *Agent) attachable(ctx context.Context, p domain.Process) (domain.Process, error) {
 	if err := a.check(p.Component); err != nil {
 		return domain.Process{}, err
 	}
 	started, ok := a.startedProcess(p)
-	if !ok {
-		return domain.Process{}, fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
-	}
 	state, err := a.cfg.Runtime.State(ctx, p.Component)
 	if err != nil {
 		return domain.Process{}, err
+	}
+	if !ok {
+		if hasNoProcess(state) {
+			return domain.Process{}, exitedError(p, state)
+		}
+		return domain.Process{}, fmt.Errorf("agent: process %d of %s was not started by this agent: %w", p.PID, p.Component, domain.ErrNotFound)
 	}
 	if state != domain.StateRunning && state != domain.StateInitializing {
 		a.mu.Lock()
@@ -451,6 +454,9 @@ func (a *Agent) attachable(ctx context.Context, p domain.Process) (domain.Proces
 			delete(a.started, p.Component)
 		}
 		a.mu.Unlock()
+		if hasNoProcess(state) {
+			return domain.Process{}, exitedError(p, state)
+		}
 		return domain.Process{}, fmt.Errorf("agent: process %d of %s is %s: %w", p.PID, p.Component, state, domain.ErrNotFound)
 	}
 	// 状態を見ているあいだに起動し直していたら、新しいプロセスは呼び出し側の指したものではない。
@@ -458,6 +464,20 @@ func (a *Agent) attachable(ctx context.Context, p domain.Process) (domain.Proces
 		return domain.Process{}, fmt.Errorf("agent: process %d of %s was restarted: %w", p.PID, p.Component, domain.ErrNotFound)
 	}
 	return started, nil
+}
+
+// hasNoProcess は、状態 state のコンポーネントに、動いているプロセスがないかを返す。止まっている、自分で終わったか起動に失敗した、
+// 止まったままビルドしている、のどれか。純粋な関数。
+func hasNoProcess(state domain.ComponentState) bool {
+	switch state {
+	case domain.StateStopped, domain.StateFailed, domain.StateBuilding:
+		return true
+	}
+	return false
+}
+
+func exitedError(p domain.Process, state domain.ComponentState) error {
+	return fmt.Errorf("agent: process %d of %s (the component is %s): %w", p.PID, p.Component, state, domain.ErrProcessExited)
 }
 
 func (a *Agent) startedProcess(p domain.Process) (domain.Process, bool) {

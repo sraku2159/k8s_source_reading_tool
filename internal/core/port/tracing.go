@@ -14,7 +14,8 @@ import (
 
 // Tracer は、プロセスを止めずに観測する追跡の方式。
 type Tracer interface {
-	// Attach はプロセスにアタッチする。存在しないプロセスには domain.ErrNotFound を返す。
+	// Attach はプロセスにアタッチする。存在しないプロセスには domain.ErrNotFound を返す。そのうち、終わったと確かめられるものには
+	// domain.ErrProcessExited を返してよい（記録は、そのプロセスだけを飛ばして始まる）。
 	Attach(ctx context.Context, p domain.Process) (TraceSession, error)
 }
 
