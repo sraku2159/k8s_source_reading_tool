@@ -249,7 +249,7 @@ test("コンポーネントが1つ終わっていても、飛ばして記録を�
     for (const round of ["first", "second"]) {
       await region.getByRole("button", { name: "記録を始める" }).click();
       await expect(region).toContainText(
-        `記録を始めたとき、${scheduler} のプロセスは終わっていたので、飛ばして記録しています。`,
+        `記録を始めたとき、${scheduler} のプロセスは終わっていたので、飛ばして記録を始めました。`,
         { timeout: 60_000 },
       );
       const { traceId = "" } = await recording(request);

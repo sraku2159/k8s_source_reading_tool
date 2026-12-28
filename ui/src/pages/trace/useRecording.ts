@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
+import { domainErrorKind, failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import type { SubmittedObject } from "../../gen/trace/v1/trace_pb";
 import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
@@ -22,6 +22,13 @@ const startReasons: FailureReasons = {
   [Code.NotFound]: "選んだゴールが見つかりません。ほかのタブで消したかもしれません",
 };
 
+/** 観測するコンポーネントのプロセスがどれも終わっているとき（domain.ErrComponentNotRunning）の、記録の開始のエラーの理由。 */
+const allExitedReasons: FailureReasons = {
+  ...startReasons,
+  [Code.FailedPrecondition]:
+    "観測するコンポーネントのプロセスが、どれも終わっています。クラスタを起動し直してから、もう一度記録してください",
+};
+
 /**
  * 記録の開始（StartRecording）のエラーを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
  * 出せばよいので失敗とせず、undefined を返す。
@@ -30,7 +37,8 @@ export function startFailureNotice(err: unknown): FailureNotice | undefined {
   if (ConnectError.from(err).code === Code.AlreadyExists) {
     return undefined;
   }
-  return failureNotice("記録の開始", err, startReasons);
+  const allExited = domainErrorKind(err) === "component-not-running";
+  return failureNotice("記録の開始", err, allExited ? allExitedReasons : startReasons);
 }
 
 /**

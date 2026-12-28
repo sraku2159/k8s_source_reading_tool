@@ -41,6 +41,15 @@ describe("startFailureNotice", () => {
     });
   });
 
+  it("観測するコンポーネントがどれも終わっていれば、起動し直しが要ることを出す", () => {
+    const exited = new ConnectError("exited", Code.FailedPrecondition, {
+      [domainErrorHeader]: "component-not-running",
+    });
+    expect(startFailureNotice(exited)?.text).toBe(
+      "記録の開始に失敗しました。観測するコンポーネントのプロセスが、どれも終わっています。クラスタを起動し直してから、もう一度記録してください。",
+    );
+  });
+
   it("says the picked goal is gone on not_found", () => {
     expect(startFailureNotice(new ConnectError("no goal g1", Code.NotFound))).toEqual({
       text: "記録の開始に失敗しました。選んだゴールが見つかりません。ほかのタブで消したかもしれません。",
