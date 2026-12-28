@@ -3,7 +3,7 @@ import type { ComponentState, LaunchArgs } from "../../gen/ui/v1/ui_pb";
 /**
  * 最後の起動での起動オプションの渡し方について、分かっていること。
  *
- * - unread: コンポーネントの状態をまだ読めていない。
+ * - unread: コンポーネントの状態をまだ読めていないか、読めない（ComponentState.stateError）。
  * - not-started: まだ起動していない。
  * - unknown: 起動したのに、渡し方が届いていない。バックエンドは渡し方をメモリにだけ持つので、コンポーネントが動いたまま
  *   バックエンドを起動し直すとこうなる。
@@ -22,6 +22,9 @@ export function launchArgsStatus(state: ComponentState | undefined): LaunchArgsS
   }
   if (state.launchArgs !== undefined) {
     return { kind: "known", args: state.launchArgs };
+  }
+  if (state.stateError !== "") {
+    return { kind: "unread" };
   }
   return { kind: hasLaunched(state) ? "unknown" : "not-started" };
 }

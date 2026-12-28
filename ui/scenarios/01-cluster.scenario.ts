@@ -35,6 +35,7 @@ import { components, startTimeoutMs } from "./support/env";
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
+import { rpc } from "./support/rpc";
 
 /** kube-apiserver をビルドし直したあと、リーダーを失って終わるコンポーネントがないか見続ける長さ。 */
 const leaderLossWindowMs = 15_000;
@@ -120,7 +121,7 @@ test("UI でクラスタの起動ボタンを押す", async ({ page, request }) 
   test.setTimeout(3 * startTimeoutMs);
   const errors = collectErrors(page);
   // 動いているクラスタでは起動ボタンを押しても何も変わらないので、先に止めてから押す（データは残る）。
-  await callWhenIdle(request, "StopCluster");
+  await callWhenIdle(request, rpc("ClusterService", "StopCluster"));
   await waitAllState(request, "stopped");
   await openOverview(page);
   for (const name of components) {
@@ -176,11 +177,11 @@ test("Deployment を作成したあと、kube-apiserver をビルドし直す", 
   test.setTimeout(3 * rebuildTimeoutMs);
   const errors = collectErrors(page);
   const name = testName("keep");
-  const created = await submit(request, "create", deployment(name, 1));
-  // 記録の途中で kube-apiserver を止めないよう、記録が終わるのを待つ。
-  await waitForTrace(request, name);
-  expect(deploymentUid(name)).toBe(created.uid);
   try {
+    const created = await submit(request, "create", deployment(name, 1));
+    // 記録の途中で kube-apiserver を止めないよう、記録が終わるのを待つ。
+    await waitForTrace(request, name);
+    expect(deploymentUid(name)).toBe(created.uid);
     const region = await openSettings(page, "kube-apiserver");
     await expect(region.getByLabel("変えた値")).toContainText("最後のビルドの指定から変えた値はありません。");
     await rebuildOnPage(region);

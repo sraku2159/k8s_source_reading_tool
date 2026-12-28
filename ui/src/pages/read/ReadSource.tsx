@@ -6,6 +6,7 @@ import { actionIcons } from "../../ui/icons";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { Loading } from "../../ui/Loading";
 import { RunningOperationNote } from "../../cluster/RunningOperationNote";
+import { LeftOutOfRecordingNote } from "../component/LeftOutOfRecordingNote";
 import { RecordRebuild } from "../component/RecordRebuild";
 import type { RebuildCause } from "../component/settings";
 import { LineDetails } from "../source/LineDetails";
@@ -239,6 +240,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
             </Button>
           </Group>
           <RunningOperationNote operation={save.operation} blocked="ビルドし直せません" />
+          <LeftOutOfRecordingNote />
           <RecordRebuild choice={save.recording} disabled={save.busy} />
         </Stack>
       ) : null}

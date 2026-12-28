@@ -189,6 +189,8 @@ func (s *forkSession) SetFunctions(_ context.Context, targets []forksnap.Target)
 
 func (s *forkSession) Hits() <-chan forksnap.Hit { return s.hits }
 
+func (s *forkSession) Err() error { return nil }
+
 func (s *forkSession) Close(context.Context) error {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
@@ -481,12 +483,12 @@ func TestRemovesLeftoversOfThePreviousAgent(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, ".dump-1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"half.core.zst", "half.bin", "half.json.tmp"} {
+	for _, name := range []string{"half.core.zst", "half.bin", "half.json.tmp", ".half.json.tmp-1"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := files(t, dir); len(got) != len(want)+5 {
+	if got := files(t, dir); len(got) != len(want)+6 {
 		t.Fatalf("files before the restart = %v, want the leftovers beside %v", got, want)
 	}
 
@@ -695,6 +697,35 @@ func TestPauseAndResume(t *testing.T) {
 	}
 	if want := []domain.GoroutineID{23, 24}; !slices.Equal(gs, want) {
 		t.Errorf("goroutines after Resume = %v, want %v", gs, want)
+	}
+}
+
+// 受信側が読んでいなくても、通知を1つも捨てない。捨てると、スナップショットのファイルはあるのに、トレースにマークが付かない。
+func TestKeepsEveryEventWithoutReader(t *testing.T) {
+	const n = 300
+	w := newWorld()
+	c := newCapturesPending(t, w, t.TempDir(), n)
+	s := attach(t, c, false, n)
+	w.mu.Lock()
+	w.dumpErr = errors.New("no core") // コアダンプの中身は見ないので、速く終わらせる
+	w.mu.Unlock()
+	for g := range n {
+		w.hit(syncDeployment, int64(g+1))
+		for { // フェイクのヘルパーの列（64）を溢れさせない
+			w.mu.Lock()
+			queued := len(w.sessions[target.PID].hits)
+			w.mu.Unlock()
+			if queued < 32 {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if err := s.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := drain(t, s); len(got) != n {
+		t.Errorf("got %d events, want %d", len(got), n)
 	}
 }
 

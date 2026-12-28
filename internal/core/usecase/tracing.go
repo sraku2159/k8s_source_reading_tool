@@ -29,6 +29,10 @@ const (
 	DefaultRestartGrace = 30 * time.Second
 )
 
+// unfinishedRetryInterval は、完了できていないトレースを RetryUnfinished がもう一度試すまでの間隔。ディスクの空きができるのを待つ
+// ためのもので、画面に「途中で終了」の理由を出しているあいだに終わればよいので、細かく試さない。
+const unfinishedRetryInterval = 30 * time.Second
+
 // StopReason は記録が終わった理由。
 type StopReason string
 
@@ -52,7 +56,7 @@ const (
 type StopResult struct {
 	ID     domain.TraceID
 	Reason StopReason
-	// Trace は完了したトレース。Err が nil でなければ、完了していないことがある。
+	// Trace は完了したトレース。Err が nil でなければ、空のことがある（保存に失敗して、途中で終わったものとして完了したか、完了できなかったとき）。
 	Trace domain.Trace
 	Err   error
 }
@@ -125,13 +129,15 @@ type Tracing struct {
 	onStop   func(StopResult)
 	now      func() time.Time
 
-	// mu は cur と last を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
+	// mu は cur と last と unfinished を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
 	cur *activeRecording
 	// last は、最後に終わった記録。まだなければ nil。
 	last *EndedRecording
 	// startup は、RecordStart で、起動の操作を最初から記録しているときの様子。していなければ nil。mu で守る。
 	startup *startupRecording
+	// unfinished は、記録を終えたのに完了できていないトレース。完了できたら除く。mu で守る。
+	unfinished []unfinishedTrace
 }
 
 // startupRecording は、RecordStart の1回分。
@@ -239,6 +245,9 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	if header.StartedAt.IsZero() {
 		header.StartedAt = t.now()
 	}
+	if err := t.finishLeftLocked(ctx); err != nil {
+		t.recorder.onError(err) // 前の記録を完了できなくても、次の記録は始める。
+	}
 	rec, err := t.recorder.start(ctx, header, targets, all)
 	if err != nil {
 		return nil, err
@@ -250,6 +259,55 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
 	return a, nil
+}
+
+// FinishInterrupted は、前のバックエンドが途中のまま残したトレースを完了する（Recorder.FinishInterrupted）。完了できなかったものは
+// 覚えて、RetryUnfinished でもう一度試す。バックエンドを起動したときに、記録を始める前に呼ぶ。記録の途中なら domain.ErrAlreadyExists。
+func (t *Tracing) FinishInterrupted(ctx context.Context) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.cur != nil {
+		return fmt.Errorf("finish the interrupted traces: trace %s is being recorded: %w", t.cur.rec.ID(), domain.ErrAlreadyExists)
+	}
+	left, err := t.recorder.FinishInterrupted(ctx)
+	for _, id := range left {
+		t.unfinished = append(t.unfinished, unfinishedTrace{id: id})
+	}
+	return err
+}
+
+// RetryUnfinished は、記録を終えたのに完了できていないトレース（ディスクの空きがないなど）を、記録していないあいだ、
+// unfinishedRetryInterval ごとにもう一度完了しようとする。なければ何もせずに待つ。ctx が終わるまで戻らない。まだ完了できない
+// ことは、記録を終えたときに知らせてあるので、試すたびには知らせない。
+func (t *Tracing) RetryUnfinished(ctx context.Context) {
+	tick := time.NewTicker(unfinishedRetryInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			t.mu.Lock()
+			if t.cur == nil {
+				_ = t.finishLeftLocked(ctx)
+			}
+			t.mu.Unlock()
+		}
+	}
+}
+
+// finishLeftLocked は、完了できていないトレースを完了し、まだできないものだけを残して、そのエラーを返す。t.mu を持って呼ぶ。
+func (t *Tracing) finishLeftLocked(ctx context.Context) error {
+	var left []unfinishedTrace
+	var errs []error
+	for _, u := range t.unfinished {
+		if err := t.recorder.finishInterrupted(ctx, u); err != nil {
+			left = append(left, u)
+			errs = append(errs, err)
+		}
+	}
+	t.unfinished = left
+	return errors.Join(errs...)
 }
 
 // RecordStart は、コンポーネントを起動する操作 run（Cluster.Start など）を最初から記録する
@@ -267,8 +325,9 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 //
 // run のエラーをそのまま返す。記録できなかったことは起動の失敗ではないので、手順（StepRecord）の失敗として UI に知らせる。
 // すでに記録の途中なら、run を呼ばずに domain.ErrAlreadyExists を返す。run がまだ何も動かしていないあいだ（ソースの取得と
-// ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントだけで取る
-// （Recorder.Start と同じく、始めたときのプロセスだけ）。
+// ビルド）は、ほかの記録を始めさせない。詳しく記録する関数のスナップショットは、最初に動かすコンポーネントと、起動し直した
+// プロセス（Launch.Again、Restarted）だけで取り、続くコンポーネントの最初の起動では取らない。送信の前と違って、起動の画面では
+// 置き場所の空きを見せず、アタッチを待つあいだコンポーネントは動き出さないため（docs/decisions/0037-hold-at-start.md の6）。
 func (t *Tracing) RecordStart(ctx context.Context, plan func() (domain.TraceHeader, []Target), run func(context.Context) error) error {
 	s := &startupRecording{plan: plan}
 	t.mu.Lock()
@@ -326,9 +385,9 @@ func (t *Tracing) LastEnded() (EndedRecording, bool) {
 }
 
 // Restarted は、コンポーネントを起動し直したことを記録の途中のトレースに伝える（#124）。マークを足し、
-// 新しいプロセス（target）に追跡をアタッチし直して、その後のイベントも同じトレースに足す。記録していなければ
+// 新しいプロセス（target）に追跡とスナップショットをアタッチし直して、その後のイベントも同じトレースに足す。記録していなければ
 // 何もしない。伝えている途中に記録が終わったら、残りは何もせずに nil を返す。マークとアタッチは、片方に失敗しても
-// もう片方を試し、両方のエラーを返す。
+// もう片方を試し、両方のエラーを返す。記録の途中にビルドし直したコンポーネントには、何もしない（Starting）。
 func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.RestartMark) error {
 	t.mu.Lock()
 	a := t.cur
@@ -342,6 +401,9 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 		}
 		return err
 	}
+	if a.rec.isExcluded(target.Process.Component) {
+		return nil // このコンポーネントが記録に入らなくなったことは、もうトレースにある。
+	}
 	return errors.Join(
 		ignoreFinished(a.rec.MarkRestart(ctx, mark)),
 		ignoreFinished(a.rec.Attach(ctx, target)),
@@ -352,12 +414,22 @@ func (t *Tracing) Restarted(ctx context.Context, target Target, mark domain.Rest
 // 呼ぶ）。起動の操作を記録するとき（RecordStart）は、最初のコンポーネントで記録を始め、続くコンポーネントにもアタッチする。
 // アタッチできなければ、手順（StepRecord）の失敗として UI にも知らせる。ほかの記録の途中なら、アタッチするのは、同じビルドと
 // 設定値で起動し直すとき（Launch.Again）だけ。ビルドし直したプロセスを足すと、トレースの見出しの参照先、設定値、書き換えが、
-// ステップと合わなくなる。記録していなければ何もしない。アタッチしている途中に記録が終わったら nil を返す。あとで Restarted が
+// ステップと合わなくなる。そのときは、ここから先のプロセスが入らないことをトレースに残し（Recording.exclude）、そのあとの
+// 起動し直しや定義の変更でも、そのコンポーネントにはアタッチしない。記録していなければ何もしない。アタッチしている途中に記録が終わったら nil を返す。あとで Restarted が
 // 同じプロセスを伝えても、二重にはアタッチしない（Recording.Attach）。
 func (t *Tracing) Starting(ctx context.Context, l Launch) error {
 	a, recordingStart, err := t.recordingFor(ctx, l)
 	if err == nil && a != nil {
-		if err = a.rec.Attach(ctx, l.Target); errors.Is(err, domain.ErrTraceFinished) {
+		attach := a.rec.attachTracing
+		switch {
+		case l.Again:
+			attach = a.rec.Attach
+		case !recordingStart:
+			attach = func(ctx context.Context, target Target) error {
+				return a.rec.exclude(ctx, target.Process, t.now())
+			}
+		}
+		if err = attach(ctx, l.Target); errors.Is(err, domain.ErrTraceFinished) {
 			err = nil
 		}
 	}
@@ -377,22 +449,19 @@ func (t *Tracing) recordFailed(ctx context.Context, component domain.ComponentNa
 		FailedProgress(StepRecord, string(component), err))
 }
 
-// recordingFor は、l のプロセスをアタッチする記録を返す。アタッチする記録がなければ nil を返す。recordingStart は、起動の操作の
-// 記録（RecordStart）のためか。その記録をまだ始めていなければ、l のプロセスにアタッチして始める。
+// recordingFor は、l のプロセスの起動を伝える記録を返す。記録していなければ nil を返す。recordingStart は、起動の操作の
+// 記録（RecordStart）のためか。false で、起動し直し（Launch.Again）でもなければ、プロセスは記録に入れない（Starting）。その記録をまだ始めていなければ、l のプロセスにアタッチして始める。
 func (t *Tracing) recordingFor(ctx context.Context, l Launch) (a *activeRecording, recordingStart bool, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s := t.startup
-	if s == nil || s.begun {
+	// 起動し直し（Again）は RecordStart の操作の起動ではないので、それでは始めない。操作が起動し直しの終わりを待っているときに来る。
+	if s == nil || s.begun || l.Again {
 		// 起動の記録を途中で終えたら（Stop）、続くコンポーネントで始め直さない。
-		recordingStart = s != nil && s.rec != nil && s.rec == t.cur
-		if recordingStart || l.Again {
-			return t.cur, recordingStart, nil
-		}
-		return nil, false, nil
+		return t.cur, s != nil && s.rec != nil && s.rec == t.cur, nil
 	}
 	s.launched = true
-	fitted, err := t.recorder.probesFor(ctx, l.Target)
+	fitted, err := t.recorder.probesFor(ctx, l.Target, nil) // 定義があるかだけを見る。
 	if err == nil && len(fitted.Probes) == 0 {
 		return nil, true, nil // 観測する箇所の定義がない。次のコンポーネントで始める。
 	}
@@ -501,6 +570,9 @@ func (t *Tracing) watch(ctx context.Context, a *activeRecording) {
 
 	t.mu.Lock()
 	t.last = &EndedRecording{ID: a.result.ID, Reason: a.result.Reason, At: t.now(), Err: a.result.Err}
+	if a.rec.unfinished != nil {
+		t.unfinished = append(t.unfinished, *a.rec.unfinished)
+	}
 	if t.cur == a {
 		t.cur = nil
 	}

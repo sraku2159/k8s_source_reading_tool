@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { Loss, Step } from "../../gen/trace/v1/trace_pb";
-import { RepetitionSchema, type Repetition, type Trace } from "../../gen/ui/v1/ui_pb";
+import { RepetitionSchema, type Repetition, type Trace, type Unreadable } from "../../gen/ui/v1/ui_pb";
 import { toNanos } from "./traceView";
 import type { FailureNotice } from "../../api/failure";
 
@@ -84,20 +84,27 @@ export function appendLosses(trace: Trace, incoming: readonly Loss[]): Trace {
   return losses.length === trace.losses.length ? trace : { ...trace, losses };
 }
 
+/** GetTrace でまだ一度も読めていないあいだに、trace-step と trace-loss のイベントで届いたステップと捨てた数の通知。 */
+interface Pending {
+  pending: readonly Step[];
+  pendingLosses: readonly Loss[];
+}
+
 /** トレースのページの状態。 */
 export type TraceState =
+  /** GetTrace の応答を待っている。 */
+  | ({ state: "loading" } & Pending)
   /**
-   * GetTrace の応答を待っている。pending と pendingLosses は、そのあいだに trace-step と trace-loss のイベントで
-   * 届いたステップと捨てた数の通知。
+   * 読めなかった。イベントが欠けたときなどに取り直すので、そのあいだに届いたものも溜める。unreadable は、保存先にあるのに
+   * 読めないトレース（ファイルが壊れているなど）。ほかの理由なら空。
    */
-  | { state: "loading"; pending: readonly Step[]; pendingLosses: readonly Loss[] }
-  | { state: "failed"; failure: FailureNotice }
+  | ({ state: "failed"; failure: FailureNotice; unreadable: readonly Unreadable[] } & Pending)
   /** reloadError は、取り直しに失敗したときの通知（前に読んだトレースは出したままにする）。 */
   | { state: "loaded"; trace: Trace; reloadError?: FailureNotice };
 
 export type TraceAction =
   | { type: "fetched"; trace: Trace }
-  | { type: "fetchFailed"; failure: FailureNotice }
+  | { type: "fetchFailed"; failure: FailureNotice; unreadable?: readonly Unreadable[] }
   /** 記録の途中のトレースにステップが加わった（trace-step のイベント）。 */
   | { type: "stepAdded"; step: Step }
   /** 記録の途中のトレースに捨てた数の通知が加わった（trace-loss のイベント）。 */
@@ -112,9 +119,8 @@ export const initialTraceState: TraceState = { state: "loading", pending: [], pe
 export function traceReducer(state: TraceState, action: TraceAction): TraceState {
   switch (action.type) {
     case "fetched": {
-      const known = state.state === "loaded" ? state.trace.steps : state.state === "loading" ? state.pending : [];
-      const knownLosses =
-        state.state === "loaded" ? state.trace.losses : state.state === "loading" ? state.pendingLosses : [];
+      const known = state.state === "loaded" ? state.trace.steps : state.pending;
+      const knownLosses = state.state === "loaded" ? state.trace.losses : state.pendingLosses;
       return {
         state: "loaded",
         trace: appendLosses(appendSteps(action.trace, known), knownLosses),
@@ -123,39 +129,34 @@ export function traceReducer(state: TraceState, action: TraceAction): TraceState
     case "fetchFailed":
       return state.state === "loaded"
         ? { ...state, reloadError: action.failure }
-        : { state: "failed", failure: action.failure };
+        : { ...state, state: "failed", failure: action.failure, unreadable: action.unreadable ?? [] };
     case "stepAdded":
       return withIncoming(
         state,
-        (loading) => ({ ...loading, pending: mergeSteps(loading.pending, [action.step]) }),
+        (waiting) => ({ ...waiting, pending: mergeSteps(waiting.pending, [action.step]) }),
         (trace) => appendSteps(trace, [action.step]),
       );
     case "lossAdded":
       return withIncoming(
         state,
-        (loading) => ({ ...loading, pendingLosses: mergeById(loading.pendingLosses, [action.loss]) }),
+        (waiting) => ({ ...waiting, pendingLosses: mergeById(waiting.pendingLosses, [action.loss]) }),
         (trace) => appendLosses(trace, [action.loss]),
       );
   }
 }
 
 /**
- * イベントで届いたものを状態に入れる。応答を待っているあいだは toLoading で溜め、読んだあとは toTrace でトレースに
- * 足す（足すものがなく同じトレースが返れば、同じ状態を返す）。読めなかったときは何もしない。
+ * イベントで届いたものを状態に入れる。まだ一度も読めていないあいだは toPending で溜め、読んだあとは toTrace でトレースに
+ * 足す（足すものがなく同じトレースが返れば、同じ状態を返す）。
  */
 function withIncoming(
   state: TraceState,
-  toLoading: (loading: Extract<TraceState, { state: "loading" }>) => TraceState,
+  toPending: (waiting: Exclude<TraceState, { state: "loaded" }>) => TraceState,
   toTrace: (trace: Trace) => Trace,
 ): TraceState {
-  switch (state.state) {
-    case "loading":
-      return toLoading(state);
-    case "loaded": {
-      const trace = toTrace(state.trace);
-      return trace === state.trace ? state : { ...state, trace };
-    }
-    case "failed":
-      return state;
+  if (state.state !== "loaded") {
+    return toPending(state);
   }
+  const trace = toTrace(state.trace);
+  return trace === state.trace ? state : { ...state, trace };
 }

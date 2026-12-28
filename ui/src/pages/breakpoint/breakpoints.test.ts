@@ -1,7 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { BreakpointSchema, BreakpointStoppedSchema } from "../../gen/ui/v1/ui_pb";
+import {
+  BreakpointSchema,
+  BreakpointStoppedSchema,
+  type Breakpoint,
+  type BreakpointStopped,
+} from "../../gen/ui/v1/ui_pb";
 import {
   applyChangedBreakpoint,
   breakpointStateView,
@@ -9,12 +14,15 @@ import {
   describeBreakpointFailure,
   describeLocation,
   describeStopLocation,
+  initialBreakpoints,
   overlapNotice,
   parseLocation,
-  reduceStops,
+  reduceBreakpoints,
   sortedStops,
   stopKey,
-  type Stops,
+  type BreakpointEvent,
+  type BreakpointsAction,
+  type BreakpointsState,
 } from "./breakpoints";
 
 const stop = (component: string, goroutine: bigint, breakpointId = "b1") =>
@@ -106,21 +114,70 @@ describe("applyChangedBreakpoint", () => {
   });
 });
 
-describe("reduceStops", () => {
-  it("replaces on load, adds on stop and removes on continue", () => {
-    let s: Stops = new Map();
-    s = reduceStops(s, { type: "loaded", stops: [stop("kube-scheduler", 1n), stop("etcd", 2n)] });
-    expect(sortedStops(s).map((x) => x.component)).toEqual(["etcd", "kube-scheduler"]);
-    const before = s;
-    s = reduceStops(s, { type: "stopped", stop: stop("etcd", 9n) });
-    expect(s.get("etcd")?.goroutine).toBe(9n);
-    expect(before.get("etcd")?.goroutine).toBe(2n);
-    s = reduceStops(s, { type: "continued", component: "etcd" });
-    expect([...s.keys()]).toEqual(["kube-scheduler"]);
-    s = reduceStops(s, { type: "loaded", stops: [] });
-    expect(s.size).toBe(0);
+describe("reduceBreakpoints", () => {
+  const bp = (id: string, state: string) => create(BreakpointSchema, { id, state });
+  const loaded = (breakpoints: Breakpoint[], stops: BreakpointStopped[]): BreakpointsAction => ({
+    type: "loaded",
+    breakpoints,
+    stops,
+  });
+  const run = (...actions: BreakpointsAction[]) => actions.reduce(reduceBreakpoints, initialBreakpoints);
+  /** 画面に出るもの。 */
+  const shown = ({ list, stops }: BreakpointsState) => ({
+    list: list.state === "loaded" ? list.breakpoints.map((b) => `${b.id} ${b.state}`) : list.state,
+    stops: sortedStops(stops).map((s) => `${s.component} ${s.goroutine}`),
   });
 
+  it("replaces on load, and follows the events after it", () => {
+    let s = run({ type: "asked" }, loaded([bp("b1", "set")], [stop("kube-scheduler", 1n), stop("etcd", 2n)]));
+    expect(shown(s)).toEqual({ list: ["b1 set"], stops: ["etcd 2", "kube-scheduler 1"] });
+    const before = s;
+    s = reduceBreakpoints(s, { type: "stopped", stop: stop("etcd", 9n) });
+    expect(shown(s).stops).toEqual(["etcd 9", "kube-scheduler 1"]);
+    expect(shown(before).stops).toEqual(["etcd 2", "kube-scheduler 1"]);
+    s = reduceBreakpoints(s, { type: "continued", component: "etcd" });
+    expect(shown(s).stops).toEqual(["kube-scheduler 1"]);
+    // 応答を待っていないあいだのイベントは、次の応答に重ねない。
+    s = [{ type: "asked" } as const, loaded([], [])].reduce(reduceBreakpoints, s);
+    expect(shown(s)).toEqual({ list: [], stops: [] });
+  });
+
+  it("keeps the stops when the list cannot be read", () => {
+    const failure = { text: "x", detail: "" };
+    const s = run({ type: "asked" }, { type: "stopped", stop: stop("etcd", 1n) }, { type: "failed", failure });
+    expect(shown(s)).toEqual({ list: "failed", stops: ["etcd 1"] });
+  });
+
+  // 一覧を頼んだあとに起きることの並び。バックエンドは、このどこか（made）の時点の一覧を作り、応答はイベントとは別に、
+  // どこか（at）で届く。どの組み合わせでも、すべて届いたときには、バックエンドの最後の状態と同じになる。
+  const events: BreakpointEvent[] = [
+    { type: "changed", breakpoint: bp("b1", "set") },
+    { type: "stopped", stop: stop("etcd", 1n) },
+    { type: "continued", component: "etcd" },
+    { type: "stopped", stop: stop("etcd", 2n) },
+    { type: "stopped", stop: stop("kube-scheduler", 3n) },
+    { type: "continued", component: "kube-scheduler" },
+  ];
+  const backend = [0, 1, 2, 3, 4, 5, 6].map((made) =>
+    loaded(
+      [bp("b1", made === 0 ? "pending" : "set")],
+      [[], [], [stop("etcd", 1n)], [], [stop("etcd", 2n)], [stop("etcd", 2n), stop("kube-scheduler", 3n)]][made] ?? [
+        stop("etcd", 2n),
+      ],
+    ),
+  );
+  it.each(backend.map((response, made) => ({ response, made })))(
+    "ends the same as the backend whenever a list made after $made events arrives",
+    ({ response }) => {
+      for (let at = 0; at <= events.length; at++) {
+        const s = run({ type: "asked" }, ...events.slice(0, at), response, ...events.slice(at));
+        expect(shown(s), `応答が ${at} 個のイベントのあとに届く`).toEqual({ list: ["b1 set"], stops: ["etcd 2"] });
+      }
+    },
+  );
+});
+
+describe("stopKey", () => {
   it("gives a new key when the same component stops again", () => {
     expect(stopKey(stop("etcd", 1n))).not.toBe(stopKey(stop("etcd", 2n)));
     expect(stopKey(stop("etcd", 1n))).toBe(stopKey(stop("etcd", 1n)));

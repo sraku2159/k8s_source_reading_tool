@@ -529,7 +529,9 @@ export type RestartMark = Message<"kaidoku.trace.v1.RestartMark"> & {
 
   /**
    * reason は、起動し直した理由（domain.RestartReason）。"leader-lost" は、止めているあいだにリーダーを失って
-   * 自分で終わったコンポーネントを起動し直したこと。知らない値は、理由の分からない起動し直しとして読む。
+   * 自分で終わったコンポーネントを起動し直したこと。"unrecorded" は、利用者がビルドし直したか、クラスタを起動し直したことで、
+   * 新しいプロセスは記録に入らない（このマークの後に、そのコンポーネントのステップはない）。知らない値は、理由の分からない
+   * 起動し直しとして読む。
    *
    * @generated from field: string reason = 3;
    */
@@ -656,8 +658,9 @@ export const AccessSchema: GenMessage<Access> = /*@__PURE__*/
 
 /**
  * Loss は、トレースの中の捨てた数の通知（domain.TraceLoss、docs/decisions/0032-lost-events-sum-type.md）。
- * 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたイベントの数。id はステップと同じ ID の空間に置き、
- * 記録した位置を残す。Link や Result の一覧からは指さない。count は1以上。
+ * 追跡の方式か接続の観測が、読み手の遅れで溜めきれずに捨てたか、すべて届いたかを確かめられなかったイベントの数。id は
+ * ステップと同じ ID の空間に置き、記録した位置を残す。Link や Result の一覧からは指さない。count は、分かっている数で、1以上
+ * （数が分からなければ 1。実際はそれより多いことがある）。
  *
  * @generated from message kaidoku.trace.v1.Loss
  */

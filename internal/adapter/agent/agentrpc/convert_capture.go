@@ -1,6 +1,7 @@
 package agentrpc
 
 import (
+	"errors"
 	"fmt"
 
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -80,6 +81,14 @@ func capturesFromProto(cs []*agentv1.Capture) []domain.Capture {
 		out = append(out, captureFromProto(c))
 	}
 	return out
+}
+
+func unreadableCaptureToProto(u domain.Unreadable) *agentv1.UnreadableCapture {
+	return &agentv1.UnreadableCapture{CaptureId: u.ID, Path: u.Path, Error: u.Err.Error()}
+}
+
+func unreadableCaptureFromProto(u *agentv1.UnreadableCapture) domain.Unreadable {
+	return domain.Unreadable{Kind: domain.UnreadableCapture, ID: u.GetCaptureId(), Path: u.GetPath(), Err: errors.New(u.GetError())}
 }
 
 func captureEventToProto(e domain.CaptureEvent) (*agentv1.CaptureEvent, error) {

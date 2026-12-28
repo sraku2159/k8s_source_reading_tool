@@ -44,6 +44,8 @@ type Cluster interface {
 	Sources() []usecase.ComponentSource
 	LastStarted() usecase.LastStart
 	NotRestored() []usecase.RestoreProblem
+	// Restarting は、利用者の操作ではなく、自分で終わったコンポーネントをバックエンドが起動し直している途中かを返す。
+	Restarting() bool
 	Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error)
 	RebuildEdited(ctx context.Context, name domain.ComponentName, settings domain.Settings, edit domain.EditVersionID) (domain.Process, error)
 }
@@ -178,7 +180,7 @@ type Server struct {
 	ctx context.Context
 	log *slog.Logger
 	mux *http.ServeMux
-	// op は進行中のクラスタの操作の名前。進行中の操作がなければ nil。
+	// op は、画面から始めた、進行中のクラスタの操作の名前。なければ nil。
 	op      atomic.Pointer[string]
 	pending sync.WaitGroup
 }
@@ -413,10 +415,17 @@ func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
 	return nil
 }
 
-// operation は、進行中のクラスタの操作の名前を返す。進行中の操作がなければ空。
+// restartOperation は、リーダーを失って終わったコンポーネントを、バックエンドが起動し直していること。
+const restartOperation = "restart"
+
+// operation は、進行中のクラスタの操作の名前を返す。画面から始めた操作がなくても、バックエンドが起動し直している途中なら、それを
+// 返す（ほかの操作は、終わるまで待たされるため）。進行中の操作がなければ空。
 func (s *Server) operation() string {
 	if op := s.op.Load(); op != nil {
 		return *op
+	}
+	if s.cluster.Operations.Restarting() {
+		return restartOperation
 	}
 	return ""
 }
@@ -471,5 +480,9 @@ func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
 // 対応表にあるエラーは、エラーのメタデータの connecterr.Header に種類の名前（tracefs-missing など）を載せる。画面は
 // この名前でエラーを見分ける。
 func toConnectError(err error) *connect.Error {
-	return connecterr.New(err, connect.CodeInternal)
+	ce := connecterr.New(err, connect.CodeInternal)
+	if u, ok := errors.AsType[*domain.UnreadableError](err); ok {
+		addUnreadable(ce, u.Items)
+	}
+	return ce
 }

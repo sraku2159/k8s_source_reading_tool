@@ -142,9 +142,9 @@ export function describeStep(step: Step): string {
   return step.function || step.probe || step.kind;
 }
 
-/** 捨てた数の通知の説明（例: 取りこぼしたイベント 4 件）。 */
+/** 捨てた数の通知の説明（例: 取りこぼしたイベント 4 件以上）。件数は分かっている数なので、実際はそれより多いことがある。 */
 export function describeLoss(loss: Loss): string {
-  return `取りこぼしたイベント ${loss.count} 件`;
+  return `取りこぼしたイベント ${loss.count} 件以上`;
 }
 
 /** 関連付けのキーの表示（例: workqueue-key=default/web）。 */
@@ -172,7 +172,7 @@ export interface SnapshotMarkRow {
 export interface RestartMarkRow {
   component: string;
   at?: Timestamp;
-  /** 起動し直した理由。"leader-lost" のほかは、理由の分からない起動し直しとして読む。 */
+  /** 起動し直した理由。"leader-lost" と "unrecorded"（isLeftOut）のほかは、理由の分からない起動し直しとして読む。 */
   reason: string;
 }
 
@@ -182,7 +182,7 @@ export type RestartLine = { kind: "restart"; mark: RestartMarkRow };
 /** 記録の途中に観測した Service へのアクセス（Trace.accesses、docs/decisions/0030-service-access-events.md）。 */
 export type AccessLine = { kind: "access"; access: Access; unrelated?: boolean };
 /**
- * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたイベントの数（Trace.losses、
+ * 記録の途中に追跡の方式か接続の観測が溜めきれずに捨てたか、すべて届いたかを確かめられなかったイベントの数（Trace.losses、
  * docs/decisions/0032-lost-events-sum-type.md）。続けて届いた通知を1行にまとめたとき（groupLosses）は、loss の件数が合計、
  * until が最後の通知の時刻になる。
  */
@@ -352,6 +352,14 @@ export function groupLosses(lines: readonly TraceLine[]): TraceLine[] {
  */
 export function describeRestartReason(reason: string): string {
   return reason === "leader-lost" ? "リースを更新できず、リーダーを失って終わったため" : "";
+}
+
+/**
+ * 起動し直したプロセスが、記録に入っていないか。記録の途中に、利用者がビルドし直したか、クラスタを起動し直したとき
+ * （domain.RestartUnrecorded）。マークの後に、そのコンポーネントのステップはない。
+ */
+export function isLeftOut({ reason }: Pick<RestartMarkRow, "reason">): boolean {
+  return reason === "unrecorded";
 }
 
 /** 接続の組の片方の端の表示（IP:port。IPv6 は角括弧で囲む）。 */

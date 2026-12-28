@@ -9,13 +9,14 @@ import { watchLogStream } from "./logStream";
 type Handler = ServiceImpl<typeof ClusterService>["watchLogs"];
 
 /** handler のフェイクのサーバーで watchLogStream を読み、count 個の出来事を集めたら中断する。 */
-async function collect(handler: Handler, count: number): Promise<LogStreamEvent[]> {
+async function collect(handler: Handler, count: number, heartbeatTimeoutMs?: number): Promise<LogStreamEvent[]> {
   const cluster = createClusterClient(createFakeTransport({ cluster: { watchLogs: handler } }));
   const controller = new AbortController();
   const got: LogStreamEvent[] = [];
   for await (const event of watchLogStream(cluster, "etcd", "build", {
     signal: controller.signal,
     retryDelayMs: 1,
+    heartbeatTimeoutMs,
   })) {
     got.push(event);
     if (got.length === count) {
@@ -73,6 +74,46 @@ describe("watchLogStream", () => {
       yield { lines: [{ text: "back" }] };
     }, 4);
     expect(summarize(got)).toEqual(["opened", "failed:Unavailable/retry", "opened", "received:back"]);
+  });
+
+  it("tells that the stream was cut and reopens it when nothing comes, not even the empty responses", async () => {
+    let opened = 0;
+    const got = await collect(
+      async function* (_req, ctx) {
+        opened += 1;
+        yield {};
+        yield { lines: [{ text: `open ${opened}` }] };
+        // 切れたことが伝わらない接続のように、エラーも終わりもないまま止まる。
+        await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve, { once: true }));
+      },
+      5,
+      20,
+    );
+    expect(summarize(got)).toEqual([
+      "opened",
+      "received:open 1",
+      "failed:DeadlineExceeded/retry",
+      "opened",
+      "received:open 2",
+    ]);
+  });
+
+  it("keeps a quiet stream open as long as the empty responses come", async () => {
+    let opened = 0;
+    const got = await collect(
+      async function* () {
+        opened += 1;
+        for (let i = 0; i < 8; i++) {
+          yield {};
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        yield { lines: [{ text: "late" }] };
+      },
+      9,
+      100,
+    );
+    expect(summarize(got).at(-1)).toBe("received:late");
+    expect(opened).toBe(1);
   });
 
   it("stops on an error that would happen again", async () => {

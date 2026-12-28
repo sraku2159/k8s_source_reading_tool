@@ -5,8 +5,8 @@ import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
 
 /**
- * トレースの記録の状態。interrupted は、記録しているバックエンドが止まって、途中で終わったこと。submit-failed と start-failed は、
- * 記録は終わったが、記録を始めた送信か、記録した起動の操作が失敗したこと。
+ * トレースの記録の状態。interrupted は、記録しているバックエンドが止まったか、トレースを保存できなくなって、
+ * 途中で終わったこと。submit-failed と start-failed は、記録は終わったが、記録を始めた送信か、記録した起動の操作が失敗したこと。
  */
 export type RecordingState = "recording" | "finished" | "interrupted" | "submit-failed" | "start-failed";
 
@@ -18,10 +18,13 @@ type Outcome = Pick<Result, "interrupted"> & {
   startFailed?: boolean;
 };
 
-/** 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。 */
-export function recordingStateOf(result: Outcome | undefined): RecordingState {
+/**
+ * 完了したときに決まる結果 result から、記録の状態を決める。結果がなければ記録中。left は、記録は終わったのに、結果を保存し終えて
+ * いないこと（ディスクの空きがないなど）で、途中で終わったものとする。
+ */
+export function recordingStateOf(result: Outcome | undefined, left = false): RecordingState {
   if (result === undefined) {
-    return "recording";
+    return left ? "interrupted" : "recording";
   }
   if (result.interrupted) {
     return "interrupted";

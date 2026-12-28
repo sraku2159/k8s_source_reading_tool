@@ -80,9 +80,11 @@ type TraceAPI interface {
 	// SetProbes は port.TraceSession.SetProbes。
 	SetProbes(ctx context.Context, id TraceID, probes []domain.Probe) ([]domain.RejectedProbe, error)
 	// TraceEvents は port.TraceSession.Events のチャネルを返す。チャネルは DetachTrace で閉じる。
-	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。
+	// 通信の実装は、ctx が終わるか接続が切れたら自分の側のチャネルを閉じてよく、読み手はもう一度呼んで続きを読む。そのとき、送る途中の
+	// ものは失われていることがあるので、最後まで届いていないことを Feed.Cut で返す。
+	// アタッチの側のチャネルがもう閉じていて、残りもなければ、通信の実装は domain.ErrNotFound を返す（続きがないことを知らせる）。
 	// 読まなかったイベントはアタッチの中に残り、溜めきれない分は Tracer が Lost で知らせる。
-	TraceEvents(ctx context.Context, id TraceID) (<-chan domain.TracerEvent, error)
+	TraceEvents(ctx context.Context, id TraceID) (Feed[domain.TracerEvent], error)
 	// DetachTrace は port.TraceSession.Detach をして、ID を忘れる。
 	DetachTrace(ctx context.Context, id TraceID) error
 }
@@ -98,7 +100,7 @@ type DebugAPI interface {
 	LoadValue(ctx context.Context, id DebugID, ref domain.ValueRef) (domain.Value, error)
 	Continue(ctx context.Context, id DebugID) error
 	// Stopped は port.DebugSession.Stopped のチャネルを返す。チャネルは DetachDebug で閉じる。ctx は TraceEvents と同じ。
-	Stopped(ctx context.Context, id DebugID) (<-chan domain.StopEvent, error)
+	Stopped(ctx context.Context, id DebugID) (Feed[domain.StopEvent], error)
 	// DetachDebug は port.DebugSession.Detach をして、ID を忘れる。
 	DetachDebug(ctx context.Context, id DebugID) error
 }
@@ -371,6 +373,14 @@ func (a *Agent) States(ctx context.Context) (<-chan domain.StateChange, error) {
 	return out, nil
 }
 
+// Running は port.ProcessSupervisor を満たす。started は、自分で終わったプロセスも attachable が忘れるまで残すので、使わない。
+func (a *Agent) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	if err := a.check(name); err != nil {
+		return domain.Process{}, err
+	}
+	return a.cfg.Runtime.Running(ctx, name)
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (a *Agent) LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error) {
 	if err := a.check(name); err != nil {
@@ -487,12 +497,12 @@ func (a *Agent) SetProbes(ctx context.Context, id TraceID, probes []domain.Probe
 }
 
 // TraceEvents は API を満たす。
-func (a *Agent) TraceEvents(_ context.Context, id TraceID) (<-chan domain.TracerEvent, error) {
+func (a *Agent) TraceEvents(_ context.Context, id TraceID) (Feed[domain.TracerEvent], error) {
 	e, err := a.traces.get(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.TracerEvent]{}, err
 	}
-	return e.session.Events(), nil
+	return Feed[domain.TracerEvent]{C: e.session.Events()}, nil
 }
 
 // DetachTrace は API を満たす。
@@ -600,12 +610,12 @@ func (a *Agent) Continue(ctx context.Context, id DebugID) error {
 }
 
 // Stopped は API を満たす。
-func (a *Agent) Stopped(_ context.Context, id DebugID) (<-chan domain.StopEvent, error) {
+func (a *Agent) Stopped(_ context.Context, id DebugID) (Feed[domain.StopEvent], error) {
 	s, err := a.debug(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.StopEvent]{}, err
 	}
-	return s.Stopped(), nil
+	return Feed[domain.StopEvent]{C: s.Stopped()}, nil
 }
 
 // DetachDebug は API を満たす。同じプロセスにほかのデバッガがなく、スナップショットのために止めてもいなければ、
@@ -625,7 +635,7 @@ func (a *Agent) detachDebugLocked(ctx context.Context, id DebugID) error {
 	err = e.detach(ctx)
 	// 外すのに失敗しても、命令の一部はもう元に戻っているかもしれないので置き直す。
 	a.reprobe(ctx, e.pid)
-	return errors.Join(err, a.resumeCapturesLocked(ctx, e.pid))
+	return errors.Join(err, a.resumeCapturesLocked(context.WithoutCancel(ctx), e.pid))
 }
 
 // debugging は、プロセス pid にデバッガを付けているかを返す。
@@ -640,7 +650,10 @@ func (a *Agent) debugging(pid int) bool {
 // 「Delve が先」の場合）。デバッガはエラーを返さず、記録が黙って欠けるので、デバッガが命令を元に戻す操作（ブレークポイントを
 // 外す、デバッガを外す）のたびに置き直す（0017 の案A）。外して置き直すあいだの、ごく短いあいだの記録は欠けうる。
 // 置き直しのエラーは Config.OnError に渡す。
+//
+// 呼び出し側が待つのをやめても（ctx が終わっても）、置き直すところまで行う。外したところで止めると、記録が黙って止まる。
 func (a *Agent) reprobe(ctx context.Context, pid int) {
+	ctx = context.WithoutCancel(ctx)
 	for _, e := range a.traces.filter(func(e *traceEntry) bool { return e.pid == pid }) {
 		if err := e.reprobe(ctx); err != nil && a.cfg.OnError != nil {
 			a.cfg.OnError(fmt.Errorf("agent: set probes again in process %d after the debugger restored instructions: %w", pid, err))
@@ -670,6 +683,7 @@ func (a *Agent) ReleaseAttachments(ctx context.Context) error {
 	}{traces(ctx), debugs(ctx), nets(ctx), sessions(ctx)}
 	var errs []error
 	for _, e := range left.captures {
+		discardEvents(e.session)
 		errs = append(errs, e.session.Close(ctx))
 	}
 	for _, e := range left.traces {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -48,6 +49,8 @@ type stubCluster struct {
 	// rebuilt は Rebuild に渡された名前と設定値。rebuildErr があればすぐに返し、なければ release まで待つ。
 	rebuilt    chan rebuildCall
 	rebuildErr error
+	// restarting は Restarting が返すもの。
+	restarting atomic.Bool
 }
 
 type rebuildCall struct {
@@ -93,6 +96,9 @@ func (c *stubCluster) Sources() []usecase.ComponentSource { return c.sources }
 func (c *stubCluster) LastStarted() usecase.LastStart { return c.lastStarted }
 
 func (c *stubCluster) NotRestored() []usecase.RestoreProblem { return c.notRestored }
+
+func (c *stubCluster) Restarting() bool { return c.restarting.Load() }
+
 func (c *stubCluster) Rebuild(ctx context.Context, name domain.ComponentName, settings domain.Settings) (domain.Process, error) {
 	return c.rebuild(ctx, rebuildCall{name: name, settings: settings})
 }
@@ -482,6 +488,30 @@ func TestStatusTellsTheOperationInProgress(t *testing.T) {
 	if got := operation(); got != "start" {
 		t.Errorf("operation while starting = %q, want start", got)
 	}
+}
+
+// 画面から始めた操作がなくても、バックエンドがコンポーネントを起動し直しているあいだは、それを進行中の操作として返す。画面から始めた
+// 操作があれば、そちらを返す。
+func TestStatusTellsThatTheBackendIsRestartingAComponent(t *testing.T) {
+	f := newFixture(t)
+	client := f.clusterClient()
+	expect := func(want string) {
+		t.Helper()
+		resp, err := client.GetStatus(t.Context(), connect.NewRequest(&uiv1.GetStatusRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resp.Msg.GetOperation(); got != want {
+			t.Errorf("operation = %q, want %q", got, want)
+		}
+	}
+	expect("")
+	f.cluster.restarting.Store(true)
+	expect("restart")
+	if _, err := client.StartCluster(t.Context(), connect.NewRequest(&uiv1.StartClusterRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	expect("start")
 }
 
 func TestStatusOperationIsEmptyAfterTheOperationEnds(t *testing.T) {

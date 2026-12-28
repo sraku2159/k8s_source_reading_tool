@@ -18,6 +18,7 @@ import {
 import { signalComponent } from "./support/detail";
 import { components, startTimeoutMs } from "./support/env";
 import { collectErrors, componentState, openOverview } from "./support/page";
+import { rpc } from "./support/rpc";
 
 /** リアルタイム（処理が起きてから画面に出るまで）の上限。 */
 const realtimeMs = 1_000;
@@ -130,7 +131,7 @@ test("クラスタの起動からビルドし直しまでを全体図で見る",
     }
     // 1つをいまの設定値のままビルドし直す（ビルドし直しは、前のビルドを使わずに必ずビルドする）。
     const settings = currentSettings(await getSettings(request, target));
-    await callWhenIdle(request, "RebuildComponent", { component: target, settings });
+    await callWhenIdle(request, rpc("ClusterService", "RebuildComponent", { component: target, settings }));
     const progress = page.getByLabel("手順", { exact: true });
     await expect(progress).toHaveText(`ビルド（${target}）: 実行中`);
     // 手順が「完了」になるのは、API の状態が起動中になったあと。なので、止めるときに取る状態は、ビルドし直したあとの起動中になる。

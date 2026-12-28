@@ -56,6 +56,16 @@ func fromConnectError(err error) error {
 	return fmt.Errorf("agent: %w", ce)
 }
 
+// fromCallError は、ctx で呼び出したときのエラーを、fromConnectError で戻す。Connect のクライアントは、エージェントが終わって、使い回して
+// いた接続が切れたとき（EPIPE、ECONNRESET）にも、取り消された（CodeCanceled）と答える。取り消していないのに、エージェントからの答えでも
+// ないなら、エージェントにつながらないエラー（domain.ErrAgentUnreachable）にする。
+func fromCallError(ctx context.Context, err error) error {
+	if connect.CodeOf(err) == connect.CodeCanceled && ctx.Err() == nil && !connect.IsWireError(err) {
+		return wrapMessage(err.Error(), domain.ErrAgentUnreachable)
+	}
+	return fromConnectError(err)
+}
+
 // wrapMessage は、サーバーのエラーの文 msg で sentinel を包む。サーバーの文はふつう sentinel を包んだエラーの文なので、
 // 末尾の sentinel の文は落とし、同じ言葉が2度並ばないようにする。
 func wrapMessage(msg string, sentinel error) error {

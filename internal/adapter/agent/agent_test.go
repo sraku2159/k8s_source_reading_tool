@@ -85,6 +85,7 @@ func TestOnlyComponentsInTheBox(t *testing.T) {
 	calls["Release"] = a.Release(ctx, other)
 	_, calls["Restart"] = a.Restart(ctx, other)
 	_, calls["State"] = a.State(ctx, other)
+	_, calls["Running"] = a.Running(ctx, other)
 	_, calls["LoadedSettings"] = a.LoadedSettings(ctx, other)
 	_, calls["Logs"] = a.Logs(ctx, other, domain.LogRun)
 	for name, err := range calls {
@@ -221,9 +222,9 @@ func TestCloseDetachesEverything(t *testing.T) {
 	if err := a.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for range events {
+	for range events.C {
 	}
-	for range stopped {
+	for range stopped.C {
 	}
 	if _, err := a.TraceEvents(ctx, tid); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("TraceEvents after Close: %v, want ErrNotFound", err)

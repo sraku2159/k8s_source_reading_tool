@@ -2,7 +2,7 @@
 // 名前の頭の [番号] は、画面と操作の一覧の番号。etcd のデータは消さず、終わったら動いている状態に戻す。
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { call, clusterStatus, traces } from "./support/api";
+import { call, cleanUpStep, clusterStatus, post, traces } from "./support/api";
 import { ensureClusterRunning, stopCluster, waitRunning } from "./support/cluster";
 import {
   clickClusterButton,
@@ -13,13 +13,13 @@ import {
   statesOf,
   waitAllState,
 } from "./support/component";
-import { stoppedComponents, tryCall, waitNoRecording } from "./support/detail";
+import { boxPrefix, deleteSnapshots, resume, stoppedComponents, waitNoRecording } from "./support/detail";
 import { componentSelect, snapshotItem } from "./support/detailPage";
 import { components, kubeSourceBox, startTimeoutMs } from "./support/env";
 import { currentGoalId, GoalBox, readGoal } from "./support/goals";
 import { kubectl } from "./support/kubectl";
 import { collectErrors, componentState, openOverview, testName } from "./support/page";
-import { rpcPath } from "./support/rpc";
+import { rpc } from "./support/rpc";
 import { recording } from "./support/trace";
 
 const kcm = "kube-controller-manager";
@@ -39,12 +39,12 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.afterEach(async ({ request }) => {
-  for (const component of await stoppedComponents(request)) {
-    await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
-  }
-  for (const snapshotId of snapshots.splice(0)) {
-    await tryCall(request, "SnapshotService", "DeleteSnapshot", { snapshotId });
-  }
+  await cleanUpStep(async () => {
+    for (const component of await stoppedComponents(request)) {
+      await resume(request, component);
+    }
+  });
+  await deleteSnapshots(request, snapshots);
   await goals.finish(request);
   await ensureClusterRunning(request);
 });
@@ -53,7 +53,7 @@ test.afterEach(async ({ request }) => {
 async function restartBackend(request: APIRequestContext): Promise<void> {
   execFileSync("docker", ["restart", kubeSourceBox]);
   await expect(async () => {
-    const res = await request.post(rpcPath("ClusterService", "GetStatus"), { data: {} });
+    const res = await post(request, rpc("ClusterService", "GetStatus"));
     expect(res.status()).toBe(200);
   }).toPass({ timeout: 2 * 60_000, intervals: [1_000, 2_000] });
 }
@@ -106,8 +106,7 @@ test("[37][212][223][69][35][36][40][149] 停止しているあいだの案内�
   await waitNoRecording(request);
   const { traces: all = [] } = await call<{ traces?: { id: string; startup?: string[] }[] }>(
     request,
-    "TraceService",
-    "ListTraces",
+    rpc("TraceService", "ListTraces"),
   );
   const added = all.filter((t) => !before.has(t.id));
   expect(added).toHaveLength(1);
@@ -133,7 +132,7 @@ test("[201][213] 停止しているあいだに置いたブレークポイント
     title: testName("startup-breakpoint"),
     breakpoints: [{ component: kcm, location: { function: startupFn } }],
   });
-  await call(request, "GoalService", "OpenGoal", { id });
+  await call(request, rpc("GoalService", "OpenGoal", { id }));
 
   await page.goto("/breakpoints");
   const placed = page.getByRole("list", { name: "置いたブレークポイント" });
@@ -166,11 +165,11 @@ test("[250][224] 記録の途中でバックエンドを再起動しても、ク
 }) => {
   test.setTimeout(10 * 60_000);
   const id = await goals.create(request, { title: testName("backend-restart") });
-  await call(request, "GoalService", "OpenGoal", { id });
-  const { snapshot } = await call<{ snapshot?: { id: string } }>(request, "SnapshotService", "TakeSnapshot");
+  await call(request, rpc("GoalService", "OpenGoal", { id }));
+  const { snapshot } = await call<{ snapshot?: { id: string } }>(request, rpc("SnapshotService", "TakeSnapshot"));
   const snapshotId = snapshot?.id ?? "";
   snapshots.push(snapshotId);
-  const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   expect((await recording(request)).recording).toBe(true);
   const edits = (await clusterStatus(request)).components.map((c) => c.component).sort();
   const known = (await traces(request)).map((t) => t.id);
@@ -228,4 +227,27 @@ test("[250] バックエンドを起動し直したあと、同じバージョ�
     expect(seen, `${name} は起動し直している`).toContain("initializing");
     expect(seen, `${name} はビルドしていない`).not.toContain("building");
   }
+});
+
+test("1つのコンテナのエージェントにつながらなくても、ほかの状態は読め、戻ると「停止」になる", async ({ page }) => {
+  test.setTimeout(2 * startTimeoutMs);
+  const scheduler = "kube-scheduler";
+  const others = components.filter((c) => c !== scheduler);
+  const box = `${boxPrefix}${scheduler}-0`;
+  await openOverview(page);
+  await expect(componentState(page, scheduler)).toHaveText("起動中");
+  const notice = page.getByRole("alert").filter({ hasText: "状態を読めないコンポーネントがあります" });
+  execFileSync("docker", ["stop", box]);
+  try {
+    // 開いたままのページにも、読み直さなくても出る。
+    await expect(notice).toContainText(scheduler, { timeout: 60_000 });
+    await expect(componentState(page, scheduler)).toHaveText("不明");
+    for (const name of others) {
+      await expect(componentState(page, name)).toHaveText("起動中");
+    }
+  } finally {
+    execFileSync("docker", ["start", box]);
+  }
+  await expect(componentState(page, scheduler)).toHaveText("停止", { timeout: 2 * 60_000 });
+  await expect(notice).toHaveCount(0);
 });

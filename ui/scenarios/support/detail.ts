@@ -1,13 +1,13 @@
 // 詳しい記録、スナップショット、ブレークポイント、観測する箇所のシナリオ（05-detail.scenario.ts）で使う部品。
 import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext } from "@playwright/test";
-import { call, submit, waitForTrace, type TraceSummary } from "./api";
+import { call, cleanUp, cleanUpStep, post, submit, type TraceSummary, waitForTrace } from "./api";
 import { kubectl } from "./kubectl";
 import { deployment } from "./manifests";
-import { rpcPath } from "./rpc";
+import { rpc } from "./rpc";
 
 /** コンポーネントのコンテナの名前の頭。コンテナの名前は「頭 + コンポーネント + -0」（例: kaidoku-etcd-0）。 */
-const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
+export const boxPrefix = process.env.KAIDOKU_BOX_PREFIX ?? "kaidoku-";
 
 /** コンテナの中でスナップショットのダンプを置くディレクトリ（cmd/kaidoku-dev/phase1.go の -snapshots）。 */
 const boxSnapshotDir = "/var/lib/kaidoku/snapshots";
@@ -48,22 +48,12 @@ interface StackJson {
   running?: boolean;
 }
 
-/** エラーを失敗にせずに呼び、HTTP の状態だけを返す。後始末で、すでに消えたもの（404 など）を許すのに使う。 */
-export async function tryCall(
-  request: APIRequestContext,
-  service: string,
-  method: string,
-  body: object = {},
-): Promise<number> {
-  const res = await request.post(rpcPath(service, method), { data: body });
-  return res.status();
-}
-
 /** 記録の途中なら、終わるまで待つ。記録の途中に送ると、そのトレースに混ざって自分のトレースができないため。 */
 export async function waitNoRecording(request: APIRequestContext, timeout = 5 * 60_000): Promise<void> {
   await expect
     .poll(
-      async () => (await call<{ recording?: boolean }>(request, "TraceService", "GetRecording")).recording ?? false,
+      async () =>
+        (await call<{ recording?: boolean }>(request, rpc("TraceService", "GetRecording"))).recording ?? false,
       {
         timeout,
         intervals: [2_000, 5_000],
@@ -81,10 +71,13 @@ export async function submitAndWait(request: APIRequestContext, name: string, re
 
 /** トレースのステップ（関係しない処理も含む）。 */
 async function traceSteps(request: APIRequestContext, traceId: string): Promise<TraceStep[]> {
-  const res = await call<{ trace?: { steps?: TraceStep[] } }>(request, "TraceService", "GetTrace", {
-    id: traceId,
-    includeUnrelated: true,
-  });
+  const res = await call<{ trace?: { steps?: TraceStep[] } }>(
+    request,
+    rpc("TraceService", "GetTrace", {
+      id: traceId,
+      includeUnrelated: true,
+    }),
+  );
   return res.trace?.steps ?? [];
 }
 
@@ -111,13 +104,13 @@ export function deleteDeployments(names: readonly string[]): void {
 
 /** 止まっているコンポーネントの名前。 */
 export async function stoppedComponents(request: APIRequestContext): Promise<string[]> {
-  const res = await call<{ stops?: { component?: string }[] }>(request, "BreakpointService", "ListBreakpoints");
+  const res = await call<{ stops?: { component?: string }[] }>(request, rpc("BreakpointService", "ListBreakpoints"));
   return (res.stops ?? []).map((s) => s.component ?? "");
 }
 
 /** 止まっているコンポーネントのスタックと値。 */
 function breakpointStack(request: APIRequestContext, component: string): Promise<StackJson> {
-  return call<StackJson>(request, "BreakpointService", "GetBreakpointStack", { component });
+  return call<StackJson>(request, rpc("BreakpointService", "GetBreakpointStack", { component }));
 }
 
 /** 止まったところを1行で表す。止まった関数と、その引数 key の値（ないときは空）。 */
@@ -157,7 +150,11 @@ export async function waitStopMatching(
           if (matched) {
             return true;
           }
-          await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
+          // 失敗しても、まだ止まっていれば次の回でもう一度続きを実行する。
+          const res = await post(request, rpc("BreakpointService", "ContinueBreakpoint", { component }));
+          if (!res.ok()) {
+            console.log(`[waitStopMatching] ${component} の続きを実行できない: ${res.status()} ${await res.text()}`);
+          }
           return false;
         },
         { timeout, intervals: [1_000, 2_000] },
@@ -181,8 +178,7 @@ export function topArgText(stack: StackJson, name: string): string {
 export async function breakpointIds(request: APIRequestContext, component: string, fn: string): Promise<string[]> {
   const res = await call<{ breakpoints?: { id: string; component?: string; location?: { function?: string } }[] }>(
     request,
-    "BreakpointService",
-    "ListBreakpoints",
+    rpc("BreakpointService", "ListBreakpoints"),
   );
   return (res.breakpoints ?? [])
     .filter((b) => b.component === component && b.location?.function === fn)
@@ -194,20 +190,27 @@ export async function breakpointIds(request: APIRequestContext, component: strin
  * まだ止まっていれば続きを実行する。
  */
 export async function releaseBreakpoints(request: APIRequestContext, component: string, fn: string): Promise<void> {
-  for (const id of await breakpointIds(request, component, fn)) {
-    await tryCall(request, "BreakpointService", "ClearBreakpoint", { id });
-  }
-  if ((await stoppedComponents(request)).includes(component)) {
-    await tryCall(request, "BreakpointService", "ContinueBreakpoint", { component });
-  }
+  await cleanUpStep(async () => {
+    for (const id of await breakpointIds(request, component, fn)) {
+      await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id }));
+    }
+  });
+  await cleanUpStep(async () => {
+    if ((await stoppedComponents(request)).includes(component)) {
+      await resume(request, component);
+    }
+  });
+}
+
+/** 止まっている component の続きを実行する後始末。先に動き出していた（failed_precondition）ことは許す。 */
+export function resume(request: APIRequestContext, component: string): Promise<void> {
+  return cleanUp(request, rpc("BreakpointService", "ContinueBreakpoint", { component }), ["failed_precondition"]);
 }
 
 /** 待ちを長くして Deployment を送る（etcd を止めているあいだは、送信の応答が続きを実行するまで返らない）。 */
 export async function submitSlowly(request: APIRequestContext, name: string, timeout = 10 * 60_000): Promise<number> {
-  const res = await request.post(rpcPath("ObjectService", "SubmitObject"), {
-    data: { operation: "create", manifest: deployment(name, 1) },
-    timeout,
-  });
+  const submitted = rpc("ObjectService", "SubmitObject", { operation: "create", manifest: deployment(name, 1) });
+  const res = await post(request, submitted, timeout);
   return res.status();
 }
 
@@ -236,18 +239,103 @@ export function boxHasSnapshot(component: string, snapshotId: string): boolean {
 
 /** スナップショットの目録にある ID。 */
 export async function snapshotIds(request: APIRequestContext): Promise<string[]> {
-  const res = await call<{ snapshots?: { id: string }[] }>(request, "SnapshotService", "ListSnapshots");
+  const res = await call<{ snapshots?: { id: string }[] }>(request, rpc("SnapshotService", "ListSnapshots"));
   return (res.snapshots ?? []).map((s) => s.id);
 }
 
-/** Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。 */
+/** 取ったスナップショット ids を消す後始末。シナリオがもう消したものは飛ばす。ids は空にする。 */
+export async function deleteSnapshots(request: APIRequestContext, ids: string[]): Promise<void> {
+  for (const id of ids.splice(0)) {
+    await cleanUp(request, rpc("SnapshotService", "DeleteSnapshot", { id }));
+  }
+}
+
+/**
+ * take（画面でスナップショットを取る操作）のあいだに増えたスナップショットの ID を taken に入れる。取ったあとの確かめで失敗しても
+ * 消せるように、画面の文から読まずに目録から選ぶ。
+ */
+export async function collectSnapshots(
+  request: APIRequestContext,
+  taken: string[],
+  take: () => Promise<void>,
+): Promise<void> {
+  const before = new Set(await snapshotIds(request));
+  try {
+    await take();
+  } finally {
+    await cleanUpStep(async () => {
+      taken.push(...(await snapshotIds(request)).filter((id) => !before.has(id)));
+    });
+  }
+}
+
+/** 関数の入口で取ったスナップショット（CaptureService.ListCaptures の JSON のうち使う所）。 */
+export interface CaptureJson {
+  id: string;
+  component?: string;
+  function?: string;
+}
+
+/** 関数の入口で取ったスナップショットの一覧。 */
+export async function captures(request: APIRequestContext): Promise<CaptureJson[]> {
+  return (await call<{ captures?: CaptureJson[] }>(request, rpc("CaptureService", "ListCaptures"))).captures ?? [];
+}
+
+/**
+ * run のあいだ component の fn を詳しく記録する。run が終わるか失敗したら、指定を run の前に戻し、増えた fn のスナップショットを
+ * 消す。前からあるスナップショットは残す。指定は run が画面で行う。
+ */
+export async function withDetailedFunction(
+  request: APIRequestContext,
+  component: string,
+  fn: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  const { functions = [] } = await call<{ functions?: { component?: string; function?: string; limit?: number }[] }>(
+    request,
+    rpc("DetailedFunctionService", "ListDetailedFunctions"),
+  );
+  const previous = functions.find((f) => f.component === component && f.function === fn);
+  const before = new Set((await captures(request)).map((c) => c.id));
+  try {
+    await run();
+  } finally {
+    await cleanUp(
+      request,
+      previous
+        ? rpc("DetailedFunctionService", "SetDetailedFunction", { function: previous })
+        : rpc("DetailedFunctionService", "RemoveDetailedFunction", { component, function: fn }),
+    );
+    // 途中の記録は、指定を外しても、終わるまで取る。
+    await cleanUpStep(() => waitNoRecording(request));
+    await cleanUpStep(async () => {
+      for (const c of await captures(request)) {
+        if (!before.has(c.id) && c.component === component && c.function === fn) {
+          await cleanUp(request, rpc("CaptureService", "DeleteCapture", { id: c.id }));
+        }
+      }
+    });
+  }
+}
+
+/**
+ * Deployment を送り、記録の途中にスナップショットを API で取る。取ったスナップショットと記録のトレースの ID を返す。取った
+ * スナップショットの ID は、このあと失敗しても消せるように、確かめる前に taken に入れる。
+ */
 export async function snapshotWhileSubmitting(
   request: APIRequestContext,
   name: string,
+  taken: string[],
 ): Promise<{ snapshotId: string; traceId: string }> {
   await waitNoRecording(request);
   await submit(request, "create", deployment(name, 1));
-  const res = await call<{ snapshot?: { id: string }; traceId?: string }>(request, "SnapshotService", "TakeSnapshot");
+  const res = await call<{ snapshot?: { id: string }; traceId?: string }>(
+    request,
+    rpc("SnapshotService", "TakeSnapshot"),
+  );
+  const snapshotId = res.snapshot?.id ?? "";
+  expect(snapshotId, "取ったスナップショットの ID が空").not.toBe("");
+  taken.push(snapshotId);
   expect(res.traceId, "記録の途中に取れませんでした（トレースにマークが付いていません）").toBeTruthy();
-  return { snapshotId: res.snapshot?.id ?? "", traceId: res.traceId ?? "" };
+  return { snapshotId, traceId: res.traceId ?? "" };
 }

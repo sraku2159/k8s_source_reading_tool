@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -51,10 +53,24 @@ func evictBeforeRecording(ctx context.Context, r Recording, space CaptureSpace, 
 	return commonproto.Map(res.Deleted, func(c domain.Capture) string { return string(c.ID) }), nil
 }
 
+// evictedCapturesHeader は、記録の前に消したスナップショットの ID（コンマ区切り）を、エラーのメタデータで運ぶ見出し。消したあとで記録か
+// 送信に失敗すると、応答の evicted_captures を返せないので、画面はこれで何が消えたかを出す。
+const evictedCapturesHeader = "Kaidoku-Evicted-Captures"
+
+// withEvicted は、Connect のエラー err に、記録の前に消したスナップショット evicted を載せて返す。消していなければそのまま返す。
+func withEvicted(err error, evicted []string) error {
+	var ce *connect.Error
+	if len(evicted) > 0 && errors.As(err, &ce) {
+		ce.Meta().Set(evictedCapturesHeader, strings.Join(evicted, ","))
+	}
+	return err
+}
+
 func captureSpaceToProto(e usecase.CaptureSpaceEstimate) *uiv1.EstimateCaptureSpaceResponse {
 	return &uiv1.EstimateCaptureSpaceResponse{
 		Components: commonproto.Map(e.Components, captureSpaceComponentToProto),
 		Functions:  commonproto.Map(e.Functions, captureSpaceFunctionToProto),
+		Unreadable: commonproto.Map(e.Unreadable, unreadableToProto),
 	}
 }
 

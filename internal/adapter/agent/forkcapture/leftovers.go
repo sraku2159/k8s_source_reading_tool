@@ -52,7 +52,7 @@ func leftovers(entries []fs.DirEntry) []string {
 		}
 		core, isCore := strings.CutSuffix(name, coreSuffix)
 		bin, isBin := strings.CutSuffix(name, binSuffix)
-		if isCore && !recorded[core] || isBin && !recorded[bin] || strings.HasSuffix(name, metaSuffix+tmpSuffix) {
+		if isCore && !recorded[core] || isBin && !recorded[bin] || strings.Contains(name, metaSuffix+tmpInfix) {
 			out = append(out, name)
 		}
 	}

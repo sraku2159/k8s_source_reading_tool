@@ -28,11 +28,12 @@ var (
 
 // bpf/probe.bpf.c と同じ値。
 const (
-	maxDup = 4
-	nstack = 64
-	maxOps = 256
-	nslots = 256
-	strHdr = 8 // struct strhdr
+	maxDup   = 4
+	maxProgs = 4096
+	nstack   = 64
+	maxOps   = 256
+	nslots   = 256
+	strHdr   = 8 // struct strhdr
 	// recordHead は record の data より前の大きさ（ok まで）。
 	recordHead = 8*3 + 4*2 + 8*3 + 8*(nslots/64)
 	// strArea は record の data のうち文字列の部分の大きさ。
@@ -41,6 +42,10 @@ const (
 
 // MaxPerAddress は、1つのアドレスに置ける観測の数（Set の idx の上限）。
 const MaxPerAddress = maxDup
+
+// MaxProbes は、1つの Objects に置ける観測の数の合計（Set できる数）。1つの定義でも、戻りのアドレスや、呼び出し側に埋め込まれた
+// 箇所の数だけ使う。
+const MaxProbes = maxProgs
 
 // FlagReturnAddress は、呼び出し元への戻りアドレス（x86 はスタックポインタの指す語、arm64 はリンクレジスタ）を読む（関数の
 // 入口と RET のアドレスで使う。フレームポインタをたどるスタックでは、そこで呼び出し元が抜けるため）。

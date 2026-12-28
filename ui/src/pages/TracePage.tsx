@@ -1,5 +1,5 @@
-import { Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
-import { useEffect, useEffectEvent, type CSSProperties, type ReactNode } from "react";
+import { Alert, Anchor, Badge, Button, Code, Grid, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useEffectEvent, useState, type CSSProperties, type ReactNode } from "react";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { Link, useOutlet, useParams, useSearchParams } from "react-router";
 import type { Access, Loss, Result } from "../gen/trace/v1/trace_pb";
@@ -13,7 +13,7 @@ import { snapshotsUrl } from "./snapshot/snapshots";
 import { TakeSnapshot } from "./snapshot/TakeSnapshot";
 import { CaptureMarkList } from "./trace/CaptureMarkList";
 import { PausedRecordingNote } from "./trace/PausedRecordingNote";
-import { InterruptedNote } from "./trace/InterruptedNote";
+import { InterruptedNote, LeftUnfinishedNote } from "./trace/InterruptedNote";
 import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import { RecordingEndNote } from "./trace/RecordingEndNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
@@ -36,6 +36,7 @@ import {
   formatKey,
   formatNumbers,
   describeRestartReason,
+  isLeftOut,
   groupLosses,
   interleaveMarks,
   mergeMarks,
@@ -46,12 +47,14 @@ import {
   unrelatedParam,
 } from "./trace/traceView";
 import { stepNumber } from "./trace/stepNumber";
+import type { TraceState } from "./trace/traceState";
 import type { TraceOutlet } from "./trace/traceOutlet";
 import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
 import { RetentionNote } from "./trace/RetentionNote";
 import { useTrace } from "./trace/useTrace";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 import { FailureAlert } from "../ui/FailureAlert";
+import { TraceFailure } from "./trace/TraceFailure";
 
 /**
  * 1つのトレース。コンポーネントをまたいだ処理のステップを処理の流れの順に並べ、workqueue で1回の処理にまとまった
@@ -88,6 +91,9 @@ const stepPaneStyle: CSSProperties = {
   overflowY: "auto",
 };
 
+/** 保存し終えていないトレースを取り直す間隔（ミリ秒）。バックエンドが保存を試す間隔（usecase の unfinishedRetryInterval）に合わせる。 */
+const leftReloadMs = 30_000;
+
 function TraceBody({ traceId }: { traceId: string }) {
   const { trace, reload } = useTrace(traceId);
   // 開いているステップ（子のページの URL の stepId）。並びの中のその行を目立たせる。
@@ -95,16 +101,38 @@ function TraceBody({ traceId }: { traceId: string }) {
   const recording = trace.state === "loaded" && trace.trace.result === undefined;
   // 終わったトレースでも、終わった理由を出すために一度だけ読む。
   const { status } = useRecording({ active: trace.state === "loaded", once: !recording });
-  // 終わったと分かったときに1回だけ取り直す（状態を読み直すたびには取り直さない）。
+  // 終わったと分かったら取り直す（状態を読み直すたびには取り直さない）。保存し終えていなければ、間隔を置いて取り直す。
   const ended = recording && recordingEnded(traceId, status);
-  const onEnded = useEffectEvent(reload);
+  // 記録が終わったと分かったあとで取り直せたか。それでも結果がなければ、保存し終えていない（バックエンドは、保存を終えてから、
+  // 記録が終わったと答える）。
+  const [reread, setReread] = useState(false);
+  const left = ended && reread;
+  const onEnded = useEffectEvent(() => {
+    void reload().then((read) => {
+      if (read) {
+        setReread(true);
+      }
+    });
+  });
   useEffect(() => {
-    if (ended) {
-      onEnded();
+    if (!ended) {
+      return;
     }
+    onEnded();
+    const timer = setInterval(onEnded, leftReloadMs);
+    return () => clearInterval(timer);
   }, [ended]);
   const step = useOutlet({ trace } satisfies TraceOutlet);
-  const summary = <TraceSummary trace={trace} reload={reload} selected={stepId} status={status} traceId={traceId} />;
+  const summary = (
+    <TraceSummary
+      trace={trace}
+      reload={() => void reload()}
+      selected={stepId}
+      status={status}
+      left={left}
+      traceId={traceId}
+    />
+  );
   if (!step) {
     return summary;
   }
@@ -123,15 +151,23 @@ function TraceSummary({
   reload,
   selected,
   status,
+  left,
   traceId,
-}: ReturnType<typeof useTrace> & { selected: string | undefined; status: RecordingStatus; traceId: string }) {
+}: {
+  trace: TraceState;
+  reload: () => void;
+  selected: string | undefined;
+  status: RecordingStatus;
+  left: boolean;
+  traceId: string;
+}) {
   const [params] = useSearchParams();
   const showUnrelated = params.get(unrelatedParam) === "show";
   switch (trace.state) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <FailureAlert failure={trace.failure} />;
+      return <TraceFailure failed={trace} />;
     case "loaded":
       return (
         <Stack gap="md">
@@ -141,6 +177,7 @@ function TraceSummary({
             view={buildTraceView(trace.trace, { showUnrelated })}
             reload={reload}
             selected={selected}
+            left={left}
             recordingNow={status.state === "recording" && status.traceId === traceId}
             end={endOf(traceId, status)}
           />
@@ -156,6 +193,8 @@ interface TraceContentProps {
   selected: string | undefined;
   /** このトレースを今記録しているか。記録が最後まで終わらなかったトレースは、結果がなくても記録していない。 */
   recordingNow: boolean;
+  /** 記録は終わったのに、結果を保存し終えていないか。 */
+  left: boolean;
   /** このトレースの記録の終わり。分からなければ undefined（前に記録したトレースなど）。 */
   end: RecordingEnd | undefined;
 }
@@ -179,7 +218,7 @@ function FinishedTime({ startedAt, result }: { startedAt: Timestamp | undefined;
   );
 }
 
-function TraceContent({ trace, view, reload, selected, recordingNow, end }: TraceContentProps) {
+function TraceContent({ trace, view, reload, selected, recordingNow, left, end }: TraceContentProps) {
   const op = operationLabel(trace.header?.object?.operation);
   return (
     <>
@@ -191,7 +230,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
           <time>{formatDateTime(trace.header?.startedAt)}</time>
         </Text>
         <Text size="sm" span>
-          <RecordingBadge state={recordingStateOf(trace.result)}>
+          <RecordingBadge state={recordingStateOf(trace.result, left)}>
             <FinishedTime startedAt={trace.header?.startedAt} result={trace.result} />
           </RecordingBadge>
         </Text>
@@ -205,10 +244,12 @@ function TraceContent({ trace, view, reload, selected, recordingNow, end }: Trac
       {recordingNow ? <PausedRecordingNote linkToStop /> : null}
       {end ? <RecordingEndNote end={end} /> : null}
       {trace.result?.submitFailure ? <SubmitFailureNote failure={trace.result.submitFailure} /> : null}
-      {trace.result?.interrupted ? <InterruptedNote result={trace.result} /> : null}
-      {view.recording ? <TakeSnapshot onDone={reload} linkToList /> : null}
+      {trace.result?.interrupted ? <InterruptedNote result={trace.result} endKnown={end !== undefined} /> : null}
+      {left ? <LeftUnfinishedNote /> : null}
+      {view.recording && !left ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />
+      <LeftOutNote restarts={trace.restarts} />
       <UnplacedProbesNote trace={trace} />
       <MissingValuesNote header={trace.header} />
       <UnrelatedToggle view={view} submitted={Boolean(trace.header?.object?.name)} origin={originOf(trace)} />
@@ -501,8 +542,8 @@ function AccessItem({ access, unrelated }: { access: Access; unrelated?: boolean
 }
 
 /**
- * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたことの通知。この位置の前後で、その
- * コンポーネントの観測に抜けがある。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
+ * ステップの並びの中の、追跡の方式か接続の観測が溜めきれずにイベントを捨てたか、通信が切れるなどで、すべて届いたかを
+ * 確かめられなかったことの通知。この位置の前後で、そのコンポーネントの観測に抜けがあるとみなす。続けて捨てたものを1行にまとめたとき（groupLosses）は、until が最後の時刻。
  */
 function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
   const text = describeLoss(loss);
@@ -524,9 +565,27 @@ function LossItem({ loss, until }: { loss: Loss; until?: Timestamp }) {
         </>
       ) : null}
       <Text span size="sm">
-        {loss.component} の{text}。追跡が追いつかずに捨てたので、この前後の {loss.component} の観測に抜けがあります
+        {loss.component} の{text}
+        。追跡が追いつかずに捨てたか、すべて届いたかを確かめられないまま追跡が終わりました。この前後の {
+          loss.component
+        }{" "}
+        の観測には抜けがあると考えてください
       </Text>
     </Row>
+  );
+}
+
+/**
+ * 記録の途中に起動し直して、そこから先が記録に入っていないコンポーネント。並びの中のマークだけでは気づきにくいので、並びの前に出す。
+ * なければ何も出さない。
+ */
+function LeftOutNote({ restarts }: { restarts: readonly RestartMarkRow[] }) {
+  const names = [...new Set(restarts.filter(isLeftOut).map((m) => m.component))];
+  return names.length === 0 ? null : (
+    <Alert color="warning" title="途中から記録に入っていないコンポーネントがあります">
+      記録の途中に {names.join("、")}{" "}
+      をビルドし直したか、クラスタを起動し直しました。新しいプロセスは、ソースや設定値が記録を始めたときと違うことがあるので、そのステップはこのトレースに入っていません。続きを読むには、いまのプロセスで記録を始めてください。
+    </Alert>
   );
 }
 
@@ -546,8 +605,18 @@ function RestartMarkItem({ mark }: { mark: RestartMarkRow }) {
         </>
       ) : null}
       <Text span size="sm">
-        {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
-        のステップは、新しいプロセスのものです
+        {isLeftOut(mark) ? (
+          <>
+            {mark.component}{" "}
+            を起動し直しました（ビルドし直したか、クラスタを起動し直したため）。新しいプロセスのステップは、このトレースに入っていません。ここから後に{" "}
+            {mark.component} のステップがなくても、動いていなかったとは限りません
+          </>
+        ) : (
+          <>
+            {mark.component} を起動し直しました{reason ? `（${reason}）` : ""}。ここから後の {mark.component}{" "}
+            のステップは、新しいプロセスのものです
+          </>
+        )}
       </Text>
     </Row>
   );

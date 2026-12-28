@@ -2,7 +2,7 @@
 // 画面で送ったものは kubectl でクラスタの中身を確かめ、後片付けも kubectl で行う。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { parse } from "yaml";
-import { call } from "./support/api";
+import { call, cleanUpStep } from "./support/api";
 import { kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { namePrefix } from "./support/env";
@@ -25,6 +25,7 @@ import {
   shownHover,
 } from "./support/submit";
 import { getTrace, mentions, submitWithoutRecording, waitForTraceOf, waitIdle } from "./support/trace";
+import { rpc } from "./support/rpc";
 
 const deploymentKind = "apps/v1 Deployment";
 
@@ -36,7 +37,7 @@ const createdCrds: string[] = [];
 
 test.afterEach(async ({ request }) => {
   // 記録の途中に消すと、その記録に入るので、記録が終わってから消す。
-  await waitIdle(request);
+  await cleanUpStep(() => waitIdle(request));
   deleteDeployments(created.splice(0));
   for (const crd of createdCrds.splice(0)) {
     kubectl(["delete", "crd", crd, "--ignore-not-found", "--wait=false"]);
@@ -46,8 +47,8 @@ test.afterEach(async ({ request }) => {
 /** Deployment を記録しないで作っておく（更新と削除の行の用意）。 */
 async function prepareDeployment(request: APIRequestContext, name: string): Promise<void> {
   await waitIdle(request);
-  await submitWithoutRecording(request, "create", deployment(name));
   created.push(name);
+  await submitWithoutRecording(request, "create", deployment(name));
 }
 
 /** kubectl で読んだ Deployment の replicas と、最初のコンテナの image。 */
@@ -74,8 +75,8 @@ test("Deployment のテンプレートを選び、YAML を編集して送信す�
   await expect(formField(page, "metadata.name")).toHaveValue(name);
 
   await chooseOperation(page, "作成");
-  await pressSubmit(page, "作成");
   created.push(name);
+  await pressSubmit(page, "作成");
 
   // kubectl get -o yaml で、編集した内容のオブジェクトが作られたことを確かめる。
   expect(deploymentSpec(name)).toEqual({ replicas: 2, image: "registry.k8s.io/pause:3.10" });
@@ -271,13 +272,12 @@ async function waitKind(request: APIRequestContext, group: string): Promise<void
       async () => {
         const { kinds = [] } = await call<{ kinds?: { group?: string; kind?: string }[] }>(
           request,
-          "ObjectService",
-          "ListKinds",
+          rpc("ObjectService", "ListKinds"),
         );
         if (!kinds.some((k) => k.group === group && k.kind === "Widget")) {
           return false;
         }
-        const res = await call(request, "ObjectService", "GetKind", { kind });
+        const res = await call(request, rpc("ObjectService", "GetKind", { kind }));
         return JSON.stringify(res).includes("Size of the widget");
       },
       { timeout: 2 * 60_000, intervals: [2_000, 5_000] },
@@ -293,8 +293,8 @@ test("CRD を送信し、その CR をテンプレートから作成する", asy
 
   // CRD を送信する（画面と同じ SubmitObject で送る。CRD の作成の記録は確かめないので、記録しないで送る）。
   await waitIdle(request);
-  await submitWithoutRecording(request, "create", widgetCrd(group));
   createdCrds.push(`widgets.${group}`);
+  await submitWithoutRecording(request, "create", widgetCrd(group));
   await waitKind(request, group);
 
   // CR をテンプレートから作る。テンプレートには必須の spec.size が入っている。

@@ -423,8 +423,8 @@ func (s *failingStore) AppendStep(context.Context, domain.TraceID, domain.Step, 
 	return errors.New("disk full")
 }
 
-// ステップを保存できなかったら、取りこぼしを隠さないよう、トレースを完了せずにエラーを返す。
-func TestRecordDoesNotFinishWhenAppendFails(t *testing.T) {
+// ステップを保存できなかったら、エラーを返し、トレースは、取りこぼしを隠さないよう、途中で終わったものとして完了する。
+func TestRecordFinishesAsInterruptedWhenAppendFails(t *testing.T) {
 	ctx := context.Background()
 	tracer := tracerfake.New(kcmProcess)
 	store := &failingStore{Store: storefake.New()}
@@ -442,8 +442,8 @@ func TestRecordDoesNotFinishWhenAppendFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tr.Result != nil {
-		t.Error("trace was finished although steps were not stored")
+	if tr.Result == nil || !tr.Result.Interrupted {
+		t.Errorf("result = %+v, want an interrupted one", tr.Result)
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()

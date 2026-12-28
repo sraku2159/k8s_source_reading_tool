@@ -2,9 +2,9 @@
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
 import { editorIn, readCenter } from "../e2e/tests/readScreen";
-import { call, submit } from "./support/api";
+import { call, cleanUp, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
-import { openSettings } from "./support/component";
+import { openSettings, rebuildOnPage, rebuildTimeoutMs } from "./support/component";
 import {
   deleteDeployments,
   etcdTxnFn,
@@ -14,7 +14,6 @@ import {
   syncDeploymentFn,
   topArgText,
   traceUrl,
-  tryCall,
   waitNoRecording,
   waitStopMatching,
 } from "./support/detail";
@@ -26,6 +25,7 @@ import { goplsTimeoutMs } from "./support/source";
 import { chooseOperation, openKind, pressSubmit, replaceEditorLine, submitResult } from "./support/submit";
 import { recording } from "./support/trace";
 import { diskVersions } from "./support/versions";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 const deploymentKind = "apps/v1 Deployment";
@@ -82,7 +82,7 @@ test("[134][136] トレースの一覧で記録を始めて終えると、終わ
     await expect(note).not.toContainText("エラーが起きた");
     await openFinishedTrace(page, traceId);
   } finally {
-    await tryCall(request, "TraceService", "StopRecording");
+    await stopRecording(request);
   }
   expect(errors).toEqual([]);
 });
@@ -153,7 +153,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
   test.setTimeout(15 * 60_000);
   const errors = collectErrors(page);
   const id = testName("wrong-expr");
-  const { traceId = "" } = await call<{ traceId?: string }>(request, "TraceService", "StartRecording");
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
   try {
     await page.goto(`/components/${kcm}/probes`);
     await addProbe(page, id, helperFn, [["wrong", "d.NoSuchField"]]);
@@ -188,9 +188,7 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
         async () => {
           const res = await call<{ trace?: { steps?: { probe?: string; extracted?: Record<string, string> }[] } }>(
             request,
-            "TraceService",
-            "GetTrace",
-            { id: traceId, includeUnrelated: true },
+            rpc("TraceService", "GetTrace", { id: traceId, includeUnrelated: true }),
           );
           return res.trace?.steps?.some((s) => s.probe === id && s.extracted?.name === name) ?? false;
         },
@@ -198,9 +196,35 @@ test("[103][104][100][150] 記録の途中に読めない式の定義を足す�
       )
       .toBe(true);
   } finally {
-    await tryCall(request, "TraceService", "StopRecording");
-    await tryCall(request, "ProbeService", "RemoveProbe", { component: kcm, id });
+    await stopRecording(request);
+    await cleanUp(request, rpc("ProbeService", "RemoveProbe", { component: kcm, id }));
   }
+  expect(errors).toEqual([]);
+});
+
+test("記録の途中にビルドし直したコンポーネントは記録に入らないことを、押す前と、トレースに出す", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(rebuildTimeoutMs + 5 * 60_000);
+  const errors = collectErrors(page);
+  const scheduler = "kube-scheduler";
+  const region = await openSettings(page, scheduler);
+  await expect(page.getByLabel("記録への影響")).toHaveCount(0);
+  const { traceId = "" } = await call<{ traceId?: string }>(request, rpc("TraceService", "StartRecording"));
+  try {
+    await expect(page.getByLabel("記録への影響")).toContainText("この記録には入りません");
+    await rebuildOnPage(region);
+  } finally {
+    await stopRecording(request);
+    await waitRunning(request);
+  }
+  await page.goto(traceUrl(traceId));
+  const note = page.getByRole("alert").filter({ hasText: "途中から記録に入っていないコンポーネントがあります" });
+  await expect(note).toContainText(scheduler);
+  await expect(page.getByRole("listitem", { name: `${scheduler} の起動し直し` })).toContainText(
+    "新しいプロセスのステップは、このトレースに入っていません",
+  );
   expect(errors).toEqual([]);
 });
 

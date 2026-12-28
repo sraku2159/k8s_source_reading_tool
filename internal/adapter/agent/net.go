@@ -19,7 +19,7 @@ type NetAPI interface {
 	AttachNet(ctx context.Context, component domain.ComponentName) (NetID, error)
 	// NetEvents は port.NetSession.Events のチャネルを返す。チャネルは DetachNet で閉じる。ctx は TraceEvents と同じ。
 	// 読まなかった観測はアタッチの中に残り、溜めきれない分は NetObserver が Lost で知らせる。
-	NetEvents(ctx context.Context, id NetID) (<-chan domain.NetEvent, error)
+	NetEvents(ctx context.Context, id NetID) (Feed[domain.NetEvent], error)
 	// DetachNet は port.NetSession.Detach をして、ID を忘れる。
 	DetachNet(ctx context.Context, id NetID) error
 }
@@ -40,12 +40,12 @@ func (a *Agent) AttachNet(ctx context.Context, component domain.ComponentName) (
 }
 
 // NetEvents は NetAPI を満たす。
-func (a *Agent) NetEvents(_ context.Context, id NetID) (<-chan domain.NetEvent, error) {
+func (a *Agent) NetEvents(_ context.Context, id NetID) (Feed[domain.NetEvent], error) {
 	s, err := a.nets.get(id)
 	if err != nil {
-		return nil, err
+		return Feed[domain.NetEvent]{}, err
 	}
-	return s.Events(), nil
+	return Feed[domain.NetEvent]{C: s.Events()}, nil
 }
 
 // DetachNet は NetAPI を満たす。

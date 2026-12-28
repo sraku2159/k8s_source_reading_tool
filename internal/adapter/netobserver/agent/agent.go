@@ -5,13 +5,14 @@ package agent
 import (
 	"context"
 	"fmt"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていない観測を溜める数（boxagent.OpenStream）。
+// bufferSize は、エージェントから受け取って、まだ読まれていない観測を溜める数（boxagent.Attachment）。
 const bufferSize = 64
 
 // Observer は port.NetObserver を満たす。
@@ -40,9 +41,15 @@ func (o *Observer) Attach(ctx context.Context, component domain.ComponentName) (
 	if err != nil {
 		return nil, boxagent.InComponent(component, err)
 	}
-	stream, err := boxagent.OpenStream(ctx, bufferSize,
-		func(ctx context.Context) (<-chan domain.NetEvent, error) { return a.NetEvents(ctx, id) },
-		func(ctx context.Context) error { return a.DetachNet(ctx, id) })
+	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.NetEvent]{
+		Open:   func(ctx context.Context) (boxagent.Feed[domain.NetEvent], error) { return a.NetEvents(ctx, id) },
+		Detach: func(ctx context.Context) error { return a.DetachNet(ctx, id) },
+		Buffer: bufferSize,
+		Lost: func() domain.NetEvent {
+			lost := domain.LostUncounted(component, time.Now())
+			return domain.NetEvent{Lost: &lost}
+		},
+	})
 	if err != nil {
 		return nil, boxagent.InComponent(component, err)
 	}

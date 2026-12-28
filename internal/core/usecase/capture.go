@@ -27,13 +27,32 @@ type DetailedFunctionLister interface {
 // captureRun は、1回の記録でアタッチしたスナップショットのアタッチ（port.CaptureSession）と、届いたマークを持つ。
 // スナップショットは記録の付け足しで、アタッチや計画に失敗しても記録は止めない（スナップショットを取らなかったマークを残す）。
 type captureRun struct {
-	sessions []port.CaptureSession
-	wg       sync.WaitGroup
+	// sessions は、アタッチしたもの（終わったプロセスのものは、closeEnded が除いて外す）。tried は、アタッチを試したプロセス（失敗した
+	// ものも含む）。同じプロセスの起動が二度知らされても、取らなかったマークを重ねない。どちらも、記録の途中にアタッチすることがあるので、追跡のセッションと同じく Recording.mu で守る。
+	sessions []captureAttachment
+	tried    []domain.Process
 
+	// closing は、終わったプロセスのアタッチを外している途中の goroutine（closeEnded）。Recording.mu を持って、Stop を始める前に足す。
+	closing sync.WaitGroup
+
+	// mu は、下のものを守る。
 	mu    sync.Mutex
 	marks []domain.CaptureMark
 	skips []domain.CaptureSkipMark
+	// closeErrs は、終わったプロセスのアタッチを外せなかったエラー。通知がすべて届いたか分からないので、close が返す。
+	closeErrs []error
 }
+
+// captureAttachment は、component のプロセス1つへのスナップショットのアタッチ。done は、通知を読み終えたら閉じる。
+type captureAttachment struct {
+	port.CaptureSession
+	component domain.ComponentName
+	done      chan struct{}
+}
+
+// captureSettleLimit は、起動し直したプロセスにアタッチする前に、終わったプロセスのスナップショットの保存を待つ上限。待っている
+// あいだ、起動し直すコンポーネントは動き出さないので、短くする。1つの保存は 0.1 秒ほど（docs/decisions/0019-detailed-functions.md）。
+const captureSettleLimit = 5 * time.Second
 
 // captureTarget は、スナップショットを取るプロセスと、そのプロセスでスナップショットを取る関数。
 type captureTarget struct {
@@ -96,44 +115,161 @@ func capturePlan(fns []domain.DetailedFunction, maxBytes int64) domain.CapturePl
 	return plan
 }
 
-// startCaptures は、targets のうち詳しく記録する関数があるプロセスにアタッチしてスナップショットを取る計画を渡す。
-// captures か detailed が nil なら何もしない。失敗は記録を止めず、関数ごとにスナップショットを取らなかったマークを残す。
-func (r *Recorder) startCaptures(ctx context.Context, targets []Target) *captureRun {
-	run := &captureRun{}
-	if r.captures == nil || r.detailed == nil {
-		return run
+// remainingFunctions は、fns の回数（domain.DetailedFunction.CaptureLimit）から、同じ記録でもう取ったスナップショット marks の数を
+// 引いて返す。残りのない関数は除く。回数は1回の記録で数えるので、起動し直したプロセスで数え直さない。純粋な関数。
+func remainingFunctions(fns []domain.DetailedFunction, marks []domain.CaptureMark) []domain.DetailedFunction {
+	taken := map[domain.DetailedFunctionKey]int{}
+	for _, m := range marks {
+		taken[domain.DetailedFunctionKey{Component: m.Component, Function: m.Function}]++
 	}
-	ts := captureTargets(targets, r.detailed.List())
+	var out []domain.DetailedFunction
+	for _, f := range fns {
+		if f.Limit = f.CaptureLimit() - taken[f.Key()]; f.Limit > 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// withRemaining は、ts の関数を remainingFunctions のものにし、取る関数のなくなったものを除いて返す。純粋な関数。
+func withRemaining(ts []captureTarget, marks []domain.CaptureMark) []captureTarget {
+	var out []captureTarget
+	for _, t := range ts {
+		if t.functions = remainingFunctions(t.functions, marks); len(t.functions) > 0 {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// capture は、targets のうち詳しく記録する関数があるプロセスにアタッチして、スナップショットを取る計画を渡す。記録を始めるときと、
+// 記録の途中に起動し直したプロセスにアタッチするときに呼ぶ。回数は同じ記録でもう取った分を、大きさの上限は残している
+// スナップショットの分を引いた残りにする。どちらも正しく引けるように、同じコンポーネントの終わったプロセスのスナップショットの保存が
+// 終わるのを先に待つ（closeEnded）。Recorder に Captures がなければ何もしない。一度試したプロセスと、Stop を始めた
+// あとでは何もしない。失敗は記録を止めず、関数ごとにスナップショットを取らなかったマークを残す。
+func (rec *Recording) capture(ctx context.Context, targets []Target) {
+	r := rec.r
+	if r.captures == nil {
+		return
+	}
+	ts := rec.untried(captureTargets(targets, rec.detailed))
 	if len(ts) == 0 {
-		return run
+		return
 	}
-	stored, err := r.captures.List(ctx)
+	rec.closeEnded(ctx, ts)
+	marks, _ := rec.captures.result()
+	if ts = withRemaining(ts, marks); len(ts) == 0 {
+		return
+	}
+	stored, _, err := domain.SplitUnreadable(r.captures.List(ctx)) // 目録を読めないものも、大きさは stored に入っている。
 	if err != nil {
 		for _, t := range ts {
-			run.skipAll(t, r.now(), domain.CaptureFailed)
+			rec.captures.skipAll(t, r.now(), domain.CaptureFailed)
 		}
-		return run
+		return
 	}
 	budgets := captureBudgets(ts, stored, r.captureBudget)
 	for _, t := range ts {
 		remaining := budgets[t.process.Component]
 		if remaining <= 0 {
-			run.skipAll(t, r.now(), domain.CaptureOverBudget)
+			rec.captures.skipAll(t, r.now(), domain.CaptureOverBudget)
 			continue
 		}
-		s, err := r.captures.Capture(ctx, t.process)
+		s, err := r.attachCapture(ctx, t, remaining)
 		if err != nil {
-			run.skipAll(t, r.now(), domain.CaptureFailed)
+			rec.captures.skipAll(t, r.now(), domain.CaptureFailed)
 			continue
 		}
-		if err := s.SetPlan(ctx, capturePlan(t.functions, remaining)); err != nil {
-			_ = s.Close(context.WithoutCancel(ctx))
-			run.skipAll(t, r.now(), domain.CaptureFailed)
-			continue
+		if !rec.followCapture(s, t.process.Component) {
+			_ = s.Close(context.WithoutCancel(ctx)) // 記録はもう終わるので、外せなくても知らせる先がない。
 		}
-		run.follow(s, t.process.Component)
 	}
-	return run
+}
+
+// untried は、ts のうちまだアタッチを試していないプロセスのものを返し、試したことにする。Stop を始めていれば何も返さない。
+func (rec *Recording) untried(ts []captureTarget) []captureTarget {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.closed {
+		return nil
+	}
+	var out []captureTarget
+	for _, t := range ts {
+		if !slices.Contains(rec.captures.tried, t.process) {
+			rec.captures.tried = append(rec.captures.tried, t.process)
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// closeEnded は、ts のコンポーネントにもうあるアタッチを外し、当たっていたスナップショットの保存が終わって、通知を読み終えるまで、
+// captureSettleLimit を上限に待つ。上限が過ぎても、外すのと通知を読むのは裏で続け、あとから届いたスナップショットもマークにする（終わるのは
+// close が待つ）。Cluster はコンポーネントごとにプロセスを1つだけ動かし、前のものを止めてから次を起動するので、
+// 新しいプロセスにアタッチするときには、前のアタッチのプロセスはもうない。終わるのを待つだけにしないのは、デバッガが付いていて
+// スナップショットを止めていたアタッチは、プロセスが終わっても閉じないため。
+func (rec *Recording) closeEnded(ctx context.Context, ts []captureTarget) {
+	rec.mu.Lock()
+	if rec.closed {
+		rec.mu.Unlock()
+		return
+	}
+	var ended, kept []captureAttachment
+	for _, s := range rec.captures.sessions {
+		if slices.ContainsFunc(ts, func(t captureTarget) bool { return t.process.Component == s.component }) {
+			ended = append(ended, s)
+		} else {
+			kept = append(kept, s)
+		}
+	}
+	rec.captures.sessions = kept
+	for _, s := range ended {
+		rec.captures.closing.Go(func() { rec.captures.closeEnded(context.WithoutCancel(ctx), s, &rec.r.left) })
+	}
+	rec.mu.Unlock()
+	settled, cancel := context.WithTimeout(ctx, captureSettleLimit)
+	defer cancel()
+	for _, s := range ended {
+		select {
+		case <-s.done:
+		case <-settled.Done():
+			return
+		}
+	}
+}
+
+// closeEnded は、終わったプロセスのアタッチ s を外し、残りの通知を読み終える。外せなければ、left に残し、そのエラーを覚える。
+func (run *captureRun) closeEnded(ctx context.Context, s captureAttachment, left *leftAttachments) {
+	if err := s.Close(ctx); err != nil {
+		left.add(captureDetacher{s.CaptureSession})
+		run.mu.Lock()
+		run.closeErrs = append(run.closeErrs, fmt.Errorf("close the capture of the ended %s: %w", s.component, err))
+		run.mu.Unlock()
+	}
+	<-s.done
+}
+
+// followCapture は、s の通知を読んでマークにする読み手を始める。Stop を始めていれば始めずに false を返す。
+func (rec *Recording) followCapture(s port.CaptureSession, component domain.ComponentName) bool {
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.closed {
+		return false
+	}
+	rec.captures.follow(s, component)
+	return true
+}
+
+// attachCapture は、t のプロセスにアタッチし、大きさの上限が maxBytes の計画を渡す。計画を渡せなければ外してエラーを返す。
+func (r *Recorder) attachCapture(ctx context.Context, t captureTarget, maxBytes int64) (port.CaptureSession, error) {
+	s, err := r.captures.Capture(ctx, t.process)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.SetPlan(ctx, capturePlan(t.functions, maxBytes)); err != nil {
+		return nil, r.left.detachAfter(ctx, captureDetacher{s}, err)
+	}
+	return s, nil
 }
 
 // skipAll は、t の関数ごとにスナップショットを取らなかったマークを残す。
@@ -145,12 +281,12 @@ func (run *captureRun) skipAll(t captureTarget, at time.Time, reason domain.Capt
 	}
 }
 
-// follow は、s の通知を読んでマークにする読み手を始める。
+// follow は、s の通知を読んでマークにする読み手を始める。Recording.mu を持って、Stop を始める前に呼ぶ。
 func (run *captureRun) follow(s port.CaptureSession, component domain.ComponentName) {
-	run.sessions = append(run.sessions, s)
-	run.wg.Add(1)
+	done := make(chan struct{})
+	run.sessions = append(run.sessions, captureAttachment{CaptureSession: s, component: component, done: done})
 	go func() {
-		defer run.wg.Done()
+		defer close(done)
 		for e := range s.Events() {
 			run.add(component, e)
 		}
@@ -173,16 +309,31 @@ func (run *captureRun) add(component domain.ComponentName, e domain.CaptureEvent
 	}
 }
 
-// close は、すべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外す。
-func (run *captureRun) close(ctx context.Context) error {
+// result は、いままでに届いたマークのコピーを返す。
+func (run *captureRun) result() ([]domain.CaptureMark, []domain.CaptureSkipMark) {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return slices.Clone(run.marks), slices.Clone(run.skips)
+}
+
+// close は、sessions をすべてデタッチし、残りの通知を読み終える。外すのに失敗しても残りは外し、失敗したものは left に残す。記録の途中に外し始めたもの
+// （closeEnded）が終わるのも待ち、そのエラーも返す。sessions は、Stop を始めたあとに Recording.mu を持って写した run.sessions
+// （そのあとは増えない）。
+func (run *captureRun) close(ctx context.Context, sessions []captureAttachment, left *leftAttachments) error {
 	var errs []error
-	for _, s := range run.sessions {
+	for _, s := range sessions {
 		if err := s.Close(ctx); err != nil {
+			left.add(captureDetacher{s.CaptureSession})
 			errs = append(errs, fmt.Errorf("close capture: %w", err))
 		}
 	}
-	run.wg.Wait()
-	return errors.Join(errs...)
+	for _, s := range sessions {
+		<-s.done
+	}
+	run.closing.Wait()
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return errors.Join(append(errs, run.closeErrs...)...)
 }
 
 // linkCaptureMarks は、マークごとに同じ呼び出しを観測したステップ（domain.LinkCaptureStep）を入れ、At の順に並べて

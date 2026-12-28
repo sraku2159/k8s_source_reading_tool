@@ -1,6 +1,7 @@
 package usecasetest_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	factfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/factsource/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 )
 
@@ -247,5 +249,71 @@ func TestStartPassesTheEnvironment(t *testing.T) {
 				t.Errorf("launch arguments = %+v, want %+v", got, c.state)
 			}
 		})
+	}
+}
+
+// checkedStart は、コンポーネントを起動する直前に check を呼ぶ port.ProcessSupervisor。
+type checkedStart struct {
+	port.ProcessSupervisor
+	check func(domain.ComponentName)
+}
+
+func (s checkedStart) Start(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	s.check(name)
+	return s.ProcessSupervisor.Start(ctx, name)
+}
+
+// ビルドし直して起動し直すとき、状態で知らせる設定値は、前のプロセスを止め終わるまでは前のもので、起動する前に新しくなる（起動の
+// 途中の状態も、新しいプロセスのものとして知らせる）。止められなければ、動いている前のプロセスのもののままにする。
+func TestLaunchArgsFollowTheRunningProcess(t *testing.T) {
+	ctx := testContext(t)
+	h := newHarness(t)
+	parts := newSwitchable(h)
+	if _, err := h.start(ctx, domain.SourceSpec{Location: upstream, Ref: "master"}); err != nil {
+		t.Fatal(err)
+	}
+	verbosity := func() string {
+		t.Helper()
+		list, err := h.cluster.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list, func(e usecase.ComponentStateEvent) bool { return e.Component == string(kcm) })
+		if list[i].LaunchArgs == nil || list[i].LaunchArgs.Settings == nil {
+			return ""
+		}
+		return list[i].LaunchArgs.Settings.Flags["v"]
+	}
+	rebuild := func(v string) error {
+		_, err := h.cluster.Rebuild(ctx, kcm, domain.Settings{Flags: map[string]string{"v": v}})
+		return err
+	}
+	if err := rebuild("3"); err != nil {
+		t.Fatal(err)
+	}
+
+	atStop, atStart := "not stopped", "not started"
+	watched := h.config
+	watched.Processes = checkedStop{
+		ProcessSupervisor: checkedStart{h.config.Processes, func(domain.ComponentName) { atStart = verbosity() }},
+		check:             func(domain.ComponentName) { atStop = verbosity() },
+	}
+	restore := parts.use(watched)
+	if err := rebuild("4"); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	if atStop != "3" || atStart != "4" || verbosity() != "4" {
+		t.Errorf("the settings said --v=%s before the stop, --v=%s before the start and --v=%s after it, want 3, 4 and 4", atStop, atStart, verbosity())
+	}
+
+	broken := h.config
+	broken.Processes = &switchedStop{ProcessSupervisor: h.config.Processes, broken: true}
+	parts.use(broken)
+	if err := rebuild("5"); !errors.Is(err, errDisk) {
+		t.Fatalf("Rebuild = %v, want the failure to stop", err)
+	}
+	if got := verbosity(); got != "4" {
+		t.Errorf("the settings said --v=%s while the process of --v=4 still runs", got)
 	}
 }

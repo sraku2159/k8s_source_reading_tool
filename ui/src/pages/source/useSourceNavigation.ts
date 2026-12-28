@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError } from "./source";
@@ -30,8 +30,8 @@ export type Navigation =
 
 /**
  * component の path の中で選んだ識別子から、定義、実装、呼び出し元を探す。定義が1つだけなら、一覧を出さずに
- * onOpen でそのまま開く。reset で結果を消す。blocked は、開いたソースで検索を使えない理由
- * （whyNoNavigation）で、あれば探さずに理由を出す。
+ * onOpen でそのまま開く。reset で結果を消す。探しているあいだに、別のものを探すか、reset するか、部品がなくなったら、前の要求は
+ * やめて、その答えは使わない。blocked は、開いたソースで検索を使えない理由（whyNoNavigation）で、あれば探さずに理由を出す。
  */
 export function useSourceNavigation(
   component: string,
@@ -42,22 +42,31 @@ export function useSourceNavigation(
   const { sources } = useApi();
   const traceId = useSourceTrace();
   const [nav, setNav] = useState<Navigation>({ state: "idle" });
+  const pending = useRef<AbortController>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
   const find = (kind: NavigationKind, sel: SourceSelection) => {
+    pending.current?.abort();
     if (blocked !== undefined) {
       setNav({ state: "failed", failure: plainNotice(blocked) });
       return;
     }
     const position = { path, line: BigInt(sel.line), column: BigInt(sel.column) };
     const { action, noun } = navigationWords[kind];
+    const controller = new AbortController();
+    const { signal } = controller;
+    pending.current = controller;
     setNav({ state: "loading" });
     const request = {
-      definition: () => sources.findDefinition({ component, position, traceId }),
-      implementations: () => sources.findImplementations({ component, position, traceId }),
-      callers: () => sources.findCallers({ component, position, traceId }),
+      definition: () => sources.findDefinition({ component, position, traceId }, { signal }),
+      implementations: () => sources.findImplementations({ component, position, traceId }, { signal }),
+      callers: () => sources.findCallers({ component, position, traceId }, { signal }),
     }[kind]();
     request.then(
       ({ links }) => {
+        if (signal.aborted) {
+          return;
+        }
         // 定義が1つだけなら、そのまま開く。
         if (kind === "definition" && links.length === 1 && links[0]) {
           setNav({ state: "idle" });
@@ -66,10 +75,17 @@ export function useSourceNavigation(
         }
         setNav({ state: "loaded", title: `${sel.name} の${noun}`, links });
       },
-      (err: unknown) => setNav({ state: "failed", failure: describeSourceError(action, err) }),
+      (err: unknown) => {
+        if (!signal.aborted) {
+          setNav({ state: "failed", failure: describeSourceError(action, err) });
+        }
+      },
     );
   };
 
-  const reset = () => setNav({ state: "idle" });
+  const reset = () => {
+    pending.current?.abort();
+    setNav({ state: "idle" });
+  };
   return { nav, find, reset };
 }

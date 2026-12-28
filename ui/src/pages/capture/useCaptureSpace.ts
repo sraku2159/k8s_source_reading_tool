@@ -1,11 +1,15 @@
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { type Loadable, useReloadable } from "../../api/loadable";
-import type { CaptureSpaceComponent, CaptureSpaceFunction } from "../../gen/ui/v1/ui_pb";
+import type { CaptureSpaceComponent, CaptureSpaceFunction, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { describeCaptureError } from "./captures";
 
-/** 次の記録で要るスナップショットの量の見積もりの状態。 */
-export type CaptureSpace = Loadable<{ components: CaptureSpaceComponent[]; functions: CaptureSpaceFunction[] }>;
+/** 次の記録で要るスナップショットの量の見積もりの状態。unreadable は、読めないゴールとトレース。あれば、何も消さない。 */
+export type CaptureSpace = Loadable<{
+  components: CaptureSpaceComponent[];
+  functions: CaptureSpaceFunction[];
+  unreadable: Unreadable[];
+}>;
 
 const failure = (err: unknown) => describeCaptureError("スナップショットの空きの見積もり", err);
 
@@ -19,7 +23,7 @@ export function useCaptureSpace(goalId = ""): { space: CaptureSpace; reload: () 
     (signal: AbortSignal) =>
       captures
         .estimateCaptureSpace({ goalId }, { signal })
-        .then((res) => ({ components: res.components, functions: res.functions })),
+        .then((res) => ({ components: res.components, functions: res.functions, unreadable: res.unreadable })),
     [captures, goalId],
   );
   const { value, reload } = useReloadable(fetch, failure);

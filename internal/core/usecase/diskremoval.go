@@ -24,10 +24,14 @@ const (
 	KeepUnknown DiskKeep = "unknown"
 	// KeepGoalSource は、ゴールに結んだトレースのソースなので、取り出したソースを残すこと。ビルドのキャッシュは消せる。
 	KeepGoalSource DiskKeep = "goal-source"
+	// KeepUnreadable は、読めないゴールかトレースがあり、ゴールに結んだトレースのソースかを確かめられないので、取り出したソースを
+	// 残すこと。ビルドのキャッシュは消せる。
+	KeepUnreadable DiskKeep = "unreadable"
 )
 
-// keepOf は、v の消さずに残すものを決める（純粋な関数）。known は DiskReport.ComponentsKnown。
-func keepOf(v DiskVersion, known bool) DiskKeep {
+// keepOf は、v の消さずに残すものを決める（純粋な関数）。known は DiskReport.ComponentsKnown、readable は、
+// ゴールとトレースをすべて読めたこと。
+func keepOf(v DiskVersion, known, readable bool) DiskKeep {
 	switch {
 	case len(v.Components) > 0:
 		return KeepInUse
@@ -35,6 +39,8 @@ func keepOf(v DiskVersion, known bool) DiskKeep {
 		return KeepUnknown
 	case len(v.Goals) > 0:
 		return KeepGoalSource
+	case !readable:
+		return KeepUnreadable
 	default:
 		return ""
 	}
@@ -42,7 +48,7 @@ func keepOf(v DiskVersion, known bool) DiskKeep {
 
 // Allows は、kind のもの（domain.DiskBuildCache か domain.DiskSource）を消してよいかを返す。
 func (k DiskKeep) Allows(kind domain.DiskKind) bool {
-	return k == "" || (k == KeepGoalSource && kind == domain.DiskBuildCache)
+	return k == "" || (k == KeepGoalSource || k == KeepUnreadable) && kind == domain.DiskBuildCache
 }
 
 // DiskCluster は、バージョンを使っているコンポーネントを返し、クラスタの操作と重ならないようにする（Cluster が満たす）。

@@ -63,7 +63,12 @@ type target struct {
 
 func startTarget(t *testing.T, b testtarget.Build) *target {
 	t.Helper()
-	bin := testtarget.Binary(t, b)
+	return startBinary(t, testtarget.Binary(t, b))
+}
+
+// startBinary は、標準入力の1行ごとに1行答えるプログラム bin を、対象として起動する。
+func startBinary(t *testing.T, bin string) *target {
+	t.Helper()
 	cmd := exec.Command(bin)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

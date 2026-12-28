@@ -399,7 +399,8 @@ service EventService {
 message GetStatusRequest {}
 message GetStatusResponse {
   repeated ComponentState components = 1;
-  // operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild）。進行中の操作がなければ空。
+  // operation は、進行中のクラスタの操作の名前（start、stop、reset-data、rebuild と、リーダーを失って終わったコンポーネントを
+  // バックエンドが起動し直す restart）。進行中の操作がなければ空。
   // StartCluster などは操作を裏で始めてすぐに返るので、操作が終わったかはこれで分かる。操作の途中の components は、
   // 操作が止める前の古い状態のことがある。
   string operation = 2;
@@ -428,6 +429,9 @@ message ComponentState {
   ProcessFailure failure = 9;
   // launch_args は、最後の起動での引数の渡し方と、ツールが変えた引数と渡した環境変数。まだ起動していなければ載せない。
   LaunchArgs launch_args = 10;
+  // state_error は、GetStatus がこのコンポーネントの状態を読めなかった理由（コンテナのエージェントにつながらないなど）。読めなければ
+  // state、process、build は空で、動いているかは分からない。ほかのコンポーネントの状態は、いつもどおり返す。
+  string state_error = 11;
 }
 
 // LaunchArgs は、最後の起動での引数の渡し方（docs/decisions/0036-dynamic-capabilities.md の「合わせて起動するか、
@@ -477,6 +481,8 @@ message ProcessFailure {
   // started_at は、失敗したプロセスの起動を始めた時刻。実行のログから、前のプロセスの行を除くのに使う。バックエンドが起動を始めた
   // ときの変化を受け取っていなければ載せない。
   google.protobuf.Timestamp started_at = 3;
+  // retry_at は、リーダーを失って終わったコンポーネントの起動し直しに失敗し、このツールがもう一度試す時刻。試さなければ載せない。
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 message ListComponentsRequest {}
@@ -758,6 +764,21 @@ message ListTracesRequest {
 }
 message ListTracesResponse {
   repeated TraceSummary traces = 1;
+  // unreadable は、保存先にあるのに読めないので traces に入っていないトレース。kind などの条件に合うかが分からないので、条件によらず入れる。
+  repeated Unreadable unreadable = 2;
+}
+
+// Unreadable は、保存先にあるのに読めないもの1つ（壊れている、知らないバージョンの形式など）。ツールは消さず、書き換えもしない。
+message Unreadable {
+  // kind は、goal（ゴール）、trace（トレース）、edit（書き換えのバージョン）、capture（関数の入口で取ったスナップショットの目録）の
+  // どれか。
+  string kind = 1;
+  string id = 2;
+  // path は、それを置いた場所（ゴールとトレースはディレクトリ、書き換えのバージョンはファイル、スナップショットは
+  // コンポーネントのコンテナの中のファイル）。
+  string path = 3;
+  // error は、読めなかった理由（英語）。
+  string error = 4;
 }
 
 // TraceSummary は、トレースの一覧に出す要約（domain.TraceSummary）。
@@ -823,6 +844,8 @@ enum TraceRetentionState {
   // RUNNING は、使われなくなったことがあるが、いま動いているクラスタのバージョンなので、まだ消えないトレース。別のバージョンに
   // 替えると SCHEDULED に戻り、期限を過ぎていればすぐに消える。
   TRACE_RETENTION_STATE_RUNNING = 4;
+  // HELD は、読めないゴールかトレースがあるので、いつ消えるかを決められないトレース。読めないものがなくなるまで、自動では消えない。
+  TRACE_RETENTION_STATE_HELD = 5;
 }
 
 message StartRecordingRequest {
@@ -873,8 +896,8 @@ enum RecordingEndReason {
   RECORDING_END_REASON_UNSPECIFIED = 0;
   // REQUESTED は、StopRecording で終えたか、オーバーヘッドの測定（MeasureOverhead）が終わったこと。
   RECORDING_END_REASON_REQUESTED = 1;
-  // BY_STARTER は、送信のために始めた記録を、送信に失敗したので終えたこと。成否の分からない失敗では記録を続け、次の送信の
-  // 前に終える（ObjectService.SubmitObject）。
+  // BY_STARTER は、送信のために始めた記録を、送信に失敗したか、ゴールに足せなかったので終えたこと。成否の分からない失敗では記録を
+  // 続け、次の送信の前に終える（ObjectService.SubmitObject）。
   RECORDING_END_REASON_BY_STARTER = 2;
   // START_DONE は、記録していた起動の操作が、成功か失敗で終わったこと。
   RECORDING_END_REASON_START_DONE = 3;
@@ -1286,6 +1309,9 @@ message ListCapturesRequest {
 }
 message ListCapturesResponse {
   repeated Capture captures = 1;
+  // unreadable は、目録を読めないスナップショット（分かる分だけを captures にも入れる）と、goal_id のゴールに結んだトレースのうち
+  // 読めないもの（付いたスナップショットは captures に入っていない）。
+  repeated Unreadable unreadable = 2;
 }
 
 message DeleteCaptureRequest {
@@ -1302,6 +1328,9 @@ message EstimateCaptureSpaceResponse {
   repeated CaptureSpaceComponent components = 1;
   // functions は、詳しく記録する関数ごとの見積もり（警告の関数ごとの行）。コンポーネントと関数の名前の順。
   repeated CaptureSpaceFunction functions = 2;
+  // unreadable は、読めないゴールとトレース。1つでもあれば、どのスナップショットを残すかを確かめられないので、そのまま始めても
+  // 何も消さない（CaptureSpaceComponent.evict は空）。
+  repeated Unreadable unreadable = 3;
 }
 
 // CaptureSizeSource は、スナップショット1つの大きさ（M̂(c)、M̄(c)）をどのスナップショットから出したか。
@@ -1947,6 +1976,8 @@ message ListSourceEditsRequest {
 }
 message ListSourceEditsResponse {
   repeated SourceEdit edits = 1;
+  // unreadable は、保存先にあるのに読めないので edits に入っていないバージョン。
+  repeated Unreadable unreadable = 2;
 }
 
 message GetSourceEditRequest {
@@ -2043,6 +2074,8 @@ message GetGoalResponse {
 message ListGoalsRequest {}
 message ListGoalsResponse {
   repeated Goal goals = 1;
+  // unreadable は、保存先にあるのに読めないので goals に入っていないゴール。
+  repeated Unreadable unreadable = 2;
 }
 
 message UpdateGoalRequest {
@@ -2327,6 +2360,9 @@ message GetDiskUsageResponse {
   bool components_known = 6;
   // snapshots_error は、スナップショットの大きさを数えられなかった理由。数えられたら空。
   string snapshots_error = 7;
+  // unreadable は、読めないゴールとトレース。1つでもあれば、ゴールに結んだトレースのソースかを確かめられないので、どのバージョンの
+  // ソースも消せない（DiskVersion.keep の unreadable）。
+  repeated Unreadable unreadable = 8;
 }
 
 // DiskSpace は、保存先のディスクの大きさ（バイト、domain.DiskSpace）。free_bytes は、ツールが使える空き。
@@ -2354,6 +2390,7 @@ message DiskVersion {
   // keep は、消さずに残すものと、その理由（usecase.DiskKeep の値）。空なら、ビルドのキャッシュもソースも消せる。in-use は、
   // コンポーネントが使っているので何も消さない。unknown は、動いているコンポーネントがどのバージョンを使っているか
   // 分からないので何も消さない。goal-source は、ゴールに結んだトレースのソースなので、ビルドのキャッシュだけ消せる。
+  // unreadable は、読めないゴールかトレースがあり、goal-source かを確かめられないので、ビルドのキャッシュだけ消せる。
   string keep = 9;
 }
 

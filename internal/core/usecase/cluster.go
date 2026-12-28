@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -110,6 +111,8 @@ type Cluster struct {
 
 	// running は操作を1つずつ行うためのロック（容量1のチャネル）。持っているあいだだけ、built と launchMode を読み書きする。
 	running chan struct{}
+	// restarting は、自分で終わったコンポーネントを起動し直している途中か（Restarting）。running を持っているあいだだけ書き換える。
+	restarting atomic.Bool
 	// built は、すべてのコンポーネントのビルドに最後に成功した Start で用意したソース。まだなければ nil。
 	built *preparedSources
 	// launchMode は、最後の Start の、起動の引数の渡し方。Rebuild も同じ渡し方にする。
@@ -305,10 +308,12 @@ func (c *Cluster) Start(ctx context.Context, spec domain.StartSpec) ([]domain.Pr
 			if err := c.recordDataWriter(ctx, defs[name]); err != nil {
 				return err
 			}
-			if err := c.fitArgs(ctx, defs[name]); err != nil {
+			fit, err := c.fitArgs(ctx, defs[name])
+			if err != nil {
 				return err
 			}
-			_, err := c.launch(ctx, name, false)
+			c.state.setFit(name, fit)
+			_, err = c.launch(ctx, name, false)
 			return err
 		}); err != nil {
 			return nil, err
@@ -335,6 +340,13 @@ type ComponentSource struct {
 // 空の設定値（デフォルトの設定）を返す。操作の途中でも待たずに読める。返した値を書き換えても Cluster には響かない。
 func (c *Cluster) ComponentSettings(name domain.ComponentName) domain.Settings {
 	return c.state.componentSettings(name)
+}
+
+// LaunchedSettings は、name を最後に起動したときの設定値を返す。ComponentSettings は、次のビルドに成功すると、前のプロセスを止め
+// 終わる前に新しくなるので、動いているプロセス（Targets）の設定値はこちらで引く。起動していなければ、空の設定値を返す。操作の途中
+// でも待たずに読める。返した値を書き換えても Cluster には響かない。
+func (c *Cluster) LaunchedSettings(name domain.ComponentName) domain.Settings {
+	return c.state.launchedSettings(name)
 }
 
 // Sources は、コンポーネントごとに、最後に成功したビルドのソース（使っている参照先と、その根拠）を起動の順に返す
@@ -369,9 +381,10 @@ func cloneSources(list []ComponentSource) []ComponentSource {
 	return out
 }
 
-// Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのソースの参照先と組にして、起動の順に返す
+// Targets は、Cluster が最後に起動して、そのあと止めていないプロセスを、そのプロセスを起動したソースの参照先（Sources がもう新しい
+// ビルドのソースを返していても、前のもの）と組にして、起動の順に返す
 // （記録の対象。TargetSource を満たす）。Start と Rebuild で起動したプロセスを加え、止める手順を始めたものと、
-// 起動に失敗したものを外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡のアタッチが失敗して分かる）。
+// 起動に失敗したもの（RestartFailed の失敗を含む）を外す。BeforeRun があるときは、最初の命令を動かす前のプロセスも返す。プロセスが自分で終わったかどうかは見ない（追跡のアタッチが失敗して分かる）。
 // 操作の途中でも待たずに答える。
 func (c *Cluster) Targets() []Target {
 	return c.state.targets()
@@ -629,7 +642,9 @@ func (c *Cluster) withEdit(ctx context.Context, ps domain.PreparedSource, id dom
 // 最後のビルドが、いま選んでいるソースのものでなければ（すべてのビルドがそろう前に Start が失敗したか、バックエンドが落ちた）、
 // 起動し直さずに domain.ErrConflict を返す（checkBinary）。
 // 状態はロックを取ってから確かめるので、待っているあいだにほかの操作（Start、Rebuild など）が起動していれば、
-// 何もせずに false を返す（動いているプロセスを止めない）。
+// 何もせずに false を返す（動いているプロセスを止めない）。終わったあとにほかの操作が止めたか、起動に失敗していたときも（どちらも、
+// 状態は domain.StateFailed のまま変わらない）、何もせずに false を返す。利用者が止めたものを起動しないため。
+// 起動し直しに失敗したら、追跡の対象（Targets）から外す。エラーを返したあとにもう一度呼べば、また試す。
 // leader election に加わるコンポーネントは、起動する前に Lease を消す（Leases があれば）。
 // まだ Start でビルドしていなければ domain.ErrNotReady、知らない名前には domain.ErrNotFound を返す。
 func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) (p domain.Process, restarted bool, err error) {
@@ -653,49 +668,70 @@ func (c *Cluster) RestartFailed(ctx context.Context, name domain.ComponentName) 
 	if err != nil {
 		return domain.Process{}, false, fmt.Errorf("restart %s: %w", name, err)
 	}
-	if state != domain.StateFailed {
+	if state != domain.StateFailed || !c.state.isStarted(name) {
 		return domain.Process{}, false, nil
 	}
+	c.restarting.Store(true)
+	defer c.restarting.Store(false)
 	p, err = c.restart(ctx, def, true)
 	return p, err == nil, err
 }
+
+// Restarting は、RestartFailed が、自分で終わったコンポーネントを起動し直している途中かを返す。ほかの操作はこれが終わるまで待つので、
+// 画面に、進行中の操作として出す。操作の途中でも待たずに答える。
+func (c *Cluster) Restarting() bool { return c.restarting.Load() }
 
 // restart は、def のコンポーネントを止めて、最後に成功したビルドで起動し直し（launch）、追跡の対象を新しいプロセスにする。
 // Lease を消すコンポーネント（removesLease）では、止めてから起動するまでのあいだに消す（動いている前のプロセスは Lease を
 // 更新し続けるので、止める前に消しても作り直される）。again は Launch.Again。
 func (c *Cluster) restart(ctx context.Context, def domain.ComponentDefinition, again bool) (domain.Process, error) {
 	return stepValue(ctx, c.report, StepStart, string(def.Name), func() (domain.Process, error) {
-		// 再起動に失敗したら、前のプロセスが止まったかどうか分からない。追跡の対象からは外しておき、launch が足し直す。前の
-		// プロセスが動いていても、Sources はもう新しいビルドのソースを返すので、組にすると違うソースで追跡してしまう。
-		c.state.clearStarted(def.Name)
-		if err := c.recordDataWriter(ctx, def); err != nil {
-			return domain.Process{}, err
+		// 途中で失敗すると、前のプロセスが止まったかどうか分からない。先に追跡の対象から外しておき、launch が足し直す。自分で終わった
+		// ものの起動し直し（again）では、失敗したときに外し、また試せるように覚えておく（setRestartFailed）。
+		if !again {
+			c.state.clearStarted(def.Name)
 		}
-		// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。
-		if err := c.fitArgs(ctx, def); err != nil {
-			return domain.Process{}, err
-		}
-		if err := c.processes.Stop(ctx, def.Name); err != nil {
-			return domain.Process{}, err
-		}
-		if err := c.removeLease(ctx, def); err != nil {
-			return domain.Process{}, err
-		}
-		p, err := c.launch(ctx, def.Name, again)
+		p, err := c.relaunch(ctx, def, again)
 		if err != nil {
+			if again {
+				c.state.setRestartFailed(def.Name)
+			}
 			return domain.Process{}, err
 		}
 		return p, c.remember(ctx)
 	})
 }
 
+// relaunch は、restart のうち、止めてから起動するまで。
+func (c *Cluster) relaunch(ctx context.Context, def domain.ComponentDefinition, again bool) (domain.Process, error) {
+	if err := c.recordDataWriter(ctx, def); err != nil {
+		return domain.Process{}, err
+	}
+	// 同じビルドで起動し直すときも、定義は前の起動のあとに変わっていることがあるので、合わせ直す。合わせられなければ、前のプロセスを
+	// 止めずに失敗する。
+	fit, err := c.fitArgs(ctx, def)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	if err := c.processes.Stop(ctx, def.Name); err != nil {
+		return domain.Process{}, err
+	}
+	if err := c.removeLease(ctx, def); err != nil {
+		return domain.Process{}, err
+	}
+	// 止め終わるまでは、画面の起動の引数と設定値は、動いている前のプロセスのもの。
+	c.state.setFit(def.Name, fit)
+	return c.launch(ctx, def.Name, again)
+}
+
 // checkBinary は、ビルドし直さずに起動したプロセス p が、前に起動したプロセスと同じバイナリかを確かめる。違えば、覚えているソースと
-// 違うビルドなので、違うソースの行で追跡しないように止めて、エラーを返す。追跡の対象にする前に呼ぶ。
+// 違うビルドなので、違うソースの行で追跡しないように止めて、追跡の対象から外し、エラーを返す。追跡の対象にする前に呼ぶ。
 func (c *Cluster) checkBinary(ctx context.Context, p domain.Process) error {
 	before, known := c.state.process(p.Component)
 	if !known || p.BinaryPath == before.BinaryPath {
 		return nil
 	}
+	c.state.clearStarted(p.Component)
 	err := fmt.Errorf("the last build of %s is not from the source of the last start, so start the cluster again: %w", p.Component, domain.ErrConflict)
 	if serr := c.processes.Stop(ctx, p.Component); serr != nil {
 		return errors.Join(err, serr)
@@ -721,19 +757,18 @@ func (c *Cluster) recordDataWriter(ctx context.Context, def domain.ComponentDefi
 	return nil
 }
 
-// fitArgs は、def のコンポーネントを起動する前に、環境変数と起動の引数の渡し方を、ビルドしたバイナリの事実から決め、結果を
-// 覚える（Status と RelayStates が返す）。引数を変えるのは、合わせて起動するときだけ。事実が分からないものは変えずに、
-// 起動は続ける。
-func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) error {
+// fitArgs は、def のコンポーネントを起動する前に、環境変数と起動の引数の渡し方を、ビルドしたバイナリの事実から決め、次の起動に使わせる
+// （port.LaunchArgs）。動いているプロセスには効かない。返す結果は、呼び出し側が、起動する直前に覚える（clusterState.setFit。Status と
+// RelayStates が返す）。引数を変えるのは、合わせて起動するときだけ。事実が分からないものは変えずに、起動は続ける。
+func (c *Cluster) fitArgs(ctx context.Context, def domain.ComponentDefinition) (launchFit, error) {
 	fit, err := c.fit(ctx, def)
 	if err != nil {
-		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+		return launchFit{}, fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
 	if err := c.launchArgs.SetArgChanges(ctx, def.Name, fit.Changes()); err != nil {
-		return fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
+		return launchFit{}, fmt.Errorf("fit the arguments of %s: %w", def.Name, err)
 	}
-	c.state.setFit(def.Name, launchFit{mode: c.launchMode, fit: fit, settings: c.state.componentSettings(def.Name)})
-	return nil
+	return launchFit{mode: c.launchMode, fit: fit, settings: c.state.componentSettings(def.Name)}, nil
 }
 
 // fit は、def の環境変数と、合わせて起動するなら引数を、事実から決める。
@@ -789,7 +824,8 @@ const abandonTimeout = 10 * time.Second
 
 // launch は、止まっている name を起動して準備ができるまで待ち、追跡の対象にする。beforeRun があれば、最初の命令の前で
 // 待たせて起動し、追跡の対象にして beforeRun を呼んでから動かす。準備ができる前に終わったら、対象から外してエラーを返す。
-// again は Launch.Again で、前と違うバイナリが起動したら、動かさずにエラーを返す（checkBinary）。
+// again は Launch.Again で、前と違うバイナリが起動したら、動かさずにエラーを返す（checkBinary）。準備ができる前に終わったときに
+// 対象から外すのは、restart に任せる。
 func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again bool) (domain.Process, error) {
 	if c.beforeRun == nil {
 		p, err := c.processes.Start(ctx, name)
@@ -822,7 +858,9 @@ func (c *Cluster) launch(ctx context.Context, name domain.ComponentName, again b
 	c.state.notify()
 	if err := c.processes.Release(ctx, name); err != nil {
 		c.abandon(ctx, name)
-		c.state.clearStarted(name)
+		if !again {
+			c.state.clearStarted(name)
+		}
 		return domain.Process{}, err
 	}
 	return p, nil

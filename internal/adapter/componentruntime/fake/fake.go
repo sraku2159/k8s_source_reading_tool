@@ -564,6 +564,20 @@ func (s *Runtime) Logs(ctx context.Context, name domain.ComponentName, kind doma
 	return sub.ch, nil
 }
 
+// Running は port.ProcessSupervisor を満たす。
+func (s *Runtime) Running(_ context.Context, name domain.ComponentName) (domain.Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.get(name)
+	if err != nil {
+		return domain.Process{}, err
+	}
+	if c.pid == 0 {
+		return domain.Process{}, fmt.Errorf("fake runtime: %q is not running: %w", name, domain.ErrNotReady)
+	}
+	return s.process(c), nil
+}
+
 // LoadedSettings は port.ProcessSupervisor を満たす。
 func (s *Runtime) LoadedSettings(_ context.Context, name domain.ComponentName) (domain.Settings, error) {
 	s.mu.Lock()

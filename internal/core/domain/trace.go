@@ -156,8 +156,9 @@ type TraceResult struct {
 	// 途中で外した定義も、その時刻（UnplacedProbe.Until）と一緒に残す。変わったコンポーネントがなければ nil。2026-12-23 より前に
 	// 記録したトレースは、最後に置いたときの観測しない定義だけを持つ（途中で直した定義は入れず、なくなれば空で入れる）。
 	Unplaced map[ComponentName][]UnplacedProbe
-	// Interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと。そのあとの処理のステップと、Captures、
-	// CaptureSkips、Overhead、StartError、SubmitFailure、Unplaced は残っていない。
+	// Interrupted は、記録しているバックエンドが止まるか、トレースを保存できなくなって、記録が途中で終わったこと。そのあとの処理のステップは
+	// 残っていない。バックエンドが止まったときは、完了するまでメモリにだけある Captures、CaptureSkips、Overhead、StartError、
+	// SubmitFailure、Unplaced も残っていない。
 	Interrupted bool
 	// FinishedAt は、記録を終えた時刻。Interrupted なら、最後に記録したものの時刻（分からなければゼロ値）。
 	FinishedAt time.Time
@@ -196,6 +197,10 @@ const (
 	// RestartLeaderLost は、Delve で止めているあいだにリーダーを失って自分で終わったコンポーネントを、
 	// エージェントが起動し直したこと（docs/decisions/0005 の案C）。
 	RestartLeaderLost RestartReason = "leader-lost"
+	// RestartUnrecorded は、記録の途中に、利用者がコンポーネントをビルドし直したか、クラスタを起動し直したこと。新しいプロセスは
+	// 参照先、設定値、書き換えがトレースの見出しと違いうるので、記録に入れない（docs/decisions/0037-hold-at-start.md の4）。
+	// ほかの理由と違い、マークの後に、そのコンポーネントのステップはない。
+	RestartUnrecorded RestartReason = "unrecorded"
 )
 
 // RestartMark は、記録の途中にコンポーネントを起動し直したマーク（#124）。ステップと同じ時間の軸に並べて表示し、
@@ -216,7 +221,7 @@ type TraceAccess struct {
 }
 
 // TraceLoss は、トレースの中の捨てた数の通知（LostEvents）。追跡の方式か接続の観測が、読み手の遅れで溜めきれずに
-// 捨てたイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
+// 捨てたか、すべて届いたかを確かめられなかったイベントの数を表す（docs/decisions/0032-lost-events-sum-type.md）。観測ではないので、ステップとは別の型で
 // 持つ。ID はステップと同じ StepID の空間に置き、記録した位置を残す。関連付け、まとまり、TraceResult.Uncorrelated、
 // TraceResult.Unrelated からは指さない。ステップと同じ時間の軸に並べて表示する。
 type TraceLoss struct {

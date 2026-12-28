@@ -5,6 +5,7 @@ import { call, clusterStatus } from "./support/api";
 import { ensureClusterRunning } from "./support/cluster";
 import { components } from "./support/env";
 import { collectErrors, openOverview } from "./support/page";
+import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
 
@@ -28,7 +29,7 @@ interface ReleasesJson {
 
 /** Kubernetes の正式リリースのタグ（新しいものから順）。 */
 async function kubernetesReleases(request: APIRequestContext): Promise<string[]> {
-  const { sources = [] } = await call<ReleasesJson>(request, "ReleaseService", "ListReleases");
+  const { sources = [] } = await call<ReleasesJson>(request, rpc("ReleaseService", "ListReleases"));
   const list = sources.find((s) => s.source === "kubernetes");
   expect(list?.problem ?? "", "GitHub に確かめたときのエラー").toBe("");
   return (list?.releases ?? []).map((r) => r.tag);

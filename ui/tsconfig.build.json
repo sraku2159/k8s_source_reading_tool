@@ -1,0 +1,7 @@
+{
+  // npm run build の型の検査。イメージのビルド（Dockerfile の ui のステージ）は、画面に要るファイルだけを写して動かすので、写していない
+  // ファイルを読むテストと、テストの部品を含めない。テストも含めた検査は npm run typecheck（tsconfig.json）で行う。
+  "extends": "./tsconfig.json",
+  "include": ["src", "vite.config.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/testing"]
+}

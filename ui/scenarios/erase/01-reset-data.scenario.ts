@@ -4,13 +4,23 @@ import { expect, test } from "@playwright/test";
 import { submit, waitForTrace } from "../support/api";
 import { ensureClusterRunning } from "../support/cluster";
 import { clickClusterButton } from "../support/component";
+import { deleteDeployments } from "../support/detail";
 import { components, startTimeoutMs } from "../support/env";
 import { cleanupKubeconfig, kubectl } from "../support/kubectl";
 import { deployment } from "../support/manifests";
 import { collectErrors, componentState, openOverview, testName } from "../support/page";
 
+/** このファイルで作った Deployment。各テストのあとに消す。 */
+const created: string[] = [];
+
 test.beforeEach(async ({ request }) => {
   await ensureClusterRunning(request);
+});
+
+test.afterEach(async ({ request }) => {
+  // 初期化の前に失敗すると、送った Deployment が残る。停止したまま失敗することもあるので、起動してから消す。
+  await ensureClusterRunning(request);
+  deleteDeployments(created.splice(0));
 });
 
 test.afterAll(() => {
@@ -27,6 +37,7 @@ test("[39] クラスタを停止し、etcd のデータを初期化してから�
   test.setTimeout(3 * startTimeoutMs);
   const errors = collectErrors(page);
   const name = testName("reset");
+  created.push(name);
   await submit(request, "create", deployment(name, 1));
   await waitForTrace(request, name);
   expect(deploymentNames()).toContain(`deployment.apps/${name}`);

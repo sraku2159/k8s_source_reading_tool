@@ -109,8 +109,19 @@ describe("traceReducer", () => {
     expect(loadedIds(state)).toEqual(["a", "b", "c"]);
   });
 
+  it("keeps the steps that came after the first fetch failed, until a later one succeeds", () => {
+    const state = [
+      { type: "stepAdded", step: step("b") } as const,
+      { type: "fetchFailed", failure: plainNotice("x") } as const,
+      // バックエンドにつながり直して取り直しているあいだに届いたステップ。応答は、その前に作られている。
+      { type: "stepAdded", step: step("c") } as const,
+      { type: "fetched", trace: trace(step("a")) } as const,
+    ].reduce(traceReducer, initialTraceState);
+    expect(loadedIds(state)).toEqual(["a", "b", "c"]);
+  });
+
   it("fails on the first fetch, but keeps the trace when a reload fails", () => {
-    expect(traceReducer(initialTraceState, { type: "fetchFailed", failure: plainNotice("x") })).toEqual({
+    expect(traceReducer(initialTraceState, { type: "fetchFailed", failure: plainNotice("x") })).toMatchObject({
       state: "failed",
       failure: plainNotice("x"),
     });

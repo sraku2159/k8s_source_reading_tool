@@ -1,5 +1,6 @@
 import { Alert, Anchor, Code, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
+import { formatDateTime } from "../../api/timestamp";
 import type { LaunchArgs, LogLine, ProcessFailure } from "../../gen/ui/v1/ui_pb";
 import { componentPagePath } from "../component/componentPageLinks";
 import { describeLogError, formatLogTime, linesSince, type LogsState } from "../component/logLines";
@@ -42,6 +43,12 @@ export function ProcessFailureAlert({
     <Alert color="danger" title={heading}>
       <Stack gap="xs">
         <Text size="sm">{detail}</Text>
+        {failure.retryAt ? (
+          <Text size="sm" aria-label="起動し直しの予定">
+            このツールが、リーダーを失って終わった {name} の起動し直しに失敗しました。
+            {formatDateTime(failure.retryAt)} に、自動でもう一度起動します。待っているあいだに、ほかの操作もできます。
+          </Text>
+        ) : null}
         <Text size="sm" aria-label="失敗の種類">
           <strong>{kind.label}。</strong>
           {kind.note}

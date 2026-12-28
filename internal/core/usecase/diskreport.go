@@ -57,6 +57,9 @@ type DiskReport struct {
 	ComponentsKnown bool
 	// SnapshotsErr は、スナップショットの大きさを数えられなかった理由。そのとき、Others にスナップショットはない。
 	SnapshotsErr error
+	// Unreadable は、読めないゴールとトレース。1つでもあれば、DiskVersion.Goals に入らないゴールがありうるので、取り出した
+	// ソースは消さない（KeepUnreadable）。
+	Unreadable []domain.Unreadable
 	// MeasuredAt は、数え終えた時刻。
 	MeasuredAt time.Time
 }
@@ -83,6 +86,8 @@ type diskReportInput struct {
 	known  bool
 	goals  []domain.Goal
 	traces []domain.TraceSummary
+	// unreadable は、goals と traces に入っていない、読めないゴールとトレース。
+	unreadable []domain.Unreadable
 	// snapshots は、スナップショットの大きさの合計。
 	snapshots    int64
 	snapshotsErr error
@@ -91,7 +96,7 @@ type diskReportInput struct {
 
 // newDiskReport は、調べたものから一覧を作る（純粋な関数）。
 func newDiskReport(in diskReportInput) DiskReport {
-	r := DiskReport{Space: in.space, ComponentsKnown: in.known, SnapshotsErr: in.snapshotsErr, MeasuredAt: in.at}
+	r := DiskReport{Space: in.space, ComponentsKnown: in.known, SnapshotsErr: in.snapshotsErr, Unreadable: in.unreadable, MeasuredAt: in.at}
 	for _, e := range in.entries {
 		switch e.Kind {
 		case domain.DiskSource:
@@ -113,7 +118,7 @@ func newDiskReport(in diskReportInput) DiskReport {
 	for i, v := range r.Versions {
 		v.Components = componentsUsing(v, in.selected)
 		v.Goals = goals[v.Commit]
-		v.Keep = keepOf(v, r.ComponentsKnown)
+		v.Keep = keepOf(v, r.ComponentsKnown, len(r.Unreadable) == 0)
 		if at := used[v.Commit]; at.After(v.UsedAt) {
 			v.UsedAt = at
 		}
@@ -307,14 +312,15 @@ func (d *DiskReports) input(ctx context.Context) (diskReportInput, error) {
 
 // usage は、バージョンを何に使っているかだけを調べる。大きさは数えないので、すぐに答える。
 func (d *DiskReports) usage(ctx context.Context) (diskReportInput, error) {
-	var in diskReportInput
-	var err error
-	if in.traces, err = d.cfg.Traces.List(ctx, domain.TraceFilter{}); err != nil {
+	traces, brokenTraces, err := domain.SplitUnreadable(d.cfg.Traces.List(ctx, domain.TraceFilter{}))
+	if err != nil {
 		return diskReportInput{}, err
 	}
-	if in.goals, err = d.cfg.Goals.List(ctx); err != nil {
+	goals, brokenGoals, err := domain.SplitUnreadable(d.cfg.Goals.List(ctx))
+	if err != nil {
 		return diskReportInput{}, err
 	}
+	in := diskReportInput{traces: traces, goals: goals, unreadable: slices.Concat(brokenTraces, brokenGoals)}
 	// 止まっているコンポーネントでも、次に起動するソースは使っているものに入れる。コンテナに聞けないときは、分からないことにする。
 	running, known, err := d.cfg.Cluster.RunningSources(ctx)
 	in.selected = slices.Concat(running, d.cfg.Cluster.Sources(), d.cfg.Cluster.SelectedSources())
@@ -336,7 +342,7 @@ func (d *DiskReports) snapshotBytes(ctx context.Context) (int64, error) {
 		}
 	}
 	if d.cfg.Captures != nil {
-		list, err := d.cfg.Captures.List(ctx)
+		list, _, err := domain.SplitUnreadable(d.cfg.Captures.List(ctx)) // 目録を読めないものも、大きさは list に入っている。
 		if err != nil {
 			return 0, err
 		}

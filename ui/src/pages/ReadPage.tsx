@@ -51,7 +51,7 @@ import { framePlace } from "../api/sourceFile";
 import { usePageGoal } from "../ui/PageGoal";
 import { StackFrames } from "./values/StackFrames";
 import { useStackViews, type StackViews } from "./values/useStackViews";
-import { FailureAlert } from "../ui/FailureAlert";
+import { TraceFailure } from "./trace/TraceFailure";
 
 /**
  * 読む画面（docs/decisions/0023-goal-driven-reading.md の 2 と 7）。真ん中に今のステップのいちばん上のフレームの
@@ -80,7 +80,7 @@ function ReadBody({ traceId, stepId }: { traceId: string; stepId: string }) {
     case "loading":
       return <Loading>トレースを取得中</Loading>;
     case "failed":
-      return <FailureAlert failure={trace.failure} />;
+      return <TraceFailure failed={trace} />;
     case "loaded": {
       const view = buildStepView(trace.trace, stepId);
       if (!view) {

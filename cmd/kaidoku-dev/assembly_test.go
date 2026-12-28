@@ -19,6 +19,8 @@ import (
 	probebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/builtin"
 	snapshotfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/snapshots/fake"
 	sourcebuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourcecatalog/builtin"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -198,12 +200,14 @@ func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
 	}
 }
 
-// 機能の組み立ては、コンポーネントを動かす前にアタッチするものを渡し、後始末するものを作った順に返す。app は実行環境を最初に持つので、
-// 閉じるのは最後になる（ソースの閲覧、ブレークポイント、実行環境の順）。
+// 機能の組み立ては、コンポーネントを動かす前にアタッチするものを渡し、後始末するものを、閉じるのと逆の順に返す。app は実行環境を最初に
+// 持つので、ブレークポイント、ソースの閲覧、実行環境の順に閉じる。ソースの閲覧は gopls の終わりを待つので、ブレークポイントより先に
+// 閉じると、止まったコンポーネントからデバッガを外す前に強制終了されうる。
 func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 	use := useFakes()
 	use["tracer"], use["debugger"] = Fake, Fake
-	opts := options{workDir: t.TempDir(), use: use}
+	watched := &watchedRuntime{ComponentRuntime: newCloseRecorder(t).ComponentRuntime}
+	opts := options{workDir: t.TempDir(), use: use, runtime: watched}
 	log := slog.New(slog.NewTextHandler(testWriter{t}, nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -216,6 +220,12 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.Catalog = parts.catalog
+	// リーダーの見張りは、状態の変化を求めたあと、いつでもコンポーネントを起動し直しうる。
+	watched.onStates = func() {
+		if parts.attach.tracing == nil || parts.attach.breakpoints == nil {
+			t.Error("a component could be restarted before what to attach was set")
+		}
+	}
 	shared, err := newSharedParts(env, opts, parts.edits)
 	if err != nil {
 		t.Fatal(err)
@@ -228,21 +238,25 @@ func TestNewAppHandsOverWhatToAttachAndClose(t *testing.T) {
 		cancel()
 		<-features.watchingLeader
 		<-features.pruning
+		<-features.finishing
 		if err := closeAll(features.closers); err != nil {
 			t.Error(err)
 		}
 	}()
+	if !watched.asked {
+		t.Error("nothing watches the component states")
+	}
 	if parts.attach.tracing == nil || parts.attach.breakpoints == nil {
 		t.Errorf("attached before a component runs: tracing %v, breakpoints %v, want both", parts.attach.tracing != nil, parts.attach.breakpoints != nil)
 	}
 	if len(features.closers) != 2 {
-		t.Fatalf("closers = %v, want the breakpoints and the source view", features.closers)
+		t.Fatalf("closers = %v, want the source view and the breakpoints", features.closers)
 	}
-	if _, ok := features.closers[0].(breakpointsCloser); !ok {
-		t.Errorf("closers[0] = %T, want breakpointsCloser", features.closers[0])
+	if _, ok := features.closers[0].(*usecase.SourceView); !ok {
+		t.Errorf("closers[0] = %T, want *usecase.SourceView", features.closers[0])
 	}
-	if _, ok := features.closers[1].(*usecase.SourceView); !ok {
-		t.Errorf("closers[1] = %T, want *usecase.SourceView", features.closers[1])
+	if _, ok := features.closers[1].(breakpointsCloser); !ok {
+		t.Errorf("closers[1] = %T, want breakpointsCloser", features.closers[1])
 	}
 }
 
@@ -260,7 +274,7 @@ func TestNewAppClosesEverything(t *testing.T) {
 			cancel()
 			ln.Close()
 			if a != nil {
-				a.wait(log)
+				a.wait(context.Background(), log)
 			}
 		})
 		return a, err
@@ -306,4 +320,17 @@ func newCloseRecorder(t *testing.T) *closeRecorder {
 		t.Fatal(err)
 	}
 	return &closeRecorder{ComponentRuntime: runtime}
+}
+
+// watchedRuntime は、状態の変化を求められたときに onStates を呼ぶ実行環境。
+type watchedRuntime struct {
+	port.ComponentRuntime
+	onStates func()
+	asked    bool
+}
+
+func (r *watchedRuntime) States(ctx context.Context) (<-chan domain.StateChange, error) {
+	r.onStates()
+	r.asked = true
+	return r.ComponentRuntime.States(ctx)
 }

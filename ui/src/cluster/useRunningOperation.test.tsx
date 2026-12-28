@@ -63,11 +63,12 @@ describe("useRunningOperation", () => {
 
 describe("operationLabel", () => {
   it("names the operations and keeps unknown ones as they are", () => {
-    expect(["start", "stop", "reset-data", "rebuild", "next"].map(operationLabel)).toEqual([
+    expect(["start", "stop", "reset-data", "rebuild", "restart", "next"].map(operationLabel)).toEqual([
       "クラスタの起動",
       "クラスタの停止",
       "データの初期化",
       "コンポーネントのビルドし直し",
+      "リーダーを失ったコンポーネントの起動し直し",
       "next",
     ]);
   });

@@ -1,9 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+// バックエンドの判定（internal/core/domain の TestSourceSpecFixed）と同じ表。
+import fixedRefs from "../../../../internal/core/domain/testdata/fixedrefs.json";
 import { ComponentSourceSchema, LaunchMode } from "../../gen/ui/v1/ui_pb";
 import {
   describeEmptyVersion,
   describePlannedVersion,
+  isFixedRef,
   lastStartedVersion,
   startRequest,
   versionChange,
@@ -109,6 +112,12 @@ describe("describePlannedVersion", () => {
     ],
   ])("describes %j", (input, versions, text) => {
     expect(describePlannedVersion(input, versions)).toBe(text);
+  });
+});
+
+describe("isFixedRef", () => {
+  it.each(fixedRefs)("agrees with the backend about $ref", ({ ref, fixed }) => {
+    expect(isFixedRef(ref)).toBe(fixed);
   });
 });
 

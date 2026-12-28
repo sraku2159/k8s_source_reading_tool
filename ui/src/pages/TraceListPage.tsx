@@ -13,6 +13,7 @@ import { kindParam, operationLabel, traceLabel, traceListUrl } from "./trace/tra
 import { formatDateTime } from "../api/timestamp";
 import { useTraceList } from "./trace/useTraceList";
 import { FailureAlert } from "../ui/FailureAlert";
+import { UnreadableNotice } from "../ui/UnreadableNotice";
 
 /**
  * 保存したトレースの一覧。トレースを1つずつカードにして、送信した時刻の新しいものから順に並べ、押すとそのトレースを
@@ -52,15 +53,19 @@ function TraceListView({ kind }: { kind: string }) {
     case "failed":
       return <FailureAlert failure={list.failure} />;
     case "loaded":
-      if (list.traces.length === 0) {
+      if (list.traces.length === 0 && list.unreadable.length === 0) {
         return (
           <EmptyState>
             保存したトレースはまだありません。データを送信すると、その処理のトレースが記録されます。
           </EmptyState>
         );
       }
+      if (list.traces.length === 0) {
+        return <UnreadableNotice items={list.unreadable} />;
+      }
       return (
         <Stack gap="sm">
+          <UnreadableNotice items={list.unreadable} />
           <SelectHint count={selected.length} />
           <SimpleGrid
             component="ol"
@@ -75,6 +80,7 @@ function TraceListView({ kind }: { kind: string }) {
               <TraceCard
                 key={t.id}
                 trace={t}
+                left={list.left.has(t.id)}
                 selected={selected.includes(t.id)}
                 selectable={selected.includes(t.id) || selected.length < compareCount}
                 onToggle={() => setSelected((s) => toggleSelection(s, t.id))}
@@ -129,6 +135,8 @@ function CompareBar({ pair }: { pair: { a: string; b: string } | undefined }) {
 
 interface TraceCardProps {
   trace: TraceSummary;
+  /** 記録は終わったのに、結果を保存し終えていないか。 */
+  left: boolean;
   selected: boolean;
   /** まだ選べるか（選んだものか、選んだ数が比べる数に満たないとき）。 */
   selectable: boolean;
@@ -136,7 +144,7 @@ interface TraceCardProps {
 }
 
 /** 1つのトレースのカード。選んだカードは、縁をアクセントの色にする。 */
-function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
+function TraceCard({ trace, left, selected, selectable, onToggle }: TraceCardProps) {
   const op = operationLabel(trace.object?.operation);
   const label = traceLabel(trace);
   return (
@@ -169,7 +177,7 @@ function TraceCard({ trace, selected, selectable, onToggle }: TraceCardProps) {
               {" ・ "}
               {trace.stepCount} ステップ
             </Text>
-            <RecordingBadge state={recordingStateOf(trace.finished ? trace : undefined)} />
+            <RecordingBadge state={recordingStateOf(trace.finished ? trace : undefined, left)} />
           </Group>
         </Stack>
       </Group>

@@ -50,7 +50,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 func call[Req, Res any](ctx context.Context, fn func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error), msg *Req) (*Res, error) {
 	res, err := fn(ctx, connect.NewRequest(msg))
 	if err != nil {
-		return nil, fromConnectError(err)
+		return nil, fromCallError(ctx, err)
 	}
 	return res.Msg, nil
 }
@@ -141,7 +141,7 @@ func (c *Client) State(ctx context.Context, name domain.ComponentName) (domain.C
 
 // States は port.ProcessSupervisor を満たす。
 func (c *Client) States(ctx context.Context) (<-chan domain.StateChange, error) {
-	return followStream(ctx, c.timeout,
+	feed, err := followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.StatesResponse], error) {
 			return c.rpc.States(ctx, connect.NewRequest(&agentv1.StatesRequest{}))
 		},
@@ -155,6 +155,16 @@ func (c *Client) States(ctx context.Context) (<-chan domain.StateChange, error) 
 			}
 			return domain.StateChange{}, false, errUnknownMessage
 		})
+	return feed.C, err
+}
+
+// Running は port.ProcessSupervisor を満たす。
+func (c *Client) Running(ctx context.Context, name domain.ComponentName) (domain.Process, error) {
+	res, err := call(ctx, c.rpc.Running, &agentv1.RunningRequest{Component: string(name)})
+	if err != nil {
+		return domain.Process{}, err
+	}
+	return processFromProto(res.GetProcess()), nil
 }
 
 // LoadedSettings は port.ProcessSupervisor を満たす。
@@ -172,7 +182,7 @@ func (c *Client) Logs(ctx context.Context, name domain.ComponentName, kind domai
 	if err != nil {
 		return nil, err
 	}
-	return followStream(ctx, c.timeout,
+	feed, err := followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.LogsResponse], error) {
 			return c.rpc.Logs(ctx, connect.NewRequest(&agentv1.LogsRequest{Component: string(name), Kind: k}))
 		},
@@ -186,6 +196,7 @@ func (c *Client) Logs(ctx context.Context, name domain.ComponentName, kind domai
 			}
 			return domain.LogLine{}, false, errUnknownMessage
 		})
+	return feed.C, err
 }
 
 // ResetData は port.DataResetter を満たす。
@@ -243,7 +254,7 @@ func (c *Client) SetProbes(ctx context.Context, id agent.TraceID, probes []domai
 }
 
 // TraceEvents は agent.API を満たす。
-func (c *Client) TraceEvents(ctx context.Context, id agent.TraceID) (<-chan domain.TracerEvent, error) {
+func (c *Client) TraceEvents(ctx context.Context, id agent.TraceID) (agent.Feed[domain.TracerEvent], error) {
 	return followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.TraceEventsResponse], error) {
 			return c.rpc.TraceEvents(ctx, connect.NewRequest(&agentv1.TraceEventsRequest{TraceId: string(id)}))
@@ -315,7 +326,7 @@ func (c *Client) Continue(ctx context.Context, id agent.DebugID) error {
 }
 
 // Stopped は agent.API を満たす。
-func (c *Client) Stopped(ctx context.Context, id agent.DebugID) (<-chan domain.StopEvent, error) {
+func (c *Client) Stopped(ctx context.Context, id agent.DebugID) (agent.Feed[domain.StopEvent], error) {
 	return followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.StoppedResponse], error) {
 			return c.rpc.Stopped(ctx, connect.NewRequest(&agentv1.StoppedRequest{DebugId: string(id)}))
@@ -437,7 +448,7 @@ func (c *Client) SetCapturePlan(ctx context.Context, id agent.CaptureSessionID, 
 }
 
 // CaptureEvents は agent.API を満たす。チャネルの閉じ方は TraceEvents と同じ。
-func (c *Client) CaptureEvents(ctx context.Context, id agent.CaptureSessionID) (<-chan domain.CaptureEvent, error) {
+func (c *Client) CaptureEvents(ctx context.Context, id agent.CaptureSessionID) (agent.Feed[domain.CaptureEvent], error) {
 	return followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.CaptureEventsResponse], error) {
 			return c.rpc.CaptureEvents(ctx, connect.NewRequest(&agentv1.CaptureEventsRequest{CaptureSessionId: string(id)}))
@@ -466,7 +477,7 @@ func (c *Client) ListCaptures(ctx context.Context) ([]domain.Capture, error) {
 	if err != nil {
 		return nil, err
 	}
-	return capturesFromProto(res.GetCaptures()), nil
+	return capturesFromProto(res.GetCaptures()), domain.NewUnreadableError(commonproto.Map(res.GetUnreadable(), unreadableCaptureFromProto))
 }
 
 // OpenCapture は agent.API を満たす。
@@ -494,7 +505,7 @@ func (c *Client) AttachNet(ctx context.Context, component domain.ComponentName) 
 }
 
 // NetEvents は agent.API を満たす。チャネルの閉じ方は TraceEvents と同じ。
-func (c *Client) NetEvents(ctx context.Context, id agent.NetID) (<-chan domain.NetEvent, error) {
+func (c *Client) NetEvents(ctx context.Context, id agent.NetID) (agent.Feed[domain.NetEvent], error) {
 	return followStream(ctx, c.timeout,
 		func(ctx context.Context) (*connect.ServerStreamForClient[agentv1.NetEventsResponse], error) {
 			return c.rpc.NetEvents(ctx, connect.NewRequest(&agentv1.NetEventsRequest{NetId: string(id)}))

@@ -1663,6 +1663,20 @@ describe("OverviewPage cluster controls", () => {
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
+  it("drops the running step when events were dropped, and keeps the failure of a finished one", async () => {
+    const { feed } = open();
+    await vi.waitFor(() => expect(feed.opened).toBe(1));
+    act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
+    await screen.findByLabelText("手順");
+    act(() => feed.drop(1n, 9n));
+    await vi.waitFor(() => expect(screen.queryByLabelText("手順")).toBeNull());
+    act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "failed", error: "exit 1" }));
+    await screen.findByLabelText("手順の失敗");
+    act(() => feed.drop(1n, 9n));
+    await act(async () => {});
+    expect(screen.getByLabelText("手順の失敗")).toBeTruthy();
+  });
+
   it("keeps the components that were not recorded next to the step, until the next operation", async () => {
     const { feed } = open();
     await vi.waitFor(() => expect(feed.opened).toBe(1));

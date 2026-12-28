@@ -22,6 +22,8 @@ type Store struct {
 	goals map[domain.GoalID]saved
 	ids   int
 	seq   int
+	// broken は、Break で読めなくしたゴールと、その理由。
+	broken map[domain.GoalID]error
 	// Now は Create と Update が使う時刻。nil なら time.Now。
 	Now func() time.Time
 }
@@ -34,6 +36,16 @@ type saved struct {
 
 // New は空の保存先を返す。
 func New() *Store { return &Store{} }
+
+// Break は、残してあるゴール id を、理由 err で読めないものにする（テスト用。ファイルが壊れたときの代わり）。
+func (s *Store) Break(id domain.GoalID, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.broken == nil {
+		s.broken = map[domain.GoalID]error{}
+	}
+	s.broken[id] = err
+}
 
 func (s *Store) now() time.Time {
 	if s.Now != nil {
@@ -64,6 +76,9 @@ func (s *Store) Get(_ context.Context, id domain.GoalID) (domain.Goal, error) {
 	if !ok {
 		return domain.Goal{}, fmt.Errorf("goal %s: %w", id, domain.ErrNotFound)
 	}
+	if err := s.broken[id]; err != nil {
+		return domain.Goal{}, err
+	}
 	return v.goal.Clone(), nil
 }
 
@@ -71,7 +86,12 @@ func (s *Store) List(context.Context) ([]domain.Goal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := make([]saved, 0, len(s.goals))
-	for _, v := range s.goals {
+	var unreadable []domain.Unreadable
+	for id, v := range s.goals {
+		if err := s.broken[id]; err != nil {
+			unreadable = append(unreadable, domain.Unreadable{Kind: domain.UnreadableGoal, ID: string(id), Err: err})
+			continue
+		}
 		all = append(all, v)
 	}
 	slices.SortFunc(all, func(a, b saved) int {
@@ -81,7 +101,7 @@ func (s *Store) List(context.Context) ([]domain.Goal, error) {
 	for i, v := range all {
 		out[i] = v.goal.Clone()
 	}
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 func (s *Store) Update(_ context.Context, g domain.Goal) error {
@@ -93,6 +113,9 @@ func (s *Store) Update(_ context.Context, g domain.Goal) error {
 	old, ok := s.goals[g.ID]
 	if !ok {
 		return fmt.Errorf("goal %s: %w", g.ID, domain.ErrNotFound)
+	}
+	if err := s.broken[g.ID]; err != nil {
+		return err
 	}
 	g = g.Clone()
 	g.CreatedAt = old.goal.CreatedAt

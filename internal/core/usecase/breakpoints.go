@@ -14,6 +14,11 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
+// debuggerDetachGrace は、操作を頼んだ相手がいなくなった（画面を閉じた、バックエンドが終わる）あと、デバッガを外し終えるのを待つ上限。
+// バックエンドが終わるときの上限（10秒）の中で、この待ちのあとに Close が外せるよう、その半分にする。相手がいるあいだは、アダプターの上限
+// （internal/adapter/debugger/agent）まで待つ。外したあとに観測する箇所を置き直すので、箇所が多いと10秒を超える。
+const debuggerDetachGrace = 5 * time.Second
+
 // BreakpointsConfig は Breakpoints の入力。
 type BreakpointsConfig struct {
 	Debugger port.Debugger
@@ -230,6 +235,9 @@ type attachment struct {
 	// global は、デバッガの中での ID から Breakpoints の ID を引く。
 	global map[domain.BreakpointID]domain.BreakpointID
 	stop   *BreakpointStop
+	// leaving は、外し始めたこと。外せなかったアタッチは、このまま attached に残し、次に使う前か閉じるときに外し直す（ptrace は
+	// 1つのプロセスに1つなので、忘れると、そのプロセスには付け直せない）。leaving のものには、ブレークポイントを置かない。
+	leaving bool
 }
 
 // NewBreakpoints は Breakpoints を返す。Debugger、Targets、Events のどれかがなければ error を返す。
@@ -297,7 +305,9 @@ func (b *Breakpoints) set(ctx context.Context, component domain.ComponentName, l
 	bp, err := a.session.SetBreakpoint(ctx, loc)
 	if err != nil {
 		if !b.hasEntries(component) {
-			b.detach(ctx, component, a)
+			if derr := b.detach(ctx, component, a); derr != nil {
+				b.onError(fmt.Errorf("detach from %s: %w", component, derr))
+			}
 		}
 		return BreakpointInfo{}, fmt.Errorf("set breakpoint in %s: %w", component, err)
 	}
@@ -342,10 +352,10 @@ func (b *Breakpoints) Clear(ctx context.Context, id domain.BreakpointID) error {
 func (b *Breakpoints) clear(ctx context.Context, e *breakpointEntry) error {
 	id, c := e.info.ID, e.info.Component
 	a := b.attached[c]
-	if process, ok := b.process(c); a != nil && (!ok || a.process != process) {
-		// アタッチしたプロセスはもう終わっている。外すときのエラーは問わない。先に忘れておき、消すものの状態の変化を配信しない。
+	if process, _ := b.process(c); a != nil && a.process != process {
+		// 先に忘れておき、消すものの状態の変化を配信しない。
 		delete(b.entries, id)
-		_ = b.detach(ctx, c, a)
+		b.abandon(ctx, c, a)
 		a = nil
 	}
 	if a != nil && e.local != "" {
@@ -475,11 +485,13 @@ func (b *Breakpoints) forget(ctx context.Context, e *breakpointEntry) {
 	c := e.info.Component
 	delete(b.entries, e.info.ID)
 	a := b.attached[c]
-	if a == nil {
-		return
+	if a == nil || a.leaving {
+		return // clear が外したか、外せなかった。外せなかったものは、次に使うときに外し直す。
 	}
 	if err := b.detach(ctx, c, a); err != nil {
 		b.onError(fmt.Errorf("detach from %s: %w", c, err))
+		b.failAll(ctx, c, fmt.Errorf("detach the debugger: %w", err))
+		return
 	}
 	if b.hasEntries(c) {
 		if _, err := b.attach(ctx, c); err != nil {
@@ -607,12 +619,20 @@ func (b *Breakpoints) Continue(ctx context.Context, component domain.ComponentNa
 
 // Refresh は、アタッチしたコンポーネントのプロセスが起動し直されていたらアタッチし直し、ブレークポイントを置き直す。
 // 動いていないコンポーネントからはデバッガを外し、ブレークポイントは、次に動いたときの Set か Refresh まで残す。
-// 置き直せなかったブレークポイントのエラーを、まとめて返す。
+// 前に外せなかったデバッガがあれば、外し直す。置き直せなかったブレークポイントと、外せなかったデバッガのエラーを、まとめて返す。
 func (b *Breakpoints) Refresh(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var errs []error
 	for _, c := range b.components() {
+		if !b.hasEntries(c) {
+			// ブレークポイントがないのに残っているのは、外せなかったアタッチ。外すだけで、付け直さない。
+			process, _ := b.process(c)
+			if _, err := b.current(ctx, c, process); err != nil {
+				errs = append(errs, fmt.Errorf("refresh breakpoints in %s: %w", c, err))
+			}
+			continue
+		}
 		if _, err := b.attach(ctx, c); err != nil && !errors.Is(err, domain.ErrNotReady) {
 			errs = append(errs, fmt.Errorf("refresh breakpoints in %s: %w", c, err))
 		}
@@ -632,16 +652,27 @@ func (b *Breakpoints) Follow(ctx context.Context, w TargetWatcher) error {
 	return ctx.Err()
 }
 
-// Close は、すべてのコンポーネントからデバッガを外し、ブレークポイントを忘れる。止まっていたものは動き出す。
+// Close は、すべてのコンポーネントからデバッガを外し（前に外せなかったものも外し直す）、ブレークポイントを忘れる。止まっていたものは
+// 動き出す。待つのは ctx が終わるまで。コンポーネントごとに同時に外す。1つのエージェントが応えなくても、ほかを止めたまま残さないため。
 func (b *Breakpoints) Close(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// 先に忘れておき、消すものの状態の変化を配信しない。
 	clear(b.entries)
+	components := slices.Sorted(maps.Keys(b.attached))
+	failed := make([]error, len(components))
+	var wg sync.WaitGroup
+	for i, c := range components {
+		a := b.attached[c]
+		b.leave(ctx, c, a)
+		wg.Go(func() { failed[i] = a.session.Detach(ctx) })
+	}
+	wg.Wait()
 	var errs []error
-	for c, a := range b.attached {
-		if err := b.detach(ctx, c, a); err != nil {
-			errs = append(errs, fmt.Errorf("detach from %s: %w", c, err))
+	for i, c := range components {
+		b.left(ctx, c, b.attached[c], failed[i])
+		if failed[i] != nil {
+			errs = append(errs, fmt.Errorf("detach from %s: %w", c, failed[i]))
 		}
 	}
 	return errors.Join(errs...)
@@ -660,17 +691,17 @@ func (b *Breakpoints) stopped(component domain.ComponentName) (port.DebugSession
 
 // attach は、component の今のプロセスにアタッチした状態にして返す（mu を持って呼ぶ）。アタッチしたときと
 // プロセスが違えば外してアタッチし直し、そのコンポーネントのブレークポイントを置き直す。動いていなければ、
-// デタッチして nil と domain.ErrComponentNotRunning を返す。アタッチできたのに置き直せないブレークポイントがあれば、
-// アタッチとともに、そのエラーを返す。
+// デタッチして nil と domain.ErrComponentNotRunning を返す。前に外せなかったデバッガが今のプロセスに残っていて、また外せなければ、
+// nil とそのエラーを返す。アタッチできたのに置き直せないブレークポイントがあれば、アタッチとともに、そのエラーを返す。
 func (b *Breakpoints) attach(ctx context.Context, component domain.ComponentName) (*attachment, error) {
 	process, ok := b.process(component)
-	a := b.attached[component]
-	if a != nil && ok && a.process == process {
-		return a, nil
+	a, err := b.current(ctx, component, process)
+	if err != nil {
+		b.failAll(ctx, component, err)
+		return nil, err
 	}
 	if a != nil {
-		// 前のプロセスはもう終わっているはずなので、外すときのエラーは問わない。
-		_ = b.detach(ctx, component, a)
+		return a, nil
 	}
 	if !ok {
 		return nil, fmt.Errorf("%s: %w", component, domain.ErrComponentNotRunning)
@@ -735,19 +766,82 @@ func (b *Breakpoints) ordered(component domain.ComponentName) []*breakpointEntry
 	return out
 }
 
-// detach は component からデバッガを外す（mu を持って呼ぶ）。止まっていれば、続きを実行し始めたことを配信する。
-func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName, a *attachment) error {
+// current は、component の今のプロセス process（動いていなければゼロ値）へのアタッチを返す（mu を持って呼ぶ）。なければ nil を返す。
+// 使えないアタッチ（前のプロセスへのもの、前に外せなかったもの）は外す。今のプロセスに残っているのに外せなければ、エラーを返す。
+func (b *Breakpoints) current(ctx context.Context, component domain.ComponentName, process domain.Process) (*attachment, error) {
+	a := b.attached[component]
+	switch {
+	case a == nil:
+		return nil, nil
+	case a.process != process:
+		b.abandon(ctx, component, a)
+		return nil, nil
+	case !a.leaving:
+		return a, nil
+	}
+	if err := b.detach(ctx, component, a); err != nil {
+		return nil, fmt.Errorf("detach the debugger left from before: %w", err)
+	}
+	return nil, nil
+}
+
+// abandon は、プロセスがもう終わっているアタッチ a を外して忘れる（mu を持って呼ぶ）。付け直す相手がいないので、外せなくても
+// 覚えておかず、エラーも問わない。
+func (b *Breakpoints) abandon(ctx context.Context, component domain.ComponentName, a *attachment) {
+	_ = b.detach(ctx, component, a)
 	delete(b.attached, component)
+}
+
+// detach は、component からデバッガを外す（mu を持って呼ぶ）。操作を頼んだ相手がいなくなっても（ctx が終わっても）、
+// debuggerDetachGrace を上限に外す。外さなければ、デバッガが付いたまま、だれも外せなくなる。
+func (b *Breakpoints) detach(ctx context.Context, component domain.ComponentName, a *attachment) error {
+	ctx, cancel := outlive(ctx, debuggerDetachGrace)
+	defer cancel()
+	return b.detachWithin(ctx, component, a)
+}
+
+// outlive は、ctx が終わってから grace だけ長く続くコンテキストを返す。
+func outlive(ctx context.Context, grace time.Duration) (context.Context, context.CancelFunc) {
+	longer, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() {
+		t := time.NewTimer(grace)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cancel()
+		case <-longer.Done():
+		}
+	})
+	return longer, func() { stop(); cancel() }
+}
+
+// detachWithin は、ctx が終わるまでを上限に、component からデバッガを外す（mu を持って呼ぶ）。止まっていれば、続きを実行し始めたことを
+// 配信する。外せなければ、次に外し直すまで attached に残す（attachment.leaving）。
+func (b *Breakpoints) detachWithin(ctx context.Context, component domain.ComponentName, a *attachment) error {
+	b.leave(ctx, component, a)
+	err := a.session.Detach(ctx)
+	b.left(ctx, component, a, err)
+	return err
+}
+
+// leave は、component からデバッガを外し始めることを記録し、置いていたブレークポイントの状態の変化を配信する（mu を持って呼ぶ）。
+func (b *Breakpoints) leave(ctx context.Context, component domain.ComponentName, a *attachment) {
+	a.leaving = true
 	for _, e := range b.ordered(component) {
 		before := e.view()
 		e.local = ""
 		b.changed(ctx, before, e)
 	}
-	err := a.session.Detach(ctx)
+}
+
+// left は、a を外した結果 err を記録する（mu を持って呼ぶ）。
+func (b *Breakpoints) left(ctx context.Context, component domain.ComponentName, a *attachment, err error) {
+	if err == nil {
+		delete(b.attached, component)
+	}
 	if a.stop != nil {
 		b.resumed(ctx, component, a)
 	}
-	return err
 }
 
 // resumed は、a が動き出したことを記録して配信する（mu を持って呼ぶ）。
@@ -767,7 +861,7 @@ func (b *Breakpoints) watch(ctx context.Context, component domain.ComponentName,
 	for ev := range a.session.Stopped() {
 		b.setPaused(a, true) // ほかのコンポーネントにアタッチしているあいだは mu を取れないので、先に数え始める。
 		b.mu.Lock()
-		if b.attached[component] != a {
+		if b.attached[component] != a || a.leaving {
 			b.setPaused(a, false)
 		} else {
 			a.stop = &BreakpointStop{Breakpoint: a.global[ev.Breakpoint], Component: component, Goroutine: ev.Goroutine, Time: ev.Time}

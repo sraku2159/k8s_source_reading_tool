@@ -18,6 +18,8 @@ type recordingParts struct {
 	editor *usecase.ProbeEditor
 	// pruning は、古いバージョンのトレースを消す処理が終わると閉じる。
 	pruning <-chan struct{}
+	// finishing は、完了できていないトレースをもう一度完了しようとする処理が終わると閉じる。
+	finishing <-chan struct{}
 }
 
 // newRecordingAPI は、トレースとその記録の設定を組み立て、古いバージョンのトレースを消す処理を始める（0029 の案2）。
@@ -40,7 +42,22 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 		api:     httpapi.RecordingConfig{Traces: shared.traces, Control: control, Overhead: overhead, DetailedFunctions: shared.detailed, Retention: retention},
 		editor:  editor,
 		pruning: pruning,
+
+		finishing: retryUnfinished(ctx, control),
 	}, nil
+}
+
+// retryUnfinished は、記録 control が完了できなかったトレースを、ctx が終わるまで、もう一度完了しようとする
+// （usecase.Tracing.RetryUnfinished）。終わると、返したチャネルを閉じる。記録を組み立てていなければ、すぐに閉じる。
+func retryUnfinished(ctx context.Context, control httpapi.Recording) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if r, ok := control.(recordingControl); ok {
+			r.tracing.RetryUnfinished(ctx)
+		}
+	}()
+	return done
 }
 
 // newRecording は、トレースの記録（usecase.Recorder と usecase.Tracing）を組み立てて、httpapi の記録の操作として返す。
@@ -102,10 +119,6 @@ func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.C
 	if err != nil {
 		return nil, nil, err
 	}
-	// 前のバックエンドが途中のまま残した記録を、次の記録を始める前に終える。終えられなくても、読めるトレースはあるので続ける。
-	if err := recorder.FinishInterrupted(ctx); err != nil {
-		log.Warn("finish the traces the previous backend left unfinished", "err", err)
-	}
 	tracing, err := usecase.NewTracing(usecase.TracingConfig{
 		Recorder: recorder,
 		Targets:  cluster,
@@ -122,6 +135,10 @@ func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.C
 	if err != nil {
 		return nil, nil, err
 	}
+	// 前のバックエンドが途中のまま残した記録を、次の記録を始める前に終える。終えられなくても、読めるトレースはあるので続ける。
+	if err := tracing.FinishInterrupted(ctx); err != nil {
+		log.Warn("finish the traces the previous backend left unfinished", "err", err)
+	}
 	editor, err := usecase.NewProbeEditor(probes, tracing, usecase.WithProbeEditorEditedLines(lines))
 	if err != nil {
 		return nil, nil, err
@@ -137,7 +154,7 @@ type recordingControl struct {
 }
 
 func (r recordingControl) Start(ctx context.Context, object domain.SubmittedObject) (domain.TraceID, error) {
-	return r.tracing.Start(ctx, traceHeader(object, r.cluster.Targets(), r.cluster.ComponentSettings))
+	return r.tracing.Start(ctx, runningTraceHeader(object, r.cluster))
 }
 
 func (r recordingControl) Stop(ctx context.Context) (domain.TraceID, error) {
@@ -217,7 +234,7 @@ type overheadRecording struct {
 func (r overheadRecording) Current() (domain.TraceID, bool) { return r.tracing.Current() }
 
 func (r overheadRecording) StartHeld(ctx context.Context, header domain.TraceHeader) (domain.TraceID, error) {
-	return r.tracing.StartHeld(ctx, traceHeader(header.Object, r.cluster.Targets(), r.cluster.ComponentSettings))
+	return r.tracing.StartHeld(ctx, runningTraceHeader(header.Object, r.cluster))
 }
 
 func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) error {
@@ -226,6 +243,12 @@ func (r overheadRecording) SetOverhead(id domain.TraceID, o domain.Overhead) err
 
 func (r overheadRecording) Stop(ctx context.Context) (domain.Trace, error) {
 	return r.tracing.Stop(ctx)
+}
+
+// runningTraceHeader は、動いているプロセスの記録の見出しを作る。参照先も設定値も、そのプロセスを起動したときのものにする。最後の
+// ビルドのもの（ComponentSettings）は、次のビルドに成功してから前のプロセスを止め終わるまで、動いているプロセスと違う。
+func runningTraceHeader(object domain.SubmittedObject, cluster *usecase.Cluster) domain.TraceHeader {
+	return traceHeader(object, cluster.Targets(), cluster.LaunchedSettings)
 }
 
 // traceHeader は、トレースの見出しを作る。Sources には、コンポーネントごとの参照先をすべて入れる。代表の参照先は

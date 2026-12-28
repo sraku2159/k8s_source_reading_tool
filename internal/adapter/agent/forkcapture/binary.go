@@ -48,44 +48,45 @@ func (c *Captures) openableBinary(m meta) (string, error) {
 }
 
 // keepMissingBinaries は、バイナリを一緒に残すようにする前に取ったスナップショットのうち、取ったときのビルドがまだある
-// ものに、バイナリを残す。次にビルドし直すと、そのビルドは消えるため。
+// ものに、バイナリを残す。次にビルドし直すと、そのビルドは消えるため。目録を読めないものは、取ったときのビルドが分からないので、
+// 残せなかったエラーに入れて、ほかを続ける。
 func (c *Captures) keepMissingBinaries() error {
-	metas, err := c.readMetas()
+	ids, err := c.storedIDs()
 	if err != nil {
 		return err
 	}
 	var errs []error
-	for _, m := range metas {
+	for _, id := range ids {
+		m, err := readMeta(c.metaPath(id), id)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		if path, err := c.openableBinary(m); err != nil || path != m.Binary {
 			continue // もう開けないか、残してある。
 		}
-		if err := agent.KeepBinary(m.Binary, c.binaryPath(m.Capture.ID)); err != nil {
-			errs = append(errs, fmt.Errorf("forkcapture: keep the binary of %s: %w", m.Capture.ID, err))
+		if err := agent.KeepBinary(m.Binary, c.binaryPath(id)); err != nil {
+			errs = append(errs, fmt.Errorf("forkcapture: keep the binary of %s: %w", id, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// readMetas は、ディレクトリにある目録をすべて読む。並びは決めない。
-func (c *Captures) readMetas() ([]meta, error) {
+// storedIDs は、ディレクトリに目録のファイルがあるスナップショットの ID を返す。並びは決めない。
+func (c *Captures) storedIDs() ([]domain.CaptureID, error) {
 	entries, err := os.ReadDir(c.cfg.Dir)
 	if err != nil {
 		return nil, fmt.Errorf("forkcapture: %w", err)
 	}
-	var out []meta
+	var out []domain.CaptureID
 	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, metaSuffix) {
-			continue
+		id, ok := strings.CutSuffix(e.Name(), metaSuffix)
+		if ok && !e.IsDir() && !strings.HasPrefix(id, ".") {
+			out = append(out, domain.CaptureID(id))
 		}
-		m, err := readMeta(filepath.Join(c.cfg.Dir, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // 一覧を読むあいだに消された。
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
 	}
 	return out, nil
 }

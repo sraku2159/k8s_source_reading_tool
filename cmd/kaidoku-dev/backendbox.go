@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
@@ -262,18 +263,29 @@ func waitForAgents(ctx context.Context, runtime *agentruntime.Runtime, component
 	return nil
 }
 
-// releaseTimeout は、前のバックエンドが残したデタッチの完了を待つ上限。Delve を外せずに強制終了するときの時間より長くする。
+// releaseTimeout は、前のバックエンドが残したものの後始末を待つ上限。Delve を外せずに強制終了するときの時間より長くする。
 const releaseTimeout = 20 * time.Second
 
 // releaseLeftovers は、前のバックエンドが付けたまま残したもの（ブレークポイントの Delve、記録の観測など）を、すべてのエージェントに
 // 外させる。強制終了したバックエンドは外さずにいなくなるので、残すと、止まったままのコンポーネントが動き出さず、次のブレークポイントと
-// 記録がぶつかる（docs/decisions/0018-box-restart.md）。外せなくても、画面からクラスタを起動し直せるように、ログに書いて続ける。
+// 記録がぶつかる（docs/decisions/0018-box-restart.md）。ビルドの途中でいなくなっていたら、そのビルドも失敗にする。2つは同時に行う
+// （応えないエージェントが1つあっても、先に行うほうが、もう1つの時間を使い切らないように）。片付けられなくても、画面からクラスタを
+// 起動し直せるように、ログに書いて続ける。
 func releaseLeftovers(ctx context.Context, runtime *agentruntime.Runtime, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	if err := runtime.ReleaseAttachments(ctx); err != nil {
-		log.Warn("release what the previous backend left attached", "err", err)
-	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() {
+		if err := runtime.FailAbandonedBuilds(ctx); err != nil {
+			log.Warn("finish the builds the previous backend left running", "err", err)
+		}
+	})
+	wg.Go(func() {
+		if err := runtime.ReleaseAttachments(ctx); err != nil {
+			log.Warn("release what the previous backend left attached", "err", err)
+		}
+	})
 }
 
 // backendKubeconfig は、opts で選ぶコンポーネントの定義から、バックエンドがクラスタに接続する admin の kubeconfig を
@@ -384,7 +396,8 @@ func nodeOfBox(ctx context.Context, r hostResolver, nodeBox string) (simulatedNo
 }
 
 // serveBackendAndAgent は、UI と API のサーバー（ui）とコンテナのエージェントのサーバー（agentLn）を動かす。どちらかが
-// 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。
+// 終わるか ctx が終わったら、cancel で ctx を終わらせて両方を止め、app が始めた処理の終わりを待つ。止めるのと待つのに使う時間は、合わせて
+// shutdownTimeout まで。Docker は、止めるように頼んでから10秒で強制終了するので、残りを後始末（ブレークポイントのデバッガを外すなど）に残す。
 func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app, ui net.Listener, srv *http.Server, agentLn net.Listener, log *slog.Logger) error {
 	errc := make(chan error, 2)
 	go func() { errc <- a.server.Serve(ui) }()
@@ -398,7 +411,7 @@ func serveBackendAndAgent(ctx context.Context, cancel context.CancelFunc, a *app
 	shutdownCtx, stop := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer stop()
 	err = errors.Join(err, a.server.Shutdown(shutdownCtx), srv.Shutdown(shutdownCtx))
-	a.wait(log)
+	a.wait(shutdownCtx, log)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

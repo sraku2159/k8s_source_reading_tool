@@ -27,7 +27,8 @@ import (
 //	         c のスナップショットが1つも残っていなければ、どのコンポーネントかを問わず新しいもの CaptureSizeWindow 個で
 //	         出す（ほかのコンポーネントの実物で代える）。1つも残っていなければ分からない（その関数は U と E に入れない）
 //	N_f    = 関数 f に指定した「スナップショットを取る回数」（domain.DetailedFunction.CaptureLimit）
-//	P(c)   = 次の記録でアタッチする c のプロセスの数。回数はアタッチ（プロセス）ごとに数えるので掛ける
+//	P(c)   = 次の記録でアタッチする c のプロセスの数。回数はアタッチ（プロセス）ごとに数えるので掛ける。記録の途中に
+//	         起動し直したプロセスには、もう取った分を引いた残りの回数だけを渡すので、数えなくてよい（Recording.capture）
 //	K_f    = 1回の記録で f の入口に当たった回数（取ったマークと、当たったが取らなかったマークの和）。N_f × P(c_f) を超えた分は数えない
 //	E[K_f] = 過去の記録での K_f の平均。次の記録のゴールに結んだトレースに f の記録があれば、それだけで数える
 //
@@ -126,6 +127,8 @@ func (c CaptureComponentEstimate) Short() bool { return c.Upper > c.Free }
 type CaptureSpaceEstimate struct {
 	Components []CaptureComponentEstimate
 	Functions  []CaptureFunctionEstimate
+	// Unreadable は、読めないゴールとトレース。1つでもあれば、どのスナップショットを残すかを確かめられないので、何も消さない。
+	Unreadable []domain.Unreadable
 }
 
 // Short は、どれかのコンポーネントで空きが U に足りないかを返す（記録を始める画面で警告を出すかどうか）。
@@ -155,6 +158,8 @@ type CaptureSpaceInput struct {
 	Stored []domain.Capture
 	// Protected は消さないスナップショット（ゴールに結んだトレースのもの、記録の途中のもの）。
 	Protected map[domain.CaptureID]bool
+	// Unreadable は、Protected を決めるのに読めなかったゴールとトレース。あれば Protected には Stored がすべて入る。
+	Unreadable []domain.Unreadable
 	// GoalHistory は次の記録のゴールに結んだ過去の記録、History はほかの過去の記録の K_f。
 	GoalHistory []CaptureHits
 	History     []CaptureHits
@@ -189,7 +194,7 @@ func EstimateCaptureSpace(in CaptureSpaceInput) CaptureSpaceEstimate {
 	for i, c := range comps {
 		comps[i] = withEviction(c, in.Stored, in.Protected)
 	}
-	return CaptureSpaceEstimate{Components: comps, Functions: fns}
+	return CaptureSpaceEstimate{Components: comps, Functions: fns, Unreadable: in.Unreadable}
 }
 
 // captureSize は、M̂(c)、M̄(c)、使ったスナップショットの数と出どころ。
@@ -403,7 +408,7 @@ type CaptureSpaceRequest struct {
 	Goal domain.GoalID
 }
 
-// Estimate は、いまの目録と過去の記録から見積もる。何も消さない。知らないゴールには domain.ErrNotFound を返す。
+// Estimate は、いまの目録と過去の記録から見積もる。何も消さない。読めない過去の記録は、当たった回数に数えない。知らないゴールには domain.ErrNotFound を返す。
 func (s *CaptureSpace) Estimate(ctx context.Context, req CaptureSpaceRequest) (CaptureSpaceEstimate, error) {
 	in, err := s.input(ctx, req)
 	if err != nil {
@@ -428,7 +433,7 @@ type EvictResult struct {
 // Evict は、見積もりを作り直し、空きが U に足りないコンポーネントで、ゴールに結んでいない、記録の途中でもない
 // スナップショットを At の古いものから、空きが U に届くまで消す（そのまま始めるとき、記録を始める直前に呼ぶ）。
 // 1つ消す前ごとに、消さないものかを読み直す（見積もりのあとでゴールに結んだトレースのスナップショットを消さないため）。
-// 1つが消せなくても Failed に入れ、次に古いものを消して続ける（そのため、見積もりの Evict と消すものが違うことがある）。
+// 読めないゴールかトレースがあれば、何も消さない（protected）。1つが消せなくても Failed に入れ、次に古いものを消して続ける（そのため、見積もりの Evict と消すものが違うことがある）。
 // 目録にない（ほかで消した）ものは、消えた分を空きに数えて飛ばす。消したものは、そのマークを持つトレースに、上限のため
 // 消した記録を足す（recordDeletions）。見積もりを作れなかったときだけ error を返す。
 func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (EvictResult, error) {
@@ -468,13 +473,13 @@ func (s *CaptureSpace) Evict(ctx context.Context, req CaptureSpaceRequest) (Evic
 // recordDeletions は、消したスナップショット deleted のマークを持つトレースに、reason で消した記録を足し、足せなかった
 // スナップショットと理由を返す。トレースは、スナップショットの時刻を含む完了したトレース（captureOwnerCandidates）の
 // マークから探す。マークを持つトレースが見つからない（トレースを消した、記録の外で取った）ものは、足す先がないので
-// エラーにしない。
+// エラーにしない。読めないトレースがあるときは、それがマークを持っていたかもしれないので、見つからなかったものを理由と一緒に返す。
 func (s *CaptureSpace) recordDeletions(ctx context.Context, deleted []domain.Capture, reason domain.CaptureDeletionReason) map[domain.CaptureID]error {
 	if len(deleted) == 0 {
 		return nil
 	}
 	fail := map[domain.CaptureID]error{}
-	summaries, err := s.traces.List(ctx, domain.TraceFilter{})
+	summaries, unreadable, err := domain.SplitUnreadable(s.traces.List(ctx, domain.TraceFilter{}))
 	if err != nil {
 		for _, c := range deleted {
 			fail[c.ID] = err
@@ -482,6 +487,7 @@ func (s *CaptureSpace) recordDeletions(ctx context.Context, deleted []domain.Cap
 		return fail
 	}
 	at := s.now()
+	found := map[domain.CaptureID]bool{}
 	for id, captures := range captureOwnerCandidates(summaries, deleted) {
 		t, err := s.traces.Get(ctx, id)
 		if err != nil {
@@ -493,10 +499,16 @@ func (s *CaptureSpace) recordDeletions(ctx context.Context, deleted []domain.Cap
 			continue
 		}
 		for _, c := range markedCaptures(t, captures) {
+			found[c.ID] = true
 			d := domain.CaptureDeletion{Capture: c.ID, At: at, Reason: reason}
 			if err := s.traces.AppendCaptureDeletion(ctx, id, d); err != nil {
 				fail[c.ID] = fmt.Errorf("trace %s: %w", id, err)
 			}
+		}
+	}
+	for _, c := range deleted {
+		if len(unreadable) > 0 && !found[c.ID] && fail[c.ID] == nil {
+			fail[c.ID] = fmt.Errorf("the trace that took it may be unreadable: %w", domain.NewUnreadableError(unreadable))
 		}
 	}
 	if len(fail) == 0 {
@@ -545,11 +557,11 @@ func evictionCandidates(stored []domain.Capture, protected map[domain.CaptureID]
 var errCaptureProtected = fmt.Errorf("capture is linked to a goal or recording: %w", domain.ErrConflict)
 
 func (s *CaptureSpace) deleteUnprotected(ctx context.Context, id domain.CaptureID) error {
-	stored, err := s.captures.List(ctx)
+	stored, _, err := domain.SplitUnreadable(s.captures.List(ctx)) // 目録を読めないものも、大きさと時刻は stored に入っている。
 	if err != nil {
 		return err
 	}
-	protected, err := s.protected(ctx, stored)
+	protected, _, err := s.protected(ctx, stored)
 	if err != nil {
 		return err
 	}
@@ -561,11 +573,11 @@ func (s *CaptureSpace) deleteUnprotected(ctx context.Context, id domain.CaptureI
 
 // input は、見積もりの入力を集める。
 func (s *CaptureSpace) input(ctx context.Context, req CaptureSpaceRequest) (CaptureSpaceInput, error) {
-	stored, err := s.captures.List(ctx)
+	stored, _, err := domain.SplitUnreadable(s.captures.List(ctx)) // 目録を読めないものも、大きさと時刻は stored に入っている。
 	if err != nil {
 		return CaptureSpaceInput{}, err
 	}
-	protected, err := s.protected(ctx, stored)
+	protected, unreadable, err := s.protected(ctx, stored)
 	if err != nil {
 		return CaptureSpaceInput{}, err
 	}
@@ -579,44 +591,59 @@ func (s *CaptureSpace) input(ctx context.Context, req CaptureSpaceRequest) (Capt
 	}
 	return CaptureSpaceInput{
 		Functions: s.detailed.List(), Processes: processes,
-		Stored: stored, Protected: protected, GoalHistory: goalHistory, History: history, Budget: s.budget,
+		Stored: stored, Protected: protected, Unreadable: unreadable, GoalHistory: goalHistory, History: history, Budget: s.budget,
 	}, nil
 }
 
 // protected は、消さないスナップショットを返す。どれかのゴール（閉じたゴールを含む）に結んだトレースのマークが指す
 // もの、記録の途中のトレース（マークはまだない）の始まりより後に取ったものを入れる。
-func (s *CaptureSpace) protected(ctx context.Context, stored []domain.Capture) (map[domain.CaptureID]bool, error) {
-	goals, err := s.goals.List(ctx)
+//
+// 読めないゴールかトレースがあれば、stored をすべて入れ、読めなかったものも返す。読めないゴールに結んだトレースも、読めない
+// トレースのマークも分からず、残すはずのものを消しうるため。
+func (s *CaptureSpace) protected(ctx context.Context, stored []domain.Capture) (map[domain.CaptureID]bool, []domain.Unreadable, error) {
+	goals, unreadable, err := domain.SplitUnreadable(s.goals.List(ctx))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	summaries, broken, err := domain.SplitUnreadable(s.traces.List(ctx, domain.TraceFilter{}))
+	if err != nil {
+		return nil, nil, err
+	}
+	unreadable = append(unreadable, broken...)
 	out := map[domain.CaptureID]bool{}
 	for _, g := range goals {
 		for _, id := range g.Traces {
-			t, err := s.traces.Get(ctx, id)
+			t, broken, err := domain.SplitUnreadable(s.traces.Get(ctx, id))
 			switch {
 			case errors.Is(err, domain.ErrNotFound):
 				continue
 			case err != nil:
-				return nil, fmt.Errorf("trace %s: %w", id, err)
+				return nil, nil, fmt.Errorf("trace %s: %w", id, err)
 			}
+			unreadable = append(unreadable, broken...)
 			for _, m := range captureMarks(t) {
 				out[m.Capture] = true
 			}
 		}
 	}
-	summaries, err := s.traces.List(ctx, domain.TraceFilter{})
-	if err != nil {
-		return nil, err
-	}
-	if since, ok := recordingSince(summaries); ok {
-		for _, c := range stored {
-			if !c.At.Before(since) {
-				out[c.ID] = true
-			}
+	since, recording := recordingSince(summaries)
+	for _, c := range stored {
+		if len(unreadable) > 0 || recording && !c.At.Before(since) {
+			out[c.ID] = true
 		}
 	}
-	return out, nil
+	return out, uniqueUnreadable(unreadable), nil
+}
+
+// uniqueUnreadable は、同じもの（一覧でも、1つずつ読んだときにも読めなかったトレースなど）を1つにする。
+func uniqueUnreadable(items []domain.Unreadable) []domain.Unreadable {
+	var out []domain.Unreadable
+	for _, u := range items {
+		if !slices.ContainsFunc(out, func(o domain.Unreadable) bool { return o.Kind == u.Kind && o.ID == u.ID }) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // recordingSince は、記録の途中のトレースのうち一番早く始めたものの StartedAt を返す。なければ false。
@@ -632,7 +659,7 @@ func recordingSince(summaries []domain.TraceSummary) (time.Time, bool) {
 }
 
 // history は、K_f を数える過去の記録を、ゴール goal に結んだものと、それ以外の新しいもの CaptureHistoryLimit 本に
-// 分けて返す。記録の途中のトレースと、見つからないトレースは飛ばす。
+// 分けて返す。記録の途中のトレースと、見つからないトレースと、読めないトレースは飛ばす。
 func (s *CaptureSpace) history(ctx context.Context, goal domain.GoalID) ([]CaptureHits, []CaptureHits, error) {
 	inGoal := map[domain.TraceID]bool{}
 	if goal != "" {
@@ -644,7 +671,7 @@ func (s *CaptureSpace) history(ctx context.Context, goal domain.GoalID) ([]Captu
 			inGoal[id] = true
 		}
 	}
-	summaries, err := s.traces.List(ctx, domain.TraceFilter{})
+	summaries, _, err := domain.SplitUnreadable(s.traces.List(ctx, domain.TraceFilter{}))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -653,9 +680,9 @@ func (s *CaptureSpace) history(ctx context.Context, goal domain.GoalID) ([]Captu
 		if !sum.Finished || !inGoal[sum.ID] && len(hits) >= CaptureHistoryLimit {
 			continue
 		}
-		t, err := s.traces.Get(ctx, sum.ID)
+		t, broken, err := domain.SplitUnreadable(s.traces.Get(ctx, sum.ID))
 		switch {
-		case errors.Is(err, domain.ErrNotFound):
+		case errors.Is(err, domain.ErrNotFound), len(broken) > 0:
 			continue
 		case err != nil:
 			return nil, nil, fmt.Errorf("trace %s: %w", sum.ID, err)

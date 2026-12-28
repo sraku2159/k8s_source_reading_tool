@@ -196,6 +196,16 @@ describe("CaptureDumpPage", () => {
     );
   });
 
+  it("does not state what the unreadable record would say, and still lists the goroutines", async () => {
+    const fake = fakeCaptures([{ id: "c1", component: "kube-controller-manager", at: { seconds: 100n } }]);
+    open(fake.service, "/snapshots/captures/c1");
+    const taken = await screen.findByLabelText("スナップショットを取ったところ");
+    expect(taken.textContent).toContain("取った関数、goroutine、止めた時間は分かりません");
+    expect(taken.textContent).not.toContain("goroutine 0");
+    expect(await screen.findByText(/runtime\.main/)).toBeTruthy();
+    expect(fake.stacks).toEqual([]);
+  });
+
   it("says why a snapshot without a binary cannot be opened, without trying to open it", async () => {
     open(
       {

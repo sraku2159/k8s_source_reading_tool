@@ -60,3 +60,52 @@ func TestClusterStateKeepsItsOwnSources(t *testing.T) {
 		}
 	}
 }
+
+// ソースと設定値を変えて起動し直すときも、ビルドし直したときも、前のプロセスを止めるまでは、追跡の対象のソースと設定値は前のプロセスを
+// 起動したときのもの。新しいソースと組にすると違う行で追跡し、新しい設定値を使うとトレースの見出しがステップと合わなくなる。
+func TestTargetsKeepTheBuildTheProcessWasLaunchedFrom(t *testing.T) {
+	const name = domain.ComponentName("etcd")
+	built := func(commit string, edit domain.EditVersionID) domain.PreparedSource {
+		return domain.PreparedSource{Name: "etcd", Build: domain.BuildSource{Resolved: domain.ResolvedSource{Commit: commit}, Edit: edit}}
+	}
+	list := func(src domain.PreparedSource) []ComponentSource {
+		return []ComponentSource{{Component: name, Source: src}}
+	}
+	verbosity := func(v string) domain.Settings { return domain.Settings{Flags: map[string]string{"v": v}} }
+	of := func(settings domain.Settings) map[domain.ComponentName]domain.Settings {
+		return map[domain.ComponentName]domain.Settings{name: settings}
+	}
+	for _, tt := range []struct {
+		name  string
+		build func(*clusterState, domain.PreparedSource, domain.Settings)
+	}{
+		{"start another version", func(s *clusterState, src domain.PreparedSource, settings domain.Settings) {
+			s.setAllSources(list(src), of(settings))
+		}},
+		{"rebuild", func(s *clusterState, src domain.PreparedSource, settings domain.Settings) {
+			s.setSource(name, src, settings)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newClusterState(LastStart{})
+			s.setAllSources(list(built("old", "edit-1")), of(verbosity("2")))
+			old := domain.Process{Component: name, PID: 1}
+			s.setStarted(name, old)
+			check := func(when string, want Target, settings domain.Settings) {
+				t.Helper()
+				if got := s.launchedSettings(name); !sameSettings(got, settings) {
+					t.Errorf("settings %s = %+v, want %+v", when, got, settings)
+				}
+				if got := s.targets(); len(got) != 1 || got[0] != want {
+					t.Errorf("targets %s = %+v, want %+v", when, got, want)
+				}
+			}
+			check("after the first launch", Target{Process: old, Source: domain.ResolvedSource{Commit: "old"}, Edit: "edit-1"}, verbosity("2"))
+			tt.build(s, built("new", "edit-2"), verbosity("4"))
+			check("after the build of the new source", Target{Process: old, Source: domain.ResolvedSource{Commit: "old"}, Edit: "edit-1"}, verbosity("2"))
+			p := domain.Process{Component: name, PID: 2}
+			s.setStarted(name, p)
+			check("after the second launch", Target{Process: p, Source: domain.ResolvedSource{Commit: "new"}, Edit: "edit-2"}, verbosity("4"))
+		})
+	}
+}

@@ -98,7 +98,7 @@ func (e *SourceEditor) Save(ctx context.Context, req EditRequest) (domain.EditVe
 
 // List は、コンポーネントをビルドした参照先のバージョンを、新しいものから順に返す（port.SourceEdits.List）。ほかのコミットに
 // 対して作ったバージョンも含む（EditVersion.Commit で分かる）。ファイルは Path だけを持つ。まだビルドしていないコンポーネントには
-// domain.ErrNotFound を返す。
+// domain.ErrNotFound を返す。読めないバージョンがあれば、読めたバージョンを *domain.UnreadableError と一緒に返す。
 func (e *SourceEditor) List(ctx context.Context, component domain.ComponentName) ([]domain.EditVersion, error) {
 	ps, err := lastPrepared(e.sources, component)
 	if err != nil {
@@ -106,7 +106,7 @@ func (e *SourceEditor) List(ctx context.Context, component domain.ComponentName)
 	}
 	vs, err := e.edits.List(ctx, ps.Name)
 	if err != nil {
-		return nil, fmt.Errorf("source editor: list %s: %w", ps.Name, err)
+		return vs, fmt.Errorf("source editor: list %s: %w", ps.Name, err)
 	}
 	return vs, nil
 }

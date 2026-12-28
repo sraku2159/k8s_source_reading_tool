@@ -12,15 +12,20 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	boxagent "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.OpenStream）。受信側が遅いときに
+// bufferSize は、エージェントから受け取って、まだ読まれていない通知を溜める数（boxagent.Attachment）。受信側が遅いときに
 // 取らないのは Box の中の実装で、domain.CaptureBusy で知らせる。
 const bufferSize = 64
+
+// detachTimeout は、エージェントがアタッチを外すのを待つ上限。外すときは、もう取ったスナップショット（多くて forkcapture.DefaultPending
+// と1つ）の保存を待つ。1つは1秒もかからない（docs/decisions/0019-detailed-functions.md）。
+const detachTimeout = 2 * time.Minute
 
 // Agent は、Captures が使うエージェントの操作。取ったスナップショットは CaptureAPI で開き、SnapshotViewAPI で読む。
 type Agent interface {
@@ -64,9 +69,12 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}
-	stream, err := boxagent.OpenStream(ctx, bufferSize,
-		func(ctx context.Context) (<-chan domain.CaptureEvent, error) { return a.CaptureEvents(ctx, id) },
-		func(ctx context.Context) error { return a.DetachCapture(ctx, id) })
+	stream, err := boxagent.OpenStream(ctx, boxagent.Attachment[domain.CaptureEvent]{
+		Open:          func(ctx context.Context) (boxagent.Feed[domain.CaptureEvent], error) { return a.CaptureEvents(ctx, id) },
+		Detach:        func(ctx context.Context) error { return a.DetachCapture(ctx, id) },
+		Buffer:        bufferSize,
+		DetachTimeout: detachTimeout,
+	})
 	if err != nil {
 		return nil, boxagent.InComponent(p.Component, err)
 	}
@@ -74,20 +82,27 @@ func (c *Captures) Capture(ctx context.Context, p domain.Process) (port.CaptureS
 }
 
 // List は port.CaptureStore を満たす。すべての Box のスナップショットを合わせ、入口に当たった時刻の古いものから順に返す。
+// 目録を読めないものは、どのコンポーネントのコンテナにあるかを理由に付けて、まとめて返す。
 func (c *Captures) List(ctx context.Context) ([]domain.Capture, error) {
 	var out []domain.Capture
+	var unreadable []domain.Unreadable
 	for _, b := range c.boxes() {
-		cs, err := b.agent.ListCaptures(ctx)
+		cs, broken, err := domain.SplitUnreadable(b.agent.ListCaptures(ctx))
 		if err != nil {
 			return nil, boxagent.InComponent(b.component, err)
 		}
 		for _, x := range cs {
 			c.remember(x.ID, b.agent)
 		}
+		for _, u := range broken {
+			c.remember(domain.CaptureID(u.ID), b.agent)
+			u.Err = boxagent.InComponent(b.component, u.Err)
+			unreadable = append(unreadable, u)
+		}
 		out = append(out, cs...)
 	}
 	slices.SortStableFunc(out, func(a, b domain.Capture) int { return a.At.Compare(b.At) })
-	return out, nil
+	return out, domain.NewUnreadableError(unreadable)
 }
 
 // box は、1つの Box のエージェントと、エラーを包むときに使うそのコンポーネント（名前の順で最初のもの）。
@@ -116,7 +131,7 @@ func (c *Captures) find(ctx context.Context, id domain.CaptureID) (Agent, error)
 	if ok {
 		return a, nil
 	}
-	if _, err := c.List(ctx); err != nil {
+	if _, _, err := domain.SplitUnreadable(c.List(ctx)); err != nil {
 		return nil, err
 	}
 	c.mu.Lock()

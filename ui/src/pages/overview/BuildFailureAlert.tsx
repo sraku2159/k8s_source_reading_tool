@@ -12,6 +12,7 @@ import { actionIcons } from "../../ui/icons";
 import { componentPagePath } from "../component/componentPageLinks";
 import { lastBuildSettings } from "../component/lastBuildSettings";
 import { describeLogError } from "../component/logLines";
+import { LeftOutOfRecordingNote } from "../component/LeftOutOfRecordingNote";
 import { useLogs } from "../component/useLogs";
 import { useRebuild } from "../component/useRebuild";
 import { lastRun } from "./causeLines";
@@ -31,7 +32,9 @@ export function BuildFailureAlert({ name, state }: { name: string; state: Compon
     <Alert color="danger" aria-label="ビルドの失敗">
       <Stack gap="xs">
         <span>
-          ビルドに失敗しました。
+          {isAbandonedBuild(state.buildError)
+            ? "ビルドの途中で、このツールのバックエンドが起動し直したので、ビルドが終わりませんでした。ソースや設定値の誤りではないので、同じ内容でもう一度ビルドできます。"
+            : "ビルドに失敗しました。"}
           {keepsRunning(state) ? "失敗したビルドは使わず、前のビルドのプロセスが動き続けています。" : null}
         </span>
         <BuildLogCause name={name} />
@@ -43,6 +46,14 @@ export function BuildFailureAlert({ name, state }: { name: string; state: Compon
       </Stack>
     </Alert>
   );
+}
+
+/**
+ * ビルドの失敗の理由 reason が、ビルドの途中でバックエンドがいなくなったことか（internal/adapter/componentruntime/agent の
+ * errAbandonedBuild の文）。文が変わっていたら false にし、ふつうの失敗として元のエラーを見せる。
+ */
+export function isAbandonedBuild(reason: string): boolean {
+  return reason.includes("the backend restarted before this build finished");
 }
 
 /**
@@ -95,8 +106,8 @@ function BackToLastBuild({ name }: { name: string }) {
   return (
     <Stack gap={4} align="flex-start">
       <Text size="sm">
-        書き換えを直して、もう一度ビルドできます。やめるときは「前のビルドに戻す」を押すと、いま動いているビルドと同じソースと設定値でビルドし直して、
-        {name} を再起動します。残した書き換えは消えません。
+        もう一度ビルドしないときは、「前のビルドに戻す」を押します。いま動いているビルドと同じソースと設定値でビルドし直して、
+        {name} を再起動します。読む画面で残した書き換えがあれば、消えずに残ります。
       </Text>
       <Button
         leftSection={<Glyph icon={actionIcons.undo} size="small" />}
@@ -108,6 +119,7 @@ function BackToLastBuild({ name }: { name: string }) {
         前のビルドに戻す
       </Button>
       <RunningOperationNote operation={operation} blocked="前のビルドに戻せません" />
+      <LeftOutOfRecordingNote />
       {failure ? (
         <Text component="div" size="sm">
           <FailureText failure={failure} />

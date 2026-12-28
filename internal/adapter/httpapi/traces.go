@@ -66,7 +66,7 @@ var _ uiv1connect.TraceServiceHandler = traceService{}
 
 // ListTraces は uiv1connect.TraceServiceHandler を満たす。
 func (t traceService) ListTraces(ctx context.Context, req *connect.Request[uiv1.ListTracesRequest]) (*connect.Response[uiv1.ListTracesResponse], error) {
-	summaries, err := t.store.List(ctx, traceFilterFromProto(req.Msg))
+	summaries, unreadable, err := domain.SplitUnreadable(t.store.List(ctx, traceFilterFromProto(req.Msg)))
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -78,7 +78,7 @@ func (t traceService) ListTraces(ctx context.Context, req *connect.Request[uiv1.
 		}
 		out = append(out, p)
 	}
-	return connect.NewResponse(&uiv1.ListTracesResponse{Traces: out}), nil
+	return connect.NewResponse(&uiv1.ListTracesResponse{Traces: out, Unreadable: commonproto.Map(unreadable, unreadableToProto)}), nil
 }
 
 // GetTrace は uiv1connect.TraceServiceHandler を満たす。
@@ -122,6 +122,7 @@ var keepStates = map[usecase.TraceKeepState]uiv1.TraceRetentionState{
 	usecase.TraceScheduled: uiv1.TraceRetentionState_TRACE_RETENTION_STATE_SCHEDULED,
 	usecase.TraceRunning:   uiv1.TraceRetentionState_TRACE_RETENTION_STATE_RUNNING,
 	usecase.TraceLinked:    uiv1.TraceRetentionState_TRACE_RETENTION_STATE_LINKED,
+	usecase.TraceHeld:      uiv1.TraceRetentionState_TRACE_RETENTION_STATE_HELD,
 }
 
 // GetStepValues は uiv1connect.TraceServiceHandler を満たす。

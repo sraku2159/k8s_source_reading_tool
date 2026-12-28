@@ -51,11 +51,16 @@ export function whyNoNavigation({ commit, traceSource }: OpenedSource): string |
 }
 
 /**
- * 開いたソースと、最後のビルドのソースの違い。none は、まだ何もビルドしていないこと。edits は重ねた書き換えだけ、
- * work-tree は作業ツリーのコミットしていない変更だけが違うこと。
+ * 開いたソースと、最後のビルドのソースの違い。none は、まだ何もビルドしていないこと。ほかは、コミットが同じときの違いで、work-tree は
+ * 作業ツリーで記録したこと、built-work-tree は、取り出したソースで記録したあと、作業ツリーをビルドしたこと、edits は重ねた書き換えだけ、
+ * repository は取り出したリポジトリだけが違うこと。
  */
-type Difference = "none" | "commit" | "edits" | "work-tree";
+type Difference = "none" | "commit" | "work-tree" | "built-work-tree" | "edits" | "repository";
 
+/**
+ * バックエンド（usecase の sameBuild）はコミット、作業ツリー、取り出したリポジトリ、書き換えを比べるが、応答には違うことしか
+ * 入れない。作業ツリーのビルドは参照先の指定（currentRef）を持たず、取り出したソースのビルドは必ず持つので、それで見分ける。
+ */
 function differenceOf(commit: string, source: TraceSource): Difference {
   if (source.currentCommit === "") {
     return "none";
@@ -63,7 +68,13 @@ function differenceOf(commit: string, source: TraceSource): Difference {
   if (source.currentCommit !== commit) {
     return "commit";
   }
-  return source.navigation === "work-tree" ? "work-tree" : "edits";
+  if (source.navigation === "work-tree") {
+    return "work-tree";
+  }
+  if (source.currentRef === "") {
+    return "built-work-tree";
+  }
+  return source.edit === source.currentEdit ? "repository" : "edits";
 }
 
 /** 最後のビルドの説明。 */
@@ -76,6 +87,10 @@ function currentText(component: string, commit: string, source: TraceSource): st
       return `${last}違うソース（${versionText(source.currentRef, source.currentCommit)}）です。`;
     case "work-tree":
       return `${last}コミットは同じで、作業ツリーのコミットしていない変更が違います。`;
+    case "built-work-tree":
+      return `${last}コミットは同じですが、手元の作業ツリーです。コミットしていない変更が入っていることがあります。`;
+    case "repository":
+      return `${last}コミットも書き換えも同じで、取り出したリポジトリだけが違います。ソースの中身は同じです。`;
     case "edits":
       return `${last}コミットは同じで、${editsText(source)}ここで書き換えると、このトレースのソースをもとにするので、最後のビルドの書き換えは入りません。`;
   }
@@ -123,7 +138,10 @@ export function sourceNotices(component: string, page: OpenedSource): SourceNoti
   ];
 }
 
-/** 開いたソースを書き換えられない理由。書き換えられるなら undefined。 */
+/**
+ * 開いたソースを書き換えられない理由。書き換えられるなら undefined。残したバージョンは最後のビルドのソースに重ねるので、開いた中身と
+ * 最後のビルドの中身が、重ねた書き換えのほかにも違うときは止める。
+ */
 export function whyNotEditable(component: string, { commit, traceSource: source }: OpenedSource): string | undefined {
   if (source?.match !== "different") {
     return undefined;
@@ -131,11 +149,13 @@ export function whyNotEditable(component: string, { commit, traceSource: source 
   const how = `書き換えるには、${component} をこのソースで起動し直すか、いまのビルドで記録したトレースから開いてください。`;
   switch (differenceOf(commit, source)) {
     case "edits":
+    case "repository":
       return undefined;
     case "none":
       return `${component} をまだビルドしていないので、ここでは書き換えられません。${component} をこのソースで起動すると、書き換えられます。`;
     case "commit":
     case "work-tree":
+    case "built-work-tree":
       return `最後のビルドと違うソースなので、ここでは書き換えられません。${how}`;
   }
 }

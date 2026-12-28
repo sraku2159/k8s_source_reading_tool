@@ -119,6 +119,14 @@ export function failedRecording(err: unknown): FailedRecording | undefined {
   return { traceId, note: failedRecordingNotes[state] ?? "" };
 }
 
+/**
+ * 失敗した送信 err が運ぶ、記録の前に消したスナップショットの ID（internal/adapter/httpapi/capturespace.go の
+ * evictedCapturesHeader）。消していなければ空。
+ */
+export function evictedCaptures(err: unknown): string[] {
+  return ConnectError.from(err).metadata.get("Kaidoku-Evicted-Captures")?.split(",") ?? [];
+}
+
 /** 記録を始められなかった理由の種類ごとの説明（docs/decisions/0020-submit-when-recording-fails.md）。 */
 const recordingReasonLabels: Record<RecordingFailureReason, string> = {
   [RecordingFailureReason.UNSPECIFIED]: "理由が分かりません",

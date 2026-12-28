@@ -3,7 +3,7 @@
 // 行は参照先 v1.36.0 の kube-controller-manager のソースで選ぶ。定義、実装、呼び出し元は gopls が、行を変更した PR と KEP は
 // git の履歴と GitHub が返すので、実在して PR の履歴がある行を使う。
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { call, submit, waitForTrace } from "./support/api";
+import { call, cleanUp, submit, waitForTrace } from "./support/api";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
 import {
@@ -24,12 +24,16 @@ import {
   sourceLine,
   sourcePane,
 } from "./support/source";
+import { rpc } from "./support/rpc";
 
 const component = "kube-controller-manager";
 
 /** その行を変更した PR に書かれた KEP を、調べていないか（GitHub のトークンがないとき）。 */
 async function lineKepsSkipped(request: APIRequestContext, path: string, line: number): Promise<boolean> {
-  const res = await call<{ kepsSkipped?: boolean }>(request, "SourceService", "GetLineInfo", { component, path, line });
+  const res = await call<{ kepsSkipped?: boolean }>(
+    request,
+    rpc("SourceService", "GetLineInfo", { component, path, line: BigInt(line) }),
+  );
   return res.kepsSkipped ?? false;
 }
 
@@ -120,11 +124,14 @@ async function openSyncDeploymentStep(page: Page, traceId: string) {
 
 /** 作った Deployment を消す。消す送信で新しい記録を始めない（ほかの行の送信のトレースを妨げない）。 */
 async function removeDeployment(request: APIRequestContext, name: string) {
-  await call(request, "ObjectService", "SubmitObject", {
-    operation: "delete",
-    manifest: deployment(name),
-    withoutRecording: true,
-  });
+  await cleanUp(
+    request,
+    rpc("ObjectService", "SubmitObject", {
+      operation: "delete",
+      manifest: deployment(name),
+      withoutRecording: true,
+    }),
+  );
 }
 
 test.describe("ソースコードの閲覧と周辺情報", () => {

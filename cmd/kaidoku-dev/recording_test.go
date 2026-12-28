@@ -13,7 +13,11 @@ import (
 	"connectrpc.com/connect"
 
 	identifierbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/builtin"
+	probecatalogfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/probecatalog/fake"
+	tracerfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracer/fake"
+	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1/uiv1connect"
@@ -177,4 +181,97 @@ func TestStartTargets(t *testing.T) {
 			t.Errorf("startTargets(%q) = %+v, want %+v", component, got, want)
 		}
 	}
+}
+
+// stoppingRuntime は、コンポーネントを止める前に onStop を呼ぶ実行環境。
+type stoppingRuntime struct {
+	port.ComponentRuntime
+	onStop func()
+}
+
+func (r *stoppingRuntime) Stop(ctx context.Context, name domain.ComponentName) error {
+	r.onStop()
+	return r.ComponentRuntime.Stop(ctx, name)
+}
+
+// 設定値を変えた起動の途中（新しいビルドができてから、前のプロセスを止め終わるまで）に記録か測定を始めても、見出しの設定値は、記録する
+// 前のプロセスのものにする。最後のビルドの設定値を使うと、参照先は前のプロセスのもの、設定値は次のプロセスのものになる。
+func TestTraceHeaderWhileTheNextBuildStarts(t *testing.T) {
+	const ref, component = "header-settings", domain.ComponentName("etcd")
+	fakeRepository().Commit(domain.Commit{Hash: "5e77", Subject: "for the settings of the header"}, map[string]string{".go-version": "1.26.2\n"}, ref)
+	env := Env{WorkDir: t.TempDir(), Use: useFakes()}
+	runtime := &stoppingRuntime{ComponentRuntime: newCloseRecorder(t).ComponentRuntime, onStop: func() {}}
+	parts, err := newCluster(t.Context(), env, options{workDir: env.WorkDir, use: env.Use, runtime: runtime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := domain.SourceSpec{Location: "fake", Ref: ref}
+	spec := domain.StartSpec{Pins: domain.SourcePins{Sources: map[domain.SourceName]domain.SourceSpec{"kubernetes": at, "etcd": at}}}
+	if _, err := parts.cluster.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	settings := domain.Settings{Flags: map[string]string{"v": "4"}}
+	if _, err := parts.cluster.Rebuild(t.Context(), component, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	recorded := map[string]domain.TraceHeader{}
+	runtime.onStop = func() {
+		runtime.onStop = func() {} // 1つめを止める前だけ。etcd は最後に止まるので、まだ追跡の対象に入っている。
+		control, store := recordingOf(t, parts.cluster)
+		for name, start := range map[string]func() (domain.TraceID, error){
+			"Start": func() (domain.TraceID, error) { return control.Start(t.Context(), domain.SubmittedObject{}) },
+			"StartHeld": func() (domain.TraceID, error) {
+				return overheadRecording(control).StartHeld(t.Context(), domain.TraceHeader{})
+			},
+		} {
+			id, err := start()
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+				continue
+			}
+			if _, err := control.Stop(t.Context()); err != nil {
+				t.Errorf("stop after %s: %v", name, err)
+			}
+			tr, err := store.Get(t.Context(), id)
+			if err != nil {
+				t.Errorf("trace of %s: %v", name, err)
+			}
+			recorded[name] = tr.Header
+		}
+	}
+	spec.ResetSettings = []domain.ComponentName{component}
+	if _, err := parts.cluster.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Start", "StartHeld"} {
+		if got := recorded[name].Settings[component]; !maps.Equal(got.Flags, settings.Flags) {
+			t.Errorf("settings in the header of %s = %+v, want those of the recorded process %+v", name, got, settings)
+		}
+	}
+	if got := parts.cluster.LaunchedSettings(component); len(got.Flags) != 0 {
+		t.Errorf("LaunchedSettings after the start = %+v, want the defaults", got)
+	}
+}
+
+// recordingOf は、cluster のいまのプロセスにアタッチできる、フェイクの追跡の記録と、その保存先を返す。
+func recordingOf(t *testing.T, cluster *usecase.Cluster) (recordingControl, port.TraceStore) {
+	t.Helper()
+	var processes []domain.Process
+	var probes []domain.Probe
+	for _, target := range cluster.Targets() {
+		c := target.Process.Component
+		processes = append(processes, target.Process)
+		probes = append(probes, domain.Probe{ID: domain.ProbeID("sync-" + string(c)), Component: c, Function: "main.sync", Detail: domain.DetailStep, StepKind: "sync"})
+	}
+	store := tracestorefake.New()
+	recorder, err := usecase.NewRecorder(usecase.RecorderConfig{Tracer: tracerfake.New(processes...), Probes: probecatalogfake.New(probes...), Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracing, err := usecase.NewTracing(usecase.TracingConfig{Recorder: recorder, Targets: cluster})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recordingControl{tracing: tracing, cluster: cluster}, store
 }

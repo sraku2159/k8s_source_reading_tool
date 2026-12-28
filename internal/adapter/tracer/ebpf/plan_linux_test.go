@@ -3,6 +3,7 @@
 package ebpf
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"runtime"
@@ -224,5 +225,35 @@ func TestPlanAllSkipsOnlyTheRejected(t *testing.T) {
 	}
 	if len(plan) != uprobe.MaxPerAddress {
 		t.Errorf("planned %d sites, want %d", len(plan), uprobe.MaxPerAddress)
+	}
+}
+
+// 観測する位置の合計は、カーネルに置ける数ちょうどまで使える。超える定義は何も使わず、あとの小さい定義は置ける。
+func TestUsageCountsAllPlaces(t *testing.T) {
+	places := func(from, n int) []planned {
+		out := make([]planned, n)
+		for i := range out {
+			out[i].addr = uint64(from + i)
+		}
+		return out
+	}
+	u := usage{perAddr: map[uint64]int{}}
+	for _, step := range []struct {
+		id domain.ProbeID
+		ps []planned
+		ok bool
+	}{
+		{"first", places(0, uprobe.MaxProbes-2), true},
+		{"too many", places(10000, 3), false},
+		{"exactly full", places(20000, 2), true},
+		{"one more", places(30000, 1), false},
+	} {
+		err := u.add(step.id, step.ps)
+		if (err == nil) != step.ok {
+			t.Errorf("%s: got %v, want accepted=%v", step.id, err, step.ok)
+		}
+		if r := domain.NewRejectedProbe(step.id, cmp.Or(err, errors.New("accepted"))); !step.ok && r.Cause != domain.RejectTooManyProbes {
+			t.Errorf("%s: cause %q, want %q", step.id, r.Cause, domain.RejectTooManyProbes)
+		}
 	}
 }

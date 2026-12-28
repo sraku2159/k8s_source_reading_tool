@@ -395,6 +395,56 @@ describe("SubmitPage", () => {
     );
   });
 
+  it("does not say it will delete what it already deleted, when the recording then could not start", async () => {
+    let deleted = false;
+    const fake = fakeObjects({
+      submitObject: () => {
+        deleted = true;
+        throw new ConnectError("start recording: tracefs is not mounted", Code.FailedPrecondition, undefined, [
+          {
+            desc: RecordingStartFailureSchema,
+            value: create(RecordingStartFailureSchema, { component: "etcd", message: "tracefs is not mounted" }),
+          },
+        ]);
+      },
+    });
+    const evict = [{ id: "c-old", component: "etcd", function: "main.main", diskUsage: 30n }];
+    renderPage({
+      objects: fake.objects,
+      captures: {
+        estimateCaptureSpace: () => ({
+          components: [{ component: "etcd", upper: 30n, short: !deleted, evict: deleted ? [] : evict }],
+          functions: [{ component: "etcd", function: "main.main" }],
+        }),
+      },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    await screen.findByRole("list", { name: "etcd で消すスナップショット" });
+    fireEvent.click(sendButton());
+    await screen.findByLabelText("記録を始められなかった");
+    await vi.waitFor(() => expect(screen.queryByRole("list", { name: "etcd で消すスナップショット" })).toBeNull());
+  });
+
+  it("says that nothing is deleted when the space is short but a goal is unreadable", async () => {
+    const unreadable = [{ kind: "goal", id: "goal-2", path: "/work/goals/goal-2", error: "unexpected end" }];
+    const component = { component: "kube-controller-manager", upper: 30n, short: true, shortfall: 20n };
+    const functions = [{ component: "kube-controller-manager", function: "pkg.syncDeployment" }];
+    renderPage({
+      objects: fakeObjects().objects,
+      captures: { estimateCaptureSpace: () => ({ components: [component], functions, unreadable }) },
+    });
+    await choose("v1 Pod");
+    await act(async () => {});
+    fireEvent.change(editor(), { target: { value: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\n" } });
+    toSendStep();
+    const warning = await screen.findByRole("alert", { name: "スナップショットの空きが足りません" });
+    expect(warning.textContent).toContain("このまま送っても何も消しません");
+    expect(warning.textContent).toContain("/work/goals/goal-2");
+    expect(warning.textContent).not.toContain("で消すスナップショット");
+  });
+
   it("does not ask the backend to delete snapshots when the space is enough", async () => {
     const fake = fakeObjects();
     renderPage({ objects: fake.objects });
@@ -667,6 +717,31 @@ describe("SubmitPage", () => {
     fireEvent.click(sendButton());
     expect((await screen.findByLabelText("失敗した送信の記録")).textContent).toContain(
       `この送信のために始めた記録（トレース t3）${note}`,
+    );
+  });
+
+  it.each([
+    ["送信の失敗", new ConnectError("already exists", Code.AlreadyExists, { "Kaidoku-Evicted-Captures": "c-1,c-2" })],
+    [
+      "記録を始められなかった",
+      new ConnectError("no tracefs", Code.FailedPrecondition, { "Kaidoku-Evicted-Captures": "c-1,c-2" }, [
+        { desc: RecordingStartFailureSchema, value: { reason: RecordingFailureReason.TRACEFS_MISSING } },
+      ]),
+    ],
+  ])("tells which snapshots were deleted before it ended as %s", async (label, error) => {
+    const fake = fakeObjects({
+      submitObject: () => {
+        throw error;
+      },
+    });
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    toSendStep();
+    fireEvent.click(sendButton());
+    const alert = await screen.findByLabelText(label);
+    expect(within(alert).getByLabelText("上限のため消したスナップショット").textContent).toContain(
+      "古いスナップショットを 2 個消しました（c-1、c-2）。",
     );
   });
 

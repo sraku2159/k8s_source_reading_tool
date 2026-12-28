@@ -3,50 +3,35 @@ package file
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-// ロックと番号のファイルを扱えないときのエラーの文と、番号のファイルの中身。
-func TestLockAndSeqFiles(t *testing.T) {
-	dir := t.TempDir()
-	seq := filepath.Join(dir, ".seq")
-	for want := int64(1); want <= 2; want++ {
-		if got, err := nextSeq(dir); err != nil || got != want {
-			t.Fatalf("nextSeq = %d, %v, want %d", got, err, want)
-		}
-	}
-	if b, err := os.ReadFile(seq); err != nil || string(b) != "2\n" {
-		t.Errorf(".seq = %q, %v, want %q", b, err, "2\n")
-	}
-	if err := os.WriteFile(seq, []byte("x\n"), 0o600); err != nil {
+// ロックのファイルを扱えないときのエラーの文。
+func TestLockFile(t *testing.T) {
+	dir := t.TempDir() // ファイルの代わりにディレクトリがある
+	if err := os.Mkdir(filepath.Join(dir, ".lock"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, broken := nextSeq(dir)
+	want := "file source edits: open lock: open " + filepath.Join(dir, ".lock") + ": is a directory"
+	if _, err := lock(dir); err == nil || err.Error() != want {
+		t.Errorf("lock = %v, want %s", err, want)
+	}
+}
 
-	dirs := t.TempDir() // ファイルの代わりにディレクトリがある
-	for _, name := range []string{".seq", ".lock"} {
-		if err := os.Mkdir(filepath.Join(dirs, name), 0o700); err != nil {
+// 並びの番号は、残っているバージョンのどれよりも大きい。前のバージョンのツールが残した .seq が壊れていても、読めないバージョンが
+// あっても、バージョンを残せる。
+func TestSaveWithABrokenSeqFile(t *testing.T) {
+	s := newStore(t)
+	broken := save(t, s, edit("", "a\n"))
+	save(t, s, edit("", "b\n"))
+	dir := s.sourceDir("kubernetes")
+	for path, data := range map[string]string{filepath.Join(dir, ".seq"): "", versionPath(dir, broken): "{"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, unreadable := nextSeq(dirs)
-	_, unlockable := lock(dirs)
-	missing := filepath.Join(t.TempDir(), "missing")
-	_, unwritable := nextSeq(missing)
-	for _, c := range []struct {
-		name string
-		err  error
-		want string // * の前まで比べる（一時ファイルの名前は毎回変わる）
-	}{
-		{"broken number", broken, "file source edits: " + seq + `: strconv.ParseInt: parsing "x": invalid syntax`},
-		{"unreadable", unreadable, "file source edits: read " + filepath.Join(dirs, ".seq") + ": is a directory"},
-		{"unwritable", unwritable, "file source edits: write seq" + ": open " + missing + "/..seq.tmp-*"},
-		{"lock", unlockable, "file source edits: open lock: open " + filepath.Join(dirs, ".lock") + ": is a directory"},
-	} {
-		want, prefix := strings.CutSuffix(c.want, "*")
-		if c.err == nil || c.err.Error() != want && !(prefix && strings.HasPrefix(c.err.Error(), want)) {
-			t.Errorf("%s: err = %v, want %s", c.name, c.err, c.want)
-		}
+	id := save(t, s, edit("", "c\n"))
+	if m, err := readMetaFile(dir, versionPath(dir, id)); err != nil || m.GetSeq() != 3 {
+		t.Errorf("seq of the new version = %d, %v, want 3", m.GetSeq(), err)
 	}
 }

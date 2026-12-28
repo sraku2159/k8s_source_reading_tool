@@ -156,7 +156,7 @@ func TestHeartbeat(t *testing.T) {
 				t.Fatalf("TraceEvents: %v", err)
 			}
 			select {
-			case _, ok := <-events:
+			case _, ok := <-events.C:
 				if ok {
 					t.Fatal("got an event, want none")
 				}

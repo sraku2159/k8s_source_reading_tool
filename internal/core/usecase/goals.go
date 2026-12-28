@@ -75,11 +75,12 @@ func (s *Goals) Get(ctx context.Context, id domain.GoalID) (domain.Goal, error) 
 	return g, nil
 }
 
-// List は、すべてのゴールを書き換えた時刻の新しいものから順に返す（port.GoalStore.List）。
+// List は、すべてのゴールを書き換えた時刻の新しいものから順に返す（port.GoalStore.List）。読めないゴールがあれば、読めたゴールを
+// *domain.UnreadableError と一緒に返す。
 func (s *Goals) List(ctx context.Context) ([]domain.Goal, error) {
 	gs, err := s.store.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("goals: list: %w", err)
+		return gs, fmt.Errorf("goals: list: %w", err)
 	}
 	return gs, nil
 }
@@ -175,11 +176,12 @@ func (s *Goals) AddTrace(ctx context.Context, id domain.GoalID, trace domain.Tra
 }
 
 // forgetSnapshot は、snap を持つすべてのゴールから snap を外す（SnapshotCatalog がスナップショットを消したあとに使う）。
-// 外す途中でほかに消されたゴールは飛ばす。書き換えられなかったゴールがあれば、ほかのゴールは書き換えたうえで、そのエラーをまとめて返す。
+// 外す途中でほかに消されたゴールは飛ばす。読めないゴールは書き換えない（あとで読めるようになって snap が残っていても、目録にない
+// スナップショットは画面に出ない）。書き換えられなかったゴールがあれば、ほかのゴールは書き換えたうえで、そのエラーをまとめて返す。
 func (s *Goals) forgetSnapshot(ctx context.Context, snap domain.SnapshotID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	gs, err := s.store.List(ctx)
+	gs, _, err := domain.SplitUnreadable(s.store.List(ctx))
 	if err != nil {
 		return fmt.Errorf("goals: list: %w", err)
 	}

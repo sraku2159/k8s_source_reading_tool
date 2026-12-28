@@ -67,3 +67,55 @@ func TestRecordRebuildOfComponentThatExitsAtOnce(t *testing.T) {
 		t.Errorf("still recording %s after the rebuild ended", id)
 	}
 }
+
+// 自分で終わったコンポーネントを起動し直している途中に、記録しながらの起動を求めても、起動の記録は、求めた起動のプロセスで始まる。
+// 起動し直しのプロセスで始まると、見出しの参照先と、記録した起動の参照先が違ってしまう。
+func TestRecordStartDuringARestart(t *testing.T) {
+	ctx := testContext(t)
+	fake := tracerfake.New(kcmProcess)
+	s := newTracing(t, anyPID{Tracer: fake, as: kcmProcess}, fake, time.Hour, time.Hour)
+	restarting, requested := make(chan struct{}), make(chan struct{})
+	h := newHarness(t, upstreamDefault(), withBeforeRun(func(ctx context.Context, l usecase.Launch) {
+		if l.Again {
+			close(restarting)
+			<-requested
+		}
+		if err := s.tracing.Starting(ctx, l); err != nil {
+			t.Errorf("Starting(%+v) = %v", l, err)
+		}
+		if _, ok := s.tracing.Current(); ok && l.Again {
+			t.Error("the restart began the recording of the start")
+		}
+	}))
+	if _, err := h.start(ctx, tag("v1.36.0")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.runtime.Exit(kcm, 1, kcmLostLine); err != nil {
+		t.Fatal(err)
+	}
+	restarted := make(chan error, 1)
+	go func() {
+		_, _, err := h.cluster.RestartFailed(ctx, kcm)
+		restarted <- err
+	}()
+	<-restarting
+
+	plan := func() (domain.TraceHeader, []usecase.Target) {
+		source := h.view(kcm).Build.Resolved
+		return domain.TraceHeader{Source: source}, []usecase.Target{{Process: domain.Process{Component: kcm}, Source: source}}
+	}
+	// RecordStart は、操作を始める前に、起動の記録を待つ状態にする。操作は、起動し直しが終わるまで待つ。
+	if err := s.tracing.RecordStart(ctx, plan, func(ctx context.Context) error {
+		close(requested)
+		_, err := h.start(ctx, tag("v1.37.0"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-restarted; err != nil {
+		t.Fatal(err)
+	}
+	if got, want := s.waitStopped(t).Trace.Header.Source.Commit, h.view(kcm).Build.Resolved.Commit; got != want {
+		t.Errorf("the header has the source %s, want %s of the recorded start", got, want)
+	}
+}

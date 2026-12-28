@@ -1,9 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useFetched, type Loadable } from "../../api/loadable";
 import type { Goal } from "../../gen/ui/v1/ui_pb";
-import { describeGoalError, withEdits, type GoalEdits } from "./goals";
+import { describeGoalError, sameContent, withEdits, type GoalEdits } from "./goals";
 import type { FailureNotice } from "../../api/failure";
 
 /**
@@ -24,12 +24,17 @@ function requireGoal(goal: Goal | undefined): Goal {
   return goal;
 }
 
+/** 読んだあとで、ほかの保存が先に入ったので、UpdateGoal が断ったエラーか。 */
+const isConflict = (err: unknown) => ConnectError.from(err).code === Code.Aborted;
+
 const readFailure = (err: unknown) => describeGoalError("ゴールの読み込み", err);
 
 /**
  * id のゴールを読む。ブレークポイントと観測する箇所は替えない（替えるのは CurrentGoal の read）。run は書き換える項目を、
  * 読んだときのバージョンを添えて UpdateGoal で保存し、GetGoal で読み直したゴールを出す。ほかのタブが先に保存していたら
- * （aborted）、保存せずに conflict にする。reload は GetGoal で読み直したゴールを出す（書きかけの中身は捨てる）。
+ * （aborted）、保存せずに conflict にする。このタブの前の保存と競合しただけなら（応答だけ届かなかったか、保存のあとの読み直しに
+ * 失敗した）、読み直したバージョンで保存し直す。保存のあとの読み直しに失敗したら、保存した中身を出しておく。reload は GetGoal で
+ * 読み直したゴールを出す（書きかけの中身は捨てる）。
  */
 export function useGoal(id: string) {
   const { goals } = useApi();
@@ -44,22 +49,50 @@ export function useGoal(id: string) {
   const current: Loadable<{ goal: Goal }> =
     read.state === "loaded" && saved?.id === id ? { state: "loaded", goal: saved.goal } : read;
 
+  // このタブが、最後に読んだあとで送り、保存先に入ったかもしれない中身。応答が届かなければ、入ったかどうかは分からない。
+  const sent = useRef<readonly Goal[]>([]);
+
   const run = async (edits: GoalEdits) => {
     if (current.state !== "loaded") {
       return;
     }
+    const next = withEdits(current.goal, edits);
     setSave({ id, value: { state: "saving" } });
     try {
-      await goals.updateGoal({ goal: withEdits(current.goal, edits), revision: current.goal.revision });
+      await update(next, current.goal.revision);
     } catch (err) {
-      const conflict = ConnectError.from(err).code === Code.Aborted;
+      const conflict = isConflict(err);
+      if (!conflict) {
+        sent.current = [...sent.current, next];
+      }
       setSave({
         id,
         value: conflict ? { state: "conflict" } : { state: "failed", failure: describeGoalError("ゴールの保存", err) },
       });
       return;
     }
+    sent.current = [next];
+    setSaved({ id, goal: next });
     await readAgain({ state: "saved" }, "保存したゴールの読み直し");
+  };
+
+  /**
+   * next を、読んだときのバージョン revision を添えて保存する。競合したら読み直し、今の中身がこのタブの送ったもの（sent）なら、
+   * ほかのタブの保存ではないので、そのバージョンで保存し直す。違えば競合のエラーをそのまま投げる。
+   */
+  const update = async (next: Goal, revision: string) => {
+    try {
+      await goals.updateGoal({ goal: next, revision });
+    } catch (err) {
+      if (!isConflict(err) || sent.current.length === 0) {
+        throw err;
+      }
+      const read = requireGoal((await goals.getGoal({ id })).goal);
+      if (!sent.current.some((goal) => sameContent(goal, read))) {
+        throw err;
+      }
+      await goals.updateGoal({ goal: next, revision: read.revision });
+    }
   };
 
   const reload = () => readAgain({ state: "idle" }, "ゴールの読み直し");
@@ -69,6 +102,7 @@ export function useGoal(id: string) {
     try {
       const res = await goals.getGoal({ id });
       setSaved({ id, goal: requireGoal(res.goal) });
+      sent.current = [];
       setSave({ id, value: after });
     } catch (err) {
       setSave({ id, value: { state: "failed", failure: describeGoalError(action, err) } });

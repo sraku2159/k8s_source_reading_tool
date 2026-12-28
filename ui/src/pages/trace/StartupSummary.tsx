@@ -42,7 +42,7 @@ export function StartupSummary({ trace }: { trace: Trace }) {
           {recording
             ? "記録の途中なので、ステップが加わると変わります。"
             : "記録のあいだにプロセスが終わったコンポーネントは、最後のステップを通ってから、次の観測する箇所に着くまでのあいだに終わったとみられます。観測する箇所を足すと、範囲を狭められます。起動の途中で記録を終えたときは、そのあとに進んだ分は残っていません。"}
-          {interrupted ? "この記録は途中で終わったので、起動がどう終わったかも残っていません。" : null}
+          {interrupted && error === "" ? "この記録は途中で終わったので、起動がどう終わったかも残っていません。" : null}
         </Text>
         <List size="sm" spacing={4}>
           {startupProgress(trace).map(({ component, count, last, lost }) => (

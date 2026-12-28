@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useApi } from "../../api/ApiProvider";
+import { useApi, useDropped } from "../../api/ApiProvider";
 import { useReloadable, type Loadable } from "../../api/loadable";
 import { UnsavedProbesSchema, type Goal, type GoalBreakpointFailure, type UnsavedProbes } from "../../gen/ui/v1/ui_pb";
 import { changeNote, type ChangeNote } from "../probes/changeNote";
@@ -30,7 +30,7 @@ export type LeaveNotice = { state: "failed"; failure: FailureNotice } | { state:
 
 export interface CurrentGoalValue {
   current: Loadable<{ goal: Goal | undefined }>;
-  /** 替えた回数。ブレークポイントと観測する箇所の一覧が、替えたあとに読み直すのに使う。 */
+  /** 替えたか、替わったかもしれない（イベントが欠けた）回数。ブレークポイントと観測する箇所の一覧が、そのあとに読み直すのに使う。 */
   changes: number;
   /** read か leave の途中か。 */
   busy: boolean;
@@ -57,7 +57,7 @@ const loadFailure = (err: unknown) => describeGoalError("読んでいるゴー�
 
 /**
  * 読んでいるゴールを持つ範囲。Layout が置く。ほかのタブで替えたことはイベントで届かないので、ページを移ったとき（pathname が
- * 変わったとき）と、このタブに戻ったときに読み直す。
+ * 変わったとき）と、このタブに戻ったときに読み直す。イベントが欠けたとき（バックエンドが起動し直したときも含む）にも読み直す。
  */
 export function CurrentGoalProvider({ pathname, children }: { pathname: string; children: ReactNode }) {
   const { goals } = useApi();
@@ -77,6 +77,13 @@ export function CurrentGoalProvider({ pathname, children }: { pathname: string; 
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   }, [reload]);
+
+  // バックエンドは今のゴールを覚えているだけなので、起動し直すと、どのゴールも読んでいないことになり、観測する箇所も組み込みのものに
+  // 戻る。
+  useDropped(() => {
+    setChanges((n) => n + 1);
+    reload();
+  });
 
   const value = useMemo((): CurrentGoalValue => {
     const change = async <R,>(run: () => Promise<R>): Promise<R> => {

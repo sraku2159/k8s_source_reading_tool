@@ -52,7 +52,8 @@ type DumpOpener interface {
 type SnapshotConfig struct {
 	// Dir は、ダンプを置くディレクトリ（Box を作り直しても残るデータディレクトリの中、絶対パス）。0700 で作る。
 	// <Dir>/<スナップショットの ID>/<コンポーネント>.core と、ダンプを取ったときのバイナリの複製
-	// <コンポーネント>.bin と、目録 snapshot.json（snapshotlist.go）を置く。Dumper があれば必須。
+	// <コンポーネント>.bin と、目録 snapshot.json（snapshotlist.go）を置く。Dumper があれば必須。書き終える前の一時的なものは、
+	// どれも . で始まる名前にする。前のエージェントが残した分は、New で消す（removeUnfinished）。
 	Dir string
 	// Dumper は、止めてダンプを取る実装。nil なら、スナップショットの操作に domain.ErrNotReady を返す。
 	Dumper Dumper
@@ -145,13 +146,19 @@ type debugHold struct {
 	release func()
 }
 
-// newSnapshots は snapshots を返す。onError は、使われないダンプを閉じるときのエラーを受け取る（nil なら捨てる）。
+// newSnapshots は snapshots を返す。onError は、使われないダンプを閉じるときと、前のエージェントが残したものを消すときのエラーを
+// 受け取る（nil なら捨てる）。
 func newSnapshots(cfg SnapshotConfig, onError func(error)) (*snapshots, error) {
 	if cfg.Dumper != nil && !filepath.IsAbs(cfg.Dir) {
 		return nil, fmt.Errorf("agent: snapshot directory %q is not an absolute path: %w", cfg.Dir, domain.ErrInvalidArgument)
 	}
 	if cfg.MaxFreeze <= 0 {
 		cfg.MaxFreeze = DefaultMaxFreeze
+	}
+	if cfg.Dumper != nil {
+		if err := removeUnfinished(cfg.Dir); err != nil && onError != nil {
+			onError(err)
+		}
 	}
 	return &snapshots{cfg: cfg, views: newOpenViews(cfg.ViewIdle, onError)}, nil
 }
@@ -460,14 +467,24 @@ func (a *Agent) DumpForSnapshot(ctx context.Context, id domain.SnapshotID, p dom
 	if _, err := os.Lstat(core); err == nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot %s already has %s: %w", id, p.Component, domain.ErrAlreadyExists)
 	}
-	if err := dump(ctx, core); err != nil {
-		_ = os.Remove(core)
+	// 途中で強制終了しても次のエージェントが消せるよう（removeUnfinished）、どの取り方でも、. で始まるディレクトリの中に書いてから移す。
+	tmp, err := os.MkdirTemp(dir, ".dump-")
+	if err != nil {
+		return domain.ComponentDump{}, fmt.Errorf("agent: snapshot directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	unfinished := filepath.Join(tmp, filepath.Base(core))
+	if err := dump(ctx, unfinished); err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: dump %s: %w", p.Component, err)
 	}
 	// 呼び出し側の BinaryPath ではなく、起動したときの値を使う（attachable と同じ理由）。
-	if err := KeepBinary(frozen.BinaryPath, filepath.Join(dir, string(p.Component)+binSuffix)); err != nil {
-		_ = os.Remove(core)
+	bin := filepath.Join(dir, string(p.Component)+binSuffix)
+	if err := KeepBinary(frozen.BinaryPath, bin); err != nil {
 		return domain.ComponentDump{}, fmt.Errorf("agent: copy the binary of %s: %w", p.Component, err)
+	}
+	if err := os.Rename(unfinished, core); err != nil {
+		_ = os.Remove(bin)
+		return domain.ComponentDump{}, fmt.Errorf("agent: keep the dump of %s: %w", p.Component, err)
 	}
 	info, err := os.Stat(core)
 	if err != nil {

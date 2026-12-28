@@ -16,6 +16,14 @@ export function captureAnchor(id: string): string {
   return `capture-${id}`;
 }
 
+/** 目録を読めず、取った関数、goroutine、止めた時間が分からないスナップショットか。分かるのは、ID、時刻、大きさ、コンポーネントだけ。 */
+export function recordUnreadable(capture: { function: string }): boolean {
+  return capture.function === "";
+}
+
+/** 目録を読めないスナップショット（recordUnreadable）の説明。 */
+export const unreadableRecordNote = "目録を読めないので、取った関数、goroutine、止めた時間は分かりません。";
+
 /** 開けないスナップショット（Capture.missing）の説明。 */
 export const missingCaptureNote =
   "取ったときのバイナリが、コンポーネントをビルドし直したときに消えたので、開けません。いま取るスナップショットは、バイナリを一緒に残すので、ビルドし直しても開けます。";

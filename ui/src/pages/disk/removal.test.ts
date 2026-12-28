@@ -29,6 +29,13 @@ describe("planRemoval", () => {
     expect(plan.items.map((i) => i.note !== undefined)).toEqual([true, false, false]);
   });
 
+  it("keeps the source while a goal or a trace is unreadable, and says why", () => {
+    const held = [version("held", "unreadable")];
+    const { removals, items } = planRemoval(held, new Set(held.map(versionKey)), true);
+    expect(removals.map((r) => `${r.kind} ${r.commit}`)).toEqual(["build-cache held"]);
+    expect(items[0]?.note).toContain("読めないゴールかトレースがあり");
+  });
+
   it("lists a version with nothing to remove, and never one that is in use", () => {
     const { items } = planRemoval(versions, all, false);
     expect(items.map((i) => [i.version.commit, i.removal !== undefined])).toEqual([

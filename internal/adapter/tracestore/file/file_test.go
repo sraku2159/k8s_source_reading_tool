@@ -34,9 +34,13 @@ func newStore(t *testing.T, root string) *Store {
 func TestContract(t *testing.T) {
 	contract.RunTraceStore(t, func(t *testing.T) contract.TraceStoreFixture {
 		root := t.TempDir()
+		s := newStore(t, root)
 		return contract.TraceStoreFixture{
-			Store:  newStore(t, root),
+			Store:  s,
 			Reopen: func(t *testing.T) port.TraceStore { return newStore(t, root) },
+			Break: func(t *testing.T, id domain.TraceID) {
+				must(t, os.WriteFile(filepath.Join(s.dir(id), metaFile), []byte(`{"format": "kaidoku-dev/tr`), 0o600))
+			},
 		}
 	})
 }

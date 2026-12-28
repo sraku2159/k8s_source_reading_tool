@@ -118,7 +118,7 @@ function VersionRow({
         <time>{formatDateTime(v.usedAt)}</time>
       </Table.Td>
       <Table.Td>
-        <Users version={v} componentsKnown={componentsKnown} />
+        <Users version={v} known={componentsKnown && v.keep !== "unreadable"} />
         {kept ? (
           <Text size="xs" c="dimmed">
             {kept}
@@ -129,12 +129,15 @@ function VersionRow({
   );
 }
 
-/** バージョンを使っているコンポーネントと、そのバージョンで記録したトレースを結んだゴール。 */
-function Users({ version: v, componentsKnown }: { version: DiskVersion; componentsKnown: boolean }) {
+/**
+ * バージョンを使っているコンポーネントと、そのバージョンで記録したトレースを結んだゴール。known は、使っているものをすべて調べられた
+ * こと（動いているコンポーネントのバージョンが分かり、ゴールとトレースをすべて読めた）。
+ */
+function Users({ version: v, known }: { version: DiskVersion; known: boolean }) {
   if (!inUse(v)) {
     return (
       <Text size="sm" c="dimmed">
-        {componentsKnown ? "使っていません" : "分かりません"}
+        {known ? "使っていません" : "分かりません"}
       </Text>
     );
   }

@@ -1,7 +1,9 @@
 package agent_test
 
 import (
+	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,6 +151,65 @@ func TestAgentClosesAbandonedView(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 			if _, err := v.Goroutines(ctx); !errors.Is(err, domain.ErrNotReady) {
 				t.Errorf("read an abandoned view = %v, want ErrNotReady", err)
+			}
+		})
+	}
+}
+
+// brokenRecords は、目録を読めないスナップショットがある port.Captures。
+type brokenRecords struct {
+	port.Captures
+	broken domain.Unreadable
+}
+
+func (b brokenRecords) List(ctx context.Context) ([]domain.Capture, error) {
+	list, err := b.Captures.List(ctx)
+	return list, errors.Join(err, domain.NewUnreadableError([]domain.Unreadable{b.broken}))
+}
+
+// 1つの Box に目録を読めないスナップショットがあっても、ほかは一覧に出て開ける。読めないものは、どのコンポーネントのコンテナの、どの
+// ファイルかと理由を返す。
+func TestListWithAnUnreadableRecord(t *testing.T) {
+	for _, tr := range transports {
+		t.Run(tr.name, func(t *testing.T) {
+			ctx := t.Context()
+			broken := domain.Unreadable{Kind: domain.UnreadableCapture, ID: "broken", Path: "/data/captures/broken.json", Err: errors.New("unexpected end of JSON input")}
+			later := &laterCaptures{}
+			a, p := agenttest.StartWithConfig(t, runtimefake.New(runtimefake.Component{Name: agenttest.Component}), boxagent.Config{Captures: later})
+			inner := fake.New(fake.Process{Process: p, Functions: []string{syncDeployment}})
+			later.Captures = brokenRecords{Captures: inner, broken: broken}
+			c := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: tr.wrap(t, a)})
+
+			s, err := c.Capture(ctx, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetPlan(ctx, domain.CapturePlan{Targets: []domain.CaptureTarget{{Function: syncDeployment, Limit: 1}}}); err != nil {
+				t.Fatal(err)
+			}
+			inner.Hit(p, syncDeployment, 21)
+			taken := (<-s.Events()).Capture
+			if err := s.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			list, unreadable, err := domain.SplitUnreadable(c.List(ctx))
+			if err != nil || len(list) != 1 || list[0].ID != taken.ID {
+				t.Fatalf("List = %+v, %v, want %s", list, err, taken.ID)
+			}
+			if len(unreadable) != 1 || unreadable[0].Kind != broken.Kind || unreadable[0].ID != broken.ID || unreadable[0].Path != broken.Path {
+				t.Fatalf("unreadable = %+v, want %+v", unreadable, broken)
+			}
+			if got := unreadable[0].Err.Error(); !strings.Contains(got, broken.Err.Error()) || !strings.Contains(got, string(agenttest.Component)) {
+				t.Errorf("reason = %q, want %q with the component", got, broken.Err)
+			}
+			restarted := agent.New(map[domain.ComponentName]boxagent.API{agenttest.Component: tr.wrap(t, a)})
+			v, err := restarted.Open(ctx, taken.ID)
+			if err != nil {
+				t.Fatalf("Open = %v", err)
+			}
+			if err := v.Close(ctx); err != nil {
+				t.Error(err)
 			}
 		})
 	}

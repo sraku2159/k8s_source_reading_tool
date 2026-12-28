@@ -111,6 +111,9 @@ type ProcessSupervisor interface {
 	// プロセスが Stop を経ずに自分で終わったときは、domain.StateFailed の変化に、終わり方（domain.StateChange.Exit）を
 	// 載せる。ctx が終わると閉じる。
 	States(ctx context.Context) (<-chan domain.StateChange, error)
+	// Running は、いま動いているか、StartHeld で待たせているプロセスを返す。何も起動しない。どちらもなければ
+	// domain.ErrNotReady を、知らない名前には domain.ErrNotFound を返す。
+	Running(ctx context.Context, name domain.ComponentName) (domain.Process, error)
 	// LoadedSettings は、動いているコンポーネントが起動時に読み込んだ設定値を返す。
 	// 動いていなければ domain.ErrNotReady を返す。
 	LoadedSettings(ctx context.Context, name domain.ComponentName) (domain.Settings, error)

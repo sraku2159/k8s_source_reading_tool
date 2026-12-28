@@ -1,0 +1,46 @@
+{
+  "failures": [
+    {
+      "name": "exits before it is ready",
+      "reason": "start: exited before it became ready",
+      "text": "準備ができる前に、プロセスが終わりました。"
+    },
+    {
+      "name": "is not ready in time",
+      "reason": "start: not ready within 1s: context deadline exceeded",
+      "text": "1秒待っても、準備ができませんでした。"
+    },
+    {
+      "name": "the start is canceled",
+      "reason": "start: not ready: context canceled",
+      "text": "準備ができるのを待っている途中で、起動を取りやめました。"
+    },
+    {
+      "name": "is killed by a signal",
+      "reason": "exited: signal: killed",
+      "text": "シグナル（killed）を受け取って終わりました。"
+    },
+    {
+      "name": "exits with a code",
+      "reason": "exited: exit status 1",
+      "text": null
+    },
+    {
+      "name": "cannot be executed",
+      "reason": "start: fork/exec /builds/component: permission denied",
+      "text": "プロセスを起動する途中でエラーが起きました。"
+    }
+  ],
+  "unfinishedStops": [
+    {
+      "name": "traced by a debugger",
+      "reason": "process 101 was killed but does not go away until process 202 (dlv), which is attached to it with ptrace, exits: the process has not gone away yet",
+      "text": "dlv（PID 202）がアタッチしているので、プロセスが残っています。dlv（PID 202）を終わらせると止まります。"
+    },
+    {
+      "name": "not traced",
+      "reason": "process 101 was killed: the process has not gone away yet",
+      "text": "強制終了しましたが、プロセスがまだ残っています。"
+    }
+  ]
+}

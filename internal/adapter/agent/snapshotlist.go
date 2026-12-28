@@ -31,6 +31,43 @@ const (
 	recordFile = "snapshot.json"
 )
 
+// removeUnfinished は、前のエージェントがダンプの途中で終わって dir のスナップショットの中に残した、一時的なもの（. で始まる名前）を
+// 消す。圧縮していないダンプ（約 1.4 GB）が入っていることがあり、スナップショットの一覧にも使用量にも出ない。dir を使うエージェントは
+// 1つだけなので、起動したときにあるものは、どれも使われていない。ほかに何もなくなったスナップショットは、ディレクトリも消す。
+// 1つが消せなくても、ほかを消す。
+func removeUnfinished(dir string) error {
+	snapshots, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // まだ1つも取っていない。
+	}
+	if err != nil {
+		return fmt.Errorf("agent: %w", err)
+	}
+	var errs []error
+	for _, snapshot := range snapshots {
+		if !snapshot.IsDir() {
+			continue
+		}
+		in := filepath.Join(dir, snapshot.Name())
+		files, err := os.ReadDir(in)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("agent: %w", err))
+			continue
+		}
+		kept := slices.ContainsFunc(files, func(e fs.DirEntry) bool { return !strings.HasPrefix(e.Name(), ".") })
+		if !kept {
+			errs = append(errs, os.RemoveAll(in))
+			continue
+		}
+		for _, e := range files {
+			if strings.HasPrefix(e.Name(), ".") {
+				errs = append(errs, os.RemoveAll(filepath.Join(in, e.Name())))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // StoredSnapshot は、Box に残っているスナップショット1つ。
 type StoredSnapshot struct {
 	ID domain.SnapshotID

@@ -1,6 +1,7 @@
 package fake_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceedits/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/contract"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
 func TestContract(t *testing.T) {
@@ -16,6 +18,7 @@ func TestContract(t *testing.T) {
 		return contract.SourceEditsFixture{
 			Edits: e,
 			Clock: func(now time.Time) { e.Now = func() time.Time { return now } },
+			Break: func(_ *testing.T, id domain.EditVersionID) { e.Break(id, errors.New("broken")) },
 			Dir:   filepath.Join(t.TempDir(), "export"),
 			ReadFile: func(t *testing.T, file string) []byte {
 				t.Helper()

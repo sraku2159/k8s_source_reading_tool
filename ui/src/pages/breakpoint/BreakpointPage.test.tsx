@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { domainErrorHeader } from "../../api/failure";
 import type {
@@ -70,6 +70,7 @@ function fakeBreakpoints(overrides: FakeServices["breakpoints"] = {}) {
     sets,
     loads,
     continued,
+    stops: () => stops,
     setStops: (s: BreakpointStopped[]) => (stops = s),
   };
 }
@@ -353,5 +354,48 @@ describe("BreakpointPage", () => {
     expect(item.textContent).toContain("（外したブレークポイント）");
     feed.push("breakpoint-continued", { component: "kube-scheduler" });
     await waitFor(() => expect(screen.queryByRole("listitem", { name: "止まっている kube-scheduler" })).toBeNull());
+  });
+
+  it("keeps what the events tell while the list is on its way, even when the list was made before them", async () => {
+    // 続きを実行したあとの一覧の応答を、次に止まったことと状態が変わったことのイベントより後に届ける。
+    const fake = fakeBreakpoints();
+    const pending = {
+      id: "b1",
+      component: "kube-scheduler",
+      location: handler,
+      state: "pending",
+      error: "",
+      overlaps: [],
+    } as unknown as Breakpoint;
+    fake.setStops([{ breakpointId: "b1", component: "kube-scheduler", goroutine: 1n } as unknown as BreakpointStopped]);
+    let deliver: (() => void) | undefined;
+    let lists = 0;
+    const feed = open({
+      ...fake.service,
+      listBreakpoints: async () => {
+        lists += 1;
+        const made = { breakpoints: [pending], stops: lists === 1 ? fake.stops() : [] };
+        if (lists > 1) {
+          await new Promise<void>((resolve) => (deliver = resolve));
+        }
+        return made;
+      },
+    });
+    const stopped = { name: "止まっている kube-scheduler" };
+    fireEvent.click(within(await screen.findByRole("listitem", stopped)).getByRole("button", { name: "続ける" }));
+    await waitFor(() => expect(deliver).toBeDefined());
+
+    feed.push("breakpoint-continued", { component: "kube-scheduler" });
+    await waitFor(() => expect(screen.queryByRole("listitem", stopped)).toBeNull());
+    feed.push("breakpoint-changed", { id: "b1", component: "kube-scheduler", location: handler, state: "set" });
+    feed.push("breakpoint-stopped", { breakpointId: "b1", component: "kube-scheduler", goroutine: 42n });
+    await screen.findByText(/（goroutine 42/);
+    await act(async () => {
+      deliver?.();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(screen.getByRole("listitem", stopped).textContent).toContain("goroutine 42");
+    expect(screen.getByLabelText("ブレークポイント b1 の状態").textContent).toBe("設定済み");
   });
 });

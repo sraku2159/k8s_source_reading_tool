@@ -1,7 +1,7 @@
 // etcd と Kubernetes 全体のバージョンを変えて起動するシナリオ。新しいバージョンで開いた etcd のデータは、前のバージョンでは開けなくなる
 // ことがあるので、終わりにデータを消して元のバージョンで起動する。KAIDOKU_ERASE_DATA=1 を指定したときだけ動く。
 import { expect, test, type Page } from "@playwright/test";
-import { submit, waitForTrace } from "../support/api";
+import { cleanUpStep, submit, waitForTrace } from "../support/api";
 import { ensureClusterRunning, waitRunning } from "../support/cluster";
 import { definitionOf, expectFlagsListed, listSources } from "../support/component";
 import { startTimeoutMs } from "../support/env";
@@ -30,7 +30,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.afterEach(async ({ request }) => {
-  await startWith(request, { pins: { kubernetes: original }, resetData: true });
+  await cleanUpStep(() => startWith(request, { pins: { kubernetes: original }, resetData: true }));
   await removeNewVersions(request, known);
 });
 

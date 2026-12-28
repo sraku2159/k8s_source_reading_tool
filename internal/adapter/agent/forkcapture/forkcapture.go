@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,8 +38,11 @@ type ForkSession interface {
 	// SetFunctions はスナップショットを取る関数を置き換える（forksnap.Session.SetFunctions と同じ決まり。Limit はアタッチのあいだ
 	// 続けて数える）。プロセスにない関数があれば domain.ErrNotFound を返し、前のまま続ける。空なら何も取らない。
 	SetFunctions(ctx context.Context, targets []forksnap.Target) error
-	// Hits は、入口に当たるたびに1つ届く。プロセスが終わるか Close すると閉じる。
+	// Hits は、入口に当たるたびに1つ届く。プロセスが終わるか、ヘルパーが思いがけず終わるか、Close すると閉じる。閉じたときには、
+	// ptrace はもう外れている。
 	Hits() <-chan forksnap.Hit
+	// Err は、Hits が閉じたあとに、Close で頼まないのに終わった理由を返す（forksnap.HelperSession.Err と同じ決まり）。
+	Err() error
 	// Close は int3 を元に戻して外す。
 	Close(ctx context.Context) error
 }
@@ -62,15 +67,12 @@ type Config struct {
 	// Now は時刻を返す。nil なら time.Now。
 	Now func() time.Time
 	// OnError は、呼び出し側に返さないエラー（前のエージェントが残したファイルを消せなかったこと、前に取ったものの
-	// バイナリを残せなかったこと）を受け取る。nil なら捨てる。
+	// バイナリを残せなかったこと（目録を読めないことを含む）、止めようとしたヘルパーがもう思いがけず終わっていたこと）を受け取る。nil なら捨てる。
 	OnError func(error)
 }
 
 // DefaultPending は Config.Pending のデフォルト。
 const DefaultPending = 4
-
-// eventBuffer は Events の容量。溢れたら捨てる（受信側を待ってコアダンプを止めない。スナップショットは一覧に残る）。
-const eventBuffer = 256
 
 // Captures は port.Captures を満たす。
 type Captures struct {
@@ -102,10 +104,15 @@ func New(cfg Config) (*Captures, error) {
 		return nil, fmt.Errorf("forkcapture: %w", err)
 	}
 	c := &Captures{cfg: cfg, sessions: map[int]*session{}}
-	if err := errors.Join(removeLeftovers(cfg.Dir), c.keepMissingBinaries()); err != nil && cfg.OnError != nil {
-		cfg.OnError(err)
-	}
+	c.report(errors.Join(removeLeftovers(cfg.Dir), c.keepMissingBinaries()))
 	return c, nil
+}
+
+// report は、呼び出し側に返さないエラー err を、あれば Config.OnError に渡す。
+func (c *Captures) report(err error) {
+	if err != nil && c.cfg.OnError != nil {
+		c.cfg.OnError(err)
+	}
 }
 
 // Capture は port.Capturer を満たす。
@@ -145,6 +152,22 @@ func (c *Captures) newID(component domain.ComponentName, at time.Time) domain.Ca
 	n := c.seq
 	c.mu.Unlock()
 	return domain.CaptureID(fmt.Sprintf("%s-%d-%d", component, at.UnixNano(), n))
+}
+
+// parseID は、newID が作った ID から、コンポーネントの名前と時刻を返す。newID の形でなければ false を返す。
+func parseID(id domain.CaptureID) (domain.ComponentName, time.Time, bool) {
+	parts := strings.Split(string(id), "-")
+	if len(parts) < 3 {
+		return "", time.Time{}, false
+	}
+	n := len(parts)
+	component := strings.Join(parts[:n-2], "-")
+	at, atErr := strconv.ParseInt(parts[n-2], 10, 64)
+	_, seqErr := strconv.Atoi(parts[n-1])
+	if component == "" || atErr != nil || seqErr != nil {
+		return "", time.Time{}, false
+	}
+	return domain.ComponentName(component), time.Unix(0, at), true
 }
 
 // detach は、終わったアタッチを外す（同じプロセスにもう一度アタッチできるように）。

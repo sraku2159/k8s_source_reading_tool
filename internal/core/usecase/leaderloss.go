@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -19,6 +20,9 @@ const (
 	// （起動してすぐリーダーを失うことを繰り返すのを止める）。
 	DefaultRestartLimit  = 3
 	DefaultRestartWindow = time.Minute
+	// DefaultRestartRetryWait は、起動し直しに失敗したあと、もう一度試すまでの間隔。待ち受けるポートがまだ空いていないなど、少し待てば
+	// 直る失敗のためのもの。
+	DefaultRestartRetryWait = 5 * time.Second
 )
 
 // ErrRestartLimit は、起動し直す回数の上限に達したので、リーダーを失ったコンポーネントを起動し直さなかったこと。
@@ -27,7 +31,7 @@ var ErrRestartLimit = errors.New("too many restarts after losing leadership")
 // ComponentRestarter は、自分で終わったままの1つのコンポーネントを、ビルドし直さずに起動し直すもの。*Cluster が満たす。
 type ComponentRestarter interface {
 	// RestartFailed は、name が自分で終わったまま（domain.StateFailed）なら起動し直し、restarted に true を返す。
-	// ほかの操作（クラスタの起動など）がもう起動していれば、何もせずに false を返す。
+	// ほかの操作（クラスタの起動など）がもう起動しているか、止めていれば、何もせずに false を返す。
 	RestartFailed(ctx context.Context, name domain.ComponentName) (p domain.Process, restarted bool, err error)
 }
 
@@ -46,6 +50,9 @@ type LeaderLossConfig struct {
 	Targets TargetSource
 	// Tracing は、起動し直したことを記録の途中のトレースに伝える先。nil なら伝えない。
 	Tracing RestartListener
+	// OnRetry は、起動し直しに失敗して、at にもう一度試すときに呼ぶ。nil なら呼ばない。待つあいだに画面で知らせるためのもので、
+	// OnError と同じく、長く止めない。
+	OnRetry func(ctx context.Context, name domain.ComponentName, at time.Time)
 	// OnError は、起動し直すのに失敗したときや、上限（ErrRestartLimit）で起動し直さなかったときに呼ぶ。
 	// nil なら呼ばない。Watch が始めた goroutine から呼ぶので、長く止めない。
 	OnError func(error)
@@ -54,6 +61,8 @@ type LeaderLossConfig struct {
 	// RestartLimit と RestartWindow は DefaultRestartLimit と DefaultRestartWindow の代わり。0 ならデフォルト。
 	RestartLimit  int
 	RestartWindow time.Duration
+	// RestartRetryWait は DefaultRestartRetryWait の代わり。0 ならデフォルト。
+	RestartRetryWait time.Duration
 }
 
 // LeaderLoss は、leader election に加わるコンポーネント（domain.ComponentDefinition.LeaderElection）が、
@@ -65,7 +74,9 @@ type LeaderLossConfig struct {
 // 状態の変化とログは別々に届き、エージェントとのストリームを求め直すあいだはログが何秒も遅れることがあるので、
 // ログの行が終わった知らせより遅れて届いても、次に起動するか止めるまでは待つ（期限を設けない）。起動し直すと、
 // Cluster が追跡の対象を新しいプロセスに替える（ブレークポイントは Breakpoints.Follow が置き直す）。
-// 起動し直すまでのあいだに、ほかの操作（クラスタの起動など）がもう起動していれば、起動し直さない。
+// 起動し直すまでのあいだに、ほかの操作（クラスタの起動など）がもう起動しているか、止めていれば、起動し直さない。
+// 起動し直しに失敗したら、DefaultRestartRetryWait ずつ空けて、合わせて DefaultRestartLimit 回まで試す。どれも失敗したら、次に起動するまで
+// 何もしない（コンポーネントの状態は失敗のままで、画面に理由が出る）。
 type LeaderLoss struct {
 	catalog   port.ComponentCatalog
 	processes port.ProcessSupervisor
@@ -73,10 +84,12 @@ type LeaderLoss struct {
 	restarter ComponentRestarter
 	targets   TargetSource
 	tracing   RestartListener
+	onRetry   func(context.Context, domain.ComponentName, time.Time)
 	onError   func(error)
 	now       func() time.Time
 	limit     int
 	window    time.Duration
+	retryWait time.Duration
 }
 
 // NewLeaderLoss は LeaderLoss を組み立てる。Catalog、Processes、Logs、Restarter、Targets のどれかがなければ
@@ -107,10 +120,15 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 		restarter: cfg.Restarter,
 		targets:   cfg.Targets,
 		tracing:   cfg.Tracing,
+		onRetry:   cfg.OnRetry,
 		onError:   cfg.OnError,
 		now:       cfg.Now,
 		limit:     cfg.RestartLimit,
 		window:    cfg.RestartWindow,
+		retryWait: cfg.RestartRetryWait,
+	}
+	if l.onRetry == nil {
+		l.onRetry = func(context.Context, domain.ComponentName, time.Time) {}
 	}
 	if l.onError == nil {
 		l.onError = func(error) {}
@@ -123,6 +141,9 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 	}
 	if l.window == 0 {
 		l.window = DefaultRestartWindow
+	}
+	if l.retryWait == 0 {
+		l.retryWait = DefaultRestartRetryWait
 	}
 	return l, nil
 }
@@ -145,9 +166,9 @@ type leaderRun struct {
 	lost time.Time
 	// exited は、signs.exitCodes のどれかで終わり、まだリーダーを失ったと見分けていないか。次に起動するか止めるまで覚えておく。
 	exited bool
-	// restarting は、起動し直している途中か。途中に終わったら、起動し直し終えてから見分ける。
+	// restarting は、起動し直している途中か（失敗して、試し直すのを待っているあいだも）。途中に終わったら、起動し直し終えてから見分ける。
 	restarting bool
-	// restarts は、起動し直した時刻（Now）。上限を数えるのに使う。
+	// restarts は、起動し直しを始めた時刻（Now）。上限を数えるのに使う。失敗して試し直した分は、始めの1回にまとめる。
 	restarts []time.Time
 }
 
@@ -218,8 +239,9 @@ func (r leaderRun) withRestartDone(d restartDone) leaderRun {
 
 // Watch は、leader election に加わるコンポーネントを見張り始める。定義を読み、状態の変化と動いているあいだの
 // ログを購読してから戻るので、戻ったあとに終わったコンポーネントは取りこぼさない。見張りを始められなければ
-// （定義、状態、ログを読めなければ）エラーを返す。ctx が終わるまで見張りを続け、終わったら返すチャネルを閉じる
-// （起動し直している途中のものは ctx に従って止まる）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
+// （定義、状態、ログを読めなければ）エラーを返す。ctx が終わるまで見張りを続け、起動し直している途中のものと、
+// 試し直すのを待っているものが止まるのを待ってから、返すチャネルを閉じる（どれも ctx に従って止まる。途中のものは、待たせたままの
+// プロセスを止める後始末をしてから戻る）。起動し直しの失敗と上限（ErrRestartLimit）は OnError に
 // 渡して見張りを続ける。見張るコンポーネントは始めたときの定義で決め、ログの文と終了コードは起動のたびに読む。leader election に加わるコンポーネントがなければ、何も購読せずに ctx が終わるのを待つ。
 func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	defs, err := l.catalog.List(ctx)
@@ -260,9 +282,14 @@ func (l *LeaderLoss) Watch(ctx context.Context) (<-chan struct{}, error) {
 	return finished, nil
 }
 
-// watch は、ctx が終わるまで、状態の変化とログの行から、リーダーを失ったコンポーネントを見分けて起動し直す。
+// watch は、ctx が終わるまで、状態の変化とログの行から、リーダーを失ったコンポーネントを見分けて起動し直す。始めた起動し直しを
+// 取り消して、終わるのを待ってから戻る。
 func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]leaderRun, states <-chan domain.StateChange, logs <-chan componentLog) {
 	done := make(chan restartDone)
+	var restarts sync.WaitGroup
+	defer restarts.Wait()
+	ctx, cancel := context.WithCancel(ctx) // states が閉じて戻るときも、起動し直しを取り消してから待つ。
+	defer cancel()
 	for {
 		select {
 		case <-ctx.Done():
@@ -300,13 +327,13 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			r.restarting = true
 			r.restarts = append(r.restarts, now)
 			runs[name] = r
-			go func() {
+			restarts.Go(func() {
 				skipped, err := l.restart(ctx, name, now)
 				select {
 				case done <- restartDone{name: name, at: now, skipped: skipped, err: err}:
 				case <-ctx.Done():
 				}
-			}()
+			})
 		}
 	}
 }
@@ -338,7 +365,7 @@ func (l *LeaderLoss) currentSigns(ctx context.Context, name domain.ComponentName
 // ほかの操作がもう起動していて起動し直さなかったときは、skipped に true を返す（マークも残さない）。
 // 起動し直しは、状態の変化を読み続けながら行う（watch のループとは別の goroutine で呼ぶ）。
 func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at time.Time) (skipped bool, err error) {
-	_, restarted, err := l.restarter.RestartFailed(ctx, name)
+	restarted, err := l.restartFailed(ctx, name)
 	if err != nil {
 		return false, fmt.Errorf("restart %s after losing leadership: %w", name, err)
 	}
@@ -358,6 +385,36 @@ func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at 
 		}
 	}
 	return false, nil
+}
+
+// restartFailed は、name を起動し直す（ComponentRestarter.RestartFailed）。失敗したら、retryWait ずつ空けて、合わせて limit 回まで試す。
+// 途中の失敗は OnError に渡し、最後の失敗を返す。待っているあいだに利用者が止めるか起動し直していれば、restarted は false。
+func (l *LeaderLoss) restartFailed(ctx context.Context, name domain.ComponentName) (restarted bool, err error) {
+	for attempt := 1; ; attempt++ {
+		_, restarted, err = l.restarter.RestartFailed(ctx, name)
+		if err == nil || attempt >= l.limit || !worthRetrying(err) {
+			return restarted, err
+		}
+		l.onError(fmt.Errorf("restart %s after losing leadership (attempt %d of %d, retry in %s): %w", name, attempt, l.limit, l.retryWait, err))
+		wait := time.After(l.retryWait)
+		l.onRetry(ctx, name, l.now().Add(l.retryWait))
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return false, err
+		}
+	}
+}
+
+// worthRetrying は、起動し直しの失敗 err が、少し待って試し直すと直りうるかを返す。クラスタを起動し直すまで直らないもの（ビルドが
+// ない、最後のビルドが違うソースのもの、定義がない）と、取り消された操作は false。
+func worthRetrying(err error) bool {
+	for _, permanent := range []error{domain.ErrNotReady, domain.ErrConflict, domain.ErrNotFound, domain.ErrInvalidArgument, context.Canceled} {
+		if errors.Is(err, permanent) {
+			return false
+		}
+	}
+	return true
 }
 
 // forwardLogs は、name のログの行を out に送る。ctx が終わるか、in が閉じたら戻る。

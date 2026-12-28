@@ -2,10 +2,11 @@
 // 「このゴールで読む」を押すと、ブレークポイントと観測する箇所がそのゴールのものに替わるので、始める前に読んでいたゴールを
 // 覚えておき、終わったら戻す。
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { call, type TraceSummary } from "./api";
+import { call, cleanUp, cleanUpStep, type TraceSummary } from "./api";
 import { deployment } from "./manifests";
-import { tryCall, waitNoRecording } from "./detail";
+import { waitNoRecording } from "./detail";
 import { waitForTraceOf } from "./trace";
+import { rpc, type RequestOf } from "./rpc";
 
 /** サブゴールが持つステップの範囲（GoalStepRange の JSON）。 */
 export interface StepRangeJson {
@@ -41,14 +42,14 @@ export interface GoalJson {
 
 /** ゴールを読む。 */
 export async function getGoal(request: APIRequestContext, id: string): Promise<GoalJson> {
-  const res = await call<{ goal?: GoalJson }>(request, "GoalService", "GetGoal", { id });
+  const res = await call<{ goal?: GoalJson }>(request, rpc("GoalService", "GetGoal", { id }));
   expect(res.goal, `ゴール ${id} の応答が空`).toBeDefined();
   return res.goal as GoalJson;
 }
 
 /** 読んでいるゴール（バックエンドの今のゴール）の ID。なければ undefined。 */
 export async function currentGoalId(request: APIRequestContext): Promise<string | undefined> {
-  return (await call<{ goal?: GoalJson }>(request, "GoalService", "GetCurrentGoal")).goal?.id;
+  return (await call<{ goal?: GoalJson }>(request, rpc("GoalService", "GetCurrentGoal"))).goal?.id;
 }
 
 /** 画面の URL（/goals/<id>）から、開いているゴールの ID を読む。 */
@@ -99,7 +100,10 @@ export class GoalBox {
   async start(request: APIRequestContext): Promise<void> {
     this.before = await currentGoalId(request);
     if (this.before === undefined) {
-      const placed = await call<{ breakpoints?: { id: string }[] }>(request, "BreakpointService", "ListBreakpoints");
+      const placed = await call<{ breakpoints?: { id: string }[] }>(
+        request,
+        rpc("BreakpointService", "ListBreakpoints"),
+      );
       expect(
         [...(await unsavedProbeChanges(request)), ...(placed.breakpoints ?? []).map((b) => `ブレークポイント ${b.id}`)],
         "どのゴールにも残していない変更があります。シナリオで外してしまうので、先に元に戻すか、「このゴールで読む」を押したゴールで置き直してください",
@@ -114,23 +118,28 @@ export class GoalBox {
   }
 
   /** ゴールを API で作る。 */
-  async create(request: APIRequestContext, goal: Partial<GoalJson> & { title: string }): Promise<string> {
-    const { id } = await call<{ id: string }>(request, "GoalService", "CreateGoal", { goal });
+  async create(
+    request: APIRequestContext,
+    goal: NonNullable<RequestOf<"GoalService", "CreateGoal">["goal"]>,
+  ): Promise<string> {
+    const { id } = await call<{ id: string }>(request, rpc("GoalService", "CreateGoal", { goal }));
     return this.own(id);
   }
 
   /** 作ったゴールを消し（結んだトレースは残る）、始める前に読んでいたゴールに戻す。 */
   async finish(request: APIRequestContext): Promise<void> {
-    const current = await currentGoalId(request);
-    if (this.before !== undefined) {
-      if (current !== this.before) {
-        await call(request, "GoalService", "OpenGoal", { id: this.before, discardUnsavedProbes: true });
+    await cleanUpStep(async () => {
+      const current = await currentGoalId(request);
+      if (this.before !== undefined) {
+        if (current !== this.before) {
+          await call(request, rpc("GoalService", "OpenGoal", { id: this.before, discardUnsavedProbes: true }));
+        }
+      } else if (current !== undefined && this.created.has(current)) {
+        await call(request, rpc("GoalService", "LeaveGoal"));
       }
-    } else if (current !== undefined && this.created.has(current)) {
-      await call(request, "GoalService", "LeaveGoal");
-    }
+    });
     for (const id of this.created) {
-      await tryCall(request, "GoalService", "DeleteGoal", { id });
+      await cleanUp(request, rpc("GoalService", "DeleteGoal", { id }));
     }
     this.created.clear();
   }
@@ -144,9 +153,7 @@ export async function unsavedProbeChanges(request: APIRequestContext): Promise<s
   for (const component of probeComponents) {
     const res = await call<{ probes?: { definition?: { id?: string }; added?: boolean; removed?: boolean }[] }>(
       request,
-      "ProbeService",
-      "ListProbes",
-      { component },
+      rpc("ProbeService", "ListProbes", { component }),
     );
     for (const p of res.probes ?? []) {
       if (p.added || p.removed) {
@@ -165,10 +172,13 @@ export async function submitForGoal(
   replicas = 1,
 ): Promise<TraceSummary> {
   await waitNoRecording(request);
-  await call(request, "ObjectService", "SubmitObject", {
-    operation: "create",
-    manifest: deployment(name, replicas),
-    goalId,
-  });
+  await call(
+    request,
+    rpc("ObjectService", "SubmitObject", {
+      operation: "create",
+      manifest: deployment(name, replicas),
+      goalId,
+    }),
+  );
   return waitForTraceOf(request, name, "OPERATION_CREATE");
 }

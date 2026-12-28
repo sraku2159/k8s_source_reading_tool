@@ -1,0 +1,58 @@
+[
+  {
+    "ref": "v1.20.15",
+    "fixed": true
+  },
+  {
+    "ref": "v1.37.0-beta.0",
+    "fixed": true
+  },
+  {
+    "ref": "v1.37.0-rc.1",
+    "fixed": true
+  },
+  {
+    "ref": "v3.6.8",
+    "fixed": true
+  },
+  {
+    "ref": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "fixed": true
+  },
+  {
+    "ref": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "fixed": true
+  },
+  {
+    "ref": "a1a1a1a1a1a1",
+    "fixed": false
+  },
+  {
+    "ref": "v1.30.0-foo",
+    "fixed": false
+  },
+  {
+    "ref": "v1.30.0-rc",
+    "fixed": false
+  },
+  {
+    "ref": "v1.30",
+    "fixed": false
+  },
+  {
+    "ref": "1.30.0",
+    "fixed": false
+  },
+  {
+    "ref": "master",
+    "fixed": false
+  },
+  {
+    "ref": "release-1.36",
+    "fixed": false
+  },
+  {
+    "ref": "",
+    "fixed": false
+  }
+]

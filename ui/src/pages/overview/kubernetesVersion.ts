@@ -97,8 +97,12 @@ export function describePlannedVersion(
  */
 export type VersionChange = "none" | "changed" | "unknown";
 
-/** 指すソースが動かない参照先（リリースのタグの形か、省略していないコミットのハッシュ）か。 */
-const isFixedRef = (ref: string) => /^v\d+\.\d+\.\d+(-[\w.]+)?$|^[0-9a-f]{40}$/.test(ref);
+/**
+ * 指すソースが動かない参照先（リリースのタグの形か、省略していないコミットのハッシュ）か。バックエンドの判定（domain.SourceSpec.Fixed）と
+ * そろえる。違うと、起動の前の確認の中で、バージョンは変わらないと言いながら、ビルドするかは調べるまで分からないと言う。
+ */
+export const isFixedRef = (ref: string) =>
+  /^v\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$|^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref);
 
 /**
  * 起動のし方の入力で起動すると、最後の起動からバージョンが変わるか。last は、最後の起動の参照先と、全体とコンポーネントごとの

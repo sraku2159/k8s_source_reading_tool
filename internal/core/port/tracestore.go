@@ -33,9 +33,12 @@ type TraceStore interface {
 	AppendCaptureDeletion(ctx context.Context, id domain.TraceID, deletion domain.CaptureDeletion) error
 	// Finish はトレースを完了する。2回目には domain.ErrTraceFinished を返す。
 	Finish(ctx context.Context, id domain.TraceID, result domain.TraceResult) error
-	// Get はトレースを返す。記録の途中なら、それまでのステップとマークを返す。値は含めない。
+	// Get はトレースを返す。記録の途中なら、それまでのステップとマークを返す。値は含めない。知らない ID には domain.ErrNotFound を、
+	// 保存先にあるのに一部でも読めないトレースには、それを持つ *domain.UnreadableError を返す（読めない所を飛ばして返さない）。
 	Get(ctx context.Context, id domain.TraceID) (domain.Trace, error)
-	// List は条件に合うトレースの要約を、StartedAt の新しいものから順に返す。
+	// List は条件に合うトレースの要約を、StartedAt の新しいものから順に返す。保存先にあるのに要約を作れないトレースがあれば、読めた
+	// 要約と一緒に、読めなかったものを持つ *domain.UnreadableError を返す（ほかのエラーのときは、要約を返さない）。読めない
+	// トレースは filter に合うかが分からないので、filter によらず入れる。
 	List(ctx context.Context, filter domain.TraceFilter) ([]domain.TraceSummary, error)
 	// LoadValues はステップの値を返す。知らないトレースやステップには domain.ErrNotFound を返す。
 	LoadValues(ctx context.Context, id domain.TraceID, step domain.StepID) (domain.StepValues, error)

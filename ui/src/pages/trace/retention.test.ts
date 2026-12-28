@@ -37,6 +37,12 @@ describe("describeRetention", () => {
     expect(text).not.toContain("7日");
   });
 
+  it("tells that nothing is deleted while something is unreadable", () => {
+    const text = describeRetention(retention(TraceRetentionState.HELD));
+    expect(text).toContain("読めないゴールかトレースがあり");
+    expect(text).toContain("自動では消えません");
+  });
+
   it("tells that a linked trace stays", () => {
     expect(describeRetention(retention(TraceRetentionState.LINKED))).toBe(
       "ゴールに結んであるので、自動では消えません。",

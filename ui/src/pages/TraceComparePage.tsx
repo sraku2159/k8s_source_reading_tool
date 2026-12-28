@@ -1,5 +1,5 @@
 import { Anchor, Button, Paper, Stack, Table, Text, Title } from "@mantine/core";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
 import { ComponentCell } from "../ui/ComponentCell";
@@ -25,8 +25,7 @@ import { formatDateTime } from "../api/timestamp";
 import { stepNumber } from "./trace/stepNumber";
 import { describeStep, type StepRow } from "./trace/traceView";
 import { useTrace } from "./trace/useTrace";
-import type { FailureNotice } from "../api/failure";
-import { FailureAlert } from "../ui/FailureAlert";
+import { TraceFailure } from "./trace/TraceFailure";
 
 /**
  * 2つのトレースを並べて比べる。URL の a と b（例: ?a=t1&b=t2）のトレースを、要件の「同じ形のトレース」の決まりで
@@ -57,9 +56,10 @@ export function TraceComparePage() {
   );
 }
 
-/** 比べる2つのトレースのうち、読めなかった方の通知。 */
-function SideFailure({ side, failure }: { side: "A" | "B"; failure: FailureNotice }) {
-  return <FailureAlert failure={{ ...failure, text: `トレース ${side}: ${failure.text}` }} />;
+/** 比べる2つのトレースのうち、読めなかった方の通知。読めないトレースの知らせには ID が出るので、どちらかはそれで分かる。 */
+function SideFailure({ side, failed }: { side: "A" | "B"; failed: ComponentProps<typeof TraceFailure>["failed"] }) {
+  const failure = { ...failed.failure, text: `トレース ${side}: ${failed.failure.text}` };
+  return <TraceFailure failed={{ ...failed, failure }} />;
 }
 
 function CompareBody({ a, b }: { a: string; b: string }) {
@@ -68,8 +68,8 @@ function CompareBody({ a, b }: { a: string; b: string }) {
   if (ta.state === "failed" || tb.state === "failed") {
     return (
       <>
-        {ta.state === "failed" ? <SideFailure side="A" failure={ta.failure} /> : null}
-        {tb.state === "failed" ? <SideFailure side="B" failure={tb.failure} /> : null}
+        {ta.state === "failed" ? <SideFailure side="A" failed={ta} /> : null}
+        {tb.state === "failed" ? <SideFailure side="B" failed={tb} /> : null}
       </>
     );
   }
