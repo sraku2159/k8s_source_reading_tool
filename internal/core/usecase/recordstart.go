@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -61,17 +62,24 @@ func componentsOf(targets []Target) []domain.ComponentName {
 
 // attachments は、記録を始めるときにアタッチしたもの。
 type attachments struct {
-	// sessions は、recordPlan.traced と同じ並び。
-	sessions []port.TraceSession
-	nets     []port.NetSession
+	traces []tracedTarget
+	// exited は、recordPlan.traced のうち、プロセスが終わっていたので飛ばした対象。
+	exited []Target
+	nets   []port.NetSession
 	// fitted は、recordPlan.fitted から、追跡の方式が断った定義を外したもの。
 	fitted map[domain.ComponentName]domain.FittedProbes
 }
 
+// tracedTarget は、追跡をアタッチした対象。
+type tracedTarget struct {
+	target  Target
+	session port.TraceSession
+}
+
 // undo は、アタッチしたものを、追跡、接続の観測の順に外し、cause に外すときのエラーを足して返す。外せなかったものは left に残す。
 func (a attachments) undo(ctx context.Context, left *leftAttachments, cause error) error {
-	for _, s := range a.sessions {
-		cause = left.detachAfter(ctx, s, cause)
+	for _, t := range a.traces {
+		cause = left.detachAfter(ctx, t.session, cause)
 	}
 	for _, s := range a.nets {
 		cause = left.detachAfter(ctx, s, cause)
@@ -80,24 +88,33 @@ func (a attachments) undo(ctx context.Context, left *leftAttachments, cause erro
 }
 
 // attachPlan は、plan のとおりに、追跡をアタッチして観測する箇所を置き、そのあと接続の観測をアタッチする。どの箇所も観測できなければ
-// エラーにする。ただし起動の記録（startup）では、続くコンポーネントで観測できることがあるので続ける。エラーのときも、そこまでに
-// アタッチしたものを返すので、呼ぶ側が外す（attachments.undo）。
+// エラーにする。ただし起動の記録（startup）では、続くコンポーネントで観測できることがあるので続ける。プロセスが終わっていた対象
+// （domain.ErrProcessExited）は飛ばし（attachments.exited）、どれも終わっていれば domain.ErrComponentNotRunning を返す。ほかの理由で
+// アタッチできないものが1つでもあれば、エラーにする。エラーのときも、そこまでにアタッチしたものを返すので、呼ぶ側が外す
+// （attachments.undo）。
 func (r *Recorder) attachPlan(ctx context.Context, plan recordPlan, startup bool) (attachments, error) {
 	att := attachments{fitted: maps.Clone(plan.fitted)}
 	observed := 0
 	for _, t := range plan.traced {
 		c := t.Process.Component
 		s, err := r.tracer.Attach(ctx, t.Process)
+		if errors.Is(err, domain.ErrProcessExited) {
+			att.exited = append(att.exited, t)
+			continue
+		}
 		if err != nil {
 			return att, fmt.Errorf("attach to %s (pid %d): %w", c, t.Process.PID, err)
 		}
-		att.sessions = append(att.sessions, s)
+		att.traces = append(att.traces, tracedTarget{target: t, session: s})
 		placed, err := setProbes(ctx, s, att.fitted[c])
 		if err != nil {
 			return att, fmt.Errorf("set probes for %s: %w", c, err)
 		}
 		att.fitted[c] = placed
 		observed += len(placed.Probes)
+	}
+	if len(att.traces) == 0 {
+		return att, fmt.Errorf("record trace: the processes of all the components to observe (%s) have exited: %w", joinNames(componentsOf(att.exited)), domain.ErrComponentNotRunning)
 	}
 	if observed == 0 && !startup {
 		return att, fmt.Errorf("record trace: the tracer can observe none of the probes: %w", newNotObservedError(allUnreadParts(att.fitted), nil))
@@ -112,6 +129,20 @@ func (r *Recorder) attachPlan(ctx context.Context, plan recordPlan, startup bool
 		}
 	}
 	return att, nil
+}
+
+func joinNames(cs []domain.ComponentName) string {
+	names := make([]string, len(cs))
+	for i, c := range cs {
+		names[i] = string(c)
+	}
+	return strings.Join(names, ", ")
+}
+
+// without は、targets から exited のコンポーネントの対象を除いて返す。純粋な関数。
+func without(targets, exited []Target) []Target {
+	names := componentsOf(exited)
+	return slices.DeleteFunc(slices.Clone(targets), func(t Target) bool { return slices.Contains(names, t.Process.Component) })
 }
 
 // attachNet は、コンポーネントに接続の観測をアタッチする。RecorderConfig.Net がないとき、アタッチする先がない

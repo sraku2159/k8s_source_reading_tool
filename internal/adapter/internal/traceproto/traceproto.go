@@ -75,6 +75,7 @@ func HeaderToProto(h domain.TraceHeader) (*tracev1.Header, error) {
 		Edits:     EditsToProto(h.Edits),
 		Unplaced:  unplacedToProto(h.Unplaced),
 		Startup:   ComponentsToProto(h.Startup),
+		Exited:    ComponentsToProto(h.Exited),
 
 		MissingValues: missingToProto(h.MissingValues),
 	}, nil
@@ -236,6 +237,7 @@ func HeaderFromProto(p *tracev1.Header) (domain.TraceHeader, error) {
 		Unplaced: unplacedFromProto(p.GetUnplaced()),
 
 		Startup:       componentsFromProto(p.GetStartup()),
+		Exited:        componentsFromProto(p.GetExited()),
 		MissingValues: missingFromProto(p.GetMissingValues()),
 		StartedAt:     commonproto.TimeFromProto(p.GetStartedAt()),
 	}, nil

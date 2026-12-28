@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,6 +266,8 @@ type Recording struct {
 	// detailed は、記録を始めたときの、詳しく記録する関数の一覧。記録の途中に指定を変えても、アタッチし直したり定義を置き直したり
 	// するときはこの一覧を使う（指定は次の記録から効く。DetailedFunctions）。
 	detailed []domain.DetailedFunction
+	// exited は、トレースの見出しに書いた、記録を始めたときにプロセスが終わっていたコンポーネント（domain.TraceHeader.Exited）。
+	exited []domain.ComponentName
 	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の通知）を書き手に
 	// 渡す。Stop を始め、読み手がいなくなったら閉じる。
 	in chan recorded
@@ -272,6 +275,9 @@ type Recording struct {
 	// reloadMu は、Reload を1つずつにする（定義を引いてから SetProbes するまでに、別の Reload が古い定義で
 	// 上書きしないため）。mu より先に取る。
 	reloadMu sync.Mutex
+	// skipped は、記録を始めたときにプロセスが終わっていたので飛ばし、まだアタッチしていないコンポーネントの、最後に引いた定義。reloadMu
+	// で守る。
+	skipped map[domain.ComponentName][]domain.Probe
 
 	// mu は、下のフィールドを守る。記録の途中に Attach でセッションが増える。
 	mu       sync.Mutex
@@ -329,6 +335,9 @@ type Recording struct {
 // ID は記録しているトレースの ID。
 func (rec *Recording) ID() domain.TraceID { return rec.id }
 
+// Exited は、記録を始めたときにプロセスが終わっていたので、飛ばして記録を始めたコンポーネントを返す（domain.TraceHeader.Exited）。
+func (rec *Recording) Exited() []domain.ComponentName { return slices.Clone(rec.exited) }
+
 // Start は、targets のプロセスごとに観測する箇所を引いて追跡をアタッチし、header でトレースを作って記録を始める。
 // 届いたイベントは、届いた順にステップとしてすぐにトレースの保存先に足す（記録の途中でも TraceStore.Get で読める）。
 // 捨てた数の通知（domain.TracerEvent.Lost、domain.NetEvent.Lost）も、その位置にトレースの捨てた数の通知として足す。
@@ -336,6 +345,8 @@ func (rec *Recording) ID() domain.TraceID { return rec.id }
 // 観測する箇所の定義がないプロセスには追跡をアタッチしない。どのプロセスにも定義がなければ domain.ErrInvalidArgument を返す。
 // 追跡の方式が断った定義（式のエラーなど）は、それだけを外して記録を始め、理由と一緒に見出しに残す（TraceHeader.Unplaced）。
 // どの定義も断られたら、起動の記録（TraceHeader.Startup）を除いて、理由を並べた domain.ErrInvalidArgument を返す。
+// 追跡の方式が、終わっていると確かめたプロセス（domain.ErrProcessExited）は飛ばし、その名前を見出しに残す（TraceHeader.Exited）。
+// 定義のあるプロセスがどれも終わっていれば、domain.ErrComponentNotRunning を返す。
 // 接続の観測（RecorderConfig.Net）は、定義があるかと関係なく targets のコンポーネントすべてにアタッチする。
 // 定義の取得、アタッチ、観測する箇所の設定、トレースの作成のどれかに失敗したら、アタッチしたものを外し、
 // トレースを作らずにエラーを返す（トレースの作成が最後なので、作りかけのトレースは残らない）。
@@ -370,6 +381,7 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 		return nil, att.undo(ctx, &r.left, err)
 	}
 	header = r.withUnobserved(ctx, header, all, att.fitted)
+	header.Exited = componentsOf(att.exited)
 	id, err := r.store.Create(ctx, header)
 	if err != nil {
 		return nil, att.undo(ctx, &r.left, fmt.Errorf("create trace: %w", err))
@@ -381,15 +393,20 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 	rec := &Recording{
 		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, detailed: detailed, in: make(chan recorded), roles: plan.roles,
 		unread:   map[domain.ComponentName][]unreadPart{},
+		exited:   header.Exited,
+		skipped:  map[domain.ComponentName][]domain.Probe{},
 		excluded: map[domain.ComponentName]bool{},
 		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
 		sessionsChanged: make(chan struct{}, 1),
 		done:            make(chan struct{}), stepped: make(chan struct{}, 1),
 	}
-	rec.capture(ctx, targets)
+	for _, c := range header.Exited {
+		rec.skipped[c] = att.fitted[c].Probes
+	}
+	rec.capture(ctx, without(targets, att.exited))
 	rec.mu.Lock()
-	for i, s := range att.sessions {
-		rec.addLocked(s, plan.traced[i])
+	for _, t := range att.traces {
+		rec.addLocked(t.session, t.target)
 	}
 	for c, f := range att.fitted {
 		rec.newUnreadLocked(c, f)
@@ -459,6 +476,7 @@ func (rec *Recording) attach(ctx context.Context, t Target) (unread []unreadPart
 		return nil, rec.r.left.detachAfter(ctx, s, fmt.Errorf("set probes for %s: %w", t.Process.Component, err))
 	}
 	unread = rec.settle(ctx, t, fitted)
+	delete(rec.skipped, t.Process.Component)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if rec.closed {
@@ -504,7 +522,8 @@ func (rec *Recording) signalSessions() {
 // まとめて返す（記録は続ける）。SetProbes に失敗したプロセスに残る観測する箇所は決まらない
 // （port.TraceSession.SetProbes の決まり）ので、もう一度 Reload する。読む項目がバイナリにない（domain.FitProbes）か、追跡の
 // 方式が断ったので新しく外した値か定義があれば、残りを反映したうえで、それを NotObservedError で返す（足した人に、その場で
-// 知らせるため）。
+// 知らせるため）。記録を始めたときに終わっていたので飛ばしたプロセス（TraceHeader.Exited）は、まだ終わったままなら、その
+// コンポーネントの定義が変わったときだけ失敗にする（変えた人に、観測していないことを知らせるため）。
 func (rec *Recording) Reload(ctx context.Context, targets []Target) error {
 	rec.reloadMu.Lock()
 	defer rec.reloadMu.Unlock()
@@ -535,7 +554,11 @@ func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error
 	probes := fitted.Probes
 	b := rec.live(t.Process)
 	if b == nil {
-		return rec.attach(ctx, t) // 定義がなければ何もしない
+		unread, err := rec.attach(ctx, t) // 定義がなければ何もしない
+		if errors.Is(err, domain.ErrProcessExited) && rec.stillSkipped(t.Process.Component, probes) {
+			return nil, nil
+		}
+		return unread, err
 	}
 	rec.mu.Lock()
 	rec.setRolesLocked(t.Process.Component, probes) // イベントより先に扱いを覚える
@@ -544,6 +567,17 @@ func (rec *Recording) reload(ctx context.Context, t Target) ([]unreadPart, error
 		return nil, fmt.Errorf("set probes for %s (pid %d): %w", t.Process.Component, t.Process.PID, err)
 	}
 	return rec.settle(ctx, t, fitted), nil
+}
+
+// stillSkipped は、c が、記録を始めたときに飛ばしたままで、定義も前に引いたものから変わっていないかを返し、いまの定義 probes を
+// 覚える。reloadMu を持って呼ぶ。
+func (rec *Recording) stillSkipped(c domain.ComponentName, probes []domain.Probe) bool {
+	last, ok := rec.skipped[c]
+	if !ok {
+		return false
+	}
+	rec.skipped[c] = probes
+	return reflect.DeepEqual(last, probes)
 }
 
 // settle は、記録を始めたあとに t の定義を置いた結果 f の、観測しない定義の移り変わりを覚える（unplaced）。外した値と定義の

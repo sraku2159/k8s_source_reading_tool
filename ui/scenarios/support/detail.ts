@@ -216,9 +216,10 @@ export async function submitSlowly(request: APIRequestContext, name: string, tim
 
 /**
  * component のコンテナの中で、component のプロセスに信号 signal を送り、送った PID を返す。STOP で止めておくと、終わる要求
- * （SIGTERM）を CONT まで受け取らないので、「シャットダウン中」を長く保てる。/proc の comm は、名前のはじめの15文字。
+ * （SIGTERM）を CONT まで受け取らないので、「シャットダウン中」を長く保てる。KILL は、プロセスが自分で終わったのと同じ状態にする。
+ * /proc の comm は、名前のはじめの15文字。
  */
-export function signalComponent(component: string, signal: "STOP" | "CONT"): string[] {
+export function signalComponent(component: string, signal: "STOP" | "CONT" | "KILL"): string[] {
   const script =
     'for d in /proc/[0-9]*; do if [ "$(cat "$d/comm" 2>/dev/null)" = "$1" ]; then kill "-$2" "${d#/proc/}" && echo "${d#/proc/}"; fi; done';
   const args = ["exec", `${boxPrefix}${component}-0`, "sh", "-c", script, "sh", component.slice(0, 15), signal];

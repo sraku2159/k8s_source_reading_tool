@@ -750,8 +750,10 @@ enum RecordingFailureReason {
   RECORDING_FAILURE_REASON_PERMISSION_DENIED = 2;
   // AGENT_UNREACHABLE は、コンポーネントのコンテナのエージェントにつながらない。
   RECORDING_FAILURE_REASON_AGENT_UNREACHABLE = 3;
-  // OTHER は、上のどれでもない（クラスタが動いていないなどを含む）。message を見る。
+  // OTHER は、ほかのどれでもない（クラスタが動いていないなどを含む）。message を見る。
   RECORDING_FAILURE_REASON_OTHER = 4;
+  // COMPONENTS_EXITED は、クラスタは動いているが、観測するコンポーネントのプロセスがどれも終わっている。
+  RECORDING_FAILURE_REASON_COMPONENTS_EXITED = 5;
 }
 
 message ListTracesRequest {
@@ -879,6 +881,9 @@ message GetRecordingResponse {
   kaidoku.trace.v1.SubmittedObject object = 4;
   // startup は、起動の記録の途中なら、その操作で起動するコンポーネントの名前（TraceSummary.startup と同じ）。それ以外では空。
   repeated string startup = 5;
+  // exited は、記録を始めたときにプロセスが終わっていたので、飛ばして記録を始めたコンポーネントの名前（Header.exited と同じ）。
+  // 記録していなければ空。
+  repeated string exited = 6;
 }
 
 // RecordingEnd は、終わった記録と、終わった理由。

@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
-import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
+import { domainErrorKind, failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 import type { SubmittedObject } from "../../gen/trace/v1/trace_pb";
 import type { RecordingEnd } from "../../gen/ui/v1/ui_pb";
 
@@ -22,6 +22,13 @@ const startReasons: FailureReasons = {
   [Code.NotFound]: "選んだゴールが見つかりません。ほかのタブで消したかもしれません",
 };
 
+/** 観測するコンポーネントのプロセスがどれも終わっているとき（domain.ErrComponentNotRunning）の、記録の開始のエラーの理由。 */
+const allExitedReasons: FailureReasons = {
+  ...startReasons,
+  [Code.FailedPrecondition]:
+    "観測するコンポーネントのプロセスが、どれも終わっています。クラスタを起動し直してから、もう一度記録してください",
+};
+
 /**
  * 記録の開始（StartRecording）のエラーを、画面に出す文にする。ほかの記録が途中のとき（already_exists）は、その記録を
  * 出せばよいので失敗とせず、undefined を返す。
@@ -30,7 +37,8 @@ export function startFailureNotice(err: unknown): FailureNotice | undefined {
   if (ConnectError.from(err).code === Code.AlreadyExists) {
     return undefined;
   }
-  return failureNotice("記録の開始", err, startReasons);
+  const allExited = domainErrorKind(err) === "component-not-running";
+  return failureNotice("記録の開始", err, allExited ? allExitedReasons : startReasons);
 }
 
 /**
@@ -47,7 +55,8 @@ export function stopFailureNotice(err: unknown): FailureNotice | undefined {
 /**
  * 記録の状態。unknown は、まだ読んでいないか、読めなかったこと（読めなかったときだけ message がある）。last は、最後に
  * 終わった記録（バックエンドを起動してから終わった記録がなければない）。object は記録の途中のトレースの送信した
- * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。
+ * オブジェクトで、送信を待たずに始めた記録と起動の記録では名前が空。startup は、起動の記録で起動するコンポーネント。exited は、
+ * 記録を始めたときにプロセスが終わっていたので飛ばしたコンポーネント。
  */
 export type RecordingStatus =
   | { state: "unknown"; failure?: FailureNotice }
@@ -57,6 +66,7 @@ export type RecordingStatus =
       traceId: string;
       object?: SubmittedObject;
       startup: readonly string[];
+      exited: readonly string[];
       last?: RecordingEnd;
     };
 
@@ -66,10 +76,18 @@ export function toRecordingStatus(res: {
   traceId: string;
   object?: SubmittedObject;
   startup: readonly string[];
+  exited: readonly string[];
   lastEnded?: RecordingEnd;
 }): RecordingStatus {
   return res.recording
-    ? { state: "recording", traceId: res.traceId, object: res.object, startup: res.startup, last: res.lastEnded }
+    ? {
+        state: "recording",
+        traceId: res.traceId,
+        object: res.object,
+        startup: res.startup,
+        exited: res.exited,
+        last: res.lastEnded,
+      }
     : { state: "idle", last: res.lastEnded };
 }
 

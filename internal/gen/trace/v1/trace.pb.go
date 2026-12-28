@@ -215,7 +215,11 @@ type Header struct {
 	// （domain.TraceHeader.Startup。途中で失敗すると、起動しなかったものも入る）。
 	// 起動の記録でなければ空。足すだけの項目なのでバージョンは 7 のまま（読み手は知らない項目を無視する）。この項目を足す前の
 	// 起動の記録では空なので、object も startup も空のトレースは、起動の記録かどうか分からない。
-	Startup       []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
+	Startup []string `protobuf:"bytes,9,rep,name=startup,proto3" json:"startup,omitempty"`
+	// exited は、記録を始めたときにプロセスが終わっていたので、飛ばして記録を始めたコンポーネントの名前（domain.TraceHeader.Exited）。
+	// 足すだけの項目なのでバージョンは 7 のまま。この項目を足す前は、終わったコンポーネントがあると記録を始められなかったので、前の
+	// トレースでは空。
+	Exited        []string `protobuf:"bytes,10,rep,name=exited,proto3" json:"exited,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -309,6 +313,13 @@ func (x *Header) GetMissingValues() map[string]*MissingValues {
 func (x *Header) GetStartup() []string {
 	if x != nil {
 		return x.Startup
+	}
+	return nil
+}
+
+func (x *Header) GetExited() []string {
+	if x != nil {
+		return x.Exited
 	}
 	return nil
 }
@@ -2224,7 +2235,7 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x120\n" +
-	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\xe0\a\n" +
+	"\x06header\x18\x05 \x01(\v2\x18.kaidoku.trace.v1.HeaderR\x06header\"\xf8\a\n" +
 	"\x06Header\x129\n" +
 	"\x06object\x18\x01 \x01(\v2!.kaidoku.trace.v1.SubmittedObjectR\x06object\x129\n" +
 	"\x06source\x18\x02 \x01(\v2!.kaidoku.common.v1.ResolvedSourceR\x06source\x12B\n" +
@@ -2235,7 +2246,9 @@ const file_trace_v1_trace_proto_rawDesc = "" +
 	"\bunplaced\x18\x06 \x03(\v2&.kaidoku.trace.v1.Header.UnplacedEntryR\bunplaced\x12?\n" +
 	"\asources\x18\a \x03(\v2%.kaidoku.trace.v1.Header.SourcesEntryR\asources\x12R\n" +
 	"\x0emissing_values\x18\b \x03(\v2+.kaidoku.trace.v1.Header.MissingValuesEntryR\rmissingValues\x12\x18\n" +
-	"\astartup\x18\t \x03(\tR\astartup\x1aX\n" +
+	"\astartup\x18\t \x03(\tR\astartup\x12\x16\n" +
+	"\x06exited\x18\n" +
+	" \x03(\tR\x06exited\x1aX\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.kaidoku.common.v1.SettingsR\x05value:\x028\x01\x1a8\n" +

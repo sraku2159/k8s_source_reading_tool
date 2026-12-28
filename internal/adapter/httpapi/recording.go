@@ -108,6 +108,7 @@ func (t traceService) GetRecording(context.Context, *connect.Request[uiv1.GetRec
 			return nil, toConnectError(err)
 		}
 		res.Recording, res.TraceId, res.Object, res.Startup = true, string(cur.ID), obj, traceproto.ComponentsToProto(cur.Startup)
+		res.Exited = traceproto.ComponentsToProto(cur.Exited)
 	}
 	if last, ok := t.recording.LastEnded(); ok {
 		res.LastEnded = toRecordingEnd(last)
@@ -227,6 +228,8 @@ func recordingFailureReason(err error) uiv1.RecordingFailureReason {
 		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_PERMISSION_DENIED
 	case errors.Is(err, domain.ErrAgentUnreachable):
 		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_AGENT_UNREACHABLE
+	case errors.Is(err, domain.ErrComponentNotRunning):
+		return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_COMPONENTS_EXITED
 	}
 	return uiv1.RecordingFailureReason_RECORDING_FAILURE_REASON_OTHER
 }

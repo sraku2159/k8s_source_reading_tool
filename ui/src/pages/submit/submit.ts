@@ -134,6 +134,8 @@ const recordingReasonLabels: Record<RecordingFailureReason, string> = {
     "コンポーネントのコンテナに tracefs がありません（/sys/kernel/tracing がマウントされていません）",
   [RecordingFailureReason.PERMISSION_DENIED]: "eBPF の読み込みか uprobe のアタッチを、権限が足りずに断られました",
   [RecordingFailureReason.AGENT_UNREACHABLE]: "コンポーネントのコンテナのエージェントにつながりません",
+  [RecordingFailureReason.COMPONENTS_EXITED]:
+    "観測するコンポーネントのプロセスが、どれも終わっています。クラスタを起動し直してください",
   [RecordingFailureReason.OTHER]: "そのほかの理由です",
 };
 

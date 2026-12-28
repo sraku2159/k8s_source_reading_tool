@@ -16,6 +16,7 @@ import { PausedRecordingNote } from "./trace/PausedRecordingNote";
 import { InterruptedNote, LeftUnfinishedNote } from "./trace/InterruptedNote";
 import { RecordingBadge, recordingStateOf } from "./trace/RecordingBadge";
 import { RecordingEndNote } from "./trace/RecordingEndNote";
+import { ExitedNote } from "./trace/ExitedNote";
 import { MissingValuesNote } from "./trace/MissingValuesNote";
 import { originOf, type OriginView } from "./trace/origin";
 import { StartupSummary } from "./trace/StartupSummary";
@@ -249,6 +250,7 @@ function TraceContent({ trace, view, reload, selected, recordingNow, left, end }
       {view.recording && !left ? <TakeSnapshot onDone={reload} linkToList /> : null}
       <OverheadSummaryView trace={trace} />
       <StartupSummary trace={trace} />
+      <ExitedNote exited={trace.header?.exited ?? []} restarts={trace.restarts} />
       <LeftOutNote restarts={trace.restarts} />
       <UnplacedProbesNote trace={trace} />
       <MissingValuesNote header={trace.header} />

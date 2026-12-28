@@ -5,20 +5,21 @@ import { recordingEnded, startFailureNotice, stopFailureNotice, toRecordingStatu
 
 describe("toRecordingStatus", () => {
   it("reads the recording trace, or idle", () => {
-    expect(toRecordingStatus({ recording: true, traceId: "t1", startup: ["etcd"] })).toEqual({
+    expect(toRecordingStatus({ recording: true, traceId: "t1", startup: ["etcd"], exited: [] })).toEqual({
       state: "recording",
       traceId: "t1",
       startup: ["etcd"],
+      exited: [],
     });
-    expect(toRecordingStatus({ recording: false, traceId: "", startup: [] })).toEqual({ state: "idle" });
+    expect(toRecordingStatus({ recording: false, traceId: "", startup: [], exited: [] })).toEqual({ state: "idle" });
   });
 });
 
 describe("recordingEnded", () => {
   it("is ended when nothing or another trace is recording, and not while unknown", () => {
     expect(recordingEnded("t1", { state: "idle" })).toBe(true);
-    expect(recordingEnded("t1", { state: "recording", traceId: "t2", startup: [] })).toBe(true);
-    expect(recordingEnded("t1", { state: "recording", traceId: "t1", startup: [] })).toBe(false);
+    expect(recordingEnded("t1", { state: "recording", traceId: "t2", startup: [], exited: [] })).toBe(true);
+    expect(recordingEnded("t1", { state: "recording", traceId: "t1", startup: [], exited: [] })).toBe(false);
     expect(recordingEnded("t1", { state: "unknown", failure: plainNotice("down") })).toBe(false);
   });
 });
@@ -38,6 +39,15 @@ describe("startFailureNotice", () => {
       text: "記録の開始に失敗しました。コンポーネントのコンテナに tracefs がないため、追跡を始められません。",
       detail: "[failed_precondition] no tracefs",
     });
+  });
+
+  it("観測するコンポーネントがどれも終わっていれば、起動し直しが要ることを出す", () => {
+    const exited = new ConnectError("exited", Code.FailedPrecondition, {
+      [domainErrorHeader]: "component-not-running",
+    });
+    expect(startFailureNotice(exited)?.text).toBe(
+      "記録の開始に失敗しました。観測するコンポーネントのプロセスが、どれも終わっています。クラスタを起動し直してから、もう一度記録してください。",
+    );
   });
 
   it("says the picked goal is gone on not_found", () => {
