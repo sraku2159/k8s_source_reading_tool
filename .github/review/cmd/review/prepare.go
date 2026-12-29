@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -103,7 +102,11 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 			for _, m := range claims.Missing(src) {
 				fmt.Printf("::warning::抜き出す決まりの文が見つかりません。.github/review/internal/claims の Clauses を直してください: %s\n", m)
 			}
-			c := claims.Collect(src, changed, pr, limits[l].diff)
+			lines, err := gitDiff(ctx, repo, "-U0")
+			if err != nil {
+				return err
+			}
+			c := claims.Collect(src, changed, diff.Parse(string(lines)), pr, limits[l].diff)
 			files[l.ID+".md"], files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = c.Rules, c.Diff, len(c.Omitted), c.Coverage
 			clear(unseen)
 			continue
@@ -121,7 +124,7 @@ func gather(ctx context.Context, repo, work, pack, pr string, changed []diff.Fil
 		for _, f := range parsed {
 			delete(unseen, f.Name)
 		}
-		text, omitted := fit(l, diff.Parse(string(whole)), parsed, limits[l].diff)
+		text, omitted := diff.Fit(diff.Parse(string(whole)), parsed, limits[l].diff, l.Score)
 		files[l.Diff()], p.Omitted[l.ID], p.Coverage[l.ID] = text, len(omitted), diff.Cover(parsed, text)
 		// 影響範囲は、.proto と文書も含む、全部の差分から決める。
 		all, err := gitDiff(ctx, repo, "-U0")
@@ -167,51 +170,6 @@ func runPack(ctx context.Context, pack, work string, text []byte, what string, l
 	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOTOOLCHAIN=local")
 	out, err := output(cmd)
 	return string(out), err
-}
-
-// fit は、まず全部のファイルの変えた行 lines を limit バイトまでに分け合って入れ、残りで、視点に関係の深いファイルから順に、変えた関数の
-// 全体 whole に替える。全部は渡さないファイルの名前を、文の最後に書き、2つ目にも返す。
-func fit(l lens.Lens, whole, lines []diff.File, limit int) (string, []string) {
-	parts, omitted := diff.Share(lines, limit, l.Score)
-	note := omittedNote(omitted)
-	for room := limit; room+len(note) > limit; note = omittedNote(omitted) {
-		room = limit - len(note)
-		parts, omitted = diff.Share(lines, room, l.Score)
-	}
-	left := limit - len(note)
-	for _, p := range parts {
-		left -= len(p)
-	}
-	full := map[string]string{}
-	for _, f := range whole {
-		full[f.Name] = f.Text
-	}
-	order := make([]int, len(lines))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(l.Score(lines[b]), l.Score(lines[a])) })
-	for _, i := range order {
-		name := lines[i].Name
-		if more := len(full[name]) - len(parts[i]); more > 0 && more <= left && !slices.Contains(omitted, name) {
-			parts[i], left = full[name], left-more
-		}
-	}
-	return strings.Join(parts, "") + note, omitted
-}
-
-// maxOmitted は、全部は入りきらなかったファイルのうち、名前を書く数。
-const maxOmitted = 30
-
-func omittedNote(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	more := ""
-	if n := len(names) - maxOmitted; n > 0 {
-		names, more = names[:maxOmitted], fmt.Sprintf("、ほか %d 個", n)
-	}
-	return "\n# 全部は入りきらなかったファイル: " + strings.Join(names, "、") + more + "\n"
 }
 
 // gitDiff は、マージの commit の1つ目の親（ベース）からの差分を返す。

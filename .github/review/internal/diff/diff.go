@@ -105,34 +105,3 @@ func Cover(files []File, text string) Coverage {
 	}
 	return c
 }
-
-// Fit は、files の差分を、並んだ順に limit バイトまでつなぎ、入りきらずに全部は渡さないファイルの名前を返す。残りに入らないファイルは、
-// 入るところまでの変更（@@ のまとまり）だけを入れる。
-func Fit(files []File, limit int) (string, []string) {
-	var b strings.Builder
-	var omitted []string
-	for _, f := range files {
-		if b.Len()+len(f.Text) <= limit {
-			b.WriteString(f.Text)
-			continue
-		}
-		omitted = append(omitted, f.Name)
-		hunks := strings.SplitAfter(f.Text, "\n")
-		head, used, last := 0, 0, 0
-		for i, l := range hunks {
-			if strings.HasPrefix(l, "@@") {
-				if head == 0 {
-					head = i
-				}
-				last = i
-			}
-			if used += len(l); b.Len()+used > limit {
-				break
-			}
-		}
-		if last > head {
-			b.WriteString(strings.Join(hunks[:last], ""))
-		}
-	}
-	return b.String(), omitted
-}
