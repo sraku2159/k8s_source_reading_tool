@@ -48,7 +48,7 @@ type options struct {
 	// traceRetention は、バージョンが使われなくなってから古いバージョンのトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
 	traceRetention time.Duration
 	use            map[string]string
-	// definitions は、外の定義のディレクトリ（-definitions）。空なら同梱の定義だけを使う。
+	// definitions は、外の定義のディレクトリ（-definitions）。空ならデフォルトの定義だけを使う。
 	definitions string
 	// runtime は、登録された componentruntime の代わりに使う実装（バックエンドのコンテナで使う、エージェント越しの実装）。
 	// nil なら use で選ぶ。

@@ -183,7 +183,7 @@ func TestAppKeepsProbeChangesInTheOpenGoal(t *testing.T) {
 // 組み立てていないと、エラーではなく空を返す項目も、API に渡っている。ゴールのスナップショットと見積もりは、知らないゴールを
 // 調べて断る（渡していなければ、調べずに空を返す）。
 func TestAppPassesInputsThatAreSilentWhenMissing(t *testing.T) {
-	// フェイクのソースの定義にはデフォルトの参照先がないので、定義は同梱のものを使う。
+	// フェイクのソースの定義にはデフォルトの参照先がないので、ソースとコンポーネントには、実際のデフォルトの定義を使う。
 	use := useFakes()
 	use["sourcecatalog"], use["componentcatalog"] = sourcebuiltin.Name, componentbuiltin.Name
 	ctx, base := t.Context(), startAppWith(t, options{workDir: t.TempDir(), use: use, captures: capturesfake.New()})+"/api"

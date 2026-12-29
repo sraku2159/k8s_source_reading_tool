@@ -7059,7 +7059,7 @@ export const DefinitionReportSchema: GenMessage<DefinitionReport> = /*@__PURE__*
   messageDesc(file_ui_v1_ui, 234);
 
 /**
- * DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類は同梱の定義だけを使う。
+ * DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類はデフォルトの定義だけを使う。
  *
  * @generated from message kaidoku.ui.v1.DefinitionKindReport
  */

@@ -49,7 +49,7 @@ func (s *Store) snapshot() (Set, int) {
 }
 
 // Current は、s の外の定義を重ねた、いまの定義を返す関数を返す。定義を使う側は、定義の値ではなくこの関数を受け取り、
-// 使うたびに呼ぶ（ディレクトリを読み直したら、次から新しい定義を使う）。返した値は書き換えない。同梱の定義にエラーがあれば error を返す。
+// 使うたびに呼ぶ（ディレクトリを読み直したら、次から新しい定義を使う）。返した値は書き換えない。デフォルトの定義にエラーがあれば error を返す。
 func (k Kind[T]) Current(s *Store) (func() []T, error) {
 	if _, err := k.Overlay(s.Set()); err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func (k Kind[T]) Current(s *Store) (func() []T, error) {
 		}
 		o, err := k.Overlay(set)
 		if err != nil {
-			// 同梱の定義のエラーは、上で確かめた。
+			// デフォルトの定義のエラーは、上で確かめた。
 			o.Items = k.Builtin()
 		}
 		items, read = o.Items, n

@@ -17,7 +17,7 @@
 推しのまま進めること（本人の返事で個別には決めていない）:
 
 - 外の定義の置き場所は、Mac の `kaidoku-dev up --definitions <dir>` で渡すディレクトリ（読み取り専用でマウント）。
-- 外の定義が誤っていたら、その種類は同梱の定義に戻し、画面にファイル名と項目の場所を出す。起動は止めない。
+- 外の定義が誤っていたら、その種類はデフォルトの定義に戻し、画面にファイル名と項目の場所を出す。起動は止めない。
 - 定義に、シェルや任意のコマンドは書かせない。make や go に渡す変数は、決めたキーだけ許す。
 - コンポーネントのバージョンをずらしたときのデフォルトは「そのまま起動」（すべて同じバージョンのときは「合わせて起動」）。
 - 古いバージョンで既存の etcd のデータを開くときのデフォルトは「残して起動」。
@@ -178,14 +178,14 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 ### 方針
 
 - ツールのコードが持つのは、事実を集める処理、候補を選ぶ処理、選んだ定義どおりに動かす処理だけにする。バージョンごとの違い（どのファイルを読むか、どの起動オプションを渡すか、どの関数に置くか、どの Delve を使うか）は、定義のファイルに置き、Go のコードの中の表や分岐には残さない。
-- 組み込みの定義をデフォルトとして同梱し（いまと同じ go:embed）、外のファイルで足す・置き換えることができる。外のファイルは再ビルドなしで効く。
+- デフォルトの定義は、いまと同じ go:embed でバイナリに埋め込み、外のファイルで足す・置き換えることができる。外のファイルは再ビルドなしで効く。
 - 定義はデータだけにする。任意のコマンド、シェル、式の言語は書けない。データで書けない違いは、コードの実装に名前を付けて並べ、定義はその名前を選ぶ（「実装の注入」。いまの Builder や DependencyReader の名前で選ぶ形と同じ）。
 
 ### いまバージョンの違いがある所（main 74b8d95、#807〜#819 の前）
 
 | 違い | 場所 | 形 | 外の定義に出せるか |
 |---|---|---|---|
-| ビルドの Go を読むファイル | `internal/adapter/sourceversion` の `goversion.yaml` | 同梱の定義（`api/catalog/v1/goversion.proto`、#829） | 移した。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`） |
+| ビルドの Go を読むファイル | `internal/adapter/sourceversion` の `goversion.yaml` | デフォルトの定義（`api/catalog/v1/goversion.proto`、#829） | 移した。パスと、読み方の名前（`plain`・`gomod`・`cross-image-tag`） |
 | DWARF のセクションの名前 | `internal/adapter/binfo/sections.go` の `sectionAliases` | Go の表（接頭辞と展開の関数） | `binary.yaml` に出した（#833）。圧縮したセクションの展開は、標準ライブラリの `debug/elf` がする（#877） |
 | runtime の型の名前（`internal/abi.Type` と `runtime._type` など） | `internal/adapter/tracer/ebpf/expr/compile.go`、`values.go` の `runtimeField` | Go のコードの中の候補 | `binary.yaml` に出した（#833。型と項目の名前の候補の表） |
 | goroutine を指すレジスタ | `internal/adapter/binfo/binfo.go` の `GReg` | Go のコード | `binary.yaml` に出した（#833。アーキテクチャと Go のバージョンの条件ごとのレジスタ）。TLS から読む方法はコードの実装 |
@@ -193,7 +193,7 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 | Delve の待ち受け | `internal/adapter/delve/server.go`（`--listen=unix:`） | Go のコード | 出せる（`unix` か `tcp-localhost`。どちらで動かすかの処理はコード） |
 | Kubernetes のデバッグ用のビルド | `internal/adapter/builder/kubernetes/kubernetes.go`（`DBG=1`、`_output/bin`） | Go のコード | 出せる（`hack/lib/golang.sh` の手がかりの文字列と、make に渡す変数の組） |
 | etcd のビルド | `internal/adapter/builder/etcd/etcd.go`（`go build -C server`、GitSHA の変数） | Go のコード | 出せる（あるべきファイル、ビルドするディレクトリ、GitSHA の変数の組）。シェルは書かせない |
-| 依存の etcd のバージョン | `internal/adapter/dependencyreader/kubernetes` の `dependencies.yaml` | 同梱の定義（`api/catalog/v1/dependency.proto`、#829） | 移した。パスと、読み方の名前（`dependencies-yaml`・`line`）と、`line` の依存の名前と正規表現 |
+| 依存の etcd のバージョン | `internal/adapter/dependencyreader/kubernetes` の `dependencies.yaml` | デフォルトの定義（`api/catalog/v1/dependency.proto`、#829） | 移した。パスと、読み方の名前（`dependencies-yaml`・`line`）と、`line` の依存の名前と正規表現 |
 | デフォルトの参照先と etcd の決め方 | `internal/adapter/sourcecatalog/builtin/builtin.go`（`v1.36.0`、`RefPrefix: "v"`） | Go の値 | 出せる |
 | Kubernetes のバージョンの読み方 | `internal/core/domain/docs.go`（`KubeBinaryVersionFile`、`DocsBranches`） | Go の値 | 出せる |
 | docs のショートコード | `internal/core/domain/docmarkdown.go`（`code_sample`、`codenew`） | Go の分岐 | 出せる（名前の候補） |
@@ -244,15 +244,15 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 - 新しい種類は、表を持つパッケージに `definitions.Kind` を返す関数を置き、`cmd/kaidoku-dev` の登録のファイルに `registerDefinitions` を1行足す。使う側は、定義の値ではなく、いまの定義を返す関数（`Kind.Current`）を受け取る。
 - ディレクトリの外は読まない（`os.Root` で開き、シンボリックリンクはエラーにする）。1つのファイルは 1MB まで、種類ごとに 100 個まで。YAML の2つ目以降の文書と、同じ項目の重なりもエラーにする。
 - `sources` の取得元は、`https://github.com/` のリポジトリだけにする。git は、ローカルのパスや `ext::`（コマンドを動かす取得元）も受け付けるため。画面で指定する参照先は、これまでどおり制限しない。
-- `components` は、同梱のコンポーネントの置き換えだけを受け付ける。足すには、コンテナの構成（`layout.yaml`）にもコンテナを足す仕組みが要る。`buildTarget` は、make の `$(shell ...)` で任意のコマンドが動かないように、パスの形だけにする。kube-apiserver の `--secure-port` は 6443 のままにする（ほかのコンテナの接続先と、Mac に出すポートが前提にしている）。
+- `components` は、デフォルトの定義にあるコンポーネントの置き換えだけを受け付ける。足すには、コンテナの構成（`layout.yaml`）にもコンテナを足す仕組みが要る。`buildTarget` は、make の `$(shell ...)` で任意のコマンドが動かないように、パスの形だけにする。kube-apiserver の `--secure-port` は 6443 のままにする（ほかのコンテナの接続先と、Mac に出すポートが前提にしている）。
 - `up` は、ディレクトリをどのコンテナにも `/etc/kaidoku/definitions` に読み取り専用で見せる。バックエンドは、クラスタの起動、コンポーネントのビルドし直し、リーダーを失ったコンポーネントの起動し直しの前に読み直し、報告をログに出す。コンポーネントのコンテナのエージェントは、コンポーネントを起動するたびに読み直す。どちらも同じディレクトリを別々に読むので、起動の途中でファイルを変えると、バックエンドのログに出たものと違う中身で起動することがある。
-- 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のない同梱のコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
-- `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。同梱の定義は `internal/adapter/environment/container/images/images.yaml`。
-- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls`、バージョンの読み方（`go-version`・`kubernetes-version`・`dependencies`）、バージョンの組み合わせの範囲（`version-skew`、#841）は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#829〜#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つで同梱の定義をまるごと置き換える。2つ置くとエラーにする。
+- 起動のときのコンポーネントの集まりと、リーダーを失ったかを見張るコンポーネントは、始めたときの定義で決まる。`leaderElection` のないコンポーネントに `leaderElection` を足しても、バックエンドを起動し直すまで見張らない。
+- `images` は `up` だけが使う。役割（`component`・`build`・`backend`）ごとに、Dockerfile のステージから作るか（Dockerfile はリポジトリの中の相対パス、`ARG` は先頭のバージョンの5つだけ）、作り済みのイメージの名前を書く。Dockerfile は任意のコマンドを書けるので、リポジトリの外のものは使えない（リポジトリの中の Dockerfile は、ツールのコードと同じに信頼する）。作り済みのイメージは、手元になければ `docker pull` で取り、取れなければ動いているコンテナに触らずに止まる。デフォルトの定義は `internal/adapter/environment/container/images/images.yaml`。
+- ビルド（`kubernetes-build`・`etcd-build`）、`delve`、`gopls`、バージョンの読み方（`go-version`・`kubernetes-version`・`dependencies`）、バージョンの組み合わせの範囲（`version-skew`、#841）は、1つのファイルに表の全部を書く種類にする（`definitions.Whole`、#829〜#832）。候補は順番に意味があるので、候補ごとには重ねず、外のファイル1つでデフォルトの定義をまるごと置き換える。2つ置くとエラーにする。
 - `delve` は、ビルドのコンテナ（Delve を入れる側）と、コンポーネントのコンテナ（アタッチする側）が、同じ定義を使う必要がある。ビルドのコンテナは Delve を入れる前に、コンポーネントのコンテナは起動のたびに読み直す。前のビルドを使い回すと新しい Delve が入らないので、選んだ Delve のバージョンをビルドの計画に書き（環境変数 `KAIDOKU_DELVE_VERSION`）、変わったらビルドし直す。ファイルを直したあと、画面からクラスタを起動し直さないうちに、リーダーを失ったコンポーネントが自動で起動し直すと、まだ入っていない Delve を選び、アタッチに失敗することがある。
 - `gopls` の定義は、参照先の作業ツリーを gopls で開くときに読む。もう開いている作業ツリーには、開き直すまで効かない。
-- 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、同梱のファイルからコピーして直す。
-- `featuregates`（feature gate の置き場所、#834）は、名前ごとに置き換え、足したものは同梱のものの後に試す。読んだ結果は、コミットと Kubernetes のバージョンの組ごとに覚えているので、置き場所か、バージョンの読み方で読んだバージョンが変わったら読み直す。
+- 置き換えは定義まるごとで、項目ごとには重ねない。変えたい定義を、デフォルトの定義のファイルからコピーして直す。
+- `featuregates`（feature gate の置き場所、#834）は、名前ごとに置き換え、足したものはデフォルトの定義のあとに試す。読んだ結果は、コミットと Kubernetes のバージョンの組ごとに覚えているので、置き場所か、バージョンの読み方で読んだバージョンが変わったら読み直す。
 - `kind-definitions`（種類の Go の型と informer の置き場所、#912）も、`featuregates` と同じ形にする。v1.8 からは `staging/src/k8s.io/api`、v1.7 までは `pkg/api` と `pkg/apis` にある。どちらを使うかは、参照先に `staging/src/k8s.io/api/core/v1/types.go` があるかで決める。
 - `flag-definitions`（起動オプションの定義の行を並べる順、#912）は、1つのファイルで順をまるごと置き換える。v1.9 以前の kube-scheduler は `plugin/cmd/kube-scheduler` にあるので、コンポーネントのコマンドのディレクトリを2つ持つ。
 - `object-templates`（送信のテンプレート、#911）は、名前ごとに置き換え、種類と `apiVersion` の組で選ぶ。クラスタの discovery が返した `apiVersion` にだけ使うので、どのバージョンで使うかは書かない。
@@ -262,7 +262,7 @@ v1.6〜v1.14 と、それに合う etcd 3.0〜3.3 には #800 と #906〜#914 �
 ### 外部注入の実装の分け方
 
 1. core: 定義の種類ごとに「組み込み」と「外」を重ねる関数と、外の定義のエラーの型（ファイル、項目のパス、理由）。読み直しのユースケース。本人の確認が要る。
-2. 定義の形（.proto）: 候補の条件（`api/catalog/v1/candidate.proto` の `Condition`）と、ソース（`source.proto`。デフォルトの参照先と依存の決め方、同梱の定義は `sourcecatalog/builtin/sources.yaml`）を足す（#827）。toolchains の表（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls など）は、3 で表ごとに自分の .proto と YAML を足す。1つの .proto にまとめると、並列に進める表の PR が同じファイルと生成したコードでぶつかるため。`images` は 4 で足す。`components`・`probes`・`rules` はいまのまま。
+2. 定義の形（.proto）: 候補の条件（`api/catalog/v1/candidate.proto` の `Condition`）と、ソース（`source.proto`。デフォルトの参照先と依存の決め方、デフォルトの定義は `sourcecatalog/builtin/sources.yaml`）を足す（#827）。toolchains の表（Go を読むファイル、デバッグ用のビルド、etcd のビルド、Delve、gopls など）は、3 で表ごとに自分の .proto と YAML を足す。1つの .proto にまとめると、並列に進める表の PR が同じファイルと生成したコードでぶつかるため。`images` は 4 で足す。`components`・`probes`・`rules` はいまのまま。
 3. いまの Go の表を、組み込みの定義のファイルに移す（表ごとに1つの PR。1のあと、並列にできる）。
 4. `kaidoku-dev up --definitions` とマウント、`images/*.yaml` の読み込み（Mac の側）。
 5. 画面: 読み込んだ定義の一覧、エラー、読み直すボタン（#806 の一覧と同じ画面）。

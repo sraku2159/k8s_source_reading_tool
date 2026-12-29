@@ -14,11 +14,11 @@ import (
 type Kind[T any] struct {
 	// Name は、種類の名前で、ディレクトリの中の、種類ごとのディレクトリの名前。
 	Name domain.DefinitionKind
-	// Builtin は、同梱の定義を返す。
+	// Builtin は、デフォルトの定義を返す。
 	Builtin func() []T
 	// Parse は、1つのファイルの中身を定義に直す。知らない項目はエラーにする（catalogpb.Unmarshal を使う）。
 	Parse func([]byte) ([]T, error)
-	// ID は、定義の ID。外の定義は、同じ ID の同梱の定義を置き換える。
+	// ID は、定義の ID。外の定義は、同じ ID のデフォルトの定義を置き換える。
 	ID func(T) string
 	// Validate は、重ねたあとの定義の集まりを確かめる。
 	Validate func([]T) error
@@ -28,8 +28,8 @@ type Kind[T any] struct {
 	Check func(Set, []T) error
 }
 
-// Overlay は、同梱の定義に s の外の定義を重ねる。外の定義にエラーがあれば、同梱の定義だけを使い、エラーを Errors に入れる
-// （domain.OverlayDefinitions）。error は、k か同梱の定義のエラー（プログラムのバグ）のときだけ返す。
+// Overlay は、デフォルトの定義に s の外の定義を重ねる。外の定義にエラーがあれば、デフォルトの定義だけを使い、エラーを Errors に入れる
+// （domain.OverlayDefinitions）。error は、k かデフォルトの定義のエラー（プログラムのバグ）のときだけ返す。
 func (k Kind[T]) Overlay(s Set) (domain.DefinitionOverlay[T], error) {
 	if k.Name == "" || k.Builtin == nil || k.Parse == nil || k.ID == nil || k.Validate == nil {
 		return domain.DefinitionOverlay[T]{}, fmt.Errorf("definition kind %q needs a name, Builtin, Parse, ID and Validate: %w", k.Name, domain.ErrInvalidArgument)

@@ -61,7 +61,7 @@ func definitionReport(s definitions.Set) (domain.DefinitionReport, error) {
 func definitionLines(report domain.DefinitionReport) (used, problems []string) {
 	for _, r := range report.Kinds {
 		for _, e := range r.Errors {
-			problems = append(problems, "定義のエラー（"+string(r.Kind)+" は同梱の定義を使います）: "+e.Error())
+			problems = append(problems, "定義のエラー（"+string(r.Kind)+" はデフォルトの定義を使います）: "+e.Error())
 		}
 		if len(r.Errors) > 0 || len(r.Files) == 0 {
 			continue
@@ -116,7 +116,7 @@ func logDefinitions(log *slog.Logger, s definitions.Set) error {
 
 // definitionsFlag は、外の定義のディレクトリの指定 -definitions を fs に足す。
 func definitionsFlag(fs *flag.FlagSet, dir *string) {
-	fs.StringVar(dir, "definitions", "", "同梱の定義に足す・置き換える定義を置いたディレクトリ（<種類>/*.yaml。種類: "+strings.Join(definitionKindNames(), "、")+"）")
+	fs.StringVar(dir, "definitions", "", "デフォルトの定義に足す・置き換える定義を置いたディレクトリ（<種類>/*.yaml。種類: "+strings.Join(definitionKindNames(), "、")+"）")
 }
 
 func definitionKindNames() []string {
@@ -132,7 +132,7 @@ func definitionKindNames() []string {
 type rereadingCatalog struct {
 	port.ComponentCatalog
 	store *definitions.Store
-	// onProblem は、外の定義のエラー1つごとに呼ぶ。エラーのある種類は同梱の定義で起動するので、黙っていると気づけない。
+	// onProblem は、外の定義のエラー1つごとに呼ぶ。エラーのある種類はデフォルトの定義で起動するので、黙っていると気づけない。
 	onProblem func(error)
 }
 

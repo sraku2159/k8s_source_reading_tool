@@ -23,7 +23,7 @@ case "$1" in
 esac
 `
 
-// 同梱の etcd の定義の環境変数は、起動オプションを調べるときにも渡る。渡さなければ、arm64 の etcd v3.4 の起動オプションは
+// etcd のデフォルトの定義の環境変数は、起動オプションを調べるときにも渡る。渡さなければ、arm64 の etcd v3.4 の起動オプションは
 // 1つも分からない。
 func TestFlagSourcesUseTheLaunchEnvironment(t *testing.T) {
 	const commit = "0123456789012345678901234567890123456789"

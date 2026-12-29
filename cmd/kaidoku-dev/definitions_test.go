@@ -122,7 +122,7 @@ func TestExternalDefinitionsReachTheCatalogs(t *testing.T) {
 	}
 }
 
-// エラーのある種類だけが同梱の定義に戻り、ほかの種類の外の定義はそのまま使う。
+// エラーのある種類だけがデフォルトの定義に戻り、ほかの種類の外の定義はそのまま使う。
 func TestInvalidExternalDefinitionsFallBackPerKind(t *testing.T) {
 	const github = "https://github.com/kubernetes/kubernetes"
 	source := func(location, ref string) string {
@@ -269,7 +269,7 @@ func TestExternalVersionDefinitionsReachTheReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 同梱の定義が読む場所には何もなく、外の定義が読む versions.txt だけにバージョンがある。
+	// デフォルトの定義が読む場所には何もなく、外の定義が読む versions.txt だけにバージョンがある。
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "versions.txt"), []byte("1.26\netcd=3.6.8\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func TestExternalVersionDefinitionsReachTheReaders(t *testing.T) {
 	}
 }
 
-// 登録した種類はすべて、外の定義がないときに同梱の定義で通る（必須の項目と同梱の定義の確かめ）。
+// 登録した種類はすべて、外の定義がないときにデフォルトの定義で通る（必須の項目と、デフォルトの定義そのものの確認）。
 func TestRegisteredDefinitionKinds(t *testing.T) {
 	report, err := definitionReport(definitions.Set{})
 	if err != nil {
@@ -412,7 +412,7 @@ func (startedCluster) RebuildEdited(context.Context, domain.ComponentName, domai
 	return domain.Process{}, nil
 }
 
-// エージェントが起動のときに読んだ外の定義にエラーがあれば、同梱の定義で起動し、エラーを知らせる。
+// エージェントが起動のときに読んだ外の定義にエラーがあれば、デフォルトの定義で起動し、エラーを知らせる。
 func TestRereadingCatalogReportsProblems(t *testing.T) {
 	store := definitions.Open(writeDefinitions(t, map[string]string{"components/x.yaml": "components: [{nme: x}]"}))
 	catalog, err := componentCatalogs.Select(Env{WorkDir: t.TempDir(), Definitions: store}, nil)

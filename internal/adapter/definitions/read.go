@@ -1,5 +1,5 @@
 // Package definitions は、外から渡す定義のディレクトリ（kaidoku-dev up --definitions のディレクトリ）を読み、種類ごとに
-// 同梱の定義へ重ねる（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
+// デフォルトの定義へ重ねる（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#828）。
 //
 // ディレクトリには、種類の名前のディレクトリを置き、その直下に定義のファイル（.yaml、.yml、.json）を置く。
 //
@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	// maxFileSize と maxFiles は、1つのファイルの大きさと、種類ごとのファイルの数の上限。同梱の定義でいちばん大きい
+	// maxFileSize と maxFiles は、1つのファイルの大きさと、種類ごとのファイルの数の上限。デフォルトの定義でいちばん大きい
 	// probes.yaml（数十 KB）に対して十分に大きい。
 	maxFileSize = 1 << 20
 	maxFiles    = 100

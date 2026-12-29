@@ -1,6 +1,6 @@
 // Package kubernetes は port.DependencyReader の実装。Kubernetes のソースコードの build/dependencies.yaml から
 // 依存のバージョンを読む。このファイルがない v1.15 以前では、etcd のバージョンを hack/lib/etcd.sh から読む。どのファイルを
-// どう読むかは、同梱の定義（dependencies.yaml）に書く（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
+// どう読むかは、デフォルトの定義（dependencies.yaml）に書く（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 //
 // build/dependencies.yaml は、同じ名前の依存に、バージョンを書いた行（version）と、そのバージョンを参照する場所（refPaths）が
 // 並ぶ。返す行は version を書いた行。YAML 全体は解釈せず、「- name:」で始まる項目と、その項目の直下の

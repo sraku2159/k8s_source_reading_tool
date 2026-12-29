@@ -50,7 +50,7 @@ export function DefinitionsSection({
             外の定義
           </Title>
           <Text size="sm" c="dimmed">
-            バージョンごとの違いは、ツールに同梱した定義で決めています。
+            バージョンごとの違いは、このツールのデフォルトの定義で決めています。
             <Code>kaidoku-dev up -definitions &lt;ディレクトリ&gt;</Code> で渡したファイルで、置き換えられます。
           </Text>
         </Stack>
@@ -79,7 +79,7 @@ export function DefinitionsSection({
         </Text>
       ) : null}
       {errors.length > 0 ? (
-        <Alert color="danger" title="エラーのある種類は、同梱の定義を使っています">
+        <Alert color="danger" title="エラーのある種類は、デフォルトの定義を使っています">
           <Text size="sm">
             次のファイルを読めないか、中身が正しくありません。直してから「定義を読み直す」を押すと使います。
           </Text>
@@ -130,11 +130,11 @@ function DefinitionErrors({ errors }: { errors: readonly DefinitionErrorLike[] }
 /** 種類の、いま使っている定義の表示。 */
 function usedDefinitions(kind: DefinitionKindLike) {
   if (kind.errors.length > 0) {
-    return { label: "同梱（外の定義にエラー）", color: "danger" as const };
+    return { label: "デフォルト（外の定義にエラー）", color: "danger" as const };
   }
   return kind.files.length > 0
-    ? { label: "同梱に外の定義を重ねたもの", color: "info" as const }
-    : { label: "同梱", color: "neutral" as const };
+    ? { label: "デフォルトを外の定義で変えたもの", color: "info" as const }
+    : { label: "デフォルト", color: "neutral" as const };
 }
 
 function KindRow({ kind }: { kind: DefinitionKindLike }) {

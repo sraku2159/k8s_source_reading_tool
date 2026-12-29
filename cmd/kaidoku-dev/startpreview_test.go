@@ -114,7 +114,7 @@ func TestPreviewStartReadsTheClone(t *testing.T) {
 	t.Errorf("components = %v, want etcd", resp.Msg.GetComponents())
 }
 
-// etcdRule は、同梱のソースの定義の、etcd のバージョンを Kubernetes に従って決める規則を返す。
+// etcdRule は、ソースのデフォルトの定義の、etcd のバージョンを Kubernetes に従って決める規則を返す。
 func etcdRule(t *testing.T) domain.DependencyRule {
 	t.Helper()
 	catalog, err := sourceCatalogs.Select(Env{WorkDir: t.TempDir()}, nil)

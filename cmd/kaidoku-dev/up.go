@@ -178,7 +178,7 @@ func buildPhase1Images(ctx context.Context, build imageBuilder, external definit
 	return phase1Images{Component: names[images.Component], Build: names[images.Build], Backend: names[images.Backend]}, nil
 }
 
-// phase1 は、コントロールプレーンの4つと kube-proxy を置くフェーズ1の構成と、そのコンポーネントの定義（同梱の定義に
+// phase1 は、コントロールプレーンの4つと kube-proxy を置くフェーズ1の構成と、そのコンポーネントの定義（デフォルトの定義に
 // 外の定義 external を重ねたもの）を返す。
 func phase1(images phase1Images, external definitions.Set) (domain.RuntimeDefinition, port.ComponentCatalog, error) {
 	overlay, err := componentDefinitions.Overlay(external)
