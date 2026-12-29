@@ -19,7 +19,7 @@ go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
 
 ### バージョンごとの違いを、ビルドし直さずに変える
 
-ソースの取得元やコンポーネントの起動の引数は、同梱の定義で決まっています。Kubernetes のデフォルトのバージョンは、最新の正式リリースです（`latestRelease`、[0039](docs/decisions/0039-release-list-and-default.md)）。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 に固定するには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
+ソースの取得元やコンポーネントの起動の引数は、デフォルトの定義で決まっています。Kubernetes のデフォルトのバージョンは、最新の正式リリースです（`latestRelease`、[0039](docs/decisions/0039-release-list-and-default.md)）。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 に固定するには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。
 
 ```yaml
 sources:
@@ -29,27 +29,27 @@ sources:
       ref: v1.30.0
 ```
 
-- 次の6つは、同じ名前の定義をまるごと置き換えるので、変えたい定義を同梱のファイルからコピーして直します。
-  - `sources/`: ソースの取得元とバージョン（[同梱の定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）
-  - `components/`: コンポーネントの起動の引数など（[同梱の定義](internal/adapter/componentcatalog/builtin/components.yaml)）
-  - `images/`: コンテナイメージ（[同梱の定義](internal/adapter/environment/container/images/images.yaml)）
-  - `featuregates/`: feature gate の定義を読むファイル（[同梱の定義](internal/adapter/featuregatesource/source/layouts.yaml)）
-  - `kind-definitions/`: Pod や Deployment などの種類の Go の型と、informer のディレクトリ（[同梱の定義](internal/adapter/kinddefinitionsource/source/layouts.yaml)）
-  - `object-templates/`: 送信のページに出すテンプレート（[同梱の定義](internal/adapter/objecttypesource/kubernetes/templates.yaml)）
-- 次の11個は、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、同梱の定義をまるごと置き換えます。
-  - `kubernetes-build/`: Kubernetes をデバッグ情報付きでビルドするときの make の変数（[同梱の定義](internal/adapter/builder/kubernetes/kubernetes.yaml)）
-  - `etcd-build/`: etcd のビルドで使うディレクトリ（[同梱の定義](internal/adapter/builder/etcd/etcd.yaml)）
-  - `go-version/`: ソースから、ビルドに使う Go のバージョンを読むファイル（[同梱の定義](internal/adapter/sourceversion/goversion.yaml)）
-  - `kubernetes-version/`: ソースから、Kubernetes のバージョンを読む場所。「使い方」タブに出すドキュメントのバージョンなどを決める（[同梱の定義](internal/adapter/sourceversion/kubeversion.yaml)）
-  - `dependencies/`: Kubernetes のソースから、合わせて使う etcd のバージョンを読む場所（[同梱の定義](internal/adapter/dependencyreader/kubernetes/dependencies.yaml)）
-  - `version-skew/`: コンポーネントのバージョンの組み合わせの公式の範囲。外れる組み合わせを、起動の操作と全体図で知らせる（[同梱の定義](internal/adapter/versionskew/versionskew.yaml)）
-  - `delve/`: Go のバージョンごとに使う Delve のバージョン（[同梱の定義](internal/adapter/delve/delve.yaml)）
-  - `gopls/`: ソースを読む gopls の使い方（[同梱の定義](internal/adapter/codenavigator/gopls/gopls.yaml)）
-  - `flag-definitions/`: 起動オプションの定義の行を探すとき、先に見るディレクトリと後に見るディレクトリ（[同梱の定義](internal/adapter/flagdefinitionsource/gitgrep/places.yaml)）
-  - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[同梱の定義](internal/adapter/docsformat/docs.yaml)）
-  - `binary/`: 追跡でビルドしたバイナリを読むときの読み方。DWARF のセクションと runtime の型の名前など（[同梱の定義](internal/adapter/binfo/binary.yaml)）
+- 次の6つは、同じ名前の定義をまるごと置き換えるので、変えたい定義を、デフォルトの定義のファイルからコピーして直します。
+  - `sources/`: ソースの取得元とバージョン（[デフォルトの定義](internal/adapter/sourcecatalog/builtin/sources.yaml)）
+  - `components/`: コンポーネントの起動の引数など（[デフォルトの定義](internal/adapter/componentcatalog/builtin/components.yaml)）
+  - `images/`: コンテナイメージ（[デフォルトの定義](internal/adapter/environment/container/images/images.yaml)）
+  - `featuregates/`: feature gate の定義を読むファイル（[デフォルトの定義](internal/adapter/featuregatesource/source/layouts.yaml)）
+  - `kind-definitions/`: Pod や Deployment などの種類の Go の型と、informer のディレクトリ（[デフォルトの定義](internal/adapter/kinddefinitionsource/source/layouts.yaml)）
+  - `object-templates/`: 送信のページに出すテンプレート（[デフォルトの定義](internal/adapter/objecttypesource/kubernetes/templates.yaml)）
+- 次の11個は、1つのファイルに全部を書きます。外のファイルは1つだけ置けて、デフォルトの定義をまるごと置き換えます。
+  - `kubernetes-build/`: Kubernetes をデバッグ情報付きでビルドするときの make の変数（[デフォルトの定義](internal/adapter/builder/kubernetes/kubernetes.yaml)）
+  - `etcd-build/`: etcd のビルドで使うディレクトリ（[デフォルトの定義](internal/adapter/builder/etcd/etcd.yaml)）
+  - `go-version/`: ソースから、ビルドに使う Go のバージョンを読むファイル（[デフォルトの定義](internal/adapter/sourceversion/goversion.yaml)）
+  - `kubernetes-version/`: ソースから、Kubernetes のバージョンを読む場所。「使い方」タブに出すドキュメントのバージョンなどを決める（[デフォルトの定義](internal/adapter/sourceversion/kubeversion.yaml)）
+  - `dependencies/`: Kubernetes のソースから、合わせて使う etcd のバージョンを読む場所（[デフォルトの定義](internal/adapter/dependencyreader/kubernetes/dependencies.yaml)）
+  - `version-skew/`: コンポーネントのバージョンの組み合わせの公式の範囲。外れる組み合わせを、起動の操作と全体図で知らせる（[デフォルトの定義](internal/adapter/versionskew/versionskew.yaml)）
+  - `delve/`: Go のバージョンごとに使う Delve のバージョン（[デフォルトの定義](internal/adapter/delve/delve.yaml)）
+  - `gopls/`: ソースを読む gopls の使い方（[デフォルトの定義](internal/adapter/codenavigator/gopls/gopls.yaml)）
+  - `flag-definitions/`: 起動オプションの定義の行を探すとき、先に見るディレクトリと後に見るディレクトリ（[デフォルトの定義](internal/adapter/flagdefinitionsource/gitgrep/places.yaml)）
+  - `docs/`: 公式ドキュメントのブランチの探し方と、ページの書き方の読み方（[デフォルトの定義](internal/adapter/docsformat/docs.yaml)）
+  - `binary/`: 追跡でビルドしたバイナリを読むときの読み方。DWARF のセクションと runtime の型の名前など（[デフォルトの定義](internal/adapter/binfo/binary.yaml)）
 - ファイルを直したら、画面からクラスタを起動し直すと反映されます。`up` をやり直すのは、`images/` を変えたときだけです。`components/`、`featuregates/`、`kind-definitions/`、`object-templates/`、`flag-definitions/`、`docs/`、`binary/` の変更は、コンポーネントを1つだけビルドし直したときにも反映されます（`sources/` の変更は、クラスタの起動し直しからです）。`gopls/` の変更は、読む画面でもう開いているソースには、バックエンドを起動し直すまで反映されません。
-- エラーがあれば、その種類は同梱の定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
+- エラーがあれば、その種類はデフォルトの定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」
 
 初めて試すときの手順と確かめ方: [experiments/mac-up/README.md](experiments/mac-up/README.md)

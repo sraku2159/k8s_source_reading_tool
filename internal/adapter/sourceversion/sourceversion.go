@@ -1,5 +1,5 @@
 // Package sourceversion は、参照先のビルドに使う Go のバージョン（domain.GoVersionRules）と、Kubernetes のバージョン
-// （domain.KubeVersionRules）の読み方の組み込みの定義を、同梱のファイル（goversion.yaml、kubeversion.yaml）で持つ
+// （domain.KubeVersionRules）の読み方のデフォルトの定義を、goversion.yaml と kubeversion.yaml で持つ
 // （docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#829）。
 package sourceversion
 

@@ -1,5 +1,5 @@
-// Package versionskew は、コンポーネントのバージョンの組み合わせの公式の範囲（domain.SkewPolicy）の組み込みの定義を、同梱のファイル
-// （versionskew.yaml）で持つ（docs/decisions/0036-dynamic-capabilities.md の「skew の通知」、#841）。
+// Package versionskew は、コンポーネントのバージョンの組み合わせの公式の範囲（domain.SkewPolicy）のデフォルトの定義を、versionskew.yaml
+// で持つ（docs/decisions/0036-dynamic-capabilities.md の「skew の通知」、#841）。
 package versionskew
 
 import (

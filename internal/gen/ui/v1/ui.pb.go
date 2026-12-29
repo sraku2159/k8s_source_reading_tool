@@ -14829,7 +14829,7 @@ func (x *DefinitionReport) GetUnused() []*DefinitionError {
 	return nil
 }
 
-// DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類は同梱の定義だけを使う。
+// DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類はデフォルトの定義だけを使う。
 type DefinitionKindReport struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`

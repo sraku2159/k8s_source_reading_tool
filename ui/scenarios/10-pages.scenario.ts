@@ -490,9 +490,9 @@ test("[232][233] 外の定義の一覧を見て、渡したディレクトリが
     await expect(section.getByRole("status")).toContainText("に定義を読み直しました。使っているファイル");
     await expect(kinds).toHaveCount(before);
   } else {
-    // 渡していないので、押せない理由を書き、どの種類も同梱の定義を使っている。
+    // 渡していないので、押せない理由を書き、どの種類もデフォルトの定義を使っている。
     await expect(section).toContainText("渡したディレクトリがないので、読み直すものがありません。");
-    await expect(section.getByText("同梱", { exact: true })).toHaveCount(before - 1);
+    await expect(section.getByText("デフォルト", { exact: true })).toHaveCount(before - 1);
   }
   expect(errors).toEqual([]);
 });

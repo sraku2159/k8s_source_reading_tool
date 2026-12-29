@@ -96,7 +96,7 @@ func TestOverlayReplacesAndAdds(t *testing.T) {
 	}
 }
 
-// 外の定義を渡さないときと、種類のディレクトリがないときは、同梱の定義のまま。
+// 外の定義を渡さないときと、種類のディレクトリがないときは、デフォルトの定義のまま。
 func TestWithoutExternalDefinitions(t *testing.T) {
 	for name, s := range map[string]definitions.Set{"zero": {}, "no directory given": definitions.Read(""), "empty directory": definitions.Read(t.TempDir())} {
 		o, err := tableKind().Overlay(s)
@@ -106,7 +106,7 @@ func TestWithoutExternalDefinitions(t *testing.T) {
 	}
 }
 
-// エラーが1つでもあれば、その種類は同梱の定義だけにし、どのファイルのどの項目がエラーかを返す。
+// エラーが1つでもあれば、その種類はデフォルトの定義だけにし、どのファイルのどの項目がエラーかを返す。
 func TestErrorsKeepTheBuiltinDefinitions(t *testing.T) {
 	good := map[string]string{"tables/0.yaml": entry("b", "external")}
 	outside := filepath.Join(write(t, t.TempDir(), map[string]string{"secret.yaml": entry("a", "outside")}), "secret.yaml")
@@ -196,7 +196,7 @@ func TestCurrentFollowsReload(t *testing.T) {
 	}
 }
 
-// 1つのファイルに全部を書く種類は、外のファイルで同梱の定義をまるごと置き換える。2つ置くと、同梱の定義のままにする。
+// 1つのファイルに全部を書く種類は、外のファイルでデフォルトの定義をまるごと置き換える。2つ置くと、デフォルトの定義のままにする。
 func TestWhole(t *testing.T) {
 	kind := definitions.Whole("tool", func() string { return "builtin" }, func(b []byte) (string, error) { return strings.TrimSpace(string(b)), nil })
 	dir := write(t, t.TempDir(), map[string]string{"tool/a.yaml": "external"})

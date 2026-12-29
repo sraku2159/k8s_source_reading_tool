@@ -37,7 +37,7 @@ func Kind() definitions.Kind[domain.ComponentDefinition] {
 var buildTarget = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_-]*)*$`)
 
 // checkExternal は、外の定義のコンポーネント d だけに求めることを確かめる。
-//   - 名前は、同梱のコンポーネントのどれか。新しいコンポーネントには、コンテナを足す仕組み（up の構成）が要る。
+//   - 名前は、デフォルトの定義にあるコンポーネントのどれか。新しいコンポーネントには、コンテナを足す仕組み（up の構成）が要る。
 //   - buildTarget と buildTargets の target は、パスの形。
 //   - 準備の確認の URL は、コンポーネントのコンテナの中（localhost）だけ。
 //   - kube-apiserver の --secure-port は KubeAPIServerSecurePort。ほかのコンテナの接続先と、Mac に出すポートが

@@ -199,7 +199,7 @@ func TestLoadRejects(t *testing.T) {
 	}
 }
 
-// component は、同梱の定義のうち、名前が name のものを返す。
+// component は、デフォルトの定義のうち、名前が name のものを返す。
 func component(t *testing.T, name domain.ComponentName) domain.ComponentDefinition {
 	t.Helper()
 	defs := builtin.ControlPlane()

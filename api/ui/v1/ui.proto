@@ -2325,7 +2325,7 @@ message DefinitionReport {
   repeated DefinitionError unused = 3;
 }
 
-// DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類は同梱の定義だけを使う。
+// DefinitionKindReport は、1つの種類の結果（domain.DefinitionKindReport）。errors があれば、その種類はデフォルトの定義だけを使う。
 message DefinitionKindReport {
   string kind = 1;
   repeated DefinitionFile files = 2;

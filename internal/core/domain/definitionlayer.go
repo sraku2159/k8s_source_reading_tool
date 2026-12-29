@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// このファイルは、同梱の定義に外から渡す定義を重ねる決まり（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）を
+// このファイルは、デフォルトの定義に外から渡す定義を重ねる決まり（docs/decisions/0036-dynamic-capabilities.md の「外部注入」）を
 // まとめる。定義の種類（コンポーネント、観測する箇所、関連付けのルールなど）によらず同じ決まりにするので、種類ごとの
 // 読み手は、読んだ定義とエラーを DefinitionLayer に入れて OverlayDefinitions に渡すだけにする。
 
@@ -50,11 +50,11 @@ type DefinitionFile struct {
 // DefinitionKindReport は、1つの種類の外の定義を重ねた結果のうち、画面に出すもの。
 type DefinitionKindReport struct {
 	Kind DefinitionKind
-	// Files は、読んだファイル。空なら、この種類は同梱の定義だけを使う。
+	// Files は、読んだファイル。空なら、この種類はデフォルトの定義だけを使う。
 	Files []DefinitionFile
 	// Replaced と Added は、外の定義で置き換えた・足した定義の ID。
 	Replaced, Added []string
-	// Errors は、外の定義のエラー。空でなければ、この種類は同梱の定義だけを使う。
+	// Errors は、外の定義のエラー。空でなければ、この種類はデフォルトの定義だけを使う。
 	Errors []DefinitionError
 }
 
@@ -78,23 +78,23 @@ type DefinitionLayer[T any] struct {
 	Errors []DefinitionError
 }
 
-// DefinitionOverlay は、同梱の定義に外の定義を重ねた結果。
+// DefinitionOverlay は、デフォルトの定義に外の定義を重ねた結果。
 type DefinitionOverlay[T any] struct {
-	// Items は使う定義。外の定義にエラーがあれば同梱の定義だけ（その種類は半分だけ効く形にしない）。
+	// Items は使う定義。外の定義にエラーがあればデフォルトの定義だけ（その種類は半分だけ効く形にしない）。
 	Items []T
 	// UsedExternal は、外の定義を重ねたこと。外の定義がない（Files も Items も空）か、エラーで使わなかったときは false。
 	UsedExternal bool
-	// Replaced は、外の定義で置き換えた同梱の定義の ID。Added は、外の定義で足した ID。どちらも ID の順。
+	// Replaced は、外の定義で置き換えたデフォルトの定義の ID。Added は、外の定義で足した ID。どちらも ID の順。
 	Replaced []string
 	Added    []string
-	// Errors は、外の定義のエラー。空でなければ Items は同梱の定義だけ。
+	// Errors は、外の定義のエラー。空でなければ Items はデフォルトの定義だけ。
 	Errors []DefinitionError
 }
 
-// OverlayDefinitions は、同梱の定義 builtin に外の定義 external を、id が返す ID で重ねる。同じ ID の定義は外の定義で
+// OverlayDefinitions は、デフォルトの定義 builtin に外の定義 external を、id が返す ID で重ねる。同じ ID の定義は外の定義で
 // 置き換え、新しい ID の定義は builtin のあとに external の順で足す。builtin の順は保つ。
 //
-// 次のときは外の定義を使わず、同梱の定義だけを返し、理由を Errors に入れる。
+// 次のときは外の定義を使わず、デフォルトの定義だけを返し、理由を Errors に入れる。
 //   - external.Errors が空でない（読むときのエラー）。
 //   - 外の定義の中で ID が重なる。
 //   - 重ねた結果が validate を通らない（validate が nil なら確かめない）。

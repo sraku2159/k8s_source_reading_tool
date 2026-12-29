@@ -1,5 +1,5 @@
-// Package docsformat は、公式ドキュメント（kubernetes/website）の読み方（domain.DocsFormat）の組み込みの定義を、同梱の
-// ファイル（docs.yaml）で持つ（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#834）。docs の取り出し元
+// Package docsformat は、公式ドキュメント（kubernetes/website）の読み方（domain.DocsFormat）のデフォルトの定義を、docs.yaml
+// で持つ（docs/decisions/0036-dynamic-capabilities.md の「外部注入」、#834）。docs の取り出し元
 // （docssource/git）と「使い方」のタブのユースケース（usecase.UsageDocs）に、同じ読み方を渡す。
 package docsformat
 

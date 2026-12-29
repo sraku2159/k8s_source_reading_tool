@@ -176,8 +176,8 @@ describe("DefinitionsSection", () => {
     const table = within(screen.getByRole("table", { name: "定義の種類" }));
     expect(table.getByText("sha256:0123456789ab")).toBeTruthy();
     expect(table.getByText("etcd（置き換え）、mine（追加）")).toBeTruthy();
-    expect(table.getByText("同梱（外の定義にエラー）")).toBeTruthy();
-    const errors = within(screen.getByRole("alert", { name: "エラーのある種類は、同梱の定義を使っています" }));
+    expect(table.getByText("デフォルト（外の定義にエラー）")).toBeTruthy();
+    const errors = within(screen.getByRole("alert", { name: "エラーのある種類は、デフォルトの定義を使っています" }));
     expect(errors.getByText(/次のファイルを読めないか、中身が正しくありません/)).toBeTruthy();
     expect(errors.getByText("delve/b.yaml の delve[0].nme")).toBeTruthy();
     expect(errors.getByText("unknown field").closest("details")?.open).toBe(false);

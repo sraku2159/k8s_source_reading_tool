@@ -30,7 +30,7 @@ type Places struct {
 }
 
 // Kind は、起動オプションの定義の行を並べる順を外から置き換えるときの決まり（docs/decisions/0036-dynamic-capabilities.md の
-// 「外部注入」）。1つのファイルで、同梱の順をまるごと置き換える。
+// 「外部注入」）。1つのファイルで、デフォルトの順をまるごと置き換える。
 func Kind() definitions.Kind[Places] {
 	return definitions.Whole("flag-definitions", BuiltinPlaces, LoadPlaces)
 }
