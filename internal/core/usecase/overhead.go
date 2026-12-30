@@ -304,7 +304,8 @@ func waitSettled(ctx context.Context, changes <-chan domain.ObjectChange, rel *r
 		select {
 		case c, ok := <-changes:
 			if !ok {
-				return time.Time{}, errors.New("stopped watching before the changes settled")
+				// changes は ctx が終わっても閉じるので、取り消されたのなら、それを理由にする。
+				return time.Time{}, cmp.Or(ctx.Err(), errors.New("stopped watching before the changes settled"))
 			}
 			var found bool
 			pending, last, found = takeRelated(rel, append(pending, c), last)
