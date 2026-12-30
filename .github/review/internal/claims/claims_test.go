@@ -79,11 +79,12 @@ func TestCollect(t *testing.T) {
 		"experiments/speed/results/b.txt": "2\n",
 		"experiments/other/results/c.txt": "3\n",
 	})
-	s := Collect(src, []diff.File{
+	files := []diff.File{
 		change("internal/a/a.go", false, "func startRecorder() { resumeWatcher() }"),
 		change("docs/experiments/0001-speed.md", true, "値は experiments/speed/ で測った。"),
 		change("experiments/speed/results/b.txt", true, "2"),
-	}, "## 対応する受入条件\n\n- 「押すと1秒以内に始まる」\n", 10_000)
+	}
+	s := Collect(src, files, files, "## 対応する受入条件\n\n- 「押すと1秒以内に始まる」\n", 10_000)
 	for _, want := range []string{
 		"docs/requirements.md:2 `| 記録を始める", "docs/development/a.md:3 `startRecorder は resumeWatcher が呼ぶ。`",
 		"src/experiments/speed/results/b.txt（この PR が変えた）", "src/experiments/speed/results/（2 ファイル）",
@@ -102,15 +103,27 @@ func TestCollect(t *testing.T) {
 	}
 }
 
-// 受入条件があれば、上限の半分までをテストに使う。なければ、コードを先に入れる。
+// 実験の記録を先に、上限の半分まで入れる。残りは、受入条件があればテストを、なければコードを多く入れる。
 func TestPick(t *testing.T) {
-	code, test := change("internal/a/a.go", true, strings.Repeat("x", 200)), change("internal/a/a_test.go", true, strings.Repeat("y", 100))
-	files := []diff.File{code, test}
-	limit := len(code.Text) + 10
-	if got, omitted := pick(files, true, 2*len(test.Text)); !strings.Contains(got, "a_test.go") || !slices.Equal(omitted, []string{code.Name}) {
-		t.Errorf("受入条件あり: 入らないもの %v\n%s", omitted, got)
+	lines := func(word string) []string { return slices.Repeat([]string{word}, 100) }
+	record := change("docs/experiments/0001-a.md", true, lines("record")...)
+	code, test := change("cmd/a/a.go", true, lines("code")...), change("cmd/a/a_test.go", true, lines("test")...)
+	files := []diff.File{code, test, record}
+	const limit = 1_000
+	count := func(acceptance bool) (int, int, int) {
+		got, omitted := pick(files, files, acceptance, limit)
+		if len(got) > limit || len(omitted) != 3 || omitted[0] != record.Name || !strings.HasPrefix(got, "+++ b/"+record.Name) {
+			t.Errorf("%d バイト、入らないもの %v\n%s", len(got), omitted, got)
+		}
+		return strings.Count(got, "+record\n"), strings.Count(got, "+code\n"), strings.Count(got, "+test\n")
 	}
-	if got, omitted := pick(files, false, limit); got != code.Text || !slices.Equal(omitted, []string{test.Name}) {
-		t.Errorf("受入条件なし: 入らないもの %v\n%s", omitted, got)
+	if r, c, u := count(false); r < 40 || c <= u || u == 0 {
+		t.Errorf("受入条件なし: 記録 %d 行、コード %d 行、テスト %d 行", r, c, u)
+	}
+	if r, c, u := count(true); r < 40 || u <= c || c == 0 {
+		t.Errorf("受入条件あり: 記録 %d 行、コード %d 行、テスト %d 行", r, c, u)
+	}
+	if got, omitted := pick(files, files, false, 10_000); len(omitted) != 0 || len(got) != len(code.Text)+len(test.Text)+len(record.Text) {
+		t.Errorf("全部入るのに、減らしています: %v", omitted)
 	}
 }

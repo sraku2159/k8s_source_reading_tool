@@ -34,10 +34,11 @@ type Sources struct {
 	Coverage    diff.Coverage
 }
 
-// Collect は、src（変えたあとのソース）と差分 files、PR の本文 body から、渡すものを集める。差分は limit バイトまで。
-func Collect(src string, files []diff.File, body string, limit int) Sources {
+// Collect は、src（変えたあとのソース）と差分 files、PR の本文 body から、渡すものを集める。差分は limit バイトまでで、変えた行だけの
+// 差分 lines を先に、全部のファイルから入れる。
+func Collect(src string, files, lines []diff.File, body string, limit int) Sources {
 	all := files
-	files = slices.DeleteFunc(slices.Clone(files), func(f diff.File) bool { return !Readable(f.Name) })
+	files = readable(files)
 	var b strings.Builder
 	section := func(title string, lines []string) {
 		if len(lines) > 0 {
@@ -49,8 +50,13 @@ func Collect(src string, files []diff.File, body string, limit int) Sources {
 	section("PR が挙げた受入条件", rows)
 	section("変えたものに触れている、この PR が変えていない文（古くなっているかもしれない）", stale(src, files))
 	section("実験のデータ", data(src, all))
-	d, omitted := pick(files, Acceptance(body) != "", limit)
-	return Sources{b.String(), d, omitted, diff.Cover(files, d)}
+	lines = readable(lines)
+	d, omitted := pick(files, lines, Acceptance(body) != "", limit)
+	return Sources{b.String(), d, omitted, diff.Cover(lines, d)}
+}
+
+func readable(files []diff.File) []diff.File {
+	return slices.DeleteFunc(slices.Clone(files), func(f diff.File) bool { return !Readable(f.Name) })
 }
 
 // Readable は、name を差分として読ませるかを返す。生成したもの、lockfile、計測の生のデータは除く。
@@ -357,42 +363,38 @@ func data(src string, files []diff.File) []string {
 	return out[:min(len(out), maxData)]
 }
 
-// pick は、files の差分を limit バイトまでつなぎ、全部は入らないファイルの名前を返す。実験の記録を先にし、確かめる受入条件があれば、
-// 半分までをテストに使う。残りは、Kubernetes の動きを書いたファイルと中心のパッケージを先にする。
-func pick(files []diff.File, acceptance bool, limit int) (string, []string) {
-	var records, tests, code []diff.File
-	for _, f := range files {
-		switch n := f.Name; {
-		case strings.HasPrefix(n, "docs/experiments/"):
+// pick は、差分を limit バイトまでつなぎ、全部は入らないファイルの名前を返す。変えた行だけの lines を先に、全部のファイルから入れ、残りで、
+// まわりの行も含む whole に替える。実験の記録は、値と結論を続けて読ませるので、先に limit の半分まで（ほかが小さければもっと）使う。
+func pick(whole, lines []diff.File, acceptance bool, limit int) (string, []string) {
+	var records, rest []diff.File
+	size := 0
+	for _, f := range lines {
+		if strings.HasPrefix(f.Name, "docs/experiments/") {
 			records = append(records, f)
+		} else {
+			rest = append(rest, f)
+			size += len(f.Text)
+		}
+	}
+	first, omitted := diff.Fit(whole, records, max(limit-size, limit/2), score(acceptance))
+	then, more := diff.Fit(whole, rest, limit-len(first), score(acceptance))
+	return first + then, slices.Concat(omitted, more)
+}
+
+// score は、差分を多く、先に入れるファイルほど高い点を返す。Kubernetes の動きを書いたファイルと中心のパッケージを高くし、確かめる
+// 受入条件があれば、テストも同じだけ高くする。
+func score(acceptance bool) func(diff.File) int {
+	return func(f diff.File) int {
+		switch n := f.Name; {
 		case strings.HasSuffix(n, "_test.go"), strings.Contains(n, ".test."), strings.Contains(n, "/contract/"), strings.HasPrefix(n, "ui/e2e/"):
-			tests = append(tests, f)
-		default:
-			code = append(code, f)
-		}
-	}
-	first := func(f diff.File) int {
-		if withKubernetes([]diff.File{f}, false) || strings.HasPrefix(f.Name, "internal/core/") {
+			if acceptance {
+				return 2
+			}
 			return 0
+		case withKubernetes([]diff.File{f}, false), strings.HasPrefix(n, "internal/core/"):
+			return 2
+		default:
+			return 1
 		}
-		return 1
 	}
-	size := func(a, b diff.File) int { return cmp.Compare(len(a.Text), len(b.Text)) }
-	slices.SortStableFunc(tests, size)
-	slices.SortStableFunc(code, func(a, b diff.File) int { return cmp.Or(cmp.Compare(first(a), first(b)), size(a, b)) })
-	var b strings.Builder
-	var omitted []string
-	take := func(files []diff.File, limit int) {
-		text, rest := diff.Fit(files, limit)
-		b.WriteString(text)
-		omitted = append(omitted, rest...)
-	}
-	take(records, limit)
-	if acceptance {
-		take(tests, (limit-b.Len())/2)
-		take(code, limit-b.Len())
-	} else {
-		take(slices.Concat(code, tests), limit-b.Len())
-	}
-	return b.String(), omitted
 }

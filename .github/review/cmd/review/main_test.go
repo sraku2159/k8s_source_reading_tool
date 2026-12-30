@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,6 +206,27 @@ func TestPrepareUnreadGo(t *testing.T) {
 	}
 }
 
+// 文書の多い PR でも、全部のファイルの変えた行を先に渡し、入りきらなかったファイルの名前をモデルに伝える。
+func TestPrepareClaimsShares(t *testing.T) {
+	base, change := map[string]string{"go.mod": "module m\n"}, map[string]string{}
+	around := strings.Repeat(strings.Repeat("まわりの文", 40)+"\n", 3)
+	for i := range 30 {
+		name := fmt.Sprintf("docs/a%02d.md", i)
+		base[name], change[name] = around+"前\n"+around, around+"後\n"+around
+	}
+	change["docs/long.md"] = strings.Repeat("長い文の行\n", 2_000)
+	repo := newRepo(t, base, change)
+	work := filepath.Join(t.TempDir(), "work")
+	outputs(t)
+	if err := prepare(t.Context(), repo, work, "/nonexistent", "abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	d := read(filepath.Join(work, "claims.diff"))
+	if strings.Count(d, "+後\n") != 30 || !strings.Contains(d, "+長い文の行\n") || !strings.HasSuffix(d, "ファイル: docs/long.md\n") || len(d) > limits[lens.Claims].diff {
+		t.Errorf("差分は %d バイト:\n%.600s", len(d), d)
+	}
+}
+
 func TestPrepareWithoutLens(t *testing.T) {
 	repo := newRepo(t, map[string]string{"go.mod": "module m\n"}, map[string]string{"go.sum": "a\n"})
 	work := filepath.Join(t.TempDir(), "work")
@@ -290,32 +312,6 @@ func TestPrepareOmits(t *testing.T) {
 	}
 	if r, err := record.Unpack(out("review")); err != nil || r.Runs[0].Omitted != 1 || r.Runs[0].Coverage.Lines != 35+2_004 || r.Runs[0].Coverage.Missing != 0 || r.Runs[0].Coverage.Given >= 1_000 || r.UnreadGo != 0 {
 		t.Errorf("review = %+v, %v", r, err)
-	}
-}
-
-// 変えた行は全部のファイルから入れ、残りで、関係の深いファイルから、変えた関数の全体に替える。
-func TestFit(t *testing.T) {
-	part := func(name string, n int, line string) diff.File {
-		text := "diff --git a/" + name + " b/" + name + "\n--- a/" + name + "\n+++ b/" + name + "\n@@ -1 +1 @@\n" + strings.Repeat(" まわりの行\n", n) + "+" + line + "\n"
-		return diff.Parse(text)[0]
-	}
-	lines := []diff.File{part("a/a.go", 0, "x := 1"), part("b/b.go", 0, "defer f.Close()")}
-	whole := []diff.File{part("a/a.go", 50, "x := 1"), part("b/b.go", 50, "defer f.Close()")}
-	got, omitted := fit(lens.Failure, whole, lines, len(lines[0].Text)+len(whole[1].Text))
-	if got != lines[0].Text+whole[1].Text || len(omitted) != 0 {
-		t.Errorf("omitted = %q\n%s", omitted, got)
-	}
-	for limit := 100; limit < 400; limit++ {
-		if got, _ := fit(lens.Failure, whole, lines, limit); len(got) > limit {
-			t.Fatalf("上限 %d を %d バイト超えています:\n%s", limit, len(got)-limit, got)
-		}
-	}
-}
-
-func TestOmittedNote(t *testing.T) {
-	names := slices.Repeat([]string{"a.go"}, maxOmitted+2)
-	if got := omittedNote(names); strings.Count(got, "a.go") != maxOmitted || !strings.HasSuffix(got, "、ほか 2 個\n") {
-		t.Errorf("omittedNote = %q", got)
 	}
 }
 

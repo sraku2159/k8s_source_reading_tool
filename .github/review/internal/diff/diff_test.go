@@ -75,35 +75,3 @@ func TestCover(t *testing.T) {
 		}
 	}
 }
-
-func TestFit(t *testing.T) {
-	files := Parse(`diff --git a/a.go b/a.go
---- a/a.go
-+++ b/a.go
-@@ -1 +1 @@
-+a
-@@ -9 +9 @@
-+bbbbbbbbbb
-diff --git a/b.go b/b.go
---- a/b.go
-+++ b/b.go
-@@ -1 +1 @@
-+c
-`)
-	all := files[0].Text + files[1].Text
-	for _, tt := range []struct {
-		name  string
-		limit int
-		want  string
-		left  []string
-	}{
-		{"全部", len(all), all, nil},
-		{"2つ目が入らない", len(files[0].Text), files[0].Text, []string{"b.go"}},
-		{"1つ目の、はじめのまとまりまで", len(files[0].Text) - 1, strings.TrimSuffix(files[0].Text, "@@ -9 +9 @@\n+bbbbbbbbbb\n"), []string{"a.go", "b.go"}},
-		{"何も入らない", 10, "", []string{"a.go", "b.go"}},
-	} {
-		if got, left := Fit(files, tt.limit); got != tt.want || !slices.Equal(left, tt.left) {
-			t.Errorf("%s: %q、%v", tt.name, got, left)
-		}
-	}
-}
