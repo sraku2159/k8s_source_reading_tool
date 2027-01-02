@@ -54,35 +54,50 @@ func tagsOf(refs map[string]string) []domain.SourceTag {
 //   - spec の名前のブランチかタグが、リモートと手元で同じものを指している。
 //   - リリースのタグが手元にあり、リモートに聞けなかった。リリースのタグは動かさない約束なので、手元のものを使う
 //     （domain.SourceSpec.Fixed）。ブランチは古いことがあるので、取り込みに進み、つながらないエラーを出す。
-func (f *Fetcher) upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string) bool {
+//
+// remote は、リモートのブランチとタグ。聞かなかったか、聞けなかったら nil。
+func (f *Fetcher) upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string) (current bool, remote map[string]string) {
 	if !isDir(dir) {
-		return false
+		return false, nil
 	}
 	_, err := revParse(ctx, dir, spec.Ref)
 	have := err == nil && spec.Fixed()
 	if have && gitrepo.IsCommitHash(spec.Ref) {
-		return true
+		return true, nil
 	}
 	local, err := gitrepo.LocalRefs(ctx, dir)
 	if err != nil {
-		return false
+		return false, nil
 	}
+	remote, err = f.askRemote(ctx, location)
+	if err != nil {
+		return have && !gitrepo.IsMissingRepository(err), nil
+	}
+	return sameRefs(spec.Ref, local, remote), remote
+}
+
+// askRemote は、リモートのブランチとタグを聞く。動かすコマンドと、失敗したときの理由を、f.output に渡す。
+func (f *Fetcher) askRemote(ctx context.Context, location string) (map[string]string, error) {
 	asking, cancel := context.WithTimeout(ctx, remoteRefsTimeout)
 	defer cancel()
 	f.running("ls-remote", location)
-	remote, err := gitrepo.RemoteRefs(asking, location)
+	refs, err := gitrepo.RemoteRefs(asking, location)
 	if err != nil {
 		f.output(domain.CommandOutput{Text: err.Error()})
-		return have && !gitrepo.IsMissingRepository(err)
 	}
-	return sameRefs(spec.Ref, local, remote)
+	return refs, err
 }
 
-// sameRefs は、ref という名前で指しうるブランチとタグ（gitrevisions の決まり）が1つ以上あり、local と remote でどれも同じかを返す。
+// refNames は、ref という名前で指しうるブランチとタグの名前（gitrevisions の決まり）。
+func refNames(ref string) []string {
+	return []string{ref, "refs/" + ref, "refs/tags/" + ref, "refs/heads/" + ref}
+}
+
+// sameRefs は、ref という名前で指しうるブランチとタグ（refNames）が1つ以上あり、local と remote でどれも同じかを返す。
 // 名前でない書き方（省略したハッシュ、v1.36.0~1 など）は、どれにも当たらないので false になる。
 func sameRefs(ref string, local, remote map[string]string) bool {
 	found := false
-	for _, name := range []string{ref, "refs/" + ref, "refs/tags/" + ref, "refs/heads/" + ref} {
+	for _, name := range refNames(ref) {
 		if local[name] != remote[name] {
 			return false
 		}

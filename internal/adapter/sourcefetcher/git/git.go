@@ -29,6 +29,8 @@ type Fetcher struct {
 	output   func(domain.CommandOutput)
 	mu       sync.Mutex
 	locks    map[string]*sync.Mutex
+	// later は、残りの履歴の取り込み。nil なら、いつもすべての履歴を取り込む。
+	later *laterHistory
 }
 
 var _ port.SourceFetcher = (*Fetcher)(nil)
@@ -65,8 +67,8 @@ func (f *Fetcher) lock(path string) func() {
 	return l.Unlock
 }
 
-// Resolve は port.SourceFetcher を満たす。Ref の指すものがリモートと手元のクローンで違えば、Location の最新のブランチとタグを
-// 取り込んでから（upToDate）、Ref をコミットに解決する。ブランチ、タグ、コミットのハッシュのどれでも同じコミットに解決できる。
+// Resolve は port.SourceFetcher を満たす。Ref の指すものがリモートと手元のクローンで違えば（upToDate）、Location から取り込んでから（sync）、
+// Ref をコミットに解決する。ブランチ、タグ、コミットのハッシュのどれでも同じコミットに解決できる。
 func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.ResolvedSource, error) {
 	if err := gitrepo.CheckArg("location", spec.Location); err != nil {
 		return domain.ResolvedSource{}, err
@@ -83,10 +85,14 @@ func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.R
 	}
 	dir := gitrepo.CachePath(f.cacheDir, spec.Location)
 	defer f.lock(dir)()
-	if !f.upToDate(ctx, spec, location, dir) {
-		if err := f.syncClone(ctx, location, dir, spec.Ref); err != nil {
-			return domain.ResolvedSource{}, err
-		}
+	current, refs := f.upToDate(ctx, spec, location, dir)
+	var err error
+	if !current {
+		err = f.sync(ctx, location, dir, spec, refs)
+	}
+	// 取り込みに失敗しても、sync が止めた残りの履歴の取り込みは、やり直す。
+	if err = errors.Join(err, f.continueHistory(location, dir)); err != nil {
+		return domain.ResolvedSource{}, err
 	}
 	commit, err := revParse(ctx, dir, spec.Ref)
 	if err != nil {
@@ -122,8 +128,36 @@ func (f *Fetcher) Local(ctx context.Context, spec domain.SourceSpec) (domain.Res
 }
 
 // syncClone は、location の最新のブランチとタグを dir のクローンに取り込む。ref がコミットのハッシュで、
-// ブランチやタグから届かないときは、そのコミットだけを取り込もうとする。
+// ブランチやタグから届かないときは、そのコミットだけを取り込もうとする。クローンに履歴がそろっていなければ、そろえる。
 func (f *Fetcher) syncClone(ctx context.Context, location, dir, ref string) error {
+	if err := prepareClone(ctx, dir); err != nil {
+		return err
+	}
+	shallow, err := gitrepo.Shallow(dir)
+	if err != nil {
+		return err
+	}
+	depth := 0
+	if shallow {
+		depth = gitrepo.AllHistory
+	}
+	f.running("fetch", location)
+	if err := gitrepo.FetchDepth(ctx, dir, location, depth, f.output, allRefs...); err != nil {
+		return fetchError(location, err)
+	}
+	if _, err := revParse(ctx, dir, ref); err != nil && gitrepo.IsCommitHash(ref) {
+		// ブランチにもタグにも届かないコミット。取り込めなければ、あとの rev-parse が ErrNotFound を返す。
+		f.running("fetch", location, ref)
+		_ = gitrepo.Fetch(ctx, dir, location, f.output, ref)
+	}
+	return nil
+}
+
+// allRefs は、すべてのブランチとタグを、同じ名前で取り込む refspec。
+var allRefs = []string{"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"}
+
+// prepareClone は、dir に取り込み先のクローンがなければ作る。
+func prepareClone(ctx context.Context, dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 			return err
@@ -132,26 +166,7 @@ func (f *Fetcher) syncClone(ctx context.Context, location, dir, ref string) erro
 			return err
 		}
 	}
-	if err := writeAttributes(dir); err != nil {
-		return err
-	}
-	f.running("fetch", location)
-	if err := gitrepo.Fetch(ctx, dir, location, f.output, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
-		// err は URL のユーザー情報をマスクして文面にする。location は直接出さない。
-		if gitrepo.IsMissingRepository(err) {
-			return fmt.Errorf("git source fetcher: repository %s does not exist: %w: %w", gitrepo.MaskURLs(location), domain.ErrNotFound, err)
-		}
-		if gitrepo.IsGitError(err) {
-			return fmt.Errorf("git source fetcher: fetch %s: %w: %w", gitrepo.MaskURLs(location), domain.ErrSourceUnreachable, err)
-		}
-		return fmt.Errorf("git source fetcher: fetch %s: %w", gitrepo.MaskURLs(location), err)
-	}
-	if _, err := revParse(ctx, dir, ref); err != nil && gitrepo.IsCommitHash(ref) {
-		// ブランチにもタグにも届かないコミット。取り込めなければ、あとの rev-parse が ErrNotFound を返す。
-		f.running("fetch", location, ref)
-		_ = gitrepo.Fetch(ctx, dir, location, f.output, ref)
-	}
-	return nil
+	return writeAttributes(dir)
 }
 
 // running は、これから動かす git のコマンドを、オプションを省いて f.output に渡す。

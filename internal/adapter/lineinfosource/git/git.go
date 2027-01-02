@@ -132,6 +132,11 @@ const (
 
 // history は、dir のクローンで、commit の path の line 行を変更した PR を新しいものから返す。
 func (s *Source) history(ctx context.Context, dir, commit, path string, line int, web string) ([]domain.PullRequest, error) {
+	if missing, err := gitrepo.HistoryMissing(dir, commit); err != nil {
+		return nil, err
+	} else if missing {
+		return nil, fmt.Errorf("git line info source: history of %s: %w", commit, domain.ErrHistoryIncomplete)
+	}
 	// -L の引数は「<行>,<行>:<パス>」で、パスはオプションにならない。コミットは完全なハッシュに確かめてある。
 	out, err := gitrepo.Git(ctx, dir, "log", "--first-parent", "--no-color", "--no-patch",
 		"--max-count="+strconv.Itoa(maxCommits), "--format="+logFormat,

@@ -34,6 +34,9 @@ var (
 	// ErrSourceUnreachable は、参照先のリポジトリ（GitHub など）につながらないか、断られたため、手元にないソースを取り出せないことを表す。
 	// リポジトリや参照先がないと分かったときは ErrNotFound にする。
 	ErrSourceUnreachable = errors.New("the source repository is unreachable")
+	// ErrHistoryIncomplete は、リポジトリの残りの履歴をまだダウンロードしていないため、変更の履歴を読めないことを表す（HistoryDownload）。
+	// ErrNotReady の1つで、errors.Is で ErrNotReady とも一致する。
+	ErrHistoryIncomplete = fmt.Errorf("the rest of the history has not been downloaded yet: %w", ErrNotReady)
 	// ErrUnfinishedStop は、強制終了したプロセスがまだ残っていて、コンポーネントを止め終えられないことを表す（ほかのデバッガが
 	// アタッチしているときなど）。
 	ErrUnfinishedStop = errors.New("the process has not gone away yet")

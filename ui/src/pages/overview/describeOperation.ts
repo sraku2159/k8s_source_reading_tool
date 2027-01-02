@@ -1,14 +1,7 @@
 import type { Duration } from "@bufbuild/protobuf/wkt";
 import { durationMs } from "../../api/duration";
-import type { CommandOutput, OperationLogLine, OperationStep } from "../../gen/ui/v1/ui_pb";
+import type { OperationLogLine, OperationStep } from "../../gen/ui/v1/ui_pb";
 import { describeProgress } from "./progress";
-
-/** コマンドがしていることの表示名（CommandOutput.phase）。 */
-const phaseLabels: Record<string, string> = {
-  preparing: "リポジトリのサーバーがデータを準備しています",
-  receiving: "リポジトリの履歴をダウンロードしています",
-  resolving: "ダウンロードした差分を展開しています",
-};
 
 /** リポジトリからのデータがこの秒数届かなければ、通信が止まっている可能性があると画面に出す。 */
 const stalledAfterSeconds = 30;
@@ -21,16 +14,6 @@ export function describeElapsed(d: Duration | undefined): string {
     return `${hours}時間${minutes}分`;
   }
   return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
-}
-
-/** コマンドがいま何をしているかの文。進み具合の行でなければ undefined（画面には出力の行だけを出す）。 */
-export function describePhase({ phase, percent }: CommandOutput): string | undefined {
-  // 展開が終わると、git はダウンロードしたコミットがそろっているかを確認する。そのあいだは何も出力しない。
-  if (phase === "resolving" && percent === 100) {
-    return "ダウンロードしたデータに欠けがないか確認しています";
-  }
-  const label = phaseLabels[phase];
-  return label === undefined || percent === undefined ? label : `${label}（${percent}%）`;
 }
 
 /**

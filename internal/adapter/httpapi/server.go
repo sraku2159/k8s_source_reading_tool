@@ -134,6 +134,8 @@ type ClusterConfig struct {
 	// OperationLog は、クラスタの操作のいまの手順とログ。Operations に渡した OperationLog と同じものを渡す。nil なら新しく作り、操作の
 	// 始まり、終わり、失敗だけを記録する。
 	OperationLog *usecase.OperationLog
+	// Histories は、リポジトリごとの、残りの履歴のダウンロードの状態。nil なら、いつも空を返す。
+	Histories *usecase.HistoryDownloads
 }
 
 func (c ClusterConfig) check() error {

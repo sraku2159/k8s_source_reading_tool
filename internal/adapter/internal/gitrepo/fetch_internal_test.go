@@ -122,7 +122,7 @@ func TestFetchFailsWhenTheServerGoesSilent(t *testing.T) {
 		}
 	}
 	var phases []domain.CommandPhase
-	err = fetch(t.Context(), dir, srv.URL+"/.git", 2*time.Second, func(o domain.CommandOutput) { phases = append(phases, o.Phase) }, "+refs/heads/*:refs/heads/*")
+	err = fetch(t.Context(), dir, srv.URL+"/.git", 0, 2*time.Second, func(o domain.CommandOutput) { phases = append(phases, o.Phase) }, "+refs/heads/*:refs/heads/*")
 	if !IsGitError(err) || !strings.Contains(err.Error(), "Operation too slow") {
 		t.Fatalf("fetch from a silent server = %v, want the error of a stalled transfer", err)
 	}

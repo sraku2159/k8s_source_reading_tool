@@ -69,11 +69,12 @@ function show(
   file = "/src/kubernetes/pkg/controller/deployment/sync.go",
   line = 5,
   traceId = "",
+  cluster?: FakeServices["cluster"],
 ) {
   render(
     <UiProvider>
       <MemoryRouter>
-        <ApiProvider transport={createFakeTransport({ sources })}>
+        <ApiProvider transport={createFakeTransport({ sources, cluster })}>
           <SourceTraceContext value={traceId}>
             <SourcePane component="kube-controller-manager" file={file} line={line} />
           </SourceTraceContext>
@@ -351,6 +352,48 @@ describe("SourcePane", () => {
     const region = await screen.findByRole("region", { name: "5 行目について" });
     expect(await within(region).findByRole("list", { name: "この行を変更した PR" })).toBeTruthy();
     expect(within(region).getByText(note)).toBeTruthy();
+  });
+
+  it("shows the download of the history until it ends, and then reads the pull requests", async () => {
+    let done = false;
+    const sources = fakeSources({
+      getLineInfo: () => {
+        if (!done) {
+          throw new ConnectError("no history yet", Code.FailedPrecondition, {
+            "Kaidoku-Domain-Error": "history-incomplete",
+          });
+        }
+        return { pullRequests: [{ number: 123n, title: "Add pod level resources" }] };
+      },
+    }).service;
+    const location = "https://github.com/kubernetes/kubernetes";
+    show(sources, undefined, undefined, undefined, {
+      getOperationLog: () =>
+        done ? {} : { histories: [{ location, state: "downloading", output: { phase: "receiving", percent: 45 } }] },
+    });
+    const region = await screen.findByRole("region", { name: "5 行目について" });
+    await within(region).findByText(
+      /^この行を変更した PR は、リポジトリの変更履歴をすべてダウンロードすると表示できます。/,
+    );
+    expect((await within(region).findByRole("progressbar")).getAttribute("aria-valuenow")).toBe("45");
+    done = true;
+    expect(await within(region).findByRole("list", { name: "この行を変更した PR" }, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("says when the download of the history starts, if it is not running", async () => {
+    show(
+      fakeSources({
+        getLineInfo: () => {
+          throw new ConnectError("no history yet", Code.FailedPrecondition, {
+            "Kaidoku-Domain-Error": "history-incomplete",
+          });
+        },
+      }).service,
+    );
+    const region = await screen.findByRole("region", { name: "5 行目について" });
+    expect(
+      await within(region).findByText("残りの変更履歴のダウンロードは、次にクラスタを起動したあとに始まります。"),
+    ).toBeTruthy();
   });
 
   it("shows the feature gates even when the pull requests cannot be read", async () => {

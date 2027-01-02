@@ -152,8 +152,14 @@ func (b Browser) LineHistory(ctx context.Context, src domain.ResolvedSource, pat
 	if line < 1 {
 		return nil, fmt.Errorf("git source browser: line %d: %w", line, domain.ErrInvalidArgument)
 	}
+	dir := gitrepo.RepoDir(b.cacheDir, src)
+	if missing, err := gitrepo.HistoryMissing(dir, src.Commit); err != nil {
+		return nil, err
+	} else if missing {
+		return nil, fmt.Errorf("git source browser: history of %s: %w", src.Commit, domain.ErrHistoryIncomplete)
+	}
 	// -L の引数は「<行>,<行>:<パス>」で、パスはオプションにならない。コミットは完全なハッシュに確かめてある。
-	out, err := gitrepo.Git(ctx, gitrepo.RepoDir(b.cacheDir, src), "log", "--no-color", "--no-patch",
+	out, err := gitrepo.Git(ctx, dir, "log", "--no-color", "--no-patch",
 		"--format=%H%x00%an%x00%ct%x00%s", "-L"+strconv.Itoa(line)+","+strconv.Itoa(line)+":"+p, src.Commit)
 	if err != nil {
 		if gitrepo.IsGitError(err) {

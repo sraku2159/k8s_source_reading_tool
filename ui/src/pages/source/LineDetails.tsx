@@ -1,11 +1,13 @@
 import { Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Link } from "react-router";
-import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
+import { HistoryDownloads } from "../../cluster/HistoryDownloads";
+import { useOperationLog } from "../../cluster/useOperationLog";
+import type { FeatureGate, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../../ui/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
-import { useLineDetails, type Part } from "./useLineDetails";
+import { useLineDetails, type LineInfo, type Part } from "./useLineDetails";
 import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
@@ -25,7 +27,7 @@ export function LineDetails({
   line: number;
   traceSource?: TraceSource;
 }) {
-  const { info, gates } = useLineDetails(component, path, line);
+  const { info, reloadInfo, gates } = useLineDetails(component, path, line);
   return (
     <Paper component="section" aria-label={`${line} 行目について`} withBorder p="sm" radius="sm">
       <Stack gap="xs">
@@ -39,7 +41,7 @@ export function LineDetails({
             : null}
         </Text>
         <GatesPart part={gates} />
-        <InfoPart part={info} />
+        <InfoPart part={info} onHistory={reloadInfo} />
       </Stack>
     </Paper>
   );
@@ -73,14 +75,39 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
   }
 }
 
-function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
+/** 行を変更した PR を読むための履歴が、まだそろっていないことと、ダウンロードの状態。ダウンロードが終わったら onHistory を呼ぶ。 */
+function HistoryMissing({ onHistory }: { onHistory: () => void }) {
+  const { log, failure } = useOperationLog("");
+  const idle = log !== undefined && log.histories.length === 0;
+  useEffect(() => {
+    if (idle) {
+      onHistory();
+    }
+  }, [idle, onHistory]);
+  return (
+    <Stack gap={4}>
+      <Text size="sm">
+        この行を変更した PR
+        は、リポジトリの変更履歴をすべてダウンロードすると表示できます。まだ、起動に使ったバージョンのソースコードだけをダウンロードした状態です。
+      </Text>
+      {idle ? <Text size="sm">残りの変更履歴のダウンロードは、次にクラスタを起動したあとに始まります。</Text> : null}
+      {log && !idle ? <HistoryDownloads histories={log.histories} /> : null}
+      <FailureAlert failure={failure} />
+    </Stack>
+  );
+}
+
+function InfoPart({ part, onHistory }: { part: Part<LineInfo>; onHistory: () => void }) {
   switch (part.state) {
     case "loading":
       return <Loading>この行を変更した PR を調べています。</Loading>;
     case "failed":
       return <FailureAlert failure={part.failure} />;
     case "loaded": {
-      const { pullRequests, docs, kepsSkipped } = part.value;
+      if (part.value === "historyMissing") {
+        return <HistoryMissing onHistory={onHistory} />;
+      }
+      const { pullRequests, docs, kepsSkipped } = part.value.response;
       return (
         <>
           {pullRequests.length === 0 ? (

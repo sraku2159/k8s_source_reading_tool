@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sort"
@@ -81,6 +82,15 @@ type Env struct {
 	// SourceOutput は、起動のためにソースを取得するコマンドの出力を受け取る関数。クラスタの操作に使う sourcefetcher を newCluster が作るとき
 	// だけ入れる。nil なら出力は記録しない。
 	SourceOutput func(domain.CommandOutput)
+	// SourceHistory は、初めて使うリポジトリの残りの履歴を、あとからダウンロードするための関数。SourceOutput と同じときだけ入れる。Report が
+	// nil なら、起動の前にすべての履歴をダウンロードする。
+	SourceHistory sourceHistory
+}
+
+// sourceHistory は、残りの履歴のダウンロードを始めてよくなるまで待つ関数と、状態を受け取る関数。
+type sourceHistory struct {
+	Wait   func(context.Context) error
+	Report func(domain.HistoryDownload)
 }
 
 // registry は、1つの拡張点の実装の登録。

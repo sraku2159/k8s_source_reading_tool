@@ -58,6 +58,25 @@ func TestGetOperationLog(t *testing.T) {
 	}
 }
 
+func TestGetOperationLogHasTheDownloadsOfTheHistory(t *testing.T) {
+	histories := &usecase.HistoryDownloads{}
+	f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Cluster.Histories = histories })
+	retryAt := time.Date(2027, 1, 2, 22, 0, 0, 0, time.UTC)
+	histories.Report(domain.HistoryDownload{Location: "e", State: domain.HistoryRetrying, Error: "no route", RetryAt: retryAt})
+	histories.Report(domain.HistoryDownload{Location: "k", State: domain.HistoryDownloading, Output: &domain.CommandOutput{Text: "Receiving objects:  45%", Phase: domain.PhaseReceiving, Percent: new(45)}})
+	resp, err := f.clusterClient().GetOperationLog(t.Context(), connect.NewRequest(&uiv1.GetOperationLogRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &uiv1.GetOperationLogResponse{Histories: []*uiv1.HistoryDownload{
+		{Location: "e", State: "retrying", Error: "no route", RetryAt: timestamppb.New(retryAt)},
+		{Location: "k", State: "downloading", Output: &uiv1.CommandOutput{Text: "Receiving objects:  45%", Phase: "receiving", Percent: proto.Int32(45)}},
+	}}
+	if !proto.Equal(resp.Msg, want) {
+		t.Errorf("got %v, want %v", resp.Msg, want)
+	}
+}
+
 // 操作の失敗は、終わったあともログに残る。
 func TestFailedOperationStaysInTheLog(t *testing.T) {
 	f := newFixture(t)

@@ -44,6 +44,7 @@ var kinds = []Kind{
 	// ErrNotReady の1つなので、ErrNotReady より先に調べる。
 	{domain.ErrComponentNotRunning, connect.CodeFailedPrecondition, "component-not-running"},
 	{domain.ErrDebuggerAttached, connect.CodeFailedPrecondition, "debugger-attached"},
+	{domain.ErrHistoryIncomplete, connect.CodeFailedPrecondition, "history-incomplete"},
 	{domain.ErrUnfinishedStop, connect.CodeFailedPrecondition, "unfinished-stop"},
 	{domain.ErrSourceUnreachable, connect.CodeFailedPrecondition, "source-unreachable"},
 	{domain.ErrNotReady, connect.CodeFailedPrecondition, "not-ready"},

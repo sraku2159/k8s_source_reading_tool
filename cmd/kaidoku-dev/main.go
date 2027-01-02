@@ -281,11 +281,15 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if c, ok := parts.runtime.(io.Closer); ok {
 		closers = append(closers, c)
 	}
+	if c, ok := parts.fetcher.(io.Closer); ok {
+		closers = append(closers, c)
+	}
 	env.Catalog = parts.catalog
 	// ほかの機能を組み立てる前に読み戻す。古いトレースを消す処理や Node の維持が、始めから動いているコンポーネントを見るように。
 	if err := restoreCluster(ctx, parts.cluster, log); err != nil {
 		return nil, err
 	}
+	continueHistories(parts.fetcher, opts.lastStarted, log)
 	shared, err := newSharedParts(env, opts, parts.edits)
 	if err != nil {
 		return nil, err
@@ -362,6 +366,22 @@ func withLastStart(env Env, opts options, log *slog.Logger) options {
 	return opts
 }
 
+// continueHistories は、前のバックエンドが終わったときに途中だった、残りの履歴のダウンロードを始める。対象は、最後の起動で使ったリポジトリ。
+// 始められなくても、次にクラスタを起動すると始まるので、ログに書いて続ける。
+func continueHistories(fetcher port.SourceFetcher, last usecase.LastStart, log *slog.Logger) {
+	f, ok := fetcher.(interface{ ContinueHistory(location string) error })
+	if !ok {
+		return
+	}
+	for _, s := range last.Sources {
+		if spec := s.Source.Build.Resolved.Spec; spec.Location != "" && !spec.WorkingTree {
+			if err := f.ContinueHistory(spec.Location); err != nil {
+				log.Warn("the rest of the history is not downloaded until the next start", "error", err)
+			}
+		}
+	}
+}
+
 // keepNodes は、起動したあとも、kubelet と同じく10秒ごとに、Node が動いていることを kube-apiserver に伝え、Unknown に
 // された condition を書き戻す処理を始め、終わると閉じるチャネルを返す。ctx が終わると終わる。pods があれば、続けて
 // Node に割り当てられた Pod を動かす。
@@ -386,6 +406,10 @@ type clusterParts struct {
 	events  *eventrpc.Publisher
 	// log は、クラスタの操作のいまの手順とログ。cluster とソースの取得が書き、API が読む。
 	log *usecase.OperationLog
+	// fetcher は、ソースを取得する実装。io.Closer を満たせば呼び出し側が閉じる。histories は、fetcher がバックグラウンドで続ける、残りの履歴の
+	// ダウンロードの状態。
+	fetcher   port.SourceFetcher
+	histories *usecase.HistoryDownloads
 	// edits は書き換えのバージョンの保存先。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
 	edits port.SourceEdits
 	// attach は、コンポーネントを動かす前にアタッチするもの。newFeatures が、記録とブレークポイントを組み立てたあとに入れる。
@@ -406,6 +430,9 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	operations := usecase.NewOperationLog(time.Now)
 	fetching := env
 	fetching.SourceOutput = operations.Output
+	histories := &usecase.HistoryDownloads{}
+	// 起動のほかのダウンロードやビルドを遅くしないように、残りの履歴は、操作が終わってからダウンロードする。
+	fetching.SourceHistory = sourceHistory{Wait: operations.WaitEnd, Report: histories.Report}
 	fetcher, err := sourceFetchers.Select(fetching, opts.use)
 	if err != nil {
 		return clusterParts{}, err
@@ -488,7 +515,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
-	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, log: operations, edits: edits, attach: attach}, nil
+	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, log: operations, fetcher: fetcher, histories: histories, edits: edits, attach: attach}, nil
 }
 
 // lastStartFile は、最後の起動の内容を残すファイル。作業用のディレクトリに置くので、バックエンドを作り直しても残る。
