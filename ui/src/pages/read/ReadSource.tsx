@@ -1,5 +1,5 @@
 import { Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -50,6 +50,8 @@ export interface ReadSourceProps {
   onWrap: (wrap: boolean) => void;
   /** 定義、実装、呼び出し元の位置を開くとき。読む画面では、横のパネルの「定義」タブに開く。 */
   onOpen: (link: SourceLink) => void;
+  /** ソースを書き換え始めたとき（true）と、やめたとき（false）。useCallback か useState の関数を渡す。 */
+  onEditing?: (editing: boolean) => void;
 }
 
 /**
@@ -58,7 +60,16 @@ export interface ReadSourceProps {
  * 並びに2つ以上あれば「前の位置に戻る」を出す。真ん中のパネルの残りの高さいっぱいに広がる（親は高さの決まった縦の
  * flex にする）。
  */
-export function ReadSource({ place = "center", component, stack, onBack, wrap, onWrap, onOpen }: ReadSourceProps) {
+export function ReadSource({
+  place = "center",
+  component,
+  stack,
+  onBack,
+  wrap,
+  onWrap,
+  onOpen,
+  onEditing,
+}: ReadSourceProps) {
   const current = currentLocation(stack);
   return (
     <Stack gap="xs" style={fillStyle}>
@@ -77,6 +88,7 @@ export function ReadSource({ place = "center", component, stack, onBack, wrap, o
         wrap={wrap}
         onWrap={onWrap}
         onOpen={onOpen}
+        onEditing={onEditing}
       />
     </Stack>
   );
@@ -105,6 +117,7 @@ interface SourceAtProps {
   /** 折り返しの切り替え。渡さなければ、切り替えのスイッチを出さない。 */
   onWrap?: (wrap: boolean) => void;
   onOpen: (link: SourceLink) => void;
+  onEditing?: (editing: boolean) => void;
 }
 
 /**
@@ -129,7 +142,7 @@ interface SourceBodyProps extends Omit<SourceAtProps, "location"> {
   page: OpenSourceResponse;
 }
 
-function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBodyProps) {
+function SourceBody({ place, component, page, wrap, onWrap, onOpen, onEditing }: SourceBodyProps) {
   const target = Number(page.line);
   const [selection, setSelection] = useState<SourceSelection>();
   const blocked = whyNoNavigation(page);
@@ -145,6 +158,11 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const unsaved = hasUnsaved(session);
   // 開いたあとに書き換えたか。バージョンに残しても、ビルドに失敗すれば最後のビルドには入っていない。
   const edited = unsaved || session.base !== page.edit;
+  const writing = editing || unsaved;
+  useEffect(() => {
+    onEditing?.(writing);
+    return () => onEditing?.(false);
+  }, [writing, onEditing]);
   // コミットのソース（バージョンを重ねたファイルなら original_content、バージョンで足したファイルなら空）から、今の中身への違い。
   const committed = page.edited ? page.originalContent : page.content;
   const now = currentContent(session);

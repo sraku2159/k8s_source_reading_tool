@@ -20,6 +20,7 @@ import {
   reduceBreakpoints,
   sortedStops,
   stopKey,
+  stopsInOrder,
   type BreakpointEvent,
   type BreakpointsAction,
   type BreakpointsState,
@@ -186,6 +187,20 @@ describe("reduceBreakpoints", () => {
       }
     },
   );
+});
+
+describe("stopsInOrder", () => {
+  it("puts the first stop first, and uses the name when the times are the same", () => {
+    const at = (component: string, seconds: bigint, nanos: number) =>
+      create(BreakpointStoppedSchema, { component, time: { seconds, nanos } });
+    const stops = [at("etcd", 2n, 0), at("kubelet", 1n, 9), at("kube-scheduler", 1n, 8), at("kube-apiserver", 1n, 8)];
+    expect(stopsInOrder(new Map(stops.map((s) => [s.component, s]))).map((s) => s.component)).toEqual([
+      "kube-apiserver",
+      "kube-scheduler",
+      "kubelet",
+      "etcd",
+    ]);
+  });
 });
 
 describe("stopKey", () => {

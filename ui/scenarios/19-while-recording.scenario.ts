@@ -1,7 +1,7 @@
 // 記録の途中と、ブレークポイントで止まっているあいだの画面と、設定値、ディスク、読む画面のうち、ほかのファイルにないものを、
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
-import { clickGutter, editorIn, gutterMarks, readCenter } from "../e2e/tests/readScreen";
+import { clickGutter, editorIn, gutterMarks, readCenter, sideTab, stopSource } from "../e2e/tests/readScreen";
 import { call, cleanUp, statuses, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { openSettings, rebuildOnPage, rebuildTimeoutMs } from "./support/component";
@@ -353,7 +353,7 @@ test("[180][181][175][177] 読む画面のブレークポイントのタブで�
   expect(errors).toEqual([]);
 });
 
-test("読む画面で行番号の左を押すと、ブレークポイントを置いて止まり、もう一度押すと外れて動き出す", async ({
+test("読む画面で行番号の左を押して止めると、止まった行のコードと変数が自動で開き、もう一度押すと外れて動き出す", async ({
   page,
   request,
 }) => {
@@ -369,9 +369,10 @@ test("読む画面で行番号の左を押すと、ブレークポイントを�
 
   // syncDeployment の中で、送ったオブジェクトの名前を読む行。Monaco は空白を U+00A0 で描くが、clickGutter が直してから比べる。
   const line = /cache\.SplitMetaNamespaceKey\(key\)/;
-  const press = () => clickGutter(center, line, "SplitMetaNamespaceKey");
+  const stopped = stopSource(page);
   try {
-    await press();
+    await expect(sideTab(page, "変数")).toHaveAttribute("aria-selected", "true");
+    await clickGutter(center, line, "SplitMetaNamespaceKey");
     await expect(gutterMarks(center, "set")).toBeVisible();
     await expect(notes.getByRole("status")).toContainText("処理がここを通ると");
     expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toHaveLength(1);
@@ -379,14 +380,67 @@ test("読む画面で行番号の左を押すと、ブレークポイントを�
     const name = newName("gutter-stop");
     await submit(request, "create", deployment(name, 1));
     await waitStopMatching(request, kcm, (stack) => topArgText(stack, "key").includes(`default/${name}`));
-    await expect(gutterMarks(center, "stopped")).toBeVisible();
-    await expect(notes.getByRole("status")).toContainText("ここで止まっています");
 
-    await press();
-    await expect(notes.getByRole("status")).toContainText("ブレークポイントを外しました");
-    await expect(gutterMarks(center, "stopped")).toHaveCount(0);
+    // 何も押さなくても、止まった行のコードと「ブレークポイント」のタブが出て、止まった関数の変数が開く。
+    await expect(stopped.getByLabel("表示しているコード")).toContainText("syncDeployment");
+    await expect(gutterMarks(stopped, "stopped")).toBeVisible();
+    await expect(sideTab(page, "ブレークポイント")).toHaveAttribute("aria-selected", "true");
+    const stack = page.getByRole("list", { name: `${kcm} のスタック` });
+    await expect(stack.locator('li[aria-current="true"]')).toContainText(`default/${name}`);
+
+    // 戻ると、読んでいた場所とタブに戻り、止まっていることは通知に残る。通知のボタンで、もう一度出せる。
+    await stopped.getByRole("button", { name: "ステップのコードに戻る" }).click();
+    await expect(stopped).toHaveCount(0);
+    await expect(editorIn(center)).toBeVisible();
+    await expect(sideTab(page, "変数")).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: `${kcm} の止まった行を表示する` }).click();
+    await expect(gutterMarks(stopped, "stopped")).toBeVisible();
+
+    // 止まった行でブレークポイントを外すと、動き出して、読んでいた場所に戻る。
+    await clickGutter(stopped, line, "SplitMetaNamespaceKey");
+    await expect(stopped).toHaveCount(0);
+    await expect(editorIn(center)).toBeVisible();
+    await expect(gutterMarks(center, "set")).toHaveCount(0);
     expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toEqual([]);
     await expect.poll(() => stoppedComponents(request)).not.toContain(kcm);
+  } finally {
+    await releaseLineBreakpoints(request, kcm, syncDeploymentFile);
+    await waitNoRecording(request);
+    await waitRunning(request);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("読む画面でソースを書き換えている途中に止まっても、コードは替わらず、通知のボタンで表示できる", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(20 * 60_000);
+  const errors = collectErrors(page);
+  const first = await submitAndWait(request, newName("edit-stop"));
+  const step = await firstStepOf(request, first.id, "kcm-deployment-sync");
+  await page.goto(`${traceUrl(first.id)}/read/${encodeURIComponent(step.id)}`);
+  const center = readCenter(page);
+  const stopped = stopSource(page);
+  const editing = center.getByRole("switch", { name: "ソースを書き換える" });
+  await expect(center.getByRole("group", { name: "行番号の左のブレークポイント" })).toContainText("行番号の左を押すと");
+  try {
+    await clickGutter(center, /cache\.SplitMetaNamespaceKey\(key\)/, "SplitMetaNamespaceKey");
+    await expect(gutterMarks(center, "set")).toBeVisible();
+    await editing.setChecked(true);
+
+    const name = newName("edit-stopped");
+    await submit(request, "create", deployment(name, 1));
+    await waitStopMatching(request, kcm, (stack) => topArgText(stack, "key").includes(`default/${name}`));
+    const notice = page.getByRole("status", { name: "コードを出していない止まったコンポーネント" });
+    await expect(notice).toContainText("ソースを書き換えている途中なので、自動では表示していません。");
+    await expect(stopped).toHaveCount(0);
+    await expect(sideTab(page, "変数")).toHaveAttribute("aria-selected", "true");
+
+    await notice.getByRole("button", { name: `${kcm} の止まった行を表示する` }).click();
+    await expect(gutterMarks(stopped, "stopped")).toBeVisible();
+    await stopped.getByRole("button", { name: "ステップのコードに戻る" }).click();
+    await expect(editing).toBeChecked();
   } finally {
     await releaseLineBreakpoints(request, kcm, syncDeploymentFile);
     await waitNoRecording(request);

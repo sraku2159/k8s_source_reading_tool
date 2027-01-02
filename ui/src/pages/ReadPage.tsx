@@ -1,5 +1,5 @@
 import { Anchor, Box, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
@@ -12,6 +12,7 @@ import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
 import { BreakpointTools } from "./breakpoint/BreakpointTools";
 import type { StopCode, StopCodeControls } from "./breakpoint/stopCode";
+import { useAutoOpenStop } from "./breakpoint/useAutoOpenStop";
 import { Loading } from "../ui/Loading";
 import { DefinitionPanel } from "./read/DefinitionPanel";
 import { definitionAt, type DefinitionLocation } from "./read/definitionView";
@@ -28,6 +29,7 @@ import {
 import { ProbeTools } from "./probes/ProbeTools";
 import { ReadSource, useWrapPreference } from "./read/ReadSource";
 import { StopSource } from "./read/StopSource";
+import { WaitingStops } from "./read/WaitingStops";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 import {
   canGoBack,
@@ -59,6 +61,7 @@ import { TraceFailure } from "./trace/TraceFailure";
  * 真ん中のソースから定義を開くと、真ん中のソースはそのままにして、横のパネルの「定義」タブに開く。
  * 「外へ出る」「中へ入る」か、「変数」タブのスタックで、記録したスタックの別のフレームに移れる。「ブレークポイント」タブの
  * 止まったところのスタックで関数を選ぶと、真ん中がその関数のソースに替わり、「ステップのコードに戻る」で読んでいた場所に戻る。
+ * 開いているあいだにブレークポイントで止まったら、そのタブと、止まった行のソースを自動で出す（useAutoOpenStop）。
  * 開いているタブ、定義、フレームは URL のクエリ（panel、def、frame）に持つので、ブラウザで戻ったときと URL を渡したときも
  * 同じに開く。
  */
@@ -122,8 +125,49 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const frame = parseFrameIndex(params.get(frameParam), step.stack.length);
   // 本文に出している止まったところのコードと、そこから定義をたどって開いた位置の並び。
   const [stop, setStop] = useState<{ code: StopCode; stack: LocationStack }>();
-  const selectFrame = (index: number) => {
+  // 今のステップのソースを書き換えている途中か。
+  const [editing, setEditing] = useState(false);
+  // 自動で替えない理由。「観測する箇所」のタブのフォームは、タブを替えると中身が消える。
+  const typing = editing ? "editing" : panel === "probes" ? "form" : undefined;
+  const auto = useAutoOpenStop(stop?.code.stop, typing !== undefined);
+  // 止まったので自動で「ブレークポイント」のタブに替える前に、開いていたタブ。
+  const [panelBefore, setPanelBefore] = useState<SidePanel>();
+  const [openedStop, setOpenedStop] = useState<string>();
+  if (auto.opening !== openedStop) {
+    setOpenedStop(auto.opening);
+    if (auto.opening !== undefined && panel !== "breakpoints") {
+      setPanelBefore(panel);
+    }
+  }
+  const openStopsPanel = useEffectEvent(() => {
+    if (panel !== "breakpoints") {
+      select("breakpoints", { replace: true });
+    }
+  });
+  useEffect(() => {
+    if (auto.opening !== undefined) {
+      openStopsPanel();
+    }
+  }, [auto.opening]);
+  // スタックを読み終える前に別のタブに移ったら（タブを選ぶ、定義を開く、ブラウザで戻る）、開くのをやめる。
+  const [lastPanel, setLastPanel] = useState(panel);
+  if (panel !== lastPanel) {
+    setLastPanel(panel);
+    if (lastPanel === "breakpoints" && auto.opening !== undefined) {
+      auto.dismiss();
+    }
+  }
+  const selectPanel = (value: string | null) => {
+    setPanelBefore(undefined);
+    select(value);
+  };
+  // 止まったところのソースをやめて、今のステップのソースに戻る。今止まっているものは、もう自動では出さない。
+  const closeStop = () => {
     setStop(undefined);
+    auto.dismiss();
+  };
+  const selectFrame = (index: number) => {
+    closeStop();
     // 開いているフレームを押し直したら、定義をたどった先から最初の位置に戻す。ブラウザの履歴は増やさない。
     if (index === frame) {
       center?.reset();
@@ -147,7 +191,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
       neighbors,
       goToStep,
       panel,
-      selectPanel: select,
+      selectPanel,
       frame,
       depth: step.stack.length,
       selectFrame,
@@ -162,21 +206,28 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const [stopKey, setStopKey] = useState(centerKey);
   if (stopKey !== centerKey) {
     setStopKey(centerKey);
-    setStop(undefined);
+    closeStop();
   }
   const endStop = (key: string) => setStop((shown) => (shown?.code.stop === key ? undefined : shown));
   const stepSource = useRef<HTMLDivElement>(null);
   // 押したボタンは消えるので、キーボードの位置を元のソースに移す。
   const leaveStop = () => {
-    flushSync(() => setStop(undefined));
+    flushSync(() => {
+      closeStop();
+      if (panelBefore !== undefined && panel === "breakpoints") {
+        select(panelBefore, { replace: true });
+      }
+      setPanelBefore(undefined);
+    });
     stepSource.current?.focus();
   };
+  const waitingStops = <WaitingStops stops={auto.waiting} typing={typing} onOpen={auto.open} />;
   const views = useStackViews();
   const center = useCenterStack(centerKey, "location" in start ? start.location : undefined);
   const openInCenter =
     center && definitions.current?.component === step.component
       ? (location: DefinitionLocation) => {
-          setStop(undefined);
+          closeStop();
           center.push({ file: location.path, line: location.line });
         }
       : undefined;
@@ -196,6 +247,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             h="100%"
             style={stop ? coveredStyle : sourceStyle}
           >
+            {stop ? null : waitingStops}
             <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
             <StepMoves neighbors={neighbors} onMove={goToStep} />
             <FrameControls view={view} frame={frame} onSelect={selectFrame} />
@@ -215,6 +267,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
                       definitions.open(location);
                     }
                   }}
+                  onEditing={setEditing}
                 />
               </SourceTraceContext>
             ) : null}
@@ -229,6 +282,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
               onWrap={setWrap}
               onLeave={leaveStop}
               onEnded={() => endStop(stop.code.stop)}
+              notice={waitingStops}
             />
           ) : null}
         </Box>
@@ -240,14 +294,24 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           view={view}
           panel={panel}
           showUnrelated={showUnrelated}
-          onSelect={select}
+          onSelect={selectPanel}
           frame={frame}
           onFrame={selectFrame}
           codeShown={stop === undefined && center !== undefined && !canGoBack(center.stack)}
           stopCode={{
             shown: stop && { stop: stop.code.stop, frame: canGoBack(stop.stack) ? undefined : stop.code.frame },
-            show: (code) => setStop({ code, stack: startStack({ file: code.file, line: code.line }) }),
+            show: (code) => {
+              setStop({ code, stack: startStack({ file: code.file, line: code.line }) });
+              auto.settle();
+            },
             leave: endStop,
+            close: (key) => {
+              if (stop?.code.stop === key) {
+                closeStop();
+              }
+            },
+            opening: auto.opening,
+            openFailed: auto.settle,
           }}
           views={views}
           definitions={definitions}
