@@ -11,6 +11,8 @@ import { shortFunction } from "../api/functionName";
 import { describePlace } from "../api/sourceFile";
 import { callFlow, describeFolded, toggleOpened, type FlowFrame } from "./trace/stepFlow";
 import { ExtractedValues } from "./trace/ExtractedValues";
+import { LineMeaningNote } from "./trace/LineMeaningNote";
+import { lineMeaning, type LineMeaning } from "./trace/recordedPoint";
 import { BasisList, StepLinks, StepSection, ValuesNote } from "./trace/StepParts";
 import { frameValuesAt, stackIndex } from "./trace/stepValues";
 import { buildStepView, type StepView } from "./trace/stepView";
@@ -120,6 +122,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
   // フレームの値。値のないフレームと、まだ読めていないときは undefined。
   const valuesOf = (flow: FlowFrame) =>
     values.state === "loaded" ? frameValuesAt(values.values, stackIndex(flow.depth, step.stack.length)) : undefined;
+  const meaningOf = (flow: FlowFrame) => lineMeaning(step, stackIndex(flow.depth, step.stack.length), values);
   return (
     <StepSection label="関数の流れ">
       {blocks.length === 0 ? null : <ValuesNote values={values} />}
@@ -135,6 +138,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
                   component={step.component}
                   flow={block.frame}
                   values={valuesOf(block.frame)}
+                  meaning={meaningOf(block.frame)}
                   controls={controls}
                 />
               );
@@ -162,6 +166,7 @@ function FlowSection({ view, traceId }: { view: StepView; traceId: string }) {
                         component={step.component}
                         flow={flow}
                         values={valuesOf(flow)}
+                        meaning={meaningOf(flow)}
                         controls={controls}
                       />
                     ))}
@@ -180,11 +185,14 @@ function FrameItem({
   component,
   flow,
   values,
+  meaning,
   controls,
 }: {
   component: string;
   flow: FlowFrame;
   values: FrameValues | undefined;
+  /** 開いたソースコードの色の付いた行の説明。まだ分からなければ undefined。 */
+  meaning: LineMeaning | undefined;
   controls: StackViewControls;
 }) {
   const [open, setOpen] = useState(false);
@@ -199,7 +207,13 @@ function FrameItem({
         </Text>
       </Text>
       <div>
-        <FrameSource component={component} name={name} file={frame.file} line={frame.line}>
+        <FrameSource
+          component={component}
+          name={name}
+          file={frame.file}
+          line={frame.line}
+          note={meaning ? <LineMeaningNote meaning={meaning} /> : undefined}
+        >
           {frame.function ? (
             <>
               {" "}

@@ -7,19 +7,21 @@ import { SourcePane } from "./SourcePane";
 /**
  * フレームの「ソース」の切り替えと、開いたときのソースコード。children（フレームの行のほかの部分）のあとに
  * ボタンを置き、開いたら下にソースコードを出す。開けるファイルのないフレームと、コンポーネントが分からないときは
- * ボタンを出さない。
+ * ボタンを出さない。note は、開いたソースコードの色の付いた行が何を表すかの説明。
  */
 export function FrameSource({
   component,
   name,
   file,
   line,
+  note,
   children,
 }: {
   component: string | undefined;
   name: string;
   file: string;
   line: bigint;
+  note?: ReactNode;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -42,7 +44,7 @@ export function FrameSource({
         </>
       ) : null}
       {children}
-      {available && open ? <SourcePane component={component} file={file} line={Number(line)} /> : null}
+      {available && open ? <SourcePane component={component} file={file} line={Number(line)} note={note} /> : null}
     </>
   );
 }
