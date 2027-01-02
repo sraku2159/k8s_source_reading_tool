@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # PR では、チェックアウトするマージのコミットの1つ目の親（base）と比べる。
           fetch-depth: 2
@@ -60,7 +60,7 @@ jobs:
           echo "Go: $go、UI: $ui、レビューの道具: $review"
 
       - name: mise.toml のバージョンのツールを入れる
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
       # .proto の生成の検査が UI のプラグインを使うので、いつも入れる。
       - name: UI の依存を入れる
