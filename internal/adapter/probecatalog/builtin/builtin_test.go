@@ -481,7 +481,8 @@ func TestExtractionNamesAreKnown(t *testing.T) {
 		builtin.ValueRevision, builtin.ValueNode, builtin.ValueAttempts, builtin.ValueCode, builtin.ValueParentGoroutine,
 		builtin.ValueSucceeded, builtin.ValueExpectedRevision, builtin.ValueWatchID, builtin.ValueIndex,
 		builtin.ValuePodIP, builtin.ValueServicePort, builtin.ValueChain, builtin.ValueClusterIPLen, builtin.ValuePort,
-		builtin.ValueProtocol, builtin.ValueRequester,
+		builtin.ValueProtocol, builtin.ValueRequester, builtin.ValueMethod, builtin.ValuePath, builtin.ValueGroup,
+		builtin.ValueVersion, builtin.ValueKind, builtin.ValueOperation, builtin.ValueSubresource,
 	}
 	known = append(known, builtin.ValueClusterIPBytes...)
 	for _, c := range components {
@@ -539,11 +540,18 @@ var movedFromExperiment = map[domain.ProbeID]string{
 // notFromExperiment は、実験の tracepoint にない観測する箇所と、どこで確かめたか。Service へのアクセス（0030）の
 // つなぎのために足したものは、式を本物のバイナリ（Kubernetes v1.36.0、-N -l）の DWARF で翻訳できることを確かめた。
 // apiserver-create-requester は、動いている kube-apiserver（v1.38.0、-N -l）で、Service と、その途中で作られる IPAddress の
-// ユーザーを読めることを確かめた。
+// ユーザーを読めることを確かめた。kube-apiserver が要求を受け取ってから etcd に書くまでのものは、0031 で確かめた。
 var notFromExperiment = map[domain.ProbeID]string{
-	"apiserver-create-requester": "#996",
-	"apiserver-pod-status":       "#680",
-	"apiserver-etcd-delete":      "#680",
+	"apiserver-create-requester":   "#996",
+	"apiserver-pod-status":         "#680",
+	"apiserver-etcd-delete":        "#680",
+	"apiserver-request-body":       "0031",
+	"apiserver-decode":             "0031",
+	"apiserver-patch-apply":        "0031",
+	"apiserver-admit":              "0031",
+	"apiserver-validate-create":    "0031",
+	"apiserver-validate-update":    "0031",
+	"apiserver-admission-validate": "0031",
 }
 
 // addedToExperiment は、実験のあとで取り出す値を足した観測する箇所と、足した式。古いバージョンの assume を、kube-apiserver の watch の

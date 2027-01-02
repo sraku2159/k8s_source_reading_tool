@@ -37,6 +37,11 @@ func TestObjects(t *testing.T) {
 			"uid and another key", map[string]string{extracted.UID: "u1", extracted.Key: "/registry/replicasets/default/web-7c9f"},
 			[]domain.ObjectRef{{UID: "u1"}, {Namespace: "default", Name: "web-7c9f"}},
 		},
+		{
+			"request for a deployment", map[string]string{extracted.Resource: "deployments", extracted.Namespace: "default", extracted.Name: "web"},
+			[]domain.ObjectRef{{Namespace: "default", Name: "web"}},
+		},
+		{"request for an event", map[string]string{extracted.Resource: "events", extracted.Namespace: "default", extracted.Name: "web.17f3a"}, nil},
 		{"service port", map[string]string{extracted.ServicePort: "default/web:http"}, []domain.ObjectRef{{Namespace: "default", Name: "web", Resource: "services/specs"}}},
 		{"service port without a name", map[string]string{extracted.ServicePort: "default/web"}, []domain.ObjectRef{{Namespace: "default", Name: "web", Resource: "services/specs"}}},
 		{"broken service port", map[string]string{extracted.ServicePort: "web:http"}, nil},

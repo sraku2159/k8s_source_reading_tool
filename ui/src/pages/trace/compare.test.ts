@@ -270,6 +270,89 @@ describe("compareTraces", () => {
     expect(compareTraces(a, d).same).toBe(false);
   });
 
+  // kube-apiserver が要求を受け取ってから etcd に書くまでのステップと、つながり。kinds は受け取りから順のステップの種類。
+  const request = (id: string, kinds: readonly string[], last: Record<string, string>, goroutine: bigint) => ({
+    steps: kinds.map((kind, i) => ({
+      id: `${id}-${i}`,
+      component: "kube-apiserver",
+      kind,
+      goroutine,
+      extracted: i === kinds.length - 1 ? last : {},
+    })),
+    links: kinds.slice(1).map((_, i) => ({ from: `${id}-${i}`, to: `${id}-${i + 1}` })),
+  });
+  const updateKinds = [
+    "apiserver-request",
+    "apiserver-decode",
+    "apiserver-admit",
+    "apiserver-validate",
+    "apiserver-admission-validate",
+    "apiserver-etcd-write",
+  ];
+
+  it("does not compare an update that kube-apiserver refused before validating it, with the steps that lead only to it", () => {
+    const updated = request("u1", updateKinds, { succeeded: "true" }, 1n);
+    // controller が送った更新の resourceVersion が古く、mutating admission のあとで断られた。
+    const stale = request("u2", updateKinds.slice(0, 3), { operation: "UPDATE" }, 2n);
+    const a = create(TraceSchema, { id: "a", steps: updated.steps, result: { links: updated.links } });
+    const b = create(TraceSchema, {
+      id: "b",
+      steps: [...stale.steps, ...updated.steps],
+      result: { links: [...stale.links, ...updated.links] },
+    });
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(c.excluded).toEqual({ a: 0, b: 3 });
+    // 作成が検証の前に終わったときは、ほかの書き込みと重なったのではないので、違いにする。
+    const refusedCreate = request("u3", updateKinds.slice(0, 3), { operation: "CREATE" }, 3n);
+    const d = create(TraceSchema, {
+      id: "d",
+      steps: [...refusedCreate.steps, ...updated.steps],
+      result: { links: [...refusedCreate.links, ...updated.links] },
+    });
+    expect(compareTraces(a, d).same).toBe(false);
+  });
+
+  it("does not compare the admission and validation of a rejected write, and keeps the request that kube-apiserver retried", () => {
+    const once = request("u1", updateKinds, { succeeded: "true" }, 1n);
+    // 1回目の書き込みを etcd が断り、kube-apiserver が同じ要求の admission からやり直した。
+    const first = request("u0", updateKinds.slice(2), { succeeded: "false" }, 1n);
+    const a = create(TraceSchema, { id: "a", steps: once.steps, result: { links: once.links } });
+    const b = create(TraceSchema, {
+      id: "b",
+      steps: [...first.steps, ...once.steps],
+      result: { links: [{ from: "u1-1", to: "u0-0" }, ...first.links, ...once.links] },
+    });
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(c.excluded).toEqual({ a: 0, b: 4 });
+  });
+
+  it("compares the request steps of a trace that is still being recorded and has no links yet", () => {
+    const { steps } = request("u1", updateKinds.slice(0, 3), { operation: "UPDATE" }, 1n);
+    const a = create(TraceSchema, { id: "a", steps });
+    expect(compareTraces(a, a).excluded).toEqual({ a: 0, b: 0 });
+  });
+
+  it("does not compare the attempts that kube-apiserver retried when its writes to etcd are not observed", () => {
+    // v1.31 以前には apiserver-etcd-write のステップがない。断られた回のあと、同じ goroutine で admission からやり直した。
+    const kinds = updateKinds.slice(2, 5);
+    const first = request("u1", kinds, {}, 1n);
+    const second = request("u2", kinds, {}, 1n);
+    const a = create(TraceSchema, { id: "a", steps: second.steps, result: { links: second.links } });
+    const b = create(TraceSchema, {
+      id: "b",
+      steps: [...first.steps, ...second.steps],
+      result: { links: [...first.links, ...second.links] },
+    });
+    const c = compareTraces(a, b);
+    expect(c.same).toBe(true);
+    expect(c.excluded).toEqual({ a: 0, b: 3 });
+    // goroutine を読めなかったステップは、やり直したかが分からないので、比べるほうに残す。
+    b.steps.forEach((s) => (s.goroutine = 0n));
+    expect(compareTraces(b, b).excluded).toEqual({ a: 0, b: 0 });
+  });
+
   it("treats two traces without steps as the same shape", () => {
     const c = compareTraces(traceOf("a", []), traceOf("b", []));
     expect(c).toEqual({ same: true, groups: [], excluded: { a: 0, b: 0 } });

@@ -25,7 +25,9 @@ var _ port.ObjectIdentifier = Identifier{}
 
 // Objects は port.ObjectIdentifier を満たす。次の値を読む。
 //
-//   - namespace、name、uid、ownerUID: 1つのオブジェクトにまとめる。
+//   - namespace、name、uid、ownerUID: 1つのオブジェクトにまとめる。Event を書く要求（resource が events）では読まない。
+//     ReplicaSet や Pod の Event の名前は対象の名前で始まるので、読むと、kube-apiserver が Event の要求を処理するステップが
+//     「関連付けられなかった処理」に入るため。
 //   - key: etcd のキー（/registry/ で始まる）なら、最後の2つの区切りを名前空間と名前に、区切りが2つ
 //     （/registry/<種類>/<名前>）なら名前だけにする。それ以外は workqueue のキー（`名前空間/名前` か `名前`）とみなす。
 //   - servicePort: kube-proxy が書いたルールの Service。種類も分かっているので Resource を埋め、同じ名前の Deployment などと
@@ -38,7 +40,7 @@ func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 		UID:       e.Extracted[extracted.UID],
 		OwnerUID:  e.Extracted[extracted.OwnerUID],
 	}
-	if own != (domain.ObjectRef{}) {
+	if own != (domain.ObjectRef{}) && e.Extracted[extracted.Resource] != eventsResource {
 		out = append(out, own)
 	}
 	if ref, ok := objectOfKey(e.Extracted[extracted.Key]); ok && !slices.ContainsFunc(out, func(r domain.ObjectRef) bool { return r.Namespace == ref.Namespace && r.Name == ref.Name }) {
@@ -49,6 +51,9 @@ func (Identifier) Objects(e domain.Event) []domain.ObjectRef {
 	}
 	return out
 }
+
+// eventsResource は Event のリソースの名前。
+const eventsResource = "events"
 
 // serviceResource は、Service を etcd に置くキーの、種類の部分。
 const serviceResource = "services/specs"

@@ -16,6 +16,8 @@ const (
 	OwnerUID         = "ownerUID"
 	// Requester は、kube-apiserver に作成を要求したユーザーの名前。
 	Requester = "requester"
+	// Resource は kube-apiserver の要求が扱うリソース（deployments など）。
+	Resource = "resource"
 	// ServicePort は、kube-proxy が書いたルールの Service のポート（namespace/name:port、ポートに名前がなければ
 	// namespace/name）。
 	ServicePort = "servicePort"

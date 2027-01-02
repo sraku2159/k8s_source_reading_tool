@@ -90,6 +90,13 @@ function writesWithoutEtcdSteps(trace: TraceJson, fragment: string): string[] {
   );
 }
 
+/** ステップ id から関連付けを順に n 回たどったステップの種類。先が複数あれば最初のものをたどる。 */
+function followingKinds(trace: TraceJson, id: string | undefined, n: number): (string | undefined)[] {
+  const next = trace.result?.links?.find((l) => l.from === id)?.to;
+  const step = trace.steps?.find((s) => s.id === next);
+  return n === 0 || step === undefined ? [] : [step.kind, ...followingKinds(trace, step.id, n - 1)];
+}
+
 test("replicas: 3 の Deployment を送信する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const name = testName("trace");
@@ -97,15 +104,24 @@ test("replicas: 3 の Deployment を送信する", async ({ page, request }) => 
   const id = await traceIdOf(request, name);
   const trace = await getTrace(request, id);
 
-  // kubectl から kube-apiserver への POST を観測する箇所は、組み込みの定義（internal/adapter/probecatalog/builtin/probes.yaml）に
-  // ない。kube-apiserver の側で観測できる最初の処理は etcd への書き込み（OptimisticPut の戻り）なので、それで確かめる。
-  test.info().annotations.push({
-    type: "未確認",
-    description:
-      "kubectl から kube-apiserver への POST のステップは、観測する箇所がないので確かめていない（kube-apiserver の etcd への書き込みから確かめる）",
-  });
   const atLeast = (steps: StepJson[], n: number, what: string) =>
     expect(steps.length, `${what} のステップの数`).toBeGreaterThanOrEqual(n);
+  // Deployment の POST。最初のステップで、受け取り、デコード、admission、検証、etcd への書き込みの順につながる。Kubernetes v1.28 以前は、
+  // 受け取りとデコードが書き込みにつながらない（docs/experiments/0031-apiserver-request-path.md）。
+  const posts = (resource: string) =>
+    stepsOf(trace, "kube-apiserver", "apiserver-request").filter(
+      (s) => s.extracted?.method === "POST" && s.extracted.path?.endsWith(`/${resource}`),
+    );
+  expect(trace.steps?.[0]?.id).toBe(posts("deployments")[0]?.id);
+  expect(followingKinds(trace, posts("deployments")[0]?.id, 5)).toEqual([
+    "apiserver-decode",
+    "apiserver-admit",
+    "apiserver-validate",
+    "apiserver-admission-validate",
+    "apiserver-etcd-write",
+  ]);
+  expect(posts("replicasets")).toHaveLength(1);
+  expect(posts("pods")).toHaveLength(3);
   // Deployment: kube-apiserver から etcd への書き込み、etcd での受信と保存、watch の通知、kube-controller-manager での受信と処理。
   atLeast(stepsAbout(trace, "kube-apiserver", "apiserver-etcd-write", deploymentKey(name)), 1, "Deployment の書き込み");
   atLeast(stepsAbout(trace, "etcd", "etcd-receive", deploymentKey(name)), 1, "etcd での Deployment の受信");
@@ -138,7 +154,7 @@ test("replicas: 3 の Deployment を送信する", async ({ page, request }) => 
   for (const component of deploymentPathComponents) {
     await expect(list.getByRole("link", { name: component, exact: true }).first()).toBeVisible();
   }
-  for (const fn of ["OptimisticPut", "createPods", "DefaultBinder.Bind", "syncDeployment"]) {
+  for (const fn of ["limitedReadBody", "OptimisticPut", "createPods", "DefaultBinder.Bind", "syncDeployment"]) {
     await expect(list).toContainText(fn);
   }
   expect(errors).toEqual([]);

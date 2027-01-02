@@ -2,6 +2,7 @@ package builtin_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -95,6 +96,23 @@ func TestDefinitionsAreValid(t *testing.T) {
 }
 
 // ---- 契約テスト ----
+
+// 更新を検証の前に断ってやり直したとき、断った回の admission は、やり直した回の検証につながらない。
+func TestRequestRetriedBeforeValidation(t *testing.T) {
+	ev := func(p domain.ProbeID, sec int) domain.Event {
+		return domain.Event{Probe: p, Component: apiserver, Goroutine: 8, Time: time.Unix(int64(sec), 0)}
+	}
+	got := apply(t, rules(t), []domain.Event{
+		ev(builtin.ProbeAPIServerAdmit, 1),
+		ev(builtin.ProbeAPIServerAdmit, 2),
+		ev(builtin.ProbeAPIServerValidateUpdate, 3),
+		ev(builtin.ProbeAPIServerAdmissionValidate, 4),
+	})
+	want := []link{{1, 2, "apiserver-request"}, {2, 3, "apiserver-request"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("links = %v, want %v", got, want)
+	}
+}
 
 func TestContract(t *testing.T) {
 	byName := map[string]port.CorrelationRule{}
@@ -431,6 +449,41 @@ func TestContract(t *testing.T) {
 				ev(scheduler, builtin.ProbeSchedulerBinderBind, 3, 4, "namespace", "default", "name", "p"),
 			},
 			WantSelected: [][2]int{{0, 1}, {2, 3}},
+		},
+		// 要求を受け取る goroutine（7）と、そこから始めて etcd に書く goroutine（8）。
+		"apiserver-request": {
+			Linked: []contract.ObservationPair{
+				{From: ev(apiserver, builtin.ProbeAPIServerRequestBody, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerDecode, 7, 2)},
+				{From: ev(apiserver, builtin.ProbeAPIServerDecode, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 2, "parentGoroutine", "7")},
+				// v1.17 以前の作成。
+				{From: ev(apiserver, builtin.ProbeAPIServerDecode, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerAdmit, 7, 2)},
+				{From: ev(apiserver, builtin.ProbeAPIServerRequestBody, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerPatchApply, 8, 2, "parentGoroutine", "7")},
+				{From: ev(apiserver, builtin.ProbeAPIServerAdmissionValidate, 8, 1), To: ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 8, 2)},
+				{From: ev(apiserver, builtin.ProbeAPIServerAdmissionValidate, 8, 1), To: ev(apiserver, builtin.ProbeAPIServerEtcdDelete, 8, 2)},
+			},
+			Unlinked: []contract.ObservationPair{
+				// 別の要求の goroutine。
+				{From: ev(apiserver, builtin.ProbeAPIServerRequestBody, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerDecode, 9, 2)},
+				{From: ev(apiserver, builtin.ProbeAPIServerDecode, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 2, "parentGoroutine", "9")},
+				// 親の goroutine を読めない古いバージョン（Go 1.20 以前）。
+				{From: ev(apiserver, builtin.ProbeAPIServerDecode, 7, 1), To: ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 2)},
+				{From: ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 3), To: ev(apiserver, builtin.ProbeAPIServerValidateCreate, 8, 2)},
+			},
+			// etcd に断られてやり直した patch。やり直しの処理も同じ受け取りにつながり、書き込みは直前の admission だけにつながる。
+			SelectObservations: []domain.Observation{
+				ev(apiserver, builtin.ProbeAPIServerRequestBody, 7, 1),
+				ev(apiserver, builtin.ProbeAPIServerPatchApply, 8, 2, "parentGoroutine", "7"),
+				ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 3, "parentGoroutine", "7"),
+				ev(apiserver, builtin.ProbeAPIServerValidateUpdate, 8, 4),
+				ev(apiserver, builtin.ProbeAPIServerAdmissionValidate, 8, 5),
+				ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 8, 6, "succeeded", "false"),
+				ev(apiserver, builtin.ProbeAPIServerPatchApply, 8, 7, "parentGoroutine", "7"),
+				ev(apiserver, builtin.ProbeAPIServerAdmit, 8, 8, "parentGoroutine", "7"),
+				ev(apiserver, builtin.ProbeAPIServerValidateUpdate, 8, 9),
+				ev(apiserver, builtin.ProbeAPIServerAdmissionValidate, 8, 10),
+				ev(apiserver, builtin.ProbeAPIServerEtcdWrite, 8, 11, "succeeded", "true"),
+			},
+			WantSelected: [][2]int{{0, 1}, {0, 6}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {6, 7}, {7, 8}, {8, 9}, {9, 10}},
 		},
 		"resource-version": {
 			Linked: []contract.ObservationPair{

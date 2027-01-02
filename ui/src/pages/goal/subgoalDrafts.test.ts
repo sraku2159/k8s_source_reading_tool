@@ -242,6 +242,42 @@ describe("draftSubgoals", () => {
     ]);
   });
 
+  it("keeps the writes apart when kube-apiserver received their requests during the same processing", () => {
+    // r1 と r2 は、kube-controller-manager の処理のあいだに受け取った別々の要求。
+    const t = trace(
+      [
+        ["a1", api, "apiserver-etcd-watch-recv"],
+        ["k1", kcm, "kcm-deployment-add-event"],
+        ["r1", api, "apiserver-request-body"],
+        ["r2", api, "apiserver-request-body"],
+        ["w1", api, "apiserver-etcd-write"],
+        ["e1", "etcd", "etcd-mvcc-put"],
+        ["a2", api, "apiserver-etcd-watch-recv"],
+        ["s1", sched, "scheduler-queue-add"],
+        ["w2", api, "apiserver-etcd-write"],
+        ["e2", "etcd", "etcd-mvcc-put"],
+      ],
+      [
+        ["a1", "k1"],
+        ["r1", "w1"],
+        ["w1", "e1"],
+        ["e1", "a2"],
+        ["a2", "s1"],
+        ["r2", "w2"],
+        ["w2", "e2"],
+      ],
+    );
+    t.steps.filter((s) => s.probe === "apiserver-request-body").forEach((s) => (s.kind = "apiserver-request"));
+    expect(draftSubgoals(t, describeStep).map((d) => d.title)).toEqual([
+      "kube-apiserver",
+      "kube-apiserver → kube-controller-manager",
+      "kube-apiserver → etcd",
+      "etcd → kube-apiserver",
+      "kube-apiserver → kube-scheduler",
+      "kube-apiserver → etcd",
+    ]);
+  });
+
   it("merges the round trips between kube-apiserver and etcd that come one after another", () => {
     // 1往復ずつの下書きが何十件も並ぶと、読む単位として多すぎる（#756）。
     expect(draftSubgoals(roundTrips(20), describeStep).map((d) => [d.title, d.from, d.to])).toEqual([
