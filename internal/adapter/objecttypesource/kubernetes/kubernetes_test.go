@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -244,5 +245,67 @@ func TestKubeconfigIsReadOnEachCall(t *testing.T) {
 	}
 	if _, err := kubernetes.NewTypeSource(kubernetes.Config{}); err == nil {
 		t.Error("NewTypeSource accepted an empty kubeconfig path")
+	}
+}
+
+// 種類の説明は、Schema の根の説明と同じになる。OpenAPI の目次は1回だけ読み、v3 のないクラスタでは、すべての型が入った v2 の
+// 文書を1回だけ読む（#1068）。
+func TestDescribeKindsMatchesSchemas(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(*kubeclienttest.FakeAPIServer)
+		index   string
+	}{
+		"v3":             {func(*kubeclienttest.FakeAPIServer) {}, "/openapi/v3"},
+		"v2":             {(*kubeclienttest.FakeAPIServer).DisableOpenAPIV3, "/openapi/v2"},
+		"v1.6 and older": {(*kubeclienttest.FakeAPIServer).BehaveLikeV1Dot6, "/swagger.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := kubeclienttest.NewFakeAPIServer(t)
+			tc.prepare(srv)
+			s := newTypeSource(t, srv.Kubeconfig(t))
+			kinds, err := s.ListKinds(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.DescribeKinds(t.Context(), kinds)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reads := 0
+			for _, p := range srv.ReceivedPaths() {
+				if p == tc.index {
+					reads++
+				}
+			}
+			if reads != 1 {
+				t.Errorf("read %s %d times, want 1", tc.index, reads)
+			}
+			if len(got) != len(kinds) {
+				t.Errorf("described %d kinds, want %d", len(got), len(kinds))
+			}
+			for _, k := range kinds {
+				schema, err := s.Schema(t.Context(), k)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got[k] == "" || got[k] != schema.Description {
+					t.Errorf("description of %s = %q, want the schema's %q", k.Kind, got[k], schema.Description)
+				}
+			}
+		})
+	}
+}
+
+// 読めない種類があっても、読めた種類の説明は返し、読めなかった理由をエラーに残す。
+func TestDescribeKindsKeepsWhatItCouldRead(t *testing.T) {
+	s := newTypeSource(t, kubeclienttest.NewFakeAPIServer(t).Kubeconfig(t))
+	unknownVersion := domain.GroupVersionKind{Group: "gone.example.com", Version: "v1", Kind: "Gone"}
+	unknownKind := domain.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Gone"}
+	got, err := s.DescribeKinds(t.Context(), []domain.GroupVersionKind{unknownVersion, unknownKind, deployment})
+	if !errors.Is(err, domain.ErrNotFound) || !strings.Contains(err.Error(), "gone.example.com/v1") || !strings.Contains(err.Error(), "apps/v1 Gone") {
+		t.Errorf("err = %v, want ErrNotFound naming both unread kinds", err)
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[deployment], "Deployment enables") {
+		t.Errorf("descriptions = %v, want only the Deployment's", got)
 	}
 }

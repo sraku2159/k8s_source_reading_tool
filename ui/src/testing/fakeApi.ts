@@ -65,6 +65,7 @@ const emptySourceEdits: ServiceImpl<typeof SourceEditService> = {
 
 const emptyObjects: ServiceImpl<typeof ObjectService> = {
   listKinds: () => ({}),
+  describeKinds: () => ({}),
   getKind: () => ({}),
   submitObject: () => ({}),
 };

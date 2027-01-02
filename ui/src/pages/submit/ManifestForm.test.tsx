@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PlainYamlEditor } from "../../testing/PlainYamlEditor";
@@ -86,6 +86,20 @@ const yaml = () => screen.getByLabelText<HTMLTextAreaElement>("マニフェス�
 const field = (path: string) => screen.getByLabelText<HTMLInputElement>(path);
 const setYaml = (text: string) => fireEvent.change(screen.getByLabelText("マニフェスト"), { target: { value: text } });
 
+/** where に足すフィールドの一覧を開いて返す。 */
+async function openFields(where: string): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${where} にフィールドを足す`) }));
+  return screen.findByRole("listbox", { name: "足すフィールドを探す" });
+}
+const optionNames = (list: HTMLElement) =>
+  within(list)
+    .queryAllByRole("option")
+    .map((o) => o.getAttribute("aria-label"));
+async function addField(where: string, name: string) {
+  fireEvent.click(within(await openFields(where)).getByRole("option", { name }));
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+}
+
 describe("ManifestForm", () => {
   it("shows the fields in the YAML with their values and descriptions", () => {
     render(<Harness initial={deployment} />);
@@ -159,22 +173,48 @@ describe("ManifestForm", () => {
     expect(replicas.value).toBe("3");
   });
 
-  it("adds a field chosen from the schema, with its default or an empty value", () => {
+  it("adds a field chosen from the schema, with its default or an empty value", async () => {
     render(<Harness initial={deployment} />);
-    const add = screen.getByLabelText<HTMLSelectElement>("spec にフィールドを足す");
-    const options = within(add)
-      .getAllByRole("option")
-      .map((o) => o.textContent);
-    expect(options).toEqual(["フィールドを足す", "paused", "minReadySeconds"]);
-    fireEvent.change(add, { target: { value: "minReadySeconds" } });
+    expect(optionNames(await openFields("spec"))).toEqual(["paused", "minReadySeconds"]);
+    fireEvent.click(screen.getByRole("option", { name: "minReadySeconds" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     expect(yaml()).toContain("  replicas: 3\n  template:\n");
     expect(yaml()).toMatch(/\n {2}minReadySeconds: 10\n$/);
     expect(field("spec.minReadySeconds").value).toBe("10");
 
-    fireEvent.change(screen.getByLabelText("spec.template.spec にフィールドを足す"), {
-      target: { value: "restartPolicy" },
-    });
+    await addField("spec.template.spec", "restartPolicy");
     expect(yaml()).toContain("      restartPolicy: Always\n");
+  });
+
+  it("shows what each field is for, with its type, before one is chosen, and finds fields by those words", async () => {
+    render(<Harness initial={"apiVersion: apps/v1\nspec: {}\n"} />);
+    // 足せるフィールドの数は、一覧を開く前にボタンで分かる。
+    expect(screen.getByRole("button", { name: "spec にフィールドを足す（あと 4 個）" })).toBeTruthy();
+    const list = await openFields("spec");
+    const replicas = within(list).getByRole("option", { name: "replicas" });
+    expect(replicas.textContent).toContain("integer");
+    expect(replicas.textContent).toContain("Number of desired pods.");
+    // 説明のないフィールドには、説明がないと書く。
+    expect(within(list).getByRole("option", { name: "paused" }).textContent).toContain("説明はありません。");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "足すフィールドを探す" }), { target: { value: "desired" } });
+    expect(optionNames(list)).toEqual(["replicas"]);
+    expect(screen.getByRole("note", { name: "replicas の説明" }).textContent).toContain("Number of desired pods.");
+  });
+
+  it("marks the required fields that are missing, and puts them first", async () => {
+    render(<Harness initial={"apiVersion: apps/v1\n"} />);
+    const list = await openFields("一番上");
+    expect(optionNames(list)).toEqual(["kind", "metadata", "spec"]);
+    expect(within(list).getByRole("option", { name: "kind" }).textContent).toContain("必須");
+    expect(within(list).getByRole("option", { name: "spec" }).textContent).not.toContain("必須");
+  });
+
+  it("shows the descriptions of the fields already in the YAML without a hover", () => {
+    render(<Harness initial={deployment} />);
+    const form = screen.getByRole("region", { name: "フォーム" });
+    expect(within(form).getByText("Number of desired pods.")).toBeTruthy();
+    expect(within(form).getByText("Container image name.")).toBeTruthy();
   });
 
   it("chooses a value from the options of an enum, and toggles a boolean", () => {
@@ -221,9 +261,9 @@ describe("ManifestForm", () => {
     expect(yaml()).toBe('metadata:\n  labels:\n    version: "2"\n');
   });
 
-  it("builds an object from an empty YAML", () => {
+  it("builds an object from an empty YAML", async () => {
     render(<Harness initial="" />);
-    fireEvent.change(screen.getByLabelText("一番上 にフィールドを足す"), { target: { value: "apiVersion" } });
+    await addField("一番上", "apiVersion");
     fireEvent.change(field("apiVersion"), { target: { value: "apps/v1" } });
     expect(yaml()).toBe("apiVersion: apps/v1\n");
   });

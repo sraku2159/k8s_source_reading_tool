@@ -3,9 +3,13 @@ package main
 import (
 	"path/filepath"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	kubetypes "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/kubernetes"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
+
+// newObjectAPI が、種類の説明をまとめて読むのに使う。
+var _ httpapi.KindDescriber = (*kubetypes.TypeSource)(nil)
 
 // objectTemplateDefinitions は、外から足す・置き換えることのできる、送信のテンプレート。
 var objectTemplateDefinitions = registerDefinitions(kubetypes.TemplateKind())
