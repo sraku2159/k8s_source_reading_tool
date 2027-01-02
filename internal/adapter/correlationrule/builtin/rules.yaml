@@ -243,3 +243,26 @@ rules:
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-deployment-rs-add-event, fields: [resourceVersion]}}
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-replicaset-add-event, fields: [resourceVersion]}}
       - {from: {probe: apiserver-etcd-watch-recv, fields: [revision]}, to: {probe: kcm-replicaset-pod-add-event, fields: [resourceVersion]}}
+  # 0016 の 2027-01-02 の追記: kube-apiserver が要求を受け取ってから etcd に書くまで。受け取りとデコードは要求を受け取った goroutine、
+  # admission から書き込みまではそこから始めた goroutine で動く（probes.yaml の apiserver-request-body）。後の処理ごとに、前で最も近い
+  # ものに結ぶ（latest）。断られると、同じ goroutine で admission（patch では patch の適用）からやり直すため。
+  # v1.17 以前の作成は、admission（書き換え）を、要求を受け取った goroutine で呼ぶ（handlers の create.go）ので、デコードと同じ goroutine でも結ぶ。
+  # 本文のない DELETE（curl など。kubectl と client-go は DeleteOptions を送る）はデコードしないので、受け取りが admission につながらない。
+  - name: apiserver-request
+    kind: goroutine
+    sameComponent: true
+    ordered: true
+    edges:
+      - {from: {probe: apiserver-request-body, fields: ["$goroutine"]}, to: {probe: apiserver-decode, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-decode, fields: ["$goroutine"]}, to: {probe: apiserver-admit, fields: [parentGoroutine]}, latest: true}
+      - {from: {probe: apiserver-decode, fields: ["$goroutine"]}, to: {probe: apiserver-admit, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-request-body, fields: ["$goroutine"]}, to: {probe: apiserver-patch-apply, fields: [parentGoroutine]}, latest: true}
+      - {from: {probe: apiserver-patch-apply, fields: ["$goroutine"]}, to: {probe: apiserver-admit, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-admit, fields: ["$goroutine"]}, to: {probe: apiserver-validate-create, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-admit, fields: ["$goroutine"]}, to: {probe: apiserver-validate-update, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-validate-create, fields: ["$goroutine"]}, to: {probe: apiserver-admission-validate, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-validate-update, fields: ["$goroutine"]}, to: {probe: apiserver-admission-validate, fields: ["$goroutine"]}, latest: true}
+      # 検証を通らない要求（Pod の binding、削除）。次が検証のときと、断られて admission か patch の適用からやり直したときは結ばない。
+      - {from: {probe: apiserver-admit, fields: ["$goroutine"]}, to: {probe: apiserver-admission-validate, fields: ["$goroutine"]}, latest: true, unlessNext: [apiserver-validate-create, apiserver-validate-update, apiserver-admit, apiserver-patch-apply]}
+      - {from: {probe: apiserver-admission-validate, fields: ["$goroutine"]}, to: {probe: apiserver-etcd-write, fields: ["$goroutine"]}, latest: true}
+      - {from: {probe: apiserver-admission-validate, fields: ["$goroutine"]}, to: {probe: apiserver-etcd-delete, fields: ["$goroutine"]}, latest: true}

@@ -47,6 +47,17 @@ const (
 	ProbeSchedulerBinderBind domain.ProbeID = "scheduler-binder-bind"
 )
 
+// kube-apiserver が要求を受け取ってから etcd に書くまでの観測する箇所の ID（ルールの apiserver-request）。
+const (
+	ProbeAPIServerRequestBody       domain.ProbeID = "apiserver-request-body"
+	ProbeAPIServerDecode            domain.ProbeID = "apiserver-decode"
+	ProbeAPIServerPatchApply        domain.ProbeID = "apiserver-patch-apply"
+	ProbeAPIServerAdmit             domain.ProbeID = "apiserver-admit"
+	ProbeAPIServerValidateCreate    domain.ProbeID = "apiserver-validate-create"
+	ProbeAPIServerValidateUpdate    domain.ProbeID = "apiserver-validate-update"
+	ProbeAPIServerAdmissionValidate domain.ProbeID = "apiserver-admission-validate"
+)
+
 // kube-controller-manager の行の観測する箇所の ID（0002 の案C、#89）。
 const (
 	ProbeKCMDeploymentAddEvent    domain.ProbeID = "kcm-deployment-add-event"    // addDeployment の handler

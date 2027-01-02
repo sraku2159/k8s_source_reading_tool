@@ -1,6 +1,7 @@
 import type { Step } from "../../gen/trace/v1/trace_pb";
 import type { Trace } from "../../gen/ui/v1/ui_pb";
 import { shortFunction } from "../../api/functionName";
+import { requestKinds } from "../trace/requestKinds";
 import { unrelatedIds } from "../trace/traceView";
 
 /**
@@ -73,8 +74,12 @@ export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraf
   const steps = trace.steps.filter((s) => s.lost === 0n && !unrelated.has(s.id));
   const kept = new Set(steps.map((s) => s.id));
   const componentOf = new Map(trace.steps.map((s) => [s.id, s.component]));
+  const requests = new Set(trace.steps.filter((s) => requestKinds.has(s.kind)).map((s) => s.id));
   const entries = new Map<string, { component: string; from: string }>();
   const within = new Map<string, string>();
+  // kube-apiserver が要求を受け取ってから書くまでの関連付けは、within に入れない。要求と、それを送った処理を結ぶ関連付けはない
+  // ので、受け取りは、並びの中で直前にあるほかの処理のかたまりに入る。書き込みの元をそのかたまりにすると、近い時刻に
+  // 受け取った別々の要求が同じ処理から分かれたことになり、トレースのほとんどが1つの下書きにまとまる。
   for (const link of trace.result?.links ?? []) {
     const from = componentOf.get(link.from);
     const to = componentOf.get(link.to);
@@ -83,7 +88,7 @@ export function draftSubgoals(trace: Trace, describe: DescribeStep): SubgoalDraf
     }
     if (from !== to && !entries.has(link.to)) {
       entries.set(link.to, { component: from, from: link.from });
-    } else if (from === to && !within.has(link.to)) {
+    } else if (from === to && !requests.has(link.from) && !within.has(link.to)) {
       within.set(link.to, link.from);
     }
   }

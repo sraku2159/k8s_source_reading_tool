@@ -6,6 +6,7 @@
 #   - kube-scheduler: 0003 の案B（docs/experiments/0003-scheduler-queue.md）の9つの関数。
 #   - kube-apiserver と etcd: 0009 の案A と C3（docs/experiments/0009-apiserver-etcd-correlation.md）の、関数の入口の3か所、
 #     OptimisticPut の戻り、Txn の書き込みの戻りの行、sendLoop のイベントごとの行（C3）。
+#   - kube-apiserver が要求を受け取ってから etcd に書くまで: 0031（docs/experiments/0031-apiserver-request-path.md）の7つの関数の入口。
 #
 # 定義は、参照先のコミットのソースで確かめ、置けるものだけを返す（builtin.go のパッケージの doc、#783、#786）。
 # 関数の入口と戻りは、関数の宣言がパッケージにあり、式が読む変数が見えるとき。generated の定義はコンパイラが作る関数で、
@@ -22,6 +23,8 @@
 #     への goto を書く（v1.36 の writeServiceToEndpointJumps と同じ）。
 #   - apiserver-etcd-write、apiserver-etcd-delete: v1.31 以前は、etcd のクライアントに OptimisticPut と OptimisticDelete が
 #     なく、store の Create、GuaranteedUpdate、conditionalDelete がそれぞれ Txn を組み立てる。
+#   - apiserver-patch-apply: v1.10 以前は、patch を適用する処理が関数に分かれていない。
+#   - apiserver-admission-validate: v1.8 以前は、admission が書き換えと検証に分かれておらず、Validate がない。
 #   - kcm-replicaset-add-event: v1.16 以前は、追加の handler が、ほかの処理も呼ぶ enqueueReplicaSet。
 #   - kube-proxy-iptables-endpoint-rules: v1.22 以前は、syncProxyRules の本体に書いてある。
 #   - scheduler-queue-add: v1.9 以前は、informer の handler が NewConfigFactory の中の関数リテラルで、v1.6 は Reflector が
@@ -37,7 +40,8 @@
 # 読む手順に翻訳できることを確かめた。v1.26.0 と v1.23.0 の kube-scheduler と kube-proxy、v1.17.0 の kube-scheduler でも
 # 確かめた。v1.6.0・v1.7.0・v1.8.0・v1.10.0・v1.12.0・v1.14.0・v1.37.4・v1.38.0 と、それぞれの依存の情報にある etcd では、
 # ビルドして起動し、Deployment の作成から Pod の割り当てまでが値と一緒に記録されることを確かめた（amd64。v1.14.0 までは
-# kube-proxy を起動していない）。
+# kube-proxy を起動していない）。kube-apiserver が要求を受け取ってから etcd に書くまでの定義は、v1.17.0・v1.28.0・v1.30.0・v1.36.0・v1.38.0 で
+# 値と一緒に記録されることを確かめた（0031）。
 #
 # 取り出す値の名前（extract の name）は、関連付けのルール（correlationrule/builtin の rules.yaml）との約束。同じ意味の値には、
 # コンポーネントをまたいで同じ名前を使う（uid、namespace、name、resourceVersion、key、revision など）。
@@ -588,6 +592,82 @@ probes:
       - {name: key, expr: key}
       - {name: revision, expr: resp.Revision}
       - {name: succeeded, expr: resp.Succeeded}
+  # kube-apiserver が、書き込みの要求を受け取ってから etcd に書くまで（docs/decisions/0016-trace-filtering.md の 2027-01-02 の追記、
+  # docs/experiments/0031-apiserver-request-path.md）。要求を受け取った goroutine で本文を読んでデコードし、そこから始めた別の
+  # goroutine（handlers の finisher.FinishRequest）で、admission、検証、etcd への書き込みを続ける。2つの goroutine は、後の goroutine の
+  # 親の ID（runtime.curg.parentGoid、Go 1.21 から）で結ぶ（関連付けのルールの apiserver-request）。v1.28 以前（Go 1.20 以前で
+  # ビルドする）は親の ID を読めず、受け取りとデコードは書き込みにつながらない。
+  #
+  # 受け取り。本文のある要求（POST、PUT、PATCH と、オプションを付けた DELETE）だけがここを通る。GET と watch は通らない。
+  - id: apiserver-request-body
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/endpoints/handlers.limitedReadBody
+    stepKind: apiserver-request
+    description: "kube-apiserver が書き込みの要求（POST、PUT、PATCH、DELETE）を受け取り、本文を読む。認証と認可はここに来る前に終わっている。呼び出し元の createHandler などの関数が、この要求を最後まで処理する。"
+    extract:
+      - {name: method, expr: req.Method}
+      - {name: path, expr: req.URL.Path}
+    variants:
+      - function: k8s.io/apiserver/pkg/endpoints/handlers.readBody # v1.13 以前
+  # 要求の本文のデコード。作成、更新、削除（DeleteOptions）の要求を処理する関数（createHandler など）が、本文を渡して呼ぶ。この関数は
+  # etcd から読んだものをデコードするときにも呼ばれるが、defaultGVK を渡すのは、要求の本文をデコードするときだけ（v1.36.0
+  # staging/src/k8s.io/apiserver/pkg/endpoints/handlers の create.go:127、update.go:115、delete.go:104 と :281。etcd の側は
+  # pkg/storage/etcd3/decoder.go:66 と :84 で nil を渡す）。関数の名前と引数は v1.6 から v1.38 まで同じ。
+  # createHandler の中の呼び出しの行は、関数リテラルの中にあり、行の定義では指せない。
+  - id: apiserver-decode
+    component: kube-apiserver
+    function: "k8s.io/apimachinery/pkg/runtime/serializer/versioning.(*codec).Decode"
+    condition: defaultGVK != nil
+    stepKind: apiserver-decode
+    description: "kube-apiserver が要求の本文（JSON、YAML、Protobuf）をデコードしてオブジェクトにする。書かれていない項目にデフォルト値を入れ、kube-apiserver の中で使うバージョンに変換するところまで行う。送られてきた本文は、引数の data に入っている。"
+    extract:
+      - {name: group, expr: defaultGVK.Group}
+      - {name: version, expr: defaultGVK.Version}
+      - {name: kind, expr: defaultGVK.Kind}
+  # patch。保存してあるオブジェクトに、送られた patch を適用する。patch のデコードもこの中で行う（v1.36.0 の applyPatcher と
+  # smpPatcher、jsonPatcher の applyPatchToCurrentObject）。etcd に断られてやり直すたびに通る。v1.10 以前は関数に分かれていない。
+  - id: apiserver-patch-apply
+    component: kube-apiserver
+    function: "k8s.io/apiserver/pkg/endpoints/handlers.(*patcher).applyPatch"
+    stepKind: apiserver-patch
+    description: "kube-apiserver が、送られた patch をデコードし、いま etcd に保存されているオブジェクトに適用する。オブジェクトがすでにあるときの kubectl apply と、Server-Side Apply もこの関数を通る。"
+    extract:
+      - {name: namespace, expr: p.namespace}
+      - {name: name, expr: p.name}
+      - {name: resource, expr: p.resource.Resource}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  # admission。kube-apiserver の admission plugin を順に呼ぶ関数。a の中身は、どのバージョンでも *attributesRecord。
+  - id: apiserver-admit
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/admission.chainAdmissionHandler.Admit
+    stepKind: apiserver-admit
+    description: "kube-apiserver が、オブジェクトを書き換える admission plugin（mutating admission）を順に呼ぶ。MutatingAdmissionWebhook もその1つ。"
+    extract: &admissionAttributes
+      - {name: operation, expr: a.(*admission.attributesRecord).operation}
+      - {name: resource, expr: a.(*admission.attributesRecord).resource.Resource}
+      - {name: subresource, expr: a.(*admission.attributesRecord).subresource}
+      - {name: namespace, expr: a.(*admission.attributesRecord).namespace}
+      - {name: name, expr: a.(*admission.attributesRecord).name}
+      - {name: parentGoroutine, expr: runtime.curg.parentGoid}
+  # 検証。作成と更新で関数が分かれている。中で、種類ごとの strategy の PrepareForCreate と Validate（更新では PrepareForUpdate と
+  # ValidateUpdate）を呼ぶ。
+  - id: apiserver-validate-create
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/registry/rest.BeforeCreate
+    stepKind: apiserver-validate
+    description: "kube-apiserver が、作るオブジェクトを保存できる形に整えてから検証する。オブジェクトの種類ごとの strategy（Deployment なら deploymentStrategy）の PrepareForCreate と Validate を呼ぶ。"
+  - id: apiserver-validate-update
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/registry/rest.BeforeUpdate
+    stepKind: apiserver-validate
+    description: "kube-apiserver が、更新したあとのオブジェクトを保存できる形に整えてから検証する。オブジェクトの種類ごとの strategy（Deployment なら deploymentStrategy）の PrepareForUpdate と ValidateUpdate を呼ぶ。"
+  # v1.8 以前は、admission が書き換えと検証に分かれていない。
+  - id: apiserver-admission-validate
+    component: kube-apiserver
+    function: k8s.io/apiserver/pkg/admission.chainAdmissionHandler.Validate
+    stepKind: apiserver-admission-validate
+    description: "kube-apiserver が、オブジェクトを書き換えずに、受け付けてよいかだけを確かめる admission plugin（validating admission）を順に呼ぶ。どれも断らなければ、kube-apiserver は etcd に書く。"
+    extract: *admissionAttributes
   # ---- 行の定義 ----
   # kube-controller-manager: 0002 の案C（experiments/goroutine-corr/tracepoints/c.json）のうち、行に置いた13か所。
   # 実験の行は v1.36.0 のもの。0002 で読んだ式のうち、関連付けに使わない値（更新の前の resourceVersion、

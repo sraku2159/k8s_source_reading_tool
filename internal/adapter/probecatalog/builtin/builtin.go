@@ -73,6 +73,16 @@ const (
 	ValuePodIP = "podIP"
 	// ValueRequester は、kube-apiserver に作成を要求したユーザーの名前（objectidentifier/builtin の Created）。
 	ValueRequester = "requester"
+	// ValueMethod と ValuePath は、kube-apiserver が受け取った要求の HTTP のメソッドと URL のパス。
+	ValueMethod = "method"
+	ValuePath   = "path"
+	// ValueGroup、ValueVersion、ValueKind は、要求の本文をデコードするときの group、version、kind。本文に書いてあれば、本文の値が使われる。
+	ValueGroup   = "group"
+	ValueVersion = "version"
+	ValueKind    = "kind"
+	// ValueOperation と ValueSubresource は、admission plugin に渡す操作（CREATE、UPDATE、DELETE、CONNECT）とサブリソース。
+	ValueOperation   = "operation"
+	ValueSubresource = "subresource"
 )
 
 // kube-proxy の転送のルールの書き込み（関連付けのルールの service-access）の値の名前。ClusterIP は net.IP のバイト列で、
