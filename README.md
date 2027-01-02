@@ -17,6 +17,8 @@ go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
 ~/kaidoku-up/kaidoku-dev layout # up が作るコンテナの並べ方（構成の定義）を JSON で書き出す。何も作らない
 ```
 
+サブコマンドを付けずに `kaidoku-dev` だけを実行すると、サブコマンドの一覧が出ます。`kaidoku-dev local` は、コンテナを作らずにコンポーネントをそのマシンで直接動かします。このツールの開発用です。この方法では kube-apiserver の `--advertise-address` が 127.0.0.1 になり、v1.37 以降の kube-apiserver はこのアドレスを使えないので、Kubernetes v1.37 以降は起動できません。
+
 ### バージョンごとの違いを、ビルドし直さずに変える
 
 ソースの取得元やコンポーネントの起動の引数は、デフォルトの定義で決まっています。Kubernetes のデフォルトのバージョンは、最新の正式リリースです（`latestRelease`、[0039](docs/decisions/0039-release-list-and-default.md)）。`kaidoku-dev up -definitions <ディレクトリ>` で渡すと、その定義を外のファイルで置き換えられます。たとえば、Kubernetes のデフォルトのバージョンを v1.30.0 に固定するには、次のファイルを `<ディレクトリ>/sources/kubernetes.yaml` に置きます。

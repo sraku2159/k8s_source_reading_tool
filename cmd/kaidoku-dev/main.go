@@ -1,5 +1,6 @@
 // Command kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコードを読むための道具のバックエンド。
-// UI と API を localhost だけで待ち受け、実装の登録（registry.go）から選んだ実装を組み合わせる。
+// 実行する処理は、最初の引数のサブコマンド（commands.go）で選ぶ。UI と API は localhost だけで待ち受け、実装の登録（registry.go）から
+// 選んだ実装を組み合わせる。
 package main
 
 import (
@@ -93,7 +94,7 @@ type simulatedNode struct {
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
 	opts := options{use: map[string]string{}}
-	fs := flag.NewFlagSet("kaidoku-dev", flag.ContinueOnError)
+	fs := flag.NewFlagSet("kaidoku-dev "+localCommand, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
@@ -102,6 +103,9 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
+	}
+	if fs.NArg() > 0 {
+		return options{}, fmt.Errorf("%s: unexpected arguments %q", localCommand, fs.Args())
 	}
 	dir, err := workDir(opts.workDir)
 	if err != nil {
@@ -522,38 +526,20 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 	return checkReaders(srcs, slices.Collect(maps.Keys(readerSet)))
 }
 
-// run は、ctx が終わるまで UI と API を配信する。最初の引数が agent なら、代わりにコンテナのエージェントを動かす（runAgent）。
-// forksnap、backend-box、up、down、layout も同じように最初の引数で選ぶ。
-func run(ctx context.Context, args []string, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == agentCommand {
-		return runAgent(ctx, args[1:], stdout, os.Stderr)
-	}
-	if len(args) > 0 && args[0] == forksnapCommand {
-		return runForksnap(ctx, args[1:], os.Stdin, stdout)
-	}
-	if len(args) > 0 && args[0] == backendBoxCommand {
-		return runBackendBox(ctx, args[1:], stdout, os.Stderr)
-	}
-	if len(args) > 0 && (args[0] == upCommand || args[0] == downCommand) {
-		return runUpDown(ctx, args[0], args[1:], stdout, os.Stderr)
-	}
-	if len(args) > 0 && args[0] == kubeconfigCommand {
-		if err := runKubeconfig(ctx, args[1:], stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-			return err
-		}
-		return nil
-	}
-	if len(args) > 0 && args[0] == layoutCommand {
-		if err := runLayout(args[1:], stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-			return err
-		}
-		return nil
-	}
+// localCommand は、コンテナを作らずに、コンポーネントをこのマシンの子プロセスとして動かすサブコマンドの名前。
+const localCommand = "local"
+
+// localNotice は、localCommand で起動したときに、UI の URL の前に表示する説明。v1.37.0 からの kube-apiserver は、--advertise-address が
+// ループバックのアドレスだとエラーで終了する（Kubernetes の pkg/controlplane/instance.go）。
+const localNotice = `コンテナを作らずに、コンポーネントをこのマシンで直接動かします（このツールの開発用）。
+ふだんは kaidoku-dev up を使ってください。
+Kubernetes v1.37 以降は、この方法では起動できません。kube-apiserver の --advertise-address が 127.0.0.1 になり、
+v1.37 以降の kube-apiserver はこのアドレスを使えないためです。`
+
+// runLocal は、コンテナを作らずに、ctx が終わるまで UI と API をこのマシンで配信する。
+func runLocal(ctx context.Context, args []string, stdout io.Writer) error {
 	opts, err := parseOptions(args, os.Stderr)
 	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
 		return err
 	}
 	ln, err := listenLoopback(opts.listen)
@@ -574,7 +560,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			log.Error("close", "err", closeErr)
 		}
 	}()
-	fmt.Fprintf(stdout, "UI と API: http://%s/\n", a.address)
+	fmt.Fprintf(stdout, "%s\nUI と API: http://%s/\n", localNotice, a.address)
 
 	errc := make(chan error, 1)
 	go func() { errc <- a.server.Serve(ln) }()
