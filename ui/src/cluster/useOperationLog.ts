@@ -3,7 +3,7 @@ import { useApi, useDropped, useEvents } from "../api/ApiProvider";
 import { readNotice, type FailureNotice } from "../api/failure";
 import type { GetOperationLogResponse } from "../gen/ui/v1/ui_pb";
 
-/** 操作が進行中のあいだ、ログを読み直す間隔（ミリ秒）。 */
+/** 操作か、残りの履歴のダウンロードが続いているあいだと、読み取りに失敗したときに、読み直す間隔（ミリ秒）。 */
 const pollInterval = 1000;
 
 /** 最後に始めたクラスタの操作の、いまの手順とログ。 */
@@ -15,8 +15,9 @@ export interface OperationLogState {
 }
 
 /**
- * 最後に始めたクラスタの操作の、いまの手順とログを返す。operation は進行中の操作（useRunningOperation）。開いたとき、operation が
- * 変わったとき、手順の進み具合が届いたとき、イベントが欠けたときに読む。operation が進行中のあいだは pollInterval ごとに読み直す。
+ * 最後に始めたクラスタの操作の、いまの手順とログと、残りの履歴のダウンロードの状態を返す。operation は進行中の操作
+ * （useRunningOperation）。開いたとき、operation が変わったとき、手順の進み具合が届いたとき、イベントが欠けたときに読む。操作か残りの履歴の
+ * ダウンロードが続いているあいだと、読み取りに失敗したときは、pollInterval ごとに読み直す。
  */
 export function useOperationLog(operation: string): OperationLogState {
   const { cluster } = useApi();
@@ -28,18 +29,18 @@ export function useOperationLog(operation: string): OperationLogState {
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const settle = (next: (before: OperationLogState) => OperationLogState) => {
+    const settle = (next: (before: OperationLogState) => OperationLogState, again: boolean) => {
       if (controller.signal.aborted) {
         return;
       }
       setState(next);
-      if (operation !== "") {
+      if (operation !== "" || again) {
         timer = setTimeout(reload, pollInterval);
       }
     };
     cluster.getOperationLog({}, { signal: controller.signal }).then(
-      (log) => settle(() => ({ log, failure: undefined })),
-      (err: unknown) => settle(({ log }) => ({ log, failure: readNotice("操作のログ", err) })),
+      (log) => settle(() => ({ log, failure: undefined }), log.running || log.histories.length > 0),
+      (err: unknown) => settle(({ log }) => ({ log, failure: readNotice("操作のログ", err) }), true),
     );
     return () => {
       controller.abort();

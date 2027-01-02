@@ -184,6 +184,21 @@ func IsMissingRepository(err error) bool {
 	return false
 }
 
+// IsDepthRefused は、err が、履歴の一部だけの取り込み（FetchDepth）をリモートが断った失敗かを返す。断るのは、履歴を区切って送れない
+// サーバー（dumb HTTP）と、ブランチやタグから直接指されていないコミットを送らない設定のサーバー。すべてのブランチとタグなら取り込める。
+func IsDepthRefused(err error) bool {
+	var ge *Error
+	if !errors.As(err, &ge) {
+		return false
+	}
+	for _, m := range []string{"does not support shallow", "not our ref", "unadvertised object"} {
+		if strings.Contains(ge.Stderr, m) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Error) Unwrap() error { return e.Err }
 
 // IsGitError は、err が git の失敗かを返す。

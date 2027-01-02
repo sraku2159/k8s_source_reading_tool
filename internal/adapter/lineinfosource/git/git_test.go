@@ -359,3 +359,35 @@ func TestParseMessage(t *testing.T) {
 		}
 	}
 }
+
+// 起動に使うバージョンだけを取り込んだクローンでは、足りない履歴を返さずに、まだそろっていないことを知らせる。
+func TestForLineBeforeTheHistoryIsDownloaded(t *testing.T) {
+	r, _ := standardRepo(t)
+	cacheDir, location := t.TempDir(), "file://"+r.dir
+	dir := gitrepo.CachePath(cacheDir, location)
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := gitrepo.InitBare(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	s, err := gitlineinfo.New(gitlineinfo.Config{CacheDir: cacheDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := domain.ResolvedSource{Spec: domain.SourceSpec{Location: location}, Commit: r.head(), RemoteURL: remote}
+	quiet := func(domain.CommandOutput) {}
+	for _, c := range []struct {
+		depth   int
+		wantErr error
+		want    int
+	}{{1, domain.ErrHistoryIncomplete, 0}, {gitrepo.AllHistory, nil, 3}} {
+		if err := gitrepo.FetchDepth(t.Context(), dir, location, c.depth, quiet, "+refs/heads/main:refs/heads/main"); err != nil {
+			t.Fatal(err)
+		}
+		info, err := s.ForLine(t.Context(), src, file, 4)
+		if !errors.Is(err, c.wantErr) || len(info.PullRequests) != c.want {
+			t.Errorf("with depth %d: %+v, %v; want %d PRs and %v", c.depth, info.PullRequests, err, c.want, c.wantErr)
+		}
+	}
+}

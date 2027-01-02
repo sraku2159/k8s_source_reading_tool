@@ -16,9 +16,13 @@ func gitCacheDir(env Env) string {
 // 参照先のリポジトリ: git。
 func init() {
 	sourceFetchers.Register("git", func(env Env) (port.SourceFetcher, error) {
-		if env.SourceOutput == nil {
-			return gitfetcher.New(gitCacheDir(env))
+		var options []gitfetcher.Option
+		if env.SourceOutput != nil {
+			options = append(options, gitfetcher.WithOutput(env.SourceOutput))
 		}
-		return gitfetcher.New(gitCacheDir(env), gitfetcher.WithOutput(env.SourceOutput))
+		if env.SourceHistory.Report != nil {
+			options = append(options, gitfetcher.WithLaterHistory(gitfetcher.LaterHistory(env.SourceHistory)))
+		}
+		return gitfetcher.New(gitCacheDir(env), options...)
 	})
 }

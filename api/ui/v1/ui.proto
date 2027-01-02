@@ -422,6 +422,21 @@ message GetOperationLogResponse {
   repeated OperationLogLine lines = 4;
   // dropped は、行数の上限を超えたので消した古い行の数。
   int32 dropped = 5;
+  // histories は、残りの履歴をまだダウンロードし終えていないリポジトリ。場所の順。操作が終わっても続く。
+  repeated HistoryDownload histories = 6;
+}
+
+// HistoryDownload は、起動に使うバージョンだけを先にダウンロードしたリポジトリの、残りの履歴のダウンロードの状態
+// （domain.HistoryDownload）。
+message HistoryDownload {
+  string location = 1;
+  // state は、waiting（操作が終わるのを待っている）、downloading、retrying（失敗したので retry_at にもう一度始める）のどれか。
+  string state = 2;
+  // output は、コマンドの最後の進み具合。まだ届いていなければ入れない。
+  CommandOutput output = 3;
+  // error と retry_at は、retrying のときの、失敗の理由と、次に始める時刻。
+  string error = 4;
+  google.protobuf.Timestamp retry_at = 5;
 }
 
 // OperationStep は、いまの手順の経過時間と、手順の中で動いているコマンドの最後の出力（usecase.OperationStep）。

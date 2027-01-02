@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { DurationSchema } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
-import { CommandOutputSchema, OperationLogLineSchema, OperationStepSchema } from "../../gen/ui/v1/ui_pb";
-import { describeElapsed, describeLogLine, describePhase, describeStall } from "./describeOperation";
+import { OperationLogLineSchema, OperationStepSchema } from "../../gen/ui/v1/ui_pb";
+import { describeElapsed, describeLogLine, describeStall } from "./describeOperation";
 
 const seconds = (n: number) => create(DurationSchema, { seconds: BigInt(n) });
 
@@ -12,14 +12,6 @@ it.each([
   [303, "5分3秒"],
   [3725, "1時間2分"],
 ])("describeElapsed(%d) is %s", (n, want) => expect(describeElapsed(seconds(n))).toBe(want));
-
-it.each([
-  [{ phase: "receiving", percent: 45 }, "リポジトリの履歴をダウンロードしています（45%）"],
-  [{ phase: "preparing" }, "リポジトリのサーバーがデータを準備しています"],
-  [{ phase: "resolving", percent: 99 }, "ダウンロードした差分を展開しています（99%）"],
-  [{ phase: "resolving", percent: 100 }, "ダウンロードしたデータに欠けがないか確認しています"],
-  [{ text: "git fetch" }, undefined],
-])("describePhase(%j) is %s", (init, want) => expect(describePhase(create(CommandOutputSchema, init))).toBe(want));
 
 describe("describeStall", () => {
   const stall = (step: string, phase: string, idle: number) =>

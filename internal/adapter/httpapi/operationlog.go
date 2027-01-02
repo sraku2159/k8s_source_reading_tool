@@ -15,7 +15,22 @@ import (
 
 // GetOperationLog は uiv1connect.ClusterServiceHandler を満たす。
 func (s *Server) GetOperationLog(context.Context, *connect.Request[uiv1.GetOperationLogRequest]) (*connect.Response[uiv1.GetOperationLogResponse], error) {
-	return connect.NewResponse(operationViewToProto(s.cluster.OperationLog.View())), nil
+	resp := operationViewToProto(s.cluster.OperationLog.View())
+	if s.cluster.Histories != nil {
+		resp.Histories = commonproto.Map(s.cluster.Histories.View(), historyDownloadToProto)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func historyDownloadToProto(d domain.HistoryDownload) *uiv1.HistoryDownload {
+	h := &uiv1.HistoryDownload{Location: d.Location, State: string(d.State), Error: validText(d.Error)}
+	if d.Output != nil {
+		h.Output = commandOutputToProto(*d.Output)
+	}
+	if !d.RetryAt.IsZero() {
+		h.RetryAt = commonproto.TimeToProto(d.RetryAt)
+	}
+	return h
 }
 
 func operationViewToProto(v usecase.OperationView) *uiv1.GetOperationLogResponse {

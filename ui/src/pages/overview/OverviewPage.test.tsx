@@ -1689,7 +1689,7 @@ describe("OverviewPage cluster controls", () => {
     expect(activity.textContent).toContain("この手順の経過時間: 5分12秒");
     expect(
       within(activity)
-        .getByRole("progressbar", { name: "リポジトリの履歴をダウンロードしています（45%）" })
+        .getByRole("progressbar", { name: "ダウンロードしています（45%）" })
         .getAttribute("aria-valuenow"),
     ).toBe("45");
     expect(within(activity).getByRole("alert", { name: "通信の警告" }).textContent).toMatch(
@@ -1708,6 +1708,27 @@ describe("OverviewPage cluster controls", () => {
     });
     expect(screen.queryByLabelText("手順")).toBeNull();
     expect(screen.getByRole("list", { name: "操作のログの行" })).toBeTruthy();
+  });
+
+  it("shows the download of the rest of the history after the operation, until it ends", async () => {
+    let histories = [
+      {
+        location: "https://example.com/k8s",
+        state: "downloading",
+        output: { text: "Receiving objects:  45%", phase: "receiving", percent: 45 },
+      },
+      { location: "https://example.com/etcd", state: "retrying", error: "HTTP 503" },
+    ];
+    open({ getOperationLog: () => ({ operation: "start", histories }) });
+    const section = await screen.findByRole("region", { name: "残りの変更履歴のダウンロード" });
+    const items = within(section).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("45");
+    expect(items[1].textContent).toContain("HTTP 503");
+    histories = [];
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "残りの変更履歴のダウンロード" })).toBeNull(), {
+      timeout: 3000,
+    });
   });
 
   it("links to the log of the running build", async () => {

@@ -1,6 +1,8 @@
 package usecase
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -53,6 +55,30 @@ func TestOperationLog(t *testing.T) {
 	l.Begin("stop")
 	if got, want := l.View(), (OperationView{Operation: "stop", Running: true}); !reflect.DeepEqual(got, want) {
 		t.Errorf("next operation: got %+v, want %+v", got, want)
+	}
+}
+
+func TestOperationLogWaitEnd(t *testing.T) {
+	l := NewOperationLog(time.Now)
+	if err := l.WaitEnd(t.Context()); err != nil {
+		t.Errorf("WaitEnd without an operation = %v", err)
+	}
+	l.Begin("start")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := l.WaitEnd(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("WaitEnd of a canceled context = %v, want context.Canceled", err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- l.WaitEnd(t.Context()) }()
+	select {
+	case err := <-ended:
+		t.Fatalf("WaitEnd returned %v in the operation", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	l.End()
+	if err := <-ended; err != nil {
+		t.Errorf("WaitEnd after the operation = %v", err)
 	}
 }
 

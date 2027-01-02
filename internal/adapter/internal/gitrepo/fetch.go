@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -29,16 +30,33 @@ const leftoverAge = 10 * time.Minute
 // 失敗にする。途中で終わった取り込みは、書きかけの pack（kubernetes では 1 GB を超える）を残す。それを、失敗したときと、次に取り込む前に
 // 消す。失敗したときは、Git と同じ *Error を返す。その Stderr には、進み具合の行を除いた標準エラー出力が入る。
 func Fetch(ctx context.Context, dir, location string, report func(domain.CommandOutput), refspecs ...string) error {
-	return fetch(ctx, dir, location, StallTimeout, report, refspecs...)
+	return fetch(ctx, dir, location, 0, StallTimeout, report, refspecs...)
 }
 
-func fetch(ctx context.Context, dir, location string, stall time.Duration, report func(domain.CommandOutput), refspecs ...string) error {
+// FetchDepth は、refspecs の指すものから depth 個のコミットまでの履歴だけを取り込む。それより古い履歴がないコミットは、クローンの
+// shallow というファイルに git が書く（HistoryMissing）。depth に AllHistory を渡すと、前に取り込まなかった履歴も、すべて取り込む。
+// それ以外は Fetch と同じ。
+func FetchDepth(ctx context.Context, dir, location string, depth int, report func(domain.CommandOutput), refspecs ...string) error {
+	return fetch(ctx, dir, location, depth, StallTimeout, report, refspecs...)
+}
+
+// AllHistory は、FetchDepth に渡すと、すべての履歴を取り込む。git が「無限」とみなす値で、履歴がそろっているクローンでも使える
+// （--unshallow は、そろっているとエラーになる）。
+const AllHistory = 1<<31 - 1
+
+func fetch(ctx context.Context, dir, location string, depth int, stall time.Duration, report func(domain.CommandOutput), refspecs ...string) error {
 	// --quiet を付けると、--progress があっても git は受信と展開の進み具合を書かない。location は「--」のあとに置き、オプションとして
 	// 解釈されないようにする。
-	args := append([]string{"fetch", "--progress", "--force", "--no-write-fetch-head", "--", location}, refspecs...)
+	args := []string{"fetch", "--progress", "--force", "--no-write-fetch-head"}
+	if depth > 0 {
+		args = append(args, "--depth="+strconv.Itoa(depth))
+	}
+	args = append(append(args, "--", location), refspecs...)
 	cmd := Command(ctx, dir, args...)
 	// 通信の速さがこの秒数のあいだ 1 バイト/秒を下回り続けたら、git が取り込みを失敗にする（git-config の http.lowSpeedLimit と http.lowSpeedTime）。
 	cmd.Env = append(cmd.Env, "GIT_HTTP_LOW_SPEED_LIMIT=1", "GIT_HTTP_LOW_SPEED_TIME="+strconv.Itoa(int(stall.Seconds())))
+	// git は、SIGTERM なら、書きかけの pack と shallow.lock を消してから終わる。SIGKILL では shallow.lock が残り、次の FetchDepth が失敗する。
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	// ctx が終わって git を止めても、通信をしている子プロセス（git-remote-https）は残り、標準エラー出力を開いたままにする。閉じるのを待ち
 	// 続けないように、1秒で切り上げる。
 	cmd.WaitDelay = time.Second
@@ -63,6 +81,9 @@ func fetch(ctx context.Context, dir, location string, stall time.Duration, repor
 		return nil
 	}
 	removeLeftovers(dir, func(name string, _ time.Time) bool { return !slices.Contains(others, name) })
+	if depth > 0 { // 1秒で終わらずに強制終了した git が残したとき
+		_ = os.Remove(filepath.Join(dir, shallowLock))
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

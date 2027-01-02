@@ -69,11 +69,12 @@ function show(
   file = "/src/kubernetes/pkg/controller/deployment/sync.go",
   line = 5,
   traceId = "",
+  cluster?: FakeServices["cluster"],
 ) {
   render(
     <UiProvider>
       <MemoryRouter>
-        <ApiProvider transport={createFakeTransport({ sources })}>
+        <ApiProvider transport={createFakeTransport({ sources, cluster })}>
           <SourceTraceContext value={traceId}>
             <SourcePane component="kube-controller-manager" file={file} line={line} />
           </SourceTraceContext>
@@ -351,6 +352,70 @@ describe("SourcePane", () => {
     const region = await screen.findByRole("region", { name: "5 行目について" });
     expect(await within(region).findByRole("list", { name: "この行を変更した PR" })).toBeTruthy();
     expect(within(region).getByText(note)).toBeTruthy();
+  });
+
+  describe("before the history is downloaded", () => {
+    const k8s = {
+      location: "https://github.com/kubernetes/kubernetes",
+      state: "downloading",
+      output: { phase: "receiving", percent: 45 },
+    };
+    const etcd = { location: "https://github.com/etcd-io/etcd", state: "retrying" };
+    /** complete が true になるまで、行を変更した PR を読めないソースを開く。 */
+    const open = async (complete: () => boolean, cluster: FakeServices["cluster"]) => {
+      const getLineInfo = () => {
+        if (!complete()) {
+          throw new ConnectError("no history yet", Code.FailedPrecondition, {
+            "Kaidoku-Domain-Error": "history-incomplete",
+          });
+        }
+        return { pullRequests: [{ number: 123n, title: "Add pod level resources" }] };
+      };
+      show(fakeSources({ getLineInfo }).service, undefined, undefined, undefined, cluster);
+      const region = await screen.findByRole("region", { name: "5 行目について" });
+      await within(region).findByText(
+        /^この行を変更した PR は、リポジトリの変更履歴をすべてダウンロードすると表示できます。/,
+      );
+      return region;
+    };
+    const findPullRequests = (region: HTMLElement) =>
+      within(region).findByRole("list", { name: "この行を変更した PR" }, { timeout: 3000 });
+
+    it("shows the downloads, and reads the pull requests when the one of the line ends", async () => {
+      let done = false;
+      const region = await open(() => done, {
+        getOperationLog: () => ({ histories: done ? [etcd] : [etcd, k8s] }),
+      });
+      expect((await within(region).findByRole("progressbar")).getAttribute("aria-valuenow")).toBe("45");
+      done = true;
+      expect(await findPullRequests(region)).toBeTruthy();
+    });
+
+    it("says when the download starts, if it is not running", async () => {
+      let running = true;
+      const region = await open(() => false, { getOperationLog: () => ({ operation: "start", running }) });
+      await within(region).findByText("残りの変更履歴のダウンロードは、いまのクラスタの操作が終わると始まります。");
+      running = false;
+      await within(region).findByText(
+        "残りの変更履歴のダウンロードは、次にクラスタを起動したあとに始まります。",
+        undefined,
+        { timeout: 3000 },
+      );
+    });
+
+    it("reads again after the state of the download could not be read", async () => {
+      let reads = 0;
+      const region = await open(() => reads > 1, {
+        getOperationLog: () => {
+          reads++;
+          if (reads === 1) {
+            throw new ConnectError("down", Code.Unavailable);
+          }
+          return {};
+        },
+      });
+      expect(await findPullRequests(region)).toBeTruthy();
+    });
   });
 
   it("shows the feature gates even when the pull requests cannot be read", async () => {

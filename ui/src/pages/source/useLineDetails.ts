@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
+import { domainErrorKind } from "../../api/failure";
 import { type Loadable, useFetched } from "../../api/loadable";
 import type { FeatureGate, GetLineInfoResponse } from "../../gen/ui/v1/ui_pb";
 import { describeSourceError } from "./source";
@@ -8,8 +9,13 @@ import { useSourceTrace } from "./sourceTrace";
 /** 周辺情報の1つの部分（行を変更した PR か、行の feature gate）の状態。 */
 export type Part<T> = Loadable<{ value: T }>;
 
+/** 行を変更した PR。リポジトリの残りの履歴をまだダウンロードしていなければ、historyMissing。 */
+export type LineInfo = { response: GetLineInfoResponse } | "historyMissing";
+
 export interface LineDetailsState {
-  info: Part<GetLineInfoResponse>;
+  info: Part<LineInfo>;
+  /** 行を変更した PR を読み直す。読み終わるまでは、前の結果を返す。 */
+  reloadInfo: () => void;
   gates: Part<FeatureGate[]>;
 }
 
@@ -24,10 +30,22 @@ export function useLineDetails(component: string, path: string, line: number): L
   const { sources } = useApi();
   const traceId = useSourceTrace();
   const key = `${traceId}\n${component}\n${path}\n${line}`;
+  const [tick, setTick] = useState(0);
+  const reloadInfo = useCallback(() => setTick((t) => t + 1), []);
   const fetchInfo = useCallback(
     (signal: AbortSignal) =>
-      sources.getLineInfo({ component, path, line: BigInt(line), traceId }, { signal }).then((value) => ({ value })),
-    [sources, component, path, line, traceId],
+      sources.getLineInfo({ component, path, line: BigInt(line), traceId }, { signal }).then(
+        (response): { value: LineInfo } => ({ value: { response } }),
+        (err: unknown): { value: LineInfo } => {
+          if (domainErrorKind(err) === "history-incomplete") {
+            return { value: "historyMissing" };
+          }
+          throw err;
+        },
+      ),
+    // tick が変わったら読み直す。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sources, component, path, line, traceId, tick],
   );
   const fetchGates = useCallback(
     (signal: AbortSignal) =>
@@ -36,5 +54,7 @@ export function useLineDetails(component: string, path: string, line: number): L
         .then((r) => ({ value: r.gates })),
     [sources, component, path, line, traceId],
   );
-  return { info: useFetched(key, fetchInfo, infoFailure), gates: useFetched(key, fetchGates, gatesFailure) };
+  const info = useFetched(key, fetchInfo, infoFailure);
+  const gates = useFetched(key, fetchGates, gatesFailure);
+  return { info, reloadInfo, gates };
 }

@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"time"
@@ -20,6 +21,8 @@ type OperationLog struct {
 
 	mu   sync.Mutex
 	view OperationView
+	// ended は、進行中の操作が終わると閉じる。進行中の操作がなければ nil。
+	ended chan struct{}
 	// stepAt は、いまの手順を始めた時刻。outputAt は、その手順で最後に出力が届いた時刻。
 	stepAt, outputAt time.Time
 }
@@ -66,6 +69,9 @@ func (l *OperationLog) Begin(operation string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.view = OperationView{Operation: operation, Running: true}
+	if l.ended == nil {
+		l.ended = make(chan struct{})
+	}
 }
 
 // End は、操作が終わったことを記録する。ログは、次の操作を始めるまで残す。
@@ -73,6 +79,26 @@ func (l *OperationLog) End() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.view.Running, l.view.Step = false, nil
+	if l.ended != nil {
+		close(l.ended)
+		l.ended = nil
+	}
+}
+
+// WaitEnd は、進行中の操作が終わるまで待つ。進行中の操作がなければ、すぐに戻る。先に ctx が終わったら、そのエラーを返す。
+func (l *OperationLog) WaitEnd(ctx context.Context) error {
+	l.mu.Lock()
+	ended := l.ended
+	l.mu.Unlock()
+	if ended == nil {
+		return ctx.Err()
+	}
+	select {
+	case <-ended:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Step は、手順の進み具合 e を記録する。

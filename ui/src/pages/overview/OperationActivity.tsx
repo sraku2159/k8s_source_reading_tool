@@ -1,17 +1,19 @@
 import { Alert, Anchor, Paper, Progress, Stack, Text } from "@mantine/core";
 import { useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
+import { describePhase } from "../../cluster/commandPhase";
+import { HistoryDownloads } from "../../cluster/HistoryDownloads";
 import type { OperationLogState } from "../../cluster/useOperationLog";
 import type { OperationLogLine, OperationStep } from "../../gen/ui/v1/ui_pb";
 import { FailureText } from "../../ui/FailureAlert";
 import { componentPagePath } from "../component/componentPageLinks";
 import { formatLogTime } from "../component/logLines";
-import { describeElapsed, describeLogLine, describePhase, describeStall } from "./describeOperation";
+import { describeElapsed, describeLogLine, describeStall } from "./describeOperation";
 
 /** スクロールの位置が一番下からこの幅（px）以内なら、一番下を表示しているとみなす。 */
 const bottomSlackPx = 8;
 
-/** 実行中の手順の経過時間、コマンドの進み具合、通信が止まっている可能性の警告と、操作のログ。 */
+/** 実行中の手順の経過時間、コマンドの進み具合、通信が止まっている可能性の警告、操作のログと、残りの履歴のダウンロード。 */
 export function OperationActivity({ state: { log, failure } }: { state: OperationLogState }) {
   return (
     <Stack gap="xs">
@@ -22,6 +24,18 @@ export function OperationActivity({ state: { log, failure } }: { state: Operatio
         </Text>
       ) : null}
       {log && log.lines.length > 0 ? <OperationLog lines={log.lines} dropped={log.dropped} /> : null}
+      {log && log.histories.length > 0 ? (
+        <Stack component="section" gap={4} maw={640} aria-label="残りの変更履歴のダウンロード">
+          <Text size="sm" fw={600}>
+            残りの変更履歴のダウンロード
+          </Text>
+          <Text size="sm" c="dimmed">
+            起動を早く始めるため、起動に使うバージョンのソースコードだけを先にダウンロードしました。リポジトリの残りの変更履歴は、バックグラウンドでダウンロードします。そのあいだもクラスタは使えます。ソースコードの行を変更した
+            PR は、ダウンロードが終わると表示できます。
+          </Text>
+          <HistoryDownloads histories={log.histories} />
+        </Stack>
+      ) : null}
     </Stack>
   );
 }
@@ -42,8 +56,7 @@ function StepActivity({ step }: { step: OperationStep }) {
       ) : null}
       {phase && progress?.step === "resolve-source" ? (
         <Text size="sm" c="dimmed">
-          初めて使うリポジトリでは、コミットの履歴をすべてダウンロードします。Kubernetes のリポジトリは 1 GB
-          を超えるので、回線によっては10分以上かかります。2回目からは、前回のあとに増えたコミットだけをダウンロードします。
+          初めて使うリポジトリでは、起動に使うバージョンのソースコードだけを先にダウンロードします。残りの変更履歴は、起動が終わってからバックグラウンドでダウンロードします。
         </Text>
       ) : null}
       {stall ? (
