@@ -4,7 +4,7 @@ import { Group as PanelGroup, Panel, Separator, usePanelRef } from "react-resiza
 import { goalBarHeight, headerHeight } from "./chrome";
 import { Glyph } from "./Glyph";
 import { actionIcons } from "./icons";
-import { createPreference } from "./preference";
+import { createPreference, type Preference } from "./preference";
 import { isWide, minSidePanelSize, parseSidePanelSize, sidePanelSizes } from "./sidePanel";
 import { useNarrowScreen } from "./useNarrowScreen";
 
@@ -18,11 +18,15 @@ const sideSize = { minSize: `${minSidePanelSize}%`, maxSize: `${sidePanelSizes.w
  * ブラウザに残す、横のパネルの大きさ。画面ごとに残し、さらに左右に並べたときと上下に並べたときで分ける（左右では幅の、
  * 上下では高さの割合になるため）。
  */
-const savedSize = (id: string, orientation: "horizontal" | "vertical") =>
-  createPreference<number>(`kaidoku-dev-side-panel:${id}:${orientation}`, {
-    parse: parseSidePanelSize,
-    format: String,
-  });
+function savedSize(id: string, orientation: "horizontal" | "vertical"): Preference<number> {
+  const key = `kaidoku-dev-side-panel:${id}:${orientation}`;
+  const saved = savedSizes.get(key) ?? createPreference<number>(key, { parse: parseSidePanelSize, format: String });
+  savedSizes.set(key, saved);
+  return saved;
+}
+
+/** savedSize が作ったもの。ブラウザに残せないときも、画面を移って戻ったときに同じ大きさにするため、作り直さずに使う。 */
+const savedSizes = new Map<string, Preference<number>>();
 
 /** 本文のいちばん狭い幅。 */
 const mainMinSize = "30%";

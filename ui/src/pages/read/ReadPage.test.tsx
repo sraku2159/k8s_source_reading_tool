@@ -220,6 +220,10 @@ describe("ReadPage", () => {
     fireEvent.keyDown(document.documentElement, { key: "j", code: "KeyJ" });
     await waitFor(() => expect(screen.queryByText("pkg/s2.go:1")).toBeNull());
     expect(filled()).toBe(false);
+    // ソースのあるステップに戻っても、押さなければ広げない。
+    fireEvent.keyDown(document.documentElement, { key: "k", code: "KeyK" });
+    await screen.findByText("pkg/s2.go:1");
+    expect(filled()).toBe(false);
   });
 
   it("has a resizable side panel whose variables tab shows the arguments and locals of the top frame", async () => {

@@ -42,10 +42,15 @@ export interface ExpandablePane {
 
 /**
  * ペインを広げられるようにする。available が false のあいだは広げない（中に元の大きさに戻すボタンがないときなど）。
+ * 広げている途中で false になったら元の大きさに戻し、true に戻ってもそのままにする。
  * 広げているあいだは、後ろに隠れた部品にキーボードで移らないようにし、Esc で元の大きさに戻す。
  */
 export function useExpandablePane(available = true): ExpandablePane {
   const [held, setHeld] = useState<number>();
+  // 広げられなくなったら、広げた状態も消す。残すと、また広げられるようになったときに、何も押さなくても広がってしまう。
+  if (!available && held !== undefined) {
+    setHeld(undefined);
+  }
   const expanded = available && held !== undefined;
   const node = useRef<HTMLElement>(null);
   const ref = useMergedRef(node, useFocusTrap(expanded));
