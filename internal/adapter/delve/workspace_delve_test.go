@@ -14,19 +14,29 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// etcd の v3.7 と同じに、リポジトリの下の server/ を go.work でビルドしたバイナリでも、リポジトリからの相対パスと行で
-// ブレークポイントを置け、スタックのファイルもリポジトリからの相対パスになる（#1073）。
-func TestDelveBreakpointInWorkspaceBuild(t *testing.T) {
-	if minor, err := delve.GoMinor(testGoToolchain); err != nil {
+// etcd と同じに、リポジトリの下の server/ を、隣の api/ のモジュールと一緒にビルドしたバイナリでも、リポジトリからの相対パスと行で
+// ブレークポイントを置け、スタックのファイルもリポジトリからの相対パスになる（#1073）。api/ の読み方は、go.work のある Go 1.18
+// からは etcd v3.7 と同じ go.work、その前は v3.6 以前と同じ replace にする。
+func TestDelveBreakpointInMultiModuleBuild(t *testing.T) {
+	minor, err := delve.GoMinor(testGoToolchain)
+	if err != nil {
 		t.Fatal(err)
-	} else if minor < 18 {
-		t.Skipf("%s has no go.work (Go 1.18 added it)", testGoToolchain)
+	}
+	// replace の相対パスは、Go 1.13 から入ったバイナリのビルドの情報から読む。server/ を別のモジュールにした etcd（v3.5 から）の
+	// ビルドには Go 1.16 以上が要るので、それより古い Go では確かめることがない。
+	if minor < 13 {
+		t.Logf("%s cannot build etcd with server/ as its own module", testGoToolchain)
+		return
+	}
+	goWork, replace := "go 1.18\n\nuse (\n\t./api\n\t./server\n)\n", ""
+	if minor < 18 {
+		goWork, replace = "", "\nreplace example.com/etcd/api => ../api\n"
 	}
 	repo := t.TempDir()
 	for name, src := range map[string]string{
-		"go.work":       "go 1.18\n\nuse (\n\t./api\n\t./server\n)\n",
-		"api/go.mod":    "module example.com/etcd/api\n\ngo 1.18\n",
-		"server/go.mod": "module example.com/etcd/server\n\ngo 1.18\n\nrequire example.com/etcd/api v1.0.0\n",
+		"go.work":       goWork,
+		"api/go.mod":    "module example.com/etcd/api\n\ngo 1.16\n",
+		"server/go.mod": "module example.com/etcd/server\n\ngo 1.16\n\nrequire example.com/etcd/api v1.0.0\n" + replace,
 		"api/api.go": `package api
 
 func Call(f func(string) int, s string) int {
@@ -58,6 +68,9 @@ func Txn(key string) int {
 }
 `,
 	} {
+		if src == "" {
+			continue
+		}
 		file := filepath.Join(repo, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
