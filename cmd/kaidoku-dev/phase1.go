@@ -151,6 +151,7 @@ func boxCommand(set domain.BoxSet, box domain.Box) []string {
 			"-credentials", container.CredentialsDir,
 			"-workdir", path.Join(sharedDir, backendBox),
 			"-kube-dir", path.Join(boxDir, "kube"),
+			"-secret-dir", path.Join(boxDir, "secrets"),
 			"-agent-port", strconv.Itoa(set.AgentPort),
 			"-build-box", buildBox,
 		}

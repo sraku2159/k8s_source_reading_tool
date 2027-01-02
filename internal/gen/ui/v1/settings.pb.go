@@ -13,6 +13,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -86,6 +87,63 @@ func (TraceRetentionSource) EnumDescriptor() ([]byte, []int) {
 	return file_ui_v1_settings_proto_rawDescGZIP(), []int{0}
 }
 
+// GitHubTokenSource は、使っている GitHub のトークンを、どこから渡したか。
+type GitHubTokenSource int32
+
+const (
+	// 知らせない。サーバーは返さない。
+	GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_UNSPECIFIED GitHubTokenSource = 0
+	// MISSING は、トークンがないこと。
+	GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_MISSING GitHubTokenSource = 1
+	// SAVED は、画面で保存したトークンを使っていること。
+	GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_SAVED GitHubTokenSource = 2
+	// ENV は、環境変数（KAIDOKU_GITHUB_TOKEN）のトークンを使っていること。画面で保存したものは使わない。
+	GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_ENV GitHubTokenSource = 3
+)
+
+// Enum value maps for GitHubTokenSource.
+var (
+	GitHubTokenSource_name = map[int32]string{
+		0: "GIT_HUB_TOKEN_SOURCE_UNSPECIFIED",
+		1: "GIT_HUB_TOKEN_SOURCE_MISSING",
+		2: "GIT_HUB_TOKEN_SOURCE_SAVED",
+		3: "GIT_HUB_TOKEN_SOURCE_ENV",
+	}
+	GitHubTokenSource_value = map[string]int32{
+		"GIT_HUB_TOKEN_SOURCE_UNSPECIFIED": 0,
+		"GIT_HUB_TOKEN_SOURCE_MISSING":     1,
+		"GIT_HUB_TOKEN_SOURCE_SAVED":       2,
+		"GIT_HUB_TOKEN_SOURCE_ENV":         3,
+	}
+)
+
+func (x GitHubTokenSource) Enum() *GitHubTokenSource {
+	p := new(GitHubTokenSource)
+	*p = x
+	return p
+}
+
+func (x GitHubTokenSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GitHubTokenSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_ui_v1_settings_proto_enumTypes[1].Descriptor()
+}
+
+func (GitHubTokenSource) Type() protoreflect.EnumType {
+	return &file_ui_v1_settings_proto_enumTypes[1]
+}
+
+func (x GitHubTokenSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GitHubTokenSource.Descriptor instead.
+func (GitHubTokenSource) EnumDescriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{1}
+}
+
 type GetToolSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -125,6 +183,7 @@ func (*GetToolSettingsRequest) Descriptor() ([]byte, []int) {
 type GetToolSettingsResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	TraceRetention *TraceRetentionSetting `protobuf:"bytes,1,opt,name=trace_retention,json=traceRetention,proto3" json:"trace_retention,omitempty"`
+	GithubToken    *GitHubTokenSetting    `protobuf:"bytes,2,opt,name=github_token,json=githubToken,proto3" json:"github_token,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -162,6 +221,13 @@ func (*GetToolSettingsResponse) Descriptor() ([]byte, []int) {
 func (x *GetToolSettingsResponse) GetTraceRetention() *TraceRetentionSetting {
 	if x != nil {
 		return x.TraceRetention
+	}
+	return nil
+}
+
+func (x *GetToolSettingsResponse) GetGithubToken() *GitHubTokenSetting {
+	if x != nil {
+		return x.GithubToken
 	}
 	return nil
 }
@@ -552,14 +618,330 @@ func (x *FailedTraceDeletion) GetError() string {
 	return ""
 }
 
+// GitHubTokenSetting は、PR の本文から KEP を調べるのに使う GitHub のトークンの設定（usecase.AccessTokenStatus）。トークンの値は載せない。
+type GitHubTokenSetting struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Source GitHubTokenSource      `protobuf:"varint,1,opt,name=source,proto3,enum=kaidoku.ui.v1.GitHubTokenSource" json:"source,omitempty"`
+	// saved_at は、画面でトークンを保存した時刻。保存していないか、読めなければ載せない。source が ENV でも、保存していれば載せる。
+	SavedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
+	// problem は、保存したトークンを読めない理由。読めていれば空。
+	Problem       string `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubTokenSetting) Reset() {
+	*x = GitHubTokenSetting{}
+	mi := &file_ui_v1_settings_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubTokenSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubTokenSetting) ProtoMessage() {}
+
+func (x *GitHubTokenSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubTokenSetting.ProtoReflect.Descriptor instead.
+func (*GitHubTokenSetting) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GitHubTokenSetting) GetSource() GitHubTokenSource {
+	if x != nil {
+		return x.Source
+	}
+	return GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_UNSPECIFIED
+}
+
+func (x *GitHubTokenSetting) GetSavedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SavedAt
+	}
+	return nil
+}
+
+func (x *GitHubTokenSetting) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
+type SetGitHubTokenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// token は、GitHub のトークン。前後の空白は除く。応答、エラー、ログには出さない。
+	Token         string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGitHubTokenRequest) Reset() {
+	*x = SetGitHubTokenRequest{}
+	mi := &file_ui_v1_settings_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGitHubTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGitHubTokenRequest) ProtoMessage() {}
+
+func (x *SetGitHubTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGitHubTokenRequest.ProtoReflect.Descriptor instead.
+func (*SetGitHubTokenRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SetGitHubTokenRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type SetGitHubTokenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGitHubTokenResponse) Reset() {
+	*x = SetGitHubTokenResponse{}
+	mi := &file_ui_v1_settings_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGitHubTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGitHubTokenResponse) ProtoMessage() {}
+
+func (x *SetGitHubTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGitHubTokenResponse.ProtoReflect.Descriptor instead.
+func (*SetGitHubTokenResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{10}
+}
+
+type DeleteGitHubTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteGitHubTokenRequest) Reset() {
+	*x = DeleteGitHubTokenRequest{}
+	mi := &file_ui_v1_settings_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteGitHubTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteGitHubTokenRequest) ProtoMessage() {}
+
+func (x *DeleteGitHubTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteGitHubTokenRequest.ProtoReflect.Descriptor instead.
+func (*DeleteGitHubTokenRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{11}
+}
+
+type DeleteGitHubTokenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteGitHubTokenResponse) Reset() {
+	*x = DeleteGitHubTokenResponse{}
+	mi := &file_ui_v1_settings_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteGitHubTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteGitHubTokenResponse) ProtoMessage() {}
+
+func (x *DeleteGitHubTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteGitHubTokenResponse.ProtoReflect.Descriptor instead.
+func (*DeleteGitHubTokenResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{12}
+}
+
+type CheckGitHubTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckGitHubTokenRequest) Reset() {
+	*x = CheckGitHubTokenRequest{}
+	mi := &file_ui_v1_settings_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckGitHubTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckGitHubTokenRequest) ProtoMessage() {}
+
+func (x *CheckGitHubTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckGitHubTokenRequest.ProtoReflect.Descriptor instead.
+func (*CheckGitHubTokenRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{13}
+}
+
+type CheckGitHubTokenResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// rejected は、GitHub がトークンを受け付けなかったこと（期限切れ、取り消し、打ち間違い）。ほかの項目は空。
+	Rejected bool `protobuf:"varint,1,opt,name=rejected,proto3" json:"rejected,omitempty"`
+	// login は、トークンのユーザーの名前。
+	Login string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
+	// scopes は、classic のトークンに付いている権限。付いていないか、fine-grained のトークンなら空。
+	Scopes        []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckGitHubTokenResponse) Reset() {
+	*x = CheckGitHubTokenResponse{}
+	mi := &file_ui_v1_settings_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckGitHubTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckGitHubTokenResponse) ProtoMessage() {}
+
+func (x *CheckGitHubTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckGitHubTokenResponse.ProtoReflect.Descriptor instead.
+func (*CheckGitHubTokenResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CheckGitHubTokenResponse) GetRejected() bool {
+	if x != nil {
+		return x.Rejected
+	}
+	return false
+}
+
+func (x *CheckGitHubTokenResponse) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *CheckGitHubTokenResponse) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
 var File_ui_v1_settings_proto protoreflect.FileDescriptor
 
 const file_ui_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x14ui/v1/settings.proto\x12\rkaidoku.ui.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x0eui/v1/ui.proto\"\x18\n" +
-	"\x16GetToolSettingsRequest\"h\n" +
+	"\x14ui/v1/settings.proto\x12\rkaidoku.ui.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x0eui/v1/ui.proto\"\x18\n" +
+	"\x16GetToolSettingsRequest\"\xae\x01\n" +
 	"\x17GetToolSettingsResponse\x12M\n" +
-	"\x0ftrace_retention\x18\x01 \x01(\v2$.kaidoku.ui.v1.TraceRetentionSettingR\x0etraceRetention\"\xea\x02\n" +
+	"\x0ftrace_retention\x18\x01 \x01(\v2$.kaidoku.ui.v1.TraceRetentionSettingR\x0etraceRetention\x12D\n" +
+	"\fgithub_token\x18\x02 \x01(\v2!.kaidoku.ui.v1.GitHubTokenSettingR\vgithubToken\"\xea\x02\n" +
 	"\x15TraceRetentionSetting\x12/\n" +
 	"\x05after\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x05after\x12;\n" +
 	"\x06source\x18\x02 \x01(\x0e2#.kaidoku.ui.v1.TraceRetentionSourceR\x06source\x12/\n" +
@@ -586,17 +968,39 @@ const file_ui_v1_settings_proto_rawDesc = "" +
 	"\x06failed\x18\x02 \x03(\v2\".kaidoku.ui.v1.FailedTraceDeletionR\x06failed\"F\n" +
 	"\x13FailedTraceDeletion\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error*\xce\x01\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\x9f\x01\n" +
+	"\x12GitHubTokenSetting\x128\n" +
+	"\x06source\x18\x01 \x01(\x0e2 .kaidoku.ui.v1.GitHubTokenSourceR\x06source\x125\n" +
+	"\bsaved_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\asavedAt\x12\x18\n" +
+	"\aproblem\x18\x03 \x01(\tR\aproblem\"2\n" +
+	"\x15SetGitHubTokenRequest\x12\x19\n" +
+	"\x05token\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05token\"\x18\n" +
+	"\x16SetGitHubTokenResponse\"\x1a\n" +
+	"\x18DeleteGitHubTokenRequest\"\x1b\n" +
+	"\x19DeleteGitHubTokenResponse\"\x19\n" +
+	"\x17CheckGitHubTokenRequest\"d\n" +
+	"\x18CheckGitHubTokenResponse\x12\x1a\n" +
+	"\brejected\x18\x01 \x01(\bR\brejected\x12\x14\n" +
+	"\x05login\x18\x02 \x01(\tR\x05login\x12\x16\n" +
+	"\x06scopes\x18\x03 \x03(\tR\x06scopes*\xce\x01\n" +
 	"\x14TraceRetentionSource\x12&\n" +
 	"\"TRACE_RETENTION_SOURCE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eTRACE_RETENTION_SOURCE_DEFAULT\x10\x01\x12 \n" +
 	"\x1cTRACE_RETENTION_SOURCE_SAVED\x10\x02\x12!\n" +
 	"\x1dTRACE_RETENTION_SOURCE_OPTION\x10\x03\x12%\n" +
-	"!TRACE_RETENTION_SOURCE_UNREADABLE\x10\x042\xd3\x02\n" +
+	"!TRACE_RETENTION_SOURCE_UNREADABLE\x10\x04*\x99\x01\n" +
+	"\x11GitHubTokenSource\x12$\n" +
+	" GIT_HUB_TOKEN_SOURCE_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cGIT_HUB_TOKEN_SOURCE_MISSING\x10\x01\x12\x1e\n" +
+	"\x1aGIT_HUB_TOKEN_SOURCE_SAVED\x10\x02\x12\x1c\n" +
+	"\x18GIT_HUB_TOKEN_SOURCE_ENV\x10\x032\xff\x04\n" +
 	"\x13ToolSettingsService\x12`\n" +
 	"\x0fGetToolSettings\x12%.kaidoku.ui.v1.GetToolSettingsRequest\x1a&.kaidoku.ui.v1.GetToolSettingsResponse\x12r\n" +
 	"\x15PreviewTraceRetention\x12+.kaidoku.ui.v1.PreviewTraceRetentionRequest\x1a,.kaidoku.ui.v1.PreviewTraceRetentionResponse\x12f\n" +
-	"\x11SetTraceRetention\x12'.kaidoku.ui.v1.SetTraceRetentionRequest\x1a(.kaidoku.ui.v1.SetTraceRetentionResponseB\xbe\x01\n" +
+	"\x11SetTraceRetention\x12'.kaidoku.ui.v1.SetTraceRetentionRequest\x1a(.kaidoku.ui.v1.SetTraceRetentionResponse\x12]\n" +
+	"\x0eSetGitHubToken\x12$.kaidoku.ui.v1.SetGitHubTokenRequest\x1a%.kaidoku.ui.v1.SetGitHubTokenResponse\x12f\n" +
+	"\x11DeleteGitHubToken\x12'.kaidoku.ui.v1.DeleteGitHubTokenRequest\x1a(.kaidoku.ui.v1.DeleteGitHubTokenResponse\x12c\n" +
+	"\x10CheckGitHubToken\x12&.kaidoku.ui.v1.CheckGitHubTokenRequest\x1a'.kaidoku.ui.v1.CheckGitHubTokenResponseB\xbe\x01\n" +
 	"\x11com.kaidoku.ui.v1B\rSettingsProtoP\x01ZDgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1;uiv1\xa2\x02\x03KUX\xaa\x02\rKaidoku.Ui.V1\xca\x02\rKaidoku\\Ui\\V1\xe2\x02\x19Kaidoku\\Ui\\V1\\GPBMetadata\xea\x02\x0fKaidoku::Ui::V1b\x06proto3"
 
 var (
@@ -611,47 +1015,65 @@ func file_ui_v1_settings_proto_rawDescGZIP() []byte {
 	return file_ui_v1_settings_proto_rawDescData
 }
 
-var file_ui_v1_settings_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ui_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_ui_v1_settings_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_ui_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_ui_v1_settings_proto_goTypes = []any{
 	(TraceRetentionSource)(0),             // 0: kaidoku.ui.v1.TraceRetentionSource
-	(*GetToolSettingsRequest)(nil),        // 1: kaidoku.ui.v1.GetToolSettingsRequest
-	(*GetToolSettingsResponse)(nil),       // 2: kaidoku.ui.v1.GetToolSettingsResponse
-	(*TraceRetentionSetting)(nil),         // 3: kaidoku.ui.v1.TraceRetentionSetting
-	(*PreviewTraceRetentionRequest)(nil),  // 4: kaidoku.ui.v1.PreviewTraceRetentionRequest
-	(*PreviewTraceRetentionResponse)(nil), // 5: kaidoku.ui.v1.PreviewTraceRetentionResponse
-	(*SetTraceRetentionRequest)(nil),      // 6: kaidoku.ui.v1.SetTraceRetentionRequest
-	(*SetTraceRetentionResponse)(nil),     // 7: kaidoku.ui.v1.SetTraceRetentionResponse
-	(*FailedTraceDeletion)(nil),           // 8: kaidoku.ui.v1.FailedTraceDeletion
-	(*durationpb.Duration)(nil),           // 9: google.protobuf.Duration
-	(*TraceSummary)(nil),                  // 10: kaidoku.ui.v1.TraceSummary
-	(*Unreadable)(nil),                    // 11: kaidoku.ui.v1.Unreadable
+	(GitHubTokenSource)(0),                // 1: kaidoku.ui.v1.GitHubTokenSource
+	(*GetToolSettingsRequest)(nil),        // 2: kaidoku.ui.v1.GetToolSettingsRequest
+	(*GetToolSettingsResponse)(nil),       // 3: kaidoku.ui.v1.GetToolSettingsResponse
+	(*TraceRetentionSetting)(nil),         // 4: kaidoku.ui.v1.TraceRetentionSetting
+	(*PreviewTraceRetentionRequest)(nil),  // 5: kaidoku.ui.v1.PreviewTraceRetentionRequest
+	(*PreviewTraceRetentionResponse)(nil), // 6: kaidoku.ui.v1.PreviewTraceRetentionResponse
+	(*SetTraceRetentionRequest)(nil),      // 7: kaidoku.ui.v1.SetTraceRetentionRequest
+	(*SetTraceRetentionResponse)(nil),     // 8: kaidoku.ui.v1.SetTraceRetentionResponse
+	(*FailedTraceDeletion)(nil),           // 9: kaidoku.ui.v1.FailedTraceDeletion
+	(*GitHubTokenSetting)(nil),            // 10: kaidoku.ui.v1.GitHubTokenSetting
+	(*SetGitHubTokenRequest)(nil),         // 11: kaidoku.ui.v1.SetGitHubTokenRequest
+	(*SetGitHubTokenResponse)(nil),        // 12: kaidoku.ui.v1.SetGitHubTokenResponse
+	(*DeleteGitHubTokenRequest)(nil),      // 13: kaidoku.ui.v1.DeleteGitHubTokenRequest
+	(*DeleteGitHubTokenResponse)(nil),     // 14: kaidoku.ui.v1.DeleteGitHubTokenResponse
+	(*CheckGitHubTokenRequest)(nil),       // 15: kaidoku.ui.v1.CheckGitHubTokenRequest
+	(*CheckGitHubTokenResponse)(nil),      // 16: kaidoku.ui.v1.CheckGitHubTokenResponse
+	(*durationpb.Duration)(nil),           // 17: google.protobuf.Duration
+	(*TraceSummary)(nil),                  // 18: kaidoku.ui.v1.TraceSummary
+	(*Unreadable)(nil),                    // 19: kaidoku.ui.v1.Unreadable
+	(*timestamppb.Timestamp)(nil),         // 20: google.protobuf.Timestamp
 }
 var file_ui_v1_settings_proto_depIdxs = []int32{
-	3,  // 0: kaidoku.ui.v1.GetToolSettingsResponse.trace_retention:type_name -> kaidoku.ui.v1.TraceRetentionSetting
-	9,  // 1: kaidoku.ui.v1.TraceRetentionSetting.after:type_name -> google.protobuf.Duration
-	0,  // 2: kaidoku.ui.v1.TraceRetentionSetting.source:type_name -> kaidoku.ui.v1.TraceRetentionSource
-	9,  // 3: kaidoku.ui.v1.TraceRetentionSetting.saved:type_name -> google.protobuf.Duration
-	9,  // 4: kaidoku.ui.v1.TraceRetentionSetting.default_after:type_name -> google.protobuf.Duration
-	9,  // 5: kaidoku.ui.v1.TraceRetentionSetting.min:type_name -> google.protobuf.Duration
-	9,  // 6: kaidoku.ui.v1.TraceRetentionSetting.max:type_name -> google.protobuf.Duration
-	9,  // 7: kaidoku.ui.v1.PreviewTraceRetentionRequest.after:type_name -> google.protobuf.Duration
-	9,  // 8: kaidoku.ui.v1.PreviewTraceRetentionResponse.after:type_name -> google.protobuf.Duration
-	10, // 9: kaidoku.ui.v1.PreviewTraceRetentionResponse.expired:type_name -> kaidoku.ui.v1.TraceSummary
-	11, // 10: kaidoku.ui.v1.PreviewTraceRetentionResponse.unreadable:type_name -> kaidoku.ui.v1.Unreadable
-	9,  // 11: kaidoku.ui.v1.SetTraceRetentionRequest.after:type_name -> google.protobuf.Duration
-	8,  // 12: kaidoku.ui.v1.SetTraceRetentionResponse.failed:type_name -> kaidoku.ui.v1.FailedTraceDeletion
-	1,  // 13: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:input_type -> kaidoku.ui.v1.GetToolSettingsRequest
-	4,  // 14: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:input_type -> kaidoku.ui.v1.PreviewTraceRetentionRequest
-	6,  // 15: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:input_type -> kaidoku.ui.v1.SetTraceRetentionRequest
-	2,  // 16: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:output_type -> kaidoku.ui.v1.GetToolSettingsResponse
-	5,  // 17: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:output_type -> kaidoku.ui.v1.PreviewTraceRetentionResponse
-	7,  // 18: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:output_type -> kaidoku.ui.v1.SetTraceRetentionResponse
-	16, // [16:19] is the sub-list for method output_type
-	13, // [13:16] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	4,  // 0: kaidoku.ui.v1.GetToolSettingsResponse.trace_retention:type_name -> kaidoku.ui.v1.TraceRetentionSetting
+	10, // 1: kaidoku.ui.v1.GetToolSettingsResponse.github_token:type_name -> kaidoku.ui.v1.GitHubTokenSetting
+	17, // 2: kaidoku.ui.v1.TraceRetentionSetting.after:type_name -> google.protobuf.Duration
+	0,  // 3: kaidoku.ui.v1.TraceRetentionSetting.source:type_name -> kaidoku.ui.v1.TraceRetentionSource
+	17, // 4: kaidoku.ui.v1.TraceRetentionSetting.saved:type_name -> google.protobuf.Duration
+	17, // 5: kaidoku.ui.v1.TraceRetentionSetting.default_after:type_name -> google.protobuf.Duration
+	17, // 6: kaidoku.ui.v1.TraceRetentionSetting.min:type_name -> google.protobuf.Duration
+	17, // 7: kaidoku.ui.v1.TraceRetentionSetting.max:type_name -> google.protobuf.Duration
+	17, // 8: kaidoku.ui.v1.PreviewTraceRetentionRequest.after:type_name -> google.protobuf.Duration
+	17, // 9: kaidoku.ui.v1.PreviewTraceRetentionResponse.after:type_name -> google.protobuf.Duration
+	18, // 10: kaidoku.ui.v1.PreviewTraceRetentionResponse.expired:type_name -> kaidoku.ui.v1.TraceSummary
+	19, // 11: kaidoku.ui.v1.PreviewTraceRetentionResponse.unreadable:type_name -> kaidoku.ui.v1.Unreadable
+	17, // 12: kaidoku.ui.v1.SetTraceRetentionRequest.after:type_name -> google.protobuf.Duration
+	9,  // 13: kaidoku.ui.v1.SetTraceRetentionResponse.failed:type_name -> kaidoku.ui.v1.FailedTraceDeletion
+	1,  // 14: kaidoku.ui.v1.GitHubTokenSetting.source:type_name -> kaidoku.ui.v1.GitHubTokenSource
+	20, // 15: kaidoku.ui.v1.GitHubTokenSetting.saved_at:type_name -> google.protobuf.Timestamp
+	2,  // 16: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:input_type -> kaidoku.ui.v1.GetToolSettingsRequest
+	5,  // 17: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:input_type -> kaidoku.ui.v1.PreviewTraceRetentionRequest
+	7,  // 18: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:input_type -> kaidoku.ui.v1.SetTraceRetentionRequest
+	11, // 19: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:input_type -> kaidoku.ui.v1.SetGitHubTokenRequest
+	13, // 20: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:input_type -> kaidoku.ui.v1.DeleteGitHubTokenRequest
+	15, // 21: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:input_type -> kaidoku.ui.v1.CheckGitHubTokenRequest
+	3,  // 22: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:output_type -> kaidoku.ui.v1.GetToolSettingsResponse
+	6,  // 23: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:output_type -> kaidoku.ui.v1.PreviewTraceRetentionResponse
+	8,  // 24: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:output_type -> kaidoku.ui.v1.SetTraceRetentionResponse
+	12, // 25: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:output_type -> kaidoku.ui.v1.SetGitHubTokenResponse
+	14, // 26: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:output_type -> kaidoku.ui.v1.DeleteGitHubTokenResponse
+	16, // 27: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:output_type -> kaidoku.ui.v1.CheckGitHubTokenResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_ui_v1_settings_proto_init() }
@@ -665,8 +1087,8 @@ func file_ui_v1_settings_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ui_v1_settings_proto_rawDesc), len(file_ui_v1_settings_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   8,
+			NumEnums:      2,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

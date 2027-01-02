@@ -49,14 +49,15 @@ type Details interface {
 type Config struct {
 	// CacheDir は、取得の実装（sourcefetcher/git）がクローンを置くディレクトリ（絶対パス）。
 	CacheDir string
-	// Details は、PR の本文から KEP を引く取得元。nil なら KEP を添えず、LineInfo.KEPsSkipped で知らせる。
-	Details Details
+	// Details は、PR の本文から KEP を引く取得元を返す。トークンは動いているあいだに変わるので、行を調べるたびに呼ぶ。Details が
+	// nil か、nil を返せば、KEP を添えず、LineInfo.KEPsSkipped で知らせる。
+	Details func() (Details, error)
 }
 
 // Source は port.LineInfoSource を手元の git の履歴で満たす。
 type Source struct {
 	cacheDir string
-	details  Details
+	details  func() (Details, error)
 }
 
 var _ port.LineInfoSource = (*Source)(nil)
@@ -66,7 +67,11 @@ func New(cfg Config) (*Source, error) {
 	if !filepath.IsAbs(cfg.CacheDir) {
 		return nil, fmt.Errorf("git line info source: cache directory %q is not an absolute path: %w", cfg.CacheDir, domain.ErrInvalidPath)
 	}
-	return &Source{cacheDir: filepath.Clean(cfg.CacheDir), details: cfg.Details}, nil
+	details := cfg.Details
+	if details == nil {
+		details = func() (Details, error) { return nil, nil }
+	}
+	return &Source{cacheDir: filepath.Clean(cfg.CacheDir), details: details}, nil
 }
 
 // ForLine は port.LineInfoSource を満たす。src.RemoteURL は GitHub のリポジトリ（PR の URL を作るのに使う）、
@@ -92,12 +97,16 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 	if err != nil {
 		return domain.LineInfo{}, err
 	}
-	if s.details != nil && len(prs) > 0 {
+	details, err := s.details()
+	if err != nil {
+		return domain.LineInfo{}, fmt.Errorf("git line info source: pull request details: %w", err)
+	}
+	if details != nil && len(prs) > 0 {
 		numbers := make([]int, len(prs))
 		for i, pr := range prs {
 			numbers[i] = pr.Number
 		}
-		got, err := s.details.PullRequests(ctx, web, numbers)
+		got, err := details.PullRequests(ctx, web, numbers)
 		if err != nil {
 			return domain.LineInfo{}, fmt.Errorf("git line info source: pull request details: %w", err)
 		}
@@ -118,7 +127,7 @@ func (s *Source) ForLine(ctx context.Context, src domain.ResolvedSource, path st
 			prs[i].KEPs = d.KEPs
 		}
 	}
-	return domain.LineInfo{PullRequests: prs, KEPsSkipped: s.details == nil && len(prs) > 0}, nil
+	return domain.LineInfo{PullRequests: prs, KEPsSkipped: details == nil && len(prs) > 0}, nil
 }
 
 // record と field は、git log の出力の区切り。コミットのメッセージには現れない制御文字を使う。引数に NUL は

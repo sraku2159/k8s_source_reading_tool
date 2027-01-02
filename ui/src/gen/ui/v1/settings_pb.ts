@@ -7,8 +7,8 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Duration } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_duration } from "@bufbuild/protobuf/wkt";
+import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { TraceSummary, Unreadable } from "./ui_pb";
 import { file_ui_v1_ui } from "./ui_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ui/v1/settings.proto.
  */
 export const file_ui_v1_settings: GenFile = /*@__PURE__*/
-  fileDesc("ChR1aS92MS9zZXR0aW5ncy5wcm90bxINa2FpZG9rdS51aS52MSIYChZHZXRUb29sU2V0dGluZ3NSZXF1ZXN0IlgKF0dldFRvb2xTZXR0aW5nc1Jlc3BvbnNlEj0KD3RyYWNlX3JldGVudGlvbhgBIAEoCzIkLmthaWRva3UudWkudjEuVHJhY2VSZXRlbnRpb25TZXR0aW5nIrMCChVUcmFjZVJldGVudGlvblNldHRpbmcSKAoFYWZ0ZXIYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SMwoGc291cmNlGAIgASgOMiMua2FpZG9rdS51aS52MS5UcmFjZVJldGVudGlvblNvdXJjZRIoCgVzYXZlZBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIPCgdwcm9ibGVtGAQgASgJEjAKDWRlZmF1bHRfYWZ0ZXIYBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SJgoDbWluGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKA21heBgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJIChxQcmV2aWV3VHJhY2VSZXRlbnRpb25SZXF1ZXN0EigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uItMBCh1QcmV2aWV3VHJhY2VSZXRlbnRpb25SZXNwb25zZRIoCgVhZnRlchgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIsCgdleHBpcmVkGAIgAygLMhsua2FpZG9rdS51aS52MS5UcmFjZVN1bW1hcnkSFQoNcGVuZGluZ19jb3VudBgDIAEoBRIUCgxsaW5rZWRfY291bnQYBCABKAUSLQoKdW5yZWFkYWJsZRgFIAMoCzIZLmthaWRva3UudWkudjEuVW5yZWFkYWJsZSJhChhTZXRUcmFjZVJldGVudGlvblJlcXVlc3QSKAoFYWZ0ZXIYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SGwoTY29uZmlybWVkX3RyYWNlX2lkcxgCIAMoCSJqChlTZXRUcmFjZVJldGVudGlvblJlc3BvbnNlEhkKEWRlbGV0ZWRfdHJhY2VfaWRzGAEgAygJEjIKBmZhaWxlZBgCIAMoCzIiLmthaWRva3UudWkudjEuRmFpbGVkVHJhY2VEZWxldGlvbiI2ChNGYWlsZWRUcmFjZURlbGV0aW9uEhAKCHRyYWNlX2lkGAEgASgJEg0KBWVycm9yGAIgASgJKs4BChRUcmFjZVJldGVudGlvblNvdXJjZRImCiJUUkFDRV9SRVRFTlRJT05fU09VUkNFX1VOU1BFQ0lGSUVEEAASIgoeVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9ERUZBVUxUEAESIAocVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9TQVZFRBACEiEKHVRSQUNFX1JFVEVOVElPTl9TT1VSQ0VfT1BUSU9OEAMSJQohVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9VTlJFQURBQkxFEAQy0wIKE1Rvb2xTZXR0aW5nc1NlcnZpY2USYAoPR2V0VG9vbFNldHRpbmdzEiUua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXF1ZXN0GiYua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXNwb25zZRJyChVQcmV2aWV3VHJhY2VSZXRlbnRpb24SKy5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlcXVlc3QaLC5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlc3BvbnNlEmYKEVNldFRyYWNlUmV0ZW50aW9uEicua2FpZG9rdS51aS52MS5TZXRUcmFjZVJldGVudGlvblJlcXVlc3QaKC5rYWlkb2t1LnVpLnYxLlNldFRyYWNlUmV0ZW50aW9uUmVzcG9uc2VCvgEKEWNvbS5rYWlkb2t1LnVpLnYxQg1TZXR0aW5nc1Byb3RvUAFaRGdpdGh1Yi5jb20vc3Jha3UyMTU5L2s4c19zb3VyY2VfcmVhZGluZ190b29sL2ludGVybmFsL2dlbi91aS92MTt1aXYxogIDS1VYqgINS2FpZG9rdS5VaS5WMcoCDUthaWRva3VcVWlcVjHiAhlLYWlkb2t1XFVpXFYxXEdQQk1ldGFkYXRh6gIPS2FpZG9rdTo6VWk6OlYxYgZwcm90bzM", [file_google_protobuf_duration, file_ui_v1_ui]);
+  fileDesc("ChR1aS92MS9zZXR0aW5ncy5wcm90bxINa2FpZG9rdS51aS52MSIYChZHZXRUb29sU2V0dGluZ3NSZXF1ZXN0IpEBChdHZXRUb29sU2V0dGluZ3NSZXNwb25zZRI9Cg90cmFjZV9yZXRlbnRpb24YASABKAsyJC5rYWlkb2t1LnVpLnYxLlRyYWNlUmV0ZW50aW9uU2V0dGluZxI3CgxnaXRodWJfdG9rZW4YAiABKAsyIS5rYWlkb2t1LnVpLnYxLkdpdEh1YlRva2VuU2V0dGluZyKzAgoVVHJhY2VSZXRlbnRpb25TZXR0aW5nEigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjMKBnNvdXJjZRgCIAEoDjIjLmthaWRva3UudWkudjEuVHJhY2VSZXRlbnRpb25Tb3VyY2USKAoFc2F2ZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDwoHcHJvYmxlbRgEIAEoCRIwCg1kZWZhdWx0X2FmdGVyGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKA21pbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhImCgNtYXgYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iSAocUHJldmlld1RyYWNlUmV0ZW50aW9uUmVxdWVzdBIoCgVhZnRlchgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiLTAQodUHJldmlld1RyYWNlUmV0ZW50aW9uUmVzcG9uc2USKAoFYWZ0ZXIYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SLAoHZXhwaXJlZBgCIAMoCzIbLmthaWRva3UudWkudjEuVHJhY2VTdW1tYXJ5EhUKDXBlbmRpbmdfY291bnQYAyABKAUSFAoMbGlua2VkX2NvdW50GAQgASgFEi0KCnVucmVhZGFibGUYBSADKAsyGS5rYWlkb2t1LnVpLnYxLlVucmVhZGFibGUiYQoYU2V0VHJhY2VSZXRlbnRpb25SZXF1ZXN0EigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhsKE2NvbmZpcm1lZF90cmFjZV9pZHMYAiADKAkiagoZU2V0VHJhY2VSZXRlbnRpb25SZXNwb25zZRIZChFkZWxldGVkX3RyYWNlX2lkcxgBIAMoCRIyCgZmYWlsZWQYAiADKAsyIi5rYWlkb2t1LnVpLnYxLkZhaWxlZFRyYWNlRGVsZXRpb24iNgoTRmFpbGVkVHJhY2VEZWxldGlvbhIQCgh0cmFjZV9pZBgBIAEoCRINCgVlcnJvchgCIAEoCSKFAQoSR2l0SHViVG9rZW5TZXR0aW5nEjAKBnNvdXJjZRgBIAEoDjIgLmthaWRva3UudWkudjEuR2l0SHViVG9rZW5Tb3VyY2USLAoIc2F2ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Byb2JsZW0YAyABKAkiKwoVU2V0R2l0SHViVG9rZW5SZXF1ZXN0EhIKBXRva2VuGAEgASgJQgOAAQEiGAoWU2V0R2l0SHViVG9rZW5SZXNwb25zZSIaChhEZWxldGVHaXRIdWJUb2tlblJlcXVlc3QiGwoZRGVsZXRlR2l0SHViVG9rZW5SZXNwb25zZSIZChdDaGVja0dpdEh1YlRva2VuUmVxdWVzdCJLChhDaGVja0dpdEh1YlRva2VuUmVzcG9uc2USEAoIcmVqZWN0ZWQYASABKAgSDQoFbG9naW4YAiABKAkSDgoGc2NvcGVzGAMgAygJKs4BChRUcmFjZVJldGVudGlvblNvdXJjZRImCiJUUkFDRV9SRVRFTlRJT05fU09VUkNFX1VOU1BFQ0lGSUVEEAASIgoeVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9ERUZBVUxUEAESIAocVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9TQVZFRBACEiEKHVRSQUNFX1JFVEVOVElPTl9TT1VSQ0VfT1BUSU9OEAMSJQohVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9VTlJFQURBQkxFEAQqmQEKEUdpdEh1YlRva2VuU291cmNlEiQKIEdJVF9IVUJfVE9LRU5fU09VUkNFX1VOU1BFQ0lGSUVEEAASIAocR0lUX0hVQl9UT0tFTl9TT1VSQ0VfTUlTU0lORxABEh4KGkdJVF9IVUJfVE9LRU5fU09VUkNFX1NBVkVEEAISHAoYR0lUX0hVQl9UT0tFTl9TT1VSQ0VfRU5WEAMy/wQKE1Rvb2xTZXR0aW5nc1NlcnZpY2USYAoPR2V0VG9vbFNldHRpbmdzEiUua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXF1ZXN0GiYua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXNwb25zZRJyChVQcmV2aWV3VHJhY2VSZXRlbnRpb24SKy5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlcXVlc3QaLC5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlc3BvbnNlEmYKEVNldFRyYWNlUmV0ZW50aW9uEicua2FpZG9rdS51aS52MS5TZXRUcmFjZVJldGVudGlvblJlcXVlc3QaKC5rYWlkb2t1LnVpLnYxLlNldFRyYWNlUmV0ZW50aW9uUmVzcG9uc2USXQoOU2V0R2l0SHViVG9rZW4SJC5rYWlkb2t1LnVpLnYxLlNldEdpdEh1YlRva2VuUmVxdWVzdBolLmthaWRva3UudWkudjEuU2V0R2l0SHViVG9rZW5SZXNwb25zZRJmChFEZWxldGVHaXRIdWJUb2tlbhInLmthaWRva3UudWkudjEuRGVsZXRlR2l0SHViVG9rZW5SZXF1ZXN0Gigua2FpZG9rdS51aS52MS5EZWxldGVHaXRIdWJUb2tlblJlc3BvbnNlEmMKEENoZWNrR2l0SHViVG9rZW4SJi5rYWlkb2t1LnVpLnYxLkNoZWNrR2l0SHViVG9rZW5SZXF1ZXN0Gicua2FpZG9rdS51aS52MS5DaGVja0dpdEh1YlRva2VuUmVzcG9uc2VCvgEKEWNvbS5rYWlkb2t1LnVpLnYxQg1TZXR0aW5nc1Byb3RvUAFaRGdpdGh1Yi5jb20vc3Jha3UyMTU5L2s4c19zb3VyY2VfcmVhZGluZ190b29sL2ludGVybmFsL2dlbi91aS92MTt1aXYxogIDS1VYqgINS2FpZG9rdS5VaS5WMcoCDUthaWRva3VcVWlcVjHiAhlLYWlkb2t1XFVpXFYxXEdQQk1ldGFkYXRh6gIPS2FpZG9rdTo6VWk6OlYxYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_ui_v1_ui]);
 
 /**
  * @generated from message kaidoku.ui.v1.GetToolSettingsRequest
@@ -40,6 +40,11 @@ export type GetToolSettingsResponse = Message<"kaidoku.ui.v1.GetToolSettingsResp
    * @generated from field: kaidoku.ui.v1.TraceRetentionSetting trace_retention = 1;
    */
   traceRetention?: TraceRetentionSetting | undefined;
+
+  /**
+   * @generated from field: kaidoku.ui.v1.GitHubTokenSetting github_token = 2;
+   */
+  githubToken?: GitHubTokenSetting | undefined;
 };
 
 /**
@@ -253,6 +258,143 @@ export const FailedTraceDeletionSchema: GenMessage<FailedTraceDeletion> = /*@__P
   messageDesc(file_ui_v1_settings, 7);
 
 /**
+ * GitHubTokenSetting は、PR の本文から KEP を調べるのに使う GitHub のトークンの設定（usecase.AccessTokenStatus）。トークンの値は載せない。
+ *
+ * @generated from message kaidoku.ui.v1.GitHubTokenSetting
+ */
+export type GitHubTokenSetting = Message<"kaidoku.ui.v1.GitHubTokenSetting"> & {
+  /**
+   * @generated from field: kaidoku.ui.v1.GitHubTokenSource source = 1;
+   */
+  source: GitHubTokenSource;
+
+  /**
+   * saved_at は、画面でトークンを保存した時刻。保存していないか、読めなければ載せない。source が ENV でも、保存していれば載せる。
+   *
+   * @generated from field: google.protobuf.Timestamp saved_at = 2;
+   */
+  savedAt?: Timestamp | undefined;
+
+  /**
+   * problem は、保存したトークンを読めない理由。読めていれば空。
+   *
+   * @generated from field: string problem = 3;
+   */
+  problem: string;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.GitHubTokenSetting.
+ * Use `create(GitHubTokenSettingSchema)` to create a new message.
+ */
+export const GitHubTokenSettingSchema: GenMessage<GitHubTokenSetting> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 8);
+
+/**
+ * @generated from message kaidoku.ui.v1.SetGitHubTokenRequest
+ */
+export type SetGitHubTokenRequest = Message<"kaidoku.ui.v1.SetGitHubTokenRequest"> & {
+  /**
+   * token は、GitHub のトークン。前後の空白は除く。応答、エラー、ログには出さない。
+   *
+   * @generated from field: string token = 1;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.SetGitHubTokenRequest.
+ * Use `create(SetGitHubTokenRequestSchema)` to create a new message.
+ */
+export const SetGitHubTokenRequestSchema: GenMessage<SetGitHubTokenRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 9);
+
+/**
+ * @generated from message kaidoku.ui.v1.SetGitHubTokenResponse
+ */
+export type SetGitHubTokenResponse = Message<"kaidoku.ui.v1.SetGitHubTokenResponse"> & {
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.SetGitHubTokenResponse.
+ * Use `create(SetGitHubTokenResponseSchema)` to create a new message.
+ */
+export const SetGitHubTokenResponseSchema: GenMessage<SetGitHubTokenResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 10);
+
+/**
+ * @generated from message kaidoku.ui.v1.DeleteGitHubTokenRequest
+ */
+export type DeleteGitHubTokenRequest = Message<"kaidoku.ui.v1.DeleteGitHubTokenRequest"> & {
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.DeleteGitHubTokenRequest.
+ * Use `create(DeleteGitHubTokenRequestSchema)` to create a new message.
+ */
+export const DeleteGitHubTokenRequestSchema: GenMessage<DeleteGitHubTokenRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 11);
+
+/**
+ * @generated from message kaidoku.ui.v1.DeleteGitHubTokenResponse
+ */
+export type DeleteGitHubTokenResponse = Message<"kaidoku.ui.v1.DeleteGitHubTokenResponse"> & {
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.DeleteGitHubTokenResponse.
+ * Use `create(DeleteGitHubTokenResponseSchema)` to create a new message.
+ */
+export const DeleteGitHubTokenResponseSchema: GenMessage<DeleteGitHubTokenResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 12);
+
+/**
+ * @generated from message kaidoku.ui.v1.CheckGitHubTokenRequest
+ */
+export type CheckGitHubTokenRequest = Message<"kaidoku.ui.v1.CheckGitHubTokenRequest"> & {
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.CheckGitHubTokenRequest.
+ * Use `create(CheckGitHubTokenRequestSchema)` to create a new message.
+ */
+export const CheckGitHubTokenRequestSchema: GenMessage<CheckGitHubTokenRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 13);
+
+/**
+ * @generated from message kaidoku.ui.v1.CheckGitHubTokenResponse
+ */
+export type CheckGitHubTokenResponse = Message<"kaidoku.ui.v1.CheckGitHubTokenResponse"> & {
+  /**
+   * rejected は、GitHub がトークンを受け付けなかったこと（期限切れ、取り消し、打ち間違い）。ほかの項目は空。
+   *
+   * @generated from field: bool rejected = 1;
+   */
+  rejected: boolean;
+
+  /**
+   * login は、トークンのユーザーの名前。
+   *
+   * @generated from field: string login = 2;
+   */
+  login: string;
+
+  /**
+   * scopes は、classic のトークンに付いている権限。付いていないか、fine-grained のトークンなら空。
+   *
+   * @generated from field: repeated string scopes = 3;
+   */
+  scopes: string[];
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.CheckGitHubTokenResponse.
+ * Use `create(CheckGitHubTokenResponseSchema)` to create a new message.
+ */
+export const CheckGitHubTokenResponseSchema: GenMessage<CheckGitHubTokenResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 14);
+
+/**
  * TraceRetentionSource は、トレースを残す時間を、どこの値で決めたか。
  *
  * @generated from enum kaidoku.ui.v1.TraceRetentionSource
@@ -301,6 +443,47 @@ export const TraceRetentionSourceSchema: GenEnum<TraceRetentionSource> = /*@__PU
   enumDesc(file_ui_v1_settings, 0);
 
 /**
+ * GitHubTokenSource は、使っている GitHub のトークンを、どこから渡したか。
+ *
+ * @generated from enum kaidoku.ui.v1.GitHubTokenSource
+ */
+export enum GitHubTokenSource {
+  /**
+   * 知らせない。サーバーは返さない。
+   *
+   * @generated from enum value: GIT_HUB_TOKEN_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * MISSING は、トークンがないこと。
+   *
+   * @generated from enum value: GIT_HUB_TOKEN_SOURCE_MISSING = 1;
+   */
+  MISSING = 1,
+
+  /**
+   * SAVED は、画面で保存したトークンを使っていること。
+   *
+   * @generated from enum value: GIT_HUB_TOKEN_SOURCE_SAVED = 2;
+   */
+  SAVED = 2,
+
+  /**
+   * ENV は、環境変数（KAIDOKU_GITHUB_TOKEN）のトークンを使っていること。画面で保存したものは使わない。
+   *
+   * @generated from enum value: GIT_HUB_TOKEN_SOURCE_ENV = 3;
+   */
+  ENV = 3,
+}
+
+/**
+ * Describes the enum kaidoku.ui.v1.GitHubTokenSource.
+ */
+export const GitHubTokenSourceSchema: GenEnum<GitHubTokenSource> = /*@__PURE__*/
+  enumDesc(file_ui_v1_settings, 1);
+
+/**
  * ToolSettingsService は、ツール全体の設定を見ることと、変えること。
  *
  * @generated from service kaidoku.ui.v1.ToolSettingsService
@@ -340,6 +523,38 @@ export const ToolSettingsService: GenService<{
     methodKind: "unary";
     input: typeof SetTraceRetentionRequestSchema;
     output: typeof SetTraceRetentionResponseSchema;
+  },
+  /**
+   * SetGitHubToken は、GitHub のトークンを前のものと置き換えて保存し、次の問い合わせから使う（usecase.AccessToken.Set）。GitHub には
+   * 試さない。環境変数のトークンを使っているときは failed_precondition を、トークンの形でなければ invalid_argument を返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.ToolSettingsService.SetGitHubToken
+   */
+  setGitHubToken: {
+    methodKind: "unary";
+    input: typeof SetGitHubTokenRequestSchema;
+    output: typeof SetGitHubTokenResponseSchema;
+  },
+  /**
+   * DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
+   *
+   * @generated from rpc kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken
+   */
+  deleteGitHubToken: {
+    methodKind: "unary";
+    input: typeof DeleteGitHubTokenRequestSchema;
+    output: typeof DeleteGitHubTokenResponseSchema;
+  },
+  /**
+   * CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
+   * failed_precondition を、GitHub につながらないなどで分からなければ unavailable を返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken
+   */
+  checkGitHubToken: {
+    methodKind: "unary";
+    input: typeof CheckGitHubTokenRequestSchema;
+    output: typeof CheckGitHubTokenResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_ui_v1_settings, 0);

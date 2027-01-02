@@ -1,17 +1,10 @@
 package main
 
 import (
-	"os"
-
 	gitlineinfo "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/git"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/github"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
-
-// GitHubTokenEnv は、周辺情報の取得に使う GitHub のトークンを渡す環境変数。トークンはリポジトリに置かず、起動する
-// 人の環境から渡す。空でも行の PR の履歴は git から取れ、KEP だけが添わない。公開のリポジトリを読むだけなので、
-// 権限は読み取りだけでよい。
-const GitHubTokenEnv = "KAIDOKU_GITHUB_TOKEN"
 
 // 周辺情報: 行を変更した PR の履歴を、取得の実装（sourcefetcher/git）が gitCacheDir に作るクローンの
 // git log -L から読む。トークンがあれば、GitHub の GraphQL の API で PR の本文を引いて KEP を添える。
@@ -20,14 +13,17 @@ const GitHubTokenEnv = "KAIDOKU_GITHUB_TOKEN"
 // （KEP を引く役として使う）。
 func init() {
 	lineInfoSources.Register(gitlineinfo.Name, func(env Env) (port.LineInfoSource, error) {
-		cfg := gitlineinfo.Config{CacheDir: gitCacheDir(env)}
-		if token := os.Getenv(GitHubTokenEnv); token != "" {
-			details, err := github.New(github.Config{Token: token})
-			if err != nil {
-				return nil, err
+		// トークンは画面から変わるので、行を調べるたびに読む。
+		details := func() (gitlineinfo.Details, error) {
+			if env.GitHubToken == nil {
+				return nil, nil
 			}
-			cfg.Details = details
+			token := env.GitHubToken.Token()
+			if token == "" {
+				return nil, nil
+			}
+			return github.New(github.Config{Token: token, Endpoint: env.GitHubEndpoint})
 		}
-		return gitlineinfo.New(cfg)
+		return gitlineinfo.New(gitlineinfo.Config{CacheDir: gitCacheDir(env), Details: details})
 	})
 }

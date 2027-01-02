@@ -135,6 +135,9 @@ const emptyToolSettings: ServiceImpl<typeof ToolSettingsService> = {
   getToolSettings: () => ({}),
   previewTraceRetention: () => ({}),
   setTraceRetention: () => ({}),
+  setGitHubToken: () => ({}),
+  deleteGitHubToken: () => ({}),
+  checkGitHubToken: () => ({}),
 };
 
 const emptySources: ServiceImpl<typeof SourceService> = {

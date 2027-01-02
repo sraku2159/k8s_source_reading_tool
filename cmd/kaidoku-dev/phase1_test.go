@@ -146,6 +146,10 @@ func TestBoxCommandsAreAgentOptions(t *testing.T) {
 			if strings.HasPrefix(opts.kubeDir, sharedDir+"/") || !strings.HasPrefix(opts.kubeDir, boxDir+"/") {
 				t.Errorf("backend box kube dir %q, want it under %s and off the shared volume", opts.kubeDir, boxDir)
 			}
+			// 画面で保存したトークンも、ほかのコンテナから読めない所に残す（docs/decisions/0040-tool-settings.md）。
+			if !strings.HasPrefix(opts.secretDir, boxDir+"/") {
+				t.Errorf("backend box secret dir %q, want it under %s", opts.secretDir, boxDir)
+			}
 			if opts.componentBoxes["kube-apiserver"] != wantHosts["kube-apiserver"] {
 				t.Errorf("backend box kube-apiserver box %q, want %q", opts.componentBoxes["kube-apiserver"], wantHosts["kube-apiserver"])
 			}

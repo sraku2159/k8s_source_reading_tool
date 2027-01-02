@@ -5,6 +5,7 @@ import { readNotice } from "../../api/failure";
 import { useLastLoaded, useReloadable } from "../../api/loadable";
 import { FailureAlert } from "../../ui/FailureAlert";
 import { Loading } from "../../ui/Loading";
+import { GitHubTokenSection } from "./GitHubTokenSection";
 import { RetentionSection } from "./RetentionSection";
 
 const readFailure = (err: unknown) => readNotice("ツールの設定", err);
@@ -31,13 +32,14 @@ export function ToolSettingsPage() {
       {value.state === "failed" ? (
         <Stack gap="xs" align="flex-start">
           <FailureAlert failure={value.failure} />
-          {settings ? <Text size="sm">下の「いまの値」は、前に読んだものです。</Text> : null}
+          {settings ? <Text size="sm">下に表示しているのは、前に読んだ設定です。</Text> : null}
           <Button variant="default" onClick={reload}>
             設定を読み直す
           </Button>
         </Stack>
       ) : null}
       {settings?.traceRetention ? <RetentionSection setting={settings.traceRetention} onChanged={reload} /> : null}
+      {settings?.githubToken ? <GitHubTokenSection setting={settings.githubToken} onChanged={reload} /> : null}
     </Stack>
   );
 }
