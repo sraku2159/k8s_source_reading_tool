@@ -131,8 +131,8 @@ type ClusterConfig struct {
 	Logs port.LogSource
 	// LogHeartbeat は、ログのストリームで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
-	// OperationLog は、クラスタの操作のいまの手順とログ。Operations も、同じものに手順を記録する。nil なら新しく作る（操作の始まりと
-	// 終わりと失敗だけが入る）。
+	// OperationLog は、クラスタの操作のいまの手順とログ。Operations に渡した OperationLog と同じものを渡す。nil なら新しく作り、操作の
+	// 始まり、終わり、失敗だけを記録する。
 	OperationLog *usecase.OperationLog
 }
 

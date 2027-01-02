@@ -741,15 +741,15 @@ func (*GetOperationLogRequest) Descriptor() ([]byte, []int) {
 
 type GetOperationLogResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// operation は、ログの操作の名前（GetStatusResponse.operation と同じ）。起動してからまだ操作がなければ空。
+	// operation は、ログの操作の名前（GetStatusResponse.operation と同じ）。バックエンドを起動してからまだ操作をしていなければ空。
 	Operation string `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
 	// running は、その操作が終わっていないこと。
 	Running bool `protobuf:"varint,2,opt,name=running,proto3" json:"running,omitempty"`
-	// step は、いまの手順。手順の途中でなければ入れない。
+	// step は、いまの手順。実行中の手順がなければ入れない。
 	Step *OperationStep `protobuf:"bytes,3,opt,name=step,proto3" json:"step,omitempty"`
-	// lines は、古い順のログ。
+	// lines は、操作のログの行を古い順に並べたもの。
 	Lines []*OperationLogLine `protobuf:"bytes,4,rep,name=lines,proto3" json:"lines,omitempty"`
-	// dropped は、行が多すぎて捨てた古い行の数。
+	// dropped は、行数の上限を超えたので消した古い行の数。
 	Dropped       int32 `protobuf:"varint,5,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -820,7 +820,7 @@ func (x *GetOperationLogResponse) GetDropped() int32 {
 	return 0
 }
 
-// OperationStep は、いまの手順と、その中で動いているコマンドの様子（usecase.OperationStep）。
+// OperationStep は、いまの手順の経過時間と、手順の中で動いているコマンドの最後の出力（usecase.OperationStep）。
 type OperationStep struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Progress *ClusterProgress       `protobuf:"bytes,1,opt,name=progress,proto3" json:"progress,omitempty"`
@@ -896,9 +896,9 @@ func (x *OperationStep) GetIdle() *durationpb.Duration {
 type CommandOutput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	// phase は、何をしているか（preparing、receiving、resolving。domain.CommandPhase）。分からなければ空。
+	// phase は、コマンドが何をしているか（preparing、receiving、resolving。domain.CommandPhase）。分からなければ空。
 	Phase string `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
-	// percent は、phase の進んだ割合（0 から 100）。分からなければ入れない。
+	// percent は、phase の作業が終わった割合（0 から 100）。分からなければ入れない。
 	Percent       *int32 `protobuf:"varint,3,opt,name=percent,proto3,oneof" json:"percent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1035,12 +1035,12 @@ type isOperationLogLine_Entry interface {
 }
 
 type OperationLogLine_Progress struct {
-	// progress は、手順の始まりか終わり。
+	// progress は、手順を始めたことか、終えたこと。
 	Progress *ClusterProgress `protobuf:"bytes,2,opt,name=progress,proto3,oneof"`
 }
 
 type OperationLogLine_Text struct {
-	// text は、コマンドの出力。
+	// text は、コマンドの出力の1行。
 	Text string `protobuf:"bytes,3,opt,name=text,proto3,oneof"`
 }
 

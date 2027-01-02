@@ -5,12 +5,12 @@ import { describeProgress } from "./progress";
 
 /** コマンドがしていることの表示名（CommandOutput.phase）。 */
 const phaseLabels: Record<string, string> = {
-  preparing: "リポジトリの送信の準備を待っています",
-  receiving: "履歴を受信しています",
-  resolving: "受信した差分を展開しています",
+  preparing: "リポジトリのサーバーがデータを準備しています",
+  receiving: "リポジトリの履歴をダウンロードしています",
+  resolving: "ダウンロードした差分を展開しています",
 };
 
-/** この秒数のあいだリポジトリから何も届かなければ、通信が止まっているかもしれないと知らせる。 */
+/** リポジトリからのデータがこの秒数届かなければ、通信が止まっている可能性があると画面に出す。 */
 const stalledAfterSeconds = 30;
 
 /** 経過した時間を、秒までの文にする（例: 8秒、5分3秒、1時間2分）。 */
@@ -23,18 +23,18 @@ export function describeElapsed(d: Duration | undefined): string {
   return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
 }
 
-/** コマンドがいま何をしているかの文。進み具合の行でなければ undefined（出力の行をそのまま見せる）。 */
+/** コマンドがいま何をしているかの文。進み具合の行でなければ undefined（画面には出力の行だけを出す）。 */
 export function describePhase({ phase, percent }: CommandOutput): string | undefined {
-  // 展開が終わると、git は取り込んだコミットがそろっているかを、何も書かずに確かめる。
+  // 展開が終わると、git はダウンロードしたコミットがそろっているかを確認する。そのあいだは何も出力しない。
   if (phase === "resolving" && percent === 100) {
-    return "受信した内容を確かめています";
+    return "ダウンロードしたデータに欠けがないか確認しています";
   }
   const label = phaseLabels[phase];
   return label === undefined || percent === undefined ? label : `${label}（${percent}%）`;
 }
 
 /**
- * リポジトリとの通信が止まっているかもしれないときの文。受信の終わったあとは、手元の処理なので出さない。
+ * リポジトリとの通信が止まっている可能性があるときの文。ダウンロードが終わったあとの処理は通信をしないので、出さない。
  * 2分は internal/adapter/internal/gitrepo の StallTimeout。
  */
 export function describeStall({ progress, output, idle }: OperationStep): string | undefined {
@@ -44,7 +44,7 @@ export function describeStall({ progress, output, idle }: OperationStep): string
   if (durationMs(idle) < stalledAfterSeconds * 1000) {
     return undefined;
   }
-  return `${describeElapsed(idle)}のあいだ、リポジトリから何も届いていません。通信が止まっているかもしれません。https のリポジトリでは、2分続くと失敗にして止めるので、そのあともう一度起動できます。`;
+  return `リポジトリからのデータが${describeElapsed(idle)}間届いていません。通信が止まっている可能性があります。URL が https で始まるリポジトリでは、この状態が2分続くと起動を中止します。中止したあとは、もう一度起動できます。`;
 }
 
 /**

@@ -85,7 +85,7 @@ export const GetOperationLogRequestSchema: GenMessage<GetOperationLogRequest> = 
  */
 export type GetOperationLogResponse = Message<"kaidoku.ui.v1.GetOperationLogResponse"> & {
   /**
-   * operation は、ログの操作の名前（GetStatusResponse.operation と同じ）。起動してからまだ操作がなければ空。
+   * operation は、ログの操作の名前（GetStatusResponse.operation と同じ）。バックエンドを起動してからまだ操作をしていなければ空。
    *
    * @generated from field: string operation = 1;
    */
@@ -99,21 +99,21 @@ export type GetOperationLogResponse = Message<"kaidoku.ui.v1.GetOperationLogResp
   running: boolean;
 
   /**
-   * step は、いまの手順。手順の途中でなければ入れない。
+   * step は、いまの手順。実行中の手順がなければ入れない。
    *
    * @generated from field: kaidoku.ui.v1.OperationStep step = 3;
    */
   step?: OperationStep | undefined;
 
   /**
-   * lines は、古い順のログ。
+   * lines は、操作のログの行を古い順に並べたもの。
    *
    * @generated from field: repeated kaidoku.ui.v1.OperationLogLine lines = 4;
    */
   lines: OperationLogLine[];
 
   /**
-   * dropped は、行が多すぎて捨てた古い行の数。
+   * dropped は、行数の上限を超えたので消した古い行の数。
    *
    * @generated from field: int32 dropped = 5;
    */
@@ -128,7 +128,7 @@ export const GetOperationLogResponseSchema: GenMessage<GetOperationLogResponse> 
   messageDesc(file_ui_v1_ui, 3);
 
 /**
- * OperationStep は、いまの手順と、その中で動いているコマンドの様子（usecase.OperationStep）。
+ * OperationStep は、いまの手順の経過時間と、手順の中で動いているコマンドの最後の出力（usecase.OperationStep）。
  *
  * @generated from message kaidoku.ui.v1.OperationStep
  */
@@ -179,14 +179,14 @@ export type CommandOutput = Message<"kaidoku.ui.v1.CommandOutput"> & {
   text: string;
 
   /**
-   * phase は、何をしているか（preparing、receiving、resolving。domain.CommandPhase）。分からなければ空。
+   * phase は、コマンドが何をしているか（preparing、receiving、resolving。domain.CommandPhase）。分からなければ空。
    *
    * @generated from field: string phase = 2;
    */
   phase: string;
 
   /**
-   * percent は、phase の進んだ割合（0 から 100）。分からなければ入れない。
+   * percent は、phase の作業が終わった割合（0 から 100）。分からなければ入れない。
    *
    * @generated from field: optional int32 percent = 3;
    */
@@ -216,7 +216,7 @@ export type OperationLogLine = Message<"kaidoku.ui.v1.OperationLogLine"> & {
    */
   entry: {
     /**
-     * progress は、手順の始まりか終わり。
+     * progress は、手順を始めたことか、終えたこと。
      *
      * @generated from field: kaidoku.ui.v1.ClusterProgress progress = 2;
      */
@@ -224,7 +224,7 @@ export type OperationLogLine = Message<"kaidoku.ui.v1.OperationLogLine"> & {
     case: "progress";
   } | {
     /**
-     * text は、コマンドの出力。
+     * text は、コマンドの出力の1行。
      *
      * @generated from field: string text = 3;
      */
@@ -8202,9 +8202,9 @@ export const ClusterService: GenService<{
     output: typeof GetStatusResponseSchema;
   },
   /**
-   * GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの様子が分かる。
-   * ストリームにしないのは、ブラウザの同時の接続の数の上限を、操作の途中のすべてのタブで使わないため。UI は、操作が進行中のあいだ
-   * 読み直す。
+   * GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの手順と、それまでの
+   * ログが読める。UI は、操作が進行中のあいだ、この RPC を繰り返し呼ぶ。ストリームにしないのは、開いているタブごとに接続を1本
+   * 使い続けて、ブラウザの同時接続数の上限に達するのを避けるため。
    *
    * @generated from rpc kaidoku.ui.v1.ClusterService.GetOperationLog
    */

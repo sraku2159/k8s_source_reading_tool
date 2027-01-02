@@ -1685,12 +1685,16 @@ describe("OverviewPage cluster controls", () => {
     expect((await screen.findByLabelText("手順")).textContent).toBe(
       "ソースのダウンロードとコミットの確認（kubernetes）: 実行中",
     );
-    const activity = screen.getByRole("region", { name: "手順の様子" });
-    expect(activity.textContent).toContain("この手順を始めてから 5分12秒");
+    const activity = screen.getByRole("region", { name: "実行中の手順" });
+    expect(activity.textContent).toContain("この手順の経過時間: 5分12秒");
     expect(
-      within(activity).getByRole("progressbar", { name: "履歴を受信しています（45%）" }).getAttribute("aria-valuenow"),
+      within(activity)
+        .getByRole("progressbar", { name: "リポジトリの履歴をダウンロードしています（45%）" })
+        .getAttribute("aria-valuenow"),
     ).toBe("45");
-    expect(within(activity).getByRole("alert", { name: "通信の停止" }).textContent).toMatch(/^40秒のあいだ/);
+    expect(within(activity).getByRole("alert", { name: "通信の警告" }).textContent).toMatch(
+      /^リポジトリからのデータが40秒間届いていません。/,
+    );
     const lines = within(screen.getByRole("list", { name: "操作のログの行" })).getAllByRole("listitem");
     expect(lines.map((li) => li.textContent)).toEqual([
       "ソースのダウンロードとコミットの確認（kubernetes）: 実行中",
@@ -1699,7 +1703,9 @@ describe("OverviewPage cluster controls", () => {
 
     // 進行中のあいだは、イベントが届かなくても読み直し、終わったら手順の表示だけを消す。
     operation = "";
-    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "手順の様子" })).toBeNull(), { timeout: 3000 });
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "実行中の手順" })).toBeNull(), {
+      timeout: 3000,
+    });
     expect(screen.queryByLabelText("手順")).toBeNull();
     expect(screen.getByRole("list", { name: "操作のログの行" })).toBeTruthy();
   });

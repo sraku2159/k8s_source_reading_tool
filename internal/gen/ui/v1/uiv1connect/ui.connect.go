@@ -304,9 +304,9 @@ const (
 type ClusterServiceClient interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
-	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの様子が分かる。
-	// ストリームにしないのは、ブラウザの同時の接続の数の上限を、操作の途中のすべてのタブで使わないため。UI は、操作が進行中のあいだ
-	// 読み直す。
+	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの手順と、それまでの
+	// ログが読める。UI は、操作が進行中のあいだ、この RPC を繰り返し呼ぶ。ストリームにしないのは、開いているタブごとに接続を1本
+	// 使い続けて、ブラウザの同時接続数の上限に達するのを避けるため。
 	GetOperationLog(context.Context, *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error)
 	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
 	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
@@ -493,9 +493,9 @@ func (c *clusterServiceClient) ResetData(ctx context.Context, req *connect.Reque
 type ClusterServiceHandler interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
-	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの様子が分かる。
-	// ストリームにしないのは、ブラウザの同時の接続の数の上限を、操作の途中のすべてのタブで使わないため。UI は、操作が進行中のあいだ
-	// 読み直す。
+	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの手順と、それまでの
+	// ログが読める。UI は、操作が進行中のあいだ、この RPC を繰り返し呼ぶ。ストリームにしないのは、開いているタブごとに接続を1本
+	// 使い続けて、ブラウザの同時接続数の上限に達するのを避けるため。
 	GetOperationLog(context.Context, *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error)
 	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
 	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。

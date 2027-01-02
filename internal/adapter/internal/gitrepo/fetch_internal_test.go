@@ -61,11 +61,12 @@ func TestLineWriterSplitsAcrossWrites(t *testing.T) {
 	}
 }
 
-// 本物の git のサーバー（git http-backend）が、pack を半分送ったところで黙ったら、取り込みは失敗になり、止まった理由がエラーに入る。
-// 途中で終わった取り込みの残りは消し、いま書いている途中かもしれないものは残す。
+// 本物の git のサーバー（git http-backend）が、pack を半分送ったところで送信をやめたら、取り込みは失敗になり、その理由がエラーに入る。
+// 途中で終わった取り込みが残した pack は消し、ほかの処理がまだ書いている可能性のある pack は残す。
 func TestFetchFailsWhenTheServerGoesSilent(t *testing.T) {
 	root := t.TempDir()
-	// 100 個（fetch.unpackLimit のデフォルト）より多くして、pack のまま取り込ませる。中身は、圧縮で小さくならないように、乱数にする。
+	// オブジェクトを 100 個（fetch.unpackLimit のデフォルト）より多くして、git が pack のまま保存するようにする。圧縮しても小さくならない
+	// ように、ファイルの中身は乱数にする。
 	content := make([]byte, 10_000)
 	for i := range 120 {
 		if _, err := rand.Read(content); err != nil {

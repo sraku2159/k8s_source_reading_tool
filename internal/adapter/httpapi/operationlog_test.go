@@ -38,7 +38,7 @@ func TestGetOperationLog(t *testing.T) {
 	<-f.cluster.started
 	began := timestamppb.New(now)
 	log.Step(usecase.ProgressEvent{Step: usecase.StepResolveSource, Target: "kubernetes", Status: usecase.StatusStarted})
-	log.Output(domain.CommandOutput{Text: "git fetch \xfc"}) // UTF-8 でない文字が混ざっても、読めなくならない
+	log.Output(domain.CommandOutput{Text: "git fetch \xfc"}) // UTF-8 でない文字が混ざっていても、ログを読める
 	log.Output(domain.CommandOutput{Text: "Receiving objects:   0%", Transient: true, Phase: domain.PhaseReceiving, Percent: new(0)})
 	now = now.Add(40 * time.Second)
 	step := &uiv1.ClusterProgress{Step: "resolve-source", Target: "kubernetes", Status: "started"}

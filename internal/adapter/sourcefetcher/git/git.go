@@ -36,7 +36,7 @@ var _ port.SourceFetcher = (*Fetcher)(nil)
 // Option は Fetcher の任意の設定。
 type Option func(*Fetcher)
 
-// WithOutput は、Resolve がリモートに問い合わせるときと、取り込むときの git の出力を、届くたびに output に渡す。
+// WithOutput は、Resolve がリモートに問い合わせるときと取り込むときに、動かす git のコマンドとその出力を、1行ずつ output に渡す。
 func WithOutput(output func(domain.CommandOutput)) Option {
 	return func(f *Fetcher) { f.output = output }
 }
@@ -154,7 +154,7 @@ func (f *Fetcher) syncClone(ctx context.Context, location, dir, ref string) erro
 	return nil
 }
 
-// running は、これから動かす git のコマンドを、オプションを省いて出力に書く。
+// running は、これから動かす git のコマンドを、オプションを省いて f.output に渡す。
 func (f *Fetcher) running(args ...string) {
 	f.output(domain.CommandOutput{Text: gitrepo.MaskURLs("git " + strings.Join(args, " "))})
 }

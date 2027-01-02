@@ -484,7 +484,7 @@ func TestResolveWithoutTheRemote(t *testing.T) {
 	}
 }
 
-// 取り込むときは、動かすコマンドと進み具合が出力に届く。手元のクローンで足りるときは、取り込みのコマンドは出ない。
+// 取り込むときは、動かすコマンドと進み具合が WithOutput の関数に渡る。手元のクローンで足りるときは、git fetch の行は渡らない。
 func TestOutputShowsTheFetch(t *testing.T) {
 	r := gitrepotest.New(t)
 	commit := r.Commit("one", map[string]string{"a.txt": "a\n"})

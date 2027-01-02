@@ -57,6 +57,6 @@ func commandOutputToProto(o domain.CommandOutput) *uiv1.CommandOutput {
 	return out
 }
 
-// validText は、UTF-8 でないバイトを U+FFFD に替える。protobuf の string は UTF-8 でなければ送れないが、コマンドの出力には、リモートの
-// リポジトリが送った別の文字コードの文が入りうる。
+// validText は、UTF-8 として正しくないバイトを U+FFFD に置き換える。コマンドの出力には、リモートのリポジトリが別の文字コードで送った文が
+// 入ることがあり、protobuf の string は UTF-8 でなければ送れないため。
 func validText(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }

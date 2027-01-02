@@ -8,13 +8,13 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 )
 
-// maxOperationLines は、OperationLog が残す行の数。git の進み具合は書き換わる行で届き、ログには残らないので、1回の起動は100行ほどに
-// 収まる。画面は読むたびに全部を受け取るので、外の定義でコンポーネントを増やしても大きくなりすぎないように止める。
+// maxOperationLines は、OperationLog が残す行数の上限。git の途中の進み具合はログに残さないので、1回の起動のログは100行ほどになる。画面は
+// 読むたびにすべての行を受け取る。外のファイルの定義でコンポーネントを増やしても応答が大きくなりすぎないように、上限を決める。
 const maxOperationLines = 500
 
-// OperationLog は、最後に始めたクラスタの操作の、いまの手順とログ。画面が、操作の途中で開き直しても同じものを出せるように覚えておく。
-// 記録するのは Cluster（手順）、ソースの取得の実装（コマンドの出力）、操作を受け付けた側（始まりと終わり）。メモリだけに置き、次の操作を
-// 始めると消す。ゼロ値では使えない（NewOperationLog で作る）。
+// OperationLog は、最後に始めたクラスタの操作の、いまの手順とログ。操作の途中で画面を開き直しても同じ内容を出せるように保存しておく。
+// 手順は Cluster が、コマンドの出力はソースを取得する実装が、操作の始まりと終わりは操作の要求を受けた API の実装が記録する。メモリだけに
+// 保存し、次の操作を始めると消す。ゼロ値では使えない（NewOperationLog で作る）。
 type OperationLog struct {
 	now func() time.Time
 
@@ -30,20 +30,20 @@ type OperationView struct {
 	Operation string
 	// Running は、その操作が終わっていないこと。
 	Running bool
-	// Step は、いまの手順。手順の途中でなければ nil。
+	// Step は、いまの手順。実行中の手順がなければ nil。
 	Step *OperationStep
-	// Lines は、古い順のログ。
+	// Lines は、ログの行を古い順に並べたもの。
 	Lines []OperationLine
-	// Dropped は、行が多すぎて捨てた古い行の数。
+	// Dropped は、maxOperationLines を超えたので消した古い行の数。
 	Dropped int
 }
 
-// OperationStep は、いまの手順と、その中で動いているコマンドの様子。
+// OperationStep は、いまの手順の経過時間と、手順の中で動いているコマンドの最後の出力。
 type OperationStep struct {
 	Progress ProgressEvent
 	// Elapsed は、手順を始めてからの時間。
 	Elapsed time.Duration
-	// Output は、この手順で最後に届いた進み具合か、それがなければ最後の行。何も届いていなければ nil。
+	// Output は、この手順で最後に届いた進み具合の行。進み具合の行が届いていなければ、最後に届いた行。1行も届いていなければ nil。
 	Output *domain.CommandOutput
 	// Idle は、最後に出力が届いてからの時間。Output が nil なら 0。
 	Idle time.Duration
@@ -52,13 +52,13 @@ type OperationStep struct {
 // OperationLine は、ログの1行。手順の進み具合か、コマンドの出力のどちらか。
 type OperationLine struct {
 	Time time.Time
-	// Progress は、手順の始まりか終わり。コマンドの出力なら nil。
+	// Progress は、手順を始めたことか、終えたこと。コマンドの出力の行なら nil。
 	Progress *ProgressEvent
-	// Text は、コマンドの出力。
+	// Text は、コマンドの出力の1行。
 	Text string
 }
 
-// NewOperationLog は、時刻を now で読む OperationLog を返す。
+// NewOperationLog は、空の OperationLog を返す。now は、いまの時刻を返す関数。
 func NewOperationLog(now func() time.Time) *OperationLog { return &OperationLog{now: now} }
 
 // Begin は、操作 operation を始めたことを記録し、前の操作のログを消す。
@@ -88,8 +88,8 @@ func (l *OperationLog) Step(e ProgressEvent) {
 	l.add(OperationLine{Time: at, Progress: &e})
 }
 
-// Output は、いまの手順で動いているコマンドの出力 o を記録する。手順の途中でなければ、行だけを残す。進み具合でない行（警告など）が
-// 途中に入っても、いまの様子は、前に届いた進み具合のままにする。
+// Output は、いまの手順で動いているコマンドの出力 o を記録する。実行中の手順がなければ、ログの行だけを足す。進み具合を
+// 受け取ったあとに警告などの行が届いても、OperationStep.Output は最後の進み具合のままにする。
 func (l *OperationLog) Output(o domain.CommandOutput) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -105,7 +105,7 @@ func (l *OperationLog) Output(o domain.CommandOutput) {
 	}
 }
 
-// add は行を足す。l.mu を持って呼ぶ。
+// add は、ログに行を足す。l.mu をロックしてから呼ぶ。
 func (l *OperationLog) add(line OperationLine) {
 	l.view.Lines = append(l.view.Lines, line)
 	if over := len(l.view.Lines) - maxOperationLines; over > 0 {
@@ -114,7 +114,7 @@ func (l *OperationLog) add(line OperationLine) {
 	}
 }
 
-// View は、いまの手順とログを返す。返した値を書き換えても OperationLog には響かない。
+// View は、いまの手順とログを返す。返した値を書き換えても OperationLog の中身は変わらない。
 func (l *OperationLog) View() OperationView {
 	l.mu.Lock()
 	defer l.mu.Unlock()

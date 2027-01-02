@@ -25,12 +25,12 @@ func TestOperationLog(t *testing.T) {
 	at(5)
 	l.Output(receiving)
 	at(10)
-	l.Output(domain.CommandOutput{Text: "warning: redirecting"}) // 進み具合でない行は、いまの様子を書き換えない
+	l.Output(domain.CommandOutput{Text: "warning: redirecting"}) // 進み具合でない行が届いても、Output は最後の進み具合のまま
 	at(50)
 	want := OperationView{
 		Operation: "start", Running: true,
 		Step: &OperationStep{Progress: resolving, Elapsed: 50 * time.Second, Output: &receiving, Idle: 40 * time.Second},
-		// 書き換わる行は、いまの様子にだけ出し、ログには残さない。
+		// 次の出力で上書きされる行は、Output にだけ入り、ログには残らない。
 		Lines: []OperationLine{{Time: start, Progress: &resolving}, {Time: start.Add(2 * time.Second), Text: "git fetch"}, {Time: start.Add(10 * time.Second), Text: "warning: redirecting"}},
 	}
 	if got := l.View(); !reflect.DeepEqual(got, want) {

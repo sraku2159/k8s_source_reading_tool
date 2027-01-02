@@ -165,7 +165,7 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	}
 	workDir := filepath.Clean(cfg.WorkDir)
 	report := progressReporter(func(ctx context.Context, e ProgressEvent) error {
-		if cfg.Log != nil { // イベントを受けて読み直した画面に、この手順が入っているように、配信より先に記録する
+		if cfg.Log != nil { // 画面はイベントを受けるとログを読み直すので、配信する前に記録する
 			cfg.Log.Step(e)
 		}
 		return publish(ctx, cfg.Events, domain.UIEventClusterProgress, e)

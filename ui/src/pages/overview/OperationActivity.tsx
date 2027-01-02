@@ -8,10 +8,10 @@ import { componentPagePath } from "../component/componentPageLinks";
 import { formatLogTime } from "../component/logLines";
 import { describeElapsed, describeLogLine, describePhase, describeStall } from "./describeOperation";
 
-/** 一番下から、この幅（px）までにいれば、一番下を見ているとみなす。 */
+/** スクロールの位置が一番下からこの幅（px）以内なら、一番下を表示しているとみなす。 */
 const bottomSlackPx = 8;
 
-/** いまの手順の様子（始めてからの時間、コマンドの進み具合、通信が止まっていそうなこと）と、操作のログ。 */
+/** 実行中の手順の経過時間、コマンドの進み具合、通信が止まっている可能性の警告と、操作のログ。 */
 export function OperationActivity({ state: { log, failure } }: { state: OperationLogState }) {
   return (
     <Stack gap="xs">
@@ -31,8 +31,8 @@ function StepActivity({ step }: { step: OperationStep }) {
   const phase = output ? describePhase(output) : undefined;
   const stall = describeStall(step);
   return (
-    <Stack gap={4} maw={640} aria-label="手順の様子" component="section">
-      <Text size="sm">この手順を始めてから {describeElapsed(step.elapsed)}</Text>
+    <Stack gap={4} maw={640} aria-label="実行中の手順" component="section">
+      <Text size="sm">この手順の経過時間: {describeElapsed(step.elapsed)}</Text>
       {phase ? <Text size="sm">{phase}</Text> : null}
       {phase && output?.percent !== undefined ? <Progress value={output.percent} aria-label={phase} /> : null}
       {output ? (
@@ -42,12 +42,12 @@ function StepActivity({ step }: { step: OperationStep }) {
       ) : null}
       {phase && progress?.step === "resolve-source" ? (
         <Text size="sm" c="dimmed">
-          初めて使うリポジトリは、すべての履歴をダウンロードします。Kubernetes では 1 GB
-          を超えるので、回線によっては10分以上かかります。次からは、増えた分だけをダウンロードします。
+          初めて使うリポジトリでは、コミットの履歴をすべてダウンロードします。Kubernetes のリポジトリは 1 GB
+          を超えるので、回線によっては10分以上かかります。2回目からは、前回のあとに増えたコミットだけをダウンロードします。
         </Text>
       ) : null}
       {stall ? (
-        <Alert color="warning" aria-label="通信の停止">
+        <Alert color="warning" aria-label="通信の警告">
           {stall}
         </Alert>
       ) : null}
@@ -64,7 +64,7 @@ function OperationLog({ lines, dropped }: { lines: readonly OperationLogLine[]; 
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const last = dropped + lines.length;
-  // 一番下を見ているあいだだけ、新しい行に合わせて下まで送る（上に戻って読んでいるときは動かさない）。
+  // 一番下を表示しているときだけ、行が増えたら一番下までスクロールする。上に戻って読んでいるときは動かさない。
   useLayoutEffect(() => {
     const el = box.current;
     if (el && atBottom.current) {
@@ -84,7 +84,7 @@ function OperationLog({ lines, dropped }: { lines: readonly OperationLogLine[]; 
       </Text>
       {dropped > 0 ? (
         <Text size="sm" c="dimmed">
-          古い {dropped} 行は省いています。
+          行数が上限を超えたので、古い {dropped} 行は消しました。
         </Text>
       ) : null}
       <Paper withBorder radius="sm" ref={box} onScroll={onScroll} style={{ maxHeight: 240, overflow: "auto" }}>
