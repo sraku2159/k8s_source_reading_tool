@@ -18,13 +18,13 @@ const recordingStatusTimeoutMs = 2_000;
 const failure = (err: unknown) => describeTraceError("トレースの一覧の取得", err);
 
 /**
- * 保存したトレースの要約を、送信した時刻の新しいものから順に返す。kind が空でなければ、その種類で絞る。
+ * 保存したトレースの要約を、送信した時刻の新しいものから順に返す。reload で取り直す（取り直すあいだは前の一覧を出したままにする）。
  * 知らないトレースのステップが届いたとき（新しく記録が始まったとき）と、イベントが欠けたときに取り直す。
  * 記録中のトレースの記録が終わったときも取り直す。
- * 知らないトレースで取り直すのは、トレースごとに1回にする（絞った種類と違うトレースのステップが続けて届いても、
- * そのたびに取り直さないため）。
+ * 知らないトレースで取り直すのは、トレースごとに1回にする（一覧に出ないトレースのステップが続けて届いても、そのたびに
+ * 取り直さないため）。
  */
-export function useTraceList(kind: string): TraceList {
+export function useTraceList(): { list: TraceList; reload: () => void } {
   const { traces } = useApi();
   const asked = useRef(new Set<string>());
   const fetch = useCallback(
@@ -37,11 +37,11 @@ export function useTraceList(kind: string): TraceList {
         .then(toRecordingStatus, (): RecordingStatus => ({
           state: "unknown",
         }));
-      const res = await traces.listTraces({ kind }, { signal });
+      const res = await traces.listTraces({}, { signal });
       const left = res.traces.filter((t) => !t.finished && recordingEnded(t.id, status)).map((t) => t.id);
       return { traces: sortNewestFirst(res.traces), unreadable: res.unreadable, left: new Set(left) };
     },
-    [traces, kind],
+    [traces],
   );
   const { value: list, reload } = useReloadable(fetch, failure);
   // 一覧に終わっていないものがあるあいだ、記録の状態を読み、記録中か保存し終えていないかが一覧と違ってきたら、取り直す。
@@ -65,5 +65,5 @@ export function useTraceList(kind: string): TraceList {
     }
   });
   useDropped(reload);
-  return list;
+  return { list, reload };
 }

@@ -40,7 +40,7 @@ const kinds: Record<string, KindInfo> = {
   },
   navigator: { label: "定義を探すためのキャッシュ", description: "gopls が、定義や呼び出し元を探すのに使います。" },
   edits: { label: "書き換えたソース", description: "読む画面で書き換えて残したソース。" },
-  traces: { label: "トレース", description: "記録したトレース。" },
+  traces: { label: "トレース", description: "記録したトレース。トレースの一覧で選んで消せます。" },
   snapshots: {
     label: "スナップショット",
     description:

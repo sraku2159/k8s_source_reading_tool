@@ -180,7 +180,7 @@ describe("TraceComparePage", () => {
   it("shows which trace could not be read", async () => {
     open("/traces/compare?a=r2&b=missing", { getTrace });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレース B: トレースの取得に失敗しました。トレースが見つかりません。元のエラーを見る[not_found] trace missing not found",
+      "トレース B: トレースの取得に失敗しました。トレースが見つかりません。すでに消えているかもしれません。元のエラーを見る[not_found] trace missing not found",
     );
   });
 });
@@ -210,21 +210,23 @@ describe("choosing two traces in the list", () => {
     const { router } = open("/traces", { listTraces: () => ({ traces: summaries }), getTrace });
     const list = await screen.findByRole("list", { name: "トレース" });
     const boxes = within(list).getAllByRole("checkbox");
-    expect(screen.getByText(/比べるトレースを2つ選ぶと、並べて比べられます（選択中: 0）/)).toBeTruthy();
+    expect(screen.getByText(/2つ選ぶと、並べて比べられます/)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "選んだトレースの操作" })).toBeNull();
 
     fireEvent.click(boxes[0] as HTMLElement); // r3again（新しい）
     fireEvent.click(boxes[2] as HTMLElement); // r2（古い）
-    // 2つ選んだら、ほかは選べない。
-    expect(boxes.map((b) => (b as HTMLInputElement).disabled)).toEqual([false, true, false]);
-    // 1つ外すと、また選べる。
-    fireEvent.click(boxes[0] as HTMLElement);
-    expect(boxes.map((b) => (b as HTMLInputElement).disabled)).toEqual([false, false, false]);
-    expect(screen.queryByRole("link", { name: "選んだ2つを比較する" })).toBeNull();
-    fireEvent.click(boxes[0] as HTMLElement);
+    // 3つ選ぶと比べられず、比べられるのは2つのときだけと分かる。
+    fireEvent.click(boxes[1] as HTMLElement);
+    const actions = screen.getByRole("group", { name: "選んだトレースの操作" });
+    expect(within(actions).getByText("3 件を選びました")).toBeTruthy();
+    expect(within(actions).queryByRole("link", { name: "選んだ2つを比較する" })).toBeNull();
+    expect(within(actions).getByRole<HTMLButtonElement>("button", { name: "比較は2つ選んだときだけ" }).disabled).toBe(
+      true,
+    );
 
-    // 2つ選ぶと、選び方の説明は消え、一覧の下に比較のボタンが出る。
-    expect(screen.queryByText(/比べるトレースを2つ選ぶと/)).toBeNull();
-    const link = within(screen.getByLabelText("比較")).getByRole("link", { name: "選んだ2つを比較する" });
+    // 1つ外して2つにすると、比べられる。
+    fireEvent.click(boxes[1] as HTMLElement);
+    const link = within(actions).getByRole("link", { name: "選んだ2つを比較する" });
     expect(link.getAttribute("href")).toBe("/traces/compare?a=r2&b=r3again");
     fireEvent.click(link);
     expect((await screen.findByLabelText("比べた結果")).textContent).toMatch(/^数が違うステップの種類が/);

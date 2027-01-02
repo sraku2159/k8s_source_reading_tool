@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -84,8 +85,16 @@ func (s captureService) DeleteCapture(ctx context.Context, req *connect.Request[
 	if err := s.store.Delete(ctx, id); err != nil {
 		return nil, toConnectError(err)
 	}
-	s.views.closeMatching(func(k domain.CaptureID) bool { return k == id })
+	s.closeViews([]domain.CaptureID{id})
 	return connect.NewResponse(&uiv1.DeleteCaptureResponse{}), nil
+}
+
+// closeViews は、消したスナップショット ids を開いていれば閉じる。スナップショットを使わない起動では何もしない。
+func (s captureService) closeViews(ids []domain.CaptureID) {
+	if s.views == nil || len(ids) == 0 {
+		return
+	}
+	s.views.closeMatching(func(k domain.CaptureID) bool { return slices.Contains(ids, k) })
 }
 
 // ListCaptureGoroutines は uiv1connect.CaptureServiceHandler を満たす。

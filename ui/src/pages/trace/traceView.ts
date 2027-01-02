@@ -159,7 +159,7 @@ export function formatNumbers(rows: readonly StepRow[]): string {
 
 /** トレースを読めなかったときの文。 */
 export function describeTraceError(action: string, err: unknown): FailureNotice {
-  return failureNotice(action, err, { [Code.NotFound]: "トレースが見つかりません" });
+  return failureNotice(action, err, { [Code.NotFound]: "トレースが見つかりません。すでに消えているかもしれません" });
 }
 
 /** トレースのステップの並びに差し込む、記録の途中に取ったスナップショットのマーク。 */

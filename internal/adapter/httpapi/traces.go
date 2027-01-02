@@ -32,6 +32,8 @@ type RecordingConfig struct {
 	DetailedFunctions DetailedFunctions
 	// Retention は、トレースがいつ自動で消えるか。nil なら GetTraceRetention は何も知らせない。
 	Retention TraceRetention
+	// Deletion は、選んだトレースを消す前の確認と、消す操作。nil なら PreviewTraceDeletion と DeleteTrace は failed_precondition を返す。
+	Deletion TraceDeletion
 }
 
 // TraceRetention は、トレース id がいつ自動で消えるかを返す。*usecase.TraceRetention が満たす。
@@ -60,6 +62,10 @@ type traceService struct {
 	overhead *overheadJob
 	// retention は RecordingConfig.Retention。
 	retention TraceRetention
+	// deletion は RecordingConfig.Deletion。
+	deletion TraceDeletion
+	// closeCaptures は、消したスナップショットを開いていれば閉じる。
+	closeCaptures func([]domain.CaptureID)
 }
 
 var _ uiv1connect.TraceServiceHandler = traceService{}

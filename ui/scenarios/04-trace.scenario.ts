@@ -406,7 +406,7 @@ test("replicas だけを変えた Deployment を2回送信し、2つのトレー
   // トレースの一覧で2つを選び、比較を開く。
   await page.goto("/traces?kind=Deployment");
   for (const name of [two, three]) {
-    await page.getByRole("checkbox", { name: new RegExp(`^比べる: apps/v1 Deployment default/${name} `) }).check();
+    await page.getByRole("checkbox", { name: new RegExp(`^選ぶ: apps/v1 Deployment default/${name} `) }).check();
   }
   await page.getByRole("link", { name: "選んだ2つを比較する" }).click();
   await expect(page.getByRole("heading", { name: "トレースの比較" })).toBeVisible();

@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Operation } from "../../gen/trace/v1/trace_pb";
-import { RecordingEndReason, type ListTracesRequest, type TraceSchema, UnreadableSchema } from "../../gen/ui/v1/ui_pb";
+import { RecordingEndReason, type TraceSchema, UnreadableSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
 import { createEventFeed, createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { renderAt } from "../../testing/routeContract";
@@ -85,19 +85,25 @@ describe("TraceListPage", () => {
   });
 
   it("filters by the kind in the URL and can show every trace again", async () => {
-    const requests: ListTracesRequest[] = [];
+    const pod = { ...deployment, gvk: { group: "", version: "v1", kind: "Pod" }, name: "one" };
     const { router } = open("/traces?kind=Deployment", {
-      listTraces: (req) => {
-        requests.push(req);
-        return {};
-      },
+      listTraces: () => ({
+        traces: [
+          { id: "t1", object: deployment },
+          { id: "t2", object: pod },
+        ],
+      }),
     });
+    const names = () =>
+      within(screen.getByRole("list", { name: "トレース" }))
+        .getAllByRole("link")
+        .map((a) => a.textContent);
     expect((await screen.findByLabelText("絞り込み")).textContent).toContain("種類が Deployment のトレースだけ");
-    await screen.findByText(/保存したトレースはまだありません/);
-    expect(requests.map((r) => r.kind)).toEqual(["Deployment"]);
+    await screen.findByRole("list", { name: "トレース" });
+    expect(names()).toEqual(["apps/v1 Deployment default/web"]);
     fireEvent.click(screen.getByRole("link", { name: "すべて出す" }));
     await vi.waitFor(() => expect(router.state.location.search).toBe(""));
-    await vi.waitFor(() => expect(requests.map((r) => r.kind)).toEqual(["Deployment", ""]));
+    expect(names()).toEqual(["apps/v1 Deployment default/web", "v1 Pod default/one"]);
   });
 
   it("lists again when a step of a trace it does not know arrives", async () => {
@@ -456,7 +462,7 @@ describe("TracePage", () => {
       },
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "トレースの取得に失敗しました。トレースが見つかりません。元のエラーを見る[not_found] trace nope",
+      "トレースの取得に失敗しました。トレースが見つかりません。すでに消えているかもしれません。元のエラーを見る[not_found] trace nope",
     );
   });
 });
