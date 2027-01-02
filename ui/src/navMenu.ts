@@ -3,6 +3,7 @@ import IconCamera from "@tabler/icons-react/icons/IconCamera";
 import IconCircleDot from "@tabler/icons-react/icons/IconCircleDot";
 import IconDatabase from "@tabler/icons-react/icons/IconDatabase";
 import IconListCheck from "@tabler/icons-react/icons/IconListCheck";
+import IconNotes from "@tabler/icons-react/icons/IconNotes";
 import IconRoute from "@tabler/icons-react/icons/IconRoute";
 import IconSend from "@tabler/icons-react/icons/IconSend";
 import IconTarget from "@tabler/icons-react/icons/IconTarget";
@@ -42,6 +43,7 @@ export const navGroups: readonly NavGroup[] = [
     label: "ゴール",
     items: [
       { to: "/goals", label: "ゴールの一覧", icon: IconTarget },
+      { to: "/notes", label: "メモ", icon: IconNotes },
       { to: "/submit", label: "データの送信", icon: IconSend },
       { to: "/traces", label: "トレース", icon: IconRoute },
       { to: "/breakpoints", label: "ブレークポイント", icon: IconCircleDot },

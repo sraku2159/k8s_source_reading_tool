@@ -74,7 +74,7 @@ const subgoalDone = (page: Page, n: number) => page.getByRole("checkbox", { name
 const goalInList = (page: Page, title: string) =>
   page.getByRole("list", { name: "ゴール", exact: true }).getByRole("listitem", { name: title, exact: true });
 
-test("[190][191] ゴールを立て、文と YAML とメモを直して保存する", async ({ page, request }) => {
+test("[190][191] ゴールを立て、文と YAML と結論を直して保存する", async ({ page, request }) => {
   const errors = collectErrors(page);
   const title = testName("goal");
   const reading = await currentGoalId(request);
@@ -87,12 +87,12 @@ test("[190][191] ゴールを立て、文と YAML とメモを直して保存す
 
   const edited = `${title} 直したもの`;
   const yaml = deployment(testName("yaml"), 2);
-  const note = "# メモ\n\n- `記号` と 日本語\n";
+  const conclusion = "`記号` と 日本語\n2行目";
   const form = goalForm(page);
   await expect(form.getByRole("button", { name: "保存する" })).toBeDisabled();
   await form.getByLabel("ゴールの文").fill(edited);
   await form.getByLabel("送る YAML").fill(yaml);
-  await form.getByLabel("メモ", { exact: true }).fill(note);
+  await form.getByLabel("結論").fill(conclusion);
   await saveGoal(page);
   await expect(page.getByRole("heading", { level: 1, name: edited })).toBeVisible();
 
@@ -100,8 +100,8 @@ test("[190][191] ゴールを立て、文と YAML とメモを直して保存す
   await page.reload();
   await expect(form.getByLabel("ゴールの文")).toHaveValue(edited);
   await expect(form.getByLabel("送る YAML")).toHaveValue(yaml);
-  await expect(form.getByLabel("メモ", { exact: true })).toHaveValue(note);
-  expect(await getGoal(request, id)).toMatchObject({ title: edited, object: yaml, note });
+  await expect(form.getByLabel("結論")).toHaveValue(conclusion);
+  expect(await getGoal(request, id)).toMatchObject({ title: edited, object: yaml, conclusion });
 
   // 空の文では保存できない。
   await form.getByLabel("ゴールの文").fill("  ");
@@ -116,26 +116,26 @@ test("[190][191] ゴールを立て、文と YAML とメモを直して保存す
 });
 
 test("[192] 2つのタブで同じゴールを保存し、読み直す", async ({ page, context, request }) => {
-  const id = await goals.create(request, { title: testName("conflict"), note: "最初" });
+  const id = await goals.create(request, { title: testName("conflict"), conclusion: "最初" });
   const other = await context.newPage();
   const errors = collectErrors(other);
   await openGoalPage(page, id);
   await openGoalPage(other, id);
 
-  await goalForm(other).getByLabel("メモ", { exact: true }).fill("ほかのタブ");
+  await goalForm(other).getByLabel("結論").fill("ほかのタブ");
   await saveGoal(other);
-  await goalForm(page).getByLabel("メモ", { exact: true }).fill("このタブ");
+  await goalForm(page).getByLabel("結論").fill("このタブ");
   await goalForm(page).getByRole("button", { name: "保存する" }).click();
   const notice = page.getByLabel("ほかのタブで保存されています");
   await expect(notice).toBeVisible();
-  expect((await getGoal(request, id)).note, "先に保存したものを上書きしない").toBe("ほかのタブ");
+  expect((await getGoal(request, id)).conclusion, "先に保存したものを上書きしない").toBe("ほかのタブ");
 
   await notice.getByRole("button", { name: "読み直す" }).click();
-  await expect(goalForm(page).getByLabel("メモ", { exact: true })).toHaveValue("ほかのタブ");
+  await expect(goalForm(page).getByLabel("結論")).toHaveValue("ほかのタブ");
   await expect(notice).toHaveCount(0);
-  await goalForm(page).getByLabel("メモ", { exact: true }).fill("読み直したあと");
+  await goalForm(page).getByLabel("結論").fill("読み直したあと");
   await saveGoal(page);
-  expect((await getGoal(request, id)).note).toBe("読み直したあと");
+  expect((await getGoal(request, id)).conclusion).toBe("読み直したあと");
   expect(errors).toEqual([]);
 });
 
@@ -225,13 +225,13 @@ test("[191][203] 記録済みのトレースをゴールに入れ、結論を書
   await expect(now).toContainText("処理を記録する");
 
   // 保存していない入力は、トレースを入れても消えない。
-  await goalForm(page).getByLabel("メモ", { exact: true }).fill("書きかけ");
+  await goalForm(page).getByLabel("送る YAML").fill("書きかけ");
   await page.getByLabel("記録済みのトレース").selectOption(traceId);
   await page.getByRole("button", { name: "ゴールに入れる" }).click();
   await expect(page.getByRole("list", { name: "このゴールのトレース" }).getByRole("listitem")).toHaveCount(1);
   expect((await getGoal(request, id)).traces).toEqual([traceId]);
   await expect(now).toContainText("トレースをサブゴールに分けて読む");
-  await expect(goalForm(page).getByLabel("メモ", { exact: true })).toHaveValue("書きかけ");
+  await expect(goalForm(page).getByLabel("送る YAML")).toHaveValue("書きかけ");
 
   await page.getByRole("button", { name: "サブゴールを足す" }).click();
   await subgoalField(page, 1).fill("読んだこと");
@@ -242,7 +242,7 @@ test("[191][203] 記録済みのトレースをゴールに入れ、結論を書
   await goalForm(page).getByLabel("結論").fill("分かったこと");
   await page.getByRole("button", { name: "ゴールを閉じる" }).click();
   await expect(page.getByRole("button", { name: "ゴールをもう一度開く" })).toBeVisible();
-  expect(await getGoal(request, id)).toMatchObject({ closed: true, conclusion: "分かったこと", note: "書きかけ" });
+  expect(await getGoal(request, id)).toMatchObject({ closed: true, conclusion: "分かったこと", object: "書きかけ" });
   await expect(page.getByRole("button", { name: "ゴールに入れる" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "ゴールをもう一度開く" }).click();
@@ -597,7 +597,7 @@ test("[202] ゴールの横のパネルでスナップショットを取り、�
     // 取ったあとでも、ゴールの文は競合にならずに保存できる。
     await openGoalPage(page, a, "?panel=snapshots");
     await expect(item).toBeVisible();
-    await goalForm(page).getByLabel("メモ", { exact: true }).fill("取ったあと");
+    await goalForm(page).getByLabel("結論").fill("取ったあと");
     await saveGoal(page);
 
     await item.getByRole("button", { name: "消す", exact: true }).click();

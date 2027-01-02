@@ -341,6 +341,22 @@ service DiskService {
   rpc RemoveDiskVersions(RemoveDiskVersionsRequest) returns (RemoveDiskVersionsResponse);
 }
 
+// NoteService はゴールから独立したメモ（docs/decisions/0043-notes.md）。1件のメモは本文と、付いている先（ゴール、サブゴール、
+// トレースのステップ、ソースコードの行）の並びを持つ。保存先がない起動のしかたでは failed_precondition を返す。
+service NoteService {
+  // CreateNote は note の body と links でメモを残し、残したメモを返す。本文が空白だけのとき、付いている先に要る項目がないとき、
+  // 同じ先が2つあるときは invalid_argument を返す。
+  rpc CreateNote(CreateNoteRequest) returns (CreateNoteResponse);
+  // ListNotes はすべてのメモを、updated_at の新しいものから順に返す。
+  rpc ListNotes(ListNotesRequest) returns (ListNotesResponse);
+  // UpdateNote は note.id のメモの本文と付いている先を、note のものに置き換え、置き換えたメモを返す。revision には、読んだときの
+  // note.revision をそのまま入れる。読んだあとでほかの書き換えが先に入っていたら、書き換えずに aborted を返す。知らない ID は
+  // not_found、revision が空のときと中身のエラーは CreateNote と同じく invalid_argument を返す。
+  rpc UpdateNote(UpdateNoteRequest) returns (UpdateNoteResponse);
+  // DeleteNote はメモを消す。付いている先は消さない。知らない ID は not_found を返す。
+  rpc DeleteNote(DeleteNoteRequest) returns (DeleteNoteResponse);
+}
+
 // GoalService は、ゴール（docs/decisions/0023-goal-driven-reading.md、保存先は 0031-goal-store.md）。読み手が確かめたいことと、
 // そのサブゴール、メモ、結論、結んだトレース、ブレークポイント、スナップショットをゴールごとに残す。保存先がない起動の
 // しかたでは failed_precondition を返す。
@@ -368,7 +384,8 @@ service GoalService {
   // ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
   // invalid_argument を返す。
   rpc AddGoalTrace(AddGoalTraceRequest) returns (AddGoalTraceResponse);
-  // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+  // DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。
+  // 知らない ID は not_found を返す。
   rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
   // OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
   // （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
@@ -2029,6 +2046,9 @@ message Goal {
   // revision は、読んだときのゴールのバージョン。UpdateGoal にそのまま添える。中身の形はバックエンドが決めるので、読んだり
   // 比べたりしない。CreateGoal と UpdateGoal では使わない。
   string revision = 15;
+  // notes_moved は note と step_notes を、独立したメモ（NoteService）にコピーし終えたか。そのあとは、この2つは
+  // 前のバージョンのツールで読むために残しているだけで、UpdateGoal では変わらない。CreateGoal と UpdateGoal では使わない。
+  bool notes_moved = 16;
 }
 
 // GoalSubgoal はゴールの中の小さな区切り（domain.Subgoal）。
@@ -2036,11 +2056,98 @@ message GoalSubgoal {
   string title = 1;
   // done は読み終えたか。
   bool done = 2;
-  // note はサブゴールのメモ（Markdown）。
+  // note はトレースから下書きしたときに入る、その範囲の処理の説明。本人が書くメモは、NoteService でサブゴールに付ける。
   string note = 3;
   // steps は、サブゴールが話題にするトレースのステップの範囲（domain.StepRange）。手で足したサブゴールでは持たない。
   GoalStepRange steps = 4;
+  // id はゴールの中でのサブゴールの ID。メモの付いている先がこれで指す。CreateGoal と UpdateGoal で空にすると、新しい ID が付く。
+  // 前からあるサブゴールを書き換えるときは、読んだときの ID をそのまま入れる。同じ ID が2つあるときは invalid_argument を返す。
+  string id = 5;
 }
+
+// Note はメモ（domain.Note）。
+message Note {
+  string id = 1;
+  // body は本文（Markdown）。
+  string body = 2;
+  // links は付いている先。付けた順。どこにも付いていなければ空。
+  repeated NoteLink links = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  // revision は読んだときのメモのバージョン。UpdateNote にそのまま添える。中身の形はバックエンドが決めるので、読んだり比べたり
+  // しない。CreateNote では使わない。
+  string revision = 6;
+}
+
+// NoteLink はメモの付いている先1つ（domain.NoteLink）。
+message NoteLink {
+  oneof target {
+    NoteGoalLink goal = 1;
+    NoteSubgoalLink subgoal = 2;
+    NoteStepLink step = 3;
+    NoteCodeLink code = 4;
+  }
+}
+
+// NoteGoalLink はゴール。
+message NoteGoalLink {
+  string goal_id = 1;
+}
+
+// NoteSubgoalLink はゴールの中のサブゴール。subgoal_id は GoalSubgoal.id。
+message NoteSubgoalLink {
+  string goal_id = 1;
+  string subgoal_id = 2;
+}
+
+// NoteStepLink はトレースのステップ。
+message NoteStepLink {
+  string trace_id = 1;
+  string step_id = 2;
+}
+
+// NoteCodeLink は1つのバージョンのソースコードの行（domain.CodeLink）。
+message NoteCodeLink {
+  // source はリポジトリの名前、commit はコミット。画面は、この2つを開いたときだけ、行の下にメモを出す。
+  string source = 1;
+  string commit = 2;
+  // ref は付けたときのバージョンの名前（v1.38.0 など）。分からなければ空。
+  string ref = 3;
+  // file はリポジトリからの相対パス、line は1から数える。
+  string file = 4;
+  int32 line = 5;
+  // function は行を含む関数のシンボル。関数の外の行では空。
+  string function = 6;
+  // text は付けたときの行の中身。
+  string text = 7;
+}
+
+message CreateNoteRequest {
+  Note note = 1;
+}
+message CreateNoteResponse {
+  Note note = 1;
+}
+
+message ListNotesRequest {}
+message ListNotesResponse {
+  repeated Note notes = 1;
+  // unreadable は保存先にあるのに読めないメモ。
+  repeated Unreadable unreadable = 2;
+}
+
+message UpdateNoteRequest {
+  Note note = 1;
+  string revision = 2;
+}
+message UpdateNoteResponse {
+  Note note = 1;
+}
+
+message DeleteNoteRequest {
+  string id = 1;
+}
+message DeleteNoteResponse {}
 
 // GoalStepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。範囲がなければ、メッセージごと持たない。
 message GoalStepRange {

@@ -81,6 +81,8 @@ type Config struct {
 	Sources SourceConfig
 	// Goals は、ゴール。
 	Goals GoalConfig
+	// Notes はゴールから独立したメモ。nil なら failed_precondition を返す。
+	Notes Notes
 	// Features は、選んだ参照先で使える機能と、バージョンの組み合わせ、外の定義。
 	Features FeatureConfig
 	// Releases は、正式リリースの一覧。nil なら failed_precondition を返す。
@@ -232,6 +234,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewReleaseServiceHandler(releaseService{releases: cfg.Releases}, limit))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, limit))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals, traces: cfg.Recording.Traces}, limit))
+	api.Handle(uiv1connect.NewNoteServiceHandler(noteService{notes: cfg.Notes}, limit))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events.Handler, limit))
 	api.Handle("/", http.NotFoundHandler())
 	return api

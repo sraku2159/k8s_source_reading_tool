@@ -124,6 +124,7 @@ const fixedPages: [string, string][] = [
   ["submit", "/submit"],
   ["traces", "/traces"],
   ["goals", "/goals"],
+  ["notes", "/notes"],
   ["breakpoints", "/breakpoints"],
   ["detailed-functions", "/detailed-functions"],
   ["snapshots", "/snapshots"],
@@ -179,7 +180,7 @@ test.describe("ゴール", () => {
     const { traceId } = await sampleStep(request);
     const id = await box.create(request, {
       title: testName("look-goal"),
-      note: "見た目を確かめるゴール",
+      conclusion: "見た目を確かめるゴール",
       subgoals: [{ title: "Deployment を受け取る", done: true }, { title: "ReplicaSet を作る" }],
       traces: [traceId],
     });

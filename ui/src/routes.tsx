@@ -9,6 +9,7 @@ import { GoalListPage } from "./pages/GoalListPage";
 import { GoalPage } from "./pages/GoalPage";
 import { ComponentPage } from "./pages/ComponentPage";
 import { ComponentSettingsPage } from "./pages/ComponentSettingsPage";
+import { NoteListPage } from "./pages/NoteListPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ReadPage } from "./pages/ReadPage";
 import { Section } from "./pages/Section";
@@ -75,6 +76,7 @@ export const routes: PageRoute[] = [
           { id: "goal", path: ":goalId", Component: GoalPage, goal: (p) => `ゴール ${p.goalId ?? ""} を進める` },
         ],
       },
+      { id: "notes", path: "notes", Component: NoteListPage, goal: () => "メモを探す" },
       { id: "features", path: "features", Component: FeaturesPage, goal: () => "使える機能を確かめる" },
       { id: "disk", path: "disk", Component: DiskPage, goal: () => "ディスクの使用量を見る" },
       { id: "submit", path: "submit", Component: SubmitPage, goal: () => "データを送る" },

@@ -2,8 +2,11 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sync"
 	"time"
@@ -18,6 +21,8 @@ type Goals struct {
 	store       port.GoalStore
 	concurrency GoalConcurrency
 	now         func() time.Time
+	random      io.Reader
+	notes       *Notes
 	// mu は、Update で前のゴールを読み、バージョンを比べて置き換えるまでを、ほかの書き換えと混ぜないようにする。
 	mu sync.Mutex
 }
@@ -29,6 +34,11 @@ type GoalsConfig struct {
 	Concurrency GoalConcurrency
 	// Now は、ゴールを閉じた時刻にする今の時刻。nil なら time.Now。
 	Now func() time.Time
+	// Random はサブゴールの ID を作る乱数。nil なら crypto/rand。
+	Random io.Reader
+	// Notes は独立したメモ（docs/decisions/0043-notes.md）。ゴールを消すときに、そのゴールに付いている先を外し、MoveNotes で
+	// ゴールの中のメモをコピーする。nil なら、どちらもしない。
+	Notes *Notes
 }
 
 // NewGoals は Goals を作る。Store は要る。
@@ -44,7 +54,11 @@ func NewGoals(cfg GoalsConfig) (*Goals, error) {
 	if concurrency == nil {
 		concurrency = CASGoals{}
 	}
-	return &Goals{store: cfg.Store, concurrency: concurrency, now: now}, nil
+	random := cfg.Random
+	if random == nil {
+		random = rand.Reader
+	}
+	return &Goals{store: cfg.Store, concurrency: concurrency, now: now, random: random, notes: cfg.Notes}, nil
 }
 
 // GoalChange は、ゴールを作るか書き換えるときに渡す中身。Goal の ID、ClosedAt、CreatedAt、UpdatedAt は見ない。
@@ -59,6 +73,11 @@ type GoalChange struct {
 func (s *Goals) Create(ctx context.Context, c GoalChange) (domain.GoalID, error) {
 	g := c.Goal.Clone()
 	g.ClosedAt = closedAt(time.Time{}, c.Closed, s.now())
+	g.NotesMoved = false
+	g, err := s.withSubgoalIDs(g)
+	if err != nil {
+		return "", fmt.Errorf("goals: create: %w", err)
+	}
 	id, err := s.store.Create(ctx, g)
 	if err != nil {
 		return "", fmt.Errorf("goals: create: %w", err)
@@ -92,12 +111,12 @@ func (s *Goals) Revision(g domain.Goal) GoalRevision {
 
 // Update は、base のバージョンを読んで作った c の中身で、id のゴールを置き換える。base のあとでほかの書き換えが入っていたときの扱いは
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
-// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレース、観測する箇所は
-// c を使わず前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと
-// Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めるか、記録済みのトレースを足すと AddTrace が
-// 書き換える。観測する箇所も、今のゴールで足す・外すと書き換える。古い中身で置き換えて、置いた場所や目録、記録したトレース、
-// 記録に使う定義と食い違わないように）。知らない ID には domain.ErrNotFound を、ゴールが domain.Goal.Validate を満たさないときは
-// そのエラー（domain.ErrInvalidArgument）を返す。
+// 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレース、観測する箇所、
+// 独立したメモにコピーし終えたゴールの中のメモは c を使わず前のままにする（今のゴールのブレークポイントを置く・外すと
+// GoalBreakpoints が、スナップショットを取る・消すと Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めるか、記録済みの
+// トレースを足すと AddTrace が書き換える。観測する箇所も、今のゴールで足す・外すと書き換える。古い中身で置き換えて、置いた場所や
+// 目録、記録したトレース、記録に使う定義と食い違わないように）。知らない ID には domain.ErrNotFound を、ゴールが
+// domain.Goal.Validate を満たさないときはそのエラー（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,6 +131,10 @@ func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision,
 	g.Snapshots = prev.Snapshots
 	g.Traces = prev.Traces
 	g.Probes = prev.Probes
+	g = keepMovedNotes(prev, g)
+	if g, err = s.withSubgoalIDs(g); err != nil {
+		return fmt.Errorf("goals: update %s: %w", id, err)
+	}
 	g, err = s.concurrency.Merge(base, prev, g)
 	if err != nil {
 		return fmt.Errorf("goals: update %s: %w", id, err)
@@ -213,9 +236,44 @@ func withoutID[ID comparable](ids []ID, id ID) []ID {
 	return slices.DeleteFunc(slices.Clone(ids), func(x ID) bool { return x == id })
 }
 
-// Delete はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID には domain.ErrNotFound を返す。
+// withSubgoalIDs は ID のないサブゴールに新しい ID を付けたゴールを返す。消したサブゴールの ID を使い回して、そこに付いていたメモが
+// 別のサブゴールに出ることのないように、乱数で決める。
+func (s *Goals) withSubgoalIDs(g domain.Goal) (domain.Goal, error) {
+	g = g.Clone()
+	for i := range g.Subgoals {
+		if g.Subgoals[i].ID != "" {
+			continue
+		}
+		var b [8]byte
+		if _, err := io.ReadFull(s.random, b[:]); err != nil {
+			return domain.Goal{}, fmt.Errorf("make a subgoal ID: %w", err)
+		}
+		g.Subgoals[i].ID = domain.SubgoalID("sg-" + hex.EncodeToString(b[:]))
+	}
+	return g, nil
+}
+
+// keepMovedNotes は prev のメモを独立したメモにコピーし終えていれば、next の中のメモを prev のものに戻す。コピーし終えたあとは、
+// ゴールの中のメモは前のバージョンのツールで読むために残しているだけなので、書き換えない。
+func keepMovedNotes(prev, next domain.Goal) domain.Goal {
+	next.NotesMoved = prev.NotesMoved
+	if !prev.NotesMoved {
+		return next
+	}
+	next.Note, next.StepNotes = prev.Note, prev.StepNotes
+	return next
+}
+
+// Delete はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、ゴールを消したあとでそのゴールを外す。先に外すと、
+// ゴールを消せなかったときに、メモの付いている先だけが失われるため。外せなかったメモは、消えたゴールを指したまま残り、もう一度呼ぶと
+// 外れる。知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) Delete(ctx context.Context, id domain.GoalID) error {
-	if err := s.store.Delete(ctx, id); err != nil {
+	err := s.store.Delete(ctx, id)
+	if s.notes != nil && (err == nil || errors.Is(err, domain.ErrNotFound)) {
+		// ゴールはもうないので、呼び出しが取り消されても、メモから外し終える。
+		err = errors.Join(err, s.notes.forgetGoal(context.WithoutCancel(ctx), id))
+	}
+	if err != nil {
 		return fmt.Errorf("goals: delete %s: %w", id, err)
 	}
 	return nil

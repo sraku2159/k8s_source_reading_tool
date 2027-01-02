@@ -35,8 +35,8 @@ const goalInit: GoalInit = {
   note: "メモ",
   traces: ["t1"],
   subgoals: [
-    { title: "a", done: true, note: "a のメモ", steps: { trace: "t1", from: "s1", to: "s3" } },
-    { title: "b", done: false },
+    { id: "sg-a", title: "a", done: true, note: "a のメモ", steps: { trace: "t1", from: "s1", to: "s3" } },
+    { id: "sg-b", title: "b", done: false },
   ],
 };
 const goal = create(GoalSchema, goalInit);
@@ -82,6 +82,17 @@ describe("goals", () => {
     }
   });
 
+  it("ignores the ID that saving gave to a new subgoal, but not another one", () => {
+    const added = withEdits(goal, { ...editsOf(goal), subgoals: addSubgoal(editsOf(goal).subgoals) });
+    expect(added.subgoals.map((s) => s.id)).toEqual(["sg-a", "sg-b", ""]);
+    const saved = create(GoalSchema, {
+      ...goalInit,
+      subgoals: added.subgoals.map((s) => ({ ...s, id: s.id || "sg-new" })),
+    });
+    expect(sameContent(added, saved)).toBe(true);
+    expect(sameContent(saved, added)).toBe(false);
+  });
+
   it("replaces only the edited fields and trims the title", () => {
     const edited = withEdits(goal, { ...editsOf(goal), title: "  新しい文 ", object: "", note: "書いた" });
     expect(edited).toMatchObject({ id: "g1", title: "新しい文", object: "", note: "書いた", traces: ["t1"] });
@@ -96,8 +107,8 @@ describe("goals", () => {
   it("adds, renames, finishes and removes subgoals, keeping their notes, and trims their titles when saving", () => {
     const start = editsOf(goal);
     expect(start.subgoals).toEqual([
-      { title: "a", done: true, note: "a のメモ", steps: goal.subgoals[0].steps },
-      { title: "b", done: false, note: "" },
+      { id: "sg-a", title: "a", done: true, note: "a のメモ", steps: goal.subgoals[0].steps },
+      { id: "sg-b", title: "b", done: false, note: "" },
     ]);
     const added = addSubgoal(start.subgoals);
     expect(added.at(-1)).toEqual({ title: "", done: false, note: "" });

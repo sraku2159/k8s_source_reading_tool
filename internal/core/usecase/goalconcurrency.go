@@ -62,6 +62,7 @@ func contentRevision(g domain.Goal) GoalRevision {
 	writeString(h, closedAtText(g))
 	writeCount(h, len(g.Subgoals))
 	for _, s := range g.Subgoals {
+		writeString(h, string(s.ID))
 		writeString(h, s.Title)
 		writeBool(h, s.Done)
 		writeString(h, s.Note)

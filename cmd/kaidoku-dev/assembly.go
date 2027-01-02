@@ -20,6 +20,7 @@ import (
 type sharedParts struct {
 	traces    port.TraceStore
 	goals     *usecase.Goals
+	notes     *usecase.Notes
 	submitter port.ObjectSubmitter
 	// browser は、参照先の読み方。ソースコードの閲覧と、書き換えたバージョンで行の観測を移すのに同じものを使う。
 	browser      port.SourceBrowser
@@ -39,7 +40,10 @@ func newSharedParts(env Env, opts options, edits port.SourceEdits) (sharedParts,
 	if s.traces, err = traceStores.Select(env, opts.use); err != nil {
 		return sharedParts{}, err
 	}
-	if s.goals, err = newGoals(env, opts); err != nil {
+	if s.notes, err = newNotes(env, opts); err != nil {
+		return sharedParts{}, err
+	}
+	if s.goals, err = newGoals(env, opts, s.notes); err != nil {
 		return sharedParts{}, err
 	}
 	if s.submitter, err = objectSubmitters.Select(env, opts.use); err != nil {
@@ -143,6 +147,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 			Breakpoints: goals.breakpoints,
 			Sources:     sources,
 			Goals:       goals.api,
+			Notes:       shared.notes,
 			Features:    features,
 			Releases:    releases,
 			Disk:        disk,
