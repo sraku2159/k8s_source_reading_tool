@@ -9,8 +9,8 @@ import {
 } from "../../gen/ui/v1/ui_pb";
 import type { Overhead } from "../../gen/trace/v1/trace_pb";
 
-/** 追跡するときとしないときに、それぞれ送る回数のデフォルトと上限（MeasureOverheadRequest.runs）。 */
-export const defaultRuns = 15;
+/** 追跡するときとしないときに、それぞれ送る回数の上限（MeasureOverheadRequest.runs）と、設定を読むまで入れておく回数。 */
+export const fallbackRuns = 15;
 export const maxRuns = 100;
 
 /**

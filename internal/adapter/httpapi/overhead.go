@@ -105,7 +105,7 @@ func (t traceService) MeasureOverhead(ctx context.Context, req *connect.Request[
 	}
 	runs := int(req.Msg.GetRuns())
 	if runs == 0 {
-		runs = usecase.DefaultOverheadRuns
+		runs = t.overheadRuns()
 	}
 	if runs < 1 || runs > usecase.MaxOverheadRuns {
 		return nil, toConnectError(fmt.Errorf("runs %d is out of 1..%d: %w", req.Msg.GetRuns(), usecase.MaxOverheadRuns, domain.ErrInvalidArgument))

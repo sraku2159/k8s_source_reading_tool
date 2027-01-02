@@ -54,6 +54,8 @@ type RecorderConfig struct {
 	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの大きさの合計（domain.CaptureDiskUsage）の上限（バイト）。
 	// 0 なら DefaultCaptureBudget。負なら error。
 	CaptureBudget int64
+	// ReadCaptureBudget は、CaptureBudget を、記録を始めるたびに返す。nil なら、CaptureBudget の値を使い続ける。
+	ReadCaptureBudget func() int64
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
@@ -77,7 +79,7 @@ type Recorder struct {
 
 	captures      port.Captures
 	detailed      DetailedFunctionLister
-	captureBudget int64
+	captureBudget func() int64
 
 	// left は、記録を終えるときに外せなかったアタッチ。次の記録を始めるときに外し直す。
 	left leftAttachments
@@ -134,7 +136,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 
 		captures:      cfg.Captures,
 		detailed:      cfg.DetailedFunctions,
-		captureBudget: budget,
+		captureBudget: readBudget(cfg.ReadCaptureBudget, budget),
 	}, nil
 }
 
@@ -266,6 +268,8 @@ type Recording struct {
 	// detailed は、記録を始めたときの、詳しく記録する関数の一覧。記録の途中に指定を変えても、アタッチし直したり定義を置き直したり
 	// するときはこの一覧を使う（指定は次の記録から効く。DetailedFunctions）。
 	detailed []domain.DetailedFunction
+	// captureBudget は、記録を始めたときの、残すスナップショットの大きさの上限（RecorderConfig.ReadCaptureBudget）。
+	captureBudget int64
 	// exited は、トレースの見出しに書いた、記録を始めたときにプロセスが終わっていたコンポーネント（domain.TraceHeader.Exited）。
 	exited []domain.ComponentName
 	// in は、すべてのセッションが流したもの（追跡のイベント、接続の観測のアクセス、捨てた数の通知）を書き手に
@@ -392,11 +396,12 @@ func (r *Recorder) start(ctx context.Context, header domain.TraceHeader, targets
 
 	rec := &Recording{
 		r: r, id: id, object: header.Object, startup: len(header.Startup) > 0, detailed: detailed, in: make(chan recorded), roles: plan.roles,
-		unread:   map[domain.ComponentName][]unreadPart{},
-		exited:   header.Exited,
-		skipped:  map[domain.ComponentName][]domain.Probe{},
-		excluded: map[domain.ComponentName]bool{},
-		declared: header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
+		captureBudget: r.captureBudget(),
+		unread:        map[domain.ComponentName][]unreadPart{},
+		exited:        header.Exited,
+		skipped:       map[domain.ComponentName][]domain.Probe{},
+		excluded:      map[domain.ComponentName]bool{},
+		declared:      header.Unplaced, unplaced: map[domain.ComponentName][]domain.UnplacedProbe{},
 		sessionsChanged: make(chan struct{}, 1),
 		done:            make(chan struct{}), stepped: make(chan struct{}, 1),
 	}

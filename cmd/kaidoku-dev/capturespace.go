@@ -12,14 +12,14 @@ import (
 
 // newCaptureSpace は、次の記録で要るスナップショットの量の見積もりと、記録を始める直前に古いものから消す操作
 // （docs/decisions/0033-capture-space.md）を組み立てる。captures が nil なら（関数の入口でスナップショットを取らない起動）
-// 組み立てず nil を返す。上限は記録（usecase.Recorder）と同じデフォルト（usecase.DefaultCaptureBudget）。
+// 組み立てず nil を返す。上限は、記録（usecase.Recorder）と同じ budget から読む。
 // nil の *usecase.CaptureSpace を interface に入れないよう、httpapi の型で返す。消せなかったスナップショットと、消した
 // 記録をトレースに足せなかったスナップショットは log に出す。
-func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *usecase.Goals, detailed usecase.DetailedFunctionLister, cluster *usecase.Cluster, log *slog.Logger) (httpapi.CaptureSpace, error) {
+func newCaptureSpace(captures port.CaptureStore, traces port.TraceStore, goals *usecase.Goals, detailed usecase.DetailedFunctionLister, cluster *usecase.Cluster, budget func() int64, log *slog.Logger) (httpapi.CaptureSpace, error) {
 	if captures == nil {
 		return nil, nil
 	}
-	space, err := usecase.NewCaptureSpace(usecase.CaptureSpaceConfig{Captures: captures, Traces: traces, Goals: goals, Detailed: detailed})
+	space, err := usecase.NewCaptureSpace(usecase.CaptureSpaceConfig{Captures: captures, Traces: traces, Goals: goals, Detailed: detailed, ReadBudget: budget})
 	if err != nil {
 		return nil, err
 	}

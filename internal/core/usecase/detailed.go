@@ -14,14 +14,25 @@ import (
 // 指定は次に記録を始めるとき（次の送信）から効き、記録の途中のトレースは変えない。プロセスは止めない。
 // 一覧はメモリにだけ持ち、ツールを終えると消える。複数の goroutine から呼んでよい。
 type DetailedFunctions struct {
+	// defaultLimit は、回数を決めずに足したときの回数を返す。
+	defaultLimit func() int
+
 	mu  sync.Mutex
 	fns []domain.DetailedFunction
 }
 
-// NewDetailedFunctions は、空の一覧を返す。
+// NewDetailedFunctions は、空の一覧を返す。回数を決めずに足した関数の回数は domain.DefaultCaptureLimit にする。
 func NewDetailedFunctions() *DetailedFunctions {
-	return &DetailedFunctions{}
+	return NewDetailedFunctionsWithLimit(func() int { return domain.DefaultCaptureLimit })
 }
+
+// NewDetailedFunctionsWithLimit は、回数を決めずに足した関数の回数を defaultLimit で決める、空の一覧を返す。
+func NewDetailedFunctionsWithLimit(defaultLimit func() int) *DetailedFunctions {
+	return &DetailedFunctions{defaultLimit: defaultLimit}
+}
+
+// DefaultLimit は、回数を決めずに足したときの、いまの回数を返す。
+func (d *DetailedFunctions) DefaultLimit() int { return d.defaultLimit() }
 
 // List は、指定された関数をコンポーネント、関数の順に並べて返す。返したスライスを変えても一覧は変わらない。
 func (d *DetailedFunctions) List() []domain.DetailedFunction {
@@ -30,11 +41,15 @@ func (d *DetailedFunctions) List() []domain.DetailedFunction {
 	return slices.Clone(d.fns)
 }
 
-// Set は、関数を詳しく記録する関数にする。すでにあればスナップショットを取る回数を変える。f が domain.DetailedFunction.Validate を
+// Set は、関数を詳しく記録する関数にする。すでにあればスナップショットを取る回数を変える。f.Limit が
+// 0 なら、いまの DefaultLimit の回数にし、あとで DefaultLimit が変わっても変えない。f が domain.DetailedFunction.Validate を
 // 満たさなければ domain.ErrInvalidArgument を包んで返す。
 func (d *DetailedFunctions) Set(_ context.Context, f domain.DetailedFunction) error {
 	if err := f.Validate(); err != nil {
 		return err
+	}
+	if f.Limit == 0 {
+		f.Limit = d.defaultLimit()
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

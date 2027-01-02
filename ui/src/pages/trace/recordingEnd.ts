@@ -2,7 +2,7 @@ import { RecordingEndReason } from "../../gen/ui/v1/ui_pb";
 
 /**
  * 記録が終わった理由を、「…ため」で終わる文にする。知らない理由（新しいバックエンドの値など）なら undefined。
- * 10秒と2分は、バックエンドの時間のデフォルト値（usecase の DefaultQuietPeriod と DefaultMaxDuration）に合わせる。
+ * 自動で終えるまでの時間は設定で変えられ、記録したときの値はトレースに残らないので、長さは書かない。
  */
 export function describeEndReason(reason: RecordingEndReason): string | undefined {
   switch (reason) {
@@ -13,9 +13,9 @@ export function describeEndReason(reason: RecordingEndReason): string | undefine
     case RecordingEndReason.START_DONE:
       return "起動の操作が終わったため";
     case RecordingEndReason.QUIET:
-      return "新しいステップが10秒以上届かなかったため";
+      return "新しいステップが、「ツールの設定」で決めた時間のあいだ届かなかったため";
     case RecordingEndReason.MAX_DURATION:
-      return "記録の上限の2分に達したため（ブレークポイントで止まっていた時間は数えません）";
+      return "記録の長さが、「ツールの設定」で決めた上限に達したため（ブレークポイントで止まっていた時間は数えません）";
     case RecordingEndReason.TARGETS_ENDED:
       return "記録していたコンポーネントがすべて終わり、起動し直されなかったため";
     default:

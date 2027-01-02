@@ -358,6 +358,10 @@ func newEnv(opts options, log *slog.Logger) (Env, error) {
 		return Env{}, err
 	}
 	env.GitHubToken, env.GitHubEndpoint = token, opts.gitHubEndpoint
+	env.ToolSettings = openToolSettings(env.WorkDir)
+	if env.Numbers, err = newNumberSettings(env.ToolSettings); err != nil {
+		return Env{}, err
+	}
 	return env, nil
 }
 

@@ -138,6 +138,7 @@ const emptyToolSettings: ServiceImpl<typeof ToolSettingsService> = {
   setGitHubToken: () => ({}),
   deleteGitHubToken: () => ({}),
   checkGitHubToken: () => ({}),
+  setNumberSetting: () => ({}),
 };
 
 const emptySources: ServiceImpl<typeof SourceService> = {

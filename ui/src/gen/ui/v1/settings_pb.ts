@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ui/v1/settings.proto.
  */
 export const file_ui_v1_settings: GenFile = /*@__PURE__*/
-  fileDesc("ChR1aS92MS9zZXR0aW5ncy5wcm90bxINa2FpZG9rdS51aS52MSIYChZHZXRUb29sU2V0dGluZ3NSZXF1ZXN0IpEBChdHZXRUb29sU2V0dGluZ3NSZXNwb25zZRI9Cg90cmFjZV9yZXRlbnRpb24YASABKAsyJC5rYWlkb2t1LnVpLnYxLlRyYWNlUmV0ZW50aW9uU2V0dGluZxI3CgxnaXRodWJfdG9rZW4YAiABKAsyIS5rYWlkb2t1LnVpLnYxLkdpdEh1YlRva2VuU2V0dGluZyKzAgoVVHJhY2VSZXRlbnRpb25TZXR0aW5nEigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjMKBnNvdXJjZRgCIAEoDjIjLmthaWRva3UudWkudjEuVHJhY2VSZXRlbnRpb25Tb3VyY2USKAoFc2F2ZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDwoHcHJvYmxlbRgEIAEoCRIwCg1kZWZhdWx0X2FmdGVyGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKA21pbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhImCgNtYXgYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iSAocUHJldmlld1RyYWNlUmV0ZW50aW9uUmVxdWVzdBIoCgVhZnRlchgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiLTAQodUHJldmlld1RyYWNlUmV0ZW50aW9uUmVzcG9uc2USKAoFYWZ0ZXIYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SLAoHZXhwaXJlZBgCIAMoCzIbLmthaWRva3UudWkudjEuVHJhY2VTdW1tYXJ5EhUKDXBlbmRpbmdfY291bnQYAyABKAUSFAoMbGlua2VkX2NvdW50GAQgASgFEi0KCnVucmVhZGFibGUYBSADKAsyGS5rYWlkb2t1LnVpLnYxLlVucmVhZGFibGUiYQoYU2V0VHJhY2VSZXRlbnRpb25SZXF1ZXN0EigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhsKE2NvbmZpcm1lZF90cmFjZV9pZHMYAiADKAkiagoZU2V0VHJhY2VSZXRlbnRpb25SZXNwb25zZRIZChFkZWxldGVkX3RyYWNlX2lkcxgBIAMoCRIyCgZmYWlsZWQYAiADKAsyIi5rYWlkb2t1LnVpLnYxLkZhaWxlZFRyYWNlRGVsZXRpb24iNgoTRmFpbGVkVHJhY2VEZWxldGlvbhIQCgh0cmFjZV9pZBgBIAEoCRINCgVlcnJvchgCIAEoCSKFAQoSR2l0SHViVG9rZW5TZXR0aW5nEjAKBnNvdXJjZRgBIAEoDjIgLmthaWRva3UudWkudjEuR2l0SHViVG9rZW5Tb3VyY2USLAoIc2F2ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Byb2JsZW0YAyABKAkiKwoVU2V0R2l0SHViVG9rZW5SZXF1ZXN0EhIKBXRva2VuGAEgASgJQgOAAQEiGAoWU2V0R2l0SHViVG9rZW5SZXNwb25zZSIaChhEZWxldGVHaXRIdWJUb2tlblJlcXVlc3QiGwoZRGVsZXRlR2l0SHViVG9rZW5SZXNwb25zZSIZChdDaGVja0dpdEh1YlRva2VuUmVxdWVzdCJcChhDaGVja0dpdEh1YlRva2VuUmVzcG9uc2USEAoIcmVqZWN0ZWQYASABKAgSDQoFbG9naW4YAiABKAkSDgoGc2NvcGVzGAMgAygJEg8KB3Byb2JsZW0YBCABKAkqzgEKFFRyYWNlUmV0ZW50aW9uU291cmNlEiYKIlRSQUNFX1JFVEVOVElPTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIiCh5UUkFDRV9SRVRFTlRJT05fU09VUkNFX0RFRkFVTFQQARIgChxUUkFDRV9SRVRFTlRJT05fU09VUkNFX1NBVkVEEAISIQodVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9PUFRJT04QAxIlCiFUUkFDRV9SRVRFTlRJT05fU09VUkNFX1VOUkVBREFCTEUQBCqZAQoRR2l0SHViVG9rZW5Tb3VyY2USJAogR0lUX0hVQl9UT0tFTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIgChxHSVRfSFVCX1RPS0VOX1NPVVJDRV9NSVNTSU5HEAESHgoaR0lUX0hVQl9UT0tFTl9TT1VSQ0VfU0FWRUQQAhIcChhHSVRfSFVCX1RPS0VOX1NPVVJDRV9FTlYQAzL/BAoTVG9vbFNldHRpbmdzU2VydmljZRJgCg9HZXRUb29sU2V0dGluZ3MSJS5rYWlkb2t1LnVpLnYxLkdldFRvb2xTZXR0aW5nc1JlcXVlc3QaJi5rYWlkb2t1LnVpLnYxLkdldFRvb2xTZXR0aW5nc1Jlc3BvbnNlEnIKFVByZXZpZXdUcmFjZVJldGVudGlvbhIrLmthaWRva3UudWkudjEuUHJldmlld1RyYWNlUmV0ZW50aW9uUmVxdWVzdBosLmthaWRva3UudWkudjEuUHJldmlld1RyYWNlUmV0ZW50aW9uUmVzcG9uc2USZgoRU2V0VHJhY2VSZXRlbnRpb24SJy5rYWlkb2t1LnVpLnYxLlNldFRyYWNlUmV0ZW50aW9uUmVxdWVzdBooLmthaWRva3UudWkudjEuU2V0VHJhY2VSZXRlbnRpb25SZXNwb25zZRJdCg5TZXRHaXRIdWJUb2tlbhIkLmthaWRva3UudWkudjEuU2V0R2l0SHViVG9rZW5SZXF1ZXN0GiUua2FpZG9rdS51aS52MS5TZXRHaXRIdWJUb2tlblJlc3BvbnNlEmYKEURlbGV0ZUdpdEh1YlRva2VuEicua2FpZG9rdS51aS52MS5EZWxldGVHaXRIdWJUb2tlblJlcXVlc3QaKC5rYWlkb2t1LnVpLnYxLkRlbGV0ZUdpdEh1YlRva2VuUmVzcG9uc2USYwoQQ2hlY2tHaXRIdWJUb2tlbhImLmthaWRva3UudWkudjEuQ2hlY2tHaXRIdWJUb2tlblJlcXVlc3QaJy5rYWlkb2t1LnVpLnYxLkNoZWNrR2l0SHViVG9rZW5SZXNwb25zZUK+AQoRY29tLmthaWRva3UudWkudjFCDVNldHRpbmdzUHJvdG9QAVpEZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL3VpL3YxO3VpdjGiAgNLVViqAg1LYWlkb2t1LlVpLlYxygINS2FpZG9rdVxVaVxWMeICGUthaWRva3VcVWlcVjFcR1BCTWV0YWRhdGHqAg9LYWlkb2t1OjpVaTo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_ui_v1_ui]);
+  fileDesc("ChR1aS92MS9zZXR0aW5ncy5wcm90bxINa2FpZG9rdS51aS52MSIYChZHZXRUb29sU2V0dGluZ3NSZXF1ZXN0ItkBChdHZXRUb29sU2V0dGluZ3NSZXNwb25zZRI9Cg90cmFjZV9yZXRlbnRpb24YASABKAsyJC5rYWlkb2t1LnVpLnYxLlRyYWNlUmV0ZW50aW9uU2V0dGluZxI3CgxnaXRodWJfdG9rZW4YAiABKAsyIS5rYWlkb2t1LnVpLnYxLkdpdEh1YlRva2VuU2V0dGluZxItCgdudW1iZXJzGAMgAygLMhwua2FpZG9rdS51aS52MS5OdW1iZXJTZXR0aW5nEhcKD251bWJlcnNfcHJvYmxlbRgEIAEoCSKzAgoVVHJhY2VSZXRlbnRpb25TZXR0aW5nEigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjMKBnNvdXJjZRgCIAEoDjIjLmthaWRva3UudWkudjEuVHJhY2VSZXRlbnRpb25Tb3VyY2USKAoFc2F2ZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDwoHcHJvYmxlbRgEIAEoCRIwCg1kZWZhdWx0X2FmdGVyGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKA21pbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhImCgNtYXgYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iSAocUHJldmlld1RyYWNlUmV0ZW50aW9uUmVxdWVzdBIoCgVhZnRlchgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiLTAQodUHJldmlld1RyYWNlUmV0ZW50aW9uUmVzcG9uc2USKAoFYWZ0ZXIYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SLAoHZXhwaXJlZBgCIAMoCzIbLmthaWRva3UudWkudjEuVHJhY2VTdW1tYXJ5EhUKDXBlbmRpbmdfY291bnQYAyABKAUSFAoMbGlua2VkX2NvdW50GAQgASgFEi0KCnVucmVhZGFibGUYBSADKAsyGS5rYWlkb2t1LnVpLnYxLlVucmVhZGFibGUiYQoYU2V0VHJhY2VSZXRlbnRpb25SZXF1ZXN0EigKBWFmdGVyGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhsKE2NvbmZpcm1lZF90cmFjZV9pZHMYAiADKAkiagoZU2V0VHJhY2VSZXRlbnRpb25SZXNwb25zZRIZChFkZWxldGVkX3RyYWNlX2lkcxgBIAMoCRIyCgZmYWlsZWQYAiADKAsyIi5rYWlkb2t1LnVpLnYxLkZhaWxlZFRyYWNlRGVsZXRpb24iNgoTRmFpbGVkVHJhY2VEZWxldGlvbhIQCgh0cmFjZV9pZBgBIAEoCRINCgVlcnJvchgCIAEoCSKFAQoSR2l0SHViVG9rZW5TZXR0aW5nEjAKBnNvdXJjZRgBIAEoDjIgLmthaWRva3UudWkudjEuR2l0SHViVG9rZW5Tb3VyY2USLAoIc2F2ZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Byb2JsZW0YAyABKAkiKwoVU2V0R2l0SHViVG9rZW5SZXF1ZXN0EhIKBXRva2VuGAEgASgJQgOAAQEiGAoWU2V0R2l0SHViVG9rZW5SZXNwb25zZSIaChhEZWxldGVHaXRIdWJUb2tlblJlcXVlc3QiGwoZRGVsZXRlR2l0SHViVG9rZW5SZXNwb25zZSIZChdDaGVja0dpdEh1YlRva2VuUmVxdWVzdCJcChhDaGVja0dpdEh1YlRva2VuUmVzcG9uc2USEAoIcmVqZWN0ZWQYASABKAgSDQoFbG9naW4YAiABKAkSDgoGc2NvcGVzGAMgAygJEg8KB3Byb2JsZW0YBCABKAkiigEKDU51bWJlclNldHRpbmcSKgoCaWQYASABKA4yHi5rYWlkb2t1LnVpLnYxLk51bWJlclNldHRpbmdJZBINCgV2YWx1ZRgCIAEoBRINCgVzYXZlZBgDIAEoCBIVCg1kZWZhdWx0X3ZhbHVlGAQgASgFEgsKA21pbhgFIAEoBRILCgNtYXgYBiABKAUiYwoXU2V0TnVtYmVyU2V0dGluZ1JlcXVlc3QSKgoCaWQYASABKA4yHi5rYWlkb2t1LnVpLnYxLk51bWJlclNldHRpbmdJZBISCgV2YWx1ZRgCIAEoBUgAiAEBQggKBl92YWx1ZSIaChhTZXROdW1iZXJTZXR0aW5nUmVzcG9uc2UqzgEKFFRyYWNlUmV0ZW50aW9uU291cmNlEiYKIlRSQUNFX1JFVEVOVElPTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIiCh5UUkFDRV9SRVRFTlRJT05fU09VUkNFX0RFRkFVTFQQARIgChxUUkFDRV9SRVRFTlRJT05fU09VUkNFX1NBVkVEEAISIQodVFJBQ0VfUkVURU5USU9OX1NPVVJDRV9PUFRJT04QAxIlCiFUUkFDRV9SRVRFTlRJT05fU09VUkNFX1VOUkVBREFCTEUQBCqZAQoRR2l0SHViVG9rZW5Tb3VyY2USJAogR0lUX0hVQl9UT0tFTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIgChxHSVRfSFVCX1RPS0VOX1NPVVJDRV9NSVNTSU5HEAESHgoaR0lUX0hVQl9UT0tFTl9TT1VSQ0VfU0FWRUQQAhIcChhHSVRfSFVCX1RPS0VOX1NPVVJDRV9FTlYQAyq5AgoPTnVtYmVyU2V0dGluZ0lkEiEKHU5VTUJFUl9TRVRUSU5HX0lEX1VOU1BFQ0lGSUVEEAASIgoeTlVNQkVSX1NFVFRJTkdfSURfUVVJRVRfUEVSSU9EEAESIgoeTlVNQkVSX1NFVFRJTkdfSURfTUFYX0RVUkFUSU9OEAISJAogTlVNQkVSX1NFVFRJTkdfSURfQ0FQVFVSRV9CVURHRVQQAxIjCh9OVU1CRVJfU0VUVElOR19JRF9DQVBUVVJFX0xJTUlUEAQSIwofTlVNQkVSX1NFVFRJTkdfSURfT1ZFUkhFQURfUlVOUxAFEiYKIk5VTUJFUl9TRVRUSU5HX0lEX1JFTEVBU0VfSU5URVJWQUwQBhIjCh9OVU1CRVJfU0VUVElOR19JRF9SRVNUQVJUX0xJTUlUEAcy5AUKE1Rvb2xTZXR0aW5nc1NlcnZpY2USYAoPR2V0VG9vbFNldHRpbmdzEiUua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXF1ZXN0GiYua2FpZG9rdS51aS52MS5HZXRUb29sU2V0dGluZ3NSZXNwb25zZRJyChVQcmV2aWV3VHJhY2VSZXRlbnRpb24SKy5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlcXVlc3QaLC5rYWlkb2t1LnVpLnYxLlByZXZpZXdUcmFjZVJldGVudGlvblJlc3BvbnNlEmYKEVNldFRyYWNlUmV0ZW50aW9uEicua2FpZG9rdS51aS52MS5TZXRUcmFjZVJldGVudGlvblJlcXVlc3QaKC5rYWlkb2t1LnVpLnYxLlNldFRyYWNlUmV0ZW50aW9uUmVzcG9uc2USXQoOU2V0R2l0SHViVG9rZW4SJC5rYWlkb2t1LnVpLnYxLlNldEdpdEh1YlRva2VuUmVxdWVzdBolLmthaWRva3UudWkudjEuU2V0R2l0SHViVG9rZW5SZXNwb25zZRJmChFEZWxldGVHaXRIdWJUb2tlbhInLmthaWRva3UudWkudjEuRGVsZXRlR2l0SHViVG9rZW5SZXF1ZXN0Gigua2FpZG9rdS51aS52MS5EZWxldGVHaXRIdWJUb2tlblJlc3BvbnNlEmMKEENoZWNrR2l0SHViVG9rZW4SJi5rYWlkb2t1LnVpLnYxLkNoZWNrR2l0SHViVG9rZW5SZXF1ZXN0Gicua2FpZG9rdS51aS52MS5DaGVja0dpdEh1YlRva2VuUmVzcG9uc2USYwoQU2V0TnVtYmVyU2V0dGluZxImLmthaWRva3UudWkudjEuU2V0TnVtYmVyU2V0dGluZ1JlcXVlc3QaJy5rYWlkb2t1LnVpLnYxLlNldE51bWJlclNldHRpbmdSZXNwb25zZUK+AQoRY29tLmthaWRva3UudWkudjFCDVNldHRpbmdzUHJvdG9QAVpEZ2l0aHViLmNvbS9zcmFrdTIxNTkvazhzX3NvdXJjZV9yZWFkaW5nX3Rvb2wvaW50ZXJuYWwvZ2VuL3VpL3YxO3VpdjGiAgNLVViqAg1LYWlkb2t1LlVpLlYxygINS2FpZG9rdVxVaVxWMeICGUthaWRva3VcVWlcVjFcR1BCTWV0YWRhdGHqAg9LYWlkb2t1OjpVaTo6VjFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_ui_v1_ui]);
 
 /**
  * @generated from message kaidoku.ui.v1.GetToolSettingsRequest
@@ -45,6 +45,20 @@ export type GetToolSettingsResponse = Message<"kaidoku.ui.v1.GetToolSettingsResp
    * @generated from field: kaidoku.ui.v1.GitHubTokenSetting github_token = 2;
    */
   githubToken?: GitHubTokenSetting | undefined;
+
+  /**
+   * numbers は、整数1つで決まる設定のすべて。NumberSettingId の順。
+   *
+   * @generated from field: repeated kaidoku.ui.v1.NumberSetting numbers = 3;
+   */
+  numbers: NumberSetting[];
+
+  /**
+   * numbers_problem は、保存した設定を読めず、numbers がデフォルトのままで変えられない理由。読めていれば空。
+   *
+   * @generated from field: string numbers_problem = 4;
+   */
+  numbersProblem: string;
 };
 
 /**
@@ -402,6 +416,91 @@ export const CheckGitHubTokenResponseSchema: GenMessage<CheckGitHubTokenResponse
   messageDesc(file_ui_v1_settings, 14);
 
 /**
+ * NumberSetting は、整数の設定1つの、いまの状態（usecase.NumberSetting）。
+ *
+ * @generated from message kaidoku.ui.v1.NumberSetting
+ */
+export type NumberSetting = Message<"kaidoku.ui.v1.NumberSetting"> & {
+  /**
+   * @generated from field: kaidoku.ui.v1.NumberSettingId id = 1;
+   */
+  id: NumberSettingId;
+
+  /**
+   * @generated from field: int32 value = 2;
+   */
+  value: number;
+
+  /**
+   * saved は、画面で保存した値を使っていること。false なら、デフォルトを使っている。
+   *
+   * @generated from field: bool saved = 3;
+   */
+  saved: boolean;
+
+  /**
+   * @generated from field: int32 default_value = 4;
+   */
+  defaultValue: number;
+
+  /**
+   * min と max は、保存できる値の範囲（両端を含む）。
+   *
+   * @generated from field: int32 min = 5;
+   */
+  min: number;
+
+  /**
+   * @generated from field: int32 max = 6;
+   */
+  max: number;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.NumberSetting.
+ * Use `create(NumberSettingSchema)` to create a new message.
+ */
+export const NumberSettingSchema: GenMessage<NumberSetting> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 15);
+
+/**
+ * @generated from message kaidoku.ui.v1.SetNumberSettingRequest
+ */
+export type SetNumberSettingRequest = Message<"kaidoku.ui.v1.SetNumberSettingRequest"> & {
+  /**
+   * @generated from field: kaidoku.ui.v1.NumberSettingId id = 1;
+   */
+  id: NumberSettingId;
+
+  /**
+   * value は、変えたあとの値。載せなければ、保存した値をやめてデフォルトに戻す。
+   *
+   * @generated from field: optional int32 value = 2;
+   */
+  value?: number | undefined;
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.SetNumberSettingRequest.
+ * Use `create(SetNumberSettingRequestSchema)` to create a new message.
+ */
+export const SetNumberSettingRequestSchema: GenMessage<SetNumberSettingRequest> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 16);
+
+/**
+ * @generated from message kaidoku.ui.v1.SetNumberSettingResponse
+ */
+export type SetNumberSettingResponse = Message<"kaidoku.ui.v1.SetNumberSettingResponse"> & {
+};
+
+/**
+ * Describes the message kaidoku.ui.v1.SetNumberSettingResponse.
+ * Use `create(SetNumberSettingResponseSchema)` to create a new message.
+ */
+export const SetNumberSettingResponseSchema: GenMessage<SetNumberSettingResponse> = /*@__PURE__*/
+  messageDesc(file_ui_v1_settings, 17);
+
+/**
  * TraceRetentionSource は、トレースを残す時間を、どこの値で決めたか。
  *
  * @generated from enum kaidoku.ui.v1.TraceRetentionSource
@@ -491,6 +590,75 @@ export const GitHubTokenSourceSchema: GenEnum<GitHubTokenSource> = /*@__PURE__*/
   enumDesc(file_ui_v1_settings, 1);
 
 /**
+ * NumberSettingId は、整数1つで決まる設定（usecase.NumberSettingID）。単位は、それぞれの説明のとおり。
+ *
+ * @generated from enum kaidoku.ui.v1.NumberSettingId
+ */
+export enum NumberSettingId {
+  /**
+   * 知らせない。サーバーは返さない。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * QUIET_PERIOD は、新しいステップが届かなくなってから、記録を終えるまでの秒数。次に始める記録から使う。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_QUIET_PERIOD = 1;
+   */
+  QUIET_PERIOD = 1,
+
+  /**
+   * MAX_DURATION は、記録の長さの上限の分数。次に始める記録から使う。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_MAX_DURATION = 2;
+   */
+  MAX_DURATION = 2,
+
+  /**
+   * CAPTURE_BUDGET は、コンポーネントごとに残すスナップショットの大きさの上限の GiB。次に始める記録から使う。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_CAPTURE_BUDGET = 3;
+   */
+  CAPTURE_BUDGET = 3,
+
+  /**
+   * CAPTURE_LIMIT は、詳しく記録する関数を足すときの、スナップショットを取る回数の初めの値。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_CAPTURE_LIMIT = 4;
+   */
+  CAPTURE_LIMIT = 4,
+
+  /**
+   * OVERHEAD_RUNS は、追跡のオーバーヘッドを測るときに送る回数の初めの値。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_OVERHEAD_RUNS = 5;
+   */
+  OVERHEAD_RUNS = 5,
+
+  /**
+   * RELEASE_INTERVAL は、正式リリースのタグを確かめ直すまでの時間数。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_RELEASE_INTERVAL = 6;
+   */
+  RELEASE_INTERVAL = 6,
+
+  /**
+   * RESTART_LIMIT は、リーダーを失ったコンポーネントを、1分のあいだに起動し直す回数の上限。0 なら起動し直さない。
+   *
+   * @generated from enum value: NUMBER_SETTING_ID_RESTART_LIMIT = 7;
+   */
+  RESTART_LIMIT = 7,
+}
+
+/**
+ * Describes the enum kaidoku.ui.v1.NumberSettingId.
+ */
+export const NumberSettingIdSchema: GenEnum<NumberSettingId> = /*@__PURE__*/
+  enumDesc(file_ui_v1_settings, 2);
+
+/**
  * ToolSettingsService は、ツール全体の設定を見ることと、変えること。
  *
  * @generated from service kaidoku.ui.v1.ToolSettingsService
@@ -563,6 +731,17 @@ export const ToolSettingsService: GenService<{
     methodKind: "unary";
     input: typeof CheckGitHubTokenRequestSchema;
     output: typeof CheckGitHubTokenResponseSchema;
+  },
+  /**
+   * SetNumberSetting は、整数の設定を1つ変えて残す（usecase.NumberSettings.Set と Reset）。範囲の外の値は invalid_argument を、保存した
+   * 設定を読めていないときは failed_precondition を返す。
+   *
+   * @generated from rpc kaidoku.ui.v1.ToolSettingsService.SetNumberSetting
+   */
+  setNumberSetting: {
+    methodKind: "unary";
+    input: typeof SetNumberSettingRequestSchema;
+    output: typeof SetNumberSettingResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_ui_v1_settings, 0);

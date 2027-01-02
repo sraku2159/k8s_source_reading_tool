@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ const (
 )
 
 // ErrRestartLimit は、起動し直す回数の上限に達したので、リーダーを失ったコンポーネントを起動し直さなかったこと。
-var ErrRestartLimit = errors.New("too many restarts after losing leadership")
+var ErrRestartLimit = errors.New("the restart limit after losing leadership is reached")
 
 // ComponentRestarter は、自分で終わったままの1つのコンポーネントを、ビルドし直さずに起動し直すもの。*Cluster が満たす。
 type ComponentRestarter interface {
@@ -61,6 +62,8 @@ type LeaderLossConfig struct {
 	// RestartLimit と RestartWindow は DefaultRestartLimit と DefaultRestartWindow の代わり。0 ならデフォルト。
 	RestartLimit  int
 	RestartWindow time.Duration
+	// ReadRestartLimit は、RestartLimit を、リーダーを失うたびに返す。0 なら起動し直さない。nil なら、RestartLimit の値を使い続ける。
+	ReadRestartLimit func() int
 	// RestartRetryWait は DefaultRestartRetryWait の代わり。0 ならデフォルト。
 	RestartRetryWait time.Duration
 }
@@ -87,7 +90,7 @@ type LeaderLoss struct {
 	onRetry   func(context.Context, domain.ComponentName, time.Time)
 	onError   func(error)
 	now       func() time.Time
-	limit     int
+	limit     func() int
 	window    time.Duration
 	retryWait time.Duration
 }
@@ -123,7 +126,7 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 		onRetry:   cfg.OnRetry,
 		onError:   cfg.OnError,
 		now:       cfg.Now,
-		limit:     cfg.RestartLimit,
+		limit:     cfg.ReadRestartLimit,
 		window:    cfg.RestartWindow,
 		retryWait: cfg.RestartRetryWait,
 	}
@@ -136,8 +139,9 @@ func NewLeaderLoss(cfg LeaderLossConfig) (*LeaderLoss, error) {
 	if l.now == nil {
 		l.now = time.Now
 	}
-	if l.limit == 0 {
-		l.limit = DefaultRestartLimit
+	if l.limit == nil {
+		limit := cmp.Or(cfg.RestartLimit, DefaultRestartLimit)
+		l.limit = func() int { return limit }
 	}
 	if l.window == 0 {
 		l.window = DefaultRestartWindow
@@ -318,10 +322,11 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			}
 			r.exited = false
 			now := l.now()
-			r, ok := r.allowRestart(now, l.limit, l.window)
+			limit := l.limit()
+			r, ok := r.allowRestart(now, limit, l.window)
 			if !ok {
 				runs[name] = r
-				l.onError(fmt.Errorf("%s lost leadership again; restarted %d times within %s: %w", name, l.limit, l.window, ErrRestartLimit))
+				l.onError(notRestarted(name, limit, l.window))
 				continue
 			}
 			r.restarting = true
@@ -336,6 +341,14 @@ func (l *LeaderLoss) watch(ctx context.Context, runs map[domain.ComponentName]le
 			})
 		}
 	}
+}
+
+// notRestarted は、window のあいだに起動し直す回数の上限が limit なので、name を起動し直さなかったことを表すエラーを返す。
+func notRestarted(name domain.ComponentName, limit int, window time.Duration) error {
+	if limit == 0 {
+		return fmt.Errorf("%s lost leadership; it is not restarted because the restart limit is 0: %w", name, ErrRestartLimit)
+	}
+	return fmt.Errorf("%s lost leadership again; restarted %d times within %s: %w", name, limit, window, ErrRestartLimit)
 }
 
 // signsOf は、e の見分け方を返す。e が nil（leader election に加わらない）なら空を返す。純粋な関数。
@@ -390,12 +403,13 @@ func (l *LeaderLoss) restart(ctx context.Context, name domain.ComponentName, at 
 // restartFailed は、name を起動し直す（ComponentRestarter.RestartFailed）。失敗したら、retryWait ずつ空けて、合わせて limit 回まで試す。
 // 途中の失敗は OnError に渡し、最後の失敗を返す。待っているあいだに利用者が止めるか起動し直していれば、restarted は false。
 func (l *LeaderLoss) restartFailed(ctx context.Context, name domain.ComponentName) (restarted bool, err error) {
+	limit := l.limit()
 	for attempt := 1; ; attempt++ {
 		_, restarted, err = l.restarter.RestartFailed(ctx, name)
-		if err == nil || attempt >= l.limit || !worthRetrying(err) {
+		if err == nil || attempt >= limit || !worthRetrying(err) {
 			return restarted, err
 		}
-		l.onError(fmt.Errorf("restart %s after losing leadership (attempt %d of %d, retry in %s): %w", name, attempt, l.limit, l.retryWait, err))
+		l.onError(fmt.Errorf("restart %s after losing leadership (attempt %d of %d, retry in %s): %w", name, attempt, limit, l.retryWait, err))
 		wait := time.After(l.retryWait)
 		l.onRetry(ctx, name, l.now().Add(l.retryWait))
 		select {

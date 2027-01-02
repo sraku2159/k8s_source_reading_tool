@@ -4058,7 +4058,7 @@ type MeasureOverheadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// manifest は、送るオブジェクトの YAML か JSON。名前は回ごとに付け替える。
 	Manifest string `protobuf:"bytes,1,opt,name=manifest,proto3" json:"manifest,omitempty"`
-	// runs は、追跡しない回と追跡する回の、それぞれの回数（組の数）。0 なら15。
+	// runs は、追跡しない回と追跡する回の、それぞれの回数（組の数）。0 なら、ツールの設定の回数（settings.proto の OVERHEAD_RUNS）。
 	Runs          int32 `protobuf:"varint,2,opt,name=runs,proto3" json:"runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4110,7 +4110,7 @@ func (x *MeasureOverheadRequest) GetRuns() int32 {
 
 type MeasureOverheadResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// runs は、実際に測る組の数（0 を送ったときは15）。
+	// runs は、実際に測る組の数（0 を送ったときは、ツールの設定の回数）。
 	Runs          int32 `protobuf:"varint,1,opt,name=runs,proto3" json:"runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

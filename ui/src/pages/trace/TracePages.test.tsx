@@ -356,7 +356,9 @@ describe("TracePage", () => {
       },
     });
     const note = await screen.findByLabelText("記録が終わった理由");
-    expect(note.textContent).toMatch(/^この記録は.+ に終わりました。新しいステップが10秒以上届かなかったためです。$/);
+    expect(note.textContent).toMatch(
+      /^この記録は.+ に終わりました。新しいステップが、「ツールの設定」で決めた時間のあいだ届かなかったためです。$/,
+    );
     cleanup();
 
     lastEnded.traceId = "t2";

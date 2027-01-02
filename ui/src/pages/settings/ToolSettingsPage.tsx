@@ -1,11 +1,13 @@
 import { Button, Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
+import { TraceRetentionSource } from "../../gen/ui/v1/settings_pb";
 import { readNotice } from "../../api/failure";
 import { useLastLoaded, useReloadable } from "../../api/loadable";
 import { FailureAlert } from "../../ui/FailureAlert";
 import { Loading } from "../../ui/Loading";
 import { GitHubTokenSection } from "./GitHubTokenSection";
+import { NumberSettingSections } from "./NumberSettingSections";
 import { RetentionSection } from "./RetentionSection";
 
 const readFailure = (err: unknown) => readNotice("ツールの設定", err);
@@ -24,7 +26,7 @@ export function ToolSettingsPage() {
           ツールの設定
         </Title>
         <Text size="sm" c="dimmed">
-          このツール全体の設定です。変えるとすぐに反映され、ツールを起動し直しても残ります。kube-apiserver
+          このツール全体の設定です。変えるのに、ツールやクラスタの起動し直しは要りません。変えた値をいつから使うかは、設定ごとに書いてあります。ツールを起動し直しても残ります。kube-apiserver
           などのコンポーネントの設定値は、全体図でコンポーネントを開いて変えます。
         </Text>
       </Stack>
@@ -40,6 +42,14 @@ export function ToolSettingsPage() {
       ) : null}
       {settings?.traceRetention ? <RetentionSection setting={settings.traceRetention} onChanged={reload} /> : null}
       {settings?.githubToken ? <GitHubTokenSection setting={settings.githubToken} onChanged={reload} /> : null}
+      {settings ? (
+        <NumberSettingSections
+          settings={settings.numbers}
+          problem={settings.numbersProblem}
+          daysFixed={settings.traceRetention?.source === TraceRetentionSource.OPTION}
+          onChanged={reload}
+        />
+      ) : null}
     </Stack>
   );
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/forkcapture"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/definitions"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/toolsettings"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -76,6 +77,10 @@ type Env struct {
 	GitHubToken *usecase.AccessToken
 	// GitHubEndpoint は、GitHub の GraphQL の API の URL（options.gitHubEndpoint）。空なら github.com。
 	GitHubEndpoint string
+	// ToolSettings は、画面で保存した設定を残すファイル（toolsettings.go）。Numbers は、そのうち整数1つで決まる設定で、nil なら
+	// デフォルトを使う。
+	ToolSettings *toolsettings.File
+	Numbers      *usecase.NumberSettings
 	// Definitions は、外の定義のディレクトリ（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
 	// デフォルトの定義に外の定義を重ねたいまの定義を得る（definitions.go）。nil ならデフォルトの定義だけを使う。
 	Definitions *definitions.Store

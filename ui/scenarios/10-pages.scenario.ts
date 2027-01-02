@@ -21,6 +21,7 @@ import { GoalBox, submitForGoal } from "./support/goals";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, openOverview, testName } from "./support/page";
 import { rpc } from "./support/rpc";
+import { openKind, openSendStep } from "./support/submit";
 
 const kcm = "kube-controller-manager";
 const apiserver = "kube-apiserver";
@@ -141,6 +142,38 @@ test("ツールの設定で、GitHub のトークンを保存し、値が表示�
 
   await section.getByRole("button", { name: "保存したトークンを削除" }).click();
   await expect(section).toContainText("いまの状態: 未設定");
+  expect(errors).toEqual([]);
+});
+
+test("ツールの設定で、測るときに送る回数を変えると、開き直しても残り、「データの送信」に入り、デフォルトに戻せる", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.goto("/settings");
+  const setting = page
+    .getByRole("region", { name: "追跡のオーバーヘッドの測定" })
+    .getByRole("group", { name: /それぞれ送る回数/ });
+  await expect(setting, "保存した値があれば、先にデフォルトに戻しておく").toContainText(
+    "いまの値: 15 回（デフォルト）",
+  );
+  await expect(setting.getByRole("button", { name: "デフォルト（15 回）に戻す" })).toBeDisabled();
+  const input = setting.getByLabel("変えたあとの値（回）");
+  await input.fill("101");
+  await setting.getByRole("button", { name: "保存" }).click();
+  await expect(setting).toContainText("1 から 100 までの整数で入れてください");
+  await input.fill("7");
+  await setting.getByRole("button", { name: "保存" }).click();
+  await expect(setting).toContainText("7 回に変えました。");
+  await page.reload();
+  await expect(setting).toContainText("いまの値: 7 回（この画面で保存した値）");
+
+  await openKind(page, "v1 ConfigMap");
+  await openSendStep(page, "追跡のオーバーヘッドを測る");
+  await expect(page.getByLabel(/それぞれ送る回数/)).toHaveValue("7");
+
+  await page.goto("/settings");
+  await setting.getByRole("button", { name: "デフォルト（15 回）に戻す" }).click();
+  await expect(setting).toContainText("いまの値: 15 回（デフォルト）");
   expect(errors).toEqual([]);
 });
 

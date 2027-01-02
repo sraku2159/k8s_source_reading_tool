@@ -118,6 +118,7 @@ func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.C
 
 		Captures:          opts.captures,
 		DetailedFunctions: detailed,
+		ReadCaptureBudget: env.Numbers.CaptureBudget,
 		OnError:           func(err error) { log.Warn("record trace", "err", err) },
 	})
 	if err != nil {
@@ -127,6 +128,7 @@ func newRecording(ctx context.Context, env Env, opts options, cluster *usecase.C
 		Recorder: recorder,
 		Targets:  cluster,
 		Pauses:   pauses,
+		Limits:   env.Numbers.RecordingLimits,
 		OnStop: func(r usecase.StopResult) {
 			afterStop()
 			if r.Err != nil {

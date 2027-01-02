@@ -810,7 +810,7 @@ type TraceServiceClient interface {
 	// （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
 	// 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
 	// トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
-	// runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+	// runs が 0 なら、ツールの設定の回数（デフォルトは15）。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
 	// 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
 	MeasureOverhead(context.Context, *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error)
 	// GetOverheadMeasurement は、最後に始めた重さの測定の状態を返す。一度も測っていなければ state は IDLE。
@@ -972,7 +972,7 @@ type TraceServiceHandler interface {
 	// （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
 	// 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
 	// トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
-	// runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+	// runs が 0 なら、ツールの設定の回数（デフォルトは15）。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
 	// 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
 	MeasureOverhead(context.Context, *connect.Request[v1.MeasureOverheadRequest]) (*connect.Response[v1.MeasureOverheadResponse], error)
 	// GetOverheadMeasurement は、最後に始めた重さの測定の状態を返す。一度も測っていなければ state は IDLE。
