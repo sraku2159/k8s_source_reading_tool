@@ -53,8 +53,8 @@ func TestNewNeedsAbsoluteRoot(t *testing.T) {
 func TestConvertRoundTrip(t *testing.T) {
 	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	g := domain.Goal{
-		ID: "goal-3", Title: "t", Object: "kind: Pod\n", Note: "n", Conclusion: "c", ClosedAt: at.Add(time.Hour),
-		Subgoals:    []domain.Subgoal{{Title: "s", Done: true, Note: "sn", Steps: domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}}, {Title: "手"}},
+		ID: "goal-3", Title: "t", Object: "kind: Pod\n", Note: "n", Conclusion: "c", NotesMoved: true, ClosedAt: at.Add(time.Hour),
+		Subgoals:    []domain.Subgoal{{ID: "sg-1", Title: "s", Done: true, Note: "sn", Steps: domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}}, {Title: "手"}},
 		Traces:      []domain.TraceID{"t1"},
 		StepNotes:   []domain.StepNote{{Trace: "t1", Step: "s1", Note: "x"}},
 		Breakpoints: []domain.GoalBreakpoint{{Component: "kube-scheduler", Location: domain.Location{File: "a.go", Line: 3, Function: "f"}}},

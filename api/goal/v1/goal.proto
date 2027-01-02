@@ -40,6 +40,10 @@ message Goal {
   // probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
   // 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なのでバージョンは 1 のまま。
   Probes probes = 17;
+  // notes_moved は note と step_notes を、独立したメモ（api/note/v1/note.proto）にコピーし終えたこと
+  // （docs/decisions/0043-notes.md）。元の本文は残す。足すだけの項目なのでバージョンは 1 のまま。この項目を知らない
+  // バージョンのツールで書き換えると消え、次に新しいバージョンで起動したときに、もう一度コピーする。
+  bool notes_moved = 18;
 }
 
 // Probes は、組み込みの観測する箇所の定義に重ねる内容（domain.GoalProbes）。組み込みの定義そのものは持たない。
@@ -91,6 +95,9 @@ message Subgoal {
   string note = 3;
   // steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールだけが持つ。
   StepRange steps = 4;
+  // id はゴールの中でのサブゴールの ID。メモの付いている先がこれで指す。足すだけの項目なのでバージョンは 1 のまま。この項目を
+  // 足す前に保存したサブゴールでは空。
+  string id = 5;
 }
 
 // StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。from と to は範囲の最初と最後のステップ。

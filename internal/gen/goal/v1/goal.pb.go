@@ -59,7 +59,11 @@ type Goal struct {
 	Seq int64 `protobuf:"varint,16,opt,name=seq,proto3" json:"seq,omitempty"`
 	// probes は、このゴールで組み込みの観測する箇所に重ねる内容（domain.GoalProbes、0031 の「観測する箇所をゴールごとに
 	// 持つ形」の案2）。何も重ねないゴールでは書かない。足すだけの項目なのでバージョンは 1 のまま。
-	Probes        *Probes `protobuf:"bytes,17,opt,name=probes,proto3" json:"probes,omitempty"`
+	Probes *Probes `protobuf:"bytes,17,opt,name=probes,proto3" json:"probes,omitempty"`
+	// notes_moved は note と step_notes を、独立したメモ（api/note/v1/note.proto）にコピーし終えたこと
+	// （docs/decisions/0043-notes.md）。元の本文は残す。足すだけの項目なのでバージョンは 1 のまま。この項目を知らない
+	// バージョンのツールで書き換えると消え、次に新しいバージョンで起動したときに、もう一度コピーする。
+	NotesMoved    bool `protobuf:"varint,18,opt,name=notes_moved,json=notesMoved,proto3" json:"notes_moved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -211,6 +215,13 @@ func (x *Goal) GetProbes() *Probes {
 		return x.Probes
 	}
 	return nil
+}
+
+func (x *Goal) GetNotesMoved() bool {
+	if x != nil {
+		return x.NotesMoved
+	}
+	return false
 }
 
 // Probes は、組み込みの観測する箇所の定義に重ねる内容（domain.GoalProbes）。組み込みの定義そのものは持たない。
@@ -520,7 +531,10 @@ type Subgoal struct {
 	Done  bool                   `protobuf:"varint,2,opt,name=done,proto3" json:"done,omitempty"`
 	Note  string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
 	// steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールだけが持つ。
-	Steps         *StepRange `protobuf:"bytes,4,opt,name=steps,proto3" json:"steps,omitempty"`
+	Steps *StepRange `protobuf:"bytes,4,opt,name=steps,proto3" json:"steps,omitempty"`
+	// id はゴールの中でのサブゴールの ID。メモの付いている先がこれで指す。足すだけの項目なのでバージョンは 1 のまま。この項目を
+	// 足す前に保存したサブゴールでは空。
+	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -581,6 +595,13 @@ func (x *Subgoal) GetSteps() *StepRange {
 		return x.Steps
 	}
 	return nil
+}
+
+func (x *Subgoal) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // StepRange は、トレースの中で続いたステップの範囲（domain.StepRange）。from と to は範囲の最初と最後のステップ。
@@ -790,7 +811,7 @@ var File_goal_v1_goal_proto protoreflect.FileDescriptor
 
 const file_goal_v1_goal_proto_rawDesc = "" +
 	"\n" +
-	"\x12goal/v1/goal.proto\x12\x0fkaidoku.goal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x05\n" +
+	"\x12goal/v1/goal.proto\x12\x0fkaidoku.goal.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa2\x05\n" +
 	"\x04Goal\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\tR\x06format\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x0e\n" +
@@ -814,7 +835,9 @@ const file_goal_v1_goal_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x10\n" +
 	"\x03seq\x18\x10 \x01(\x03R\x03seq\x12/\n" +
-	"\x06probes\x18\x11 \x01(\v2\x17.kaidoku.goal.v1.ProbesR\x06probes\"p\n" +
+	"\x06probes\x18\x11 \x01(\v2\x17.kaidoku.goal.v1.ProbesR\x06probes\x12\x1f\n" +
+	"\vnotes_moved\x18\x12 \x01(\bR\n" +
+	"notesMoved\"p\n" +
 	"\x06Probes\x121\n" +
 	"\x05added\x18\x01 \x03(\v2\x1b.kaidoku.goal.v1.AddedProbeR\x05added\x123\n" +
 	"\aremoved\x18\x02 \x03(\v2\x19.kaidoku.goal.v1.ProbeRefR\aremoved\"\xdf\x02\n" +
@@ -838,12 +861,13 @@ const file_goal_v1_goal_proto_rawDesc = "" +
 	"\x04expr\x18\x02 \x01(\tR\x04expr\"8\n" +
 	"\bProbeRef\x12\x1c\n" +
 	"\tcomponent\x18\x01 \x01(\tR\tcomponent\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"y\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\x89\x01\n" +
 	"\aSubgoal\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x120\n" +
-	"\x05steps\x18\x04 \x01(\v2\x1a.kaidoku.goal.v1.StepRangeR\x05steps\"`\n" +
+	"\x05steps\x18\x04 \x01(\v2\x1a.kaidoku.goal.v1.StepRangeR\x05steps\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\"`\n" +
 	"\tStepRange\x12\x14\n" +
 	"\x05trace\x18\x01 \x01(\tR\x05trace\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +

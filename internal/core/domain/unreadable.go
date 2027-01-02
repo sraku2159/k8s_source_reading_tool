@@ -10,6 +10,7 @@ type UnreadableKind string
 
 const (
 	UnreadableGoal  UnreadableKind = "goal"
+	UnreadableNote  UnreadableKind = "note"
 	UnreadableTrace UnreadableKind = "trace"
 	UnreadableEdit  UnreadableKind = "edit"
 	// UnreadableCapture は、関数の入口で取ったスナップショットの目録。コアダンプは読めるので、分かる分だけで一覧にも入れる

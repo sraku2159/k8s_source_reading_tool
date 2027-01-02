@@ -36,18 +36,27 @@ type Goal struct {
 	Snapshots []SnapshotID
 	// Probes は、このゴールで組み込みの観測する箇所に重ねる内容。
 	Probes GoalProbes
+	// NotesMoved は Note と StepNotes を、独立したメモ（Note）にコピーし終えたか
+	// （docs/decisions/0043-notes.md）。元の本文は残す。
+	NotesMoved bool
 	// CreatedAt と UpdatedAt は保存先が決める。
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
+// SubgoalID はゴールの中でのサブゴールの ID。並べ替えても、ほかのサブゴールを消しても変わらない。
+type SubgoalID string
+
 // Subgoal はゴールの中の小さな区切り。
 type Subgoal struct {
+	// ID はメモの付いている先（SubgoalLink）がサブゴールを指すのに使う。同じゴールの中で重ならない。この項目を足す前に
+	// 保存したサブゴールでは空。
+	ID SubgoalID
 	// Title はサブゴールの文。空白だけにはできない。
 	Title string
 	// Done は読み終えたか。
 	Done bool
-	// Note はサブゴールのメモ（Markdown）。
+	// Note はトレースから下書きしたときに入る、その範囲の処理の説明。本人が書くメモは、独立したメモ（Note）をサブゴールに付ける。
 	Note string
 	// Steps は、サブゴールが話題にするトレースのステップの範囲。トレースから下書きしたサブゴールが持ち、手で足した
 	// サブゴールはゼロ値。読む画面は、読んでいるステップを含む範囲のサブゴールを今のサブゴールにする。
@@ -131,7 +140,12 @@ func (g Goal) Validate() error {
 	if strings.TrimSpace(g.Title) == "" {
 		return fmt.Errorf("goal needs a title: %w", ErrInvalidArgument)
 	}
+	ids := make(map[SubgoalID]bool, len(g.Subgoals))
 	for i, s := range g.Subgoals {
+		if s.ID != "" && ids[s.ID] {
+			return fmt.Errorf("goal has subgoal %s twice: %w", s.ID, ErrInvalidArgument)
+		}
+		ids[s.ID] = true
 		if strings.TrimSpace(s.Title) == "" {
 			return fmt.Errorf("subgoal %d needs a title: %w", i, ErrInvalidArgument)
 		}

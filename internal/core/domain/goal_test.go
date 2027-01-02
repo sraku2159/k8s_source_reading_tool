@@ -54,6 +54,11 @@ func TestGoalValidate(t *testing.T) {
 		{"only a title", func(g *domain.Goal) { *g = domain.Goal{Title: "a"} }, true},
 		{"blank title", func(g *domain.Goal) { g.Title = " \n" }, false},
 		{"blank subgoal title", func(g *domain.Goal) { g.Subgoals[1].Title = "" }, false},
+		{"same subgoal ID twice", func(g *domain.Goal) { g.Subgoals[0].ID, g.Subgoals[1].ID = "sg-1", "sg-1" }, false},
+		{"subgoals with and without IDs", func(g *domain.Goal) {
+			g.Subgoals[0].ID = "sg-1"
+			g.Subgoals = append(g.Subgoals, domain.Subgoal{Title: "c"})
+		}, true},
 		{"subgoal with steps", func(g *domain.Goal) { g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s1", To: "s3"} }, true},
 		{"subgoal with every step", func(g *domain.Goal) {
 			g.Subgoals[0].Steps = domain.StepRange{Trace: "t1", From: "s2", To: "s3", StepIDs: []domain.StepID{"s2", "s1", "s3"}}
