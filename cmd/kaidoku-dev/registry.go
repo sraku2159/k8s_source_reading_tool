@@ -38,6 +38,9 @@ const Fake = "fake"
 type Env struct {
 	// WorkDir は、バックエンドが作業に使うディレクトリ（絶対パス）。
 	WorkDir string
+	// RecordsDir は、ゴール、トレース、ソースの書き換えを置くディレクトリ（絶対パス、docs/decisions/0041-records-directory.md）。
+	// 空なら WorkDir。
+	RecordsDir string
 	// Use は、起動のときの -use の指定（拡張点の名前から実装の名前）。ほかの拡張点の実装を組み合わせて作る実装が、
 	// 同じ実装を選ぶのに使う。
 	Use map[string]string

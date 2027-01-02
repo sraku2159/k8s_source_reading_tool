@@ -1,8 +1,6 @@
 package main
 
 import (
-	"path/filepath"
-
 	sourceeditsfile "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/sourceedits/file"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
@@ -12,6 +10,6 @@ import (
 // usecase.Cluster.RebuildEdited）とは分ける。
 func init() {
 	sourceEdits.Register("file", func(env Env) (port.SourceEdits, error) {
-		return sourceeditsfile.New(filepath.Join(env.WorkDir, "edit-versions"))
+		return sourceeditsfile.New(env.recordsPath(editVersionsDir))
 	})
 }

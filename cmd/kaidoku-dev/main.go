@@ -45,6 +45,8 @@ func main() {
 type options struct {
 	listen  string
 	workDir string
+	// recordsDir は、ゴール、トレース、ソースの書き換えを置くディレクトリ（Env.RecordsDir）。空なら workDir。
+	recordsDir string
 	// traceRetention は、バージョンが使われなくなってから古いバージョンのトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
 	traceRetention time.Duration
 	use            map[string]string
@@ -339,7 +341,10 @@ func restoreCluster(ctx context.Context, cluster *usecase.Cluster, log *slog.Log
 
 // newEnv は、opts から実装に渡す設定を作り、外の定義の報告をログに出し、作業用のディレクトリを用意する。
 func newEnv(opts options, log *slog.Logger) (Env, error) {
-	env := Env{WorkDir: opts.workDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
+	if err := checkRecordsDir(opts.recordsDir); err != nil {
+		return Env{}, err
+	}
+	env := Env{WorkDir: opts.workDir, RecordsDir: opts.recordsDir, Use: opts.use, Kubeconfig: opts.kubeconfig, NodeIP: opts.node.ip, PodCIDR: opts.node.podCIDR, Definitions: definitions.Open(opts.definitions)}
 	if err := logDefinitions(log, env.Definitions.Set()); err != nil {
 		return Env{}, err
 	}
@@ -533,6 +538,9 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if len(args) > 0 && args[0] == backendBoxCommand {
 		return runBackendBox(ctx, args[1:], stdout, os.Stderr)
+	}
+	if len(args) > 0 && args[0] == copyRecordsCommand {
+		return runCopyRecords(args[1:], stdout, os.Stderr)
 	}
 	if len(args) > 0 && (args[0] == upCommand || args[0] == downCommand) {
 		return runUpDown(ctx, args[0], args[1:], stdout, os.Stderr)

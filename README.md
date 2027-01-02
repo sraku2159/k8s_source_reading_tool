@@ -52,4 +52,20 @@ sources:
 - エラーがあれば、その種類はデフォルトの定義のまま動きます。ファイルの名前、項目、理由は、`up` の出力と、バックエンドのログ（`docker logs kaidoku-backend`）に出ます。起動のときに読んだコンポーネントのコンテナのログにも出ます。
 - 決まりと理由: [docs/decisions/0036-dynamic-capabilities.md](docs/decisions/0036-dynamic-capabilities.md) の「外部注入」
 
+### ゴールとトレースを Mac のディレクトリに保存する
+
+ゴール、トレース、ソースの書き換えは、ふだんはコンテナのボリュームに保存し、`down -data` を打つと消えます。Mac のディレクトリに保存するには、`up` で指定します。
+
+```sh
+~/kaidoku-up/kaidoku-dev up -records ~/kaidoku-data
+```
+
+- 指定したディレクトリの下に `kaidoku-records` ができます。初めて指定したときは、いまあるゴールとトレースをコピーします。元のものは消しません。コピーに失敗したときは、いままでどおりボリュームのものを使います。
+- 次の `up` からは付けなくても同じディレクトリを使います。ディレクトリが見つからなければ、起動せずに知らせます。
+- `down -data` を打っても、このディレクトリは消えません。
+- 指定する前に戻すには、`up -records-in-volume` を打ちます。ボリュームに残っている、指定する前の記録を使います。
+- トレースには、クラスタの認証情報が入ることがあります。iCloud などで同期するディレクトリは避けてください。
+- スナップショットはいまもコンテナのボリュームに保存します。
+- 決まりと理由: [docs/decisions/0041-records-directory.md](docs/decisions/0041-records-directory.md)
+
 初めて試すときの手順と確かめ方: [experiments/mac-up/README.md](experiments/mac-up/README.md)

@@ -67,15 +67,19 @@ type Config struct {
 	// Command は、コンテナで動かすコマンド（イメージの後ろに付ける引数、PID 1 になるエージェントの起動）を返す。
 	// 必須。同じ定義の組には同じ値を返すこと（定義が変わったかの比べに含める）。
 	Command func(set domain.BoxSet, box domain.Box) []string
-	// HostDirs は、どのコンテナにも読み取り専用で見せる、docker を動かす側のディレクトリ。
+	// HostDirs は、コンテナに見せる、docker を動かす側のディレクトリ。
 	HostDirs []HostDir
 	// WriteCredentials は、dir に、エージェントが読む形で証明書と鍵を書く。必須。
 	WriteCredentials func(dir string, creds domain.AgentCredentials) error
 }
 
-// HostDir は、docker を動かす側のディレクトリ Source を、コンテナの中の Path に読み取り専用で見せること。どちらも絶対パス。
+// HostDir は、docker を動かす側のディレクトリ Source を、コンテナの中の Path に見せること。どちらも絶対パス。
 type HostDir struct {
 	Source, Path string
+	// Box は、見せるコンテナの名前（domain.Box.Name）。空なら、どのコンテナにも見せる。
+	Box string
+	// Writable は、コンテナから書けるようにするか。false なら読み取り専用。
+	Writable bool
 }
 
 // mountOption は、d を見せる docker の --mount の値。--volume と違い、Source がなければ docker はエラーにする（空の
@@ -87,7 +91,11 @@ func (d HostDir) mountOption() string {
 		}
 		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 	}
-	return strings.Join([]string{"type=bind", quote("source=" + d.Source), quote("target=" + d.Path), "readonly"}, ",")
+	fields := []string{"type=bind", quote("source=" + d.Source), quote("target=" + d.Path)}
+	if !d.Writable {
+		fields = append(fields, "readonly")
+	}
+	return strings.Join(fields, ",")
 }
 
 // Environment は port.Environment のコンテナの実装。
@@ -110,11 +118,18 @@ func New(cfg Config) (*Environment, error) {
 		run = execRunner(cmp.Or(cfg.Docker, "docker"))
 	}
 	for _, d := range cfg.HostDirs {
-		if !filepath.IsAbs(d.Source) || !filepath.IsAbs(d.Path) {
-			return nil, fmt.Errorf("container: host directory %q at %q: both must be absolute paths: %w", d.Source, d.Path, domain.ErrInvalidArgument)
+		if err := d.validate(); err != nil {
+			return nil, err
 		}
 	}
 	return &Environment{run: run, hostDirs: slices.Clone(cfg.HostDirs), command: cfg.Command, writeCredentials: cfg.WriteCredentials}, nil
+}
+
+func (d HostDir) validate() error {
+	if !filepath.IsAbs(d.Source) || !filepath.IsAbs(d.Path) {
+		return fmt.Errorf("container: host directory %q at %q: both must be absolute paths: %w", d.Source, d.Path, domain.ErrInvalidArgument)
+	}
+	return nil
 }
 
 func execRunner(docker string) Runner {
@@ -166,7 +181,7 @@ func (e *Environment) Create(ctx context.Context, set domain.BoxSet) (domain.End
 		return domain.Endpoints{}, err
 	}
 	for _, v := range set.Volumes {
-		if _, err := e.run(ctx, "volume", "create", "--label", labelSet+"="+set.Name, volumeName(set, v.Name)); err != nil {
+		if err := e.ensureVolume(ctx, set, v.Name); err != nil {
 			return domain.Endpoints{}, err
 		}
 	}
@@ -239,7 +254,9 @@ func (e *Environment) createOptions(set domain.BoxSet, b domain.Box) []string {
 func (e *Environment) options(set domain.BoxSet, b domain.Box) []string {
 	args := boxOptions(set, b)
 	for _, d := range e.hostDirs {
-		args = append(args, "--mount", d.mountOption())
+		if d.Box == "" || d.Box == b.Name {
+			args = append(args, "--mount", d.mountOption())
+		}
 	}
 	return args
 }
@@ -264,11 +281,7 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		args = append(args, "--memory", strconv.Itoa(b.MemoryMiB)+"m")
 	}
 	for _, m := range b.Mounts {
-		spec := volumeName(set, m.Volume) + ":" + m.Path
-		if m.ReadOnly {
-			spec += ":ro"
-		}
-		args = append(args, "--volume", spec)
+		args = append(args, "--volume", volumeSpec(set, m))
 	}
 	for _, p := range b.Permissions {
 		switch p {
@@ -294,6 +307,15 @@ func boxOptions(set domain.BoxSet, b domain.Box) []string {
 		args = append(args, "--publish", "127.0.0.1:"+strconv.Itoa(p)+":"+strconv.Itoa(p))
 	}
 	return args
+}
+
+// volumeSpec は、ボリュームの置き方 m の、docker の --volume の値。
+func volumeSpec(set domain.BoxSet, m domain.Mount) string {
+	spec := volumeName(set, m.Volume) + ":" + m.Path
+	if m.ReadOnly {
+		spec += ":ro"
+	}
+	return spec
 }
 
 // copyCredentials は、creds を一時ディレクトリの中の CredentialsDir と同じパスに書き、コンテナの / に複製する。
@@ -328,6 +350,81 @@ func (e *Environment) ensureNetwork(ctx context.Context, set domain.BoxSet) erro
 	}
 	_, err := e.run(ctx, "network", "create", "--label", labelSet+"="+set.Name, name)
 	return err
+}
+
+func (e *Environment) ensureVolume(ctx context.Context, set domain.BoxSet, volume string) error {
+	_, err := e.run(ctx, "volume", "create", "--label", labelSet+"="+set.Name, volumeName(set, volume))
+	return err
+}
+
+// Task は、コンテナを1つ作って動かし、終わったら消す仕事。ネットワークにはつながない。
+type Task struct {
+	// Name は、コンテナの名前。組の中で、コンテナの名前と重ならないものにする。
+	Name  string
+	Image string
+	// Mounts は、組のボリュームの置き方。まだなければ作る。
+	Mounts []domain.Mount
+	// HostDir は、見せる docker を動かす側のディレクトリ。Box は使わない。
+	HostDir HostDir
+	Command []string
+}
+
+// Run は、組 set のボリュームを使う仕事 t を動かし、標準出力を返す。失敗したら、標準エラーの中身を含むエラーを返す。
+// ctx が切れても、失敗しても、コンテナを消してから戻る（docker の CLI を止めるだけでは、コンテナは動き続けるため）。前の Run が途中で
+// 落ちて残したコンテナがあれば、先に消す。
+func (e *Environment) Run(ctx context.Context, set domain.BoxSet, t Task) ([]byte, error) {
+	if t.Name == "" || t.Image == "" || strings.HasPrefix(t.Image, "-") {
+		return nil, fmt.Errorf("container: task has name %q and image %q: %w", t.Name, t.Image, domain.ErrInvalidArgument)
+	}
+	if err := t.HostDir.validate(); err != nil {
+		return nil, err
+	}
+	name := containerName(set, domain.Box{Name: t.Name})
+	remove := func(ctx context.Context) error {
+		if _, err := e.run(ctx, "container", "rm", "--force", name); err != nil && !notFound(err) {
+			return err
+		}
+		return nil
+	}
+	if err := remove(ctx); err != nil {
+		return nil, err
+	}
+	args := []string{"container", "run", "--rm", "--name", name, "--network", "none", "--label", labelSet + "=" + set.Name, "--mount", t.HostDir.mountOption()}
+	for _, m := range t.Mounts {
+		if err := e.ensureVolume(ctx, set, m.Volume); err != nil {
+			return nil, err
+		}
+		args = append(args, "--volume", volumeSpec(set, m))
+	}
+	out, err := e.run(ctx, append(append(args, t.Image), t.Command...)...)
+	if err != nil {
+		return nil, errors.Join(err, remove(context.WithoutCancel(ctx)))
+	}
+	return out, nil
+}
+
+// Pause は、組 set のコンテナ box が動いていれば止め、もう一度動かす関数を返す。コンテナがないか、止まっていれば何もせず、返す関数も
+// 何もしない。同じ名前のコンテナがこの組のものでなければ、domain.ErrAlreadyExists を返す。
+func (e *Environment) Pause(ctx context.Context, set domain.BoxSet, box string) (resume func(context.Context) error, err error) {
+	nothing := func(context.Context) error { return nil }
+	name := containerName(set, domain.Box{Name: box})
+	st, err := e.inspect(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if st.exists && st.set != set.Name {
+		return nil, fmt.Errorf("container: %s is not a box of %s: %w", name, set.Name, domain.ErrAlreadyExists)
+	}
+	if !st.running {
+		return nothing, nil
+	}
+	if _, err := e.run(ctx, "container", "stop", name); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error {
+		_, err := e.run(ctx, "container", "start", name)
+		return err
+	}, nil
 }
 
 // Destroy は port.Environment を満たす。ないものは飛ばす。volume は scope が domain.DestroyWithData のときだけ消す。
