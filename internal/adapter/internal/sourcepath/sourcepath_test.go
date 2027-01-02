@@ -137,6 +137,49 @@ func TestTreeOfGOPATHBuild(t *testing.T) {
 	}
 }
 
+// etcd の v3.7 は go.work を使ってビルドするので、リポジトリの中のほかのモジュールへの依存は、replace がなく、バージョンが (devel) に
+// なる。git archive で取り出したソースなので .git はない。
+func TestTreeOfWorkspaceBuild(t *testing.T) {
+	src := t.TempDir()
+	server := filepath.Join(src, "server")
+	mustMkdir(t, server)
+	if err := os.WriteFile(filepath.Join(src, "go.work"), []byte("go 1.26.0\n\nuse (\n\t./api\n\t./server\n)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deps := func(version string) []*debug.Module {
+		return []*debug.Module{{Path: "go.etcd.io/etcd/api/v3", Version: version}, {Path: "go.etcd.io/bbolt", Version: "v1.5.0"}}
+	}
+	for _, tc := range []struct {
+		name       string
+		version    string // api のモジュールのバージョン
+		root       string
+		file, want string
+	}{
+		{"main module", "(devel)", src, "server/etcdserver/v3_server.go", "server/etcdserver/v3_server.go"},
+		{"other module", "(devel)", src, "api/mvccpb/kv.pb.go", "api/mvccpb/kv.pb.go"},
+		// GOWORK=off でビルドすると、ほかのモジュールはモジュールキャッシュから読む。
+		{"go.work not used", "v3.7.3", server, "server/etcdserver/v3_server.go", "etcdserver/v3_server.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := NewTree(filepath.Join(server, "main.go"), &buildinfo.BuildInfo{
+				Path: "go.etcd.io/etcd/server/v3",
+				Main: debug.Module{Path: "go.etcd.io/etcd/server/v3", Version: "(devel)"},
+				Deps: deps(tc.version),
+			})
+			if tree.root != tc.root {
+				t.Errorf("root = %q, want %q", tree.root, tc.root)
+			}
+			abs := filepath.Join(src, filepath.FromSlash(tc.file))
+			if got := tree.Rel(abs); got != tc.want {
+				t.Errorf("Rel(%q) = %q, want %q", abs, got, tc.want)
+			}
+			if got := tree.Abs(tc.want); got != abs {
+				t.Errorf("Abs(%q) = %q, want %q", tc.want, got, abs)
+			}
+		})
+	}
+}
+
 // Kubernetes の v1.14 以前のソースには go.mod がなく、Godeps がある。
 func TestTreeWithoutGoMod(t *testing.T) {
 	src := t.TempDir()

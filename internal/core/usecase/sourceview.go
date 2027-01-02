@@ -153,6 +153,7 @@ func (v *SourceView) At(sources SourceLister) *SourceView {
 
 // Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えのバージョンを
 // 重ねていて、バージョンがそのファイルを書き換えていれば、バージョンの中身で開く（WithEdits を渡したときだけ）。
+// 相対パスのファイルが参照先になければ、go.work のモジュールからの相対パスとしても探す（inModule）。
 // まだビルドしていないコンポーネントは domain.ErrNotFound、リポジトリの外のファイルは ErrOutsideRepository、
 // パスの形が正しくなければ domain.ErrInvalidPath を返す。重ねたバージョンが保存先にもうなければ domain.ErrNotFound を返す。
 func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, error) {
@@ -171,29 +172,47 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
-	var content, original []byte
-	line, hasLine := req.Line, true
+	page, err := v.open(ctx, req.Component, build, ver, p, req.Line)
+	if errors.Is(err, domain.ErrNotFound) && !path.IsAbs(req.File) {
+		found, ok, moduleErr := v.inModule(ctx, build.Resolved, p)
+		if moduleErr != nil {
+			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, moduleErr)
+		}
+		if ok {
+			page, err = v.open(ctx, req.Component, build, ver, found, req.Line)
+		}
+	}
+	return page, err
+}
+
+// open は、リポジトリからの相対パス p のファイルを、build のソースに書き換えのバージョン ver を重ねた中身で開く。
+func (v *SourceView) open(ctx context.Context, component domain.ComponentName, build domain.BuildSource, ver domain.EditVersion, p string, line int) (SourcePage, error) {
+	var (
+		content, original []byte
+		err               error
+	)
+	committed, hasLine := line, true
 	edited, ok := ver.File(p)
 	if ok {
-		// フレームの Line はバージョンの中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
+		// フレームの行はバージョンの中身の行。permalink は元のコミットの行で作るので、書き換えの前の行に戻す。
 		if original, err = originalContent(ctx, v.browser, build.Resolved, p); err != nil {
-			return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+			return SourcePage{}, fmt.Errorf("source view: %s: %w", component, err)
 		}
-		line, hasLine = domain.NewLineMap(original, edited.Content).Backward(req.Line)
+		committed, hasLine = domain.NewLineMap(original, edited.Content).Backward(line)
 		content = edited.Content
 	} else if content, err = v.browser.ReadFile(ctx, build.Resolved, p); err != nil {
-		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+		return SourcePage{}, fmt.Errorf("source view: %s: %w", component, err)
 	}
 	link := ""
 	if hasLine {
-		if link, err = v.permalink(build.Resolved, p, line); err != nil {
+		if link, err = v.permalink(build.Resolved, p, committed); err != nil {
 			return SourcePage{}, err
 		}
 	}
 	return SourcePage{
-		Component: req.Component,
+		Component: component,
 		Path:      p,
-		Line:      req.Line,
+		Line:      line,
 		Content:   content,
 		Commit:    build.Resolved.Commit,
 		Permalink: link,
@@ -202,6 +221,36 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 		Edited:    ok,
 		Original:  original,
 	}, nil
+}
+
+// inModule は p を、go.work に書かれたモジュールのディレクトリからの相対パスとみなして、リポジトリからの相対パスに直す。
+// p のファイルを持つモジュールが1つに決まらないとき（2つ以上にあるときも、どこにもないときも）と、go.work がないときは
+// false を返す。
+//
+// Issue #1073 を直す前に記録した etcd v3.7 のトレースには、リポジトリではなく server のモジュールからの相対パス
+// （server/etcdserver/v3_server.go なら etcdserver/v3_server.go）が残っている。記録し直さなくても、ここで直して開く。
+func (v *SourceView) inModule(ctx context.Context, src domain.ResolvedSource, p string) (string, bool, error) {
+	work, err := v.browser.ReadFile(ctx, src, "go.work")
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var found []string
+	for _, dir := range domain.WorkspaceModules(work) {
+		file := path.Join(dir, p)
+		switch _, err := v.browser.ReadFile(ctx, src, file); {
+		case err == nil:
+			found = append(found, file)
+		case !errors.Is(err, domain.ErrNotFound):
+			return "", false, err
+		}
+	}
+	if len(found) != 1 {
+		return "", false, nil
+	}
+	return found[0], true, nil
 }
 
 // ListDir は、component の参照先のコミットのディレクトリ dir（リポジトリからの相対パス。空ならリポジトリの直下）の
