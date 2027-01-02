@@ -388,6 +388,14 @@ describe("GoalPage", () => {
       await waitFor(() => expect(within(list).getByRole("link").getAttribute("href")).toBe("/traces/t9"));
     });
 
+    it("does not show a goal closed without doing anything as done", async () => {
+      const fake = createGoalCatalog([{ ...goal, traces: [], subgoals: [], closed: true }]);
+      open(fake.service, "/goals/g1");
+      const steps = await screen.findByRole("list", { name: "このゴールの進み具合" });
+      expect(within(steps).getAllByRole("img", { name: "済み" })).toHaveLength(1); // ゴールを立てる
+      expect(screen.getByText(/トレースを入れずに閉じたゴールです/)).toBeTruthy();
+    });
+
     it("leads to the next subgoal, then to the conclusion, and closes and reopens the goal with the edits", async () => {
       const fake = createGoalCatalog([{ ...goal, subgoals: [{ title: "a", done: false, steps }] }]);
       open(fake.service, "/goals/g1");

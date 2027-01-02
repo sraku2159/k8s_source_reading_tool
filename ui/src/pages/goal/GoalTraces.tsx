@@ -40,7 +40,9 @@ export function GoalTraces({
       </Title>
       {traceIds.length === 0 ? (
         <EmptyState>
-          まだありません。「このゴールの YAML を送る」から送ると、記録したトレースがここに入ります。
+          {closed
+            ? "トレースを入れずに閉じたゴールです。もう一度開くと、トレースを入れられます。"
+            : "まだありません。「このゴールの YAML を送る」から送ると、記録したトレースがここに入ります。"}
         </EmptyState>
       ) : null}
       <TraceRows traceIds={traceIds} recording={recording} picker={closed ? undefined : onAdd} />

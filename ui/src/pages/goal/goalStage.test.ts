@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalStage, nextToRead } from "./goalStage";
+import { doneStages, goalStage, nextToRead } from "./goalStage";
 import type { SubgoalEdit } from "./goals";
 
 const subgoal = (done: boolean, steps?: SubgoalEdit["steps"]): SubgoalEdit => ({ title: "a", done, note: "", steps });
@@ -18,6 +18,16 @@ describe("goalStage", () => {
     ["閉じていれば、ほかによらず閉じた", stage([], [], { closed: true }), "closed"],
   ])("%s", (_, got, want) => {
     expect(got).toBe(want);
+  });
+});
+
+describe("doneStages", () => {
+  it("leaves out what was not done before the goal was closed", () => {
+    expect(doneStages({ traces: [] }, { subgoals: [], conclusion: " " })).toEqual([]);
+    expect(
+      doneStages({ traces: ["t1"] }, { subgoals: [subgoal(true), subgoal(false)], conclusion: "分かった" }),
+    ).toEqual(["record", "conclude"]);
+    expect(doneStages({ traces: ["t1"] }, { subgoals: [subgoal(true)], conclusion: "" })).toEqual(["record", "read"]);
   });
 });
 

@@ -7,7 +7,7 @@ import { actionIcons } from "../../ui/icons";
 import { readUrl } from "../read/readView";
 import { traceUrl } from "../trace/traceList";
 import type { Recording } from "../trace/useRecording";
-import { doneCount, goalStage, goalStages, nextToRead, recordingIn, type GoalStage } from "./goalStage";
+import { doneCount, doneStages, goalStage, goalStages, nextToRead, recordingIn, type GoalStage } from "./goalStage";
 import { goalSubmitUrl, type GoalEdits } from "./goals";
 import { StepGuide, type GuideStep } from "./StepGuide";
 import type { FirstSteps } from "./useFirstSteps";
@@ -37,7 +37,7 @@ export function GoalProgress({ goal, edits, firstSteps, recording, onConclude }:
         <Title order={2} size="h4" id="goal-progress-heading">
           このゴールの進み具合
         </Title>
-        <StepGuide label="このゴールの進み具合" steps={progressSteps(stage, edits, here)} />
+        <StepGuide label="このゴールの進み具合" steps={progressSteps(stage, goal, edits, here)} />
         <Group>
           {stage === "read" ? <NextSubgoal edits={edits} firstSteps={firstSteps} /> : null}
           {stage === "conclude" ? (
@@ -110,13 +110,14 @@ const titles: Readonly<Record<(typeof goalStages)[number], string>> = {
   conclude: "結論を書いて、ゴールを閉じる",
 };
 
-/** 進み具合の手順。いましていることにだけ、することの説明を付ける。 */
-function progressSteps(stage: GoalStage, edits: GoalEdits, recording: boolean): GuideStep[] {
-  const now = stage === "closed" ? goalStages.length : goalStages.indexOf(stage);
+/** 進み具合の手順。いましていることにだけ、することの説明を付ける。閉じたゴールでは、しなかったものを済みにしない。 */
+function progressSteps(stage: GoalStage, goal: Goal, edits: GoalEdits, recording: boolean): GuideStep[] {
+  const now = stage === "closed" ? -1 : goalStages.indexOf(stage);
+  const done = stage === "closed" ? doneStages(goal, edits) : goalStages.slice(0, now);
   return [
     { title: "ゴールを立てる", state: "done" },
     ...goalStages.map((s, i): GuideStep => {
-      const state = i < now ? "done" : i === now ? "now" : "later";
+      const state = done.includes(s) ? "done" : i === now ? "now" : "later";
       return { title: titles[s], state, detail: state === "now" ? stageDetail(s, edits, recording) : undefined };
     }),
   ];

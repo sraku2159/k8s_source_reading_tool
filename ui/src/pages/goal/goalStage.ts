@@ -36,8 +36,19 @@ export function goalStage(
   if (goal.traces.length === 0 || recording) {
     return "record";
   }
-  const { subgoals } = edits;
-  return subgoals.length > 0 && doneCount(subgoals) === subgoals.length ? "conclude" : "read";
+  return allRead(edits.subgoals) ? "conclude" : "read";
+}
+
+/** サブゴールがあり、すべて済んだか。 */
+const allRead = (subgoals: readonly SubgoalEdit[]) => subgoals.length > 0 && doneCount(subgoals) === subgoals.length;
+
+/** 閉じた goal で、済んだもの。途中で閉じたゴールでは、しなかったものを含まない。 */
+export function doneStages(
+  goal: Pick<Goal, "traces">,
+  { subgoals, conclusion }: Pick<GoalEdits, "subgoals" | "conclusion">,
+): (typeof goalStages)[number][] {
+  const done = { record: goal.traces.length > 0, read: allRead(subgoals), conclude: conclusion.trim() !== "" };
+  return goalStages.filter((s) => done[s]);
 }
 
 /** 済んでいない最初のサブゴールのうち、読む範囲を持つもの。なければ undefined。 */
