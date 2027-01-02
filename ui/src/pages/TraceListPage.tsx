@@ -31,9 +31,9 @@ import { UnreadableNotice } from "../ui/UnreadableNotice";
 
 /**
  * 保存したトレースの一覧。トレースを1つずつカードにして、送信した時刻の新しいものから順に並べ、押すとそのトレースを
- * 開く。種類（URL の kind、例: ?kind=Deployment）と名前で絞れる。トレースを選ぶと、選んだものの操作が画面の下に浮かんで出て、
- * 2つなら並べて比べるページを開け（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）、いくつでもまとめて消せる
- * （0029 の「トレースを手で消す」）。
+ * 開く。種類（URL の kind、例: ?kind=Deployment）と名前で絞れる。トレースを選ぶと、画面の下に操作のボタンが浮かんで出る。ちょうど2つ
+ * 選ぶと、並べて比べるページを開ける（docs/decisions/0022-ui-goal-motion-look.md の「画面ごとの分け方」）。いくつ選んでも、まとめて
+ * 消せる（docs/decisions/0029-source-edit-versions.md の「トレースを手で消す」）。
  * 上には、kubectl など画面の外から送るときに記録を始めるボタンを置く（RecordingControl）。
  */
 export function TraceListPage() {
@@ -104,7 +104,7 @@ function TraceListView({ kind, onKind }: { kind: string; onKind: (kind: string) 
                   disabled={shown.length === 0 || chosen.length === shown.length}
                   onClick={() => select(new Set(shown.map((t) => t.id)))}
                 >
-                  {`下の ${shown.length} 件をすべて選ぶ`}
+                  {`表示中の ${shown.length} 件をすべて選ぶ`}
                 </Button>
                 <Text size="sm" c="dimmed" style={{ flex: "1 1 20em" }}>
                   トレースを選ぶと、まとめて消せます。2つ選ぶと、並べて比べられます。
@@ -154,7 +154,7 @@ function TraceListView({ kind, onKind }: { kind: string; onKind: (kind: string) 
   );
 }
 
-/** 一覧の絞り込み。変えると、選んだものは外れる。 */
+/** 一覧の絞り込み。変えると、トレースの選択は外れる。 */
 function TraceFilter({
   kinds,
   kind,
@@ -221,18 +221,18 @@ function SelectionBar({
         aria-label="選んだトレースの操作"
       >
         <Group gap="sm">
-          <Text size="sm">{`${count} 件を選びました`}</Text>
+          <Text size="sm">{`${count} 件のトレースを選んでいます`}</Text>
           {pair ? (
             <Button leftSection={compareIcon} component={Link} to={traceCompareUrl(pair.a, pair.b)} viewTransition>
               選んだ2つを比較する
             </Button>
           ) : (
             <Button leftSection={compareIcon} disabled>
-              比較は2つ選んだときだけ
+              ちょうど2つ選ぶと比較できます
             </Button>
           )}
           <Button leftSection={<Glyph icon={actionIcons.remove} />} color="danger" variant="light" onClick={onRemove}>
-            消す前に確かめる
+            消す前の確認を開く
           </Button>
           <Button variant="default" onClick={onClear}>
             選択を外す

@@ -1,5 +1,5 @@
 // トレースを選んでまとめて消す操作を、本物の kaidoku-dev で確かめる（docs/decisions/0029-source-edit-versions.md の「トレースを手で
-// 消す」）。消すのは、このテストが作ったトレースだけ。名前で絞り込んでから選び、確かめる画面の件数が合わなければ消さずに失敗にする。
+// 消す」）。消すのは、このテストが作ったトレースだけ。名前で絞り込んでから選び、消す前の確認に出る件数が合わなければ、消さずに失敗にする。
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { call, cleanUp, cleanUpStep, submit, traces } from "./support/api";
 import { captures, syncDeploymentFn, withDetailedFunction } from "./support/detail";
@@ -25,12 +25,12 @@ async function record(request: APIRequestContext, name: string): Promise<string>
 
 const cards = (page: Page) => page.getByRole("list", { name: "トレース", exact: true }).getByRole("listitem");
 
-/** 一覧を prefix で絞り込み、count 件になったことを確かめて、すべて選び、確かめる画面を開く。 */
+/** 一覧を prefix で絞り込み、count 件になったことを確かめて、すべて選び、消す前の確認を開く。 */
 async function confirmAll(page: Page, prefix: string, count: number) {
   await page.getByRole("textbox", { name: "名前で絞り込む" }).fill(prefix);
   await expect(cards(page)).toHaveCount(count);
-  await page.getByRole("button", { name: `下の ${count} 件をすべて選ぶ` }).click();
-  await page.getByRole("button", { name: "消す前に確かめる" }).click();
+  await page.getByRole("button", { name: `表示中の ${count} 件をすべて選ぶ` }).click();
+  await page.getByRole("button", { name: "消す前の確認を開く" }).click();
   return page.getByRole("dialog");
 }
 

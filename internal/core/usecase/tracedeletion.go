@@ -10,8 +10,8 @@ import (
 )
 
 // 使う人がトレースを選んで消す操作（docs/decisions/0029-source-edit-versions.md の「トレースを手で消す」）。消す前に
-// PreviewDelete で、消えるものと残すものを確かめ、Delete で1つずつ消す。自動で消す決まり（Prune）と同じ型に置くのは、ゴールに
-// 結んだトレースを残すことと、スナップショットを先に消すことが同じで、手で消すと、残ったトレースの自動で消える期限も変わるため。
+// PreviewDelete で、消えるものと残すものを確かめ、Delete で1つずつ消す。自動で消す処理（Prune）と同じ型のメソッドにしたのは、
+// ゴールに結んだトレースを残し、スナップショットを先に消す処理を共有するためと、手で消すと、残ったトレースの自動で消える期限も変わるため。
 
 // TraceKeepReason は、選んだトレースを消さずに残す理由。
 type TraceKeepReason string
@@ -22,7 +22,7 @@ const (
 	// KeepUnfinished は、記録の途中か、記録は終わったのに結果を保存し終えていないこと。記録の途中に消すと、続きを書けない。
 	// 保存し終えるまでは、どのスナップショットを取ったかがトレースにないので、消すとスナップショットだけが残る。
 	KeepUnfinished TraceKeepReason = "unfinished"
-	// KeepUnknownLink は、読めないゴールがあり、それに結んであるかを確かめられないこと。
+	// KeepUnknownLink は、読めないゴールがあり、そのゴールに結んであるかを確かめられないこと。
 	KeepUnknownLink TraceKeepReason = "unknown-link"
 )
 
@@ -51,7 +51,7 @@ type TraceDeletionPreview struct {
 	// CapturesErr は、スナップショットの目録を読めなかった理由。nil でなければ Captures は空で、スナップショットの付いた
 	// トレースは、消そうとしても残ることがある。
 	CapturesErr error
-	// Sooner は、消さずに残るのに、選んだものを消すと自動で消える期限が決まるか、早まるトレースと、消したあとの期限。
+	// Sooner は、残るトレースのうち、選んだものを消すと、自動で消える期限が新しく決まるか早まるものと、その期限。
 	Sooner []TraceExpiry
 	// UnreadableGoals は、読めないゴール。あれば、ゴールに結んであると分からないトレースは KeepUnknownLink で残す。
 	UnreadableGoals []domain.Unreadable
@@ -134,8 +134,8 @@ func (r *TraceRetention) PreviewDelete(ctx context.Context, ids []domain.TraceID
 	return p, ctx.Err()
 }
 
-// capturesOf は、トレース traces のマークが指す、関数の入口で取ったスナップショットのうち、目録に残っているものと、消すと空く大きさを
-// 返す。マークを読むにはトレースを丸ごと読むので、時刻の合うトレース（captureOwnerCandidates）だけを読む。読めないトレース
+// capturesOf は、トレース traces のマークが指す、関数の入口で取ったスナップショットのうち、まだあるものと、それを消すと空くディスクの
+// 大きさを返す。マークを読むにはトレースを丸ごと読むので、時刻の合うトレース（captureOwnerCandidates）だけを読む。読めないトレース
 // （ステップの行だけが壊れたものは、一覧には読めるものとして出る）は、Delete も断って残すので飛ばす。
 func (r *TraceRetention) capturesOf(ctx context.Context, traces []domain.TraceSummary) ([]domain.Capture, int64, error) {
 	if r.captures == nil || len(traces) == 0 {

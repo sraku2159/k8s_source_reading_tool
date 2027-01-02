@@ -16,6 +16,7 @@ import {
   deleteTraces,
   describeCaptures,
   describeDone,
+  describeRemoveButton,
   describeSooner,
   groupKept,
   startOf,
@@ -41,8 +42,9 @@ const previewFailure = (err: unknown) => describeTraceError("消すものの確�
 
 /**
  * 選んだトレース selected を消す前の確認と、消しているあいだの進み具合と、結果
- * （docs/decisions/0029-source-edit-versions.md の「トレースを手で消す」）。開いたときに、消えるものと残すものをバックエンドに聞き、
- * 選んだときだけ消す。消しているあいだは閉じず、途中でやめるボタンを出す。ほかのページに移ると、残りを消さずにやめる。
+ * （docs/decisions/0029-source-edit-versions.md の「トレースを手で消す」）。開いたときに、消えるものと残すものをバックエンドに
+ * 問い合わせ、消すボタンを押したときだけ消す。消しているあいだは閉じず、途中でやめるボタンを表示する。ほかのページに移ると、残りを
+ * 消さずにやめる。
  * onDeleted は、消し終えたかやめたときに呼ぶ（一覧の取り直し）。
  */
 export function TraceDeletionModal({
@@ -113,6 +115,7 @@ function Confirm({
   );
   const loaded = useFetched("", fetch, previewFailure);
   const deletable = loaded.state === "loaded" ? loaded.preview.deletable : [];
+  const removable = loaded.state === "loaded" ? deletable.length : loaded.state;
   return (
     <>
       {loaded.state === "loading" ? (
@@ -133,7 +136,7 @@ function Confirm({
           disabled={deletable.length === 0}
           onClick={() => onRemove(deletable)}
         >
-          {deletable.length === 0 ? "消せるトレースはありません" : `${deletable.length} 件を消す`}
+          {describeRemoveButton(removable)}
         </Button>
       </Group>
     </>
@@ -170,7 +173,7 @@ function PreviewView({
       ) : null}
       {preview.capturesError ? (
         <Alert color="warning" title="スナップショットの一覧を読めませんでした">
-          一緒に消えるスナップショットがあるかは分かりません。関数の入口でスナップショットを取ったトレースは、消せずに残ることがあります。コンポーネントのコンテナが動いていれば、一緒に消せます。
+          一緒に消えるスナップショットがあるかは分かりません。関数の入口でスナップショットを取ったトレースは、消せずに残ることがあります。コンポーネントのコンテナが動いていれば、トレースもスナップショットも消せます。
           <ErrorDetail text={preview.capturesError} />
         </Alert>
       ) : null}
@@ -181,9 +184,9 @@ function PreviewView({
           <TraceNames ids={g.ids} targets={targets} />
         </Stack>
       ))}
-      {missing > 0 ? <Text size="sm">{`${missing} 件は、もう消えています。`}</Text> : null}
+      {missing > 0 ? <Text size="sm">{`選んだトレースのうち ${missing} 件は、すでに消えています。`}</Text> : null}
       {sooner ? (
-        <Alert color="warning" title="残るトレースが、早く自動で消えるようになります">
+        <Alert color="warning" title="残るトレースの一部は、自動で消える時期が早まります">
           {sooner}
         </Alert>
       ) : null}
@@ -206,18 +209,18 @@ function Deleting({
   return (
     <>
       <Text size="sm" role="status">
-        {`${total} 件のうち ${tried} 件が終わりました。`}
+        {`${total} 件のうち ${tried} 件の処理が終わりました。`}
       </Text>
-      <Progress value={total === 0 ? 100 : (tried / total) * 100} aria-label="消した割合" />
+      <Progress value={total === 0 ? 100 : (tried / total) * 100} aria-label="処理が終わった割合" />
       {progress.failed.length > 0 ? (
-        <Text size="sm">{`${progress.failed.length} 件は消せませんでした。理由は、終わったあとに出します。`}</Text>
+        <Text size="sm">{`${progress.failed.length} 件は消せませんでした。理由は、すべての処理が終わってから表示します。`}</Text>
       ) : null}
       <Text size="sm" c="dimmed">
-        ほかのページに移るか、このページを閉じると、残りは消さずに止まります。
+        ほかのページに移るか、このページを閉じると、残りのトレースを消さずに終わります。
       </Text>
       <Group justify="flex-end">
         <Button variant="default" disabled={stopping} onClick={onStop}>
-          {stopping ? "止めています" : "ここで止める"}
+          {stopping ? "止めています" : "残りを消さずに止める"}
         </Button>
       </Group>
     </>

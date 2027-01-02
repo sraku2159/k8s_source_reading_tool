@@ -218,11 +218,11 @@ describe("choosing two traces in the list", () => {
     // 3つ選ぶと比べられず、比べられるのは2つのときだけと分かる。
     fireEvent.click(boxes[1] as HTMLElement);
     const actions = screen.getByRole("group", { name: "選んだトレースの操作" });
-    expect(within(actions).getByText("3 件を選びました")).toBeTruthy();
+    expect(within(actions).getByText("3 件のトレースを選んでいます")).toBeTruthy();
     expect(within(actions).queryByRole("link", { name: "選んだ2つを比較する" })).toBeNull();
-    expect(within(actions).getByRole<HTMLButtonElement>("button", { name: "比較は2つ選んだときだけ" }).disabled).toBe(
-      true,
-    );
+    expect(
+      within(actions).getByRole<HTMLButtonElement>("button", { name: "ちょうど2つ選ぶと比較できます" }).disabled,
+    ).toBe(true);
 
     // 1つ外して2つにすると、比べられる。
     fireEvent.click(boxes[1] as HTMLElement);

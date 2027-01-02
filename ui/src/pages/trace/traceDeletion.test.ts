@@ -8,6 +8,7 @@ import {
   describeCaptures,
   describeDeleteError,
   describeDone,
+  describeRemoveButton,
   describeSooner,
   groupKept,
   startOf,
@@ -30,8 +31,8 @@ describe("afterOne", () => {
   });
 
   it.each([
-    [Code.Aborted, "確かめたあとでゴールに結ばれたので"],
-    [Code.FailedPrecondition, "まだ保存し終えていないか"],
+    [Code.Aborted, "消す前の確認のあとでゴールに結ばれたので"],
+    [Code.FailedPrecondition, "保存がまだ終わっていないか"],
     [Code.Internal, "スナップショットか、トレースのファイルを消せなかったので"],
   ])("says why a trace was kept (code %s)", (code, want) => {
     const { failed, rest } = afterOne(start, { error: new ConnectError("why", code) });
@@ -45,7 +46,7 @@ describe("afterOne", () => {
 describe("describeDeleteError", () => {
   it.each([
     ["goal", "読めないゴールがあり"],
-    ["trace", "トレースの一部を読めず"],
+    ["trace", "トレースのファイルの一部を読めず"],
   ])("tells an unreadable %s from a file that could not be deleted", (kind, want) => {
     const err = new ConnectError("line 1", Code.Internal, undefined, [{ desc: UnreadableSchema, value: { kind } }]);
     expect(describeDeleteError(err).text).toContain(want);
@@ -115,6 +116,15 @@ describe("groupKept", () => {
 });
 
 describe("the texts", () => {
+  it.each([
+    ["loading", "確認が終わるまで消せません"],
+    ["failed", "確認に失敗したので消せません"],
+    [0, "消せるトレースはありません"],
+    [3, "3 件を消す"],
+  ] as const)("says on the button what it does, or why it cannot be pressed (%s)", (removable, want) => {
+    expect(describeRemoveButton(removable)).toBe(want);
+  });
+
   it("says how many captures go with the traces", () => {
     expect(describeCaptures(0, 0n)).toBe("一緒に消えるスナップショットはありません。");
     expect(describeCaptures(2, 3n * 1024n * 1024n)).toBe(
@@ -127,17 +137,17 @@ describe("the texts", () => {
     const at = (seconds: bigint) => create(TraceExpirySchema, { id: `${seconds}`, expiresAt: { seconds } });
     expect(describeSooner([], 0)).toBeUndefined();
     expect(describeSooner([at(100n), at(50n)], 60_000)).toContain("2 件は");
-    expect(describeSooner([at(100n), at(50n)], 60_000)).toContain("そのうち 1 件は期限を過ぎるので");
-    expect(describeSooner([at(100n)], 60_000)).toMatch(/一番早いものは 1970-01-0[12] .* です。$/);
+    expect(describeSooner([at(100n), at(50n)], 60_000)).toContain("そのうち 1 件は、その期限をすでに過ぎているので");
+    expect(describeSooner([at(100n)], 60_000)).toMatch(/一番早い期限は 1970-01-0[12] .* です。$/);
   });
 
   it("sums up the result", () => {
     const done: DeletionProgress = { deleted: 3, captures: 1, gone: 2, failed: [], rest: ["t9"] };
     expect(describeDone(done)).toBe(
-      "3 件のトレースを消しました。関数の入口で取ったスナップショットも 1 個消しました。2 件は、もう消えていました。途中で止めたので、残りの 1 件は消していません。",
+      "3 件のトレースを消しました。関数の入口で取ったスナップショットも 1 個消しました。2 件は、すでに消えていました。途中で止めたので、残りの 1 件は消していません。",
     );
     expect(describeDone(done, true)).toMatch(
-      /残りの 1 件は消していません（最後に試した1件だけは、消えているかもしれません）。$/,
+      /残りの 1 件は消していません。ただし、最後に消そうとした1件は、消えているかもしれません。$/,
     );
   });
 });

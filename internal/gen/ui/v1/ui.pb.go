@@ -172,7 +172,7 @@ const (
 	TraceKeepReason_TRACE_KEEP_REASON_LINKED TraceKeepReason = 1
 	// UNFINISHED は、記録の途中か、記録は終わったのに結果を保存し終えていない。
 	TraceKeepReason_TRACE_KEEP_REASON_UNFINISHED TraceKeepReason = 2
-	// UNKNOWN_LINK は、読めないゴールがあり、それに結んであるかを確かめられない。
+	// UNKNOWN_LINK は、読めないゴールがあり、そのゴールに結んであるかを確かめられない。
 	TraceKeepReason_TRACE_KEEP_REASON_UNKNOWN_LINK TraceKeepReason = 3
 )
 
@@ -3783,7 +3783,7 @@ type PreviewTraceDeletionResponse struct {
 	// captures_error は、スナップショットの一覧を読めなかった理由（英語）。空でなければ captures は 0 で、スナップショットの付いた
 	// トレースは消せずに残ることがある。
 	CapturesError string `protobuf:"bytes,5,opt,name=captures_error,json=capturesError,proto3" json:"captures_error,omitempty"`
-	// sooner は、消さずに残るのに、消したあとで自動で消える期限が決まるか、早まるトレース。
+	// sooner は、残るトレースのうち、選んだものを消すと、自動で消える期限が新しく決まるか早まるもの。
 	Sooner []*TraceExpiry `protobuf:"bytes,6,rep,name=sooner,proto3" json:"sooner,omitempty"`
 	// unreadable は、読めないゴール。あれば、ゴールに結んであると分からないトレースは UNKNOWN_LINK で残す。
 	Unreadable    []*Unreadable `protobuf:"bytes,7,rep,name=unreadable,proto3" json:"unreadable,omitempty"`

@@ -1679,7 +1679,7 @@ export type PreviewTraceDeletionResponse = Message<"kaidoku.ui.v1.PreviewTraceDe
   capturesError: string;
 
   /**
-   * sooner は、消さずに残るのに、消したあとで自動で消える期限が決まるか、早まるトレース。
+   * sooner は、残るトレースのうち、選んだものを消すと、自動で消える期限が新しく決まるか早まるもの。
    *
    * @generated from field: repeated kaidoku.ui.v1.TraceExpiry sooner = 6;
    */
@@ -7846,7 +7846,7 @@ export enum TraceKeepReason {
   UNFINISHED = 2,
 
   /**
-   * UNKNOWN_LINK は、読めないゴールがあり、それに結んであるかを確かめられない。
+   * UNKNOWN_LINK は、読めないゴールがあり、そのゴールに結んであるかを確かめられない。
    *
    * @generated from enum value: TRACE_KEEP_REASON_UNKNOWN_LINK = 3;
    */
