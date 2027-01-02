@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 )
 
@@ -66,7 +67,8 @@ func vendorLinks(root string) []link {
 // リポジトリの下のディレクトリにあっても、ほかのモジュール（etcd の api など）のファイルを同じルートから表せる。
 // .git が見つからなければ（git archive で取り出したソース、#377）、ビルドの情報から決める。パッケージのパスと
 // モジュールのパスの差からモジュールのルートを求め、ほかのモジュールを相対パス（etcd の ../api など）で replace
-// していれば、それらを含むいちばん近いディレクトリまで広げる。
+// していれば、それらを含むいちばん近いディレクトリまで広げる。go.work を使ったビルド（etcd の v3.7 など）なら、go.work の
+// あるディレクトリまで広げる。
 // ビルドの情報にモジュールがなければ（Kubernetes の v1.24 以前の GOPATH のビルド）、go.mod のあるいちばん近い
 // ディレクトリにする。go.mod もなければ（Kubernetes の v1.14 以前）、依存を記録した Godeps のあるディレクトリにする
 // （例: https://github.com/kubernetes/kubernetes/tree/v1.14.0/Godeps）。
@@ -88,7 +90,20 @@ func findRoot(mainFile string, info *buildinfo.BuildInfo) string {
 		return dir
 	}
 	mod := moduleDir(dir, info)
-	return commonDir(mod, localReplaces(mod, info.Deps)...)
+	dirs := localReplaces(mod, info.Deps)
+	if builtInWorkspace(info.Deps) {
+		// go コマンドは、ビルドするディレクトリから上にたどって go.work を探す（https://go.dev/ref/mod#workspaces）。
+		if ws, ok := ancestorWith(mod, "go.work"); ok {
+			dirs = append(dirs, ws)
+		}
+	}
+	return commonDir(mod, dirs...)
+}
+
+// builtInWorkspace は、go.work を使ったビルドかどうかを、依存 deps から判断する。go.work に書いたモジュールは手元のディレクトリから
+// 読むので、replace がなくてもバージョンが (devel) になる。
+func builtInWorkspace(deps []*debug.Module) bool {
+	return slices.ContainsFunc(deps, func(d *debug.Module) bool { return d.Replace == nil && d.Version == "(devel)" })
 }
 
 // ancestorWith は、dir から上にたどって、name のファイルかディレクトリがある、いちばん近いディレクトリを返す。
