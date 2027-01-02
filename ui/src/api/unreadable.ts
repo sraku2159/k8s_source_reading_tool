@@ -7,6 +7,7 @@ type UnreadableKind = Pick<Unreadable, "kind">;
 /** 種類の表示名（domain.UnreadableKind の値ごと）。この順に並べて書く。 */
 const kindNames = new Map([
   ["goal", "ゴール"],
+  ["note", "メモ"],
   ["trace", "トレース"],
   ["edit", "書き換えのバージョン"],
   ["capture", "スナップショットの目録"],

@@ -12,14 +12,14 @@ import (
 func toProto(g domain.Goal, seq int64) *goalv1.Goal {
 	m := &goalv1.Goal{
 		Format: formatName, Version: formatVersion,
-		Id: string(g.ID), Title: g.Title, Object: g.Object, Note: g.Note, Conclusion: g.Conclusion,
+		Id: string(g.ID), Title: g.Title, Object: g.Object, Note: g.Note, Conclusion: g.Conclusion, NotesMoved: g.NotesMoved,
 		CreatedAt: timestamppb.New(g.CreatedAt), UpdatedAt: timestamppb.New(g.UpdatedAt), Seq: seq,
 	}
 	if g.Closed() {
 		m.ClosedAt = timestamppb.New(g.ClosedAt)
 	}
 	for _, s := range g.Subgoals {
-		m.Subgoals = append(m.Subgoals, &goalv1.Subgoal{Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)})
+		m.Subgoals = append(m.Subgoals, &goalv1.Subgoal{Id: string(s.ID), Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)})
 	}
 	for _, t := range g.Traces {
 		m.Traces = append(m.Traces, string(t))
@@ -42,14 +42,14 @@ func toProto(g domain.Goal, seq int64) *goalv1.Goal {
 // fromProto は、保存形式からゴールを作る。
 func fromProto(m *goalv1.Goal) domain.Goal {
 	g := domain.Goal{
-		ID: domain.GoalID(m.GetId()), Title: m.GetTitle(), Object: m.GetObject(), Note: m.GetNote(), Conclusion: m.GetConclusion(),
+		ID: domain.GoalID(m.GetId()), Title: m.GetTitle(), Object: m.GetObject(), Note: m.GetNote(), Conclusion: m.GetConclusion(), NotesMoved: m.GetNotesMoved(),
 		CreatedAt: m.GetCreatedAt().AsTime(), UpdatedAt: m.GetUpdatedAt().AsTime(),
 	}
 	if m.GetClosedAt() != nil {
 		g.ClosedAt = m.GetClosedAt().AsTime()
 	}
 	for _, s := range m.GetSubgoals() {
-		g.Subgoals = append(g.Subgoals, domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())})
+		g.Subgoals = append(g.Subgoals, domain.Subgoal{ID: domain.SubgoalID(s.GetId()), Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())})
 	}
 	for _, t := range m.GetTraces() {
 		g.Traces = append(g.Traces, domain.TraceID(t))
