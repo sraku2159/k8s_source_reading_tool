@@ -5,6 +5,7 @@ import IconDatabase from "@tabler/icons-react/icons/IconDatabase";
 import IconListCheck from "@tabler/icons-react/icons/IconListCheck";
 import IconRoute from "@tabler/icons-react/icons/IconRoute";
 import IconSend from "@tabler/icons-react/icons/IconSend";
+import IconSettings from "@tabler/icons-react/icons/IconSettings";
 import IconTarget from "@tabler/icons-react/icons/IconTarget";
 import IconTopologyStar3 from "@tabler/icons-react/icons/IconTopologyStar3";
 import IconZoomCode from "@tabler/icons-react/icons/IconZoomCode";
@@ -56,6 +57,7 @@ export const navGroups: readonly NavGroup[] = [
       { to: "/", label: "全体図", icon: IconTopologyStar3 },
       { to: "/features", label: "使える機能", icon: IconListCheck },
       { to: "/disk", label: "ディスク", icon: IconDatabase },
+      { to: "/settings", label: "ツールの設定", icon: IconSettings },
     ],
   },
 ];

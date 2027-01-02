@@ -1,5 +1,6 @@
-import { Text } from "@mantine/core";
+import { Anchor, Text } from "@mantine/core";
 import { useCallback } from "react";
+import { Link } from "react-router";
 import { useApi } from "../../api/ApiProvider";
 import { readNotice } from "../../api/failure";
 import { useFetched } from "../../api/loadable";
@@ -34,6 +35,11 @@ export function RetentionNote({ traceId }: { traceId: string }) {
   return text === undefined ? null : (
     <Text size="sm" c="dimmed" aria-label="いつ消えるか">
       {text}
+      {loaded.state === "loaded" ? (
+        <Anchor component={Link} to="/settings" viewTransition inherit>
+          残す日数を変える
+        </Anchor>
+      ) : null}
     </Text>
   );
 }

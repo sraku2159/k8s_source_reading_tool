@@ -15,6 +15,7 @@ describe("activeNavItem", () => {
     expect(activeNavItem("/detailed-functions")).toBe("/detailed-functions");
     expect(activeNavItem("/features")).toBe("/features");
     expect(activeNavItem("/disk")).toBe("/disk");
+    expect(activeNavItem("/settings")).toBe("/settings");
   });
 
   it("picks the overview for pages that no other item covers", () => {

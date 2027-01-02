@@ -62,6 +62,16 @@ export function useReloadable<T extends object>(
   return { value, reload };
 }
 
+/** value のうち、最後に読めた値。まだ読めていなければ undefined。読み直しに失敗しても、前の値で表示を続けたい所に使う。 */
+export function useLastLoaded<T extends object>(value: Loadable<T>): T | undefined {
+  const [last, setLast] = useState<Loadable<T>>(value);
+  if (value.state === "loaded" && value !== last) {
+    setLast(value);
+  }
+  const shown = value.state === "loaded" ? value : last;
+  return shown.state === "loaded" ? shown : undefined;
+}
+
 /** 操作の結果。成功なら操作が返した値を持つ。 */
 export type ActionResult<R> = { ok: true; value: R } | { ok: false };
 

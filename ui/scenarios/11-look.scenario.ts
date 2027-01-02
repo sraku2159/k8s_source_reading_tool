@@ -129,6 +129,7 @@ const fixedPages: [string, string][] = [
   ["snapshots", "/snapshots"],
   ["features", "/features"],
   ["disk", "/disk"],
+  ["tool-settings", "/settings"],
 ];
 
 for (const [what, url] of fixedPages) {

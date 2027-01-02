@@ -46,6 +46,7 @@ type options struct {
 	listen  string
 	workDir string
 	// traceRetention は、バージョンが使われなくなってから古いバージョンのトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
+	// 0 なら、設定のページで保存した時間か、デフォルトを使う（docs/decisions/0040-tool-settings.md）。
 	traceRetention time.Duration
 	use            map[string]string
 	// definitions は、外の定義のディレクトリ（-definitions）。空ならデフォルトの定義だけを使う。
@@ -97,7 +98,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&opts.listen, "listen", "127.0.0.1:8080", "UI と API を待ち受けるアドレス（localhost のみ）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（デフォルトはユーザーのキャッシュのディレクトリの下）")
-	fs.DurationVar(&opts.traceRetention, "trace-retention", usecase.DefaultTraceRetention, "バージョンが使われなくなってから、ゴールに結んでいないトレースを消すまでの時間")
+	fs.DurationVar(&opts.traceRetention, "trace-retention", 0, fmt.Sprintf("バージョンが使われなくなってから、ゴールに結んでいないトレースを消すまでの時間。指定すると、画面の「ツールの設定」で保存した時間より優先する（指定しなければ、保存した時間か %v）", usecase.DefaultTraceRetention))
 	definitionsFlag(fs, &opts.definitions)
 	useFlag(fs, opts.use)
 	if err := fs.Parse(args); err != nil {

@@ -48,7 +48,7 @@ async function runCommand(page: Page, query: string, label: string): Promise<voi
   await expect(dialog).toBeHidden();
 }
 
-test("[1][5] 左のメニューから9つのページに移り、ヘッダーの名前で全体図に戻る", async ({ page }) => {
+test("[1][5] 左のメニューから10のページに移り、ヘッダーの名前で全体図に戻る", async ({ page }) => {
   const errors = collectErrors(page);
   await openOverview(page);
   const pages: [string, RegExp, string][] = [
@@ -60,6 +60,7 @@ test("[1][5] 左のメニューから9つのページに移り、ヘッダーの
     ["詳しく記録する関数", /\/detailed-functions$/, "詳しく記録する関数を選ぶ"],
     ["使える機能", /\/features$/, "使える機能を確かめる"],
     ["ディスク", /\/disk$/, "ディスクの使用量を見る"],
+    ["ツールの設定", /\/settings$/, "ツールの設定を変える"],
     ["全体図", /\/$/, "クラスタの様子を見る"],
   ];
   for (const [link, url, goal] of pages) {
@@ -74,6 +75,45 @@ test("[1][5] 左のメニューから9つのページに移り、ヘッダーの
   await page.getByRole("banner").getByRole("link", { name: "kaidoku-dev" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByLabel("コンポーネントの図")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("ツールの設定で、消えるトレースを確かめてから残す日数を変え、開き直しても残り、デフォルトに戻す", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "トレースを残す日数" });
+  await expect(section, "前に保存した日数があれば、先にデフォルトに戻しておく").toContainText(
+    "いまの値: 7日（デフォルト）",
+  );
+  const days = section.getByLabel("変えたあとの日数");
+  const check = section.getByRole("button", { name: "消えるトレースを確かめる" });
+  const confirmation = section.getByRole("group", { name: "変更の確認" });
+
+  await days.fill("0");
+  await check.click();
+  await expect(section).toContainText("1 から 3650 までの整数で入れてください");
+
+  // 短い日数は、確かめるだけでやめる。何も変わらない。
+  await days.fill("1");
+  await check.click();
+  await expect(confirmation).toContainText("1日に変え");
+  await confirmation.getByRole("button", { name: "やめる" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(section).toContainText("いまの値: 7日（デフォルト）");
+
+  // 長い日数なら、7日でも消えるものしか消えない。
+  await days.fill("3650");
+  await check.click();
+  await confirmation.getByRole("button", { name: /^3650日に変え/ }).click();
+  await expect(section.getByRole("status")).toContainText("トレースを残す日数を 3650日に変えました。");
+  await page.reload();
+  await expect(section).toContainText("いまの値: 3650日（この画面で保存した値）");
+
+  await section.getByRole("button", { name: "デフォルト（7日）に戻す" }).click();
+  await confirmation.getByRole("button", { name: /^7日に変え/ }).click();
+  await expect(section).toContainText("いまの値: 7日（デフォルト）");
   expect(errors).toEqual([]);
 });
 

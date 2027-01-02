@@ -21,6 +21,7 @@ import { SourcePage } from "./pages/component/SourcePage";
 import { SnapshotDumpPage } from "./pages/SnapshotDumpPage";
 import { SnapshotListPage } from "./pages/SnapshotListPage";
 import { StepPage } from "./pages/StepPage";
+import { ToolSettingsPage } from "./pages/settings/ToolSettingsPage";
 import { SubmitPage } from "./pages/submit/SubmitPage";
 import { TraceComparePage } from "./pages/TraceComparePage";
 import { TraceListPage } from "./pages/TraceListPage";
@@ -77,6 +78,7 @@ export const routes: PageRoute[] = [
       },
       { id: "features", path: "features", Component: FeaturesPage, goal: () => "使える機能を確かめる" },
       { id: "disk", path: "disk", Component: DiskPage, goal: () => "ディスクの使用量を見る" },
+      { id: "tool-settings", path: "settings", Component: ToolSettingsPage, goal: () => "ツールの設定を変える" },
       { id: "submit", path: "submit", Component: SubmitPage, goal: () => "データを送る" },
       { id: "breakpoints", path: "breakpoints", Component: BreakpointPage, goal: () => "ブレークポイントを置く" },
       {

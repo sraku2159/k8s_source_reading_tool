@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useAction, useFetched, useReloadable } from "./loadable";
+import { useAction, useFetched, useLastLoaded, useReloadable, type Loadable } from "./loadable";
 
 const failure = (err: unknown) => ({ text: "失敗", detail: String(err) });
 
@@ -40,6 +40,26 @@ describe("useReloadable", () => {
     await act(async () => resolvers[1]({ n: 2 }));
     await act(async () => resolvers[0]({ n: 1 }));
     expect(result.current.value).toEqual({ state: "loaded", n: 2 });
+  });
+});
+
+describe("useLastLoaded", () => {
+  it("読み直しに失敗しても、最後に読めた値を返す", () => {
+    const loading = { state: "loading" } as Loadable<{ n: number }>;
+    const { result, rerender } = renderHook(({ value }) => useLastLoaded(value)?.n, {
+      initialProps: { value: loading },
+    });
+    expect(result.current).toBeUndefined();
+    const failed: Loadable<{ n: number }> = { state: "failed", failure: failure(new Error("x")) };
+    for (const [value, want] of [
+      [{ state: "loaded", n: 1 }, 1],
+      [failed, 1],
+      [{ state: "loaded", n: 2 }, 2],
+      [failed, 2],
+    ] as [Loadable<{ n: number }>, number][]) {
+      rerender({ value });
+      expect(result.current).toBe(want);
+    }
   });
 });
 
