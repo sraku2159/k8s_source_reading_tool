@@ -66,8 +66,8 @@ func diskDirs(env Env, components []domain.ComponentName, tools []diskinventory.
 			at(domain.DiskNavigator, "gopls-cache"),
 			at(domain.DiskNavigator, "gopls-gopath"),
 			at(domain.DiskEdits, "edits"),
-			at(domain.DiskEdits, "edit-versions"),
-			{Kind: domain.DiskTraces, Path: filepath.Join(env.WorkDir, "traces")},
+			{Kind: domain.DiskEdits, Name: editVersionsDir, Path: env.recordsPath(editVersionsDir)},
+			{Kind: domain.DiskTraces, Path: env.recordsPath(tracesDir)},
 		},
 	)
 }

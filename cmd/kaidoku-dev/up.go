@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/environment/container/images"
 	kubex509 "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kubernetescredentialsource/x509"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/recordscopy"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -54,6 +56,11 @@ type upOptions struct {
 	// state は、Mac に残すもの（Kubernetes の認証局と鍵（0014）と、エージェントの通信の認証局と証明書と鍵（0010））を
 	// 置くディレクトリ（絶対パス）。
 	state string
+	// records は、ゴール、トレース、ソースの書き換えを置く Mac のディレクトリ（絶対パス、records.go）。空なら、前の up と同じ所。
+	// up だけが使う。
+	records string
+	// recordsInVolume は、記録をコンテナのボリュームに置くか。前の up の records を使うのをやめる。up だけが使う。
+	recordsInVolume bool
 	// data は、down でボリューム（ソース、ビルドの出力、コンテナごとのデータ）も消すか。down だけが使う。
 	data bool
 }
@@ -68,9 +75,11 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 	if command == upCommand {
 		fs.StringVar(&opts.context, "context", ".", "Dockerfile のあるディレクトリ（kaidoku-dev のリポジトリ）")
 		definitionsFlag(fs, &opts.definitions)
+		fs.StringVar(&opts.records, "records", "", "ゴール、トレース、ソースの書き換えを置く Mac のディレクトリ。初めて指定したときは、いまある記録をコピーする（元は消さない）。次の up からは、付けなくても同じディレクトリを使う。down -data でも消さない")
+		fs.BoolVar(&opts.recordsInVolume, "records-in-volume", false, "-records で指定したディレクトリを使うのをやめ、コンテナのボリュームに残っている、指定する前の記録に戻す")
 	}
 	if command == downCommand {
-		fs.BoolVar(&opts.data, "data", false, "ボリューム（ソース、ビルドの出力、etcd のデータ、スナップショットなど）も消す")
+		fs.BoolVar(&opts.data, "data", false, "ボリューム（ソース、ビルドの出力、etcd のデータ、スナップショット、ゴール、トレースなど）も消す。up -records で指定した Mac のディレクトリは消さない")
 	}
 	fs.StringVar(&opts.state, "state", "", "Kubernetes とエージェントの通信の認証局と鍵を残すディレクトリ（デフォルトはユーザーの設定のディレクトリの下の kaidoku-dev）")
 	if err := fs.Parse(args); err != nil {
@@ -94,6 +103,14 @@ func parseUpOptions(command string, args []string, stderr io.Writer) (upOptions,
 		return upOptions{}, err
 	}
 	opts.state = state
+	if opts.records != "" {
+		if opts.recordsInVolume {
+			return upOptions{}, fmt.Errorf("%s: choose either -records or -records-in-volume", command)
+		}
+		if opts.records, err = filepath.Abs(opts.records); err != nil {
+			return upOptions{}, err
+		}
+	}
 	if command == upCommand {
 		if _, err := os.Stat(filepath.Join(opts.context, "Dockerfile")); err != nil {
 			return upOptions{}, fmt.Errorf("%s: -context %q has no Dockerfile (run in the kaidoku-dev repository or pass -context): %w", command, opts.context, err)
@@ -202,14 +219,30 @@ func phase1(images phase1Images, external definitions.Set) (domain.RuntimeDefini
 }
 
 // containerEnvironment は、フェーズ1のコンテナを作るコンテナの提供者を返す。external が空でなければ、その外の定義のディレクトリを、
-// どのコンテナにも読み取り専用で見せ、コンテナのコマンドに渡す。
-func containerEnvironment(docker, external string) (port.Environment, error) {
+// どのコンテナにも読み取り専用で見せ、コンテナのコマンドに渡す。records が空でなければ、その Mac のディレクトリを、バックエンドの
+// コンテナにだけ、書けるように見せる。
+func containerEnvironment(docker, external, records string) (*container.Environment, error) {
 	cfg := container.Config{Docker: docker, Command: boxCommand, WriteCredentials: agentrpc.WriteCredentials}
 	if external != "" {
-		cfg.HostDirs = []container.HostDir{{Source: external, Path: definitionsDir}}
+		cfg.HostDirs = append(cfg.HostDirs, container.HostDir{Source: external, Path: definitionsDir})
 		cfg.Command = boxCommandWithDefinitions
 	}
+	if records != "" {
+		cfg.HostDirs = append(cfg.HostDirs, container.HostDir{Source: records, Path: recordsMount, Box: backendBox, Writable: true})
+		cfg.Command = commandWithRecords(cfg.Command)
+	}
 	return container.New(cfg)
+}
+
+// commandWithRecords は、command に、バックエンドのコンテナだけ、recordsMount の中を記録の保存先として渡したもの。
+func commandWithRecords(command func(domain.BoxSet, domain.Box) []string) func(domain.BoxSet, domain.Box) []string {
+	return func(set domain.BoxSet, box domain.Box) []string {
+		args := command(set, box)
+		if box.Name == backendBox {
+			args = append(args, "-records", path.Join(recordsMount, recordscopy.Dir))
+		}
+		return args
+	}
 }
 
 // boxCommandWithDefinitions は、boxCommand に、definitionsDir を外の定義のディレクトリとして渡したもの。
@@ -240,8 +273,9 @@ func progressLine(e usecase.ProgressEvent) string {
 	return line
 }
 
-// up は、イメージを作り、フェーズ1のコンテナを用意して、UI のアドレスを out に書く。
-func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Environment, out io.Writer) error {
+// up は、イメージを作り、フェーズ1のコンテナを用意して、UI のアドレスを out に書く。prepare は、イメージを作ったあと、コンテナに触る前に
+// 呼ぶ（記録のコピー）。nil なら何もしない。
+func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Environment, prepare func(context.Context, domain.RuntimeDefinition) error, out io.Writer) error {
 	external := definitions.Read(opts.definitions)
 	if err := printDefinitions(out, external); err != nil {
 		return err
@@ -257,6 +291,11 @@ func up(ctx context.Context, opts upOptions, build imageBuilder, env port.Enviro
 	p, err := newProvisioner(opts.state, env, catalog, out)
 	if err != nil {
 		return err
+	}
+	if prepare != nil {
+		if err := prepare(ctx, def); err != nil {
+			return err
+		}
 	}
 	ep, err := p.Provision(ctx, def)
 	if err != nil {
@@ -293,12 +332,40 @@ func runUpDown(ctx context.Context, command string, args []string, stdout, stder
 		}
 		return err
 	}
-	env, err := containerEnvironment(opts.docker, opts.definitions)
+	if command == downCommand {
+		return runDown(ctx, opts, stdout)
+	}
+	records, err := chooseRecords(opts)
 	if err != nil {
 		return err
 	}
-	if command == downCommand {
-		return down(ctx, opts, env, stdout)
+	env, err := containerEnvironment(opts.docker, opts.definitions, records.dir)
+	if err != nil {
+		return err
 	}
-	return up(ctx, opts, dockerBuilder(opts.docker, opts.context, stderr, stderr), env, stdout)
+	prepare := func(ctx context.Context, def domain.RuntimeDefinition) error {
+		if err := prepareRecords(ctx, records, env, def, stdout); err != nil {
+			return err
+		}
+		return chosenRecords(opts.state).Save(records.dir)
+	}
+	return up(ctx, opts, dockerBuilder(opts.docker, opts.context, stderr, stderr), env, prepare, stdout)
+}
+
+func runDown(ctx context.Context, opts upOptions, out io.Writer) error {
+	env, err := containerEnvironment(opts.docker, "", "")
+	if err != nil {
+		return err
+	}
+	if err := down(ctx, opts, env, out); err != nil {
+		return err
+	}
+	dir, err := chosenRecords(opts.state).Load()
+	if err != nil {
+		return err
+	}
+	if dir != "" {
+		fmt.Fprintf(out, "%s の記録（ゴール、トレース、ソースの書き換え）は消していません。次の up でも使います\n", filepath.Join(dir, recordscopy.Dir))
+	}
+	return nil
 }

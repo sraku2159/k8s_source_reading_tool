@@ -30,7 +30,7 @@ func TestUpAndDown(t *testing.T) {
 		return nil
 	}
 	var out strings.Builder
-	if err := up(t.Context(), opts, build, env, &out); err != nil {
+	if err := up(t.Context(), opts, build, env, nil, &out); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	slices.Sort(built)
@@ -77,7 +77,7 @@ func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 	opts := upTestOptions(t)
 	env := environmentfake.New()
 	build := func(context.Context, images.Definition, string) error { return nil }
-	if err := up(t.Context(), opts, build, env, io.Discard); err != nil {
+	if err := up(t.Context(), opts, build, env, nil, io.Discard); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	first := map[string]string{}
@@ -85,7 +85,7 @@ func TestUpAgainKeepsTheAgentCredentials(t *testing.T) {
 		creds, _ := env.Credentials(b)
 		first[b] = string(creds.CA) + string(creds.Cert)
 	}
-	if err := up(t.Context(), opts, build, env, io.Discard); err != nil {
+	if err := up(t.Context(), opts, build, env, nil, io.Discard); err != nil {
 		t.Fatalf("second up: %v", err)
 	}
 	for _, b := range env.Boxes() {
@@ -108,7 +108,7 @@ func TestUpStopsWhenAnImageFails(t *testing.T) {
 		}
 		return nil
 	}
-	if err := up(t.Context(), upTestOptions(t), build, env, io.Discard); err == nil {
+	if err := up(t.Context(), upTestOptions(t), build, env, nil, io.Discard); err == nil {
 		t.Fatal("up succeeded though an image failed")
 	}
 	if boxes := env.Boxes(); len(boxes) != 0 {
@@ -154,7 +154,7 @@ func TestUpReportsTheExternalDefinitions(t *testing.T) {
 	})
 	env := environmentfake.New()
 	var out strings.Builder
-	if err := up(t.Context(), opts, func(context.Context, images.Definition, string) error { return nil }, env, &out); err != nil {
+	if err := up(t.Context(), opts, func(context.Context, images.Definition, string) error { return nil }, env, nil, &out); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	for _, want := range []string{"外の定義 sources: sources/kubernetes.yaml", "定義のエラー（components はデフォルトの定義を使います）", "UI: http://"} {

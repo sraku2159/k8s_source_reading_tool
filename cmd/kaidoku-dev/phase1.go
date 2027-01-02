@@ -24,6 +24,8 @@ const (
 	delveDir = sharedDir + "/tools/delve"
 	// definitionsDir は、up -definitions のディレクトリを見せるパス。
 	definitionsDir = "/etc/kaidoku/definitions"
+	// recordsMount は、up -records のディレクトリを、バックエンドのコンテナに見せるパス。
+	recordsMount = "/srv/kaidoku-records"
 	// kaidokuBinary は、イメージの中の kaidoku-dev のパス。
 	kaidokuBinary = "/usr/local/bin/kaidoku-dev"
 

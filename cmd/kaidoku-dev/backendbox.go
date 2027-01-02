@@ -45,6 +45,8 @@ type backendBoxOptions struct {
 	ui          string
 	credentials string
 	workDir     string
+	// recordsDir は、ゴール、トレース、ソースの書き換えを置くディレクトリ（options.recordsDir）。空なら workDir。
+	recordsDir string
 	// kubeDir は、バックエンドがクラスタに接続する admin の証明書と kubeconfig を、置かれた認証局で作る
 	// ディレクトリ（backendkubeconfig.go）。認証局の鍵をコピーするので、コンテナの中だけのディレクトリにし、共有ボリュームに置かない。
 	kubeDir string
@@ -69,6 +71,7 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	fs.StringVar(&opts.ui, "ui", ":8080", "UI と API を待ち受けるアドレス（実行環境の提供者が Mac の localhost だけに出す）")
 	fs.StringVar(&opts.credentials, "credentials", "", "コンテナの証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有ボリュームの中。デフォルトはユーザーのキャッシュのディレクトリの下）")
+	fs.StringVar(&opts.recordsDir, "records", "", "ゴール、トレース、ソースの書き換えを置くディレクトリ（up -records で指定した Mac のディレクトリの中。デフォルトは -workdir）")
 	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（コンテナの中だけのディレクトリ。共有ボリュームと -workdir の外）")
 	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかのコンテナのエージェントが待ち受けるポート")
 	fs.Func("component-box", "<コンポーネント>=<コンテナの名前>: コンポーネントを置いたコンテナ（必須、複数回指定できる）", func(s string) error {
@@ -93,6 +96,8 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		return backendBoxOptions{}, fmt.Errorf("%s: -credentials is required", backendBoxCommand)
 	case len(opts.componentBoxes) == 0 || opts.buildBox == "":
 		return backendBoxOptions{}, fmt.Errorf("%s: -component-box and -build-box are required", backendBoxCommand)
+	case opts.recordsDir != "" && !filepath.IsAbs(opts.recordsDir):
+		return backendBoxOptions{}, fmt.Errorf("%s: -records %q is not absolute", backendBoxCommand, opts.recordsDir)
 	case opts.agentPort < 1 || opts.agentPort > 65535:
 		return backendBoxOptions{}, fmt.Errorf("%s: -agent-port %d is out of range", backendBoxCommand, opts.agentPort)
 	}
@@ -336,7 +341,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いたコンテナのエージェントが、コンテナの中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, recordsDir: opts.recordsDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
 	if err != nil {
 		return err
 	}
