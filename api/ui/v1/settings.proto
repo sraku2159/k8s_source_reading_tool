@@ -5,6 +5,7 @@ syntax = "proto3";
 package kaidoku.ui.v1;
 
 import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
 import "ui/v1/ui.proto";
 
 // ToolSettingsService は、ツール全体の設定を見ることと、変えること。
@@ -20,11 +21,21 @@ service ToolSettingsService {
   // 確かめられないため。
   // 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
   rpc SetTraceRetention(SetTraceRetentionRequest) returns (SetTraceRetentionResponse);
+  // SetGitHubToken は、GitHub のトークンを前のものと置き換えて保存し、次の問い合わせから使う（usecase.AccessToken.Set）。GitHub には
+  // 試さない。環境変数のトークンを使っているときは failed_precondition を、トークンの形でなければ invalid_argument を返す。
+  rpc SetGitHubToken(SetGitHubTokenRequest) returns (SetGitHubTokenResponse);
+  // DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
+  rpc DeleteGitHubToken(DeleteGitHubTokenRequest) returns (DeleteGitHubTokenResponse);
+  // CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
+  // failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+  // つながらない unavailable と取り違えないように）。
+  rpc CheckGitHubToken(CheckGitHubTokenRequest) returns (CheckGitHubTokenResponse);
 }
 
 message GetToolSettingsRequest {}
 message GetToolSettingsResponse {
   TraceRetentionSetting trace_retention = 1;
+  GitHubTokenSetting github_token = 2;
 }
 
 // TraceRetentionSetting は、使わなくなったバージョンのトレースを残す時間の設定（usecase.TraceRetentionSetting）。
@@ -92,4 +103,46 @@ message FailedTraceDeletion {
   string trace_id = 1;
   // error は、消せなかった理由。
   string error = 2;
+}
+
+// GitHubTokenSetting は、PR の本文から KEP を調べるのに使う GitHub のトークンの設定（usecase.AccessTokenStatus）。トークンの値は載せない。
+message GitHubTokenSetting {
+  GitHubTokenSource source = 1;
+  // saved_at は、画面でトークンを保存した時刻。保存していないか、読めなければ載せない。source が ENV でも、保存していれば載せる。
+  google.protobuf.Timestamp saved_at = 2;
+  // problem は、保存したトークンを読めない理由。読めていれば空。
+  string problem = 3;
+}
+
+// GitHubTokenSource は、使っている GitHub のトークンを、どこから渡したか。
+enum GitHubTokenSource {
+  // 知らせない。サーバーは返さない。
+  GIT_HUB_TOKEN_SOURCE_UNSPECIFIED = 0;
+  // MISSING は、トークンがないこと。
+  GIT_HUB_TOKEN_SOURCE_MISSING = 1;
+  // SAVED は、画面で保存したトークンを使っていること。
+  GIT_HUB_TOKEN_SOURCE_SAVED = 2;
+  // ENV は、環境変数（KAIDOKU_GITHUB_TOKEN）のトークンを使っていること。画面で保存したものは使わない。
+  GIT_HUB_TOKEN_SOURCE_ENV = 3;
+}
+
+message SetGitHubTokenRequest {
+  // token は、GitHub のトークン。前後の空白は除く。応答、エラー、ログには出さない。
+  string token = 1 [debug_redact = true];
+}
+message SetGitHubTokenResponse {}
+
+message DeleteGitHubTokenRequest {}
+message DeleteGitHubTokenResponse {}
+
+message CheckGitHubTokenRequest {}
+message CheckGitHubTokenResponse {
+  // rejected は、GitHub がトークンを受け付けなかったこと（期限切れ、取り消し、打ち間違い）。ほかの項目は空。
+  bool rejected = 1;
+  // login は、トークンのユーザーの名前。
+  string login = 2;
+  // scopes は、classic のトークンに付いている権限。付いていないか、fine-grained のトークンなら空。
+  repeated string scopes = 3;
+  // problem は、GitHub に問い合わせられず、受け付けられるかが分からなかった理由。分かったときは空。
+  string problem = 4;
 }

@@ -48,6 +48,9 @@ type backendBoxOptions struct {
 	// kubeDir は、バックエンドがクラスタに接続する admin の証明書と kubeconfig を、置かれた認証局で作る
 	// ディレクトリ（backendkubeconfig.go）。認証局の鍵をコピーするので、コンテナの中だけのディレクトリにし、共有ボリュームに置かない。
 	kubeDir string
+	// secretDir は、画面で保存したトークンを残すディレクトリ（options.secretDir）。ほかのコンテナから読めないように、kubeDir と同じく
+	// 共有ボリュームに置かない。
+	secretDir string
 	// agentPort は、ほかのコンテナのエージェントが待ち受けるポート。componentBoxes はコンポーネントの名前から、それを
 	// 置いたコンテナの名前へ。buildBox はビルドのコンテナの名前。どれも内側のネットワークでコンテナの名前で引く。
 	agentPort      int
@@ -70,6 +73,7 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 	fs.StringVar(&opts.credentials, "credentials", "", "コンテナの証明書と鍵を置いたディレクトリ（必須。バックエンドのクライアントの証明書を含む）")
 	fs.StringVar(&opts.workDir, "workdir", "", "作業用のディレクトリ（共有ボリュームの中。デフォルトはユーザーのキャッシュのディレクトリの下）")
 	fs.StringVar(&opts.kubeDir, "kube-dir", path.Join(boxDir, "kube"), "Kubernetes の admin の証明書と kubeconfig を作るディレクトリ（コンテナの中だけのディレクトリ。共有ボリュームと -workdir の外）")
+	fs.StringVar(&opts.secretDir, "secret-dir", path.Join(boxDir, "secrets"), "画面で保存したトークンを残すディレクトリ（コンテナの中だけのディレクトリ。共有ボリュームと -workdir の外）")
 	fs.IntVar(&opts.agentPort, "agent-port", 7070, "ほかのコンテナのエージェントが待ち受けるポート")
 	fs.Func("component-box", "<コンポーネント>=<コンテナの名前>: コンポーネントを置いたコンテナ（必須、複数回指定できる）", func(s string) error {
 		name, box, ok := strings.Cut(s, "=")
@@ -106,16 +110,28 @@ func parseBackendBoxOptions(args []string, stderr io.Writer) (backendBoxOptions,
 		return backendBoxOptions{}, err
 	}
 	opts.workDir = dir
-	if !filepath.IsAbs(opts.kubeDir) {
-		return backendBoxOptions{}, fmt.Errorf("%s: -kube-dir %q is not absolute", backendBoxCommand, opts.kubeDir)
+	if opts.kubeDir, err = unsharedDir("-kube-dir", opts.kubeDir, opts.workDir); err != nil {
+		return backendBoxOptions{}, err
 	}
-	opts.kubeDir = filepath.Clean(opts.kubeDir)
-	for _, shared := range []string{sharedDir, opts.workDir} {
-		if within(opts.kubeDir, shared) {
-			return backendBoxOptions{}, fmt.Errorf("%s: -kube-dir %q must not be under the shared directory %q", backendBoxCommand, opts.kubeDir, shared)
-		}
+	if opts.secretDir, err = unsharedDir("-secret-dir", opts.secretDir, opts.workDir); err != nil {
+		return backendBoxOptions{}, err
 	}
 	return opts, nil
+}
+
+// unsharedDir は、起動オプション name で指定した dir が、ほかのコンテナから読めないディレクトリかを確かめて、整えたパスを返す。絶対パスで、
+// 共有ボリュームと workDir の外にあること。
+func unsharedDir(name, dir, workDir string) (string, error) {
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("%s: %s %q is not absolute", backendBoxCommand, name, dir)
+	}
+	dir = filepath.Clean(dir)
+	for _, shared := range []string{sharedDir, workDir} {
+		if within(dir, shared) {
+			return "", fmt.Errorf("%s: %s %q must not be under the shared directory %q", backendBoxCommand, name, dir, shared)
+		}
+	}
+	return dir, nil
 }
 
 // within は、dir が parent か、その下かを返す（パスの字面で比べる）。
@@ -336,7 +352,7 @@ func serveBackendBox(ctx context.Context, opts backendBoxOptions, creds domain.A
 	}()
 	// 追跡は、コンポーネントを置いたコンテナのエージェントが、コンテナの中で eBPF で行う（docs/decisions/0006-runtime-topology.md、
 	// 0007）。
-	a, err := newApp(ctx, options{workDir: opts.workDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
+	a, err := newApp(ctx, options{workDir: opts.workDir, secretDir: opts.secretDir, use: opts.use, definitions: opts.definitions, runtime: runtime, tracer: agenttracer.New(agents), net: agentnetobserver.New(nodeAgents(agents, opts.componentBoxes, opts.nodeBox)), snapshots: agentsnapshots.New(agents), captures: agentcaptures.New(agents), debugger: agentdebugger.New(agents), kubeconfig: kubeconfig, pods: pods, node: node, tools: sharedTools(sharedDir, opts.buildBox, slices.Sorted(maps.Keys(opts.componentBoxes)))}, ui, log)
 	if err != nil {
 		return err
 	}

@@ -6,7 +6,7 @@ import { Loading } from "../../ui/Loading";
 import { LineBreakpointButton } from "../breakpoint/LineBreakpointNotes";
 import type { LineBreakpoints } from "../breakpoint/useLineBreakpoints";
 import { probeLineLink } from "../probes/probes";
-import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
+import { describeGate, failedOnGitHub, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";
 import { FailureAlert } from "../../ui/FailureAlert";
 
@@ -84,7 +84,19 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
     case "loading":
       return <Loading>この行を変更した PR を調べています。</Loading>;
     case "failed":
-      return <FailureAlert failure={part.failure} />;
+      return (
+        <>
+          <FailureAlert failure={part.failure} />
+          {failedOnGitHub(part.failure) ? (
+            <Text size="sm" c="dimmed">
+              GitHub から PR の本文を読めませんでした。トークンの期限が切れたか、GitHub につながらないのかもしれません。
+              <Anchor component={Link} to="/settings" viewTransition inherit>
+                トークンを試す
+              </Anchor>
+            </Text>
+          ) : null}
+        </>
+      );
     case "loaded": {
       const { pullRequests, docs, kepsSkipped } = part.value;
       return (
@@ -121,6 +133,9 @@ function InfoPart({ part }: { part: Part<GetLineInfoResponse> }) {
           {kepsSkipped ? (
             <Text size="sm" c="dimmed">
               PR に書かれた KEP は調べていません。PR の本文を GitHub から読むには、GitHub のトークンが要ります。
+              <Anchor component={Link} to="/settings" viewTransition inherit>
+                トークンを設定する
+              </Anchor>
             </Text>
           ) : null}
           {docs.length > 0 ? (

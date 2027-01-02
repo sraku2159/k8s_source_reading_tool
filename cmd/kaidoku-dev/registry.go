@@ -72,6 +72,10 @@ type Env struct {
 	// 認証局で作ったもの（backendkubeconfig.go）。空なら <WorkDir>/components/certs/admin.kubeconfig
 	// （1つのプロセスで、componentruntime/process が書くもの）。
 	Kubeconfig string
+	// GitHubToken は、PR の本文から KEP を調べるのに使う GitHub のトークン（githubtoken.go）。nil なら KEP を調べない。
+	GitHubToken *usecase.AccessToken
+	// GitHubEndpoint は、GitHub の GraphQL の API の URL（options.gitHubEndpoint）。空なら github.com。
+	GitHubEndpoint string
 	// Definitions は、外の定義のディレクトリ（-definitions）。定義の表を使う実装は、definitions.Kind.Current に渡して、
 	// デフォルトの定義に外の定義を重ねたいまの定義を得る（definitions.go）。nil ならデフォルトの定義だけを使う。
 	Definitions *definitions.Store

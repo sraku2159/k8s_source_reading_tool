@@ -51,6 +51,10 @@ func TestBackendBoxOptions(t *testing.T) {
 	if opts.kubeDir != "/var/lib/kaidoku/kube" {
 		t.Errorf("kube dir = %q, want /var/lib/kaidoku/kube", opts.kubeDir)
 	}
+	// 画面で保存したトークンも、コンテナの中だけのディレクトリに残す。
+	if opts.secretDir != "/var/lib/kaidoku/secrets" {
+		t.Errorf("secret dir = %q, want /var/lib/kaidoku/secrets", opts.secretDir)
+	}
 	for name, args := range map[string][]string{
 		"no credentials":          {"-component-box", "etcd=etcd-0", "-build-box", "build"},
 		"no component box":        {"-credentials", "/c", "-build-box", "build"},
@@ -63,6 +67,9 @@ func TestBackendBoxOptions(t *testing.T) {
 		"relative kube dir":       append(cloneArgs(base), "-kube-dir", "kube"),
 		"kube dir on shared":      append(cloneArgs(base), "-kube-dir", sharedDir+"/backend/kube"),
 		"kube dir is shared":      append(cloneArgs(base), "-kube-dir", sharedDir),
+		"relative secret dir":     append(cloneArgs(base), "-secret-dir", "secrets"),
+		"secret dir on shared":    append(cloneArgs(base), "-secret-dir", sharedDir+"/backend/secrets"),
+		"secret dir in workdir":   append(cloneArgs(base), "-secret-dir", base[len(base)-1]+"/secrets"),
 		"kube dir in workdir":     append(cloneArgs(base), "-kube-dir", base[len(base)-1]+"/kube"),
 	} {
 		if _, err := parseBackendBoxOptions(args, io.Discard); err == nil {

@@ -335,22 +335,22 @@ type graphQLError struct {
 // query は GraphQL の問い合わせを送り、data を out に読む。NOT_FOUND のエラーは、ignoreNotFound なら無視し、
 // そうでなければ domain.ErrNotFound にする。
 func (s *Source) query(ctx context.Context, q string, vars map[string]any, out any, ignoreNotFound bool) error {
-	raw, err := s.post(ctx, q, vars)
+	raw, _, err := s.post(ctx, q, vars)
 	if err != nil {
 		return err
 	}
 	return decodeGraphQL(raw, out, ignoreNotFound)
 }
 
-// post は GraphQL の問い合わせを送り、ステータスが 200 の応答の本文を返す。本文は maxResponseBytes までしか読まない。
-func (s *Source) post(ctx context.Context, q string, vars map[string]any) ([]byte, error) {
+// post は GraphQL の問い合わせを送り、ステータスが 200 の応答の本文とヘッダーを返す。本文は maxResponseBytes までしか読まない。
+func (s *Source) post(ctx context.Context, q string, vars map[string]any) ([]byte, http.Header, error) {
 	body, err := json.Marshal(map[string]any{"query": q, "variables": vars})
 	if err != nil {
-		return nil, fmt.Errorf("github: encode query: %w", err)
+		return nil, nil, fmt.Errorf("github: encode query: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("github: %w", err)
+		return nil, nil, fmt.Errorf("github: %w", err)
 	}
 	req.Header.Set("Authorization", "bearer "+s.token)
 	req.Header.Set("Content-Type", "application/json")
@@ -359,23 +359,23 @@ func (s *Source) post(ctx context.Context, q string, vars map[string]any) ([]byt
 	resp, err := s.client.Do(req)
 	if err != nil {
 		// url.Error は URL を含むが、トークンはヘッダーにあるので含まない。
-		return nil, fmt.Errorf("github: request: %w", err)
+		return nil, nil, fmt.Errorf("github: request: %w", err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("github: read response: %w", err)
+		return nil, nil, fmt.Errorf("github: read response: %w", err)
 	}
 	if len(raw) > maxResponseBytes {
-		return nil, fmt.Errorf("github: response is larger than %d bytes", maxResponseBytes)
+		return nil, nil, fmt.Errorf("github: response is larger than %d bytes", maxResponseBytes)
 	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return nil, errors.New("github: the token was rejected (401)")
+		return nil, nil, ErrRejected
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("github: unexpected status %d", resp.StatusCode)
+		return nil, nil, fmt.Errorf("github: unexpected status %d", resp.StatusCode)
 	}
-	return raw, nil
+	return raw, resp.Header, nil
 }
 
 // decodeGraphQL は、GraphQL の応答の本文 raw から data を out に読む。errors のうち NOT_FOUND は、ignoreNotFound なら

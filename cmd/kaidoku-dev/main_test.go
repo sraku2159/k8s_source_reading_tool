@@ -69,12 +69,18 @@ func startApp(t *testing.T, use map[string]string) string {
 // startAppWith は、opts で組み立てて動かし、UI と API の URL を返す。
 func startAppWith(t *testing.T, opts options) string {
 	t.Helper()
+	return startAppWithLog(t, opts, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
+}
+
+// startAppWithLog は、startAppWith と同じものを、ログを log に出して動かす。
+func startAppWithLog(t *testing.T, opts options, log *slog.Logger) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	ln, err := listenLoopback("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(ctx, opts, ln, slog.New(slog.NewTextHandler(testWriter{t}, nil)))
+	a, err := newApp(ctx, opts, ln, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,20 +338,16 @@ func TestProbeCatalogRegistry(t *testing.T) {
 }
 
 // 周辺情報の取得元は、フェイク実装と git が登録され、指定がなければ git を選ぶ（作るだけでは git も通信も動かさない）。
-// トークンがあってもなくても作れる。
 func TestLineInfoSourceRegistry(t *testing.T) {
 	if got := lineInfoSources.Names(); !slices.Equal(got, []string{Fake, gitlineinfo.Name}) {
 		t.Errorf("lineInfoSources = %v, want [fake git]", got)
 	}
-	for _, token := range []string{"", "ghp_kaidokuTestTokenDoNotLeak"} {
-		t.Setenv(GitHubTokenEnv, token)
-		s, err := lineInfoSources.Select(Env{WorkDir: t.TempDir()}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := s.(*gitlineinfo.Source); !ok {
-			t.Errorf("default line info source is %T, want *git.Source", s)
-		}
+	s, err := lineInfoSources.Select(Env{WorkDir: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.(*gitlineinfo.Source); !ok {
+		t.Errorf("default line info source is %T, want *git.Source", s)
 	}
 	if _, err := lineInfoSources.Select(Env{}, map[string]string{"lineinfosource": Fake}); err != nil {
 		t.Errorf("-use lineinfosource=fake: %v", err)

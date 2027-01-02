@@ -147,7 +147,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 			Releases:    releases,
 			Disk:        disk,
 
-			ToolSettings: httpapi.ToolSettingsConfig{Retention: recording.retention},
+			ToolSettings: httpapi.ToolSettingsConfig{Retention: recording.retention, GitHubToken: env.GitHubToken},
 
 			Events: httpapi.EventConfig{Handler: parts.events, Publisher: parts.events},
 		},

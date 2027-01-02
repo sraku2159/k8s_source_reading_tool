@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { describe, expect, it } from "vitest";
 import { FeatureGateSchema, KEPSchema, PullRequestSchema } from "../../gen/ui/v1/ui_pb";
-import { describeGate, kepName, mergedDay, pullRequestName, stageLabel } from "./lineDetailLabels";
+import { describeGate, failedOnGitHub, kepName, mergedDay, pullRequestName, stageLabel } from "./lineDetailLabels";
 
 describe("line details", () => {
   it("names a KEP by its number and title", () => {
@@ -27,5 +27,15 @@ describe("line details", () => {
     expect(mergedDay(undefined)).toBe("");
     expect(pullRequestName(create(PullRequestSchema, { number: 123n, title: "Add X" }))).toBe("#123 Add X");
     expect(pullRequestName(create(PullRequestSchema, { number: 45n }))).toBe("#45");
+  });
+});
+
+describe("failedOnGitHub", () => {
+  it.each([
+    ["git line info source: pull request details: github: the token was rejected (401)", true],
+    ["git line info source: history of a.go:1 at abc: not found", false],
+    ["fetch failed", false],
+  ])("tells whether %j came from reading GitHub", (detail, want) => {
+    expect(failedOnGitHub({ text: "", detail })).toBe(want);
   });
 });
