@@ -84,6 +84,19 @@ const texts = (el: HTMLElement) =>
     .map((li) => li.textContent);
 
 describe("StepPage", () => {
+  it("can be widened beside the trace, and is still wide the next time", async () => {
+    // jsdom の画面の幅（1024px）では上下に並ぶのでボタンは隠れている。並べたときの幅は e2e/tests/sourceSize.e2e.ts で見る。
+    const button = (name: string) => screen.findByRole("button", { name, hidden: true });
+    open("/traces/t1/steps/s2", { getTrace: () => ({ trace }) });
+    fireEvent.click(await button("ステップの幅を広げる"));
+    expect(await button("ステップの幅を元に戻す")).toBeTruthy();
+
+    cleanup();
+    open("/traces/t1/steps/s2", { getTrace: () => ({ trace }) });
+    fireEvent.click(await button("ステップの幅を元に戻す"));
+    expect(await button("ステップの幅を広げる")).toBeTruthy();
+  });
+
   it("shows the links of the step with the kind and value of each basis, and opens the linked step", async () => {
     const getTrace = vi.fn(() => ({ trace }));
     const { router } = open("/traces/t1/steps/s2", { getTrace });

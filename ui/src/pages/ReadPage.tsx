@@ -1,12 +1,15 @@
 import { Anchor, Box, Button, Code, Group, Stack, Tabs, Text } from "@mantine/core";
+import { useMergedRef } from "@mantine/hooks";
 import { useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Trace } from "../gen/ui/v1/ui_pb";
+import { PaneExpansionProvider, useExpandablePane } from "../ui/expandedPane";
 import { Glyph } from "../ui/Glyph";
 import type { Command } from "../ui/commands";
 import { usePageCommands } from "../ui/PageCommands";
 import { actionIcons } from "../ui/icons";
+import { usePreference } from "../ui/preference";
 import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
@@ -42,6 +45,8 @@ import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "../api/functionName";
 import { buildStepView, type StepView } from "./trace/stepView";
 import { describeStep, unrelatedParam } from "./trace/traceView";
+import { fontSizePreference } from "./source/fontSize";
+import { sourceSizeCommands } from "./source/sourceSizeCommands";
 import { SourceTraceContext } from "./source/sourceTrace";
 import { useStepValues } from "./trace/useStepValues";
 import { useTrace } from "./trace/useTrace";
@@ -142,17 +147,6 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   const navigate = useNavigate();
   const neighbors = neighborSteps(trace, step.id, showUnrelated);
   const goToStep = (id: string) => void navigate(readUrl(traceId, id, panel, showUnrelated), { viewTransition: true });
-  usePageCommands(
-    readCommands({
-      neighbors,
-      goToStep,
-      panel,
-      selectPanel: select,
-      frame,
-      depth: step.stack.length,
-      selectFrame,
-    }),
-  );
   const definitions = useDefinitionHistory(step.id);
   const [wrap, setWrap] = useWrapPreference();
   const start = frameStart(view, frame);
@@ -173,6 +167,27 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   };
   const views = useStackViews();
   const center = useCenterStack(centerKey, "location" in start ? start.location : undefined);
+  // ソースのないステップに移ったときと、止まったところのソースを出しているときは、広げない。
+  const pane = useExpandablePane(center !== undefined && stop === undefined);
+  const sectionRef = useMergedRef(stepSource, pane.props.ref);
+  // 真ん中のソースを広げているあいだは横のパネルが隠れるので、横のパネルのタブを開くときは元の大きさに戻す。
+  const openTab = (value: string | null) => {
+    pane.expansion.collapse();
+    select(value);
+  };
+  const [fontSize, setFontSize] = usePreference(fontSizePreference);
+  usePageCommands([
+    ...readCommands({
+      neighbors,
+      goToStep,
+      panel,
+      selectPanel: openTab,
+      frame,
+      depth: step.stack.length,
+      selectFrame,
+    }),
+    ...(center && !stop ? sourceSizeCommands({ expansion: pane.expansion, fontSize, setFontSize }) : []),
+  ]);
   const openInCenter =
     center && definitions.current?.component === step.component
       ? (location: DefinitionLocation) => {
@@ -187,7 +202,6 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
         // ソースのエディタがパネルの残りの高さいっぱいに広がるよう、パネルの高さに合わせる。
         <Box pos="relative" h="100%">
           <Stack
-            ref={stepSource}
             component="section"
             aria-label="今のステップのソース"
             tabIndex={-1}
@@ -195,28 +209,33 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             pr="xs"
             h="100%"
             style={stop ? coveredStyle : sourceStyle}
+            {...pane.props}
+            ref={sectionRef}
           >
             <StepHeading traceId={traceId} total={trace.steps.length} view={view} />
             <StepMoves neighbors={neighbors} onMove={goToStep} />
             <FrameControls view={view} frame={frame} onSelect={selectFrame} />
             {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
             {center ? (
-              <SourceTraceContext value={traceId}>
-                <ReadSource
-                  key={centerKey}
-                  component={step.component}
-                  stack={center.stack}
-                  onBack={center.pop}
-                  wrap={wrap}
-                  onWrap={setWrap}
-                  onOpen={(link) => {
-                    const location = definitionAt(step.component, link);
-                    if (location) {
-                      definitions.open(location);
-                    }
-                  }}
-                />
-              </SourceTraceContext>
+              <PaneExpansionProvider value={pane.expansion}>
+                <SourceTraceContext value={traceId}>
+                  <ReadSource
+                    key={centerKey}
+                    component={step.component}
+                    stack={center.stack}
+                    onBack={center.pop}
+                    wrap={wrap}
+                    onWrap={setWrap}
+                    onOpen={(link) => {
+                      const location = definitionAt(step.component, link);
+                      if (location) {
+                        pane.expansion.collapse();
+                        definitions.open(location);
+                      }
+                    }}
+                  />
+                </SourceTraceContext>
+              </PaneExpansionProvider>
             ) : null}
           </Stack>
           {stop ? (

@@ -1,9 +1,12 @@
 import { useComputedColorScheme } from "@mantine/core";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { usePaneExpansion } from "../../ui/expandedPane";
+import { usePreference } from "../../ui/preference";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
 import "./currentLine.css";
 import { lineMarks, type LineChanges, type LineMark } from "./lineChanges";
+import { fontSizePreference } from "../source/fontSize";
 import { monacoSemanticData } from "../source/sourceTokens";
 import { setSemanticTokens } from "./semanticTokens";
 import {
@@ -12,6 +15,7 @@ import {
   editorReadOnly,
   identifierAt,
   isDefinitionClick,
+  middleLine,
   sourceEditorOptions,
 } from "./sourceReading";
 import type { SourceViewProps } from "./SourceView";
@@ -42,6 +46,9 @@ export default function MonacoSourceView({
   const changesNow = useEffectEvent(() => changes);
   // エディタを作るときの折り返し。作り直さずに切り替えるので、作る effect の依存には入れない。
   const wrapAtCreate = useRef(wrap);
+  // ソースコードの文字の大きさ。エディタを作り直さずに変えるので、作る effect の依存には入れない。
+  const [fontSize] = usePreference(fontSizePreference);
+  const fontSizeAtCreate = useRef(fontSize);
   // エディタを作るときに書き換えられるか。作り直さずに切り替えるので、作る effect の依存には入れない。
   const editableAtCreate = useRef(editable);
   const change = useEffectEvent(onChange);
@@ -58,7 +65,13 @@ export default function MonacoSourceView({
     const model = monaco.editor.createModel(content, editorLanguage(path));
     const e = monaco.editor.create(host.current, {
       model,
-      ...sourceEditorOptions(path, fontFamily, wrapAtCreate.current, editableAtCreate.current),
+      ...sourceEditorOptions(
+        path,
+        fontFamily,
+        fontSizeAtCreate.current,
+        wrapAtCreate.current,
+        editableAtCreate.current,
+      ),
     });
     const span = currentLineSpan(line, model.getLineCount());
     const current = e.createDecorationsCollection([
@@ -139,6 +152,26 @@ export default function MonacoSourceView({
     }
   }, [wrap]);
 
+  // 文字の大きさを変えても、エディタの真ん中に見えていた行を真ん中に保つ。
+  useEffect(() => {
+    fontSizeAtCreate.current = fontSize;
+    const e = editor.current;
+    if (e && e.getRawOptions().fontSize !== fontSize) {
+      keepMiddleLine(e, () => e.updateOptions({ fontSize }));
+    }
+  }, [fontSize]);
+
+  // ペインを画面いっぱいに広げたときと戻したときも、同じ行を真ん中に保つ。エディタが自分で大きさを測り直す前に呼ぶ。
+  const expanded = usePaneExpansion()?.expanded ?? false;
+  const laidOutExpanded = useRef(expanded);
+  useLayoutEffect(() => {
+    const e = editor.current;
+    if (e && laidOutExpanded.current !== expanded) {
+      keepMiddleLine(e, () => e.layout());
+    }
+    laidOutExpanded.current = expanded;
+  }, [expanded]);
+
   // 書き換えたら、書き換えた行の色を付け直す。
   useEffect(() => {
     const model = editor.current?.getModel();
@@ -183,6 +216,15 @@ export default function MonacoSourceView({
       }}
     />
   );
+}
+
+/** change の前にエディタの真ん中に見えていた行を、change のあとも真ん中に出す。 */
+function keepMiddleLine(e: monaco.editor.IStandaloneCodeEditor, change: () => void): void {
+  const middle = middleLine(e.getVisibleRanges());
+  change();
+  if (middle !== undefined) {
+    e.revealLineInCenter(middle);
+  }
 }
 
 /** 色の種類ごとの、行の飾りの CSS のクラス（currentLine.css）。 */

@@ -1,6 +1,7 @@
 import { Box, Button, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
+import { usePaneExpansion } from "../../ui/expandedPane";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
@@ -12,6 +13,7 @@ import type { RebuildCause } from "../component/settings";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
 import { SourceHeading } from "../source/SourceHeading";
+import { SourceSizeControls } from "../source/SourceSizeControls";
 import { NavigationResult, SelectedIdentifier } from "../source/SourceNavigation";
 import { useSourcePage } from "../source/useSourcePage";
 import { whyNoNavigation, whyNotEditable } from "../source/sourceTrace";
@@ -113,14 +115,26 @@ export function SourceAt({ component, location, ...rest }: SourceAtProps) {
   const page = useSourcePage(component, location.file, location.line);
   switch (page.state) {
     case "loading":
-      return <Loading>ソースコードを読んでいます。</Loading>;
+      return withSizeControls(<Loading>ソースコードを読んでいます。</Loading>);
     case "failed":
-      return <FailureAlert failure={page.failure} />;
+      return withSizeControls(<FailureAlert failure={page.failure} />);
     case "outside":
-      return <Text size="sm">{outsideRepositoryNote}</Text>;
+      return withSizeControls(<Text size="sm">{outsideRepositoryNote}</Text>);
     case "loaded":
       return <SourceBody component={component} page={page.page} {...rest} />;
   }
+}
+
+/** ソースコードを出せないあいだも、広げたペインを元の大きさに戻せるよう、大きさを変える操作を上に出す。 */
+function withSizeControls(content: ReactNode) {
+  return (
+    <>
+      <Group justify="flex-end">
+        <SourceSizeControls />
+      </Group>
+      {content}
+    </>
+  );
 }
 
 interface SourceBodyProps extends Omit<SourceAtProps, "location"> {
@@ -174,26 +188,27 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
     find("definition", next);
   };
 
+  const expanded = usePaneExpansion()?.expanded ?? false;
+
   // 周辺情報を出す行。識別子を選んだらその行、まだなら開いた行。
   const detailLine = selection?.line ?? target;
   return (
     <>
       <SourceHeading component={component} page={page} />
-      {onWrap || canEdit ? (
-        <Group justify="flex-end">
-          {canEdit ? (
-            <Switch
-              label="ソースを書き換える"
-              checked={editing}
-              disabled={notEditable !== undefined}
-              onChange={(event) => setEditing(event.currentTarget.checked)}
-            />
-          ) : null}
-          {onWrap ? (
-            <Switch label="長い行を折り返す" checked={wrap} onChange={(event) => onWrap(event.currentTarget.checked)} />
-          ) : null}
-        </Group>
-      ) : null}
+      <Group justify="flex-end">
+        {canEdit ? (
+          <Switch
+            label="ソースを書き換える"
+            checked={editing}
+            disabled={notEditable !== undefined}
+            onChange={(event) => setEditing(event.currentTarget.checked)}
+          />
+        ) : null}
+        {onWrap ? (
+          <Switch label="長い行を折り返す" checked={wrap} onChange={(event) => onWrap(event.currentTarget.checked)} />
+        ) : null}
+        <SourceSizeControls />
+      </Group>
       {notEditable ? (
         <Text size="xs" c="dimmed">
           {notEditable}
@@ -277,7 +292,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           />
         ) : (
           <Text size="sm" c="dimmed">
-            {identifierHints[place]}
+            {expanded && place === "center" ? expandedCenterHint : identifierHints[place]}
           </Text>
         )}
         <NavigationResult nav={nav} onOpen={onOpen} />
@@ -334,6 +349,10 @@ const identifierHints: Record<SourcePlace, string> = {
   stop: "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。その行の周辺情報も出します。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、ここに定義を開きます。",
   side: "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、このタブに次の定義を開きます。",
 };
+
+/** 真ん中のソースを画面いっぱいに広げているときの説明。「定義」タブは隠れているので、元の大きさに戻してから開く。 */
+const expandedCenterHint =
+  "識別子にカーソルを置くと、定義、実装、呼び出し元を探せます。その行の周辺情報も出します。Cmd（Mac）か Ctrl を押しながら識別子をクリックすると、元の大きさに戻して、横のパネルの「定義」タブに定義を開きます。";
 
 /** ブラウザの localStorage。使えない設定のブラウザでは undefined。 */
 function browserStorage(): WrapStorage | undefined {
