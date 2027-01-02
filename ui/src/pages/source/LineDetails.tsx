@@ -75,23 +75,30 @@ function GatesPart({ part }: { part: Part<FeatureGate[]> }) {
   }
 }
 
-/** 行を変更した PR を読むための履歴が、まだそろっていないことと、ダウンロードの状態。ダウンロードが終わったら onHistory を呼ぶ。 */
+/** 行を変更した PR を読むための履歴が、まだそろっていないことと、ダウンロードの状態。どれかのリポジトリのダウンロードが終わったら onHistory を呼ぶ。 */
 function HistoryMissing({ onHistory }: { onHistory: () => void }) {
   const { log, failure } = useOperationLog("");
-  const idle = log !== undefined && log.histories.length === 0;
+  // この行のリポジトリがどれかは分からないので、ダウンロード中のリポジトリが変わるたびに確かめる。
+  const downloading = log?.histories.map((h) => h.location).join("\n");
   useEffect(() => {
-    if (idle) {
+    if (downloading !== undefined) {
       onHistory();
     }
-  }, [idle, onHistory]);
+  }, [downloading, onHistory]);
   return (
     <Stack gap={4}>
       <Text size="sm">
         この行を変更した PR
         は、リポジトリの変更履歴をすべてダウンロードすると表示できます。まだ、起動に使ったバージョンのソースコードだけをダウンロードした状態です。
       </Text>
-      {idle ? <Text size="sm">残りの変更履歴のダウンロードは、次にクラスタを起動したあとに始まります。</Text> : null}
-      {log && !idle ? <HistoryDownloads histories={log.histories} /> : null}
+      {downloading === "" ? (
+        <Text size="sm">
+          {log?.running
+            ? "残りの変更履歴のダウンロードは、いまのクラスタの操作が終わると始まります。"
+            : "残りの変更履歴のダウンロードは、次にクラスタを起動したあとに始まります。"}
+        </Text>
+      ) : null}
+      {downloading ? <HistoryDownloads histories={log?.histories ?? []} /> : null}
       <FailureAlert failure={failure} />
     </Stack>
   );
