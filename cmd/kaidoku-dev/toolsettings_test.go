@@ -149,6 +149,41 @@ func TestChangeTraceRetentionFromTheSettingsPage(t *testing.T) {
 	expectRetention(t, retentionOf(t, c), 7*day, uiv1.TraceRetentionSource_TRACE_RETENTION_SOURCE_DEFAULT)
 }
 
+// 読めないゴールがあるあいだは、消えるトレースを先に確かめられないので、短くできない。長くはできる。読めるようになってからバックエンドを
+// 起動しても、確かめていないトレースは消えない。
+func TestTraceRetentionCannotBeShortenedWhileAGoalIsUnreadable(t *testing.T) {
+	f := newRetentionFixture(t)
+	goals, err := filepath.Glob(filepath.Join(f.workDir, "goals", "*", "goal.json"))
+	if err != nil || len(goals) != 1 {
+		t.Fatalf("goal files = %v, %v, want one", goals, err)
+	}
+	good, err := os.ReadFile(goals[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(goals[0], []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := settingsClient(startAppWith(t, options{workDir: f.workDir}))
+	set := func(after time.Duration) error {
+		_, err := c.SetTraceRetention(t.Context(), connect.NewRequest(&uiv1.SetTraceRetentionRequest{After: durationpb.New(after)}))
+		return err
+	}
+	if err := set(2 * day); connect.CodeOf(err) != connect.CodeAborted {
+		t.Errorf("SetTraceRetention(2 days) = %v, want aborted", err)
+	}
+	if err := set(30 * day); err != nil {
+		t.Errorf("SetTraceRetention(30 days) = %v, want it saved", err)
+	}
+	if err := os.WriteFile(goals[0], good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expectRetention(t, retentionOf(t, settingsClient(startAppWith(t, options{workDir: f.workDir}))), 30*day, uiv1.TraceRetentionSource_TRACE_RETENTION_SOURCE_SAVED)
+	if got := f.ids(t); len(got) != 3 {
+		t.Errorf("traces = %v, want all", got)
+	}
+}
+
 func TestTraceRetentionRejectsWhatCannotBeSaved(t *testing.T) {
 	c := settingsClient(startAppWith(t, options{workDir: t.TempDir()}))
 	for name, after := range map[string]time.Duration{"zero": 0, "too short": day - time.Second, "too long": 3651 * day, "negative": -day} {

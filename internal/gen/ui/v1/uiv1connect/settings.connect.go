@@ -56,6 +56,8 @@ type ToolSettingsServiceClient interface {
 	PreviewTraceRetention(context.Context, *connect.Request[v1.PreviewTraceRetentionRequest]) (*connect.Response[v1.PreviewTraceRetentionResponse], error)
 	// SetTraceRetention は、トレースを残す時間を変えて残し、期限を過ぎたトレースをすぐに消す（usecase.TraceRetention.ChangeAfter）。
 	// confirmed_trace_ids にないトレースも消えるようになっていたら、何も変えずに aborted を返すので、PreviewTraceRetention からやり直す。
+	// 読めないトレースかゴールがあるときに、いまより短い時間に変えようとしても、何も変えずに aborted を返す。消えるトレースを先に
+	// 確かめられないため。
 	// 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
 	SetTraceRetention(context.Context, *connect.Request[v1.SetTraceRetentionRequest]) (*connect.Response[v1.SetTraceRetentionResponse], error)
 }
@@ -123,6 +125,8 @@ type ToolSettingsServiceHandler interface {
 	PreviewTraceRetention(context.Context, *connect.Request[v1.PreviewTraceRetentionRequest]) (*connect.Response[v1.PreviewTraceRetentionResponse], error)
 	// SetTraceRetention は、トレースを残す時間を変えて残し、期限を過ぎたトレースをすぐに消す（usecase.TraceRetention.ChangeAfter）。
 	// confirmed_trace_ids にないトレースも消えるようになっていたら、何も変えずに aborted を返すので、PreviewTraceRetention からやり直す。
+	// 読めないトレースかゴールがあるときに、いまより短い時間に変えようとしても、何も変えずに aborted を返す。消えるトレースを先に
+	// 確かめられないため。
 	// 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
 	SetTraceRetention(context.Context, *connect.Request[v1.SetTraceRetentionRequest]) (*connect.Response[v1.SetTraceRetentionResponse], error)
 }

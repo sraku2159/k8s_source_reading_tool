@@ -7,6 +7,7 @@ import {
   TraceRetentionSource,
 } from "../../gen/ui/v1/settings_pb";
 import {
+  cannotShorten,
   changeLabel,
   dayRange,
   daysToDuration,
@@ -51,7 +52,7 @@ describe("describePreview", () => {
     });
     const text = describePreview(preview).join("");
     expect(text).toContain("下の 2 件のトレースがすぐに消えます");
-    expect(text).toContain("3 件は、使わなくなってから2日たつと消えます");
+    expect(text).toContain("3 件は、そのバージョンで記録しなくなってから2日たつと消えます");
     expect(text).toContain("1 件は、ゴールに結んであるので消えません");
     expect(changeLabel(preview)).toBe("2日に変えて 2 件を消す");
   });
@@ -63,7 +64,21 @@ describe("describePreview", () => {
       after: days(1),
       unreadable: [{ kind: "goal", id: "g" }],
     });
-    expect(describePreview(held)[0]).toContain("いまは何も消えません");
+    expect(describePreview(held)[0]).toContain("いまはどのトレースも消えません");
+  });
+});
+
+describe("cannotShorten", () => {
+  const setting = create(TraceRetentionSettingSchema, { after: days(7) });
+  const unreadable = [{ kind: "goal", id: "g" }];
+  it.each([
+    { to: 2, unreadable, blocked: true },
+    { to: 7, unreadable, blocked: false },
+    { to: 30, unreadable, blocked: false },
+    { to: 2, unreadable: [], blocked: false },
+  ])("is $blocked for $to days with $unreadable.length unreadable items", ({ to, unreadable, blocked }) => {
+    const preview = create(PreviewTraceRetentionResponseSchema, { after: days(to), unreadable });
+    expect(cannotShorten(setting, preview) !== undefined).toBe(blocked);
   });
 });
 
@@ -72,7 +87,7 @@ describe("describeChanged", () => {
     const text = (res: object) => describeChanged(days(2), create(SetTraceRetentionResponseSchema, res));
     expect(text({})).toBe("トレースを残す日数を 2日に変えました。");
     expect(text({ deletedTraceIds: ["t1"], failed: [{ traceId: "t2", error: "unreachable" }] })).toBe(
-      "トレースを残す日数を 2日に変えました。1 件のトレースを消しました。1 件は消せずに残っています。次に記録を終えたときか、ツールを起動したときに、もう一度消します。",
+      "トレースを残す日数を 2日に変えました。1 件のトレースを消しました。1 件は消せずに残っています。次に記録が終わったときか、次にツールを起動したときに、もう一度消します。",
     );
   });
 });

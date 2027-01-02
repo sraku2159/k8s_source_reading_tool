@@ -144,7 +144,8 @@ var errRetentionFixed = fmt.Errorf("the trace retention is decided by the start 
 
 // ChangeAfter は、トレースを残す時間を after に変えて残し、期限を過ぎたトレースをすぐに消す。after が 0 なら、保存した値をやめて
 // デフォルトに戻す。confirmed は、読み手が消えると確かめたトレース（PreviewAfter の Expired）。ほかのトレースも消えるようになって
-// いたら、何も変えずに domain.ErrConflict を返す。起動オプションで決まっているときは domain.ErrNotReady を返す。
+// いたら、何も変えずに domain.ErrConflict を返す。読めないトレースかゴールがあって、消えるトレースを先に確かめられないときに、いまより
+// 短くしようとしても同じ。起動オプションで決まっているときは domain.ErrNotReady を返す。
 // error を返すのは、時間を変えなかったとき。変えたあとで消せなかったトレースは、PruneResult.Failed に入れる。
 func (r *TraceRetention) ChangeAfter(ctx context.Context, after time.Duration, confirmed []domain.TraceID) (PruneResult, error) {
 	if r.period.save == nil || r.Setting().Source == RetentionFromOption {
@@ -159,6 +160,9 @@ func (r *TraceRetention) ChangeAfter(ctx context.Context, after time.Duration, c
 	p, err := r.PreviewAfter(ctx, after)
 	if err != nil {
 		return PruneResult{}, err
+	}
+	if len(p.Unreadable) > 0 && p.After < r.Setting().After {
+		return PruneResult{}, fmt.Errorf("which traces a shorter retention deletes cannot be confirmed while %d traces or goals are unreadable: %w", len(p.Unreadable), domain.ErrConflict)
 	}
 	expired := make([]domain.TraceID, 0, len(p.Expired))
 	for _, s := range p.Expired {

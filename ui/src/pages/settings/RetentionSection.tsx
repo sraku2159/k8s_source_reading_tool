@@ -20,6 +20,7 @@ import { UnreadableNotice } from "../../ui/UnreadableNotice";
 import { describeKeepingTime } from "../trace/retention";
 import { traceLabel, traceUrl } from "../trace/traceList";
 import {
+  cannotShorten,
   changeLabel,
   dayRange,
   daysToDuration,
@@ -44,7 +45,7 @@ interface Changed {
 
 /**
  * トレースを残す日数を変える。短くすると古いトレースがすぐに消えるので、消えるものを見せて確かめてから変える。起動オプションで
- * 決まっているときも、ボタンを隠さずに押せない形で出し、理由を書く。
+ * 指定されているときも、ボタンは隠さずに無効にして表示し、理由を書く。
  */
 export function RetentionSection({ setting, onChanged }: { setting: TraceRetentionSetting; onChanged: () => void }) {
   const { toolSettings } = useApi();
@@ -57,27 +58,34 @@ export function RetentionSection({ setting, onChanged }: { setting: TraceRetenti
   const fixed = setting.source === TraceRetentionSource.OPTION;
   const range = dayRange(setting);
 
-  const start = (action: string, run: () => Promise<void>) => {
+  const start = (action: string, run: () => Promise<void>, settled?: () => void) => {
     setBusy(true);
     setPlan(undefined);
     setChanged(undefined);
     setFailure(undefined);
     void run()
       .catch((err: unknown) => setFailure(describeChangeError(action, err)))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        settled?.();
+      });
   };
   const check = (after: Duration | undefined) =>
     start("消えるトレースの確認", async () =>
       setPlan({ after, preview: await toolSettings.previewTraceRetention({ after }) }),
     );
+  // 応答が届かなくても変わっていることがあるので、失敗しても読み直す。
   const change = ({ after, preview }: Plan) =>
-    start("トレースを残す日数の変更", async () => {
-      const confirmedTraceIds = preview.expired.map((t) => t.id);
-      const result = await toolSettings.setTraceRetention({ after, confirmedTraceIds });
-      setChanged({ after: preview.after, result });
-      setText("");
-      onChanged();
-    });
+    start(
+      "トレースを残す日数の変更",
+      async () => {
+        const confirmedTraceIds = preview.expired.map((t) => t.id);
+        const result = await toolSettings.setTraceRetention({ after, confirmedTraceIds });
+        setChanged({ after: preview.after, result });
+        setText("");
+      },
+      onChanged,
+    );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const days = parseDays(text, range);
@@ -97,7 +105,8 @@ export function RetentionSection({ setting, onChanged }: { setting: TraceRetenti
           いまの値: <strong>{describeCurrent(setting)}</strong>
         </Text>
         <Text size="sm" c="dimmed" maw={720}>
-          別のバージョンで記録し始めると、前のバージョンのトレースは、そこからこの日数がたったあとに、関数の入口で取ったスナップショットと一緒に消えます。いちばん新しいバージョンのトレースと、ゴールに結んだトレースは消えません。
+          別のバージョンの Kubernetes
+          で記録すると、それまでのバージョンのトレースは、その日から「いまの値」の日数がたつと消えます。トレースと一緒に取ったスナップショットも消えます。最も新しく記録したバージョンのトレースと、ゴールに結んだトレースは消えません。
         </Text>
         <SettingNotice setting={setting} />
         <form aria-label="トレースを残す日数の変更" onSubmit={submit}>
@@ -132,12 +141,19 @@ export function RetentionSection({ setting, onChanged }: { setting: TraceRetenti
                 </Button>
               </Group>
               <Text size="xs" c="dimmed">
-                押すと、何が消えるかを先に出します。まだ何も変わりません。
+                どちらのボタンも、消えるトレースを先に表示します。次に出る確認のボタンを押すまで、日数は変わりません。
               </Text>
             </Stack>
           </Group>
         </form>
-        {plan ? <PlanPanel plan={plan} onChange={() => change(plan)} onCancel={() => setPlan(undefined)} /> : null}
+        {plan ? (
+          <PlanPanel
+            plan={plan}
+            blocked={cannotShorten(setting, plan.preview)}
+            onChange={() => change(plan)}
+            onCancel={() => setPlan(undefined)}
+          />
+        ) : null}
         {changed ? <ChangedNotice changed={changed} /> : null}
         <FailureAlert failure={failure} />
       </Stack>
@@ -145,22 +161,22 @@ export function RetentionSection({ setting, onChanged }: { setting: TraceRetenti
   );
 }
 
-/** 起動オプションで決まっているときと、保存した値を読めないときの知らせ。 */
+/** 起動オプションで指定されているときと、保存した値を読めないときの知らせ。 */
 function SettingNotice({ setting }: { setting: TraceRetentionSetting }) {
   switch (setting.source) {
     case TraceRetentionSource.OPTION:
       return (
-        <Alert color="info" title="起動オプションで決まっています">
-          画面から変えるには、<Code>-trace-retention</Code> を付けずに起動し直してください。
+        <Alert color="info" title="起動オプションで指定されています">
+          この画面から変えるには、<Code>-trace-retention</Code> を付けずに起動し直してください。
           {setting.saved
-            ? `付けずに起動すると、この画面で前に保存した ${describeKeepingTime(setting.saved)}に戻ります。`
+            ? `付けずに起動すると、この画面で前に保存した ${describeKeepingTime(setting.saved)}になります。`
             : null}
         </Alert>
       );
     case TraceRetentionSource.UNREADABLE:
       return (
         <Alert color="warning" title="保存した日数を読めませんでした">
-          古いトレースを消しすぎないように、いちばん長い時間で残しています。日数を保存し直すと直ります。
+          保存した日数より早くトレースを消さないように、保存できる最長の日数で残しています。日数を保存し直すと、その日数に変わります。
           <ErrorDetail text={setting.problem} />
         </Alert>
       );
@@ -169,8 +185,18 @@ function SettingNotice({ setting }: { setting: TraceRetentionSetting }) {
   }
 }
 
-/** 変えると消えるものと、変えるボタン。 */
-function PlanPanel({ plan, onChange, onCancel }: { plan: Plan; onChange: () => void; onCancel: () => void }) {
+/** 変えると消えるものと、変えるボタン。blocked は、変えられない理由。あれば、ボタンを無効にして理由を出す。 */
+function PlanPanel({
+  plan,
+  blocked,
+  onChange,
+  onCancel,
+}: {
+  plan: Plan;
+  blocked: string | undefined;
+  onChange: () => void;
+  onCancel: () => void;
+}) {
   const { preview } = plan;
   const deletes = preview.expired.length > 0;
   return (
@@ -183,7 +209,7 @@ function PlanPanel({ plan, onChange, onCancel }: { plan: Plan; onChange: () => v
       bg={deletes ? "var(--mantine-color-danger-light)" : undefined}
     >
       <Stack gap="xs">
-        {describePreview(preview).map((line) => (
+        {(blocked ? [blocked] : describePreview(preview)).map((line) => (
           <Text key={line} size="sm">
             {line}
           </Text>
@@ -194,6 +220,7 @@ function PlanPanel({ plan, onChange, onCancel }: { plan: Plan; onChange: () => v
           <Button
             color={deletes ? "danger" : undefined}
             leftSection={<Glyph icon={deletes ? actionIcons.remove : actionIcons.save} />}
+            disabled={blocked !== undefined}
             onClick={onChange}
           >
             {changeLabel(preview)}

@@ -45,7 +45,7 @@ export function describeCurrent(setting: TraceRetentionSetting): string {
     case TraceRetentionSource.OPTION:
       return `${after}（起動オプション -trace-retention の値）`;
     case TraceRetentionSource.UNREADABLE:
-      return `${after}（保存した値を読めないので、いちばん長い時間で残しています）`;
+      return `${after}（保存した値を読めないので、保存できる最長の日数にしています）`;
     case TraceRetentionSource.UNSPECIFIED:
       return after;
   }
@@ -56,8 +56,8 @@ export function describePreview(preview: PreviewTraceRetentionResponse): string[
   const after = keepingTime(preview.after);
   if (preview.unreadable.length > 0) {
     return [
-      `${after}に変えても、いまは何も消えません。読めないトレースかゴールがあり、どれを残すかを確かめられないためです。`,
-      `読めないものがなくなると、使わなくなってから${after}たったトレースが、次に記録を終えたときか、ツールを起動したときに消えます。`,
+      `${after}に変えても、いまはどのトレースも消えません。読めないトレースかゴールがあり、消してよいトレースを決められないためです。`,
+      `読めないトレースとゴールがなくなると、記録に使わなくなって${after}以上たったバージョンのトレースが消えます。消えるのは、次に記録が終わったときか、次にツールを起動したときです。`,
     ];
   }
   return [
@@ -65,10 +65,24 @@ export function describePreview(preview: PreviewTraceRetentionResponse): string[
       ? `${after}に変えても、いま消えるトレースはありません。`
       : `${after}に変えると、下の ${preview.expired.length} 件のトレースがすぐに消えます。元に戻せません。残したいものは先にゴールに結んでください。`,
     ...(preview.pendingCount > 0
-      ? [`ほかに ${preview.pendingCount} 件は、使わなくなってから${after}たつと消えます。`]
+      ? [`ほかの ${preview.pendingCount} 件は、そのバージョンで記録しなくなってから${after}たつと消えます。`]
       : []),
     ...(preview.linkedCount > 0 ? [`${preview.linkedCount} 件は、ゴールに結んであるので消えません。`] : []),
   ];
+}
+
+/**
+ * 日数を短くできない理由。読めないトレースかゴールがあると、消えるトレースを先に見せられない。短くするのでなければ undefined。
+ * バックエンドも同じ決まりで断る。
+ */
+export function cannotShorten(
+  setting: TraceRetentionSetting,
+  preview: PreviewTraceRetentionResponse,
+): string | undefined {
+  const shorter = setting.after && preview.after && durationMs(preview.after) < durationMs(setting.after);
+  return preview.unreadable.length > 0 && shorter
+    ? `いまは${keepingTime(preview.after)}に短くできません。読めないトレースかゴールがあり、短くすると消えるトレースを先に表示できないためです。下の案内のとおりに直してから、もう一度「消えるトレースを確かめる」を押してください。`
+    : undefined;
 }
 
 /** 変えるボタンの名前。消えるものがあれば、件数を入れる。 */
@@ -86,7 +100,7 @@ export function describeChanged(after: Duration | undefined, res: SetTraceRetent
     ...(deleted > 0 ? [`${deleted} 件のトレースを消しました。`] : []),
     ...(res.failed.length > 0
       ? [
-          `${res.failed.length} 件は消せずに残っています。次に記録を終えたときか、ツールを起動したときに、もう一度消します。`,
+          `${res.failed.length} 件は消せずに残っています。次に記録が終わったときか、次にツールを起動したときに、もう一度消します。`,
         ]
       : []),
   ].join("");
@@ -96,8 +110,8 @@ export function describeChanged(after: Duration | undefined, res: SetTraceRetent
 export function describeChangeError(action: string, err: unknown): FailureNotice {
   return failureNotice(action, err, {
     [Code.Aborted]:
-      "確かめたあとで、ほかのトレースも消えるようになりました。何も変えていません。もう一度確かめてください",
-    [Code.InvalidArgument]: "保存できない日数です。何も変えていません",
-    [Code.FailedPrecondition]: "起動オプションで決まっているので、画面からは変えられません",
+      "確かめたあとに、消えるトレースが変わりました。日数は変えず、何も消していません。もう一度「消えるトレースを確かめる」を押してください",
+    [Code.InvalidArgument]: "保存できない日数です。日数は変えていません",
+    [Code.FailedPrecondition]: "起動オプション -trace-retention で指定されているので、この画面からは変えられません",
   });
 }
