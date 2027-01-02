@@ -35,12 +35,12 @@
 
 ## 脆弱性の調べ方
 
-リポジトリの直下で実行する。Go の標準ライブラリの脆弱性は実行した Go のバージョンで判定されるので、`go.mod` と同じバージョンの Go を使う。
+リポジトリの直下で実行する。Go の標準ライブラリの脆弱性は実行した Go のバージョンで判定されるので、調べるモジュールの `go.mod` と同じバージョンの Go を使う。
 
 ```sh
-go_version=go$(sed -n 's/^go //p' go.mod)
-GOTOOLCHAIN=$go_version go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-(cd .github/review && GOTOOLCHAIN=$go_version go run golang.org/x/vuln/cmd/govulncheck@latest ./...)
+for dir in . .github/review; do
+  (cd "$dir" && GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod) go run golang.org/x/vuln/cmd/govulncheck@latest ./...)
+done
 (cd ui && npm audit --package-lock-only)
 ```
 
