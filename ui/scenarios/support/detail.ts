@@ -18,6 +18,9 @@ export const syncDeploymentFn = "k8s.io/kubernetes/pkg/controller/deployment.(*D
 /** syncDeploymentFn の短い表示（画面のフレームの名前と、ボタンの名前に使う）。 */
 export const syncDeploymentShort = "deployment.(*DeploymentController).syncDeployment";
 
+/** syncDeploymentFn のあるファイル（リポジトリからの相対パス）。 */
+export const syncDeploymentFile = "pkg/controller/deployment/deployment_controller.go";
+
 /** etcd が書き込みの Txn を受け取る関数。 */
 export const etcdTxnFn = "go.etcd.io/etcd/server/v3/etcdserver.(*EtcdServer).Txn";
 
@@ -174,24 +177,37 @@ export function topArgText(stack: StackJson, name: string): string {
   return stack.values?.[0]?.args?.find((v) => v.name === name)?.text ?? "";
 }
 
-/** component の function に置いたブレークポイントの ID。 */
-export async function breakpointIds(request: APIRequestContext, component: string, fn: string): Promise<string[]> {
-  const res = await call<{ breakpoints?: { id: string; component?: string; location?: { function?: string } }[] }>(
+/** ブレークポイントを置いた位置（ListBreakpoints の JSON のうち使う所）。 */
+interface PlacedLocation {
+  function?: string;
+  file?: string;
+}
+
+/** component のブレークポイントのうち、位置が matches に合うものの ID。 */
+async function breakpointIdsAt(
+  request: APIRequestContext,
+  component: string,
+  matches: (location: PlacedLocation) => boolean,
+): Promise<string[]> {
+  const res = await call<{ breakpoints?: { id: string; component?: string; location?: PlacedLocation }[] }>(
     request,
     rpc("BreakpointService", "ListBreakpoints"),
   );
-  return (res.breakpoints ?? [])
-    .filter((b) => b.component === component && b.location?.function === fn)
-    .map((b) => b.id);
+  return (res.breakpoints ?? []).filter((b) => b.component === component && matches(b.location ?? {})).map((b) => b.id);
 }
 
-/**
- * ブレークポイントの後始末。component の function のブレークポイントを外し（最後のものならデバッガも外れて動き出す）、
- * まだ止まっていれば続きを実行する。
- */
-export async function releaseBreakpoints(request: APIRequestContext, component: string, fn: string): Promise<void> {
+/** component の function に置いたブレークポイントの ID。 */
+export const breakpointIds = (request: APIRequestContext, component: string, fn: string): Promise<string[]> =>
+  breakpointIdsAt(request, component, (l) => l.function === fn);
+
+/** component の file（リポジトリからの相対パス）の行に置いたブレークポイントの ID。 */
+export const lineBreakpointIds = (request: APIRequestContext, component: string, file: string): Promise<string[]> =>
+  breakpointIdsAt(request, component, (l) => l.file?.endsWith(file) ?? false);
+
+/** ブレークポイント ids を外し（最後のものならデバッガも外れて動き出す）、component がまだ止まっていれば続きを実行する後始末。 */
+async function release(request: APIRequestContext, component: string, ids: () => Promise<string[]>): Promise<void> {
   await cleanUpStep(async () => {
-    for (const id of await breakpointIds(request, component, fn)) {
+    for (const id of await ids()) {
       await cleanUp(request, rpc("BreakpointService", "ClearBreakpoint", { id }));
     }
   });
@@ -201,6 +217,14 @@ export async function releaseBreakpoints(request: APIRequestContext, component: 
     }
   });
 }
+
+/** component の function に置いたブレークポイントの後始末。 */
+export const releaseBreakpoints = (request: APIRequestContext, component: string, fn: string): Promise<void> =>
+  release(request, component, () => breakpointIds(request, component, fn));
+
+/** component の file の行に置いたブレークポイントの後始末。 */
+export const releaseLineBreakpoints = (request: APIRequestContext, component: string, file: string): Promise<void> =>
+  release(request, component, () => lineBreakpointIds(request, component, file));
 
 /** 止まっている component の続きを実行する後始末。先に動き出していた（failed_precondition）ことは許す。 */
 export function resume(request: APIRequestContext, component: string): Promise<void> {

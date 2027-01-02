@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Loading } from "../../ui/Loading";
+import type { BreakpointMark } from "../breakpoint/lineBreakpoints";
 import type { SourceTokenSpan } from "../source/sourceTokens";
 import type { SourceSelection } from "../source/useSourceNavigation";
 import type { LineChanges } from "./lineChanges";
@@ -29,6 +30,10 @@ export interface SourceViewProps {
   onSelect: (selection: SourceSelection) => void;
   /** Cmd（Mac）か Ctrl を押しながら識別子をクリックしたとき。 */
   onDefinition: (selection: SourceSelection) => void;
+  /** 行番号の左に出すブレークポイント。 */
+  breakpoints: readonly BreakpointMark[];
+  /** 行番号の左を押したときと、F9 を押したとき（カーソルの行）。 */
+  onToggleBreakpoint: (line: number) => void;
 }
 
 // Monaco は数 MB あるので、読む画面で初めてソースを出すときに読む（データの送信のページの YAML のエディタと同じ）。

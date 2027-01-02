@@ -1,5 +1,5 @@
 // 読む画面で、コミットのソースから書き換えた行を求める（画面を持たない部分）。
-import { splitLines } from "../source/source";
+import { diffLines, type Match } from "../source/lineDiff";
 
 /** コミットのソースと比べて書き換えた行。行番号は書き換えたあとの中身の行（1 から）。 */
 export interface LineChanges {
@@ -14,66 +14,13 @@ export interface LineChanges {
 
 export const noLineChanges: LineChanges = { changed: [], removedBefore: [] };
 
-/** 比べる範囲の行の数の積の上限。これを超える大きな書き換えでは、違う範囲をまとめて書き換えた行にする。 */
-const maxCompareCells = 4_000_000;
-
 /**
  * original（コミットのソース）から current（書き換えたあとの中身）への、行ごとの違いを返す。
- * 前と後ろの同じ行を除いた範囲で、行の並びが一番長く一致するように比べ、一致しなかった current の行を書き換えた行、
- * 一致しなかった original の行の位置を行を消した所にする。
+ * 一致しなかった current の行（diffLines）を書き換えた行、一致しなかった original の行の位置を行を消した所にする。
  */
 export function lineChanges(original: string, current: string): LineChanges {
-  const a = splitLines(original);
-  const b = splitLines(current);
-  // 前と後ろの同じ行は比べない（ふつうの書き換えは数行なので、ほとんどがここで済む）。
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) {
-    start++;
-  }
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--;
-    endB--;
-  }
-  const matched = matchLines(a.slice(start, endA), b.slice(start, endB));
-  return changesFrom(matched, start, endA - start, endB - start);
-}
-
-/** 一致した行の組（a と b の、比べた範囲の中での番号、0 から）。番号の小さい順。 */
-type Match = readonly [number, number];
-
-/** a と b の行の並びが一番長く一致する組を返す（最長共通部分列）。範囲が大きすぎるときは一致なしにする。 */
-function matchLines(a: readonly string[], b: readonly string[]): Match[] {
-  const n = a.length;
-  const m = b.length;
-  if (n === 0 || m === 0 || n * m > maxCompareCells) {
-    return [];
-  }
-  // lcs[i * (m + 1) + j] は、a の i 行目以降と b の j 行目以降で一致する行の数。
-  const width = m + 1;
-  const lcs = new Uint32Array((n + 1) * width);
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i * width + j] =
-        a[i] === b[j] ? lcs[(i + 1) * width + j + 1] + 1 : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1]);
-    }
-  }
-  const matches: Match[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      matches.push([i, j]);
-      i++;
-      j++;
-    } else if (lcs[(i + 1) * width + j] >= lcs[i * width + j + 1]) {
-      i++;
-    } else {
-      j++;
-    }
-  }
-  return matches;
+  const { matched, start, lenBefore, lenAfter } = diffLines(original, current);
+  return changesFrom(matched, start, lenBefore, lenAfter);
 }
 
 /**

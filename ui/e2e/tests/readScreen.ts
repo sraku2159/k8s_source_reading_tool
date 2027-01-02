@@ -143,6 +143,17 @@ export async function clickIdentifier(
   }
 }
 
+/** エディタの行番号の左に出ている、ブレークポイントの形（kind は置いたものの状態。lineBreakpoints.ts の BreakpointMarkKind）。 */
+export const gutterMarks = (scope: Locator, kind: string) => editorIn(scope).locator(`.kaidoku-bp-${kind}`);
+
+/** scope のエディタの、文字が line に合う行の、行番号の左をクリックする。name は、その行にある識別子。 */
+export async function clickGutter(scope: Locator, line: RegExp, name: string): Promise<void> {
+  const { y } = await identifierPoint(scope, line, name);
+  const margin = await editorIn(scope).locator(".margin").first().boundingBox();
+  expect(margin, "エディタの行番号の所の位置").not.toBeNull();
+  await scope.page().mouse.click((margin?.x ?? 0) + 8, y);
+}
+
 /**
  * el の背景の色の明るさ（0 が黒、1 が白）。色が読めないときと、背景が透明なときは NaN（どの大小の比べ方でも
  * 失敗にする）。
