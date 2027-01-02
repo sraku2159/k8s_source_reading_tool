@@ -140,6 +140,7 @@ export function GitHubTokenSection({ setting, onChanged }: { setting: GitHubToke
         {check ? (
           <Alert color={check.ok ? "success" : "warning"} role="status">
             {check.text}
+            <ErrorDetail text={check.detail} />
           </Alert>
         ) : null}
         <FailureAlert failure={failure} />

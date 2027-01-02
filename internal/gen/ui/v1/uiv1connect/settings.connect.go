@@ -75,7 +75,8 @@ type ToolSettingsServiceClient interface {
 	// DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
 	DeleteGitHubToken(context.Context, *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error)
 	// CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
-	// failed_precondition を、GitHub につながらないなどで分からなければ unavailable を返す。
+	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+	// つながらない unavailable と取り違えないように）。
 	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
 }
 
@@ -188,7 +189,8 @@ type ToolSettingsServiceHandler interface {
 	// DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
 	DeleteGitHubToken(context.Context, *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error)
 	// CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
-	// failed_precondition を、GitHub につながらないなどで分からなければ unavailable を返す。
+	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+	// つながらない unavailable と取り違えないように）。
 	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
 }
 

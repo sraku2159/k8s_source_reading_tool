@@ -877,7 +877,9 @@ type CheckGitHubTokenResponse struct {
 	// login は、トークンのユーザーの名前。
 	Login string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
 	// scopes は、classic のトークンに付いている権限。付いていないか、fine-grained のトークンなら空。
-	Scopes        []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Scopes []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// problem は、GitHub に問い合わせられず、受け付けられるかが分からなかった理由。分かったときは空。
+	Problem       string `protobuf:"bytes,4,opt,name=problem,proto3" json:"problem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -933,6 +935,13 @@ func (x *CheckGitHubTokenResponse) GetScopes() []string {
 	return nil
 }
 
+func (x *CheckGitHubTokenResponse) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
 var File_ui_v1_settings_proto protoreflect.FileDescriptor
 
 const file_ui_v1_settings_proto_rawDesc = "" +
@@ -978,11 +987,12 @@ const file_ui_v1_settings_proto_rawDesc = "" +
 	"\x16SetGitHubTokenResponse\"\x1a\n" +
 	"\x18DeleteGitHubTokenRequest\"\x1b\n" +
 	"\x19DeleteGitHubTokenResponse\"\x19\n" +
-	"\x17CheckGitHubTokenRequest\"d\n" +
+	"\x17CheckGitHubTokenRequest\"~\n" +
 	"\x18CheckGitHubTokenResponse\x12\x1a\n" +
 	"\brejected\x18\x01 \x01(\bR\brejected\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x16\n" +
-	"\x06scopes\x18\x03 \x03(\tR\x06scopes*\xce\x01\n" +
+	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x18\n" +
+	"\aproblem\x18\x04 \x01(\tR\aproblem*\xce\x01\n" +
 	"\x14TraceRetentionSource\x12&\n" +
 	"\"TRACE_RETENTION_SOURCE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eTRACE_RETENTION_SOURCE_DEFAULT\x10\x01\x12 \n" +

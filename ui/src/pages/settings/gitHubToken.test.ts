@@ -24,9 +24,14 @@ describe("describeCheck", () => {
   it("tells that the token was rejected", () => {
     expect(check({ rejected: true })).toMatchObject({ ok: false });
   });
+  it("tells that it could not ask GitHub", () => {
+    const detail = "github: dial tcp: no route";
+    expect(check({ problem: detail })).toMatchObject({ ok: false, detail });
+  });
   it("names the scopes which are not needed", () => {
     expect(check({ login: "reader" })).toEqual({
       ok: true,
+      detail: "",
       text: "GitHub に reader のトークンとして受け付けられました。",
     });
     expect(check({ login: "reader", scopes: ["repo", "read:org"] }).text).toContain(

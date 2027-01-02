@@ -114,6 +114,14 @@ func TestSaveGitHubToken(t *testing.T) {
 		t.Errorf("CheckGitHubToken = %v, %v, want reader with repo and read:org", got, err)
 	}
 
+	// GitHub につながらなければ、受け付けられなかったのとは分けて知らせる。
+	offline := opts
+	offline.gitHubEndpoint = "http://127.0.0.1:1"
+	got, err = check(settingsClient(startAppWith(t, offline)))
+	if err != nil || got.GetRejected() || got.GetProblem() == "" {
+		t.Errorf("CheckGitHubToken without GitHub = %v, %v, want a problem", got, err)
+	}
+
 	restarted := settingsClient(startAppWith(t, opts))
 	expectTokenSource(t, gitHubTokenOf(t, restarted), uiv1.GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_SAVED)
 	if _, err := restarted.DeleteGitHubToken(t.Context(), connect.NewRequest(&uiv1.DeleteGitHubTokenRequest{})); err != nil {

@@ -1,4 +1,5 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import type { FailureNotice } from "../../api/failure";
 import type { FeatureGate, KEP, PullRequest } from "../../gen/ui/v1/ui_pb";
 
 /** KEP の表示名。題がなければ番号。 */
@@ -40,3 +41,10 @@ export function mergedDay(mergedAt: Timestamp | undefined): string {
 export function pullRequestName(pr: PullRequest): string {
   return pr.title ? `#${pr.number.toString()} ${pr.title}` : `#${pr.number.toString()}`;
 }
+
+/**
+ * 行の PR の読み込みが、PR の本文を GitHub から読む所で失敗したか。git の履歴を読めないときや、バックエンドにつながらないときは false。
+ * バックエンドは、元のエラーの文に読んでいた所（lineinfosource/git の「pull request details」）を入れる。
+ */
+export const failedOnGitHub = (failure: FailureNotice): boolean =>
+  failure.detail.includes("pull request details: github:");

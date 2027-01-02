@@ -24,29 +24,37 @@ export function describeToken(setting: GitHubTokenSetting): string {
 export interface TokenCheck {
   ok: boolean;
   text: string;
+  /** 元のエラーの文（英語）。なければ空。 */
+  detail: string;
 }
 
 export function describeCheck(res: CheckGitHubTokenResponse): TokenCheck {
   if (res.rejected) {
     return {
       ok: false,
+      detail: "",
       text: "GitHub がこのトークンを受け付けませんでした。期限が切れたか、取り消されたか、入力が違います。GitHub で新しいトークンを作り、入れ替えてください。",
+    };
+  }
+  if (res.problem !== "") {
+    return {
+      ok: false,
+      detail: res.problem,
+      text: "GitHub に問い合わせられず、このトークンが使えるかは分かりませんでした。インターネットにつながっているかを確かめて、もう一度試してください。",
     };
   }
   const scopes =
     res.scopes.length > 0
       ? `このトークンには ${res.scopes.join("、")} の権限が付いています。このツールは公開の情報を読むだけなので、権限のないトークンに替えると安全です。`
       : "";
-  return { ok: true, text: `GitHub に ${res.login} のトークンとして受け付けられました。${scopes}` };
+  return { ok: true, detail: "", text: `GitHub に ${res.login} のトークンとして受け付けられました。${scopes}` };
 }
 
-/** 保存、削除、確認に失敗したときの通知。 */
+/** 保存、削除、確認を、バックエンドが断ったか、バックエンドに届かなかったときの通知。 */
 export function describeTokenError(action: string, err: unknown): FailureNotice {
   return failureNotice(action, err, {
     [Code.InvalidArgument]:
       "トークンの形ではありません。空白や改行が入っていないかを確かめてください。保存していません",
     [Code.FailedPrecondition]: `環境変数 ${gitHubTokenEnv} のトークンを使っているか、トークンがありません。この画面を読み直してください`,
-    [Code.Unavailable]:
-      "GitHub に問い合わせられず、トークンが使えるかは分かりません。通信を確かめて、もう一度試してください",
   });
 }

@@ -174,7 +174,7 @@ func (s toolSettingsService) CheckGitHubToken(ctx context.Context, _ *connect.Re
 	case errors.Is(err, domain.ErrNotReady):
 		return nil, toConnectError(err)
 	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return connect.NewResponse(&uiv1.CheckGitHubTokenResponse{Problem: err.Error()}), nil
 	}
 	return connect.NewResponse(&uiv1.CheckGitHubTokenResponse{Login: owner.Login, Scopes: owner.Scopes}), nil
 }

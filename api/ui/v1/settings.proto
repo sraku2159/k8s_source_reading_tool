@@ -27,7 +27,8 @@ service ToolSettingsService {
   // DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
   rpc DeleteGitHubToken(DeleteGitHubTokenRequest) returns (DeleteGitHubTokenResponse);
   // CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
-  // failed_precondition を、GitHub につながらないなどで分からなければ unavailable を返す。
+  // failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+  // つながらない unavailable と取り違えないように）。
   rpc CheckGitHubToken(CheckGitHubTokenRequest) returns (CheckGitHubTokenResponse);
 }
 
@@ -142,4 +143,6 @@ message CheckGitHubTokenResponse {
   string login = 2;
   // scopes は、classic のトークンに付いている権限。付いていないか、fine-grained のトークンなら空。
   repeated string scopes = 3;
+  // problem は、GitHub に問い合わせられず、受け付けられるかが分からなかった理由。分かったときは空。
+  string problem = 4;
 }
