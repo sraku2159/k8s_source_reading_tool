@@ -117,6 +117,33 @@ test("ツールの設定で、消えるトレースを確かめてから残す�
   expect(errors).toEqual([]);
 });
 
+test("ツールの設定で、GitHub のトークンを保存し、値が表示されないことを確かめて削除する", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "GitHub のトークン" });
+  await expect(
+    section,
+    "保存したトークンがあれば、先に削除しておく（同じものが要るなら、GitHub で作り直す）",
+  ).toContainText("いまの状態: 未設定");
+  await expect(section.getByRole("button", { name: "いまのトークンを試す" })).toBeDisabled();
+  await expect(section.getByRole("button", { name: "保存したトークンを削除" })).toBeDisabled();
+
+  // 本物ではないトークンを使う。GitHub が断るので、受け付けられなかったことが出る。
+  const token = "kaidoku-scenario-not-a-real-token";
+  await section.getByLabel("トークン", { exact: true }).fill(token);
+  await section.getByRole("button", { name: "保存して試す" }).click();
+  await expect(section).toContainText("GitHub がこのトークンを受け付けませんでした。");
+  await expect(section).toContainText("いまの状態: 設定済み（この画面で");
+  await page.reload();
+  await expect(section).toContainText("いまの状態: 設定済み（この画面で");
+  await expect(section.getByLabel("入れ替えるトークン")).toHaveValue("");
+  expect(await page.content()).not.toContain(token);
+
+  await section.getByRole("button", { name: "保存したトークンを削除" }).click();
+  await expect(section).toContainText("いまの状態: 未設定");
+  expect(errors).toEqual([]);
+});
+
 test("[6][7] 操作の一覧をキーとボタンで開き、絞り込んでページを移り、色とメニューを変える", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/traces");

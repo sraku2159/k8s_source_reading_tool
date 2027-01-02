@@ -45,6 +45,15 @@ const (
 	// ToolSettingsServiceSetTraceRetentionProcedure is the fully-qualified name of the
 	// ToolSettingsService's SetTraceRetention RPC.
 	ToolSettingsServiceSetTraceRetentionProcedure = "/kaidoku.ui.v1.ToolSettingsService/SetTraceRetention"
+	// ToolSettingsServiceSetGitHubTokenProcedure is the fully-qualified name of the
+	// ToolSettingsService's SetGitHubToken RPC.
+	ToolSettingsServiceSetGitHubTokenProcedure = "/kaidoku.ui.v1.ToolSettingsService/SetGitHubToken"
+	// ToolSettingsServiceDeleteGitHubTokenProcedure is the fully-qualified name of the
+	// ToolSettingsService's DeleteGitHubToken RPC.
+	ToolSettingsServiceDeleteGitHubTokenProcedure = "/kaidoku.ui.v1.ToolSettingsService/DeleteGitHubToken"
+	// ToolSettingsServiceCheckGitHubTokenProcedure is the fully-qualified name of the
+	// ToolSettingsService's CheckGitHubToken RPC.
+	ToolSettingsServiceCheckGitHubTokenProcedure = "/kaidoku.ui.v1.ToolSettingsService/CheckGitHubToken"
 )
 
 // ToolSettingsServiceClient is a client for the kaidoku.ui.v1.ToolSettingsService service.
@@ -60,6 +69,15 @@ type ToolSettingsServiceClient interface {
 	// 確かめられないため。
 	// 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
 	SetTraceRetention(context.Context, *connect.Request[v1.SetTraceRetentionRequest]) (*connect.Response[v1.SetTraceRetentionResponse], error)
+	// SetGitHubToken は、GitHub のトークンを前のものと置き換えて保存し、次の問い合わせから使う（usecase.AccessToken.Set）。GitHub には
+	// 試さない。環境変数のトークンを使っているときは failed_precondition を、トークンの形でなければ invalid_argument を返す。
+	SetGitHubToken(context.Context, *connect.Request[v1.SetGitHubTokenRequest]) (*connect.Response[v1.SetGitHubTokenResponse], error)
+	// DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
+	DeleteGitHubToken(context.Context, *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error)
+	// CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
+	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+	// つながらない unavailable と取り違えないように）。
+	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
 }
 
 // NewToolSettingsServiceClient constructs a client for the kaidoku.ui.v1.ToolSettingsService
@@ -91,6 +109,24 @@ func NewToolSettingsServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(toolSettingsServiceMethods.ByName("SetTraceRetention")),
 			connect.WithClientOptions(opts...),
 		),
+		setGitHubToken: connect.NewClient[v1.SetGitHubTokenRequest, v1.SetGitHubTokenResponse](
+			httpClient,
+			baseURL+ToolSettingsServiceSetGitHubTokenProcedure,
+			connect.WithSchema(toolSettingsServiceMethods.ByName("SetGitHubToken")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteGitHubToken: connect.NewClient[v1.DeleteGitHubTokenRequest, v1.DeleteGitHubTokenResponse](
+			httpClient,
+			baseURL+ToolSettingsServiceDeleteGitHubTokenProcedure,
+			connect.WithSchema(toolSettingsServiceMethods.ByName("DeleteGitHubToken")),
+			connect.WithClientOptions(opts...),
+		),
+		checkGitHubToken: connect.NewClient[v1.CheckGitHubTokenRequest, v1.CheckGitHubTokenResponse](
+			httpClient,
+			baseURL+ToolSettingsServiceCheckGitHubTokenProcedure,
+			connect.WithSchema(toolSettingsServiceMethods.ByName("CheckGitHubToken")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -99,6 +135,9 @@ type toolSettingsServiceClient struct {
 	getToolSettings       *connect.Client[v1.GetToolSettingsRequest, v1.GetToolSettingsResponse]
 	previewTraceRetention *connect.Client[v1.PreviewTraceRetentionRequest, v1.PreviewTraceRetentionResponse]
 	setTraceRetention     *connect.Client[v1.SetTraceRetentionRequest, v1.SetTraceRetentionResponse]
+	setGitHubToken        *connect.Client[v1.SetGitHubTokenRequest, v1.SetGitHubTokenResponse]
+	deleteGitHubToken     *connect.Client[v1.DeleteGitHubTokenRequest, v1.DeleteGitHubTokenResponse]
+	checkGitHubToken      *connect.Client[v1.CheckGitHubTokenRequest, v1.CheckGitHubTokenResponse]
 }
 
 // GetToolSettings calls kaidoku.ui.v1.ToolSettingsService.GetToolSettings.
@@ -116,6 +155,21 @@ func (c *toolSettingsServiceClient) SetTraceRetention(ctx context.Context, req *
 	return c.setTraceRetention.CallUnary(ctx, req)
 }
 
+// SetGitHubToken calls kaidoku.ui.v1.ToolSettingsService.SetGitHubToken.
+func (c *toolSettingsServiceClient) SetGitHubToken(ctx context.Context, req *connect.Request[v1.SetGitHubTokenRequest]) (*connect.Response[v1.SetGitHubTokenResponse], error) {
+	return c.setGitHubToken.CallUnary(ctx, req)
+}
+
+// DeleteGitHubToken calls kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken.
+func (c *toolSettingsServiceClient) DeleteGitHubToken(ctx context.Context, req *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error) {
+	return c.deleteGitHubToken.CallUnary(ctx, req)
+}
+
+// CheckGitHubToken calls kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken.
+func (c *toolSettingsServiceClient) CheckGitHubToken(ctx context.Context, req *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error) {
+	return c.checkGitHubToken.CallUnary(ctx, req)
+}
+
 // ToolSettingsServiceHandler is an implementation of the kaidoku.ui.v1.ToolSettingsService service.
 type ToolSettingsServiceHandler interface {
 	// GetToolSettings は、いま使っている設定と、その値をどこから決めたかを返す。
@@ -129,6 +183,15 @@ type ToolSettingsServiceHandler interface {
 	// 確かめられないため。
 	// 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
 	SetTraceRetention(context.Context, *connect.Request[v1.SetTraceRetentionRequest]) (*connect.Response[v1.SetTraceRetentionResponse], error)
+	// SetGitHubToken は、GitHub のトークンを前のものと置き換えて保存し、次の問い合わせから使う（usecase.AccessToken.Set）。GitHub には
+	// 試さない。環境変数のトークンを使っているときは failed_precondition を、トークンの形でなければ invalid_argument を返す。
+	SetGitHubToken(context.Context, *connect.Request[v1.SetGitHubTokenRequest]) (*connect.Response[v1.SetGitHubTokenResponse], error)
+	// DeleteGitHubToken は、画面で保存した GitHub のトークンを消す。環境変数のトークンはそのまま使う。
+	DeleteGitHubToken(context.Context, *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error)
+	// CheckGitHubToken は、いま使っているトークンで GitHub に問い合わせ、受け付けられるかを返す。トークンがなければ
+	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
+	// つながらない unavailable と取り違えないように）。
+	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
 }
 
 // NewToolSettingsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -156,6 +219,24 @@ func NewToolSettingsServiceHandler(svc ToolSettingsServiceHandler, opts ...conne
 		connect.WithSchema(toolSettingsServiceMethods.ByName("SetTraceRetention")),
 		connect.WithHandlerOptions(opts...),
 	)
+	toolSettingsServiceSetGitHubTokenHandler := connect.NewUnaryHandler(
+		ToolSettingsServiceSetGitHubTokenProcedure,
+		svc.SetGitHubToken,
+		connect.WithSchema(toolSettingsServiceMethods.ByName("SetGitHubToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	toolSettingsServiceDeleteGitHubTokenHandler := connect.NewUnaryHandler(
+		ToolSettingsServiceDeleteGitHubTokenProcedure,
+		svc.DeleteGitHubToken,
+		connect.WithSchema(toolSettingsServiceMethods.ByName("DeleteGitHubToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	toolSettingsServiceCheckGitHubTokenHandler := connect.NewUnaryHandler(
+		ToolSettingsServiceCheckGitHubTokenProcedure,
+		svc.CheckGitHubToken,
+		connect.WithSchema(toolSettingsServiceMethods.ByName("CheckGitHubToken")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.ToolSettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ToolSettingsServiceGetToolSettingsProcedure:
@@ -164,6 +245,12 @@ func NewToolSettingsServiceHandler(svc ToolSettingsServiceHandler, opts ...conne
 			toolSettingsServicePreviewTraceRetentionHandler.ServeHTTP(w, r)
 		case ToolSettingsServiceSetTraceRetentionProcedure:
 			toolSettingsServiceSetTraceRetentionHandler.ServeHTTP(w, r)
+		case ToolSettingsServiceSetGitHubTokenProcedure:
+			toolSettingsServiceSetGitHubTokenHandler.ServeHTTP(w, r)
+		case ToolSettingsServiceDeleteGitHubTokenProcedure:
+			toolSettingsServiceDeleteGitHubTokenHandler.ServeHTTP(w, r)
+		case ToolSettingsServiceCheckGitHubTokenProcedure:
+			toolSettingsServiceCheckGitHubTokenHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -183,4 +270,16 @@ func (UnimplementedToolSettingsServiceHandler) PreviewTraceRetention(context.Con
 
 func (UnimplementedToolSettingsServiceHandler) SetTraceRetention(context.Context, *connect.Request[v1.SetTraceRetentionRequest]) (*connect.Response[v1.SetTraceRetentionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.SetTraceRetention is not implemented"))
+}
+
+func (UnimplementedToolSettingsServiceHandler) SetGitHubToken(context.Context, *connect.Request[v1.SetGitHubTokenRequest]) (*connect.Response[v1.SetGitHubTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.SetGitHubToken is not implemented"))
+}
+
+func (UnimplementedToolSettingsServiceHandler) DeleteGitHubToken(context.Context, *connect.Request[v1.DeleteGitHubTokenRequest]) (*connect.Response[v1.DeleteGitHubTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken is not implemented"))
+}
+
+func (UnimplementedToolSettingsServiceHandler) CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken is not implemented"))
 }

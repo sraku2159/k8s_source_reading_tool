@@ -55,7 +55,7 @@ func liveFixture(t *testing.T) contract.LineInfoSourceFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg.Details = d
+		cfg.Details = func() (gitlineinfo.Details, error) { return d, nil }
 	}
 	s, err := gitlineinfo.New(cfg)
 	if err != nil {

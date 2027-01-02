@@ -122,7 +122,7 @@ func standardRepo(t *testing.T) (*repo, map[int]int) {
 
 func newSource(t *testing.T, details gitlineinfo.Details) *gitlineinfo.Source {
 	t.Helper()
-	s, err := gitlineinfo.New(gitlineinfo.Config{CacheDir: t.TempDir(), Details: details})
+	s, err := gitlineinfo.New(gitlineinfo.Config{CacheDir: t.TempDir(), Details: func() (gitlineinfo.Details, error) { return details, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +253,26 @@ func TestForLineTellsTheKEPsWereNotLookedUp(t *testing.T) {
 	}
 	if len(info.PullRequests) == 0 || !info.KEPsSkipped {
 		t.Errorf("PullRequests = %+v, KEPsSkipped = %v, want pull requests and true", info.PullRequests, info.KEPsSkipped)
+	}
+}
+
+// Details は行を調べるたびに読むので、あとからトークンを保存すると、作り直さなくても KEP を調べる。
+func TestForLineReadsDetailsEachTime(t *testing.T) {
+	r, _ := standardRepo(t)
+	var details gitlineinfo.Details
+	s, err := gitlineinfo.New(gitlineinfo.Config{CacheDir: t.TempDir(), Details: func() (gitlineinfo.Details, error) { return details, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, skipped := range []bool{true, false} {
+		info, err := s.ForLine(t.Context(), workTree(r), file, 4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.KEPsSkipped != skipped {
+			t.Errorf("KEPsSkipped = %v, want %v", info.KEPsSkipped, skipped)
+		}
+		details = &fakeDetails{}
 	}
 }
 

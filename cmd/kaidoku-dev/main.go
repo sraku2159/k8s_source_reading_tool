@@ -48,6 +48,10 @@ type options struct {
 	// traceRetention は、バージョンが使われなくなってから古いバージョンのトレースを消すまでの時間（docs/decisions/0029-source-edit-versions.md）。
 	// 0 なら、設定のページで保存した時間か、デフォルトを使う（docs/decisions/0040-tool-settings.md）。
 	traceRetention time.Duration
+	// secretDir は、画面で保存したトークンを残すディレクトリ（docs/decisions/0040-tool-settings.md）。空なら、作業用のディレクトリの secrets。
+	secretDir string
+	// gitHubEndpoint は、GitHub の GraphQL の API の URL。空なら github.com。テストで、手元のサーバーに向けるのに使う。
+	gitHubEndpoint string
 	use            map[string]string
 	// definitions は、外の定義のディレクトリ（-definitions）。空ならデフォルトの定義だけを使う。
 	definitions string
@@ -348,6 +352,12 @@ func newEnv(opts options, log *slog.Logger) (Env, error) {
 		return Env{}, fmt.Errorf("create work directory: %w", err)
 	}
 	env.Releases = newKnownReleases(env.WorkDir, log)
+	// 子プロセスを起動する前に読み、環境から消す。
+	token, err := newGitHubToken(opts, log)
+	if err != nil {
+		return Env{}, err
+	}
+	env.GitHubToken, env.GitHubEndpoint = token, opts.gitHubEndpoint
 	return env, nil
 }
 

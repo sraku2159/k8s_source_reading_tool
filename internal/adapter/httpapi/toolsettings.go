@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
@@ -21,6 +23,8 @@ import (
 type ToolSettingsConfig struct {
 	// Retention は、トレースを残す時間。nil なら failed_precondition を返す。
 	Retention RetentionSetting
+	// GitHubToken は、GitHub のトークン。nil なら failed_precondition を返す。
+	GitHubToken *usecase.AccessToken
 }
 
 // RetentionSetting は、トレースを残す時間を見ることと、変えること。*usecase.TraceRetention が満たす。
@@ -37,14 +41,23 @@ type toolSettingsService struct{ cfg ToolSettingsConfig }
 
 var _ uiv1connect.ToolSettingsServiceHandler = toolSettingsService{}
 
-var errNoRetention = fmt.Errorf("the trace retention is not configured: %w", domain.ErrNotReady)
+var (
+	errNoRetention   = fmt.Errorf("the trace retention is not configured: %w", domain.ErrNotReady)
+	errNoGitHubToken = fmt.Errorf("the GitHub token is not configured: %w", domain.ErrNotReady)
+)
 
 // GetToolSettings は uiv1connect.ToolSettingsServiceHandler を満たす。
 func (s toolSettingsService) GetToolSettings(context.Context, *connect.Request[uiv1.GetToolSettingsRequest]) (*connect.Response[uiv1.GetToolSettingsResponse], error) {
 	if s.cfg.Retention == nil {
 		return nil, toConnectError(errNoRetention)
 	}
-	return connect.NewResponse(&uiv1.GetToolSettingsResponse{TraceRetention: retentionSettingToProto(s.cfg.Retention.Setting())}), nil
+	if s.cfg.GitHubToken == nil {
+		return nil, toConnectError(errNoGitHubToken)
+	}
+	return connect.NewResponse(&uiv1.GetToolSettingsResponse{
+		TraceRetention: retentionSettingToProto(s.cfg.Retention.Setting()),
+		GithubToken:    gitHubTokenToProto(s.cfg.GitHubToken.Status()),
+	}), nil
 }
 
 // PreviewTraceRetention は uiv1connect.ToolSettingsServiceHandler を満たす。
@@ -120,6 +133,62 @@ func retentionSettingToProto(s usecase.TraceRetentionSetting) *uiv1.TraceRetenti
 	}
 	if s.Saved != 0 {
 		out.Saved = durationpb.New(s.Saved)
+	}
+	if s.Problem != nil {
+		out.Problem = s.Problem.Error()
+	}
+	return out
+}
+
+// SetGitHubToken は uiv1connect.ToolSettingsServiceHandler を満たす。
+func (s toolSettingsService) SetGitHubToken(_ context.Context, req *connect.Request[uiv1.SetGitHubTokenRequest]) (*connect.Response[uiv1.SetGitHubTokenResponse], error) {
+	if s.cfg.GitHubToken == nil {
+		return nil, toConnectError(errNoGitHubToken)
+	}
+	if err := s.cfg.GitHubToken.Set(req.Msg.GetToken()); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.SetGitHubTokenResponse{}), nil
+}
+
+// DeleteGitHubToken は uiv1connect.ToolSettingsServiceHandler を満たす。
+func (s toolSettingsService) DeleteGitHubToken(context.Context, *connect.Request[uiv1.DeleteGitHubTokenRequest]) (*connect.Response[uiv1.DeleteGitHubTokenResponse], error) {
+	if s.cfg.GitHubToken == nil {
+		return nil, toConnectError(errNoGitHubToken)
+	}
+	if err := s.cfg.GitHubToken.Delete(); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.DeleteGitHubTokenResponse{}), nil
+}
+
+// CheckGitHubToken は uiv1connect.ToolSettingsServiceHandler を満たす。
+func (s toolSettingsService) CheckGitHubToken(ctx context.Context, _ *connect.Request[uiv1.CheckGitHubTokenRequest]) (*connect.Response[uiv1.CheckGitHubTokenResponse], error) {
+	if s.cfg.GitHubToken == nil {
+		return nil, toConnectError(errNoGitHubToken)
+	}
+	owner, err := s.cfg.GitHubToken.Check(ctx)
+	switch {
+	case errors.Is(err, usecase.ErrTokenRejected):
+		return connect.NewResponse(&uiv1.CheckGitHubTokenResponse{Rejected: true}), nil
+	case errors.Is(err, domain.ErrNotReady):
+		return nil, toConnectError(err)
+	case err != nil:
+		return connect.NewResponse(&uiv1.CheckGitHubTokenResponse{Problem: err.Error()}), nil
+	}
+	return connect.NewResponse(&uiv1.CheckGitHubTokenResponse{Login: owner.Login, Scopes: owner.Scopes}), nil
+}
+
+var gitHubTokenSources = map[usecase.AccessTokenSource]uiv1.GitHubTokenSource{
+	usecase.TokenMissing:   uiv1.GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_MISSING,
+	usecase.TokenFromSaved: uiv1.GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_SAVED,
+	usecase.TokenFromEnv:   uiv1.GitHubTokenSource_GIT_HUB_TOKEN_SOURCE_ENV,
+}
+
+func gitHubTokenToProto(s usecase.AccessTokenStatus) *uiv1.GitHubTokenSetting {
+	out := &uiv1.GitHubTokenSetting{Source: gitHubTokenSources[s.Source]}
+	if !s.SavedAt.IsZero() {
+		out.SavedAt = timestamppb.New(s.SavedAt)
 	}
 	if s.Problem != nil {
 		out.Problem = s.Problem.Error()
