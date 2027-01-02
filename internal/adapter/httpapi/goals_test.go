@@ -78,6 +78,15 @@ func TestGoalService(t *testing.T) {
 		t.Fatal("GetGoal: revision is empty")
 	}
 	want.Revision = read
+	// サブゴールには、それぞれ新しい ID が付く。
+	ids := map[string]bool{"": true}
+	for i, s := range got.Msg.GetGoal().GetSubgoals() {
+		if ids[s.GetId()] {
+			t.Errorf("subgoal %d has the ID %q, want a new one", i, s.GetId())
+		}
+		ids[s.GetId()] = true
+		want.Subgoals[i].Id = s.GetId()
+	}
 	if !proto.Equal(got.Msg.GetGoal(), want) {
 		t.Errorf("GetGoal = %v, want %v", got.Msg.GetGoal(), want)
 	}

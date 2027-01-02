@@ -268,7 +268,7 @@ func goalChangeFromProto(g *uiv1.Goal) usecase.GoalChange {
 			Note:       g.GetNote(),
 			Conclusion: g.GetConclusion(),
 			Subgoals: commonproto.Map(g.GetSubgoals(), func(s *uiv1.GoalSubgoal) domain.Subgoal {
-				return domain.Subgoal{Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())}
+				return domain.Subgoal{ID: domain.SubgoalID(s.GetId()), Title: s.GetTitle(), Done: s.GetDone(), Note: s.GetNote(), Steps: stepRangeFromProto(s.GetSteps())}
 			}),
 			Traces: commonproto.Map(g.GetTraces(), func(id string) domain.TraceID { return domain.TraceID(id) }),
 			StepNotes: commonproto.Map(g.GetStepNotes(), func(n *uiv1.GoalStepNote) domain.StepNote {
@@ -303,7 +303,7 @@ func goalToProto(g domain.Goal) *uiv1.Goal {
 		Closed:     g.Closed(),
 		ClosedAt:   commonproto.TimeToProto(g.ClosedAt),
 		Subgoals: commonproto.Map(g.Subgoals, func(s domain.Subgoal) *uiv1.GoalSubgoal {
-			return &uiv1.GoalSubgoal{Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)}
+			return &uiv1.GoalSubgoal{Id: string(s.ID), Title: s.Title, Done: s.Done, Note: s.Note, Steps: stepRangeToProto(s.Steps)}
 		}),
 		Traces: commonproto.Map(g.Traces, func(id domain.TraceID) string { return string(id) }),
 		StepNotes: commonproto.Map(g.StepNotes, func(n domain.StepNote) *uiv1.GoalStepNote {
@@ -313,6 +313,7 @@ func goalToProto(g domain.Goal) *uiv1.Goal {
 		Snapshots:   commonproto.Map(g.Snapshots, func(id domain.SnapshotID) string { return string(id) }),
 		CreatedAt:   commonproto.TimeToProto(g.CreatedAt),
 		UpdatedAt:   commonproto.TimeToProto(g.UpdatedAt),
+		NotesMoved:  g.NotesMoved,
 	}
 }
 

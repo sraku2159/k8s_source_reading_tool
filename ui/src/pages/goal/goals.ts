@@ -96,10 +96,12 @@ export function subgoalProgress(goal: Goal): string {
 }
 
 /**
- * ゴールのページで書き換えるサブゴール1つ（docs/decisions/0023-goal-driven-reading.md の 1）。note はサブゴールのメモで、
+ * ゴールのページで書き換えるサブゴール1つ（docs/decisions/0023-goal-driven-reading.md の 1）。note は下書きの説明で、
  * このページでは書き換えずに残す。steps はトレースから下書きしたサブゴールのステップの範囲で、手で足したものは持たない。
  */
 export interface SubgoalEdit {
+  /** バックエンドが付けた ID。まだ保存していないサブゴールにはない。 */
+  id?: string;
   title: string;
   done: boolean;
   note: string;
@@ -126,7 +128,7 @@ export function editsOf(goal: Goal): GoalEdits {
     note: goal.note,
     conclusion: goal.conclusion,
     closed: goal.closed,
-    subgoals: goal.subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note, steps: s.steps })),
+    subgoals: goal.subgoals.map((s) => ({ id: s.id, title: s.title, done: s.done, note: s.note, steps: s.steps })),
   };
 }
 
@@ -164,7 +166,7 @@ export function withEdits(goal: Goal, edits: GoalEdits): Goal {
     conclusion: edits.conclusion,
     closed: edits.closed,
     subgoals: edits.subgoals.map((s) =>
-      create(GoalSubgoalSchema, { title: s.title.trim(), done: s.done, note: s.note, steps: s.steps }),
+      create(GoalSubgoalSchema, { id: s.id, title: s.title.trim(), done: s.done, note: s.note, steps: s.steps }),
     ),
   };
 }
@@ -193,11 +195,13 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
 
 /**
  * UpdateGoal で書き換える項目が、a と b で同じか。UpdateGoal で変わらない項目（バックエンドが決める時刻とバージョン、ほかの操作で変わる
- * トレース、ブレークポイント、スナップショット）は比べない。
+ * トレース、ブレークポイント、スナップショット）は比べない。a は保存するために送った中身で、ID のないサブゴールには、保存したときに
+ * バックエンドが ID を付けるので、その ID も比べない。
  */
 export function sameContent(a: Goal, b: Goal): boolean {
   const { createdAt, updatedAt, traces, breakpoints, snapshots, revision } = a;
-  return equals(GoalSchema, a, { ...b, createdAt, updatedAt, traces, breakpoints, snapshots, revision });
+  const subgoals = b.subgoals.map((s, i) => (a.subgoals[i]?.id === "" ? { ...s, id: "" } : s));
+  return equals(GoalSchema, a, { ...b, subgoals, createdAt, updatedAt, traces, breakpoints, snapshots, revision });
 }
 
 /** 読んでいるゴールをやめると何が起きるか。 */

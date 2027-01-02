@@ -54,6 +54,8 @@ const (
 	FeatureServiceName = "kaidoku.ui.v1.FeatureService"
 	// DiskServiceName is the fully-qualified name of the DiskService service.
 	DiskServiceName = "kaidoku.ui.v1.DiskService"
+	// NoteServiceName is the fully-qualified name of the NoteService service.
+	NoteServiceName = "kaidoku.ui.v1.NoteService"
 	// GoalServiceName is the fully-qualified name of the GoalService service.
 	GoalServiceName = "kaidoku.ui.v1.GoalService"
 	// EventServiceName is the fully-qualified name of the EventService service.
@@ -275,6 +277,14 @@ const (
 	// DiskServiceRemoveDiskVersionsProcedure is the fully-qualified name of the DiskService's
 	// RemoveDiskVersions RPC.
 	DiskServiceRemoveDiskVersionsProcedure = "/kaidoku.ui.v1.DiskService/RemoveDiskVersions"
+	// NoteServiceCreateNoteProcedure is the fully-qualified name of the NoteService's CreateNote RPC.
+	NoteServiceCreateNoteProcedure = "/kaidoku.ui.v1.NoteService/CreateNote"
+	// NoteServiceListNotesProcedure is the fully-qualified name of the NoteService's ListNotes RPC.
+	NoteServiceListNotesProcedure = "/kaidoku.ui.v1.NoteService/ListNotes"
+	// NoteServiceUpdateNoteProcedure is the fully-qualified name of the NoteService's UpdateNote RPC.
+	NoteServiceUpdateNoteProcedure = "/kaidoku.ui.v1.NoteService/UpdateNote"
+	// NoteServiceDeleteNoteProcedure is the fully-qualified name of the NoteService's DeleteNote RPC.
+	NoteServiceDeleteNoteProcedure = "/kaidoku.ui.v1.NoteService/DeleteNote"
 	// GoalServiceCreateGoalProcedure is the fully-qualified name of the GoalService's CreateGoal RPC.
 	GoalServiceCreateGoalProcedure = "/kaidoku.ui.v1.GoalService/CreateGoal"
 	// GoalServiceGetGoalProcedure is the fully-qualified name of the GoalService's GetGoal RPC.
@@ -3045,6 +3055,168 @@ func (UnimplementedDiskServiceHandler) RemoveDiskVersions(context.Context, *conn
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.DiskService.RemoveDiskVersions is not implemented"))
 }
 
+// NoteServiceClient is a client for the kaidoku.ui.v1.NoteService service.
+type NoteServiceClient interface {
+	// CreateNote は note の body と links でメモを残し、残したメモを返す。本文が空白だけのとき、付いている先に要る項目がないとき、
+	// 同じ先が2つあるときは invalid_argument を返す。
+	CreateNote(context.Context, *connect.Request[v1.CreateNoteRequest]) (*connect.Response[v1.CreateNoteResponse], error)
+	// ListNotes はすべてのメモを、updated_at の新しいものから順に返す。
+	ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error)
+	// UpdateNote は note.id のメモの本文と付いている先を、note のものに置き換え、置き換えたメモを返す。revision には、読んだときの
+	// note.revision をそのまま入れる。読んだあとでほかの書き換えが先に入っていたら、書き換えずに aborted を返す。知らない ID は
+	// not_found、revision が空のときと中身のエラーは CreateNote と同じく invalid_argument を返す。
+	UpdateNote(context.Context, *connect.Request[v1.UpdateNoteRequest]) (*connect.Response[v1.UpdateNoteResponse], error)
+	// DeleteNote はメモを消す。付いている先は消さない。知らない ID は not_found を返す。
+	DeleteNote(context.Context, *connect.Request[v1.DeleteNoteRequest]) (*connect.Response[v1.DeleteNoteResponse], error)
+}
+
+// NewNoteServiceClient constructs a client for the kaidoku.ui.v1.NoteService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewNoteServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) NoteServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	noteServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("NoteService").Methods()
+	return &noteServiceClient{
+		createNote: connect.NewClient[v1.CreateNoteRequest, v1.CreateNoteResponse](
+			httpClient,
+			baseURL+NoteServiceCreateNoteProcedure,
+			connect.WithSchema(noteServiceMethods.ByName("CreateNote")),
+			connect.WithClientOptions(opts...),
+		),
+		listNotes: connect.NewClient[v1.ListNotesRequest, v1.ListNotesResponse](
+			httpClient,
+			baseURL+NoteServiceListNotesProcedure,
+			connect.WithSchema(noteServiceMethods.ByName("ListNotes")),
+			connect.WithClientOptions(opts...),
+		),
+		updateNote: connect.NewClient[v1.UpdateNoteRequest, v1.UpdateNoteResponse](
+			httpClient,
+			baseURL+NoteServiceUpdateNoteProcedure,
+			connect.WithSchema(noteServiceMethods.ByName("UpdateNote")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteNote: connect.NewClient[v1.DeleteNoteRequest, v1.DeleteNoteResponse](
+			httpClient,
+			baseURL+NoteServiceDeleteNoteProcedure,
+			connect.WithSchema(noteServiceMethods.ByName("DeleteNote")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// noteServiceClient implements NoteServiceClient.
+type noteServiceClient struct {
+	createNote *connect.Client[v1.CreateNoteRequest, v1.CreateNoteResponse]
+	listNotes  *connect.Client[v1.ListNotesRequest, v1.ListNotesResponse]
+	updateNote *connect.Client[v1.UpdateNoteRequest, v1.UpdateNoteResponse]
+	deleteNote *connect.Client[v1.DeleteNoteRequest, v1.DeleteNoteResponse]
+}
+
+// CreateNote calls kaidoku.ui.v1.NoteService.CreateNote.
+func (c *noteServiceClient) CreateNote(ctx context.Context, req *connect.Request[v1.CreateNoteRequest]) (*connect.Response[v1.CreateNoteResponse], error) {
+	return c.createNote.CallUnary(ctx, req)
+}
+
+// ListNotes calls kaidoku.ui.v1.NoteService.ListNotes.
+func (c *noteServiceClient) ListNotes(ctx context.Context, req *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error) {
+	return c.listNotes.CallUnary(ctx, req)
+}
+
+// UpdateNote calls kaidoku.ui.v1.NoteService.UpdateNote.
+func (c *noteServiceClient) UpdateNote(ctx context.Context, req *connect.Request[v1.UpdateNoteRequest]) (*connect.Response[v1.UpdateNoteResponse], error) {
+	return c.updateNote.CallUnary(ctx, req)
+}
+
+// DeleteNote calls kaidoku.ui.v1.NoteService.DeleteNote.
+func (c *noteServiceClient) DeleteNote(ctx context.Context, req *connect.Request[v1.DeleteNoteRequest]) (*connect.Response[v1.DeleteNoteResponse], error) {
+	return c.deleteNote.CallUnary(ctx, req)
+}
+
+// NoteServiceHandler is an implementation of the kaidoku.ui.v1.NoteService service.
+type NoteServiceHandler interface {
+	// CreateNote は note の body と links でメモを残し、残したメモを返す。本文が空白だけのとき、付いている先に要る項目がないとき、
+	// 同じ先が2つあるときは invalid_argument を返す。
+	CreateNote(context.Context, *connect.Request[v1.CreateNoteRequest]) (*connect.Response[v1.CreateNoteResponse], error)
+	// ListNotes はすべてのメモを、updated_at の新しいものから順に返す。
+	ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error)
+	// UpdateNote は note.id のメモの本文と付いている先を、note のものに置き換え、置き換えたメモを返す。revision には、読んだときの
+	// note.revision をそのまま入れる。読んだあとでほかの書き換えが先に入っていたら、書き換えずに aborted を返す。知らない ID は
+	// not_found、revision が空のときと中身のエラーは CreateNote と同じく invalid_argument を返す。
+	UpdateNote(context.Context, *connect.Request[v1.UpdateNoteRequest]) (*connect.Response[v1.UpdateNoteResponse], error)
+	// DeleteNote はメモを消す。付いている先は消さない。知らない ID は not_found を返す。
+	DeleteNote(context.Context, *connect.Request[v1.DeleteNoteRequest]) (*connect.Response[v1.DeleteNoteResponse], error)
+}
+
+// NewNoteServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewNoteServiceHandler(svc NoteServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	noteServiceMethods := v1.File_ui_v1_ui_proto.Services().ByName("NoteService").Methods()
+	noteServiceCreateNoteHandler := connect.NewUnaryHandler(
+		NoteServiceCreateNoteProcedure,
+		svc.CreateNote,
+		connect.WithSchema(noteServiceMethods.ByName("CreateNote")),
+		connect.WithHandlerOptions(opts...),
+	)
+	noteServiceListNotesHandler := connect.NewUnaryHandler(
+		NoteServiceListNotesProcedure,
+		svc.ListNotes,
+		connect.WithSchema(noteServiceMethods.ByName("ListNotes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	noteServiceUpdateNoteHandler := connect.NewUnaryHandler(
+		NoteServiceUpdateNoteProcedure,
+		svc.UpdateNote,
+		connect.WithSchema(noteServiceMethods.ByName("UpdateNote")),
+		connect.WithHandlerOptions(opts...),
+	)
+	noteServiceDeleteNoteHandler := connect.NewUnaryHandler(
+		NoteServiceDeleteNoteProcedure,
+		svc.DeleteNote,
+		connect.WithSchema(noteServiceMethods.ByName("DeleteNote")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/kaidoku.ui.v1.NoteService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case NoteServiceCreateNoteProcedure:
+			noteServiceCreateNoteHandler.ServeHTTP(w, r)
+		case NoteServiceListNotesProcedure:
+			noteServiceListNotesHandler.ServeHTTP(w, r)
+		case NoteServiceUpdateNoteProcedure:
+			noteServiceUpdateNoteHandler.ServeHTTP(w, r)
+		case NoteServiceDeleteNoteProcedure:
+			noteServiceDeleteNoteHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedNoteServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedNoteServiceHandler struct{}
+
+func (UnimplementedNoteServiceHandler) CreateNote(context.Context, *connect.Request[v1.CreateNoteRequest]) (*connect.Response[v1.CreateNoteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.NoteService.CreateNote is not implemented"))
+}
+
+func (UnimplementedNoteServiceHandler) ListNotes(context.Context, *connect.Request[v1.ListNotesRequest]) (*connect.Response[v1.ListNotesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.NoteService.ListNotes is not implemented"))
+}
+
+func (UnimplementedNoteServiceHandler) UpdateNote(context.Context, *connect.Request[v1.UpdateNoteRequest]) (*connect.Response[v1.UpdateNoteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.NoteService.UpdateNote is not implemented"))
+}
+
+func (UnimplementedNoteServiceHandler) DeleteNote(context.Context, *connect.Request[v1.DeleteNoteRequest]) (*connect.Response[v1.DeleteNoteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.NoteService.DeleteNote is not implemented"))
+}
+
 // GoalServiceClient is a client for the kaidoku.ui.v1.GoalService service.
 type GoalServiceClient interface {
 	// CreateGoal はゴールを残し、その ID を返す。goal の id、closed_at、created_at、updated_at は使わず、closed なら
@@ -3070,7 +3242,7 @@ type GoalServiceClient interface {
 	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
 	// invalid_argument を返す。
 	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
-	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
@@ -3244,7 +3416,7 @@ type GoalServiceHandler interface {
 	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
 	// invalid_argument を返す。
 	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
-	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。

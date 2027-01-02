@@ -44,13 +44,22 @@ func newGoalAPI(opts options, shared sharedParts, breakpoints *usecase.Breakpoin
 	return out, nil
 }
 
-// newGoals は、登録された保存先からゴールの操作（usecase.Goals）を組み立てる。
-func newGoals(env Env, opts options) (*usecase.Goals, error) {
+// newNotes は、登録された保存先からメモの操作（usecase.Notes）を組み立てる。
+func newNotes(env Env, opts options) (*usecase.Notes, error) {
+	store, err := noteStores.Select(env, opts.use)
+	if err != nil {
+		return nil, err
+	}
+	return usecase.NewNotes(store)
+}
+
+// newGoals は、登録された保存先からゴールの操作（usecase.Goals）を組み立てる。ゴールを消すと、notes のメモからそのゴールを外す。
+func newGoals(env Env, opts options, notes *usecase.Notes) (*usecase.Goals, error) {
 	store, err := goalStores.Select(env, opts.use)
 	if err != nil {
 		return nil, err
 	}
-	return usecase.NewGoals(usecase.GoalsConfig{Store: store})
+	return usecase.NewGoals(usecase.GoalsConfig{Store: store, Notes: notes})
 }
 
 // newGoalCaptures は、ゴールに結んだトレースに付いた、関数の入口で取ったスナップショットを集める操作を組み立てる。
