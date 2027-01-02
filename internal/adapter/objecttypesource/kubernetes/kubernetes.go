@@ -13,7 +13,10 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	"k8s.io/client-go/discovery"
@@ -122,6 +125,42 @@ func (s *TypeSource) schema(ctx context.Context, cl *kubeclient.Clients, gvk dom
 		return domain.FieldSchema{}, err
 	}
 	return doc.fieldTree(name), nil
+}
+
+// DescribeKinds は、kinds の説明を、OpenAPI の型の定義から読む（Schema の根の説明と同じ）。フィールドのツリーは作らない。
+// 読めた種類の説明を返し、読めなかった種類があれば、その理由をまとめたエラーも返す（httpapi.KindDescriber）。
+func (s *TypeSource) DescribeKinds(ctx context.Context, kinds []domain.GroupVersionKind) (map[domain.GroupVersionKind]string, error) {
+	cl, err := s.conn.Clients()
+	if err != nil {
+		return nil, err
+	}
+	read, err := s.docs.reader(ctx, cl.Discovery.RESTClient())
+	if err != nil {
+		return nil, err
+	}
+	// group と version ごとにまとめ、1つの文書は1回だけ読む。
+	byVersion := map[string][]domain.GroupVersionKind{}
+	for _, k := range kinds {
+		byVersion[k.APIVersion()] = append(byVersion[k.APIVersion()], k)
+	}
+	described := make(map[domain.GroupVersionKind]string, len(kinds))
+	var unread []error
+	for _, gv := range slices.Sorted(maps.Keys(byVersion)) {
+		doc, err := read(gv)
+		if err != nil {
+			unread = append(unread, err)
+			continue
+		}
+		for _, k := range byVersion[gv] {
+			name, err := doc.kindSchema(k)
+			if err != nil {
+				unread = append(unread, err)
+				continue
+			}
+			described[k] = doc.Components.Schemas[name].Description
+		}
+	}
+	return described, errors.Join(unread...)
 }
 
 // Template は port.ObjectTypeSource を満たす。

@@ -72,17 +72,41 @@ type openAPIDocuments struct {
 // なければ（404）、OpenAPI v2 の文書（fetchDocumentV2）を返す。
 // 目次に文書の URL を書かない v1.23（OpenAPIV3 を有効にしたとき）でも同じ。
 func (o *openAPIDocuments) get(ctx context.Context, rc rest.Interface, gv string) (*openAPIDocument, error) {
+	read, err := o.reader(ctx, rc)
+	if err != nil {
+		return nil, err
+	}
+	return read(gv)
+}
+
+// documentReader は、group と version の型がある文書を返す。なければ domain.ErrNotFound を返す。
+type documentReader func(gv string) (*openAPIDocument, error)
+
+// reader は、OpenAPI v3 の目次を1回だけ読み、目次にある文書を読む関数を返す。複数の group と version の文書を続けて読むときに
+// 使うと、目次を1回読むだけで済む。v3 のないクラスタでは、すべての型が入った v2 の文書を1回だけ読み、いつもそれを返す。
+func (o *openAPIDocuments) reader(ctx context.Context, rc rest.Interface) (documentReader, error) {
 	raw, err := rc.Get().AbsPath(openAPIRoot).Do(ctx).Raw()
 	if apierrors.IsNotFound(err) || err == nil && listsPathsOnly(raw) {
-		return fetchDocumentV2(ctx, rc)
+		doc, err := fetchDocumentV2(ctx, rc)
+		if err != nil {
+			return nil, err
+		}
+		return func(string) (*openAPIDocument, error) { return doc, nil }, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: get %s: %w", openAPIRoot, err)
 	}
-	rel, err := documentURL(raw, gv)
-	if err != nil {
-		return nil, err
-	}
+	return func(gv string) (*openAPIDocument, error) {
+		rel, err := documentURL(raw, gv)
+		if err != nil {
+			return nil, err
+		}
+		return o.document(ctx, rc, gv, rel)
+	}, nil
+}
+
+// document は、group と version gv の、URL rel の文書を返す。前に読んでいれば、覚えている文書を返す。
+func (o *openAPIDocuments) document(ctx context.Context, rc rest.Interface, gv, rel string) (*openAPIDocument, error) {
 	if doc, ok := o.cached(rel); ok {
 		return doc, nil
 	}

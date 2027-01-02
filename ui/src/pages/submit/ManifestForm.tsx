@@ -1,20 +1,10 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Group,
-  NativeSelect,
-  Paper,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-  UnstyledButton,
-} from "@mantine/core";
+import { Alert, Box, Button, Group, Paper, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useMemo, useState, type ReactNode } from "react";
 import { DisclosureGlyph, Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { childSchema, initialValue, missingFields, pathLabel } from "./fields";
+import { AddField } from "./AddField";
+import { FieldDescription } from "./FieldDescription";
+import { childSchema, initialValue, pathLabel } from "./fields";
 import { FieldInput } from "./FieldInput";
 import { ErrorDetail } from "../../ui/ErrorDetail";
 import { readManifest, updateManifest, type FieldPath, type JsonObject, type ManifestEdit } from "./manifest";
@@ -54,6 +44,10 @@ export function ManifestForm({ label, value, onChange, schema }: ManifestFormPro
         <Title order={2} size="h3">
           {label}
         </Title>
+        <Text size="xs" c="dimmed">
+          YAML に書いてあるフィールドの一覧です。ここで値を変えると、YAML も変わります。説明文は、クラスタの OpenAPI
+          に書いてある英語の文です。
+        </Text>
         {read.state === "invalid" ? (
           <Alert color="warning" role="status">
             YAML を読めないので、フォームと同期できません。{read.line === undefined ? null : `${read.line}行目の近く: `}
@@ -162,7 +156,7 @@ function FieldName({ children, bold = false }: { children: ReactNode; bold?: boo
 
 /**
  * 1つのフィールドか要素。オブジェクトと配列は名前を押すと中を隠せる形で、中を字下げして続けて出す（はじめは開いておく）。
- * 説明はホバーで出す。
+ * フィールドの説明は名前の下に1行で出し（FieldDescription）、名前にホバーしたときも全文を出す。
  */
 function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
   const { path, value, schema, onEdit } = node;
@@ -193,6 +187,7 @@ function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
           </UnstyledButton>
           {remove}
         </Group>
+        <FieldDescription path={pathLabel(path)} text={schema?.description} />
         {open ? (
           <Nested>
             {Array.isArray(value) ? <ArrayItems {...node} value={value} /> : <ObjectFields {...node} value={value} />}
@@ -202,47 +197,21 @@ function Field({ name, ...node }: NodeProps<JsonValue> & { name: string }) {
     );
   }
   return (
-    <Group gap="xs" wrap="nowrap">
-      {/* ラベルで入力を囲む。ラベルの title がフィールドの説明（シナリオはこの title を読む）。 */}
-      <Group component="label" title={schema?.description} gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-        <Box style={{ flex: "0 0 auto", minWidth: "6em", maxWidth: "45%" }}>
-          <FieldName>{name}</FieldName>
-        </Box>
-        <Box style={{ flex: 1, minWidth: 0 }}>
-          <FieldInput path={path} value={value} schema={schema} onEdit={onEdit} />
-        </Box>
+    <>
+      <Group gap="xs" wrap="nowrap">
+        {/* ラベルで入力を囲む。ラベルの title がフィールドの説明（シナリオはこの title を読む）。 */}
+        <Group component="label" title={schema?.description} gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+          <Box style={{ flex: "0 0 auto", minWidth: "6em", maxWidth: "45%" }}>
+            <FieldName>{name}</FieldName>
+          </Box>
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <FieldInput path={path} value={value} schema={schema} onEdit={onEdit} />
+          </Box>
+        </Group>
+        {remove}
       </Group>
-      {remove}
-    </Group>
-  );
-}
-
-/** スキーマにあって、まだないフィールドを選んで足す。足す値はデフォルト値か型の空の値。 */
-function AddField({ path, value, schema, onEdit }: NodeProps<JsonObject>) {
-  const names = missingFields(schema, value);
-  if (names.length === 0) {
-    return null;
-  }
-  return (
-    <NativeSelect
-      size="xs"
-      maw={240}
-      aria-label={`${pathLabel(path) || "一番上"} にフィールドを足す`}
-      value=""
-      onChange={(e) => {
-        const name = e.currentTarget.value;
-        onEdit({ kind: "set", path: [...path, name], value: initialValue(childSchema(schema, name)) });
-      }}
-    >
-      <option value="" disabled>
-        フィールドを足す
-      </option>
-      {names.map((n) => (
-        <option key={n} value={n} title={childSchema(schema, n)?.description}>
-          {n}
-        </option>
-      ))}
-    </NativeSelect>
+      <FieldDescription path={pathLabel(path)} text={schema?.description} />
+    </>
   );
 }
 

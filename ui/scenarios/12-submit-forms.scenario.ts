@@ -4,13 +4,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { cleanUpStep } from "./support/api";
 import { collectErrors, expectOriginalOnOpen, testName } from "./support/page";
 import {
+  addField,
   chooseOperation,
   deleteDeployments,
   editorLines,
   formField,
   getObject,
   manifestForm,
+  openFieldList,
   openKind,
+  openKindList,
   openSendStep,
   pressSubmit,
   replaceEditorLine,
@@ -51,7 +54,7 @@ test("[110] フォームで、要素を足し、フィールドを消し、キ�
   await button("spec.template.spec.containers に要素を足す").click();
   const second = "spec.template.spec.containers[1]";
   await formField(page, `${second}.name`).fill("side");
-  await form.getByLabel(`${second} にフィールドを足す`, { exact: true }).selectOption("image");
+  await addField(page, second, "image");
   await formField(page, `${second}.image`).fill("registry.k8s.io/pause:3.9");
 
   // キーを足す。同じキーは足せない。
@@ -83,6 +86,32 @@ test("[110] フォームで、要素を足し、フィールドを消し、キ�
     "registry.k8s.io/pause:3.9",
   ]);
   expect(spec.template.spec.containers[1].name).toBe("side");
+  expect(errors).toEqual([]);
+});
+
+test("説明を読みながら、種類とフィールドを選ぶ", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/submit");
+  const kinds = await openKindList(page);
+  // 説明はクラスタの OpenAPI の文。説明に含まれる語で探せる。
+  await expect(kinds.getByRole("option", { name: deploymentKind, exact: true })).toContainText(
+    "Deployment enables declarative updates for Pods and ReplicaSets.",
+  );
+  await page.getByRole("combobox", { name: "種類を探す" }).fill("declarative updates replicasets");
+  await expect(kinds.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(formField(page, "metadata.name")).toBeVisible();
+  // YAML に書いてあるフィールドの説明は、ホバーしなくても読める。
+  await expect(manifestForm(page).getByText(/^Number of desired pods/)).toBeVisible();
+
+  const podSpec = "spec.template.spec";
+  const fields = await openFieldList(page, podSpec);
+  expect(await fields.getByRole("option").count()).toBeGreaterThan(20);
+  await page.getByRole("combobox", { name: "足すフィールドを探す" }).fill("hosts file");
+  await expect(fields.getByRole("option", { name: "hostAliases", exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(fields).toHaveCount(0);
+  await expect(editorLines(page)).toContainText("hostAliases");
   expect(errors).toEqual([]);
 });
 

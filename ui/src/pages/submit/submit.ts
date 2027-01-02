@@ -6,6 +6,7 @@ import {
   type RecordingStartFailure,
 } from "../../gen/ui/v1/ui_pb";
 import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
+import type { DescribedItem } from "../../ui/describedItems";
 import { readManifest } from "./manifest";
 
 /** 送信の操作（SubmitObjectRequest.operation、domain.Operation）。 */
@@ -71,6 +72,27 @@ export function kindOfManifest(manifest: string, kinds: readonly ObjectKind[]): 
 /** 種類を表示名の順に並べた、新しい配列を返す。 */
 export function sortKinds(kinds: readonly ObjectKind[]): ObjectKind[] {
   return kinds.toSorted((a, b) => kindLabel(a).localeCompare(kindLabel(b)));
+}
+
+/**
+ * 種類を、DescribedPicker に渡す項目にする。descriptions は kindKey ごとの説明。まだ読んでいない種類と、読めなかった種類は
+ * 入っていない。selected は今選んでいる種類で、「選択中」のバッジを付ける。
+ */
+export function kindChoices(
+  kinds: readonly ObjectKind[],
+  selected: ObjectKind | undefined,
+  descriptions: ReadonlyMap<string, string>,
+): DescribedItem[] {
+  const current = selected && kindKey(selected);
+  return kinds.map((k) => {
+    const key = kindKey(k);
+    return {
+      value: key,
+      label: kindLabel(k),
+      badge: key === current ? { text: "選択中", color: "accent" } : undefined,
+      description: descriptions.get(key),
+    };
+  });
 }
 
 /** Connect のエラーの種類ごとの説明。ここにない種類は、種類の名前と文だけを出す。 */

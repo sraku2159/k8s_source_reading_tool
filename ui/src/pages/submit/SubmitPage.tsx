@@ -1,17 +1,4 @@
-import {
-  Anchor,
-  Box,
-  Button,
-  Grid,
-  Group,
-  NativeSelect,
-  Paper,
-  Radio,
-  Stack,
-  Stepper,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Anchor, Box, Button, Grid, Group, Paper, Radio, Stack, Stepper, Text, Title } from "@mantine/core";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { ObjectKind } from "../../gen/ui/v1/ui_pb";
@@ -32,6 +19,7 @@ import { useRecording, type RecordingStatus } from "../trace/useRecording";
 import { OverheadMeasure } from "../overhead/OverheadMeasure";
 import { useOverheadMeasurement } from "../overhead/useOverheadMeasurement";
 import { Loading } from "../../ui/Loading";
+import { KindPicker } from "./KindPicker";
 import { ManifestForm } from "./ManifestForm";
 import { scaleSupport } from "./scale";
 import { ScaleForm } from "./ScaleForm";
@@ -476,47 +464,6 @@ function RecordingNotice({
       <FailureAlert failure={stopError} />
     </>
   );
-}
-
-function KindPicker({
-  list,
-  selected,
-  onChoose,
-}: {
-  list: KindList;
-  selected: ObjectKind | undefined;
-  onChoose: (kind: ObjectKind) => void;
-}) {
-  switch (list.state) {
-    case "loading":
-      return <Loading>種類を取得中</Loading>;
-    case "failed":
-      return <FailureAlert failure={list.failure} />;
-    case "loaded":
-      if (list.kinds.length === 0) {
-        return (
-          <EmptyState kind="reason">送信できる種類がありません。クラスタが動いているか確かめてください。</EmptyState>
-        );
-      }
-      return (
-        <NativeSelect
-          label="種類"
-          size="xs"
-          maw={360}
-          value={selected ? kindKey(selected) : ""}
-          onChange={(e) => {
-            const kind = list.kinds.find((k) => kindKey(k) === e.currentTarget.value);
-            if (kind) {
-              onChoose(kind);
-            }
-          }}
-          data={[
-            { value: "", label: "種類を選んでください", disabled: true },
-            ...list.kinds.map((k) => ({ value: kindKey(k), label: kindLabel(k) })),
-          ]}
-        />
-      );
-  }
 }
 
 function OperationPicker({ value, onChange }: { value: Operation; onChange: (op: Operation) => void }) {

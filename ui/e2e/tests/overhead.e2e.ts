@@ -1,7 +1,7 @@
 // 追跡のオーバーヘッドを測り、結果のトレースでまとめを見るのを、実際のブラウザで確かめる（#396）。
 // フェイクのバックエンドは e2e/app/fakeServices.ts（測り始めてから2回目の読み取りで測り終える）。
 import { expect, test, type Page } from "@playwright/test";
-import { collectErrors, openAt } from "./support";
+import { chooseKind, collectErrors, openAt } from "./support";
 
 /** 記録のしかたで mode を選び、送る手順へ進む。記録のしかたを選ぶ手順にいるところから始める。 */
 async function chooseMode(page: Page, mode: "送って記録する" | "追跡のオーバーヘッドを測る") {
@@ -15,7 +15,7 @@ async function chooseMode(page: Page, mode: "送って記録する" | "追跡の
  */
 async function choosePod(page: Page) {
   await openAt(page, "/submit");
-  await page.getByLabel("種類").selectOption({ label: "v1 Pod" });
+  await chooseKind(page, "v1 Pod");
   await expect(page.getByRole("group", { name: "マニフェスト" }).locator(".view-lines")).toContainText("kind");
   await page.getByRole("button", { name: "次へ" }).click();
   await chooseMode(page, "追跡のオーバーヘッドを測る");

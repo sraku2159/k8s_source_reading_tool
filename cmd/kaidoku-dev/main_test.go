@@ -397,6 +397,16 @@ func TestObjectRegistries(t *testing.T) {
 			t.Errorf("objectsubmitter=%s: resolves namespaces = %v, want %v", name, got, want)
 		}
 	}
+	// 種類を読む実装が httpapi.KindDescriber を満たすときだけ、種類の説明を返せる（Issue #1068）。
+	for name, want := range map[string]bool{kubetypes.Name: true, Fake: false} {
+		api, err := newObjectAPI(env, options{use: map[string]string{"objecttypesource": name}}, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := api.Descriptions != nil; got != want {
+			t.Errorf("objecttypesource=%s: describes kinds = %v, want %v", name, got, want)
+		}
+	}
 	// 追跡の重さを測るときの変更の受け取りも、同じ kubeconfig を読む。
 	if got := objectWatchers.Names(); !slices.Equal(got, []string{Fake, kubewatcher.Name}) {
 		t.Errorf("objectWatchers = %v, want [fake kubernetes]", got)

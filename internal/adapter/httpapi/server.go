@@ -213,7 +213,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	limit := connect.WithReadMaxBytes(maxRequestBytes)
 	api.Handle(uiv1connect.NewClusterServiceHandler(s, limit))
 	api.Handle(uiv1connect.NewObjectServiceHandler(objectService{
-		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter, namespaces: cfg.Objects.Namespaces,
+		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter, namespaces: cfg.Objects.Namespaces, descriptions: cfg.Objects.Descriptions,
 		recording: cfg.Recording.Control, submissions: newSubmissions(cfg.Recording.Control), goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
 	}, limit))
 	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces, retention: cfg.Recording.Retention}

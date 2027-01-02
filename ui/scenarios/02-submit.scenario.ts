@@ -8,6 +8,7 @@ import { deployment } from "./support/manifests";
 import { namePrefix } from "./support/env";
 import { collectErrors, testName, uniqueSuffix } from "./support/page";
 import {
+  addField,
   chooseOperation,
   deleteDeployments,
   editorLines,
@@ -15,7 +16,6 @@ import {
   formField,
   formFieldLabel,
   getObject,
-  manifestForm,
   objectExists,
   openKind,
   openYamlStep,
@@ -307,7 +307,7 @@ test("CRD を送信し、その CR をテンプレートから作成する", asy
   // フォーム: 名前と大きさを変え、スキーマにある color を足して選ぶ。
   await formField(page, "metadata.name").fill(name);
   await formField(page, "spec.size").fill("7");
-  await manifestForm(page).getByLabel("spec にフィールドを足す").selectOption("color");
+  await addField(page, "spec", "color");
   await formField(page, "spec.color").selectOption({ label: "blue" });
   await expect(editorLines(page)).toContainText(/size:\s7/);
   await expect(editorLines(page)).toContainText(/color:\sblue/);
