@@ -6,6 +6,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** 真ん中の、今のステップのソース。 */
 export const readCenter = (page: Page) => page.getByRole("region", { name: "今のステップのソース", exact: true });
 
+/** 真ん中に出した、ブレークポイントで止まったところのソース。 */
+export const stopSource = (page: Page) => page.getByRole("region", { name: "止まったところのソース", exact: true });
+
 /** 横のパネルの「定義」タブの、開いた定義のソース。 */
 export const definitionSource = (page: Page) => page.getByRole("region", { name: "定義のソース", exact: true });
 
@@ -13,7 +16,7 @@ export const definitionSource = (page: Page) => page.getByRole("region", { name:
 export const frameVariables = (page: Page) => page.getByRole("region", { name: "スタックと変数", exact: true });
 
 /** 横のパネルのタブ。 */
-export const sideTab = (page: Page, name: "変数" | "前後のステップ" | "定義") =>
+export const sideTab = (page: Page, name: "変数" | "前後のステップ" | "定義" | "ブレークポイント") =>
   page.getByRole("tablist", { name: "横のパネル" }).getByRole("tab", { name, exact: true });
 
 /** ソースの見出しの、開いている位置（path:line）。 */

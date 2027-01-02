@@ -1,4 +1,5 @@
 import { Button, Code, Group, Stack, Text } from "@mantine/core";
+import type { ReactNode } from "react";
 import { shortFunction } from "../../api/functionName";
 import { formatClock } from "../../api/timestamp";
 import { actionIcons } from "../../ui/icons";
@@ -23,6 +24,7 @@ export function StopSource({
   onWrap,
   onLeave,
   onEnded,
+  notice,
 }: {
   code: StopCode;
   /** 開いた位置の並び。最初は止まったところの関数の位置。 */
@@ -32,6 +34,8 @@ export function StopSource({
   onWrap: (wrap: boolean) => void;
   onLeave: () => void;
   onEnded: () => void;
+  /** コードの上に出す通知（ほかに止まっているコンポーネント）。 */
+  notice: ReactNode;
 }) {
   useStopEnded(code.stop, onEnded);
   return (
@@ -57,11 +61,15 @@ export function StopSource({
           size="compact-sm"
           variant="default"
           onClick={onLeave}
-          title="このステップで読んでいた場所に戻る"
+          title="このステップで読んでいた場所と、開いていたタブに戻る"
         >
           ステップのコードに戻る
         </Button>
       </Group>
+      <Text size="xs" c="dimmed">
+        読んでいるあいだに止まると、止まった行のコードと変数に自動で切り替わります。「ステップのコードに戻る」か「続ける」を押すと、コードは読んでいた場所に戻ります。
+      </Text>
+      {notice}
       <ReadSource
         place="stop"
         component={code.component}

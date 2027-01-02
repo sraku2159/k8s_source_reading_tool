@@ -229,6 +229,12 @@ export function sortedStops(stops: Stops): BreakpointStopped[] {
   return [...stops.values()].sort((a, b) => a.component.localeCompare(b.component));
 }
 
+/** 止まっているコンポーネントを、止まった時刻の順に並べる。同じ時刻なら名前の順。 */
+export function stopsInOrder(stops: Stops): BreakpointStopped[] {
+  const nanos = ({ time }: BreakpointStopped) => (time ? time.seconds * 1_000_000_000n + BigInt(time.nanos) : 0n);
+  return sortedStops(stops).sort((a, b) => Number(nanos(a) - nanos(b)));
+}
+
 /** 止まりを見分けるキー。同じコンポーネントでも、止まり直したらスタックを読み直す。 */
 export function stopKey(stop: BreakpointStopped): string {
   return `${stop.component}\n${stop.goroutine.toString()}\n${stop.time?.seconds.toString() ?? ""}.${stop.time?.nanos ?? ""}`;

@@ -1,6 +1,6 @@
 import { Alert, Anchor, Badge, Box, Button, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
 import { findState } from "../../cluster/componentState";
 import { useComponentStates } from "../../cluster/useComponentStates";
@@ -34,7 +34,7 @@ import { formatClock } from "../../api/timestamp";
 import { initialFrame, withFrame } from "../values/stackView";
 import { StackFrames } from "../values/StackFrames";
 import { useStackViews, type StackViews } from "../values/useStackViews";
-import type { StopCodeControls } from "./stopCode";
+import { stoppedFrame, type StopCodeControls } from "./stopCode";
 import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
@@ -44,7 +44,8 @@ import { FailureAlert } from "../../ui/FailureAlert";
  * モーダルにする（docs/decisions/0023-goal-driven-reading.md の 7）。止まったところのスタックと引数・ローカル変数、
  * 置いたものの一覧はパネルに出し、続きの実行と外すこともパネルでする。
  * 止まったことと動き出したことはイベントで届くので、ほかの画面で止まっても、開けばここに出る。
- * code を渡すと、スタックで選んだ関数のコードをパネルの中でなく本文に出す（読む画面）。views を渡すと、スタックの見方
+ * code を渡すと、スタックで選んだ関数のコードをパネルの中でなく本文に出す（読む画面）。code.opening の止まりは、スタックを読み終えたら、
+ * 止まった行のコードを自動で出す。views を渡すと、スタックの見方
  * （選んだ関数、開いた変数）をタブの外に覚え、タブを移って戻っても残す。
  */
 export function BreakpointTools({ code, views }: { code?: StopCodeControls; views?: StackViews }) {
@@ -158,7 +159,7 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
     controls.update((view) => withFrame(view, index));
     const frame = frames[index];
     if (!frame || framePlace(frame) !== "file") {
-      code?.leave(key);
+      code?.close(key);
       return;
     }
     code?.show({
@@ -171,6 +172,21 @@ function StopItem({ stop, breakpoints, onResume, code, views }: StopProps & { st
       line: Number(frame.line),
     });
   };
+  // 自動で開く止まりなら、スタックを読み終えたところで、止まった行のある関数を選ぶ。
+  const ready = code?.opening === key && stack.state !== "loading";
+  const openStopped = useEffectEvent(() => {
+    const index = stoppedFrame(frames);
+    if (index === undefined) {
+      code?.openFailed();
+    } else {
+      select(index);
+    }
+  });
+  useEffect(() => {
+    if (ready) {
+      openStopped();
+    }
+  }, [ready]);
   return (
     <Paper
       component="li"
