@@ -12,8 +12,8 @@
 #
 # バージョンは mise.toml と合わせる。
 
-ARG GO_VERSION=1.27.4
-ARG NODE_VERSION=26.13.1
+ARG GO_VERSION=1.27.5
+ARG NODE_VERSION=26.15.1
 ARG MISE_VERSION=2026.11.14
 ARG DEBIAN=trixie
 # gopls のバージョン（docs/experiments/0006 で測ったバージョン）。ビルドには Go 1.27 以上が要る。

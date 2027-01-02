@@ -3,4 +3,4 @@
 // 直下のモジュールに含まれると `go vet ./...` や `go test ./...` がそれをビルドしようとする。
 module github.com/sraku2159/k8s_source_reading_tool/ui
 
-go 1.27.4
+go 1.27.5
