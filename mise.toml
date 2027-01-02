@@ -4,8 +4,8 @@
 min_version = "2026.11.14"
 
 [tools]
-go = "1.27.4"
-node = "26.13.1"
+go = "1.27.5"
+node = "26.15.1"
 # .proto の検査と生成（docs/decisions/0010-agent-api.md の「決めたこと」の1、buf.yaml と buf.gen.yaml）。
 buf = "1.76.0"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
