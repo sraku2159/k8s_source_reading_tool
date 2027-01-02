@@ -30,7 +30,7 @@ jobs:
       id-token: write
     steps:
       # スキルは PR とベースブランチの merge-base からの差分を読むので、履歴をすべて取る。
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -76,7 +76,7 @@ jobs:
       # claude-code-action は最初の result メッセージで実行を打ち切る。サブタスクがバックグラウンドで動くと、
       # 「サブタスクを待っている」という result で終わってしまうので、バックグラウンドの実行を止める。
       - id: claude
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
