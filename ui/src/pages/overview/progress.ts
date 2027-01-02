@@ -9,7 +9,7 @@ const statusLabels: Record<string, string> = { started: "実行中", succeeded: 
 const stepLabels: Record<string, string> = {
   "create-boxes": "コンテナの用意",
   "destroy-boxes": "コンテナの片付け",
-  "resolve-source": "ソースのコミットの確認",
+  "resolve-source": "ソースのダウンロードとコミットの確認",
   "read-dependency": "依存するバージョンの読み取り",
   "fetch-source": "ソースの取り出し",
   "go-version": "Go のバージョンの決定",

@@ -54,7 +54,7 @@ func tagsOf(refs map[string]string) []domain.SourceTag {
 //   - spec の名前のブランチかタグが、リモートと手元で同じものを指している。
 //   - リリースのタグが手元にあり、リモートに聞けなかった。リリースのタグは動かさない約束なので、手元のものを使う
 //     （domain.SourceSpec.Fixed）。ブランチは古いことがあるので、取り込みに進み、つながらないエラーを出す。
-func upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string) bool {
+func (f *Fetcher) upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string) bool {
 	if !isDir(dir) {
 		return false
 	}
@@ -69,8 +69,10 @@ func upToDate(ctx context.Context, spec domain.SourceSpec, location, dir string)
 	}
 	asking, cancel := context.WithTimeout(ctx, remoteRefsTimeout)
 	defer cancel()
+	f.running("ls-remote", location)
 	remote, err := gitrepo.RemoteRefs(asking, location)
 	if err != nil {
+		f.output(domain.CommandOutput{Text: err.Error()})
 		return have && !gitrepo.IsMissingRepository(err)
 	}
 	return sameRefs(spec.Ref, local, remote)

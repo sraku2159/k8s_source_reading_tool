@@ -71,6 +71,9 @@ const (
 	// ClusterServiceGetStatusProcedure is the fully-qualified name of the ClusterService's GetStatus
 	// RPC.
 	ClusterServiceGetStatusProcedure = "/kaidoku.ui.v1.ClusterService/GetStatus"
+	// ClusterServiceGetOperationLogProcedure is the fully-qualified name of the ClusterService's
+	// GetOperationLog RPC.
+	ClusterServiceGetOperationLogProcedure = "/kaidoku.ui.v1.ClusterService/GetOperationLog"
 	// ClusterServiceListComponentsProcedure is the fully-qualified name of the ClusterService's
 	// ListComponents RPC.
 	ClusterServiceListComponentsProcedure = "/kaidoku.ui.v1.ClusterService/ListComponents"
@@ -301,6 +304,10 @@ const (
 type ClusterServiceClient interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの手順と、それまでの
+	// ログが読める。UI は、操作が進行中のあいだ、この RPC を繰り返し呼ぶ。ストリームにしないのは、開いているタブごとに接続を1本
+	// 使い続けて、ブラウザの同時接続数の上限に達するのを避けるため。
+	GetOperationLog(context.Context, *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error)
 	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
 	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
 	ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error)
@@ -347,6 +354,12 @@ func NewClusterServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+ClusterServiceGetStatusProcedure,
 			connect.WithSchema(clusterServiceMethods.ByName("GetStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		getOperationLog: connect.NewClient[v1.GetOperationLogRequest, v1.GetOperationLogResponse](
+			httpClient,
+			baseURL+ClusterServiceGetOperationLogProcedure,
+			connect.WithSchema(clusterServiceMethods.ByName("GetOperationLog")),
 			connect.WithClientOptions(opts...),
 		),
 		listComponents: connect.NewClient[v1.ListComponentsRequest, v1.ListComponentsResponse](
@@ -409,6 +422,7 @@ func NewClusterServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 // clusterServiceClient implements ClusterServiceClient.
 type clusterServiceClient struct {
 	getStatus            *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	getOperationLog      *connect.Client[v1.GetOperationLogRequest, v1.GetOperationLogResponse]
 	listComponents       *connect.Client[v1.ListComponentsRequest, v1.ListComponentsResponse]
 	listSources          *connect.Client[v1.ListSourcesRequest, v1.ListSourcesResponse]
 	getComponentSettings *connect.Client[v1.GetComponentSettingsRequest, v1.GetComponentSettingsResponse]
@@ -423,6 +437,11 @@ type clusterServiceClient struct {
 // GetStatus calls kaidoku.ui.v1.ClusterService.GetStatus.
 func (c *clusterServiceClient) GetStatus(ctx context.Context, req *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
 	return c.getStatus.CallUnary(ctx, req)
+}
+
+// GetOperationLog calls kaidoku.ui.v1.ClusterService.GetOperationLog.
+func (c *clusterServiceClient) GetOperationLog(ctx context.Context, req *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error) {
+	return c.getOperationLog.CallUnary(ctx, req)
 }
 
 // ListComponents calls kaidoku.ui.v1.ClusterService.ListComponents.
@@ -474,6 +493,10 @@ func (c *clusterServiceClient) ResetData(ctx context.Context, req *connect.Reque
 type ClusterServiceHandler interface {
 	// GetStatus は、すべてのコンポーネントの今の状態を、起動の順に返す。全体図を開いたときに使う。
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// GetOperationLog は、最後に始めたクラスタの操作の、いまの手順とログを返す。操作の途中で画面を開き直しても、いまの手順と、それまでの
+	// ログが読める。UI は、操作が進行中のあいだ、この RPC を繰り返し呼ぶ。ストリームにしないのは、開いているタブごとに接続を1本
+	// 使い続けて、ブラウザの同時接続数の上限に達するのを避けるため。
+	GetOperationLog(context.Context, *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error)
 	// ListComponents は、全体図に描くコンポーネントと、そのつながりを、定義の順に返す。定義だけで足したコンポーネントも
 	// ここに出る（要件の「拡張性の受入条件」）。クラスタを起動していなくても返す。
 	ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error)
@@ -516,6 +539,12 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 		ClusterServiceGetStatusProcedure,
 		svc.GetStatus,
 		connect.WithSchema(clusterServiceMethods.ByName("GetStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clusterServiceGetOperationLogHandler := connect.NewUnaryHandler(
+		ClusterServiceGetOperationLogProcedure,
+		svc.GetOperationLog,
+		connect.WithSchema(clusterServiceMethods.ByName("GetOperationLog")),
 		connect.WithHandlerOptions(opts...),
 	)
 	clusterServiceListComponentsHandler := connect.NewUnaryHandler(
@@ -576,6 +605,8 @@ func NewClusterServiceHandler(svc ClusterServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case ClusterServiceGetStatusProcedure:
 			clusterServiceGetStatusHandler.ServeHTTP(w, r)
+		case ClusterServiceGetOperationLogProcedure:
+			clusterServiceGetOperationLogHandler.ServeHTTP(w, r)
 		case ClusterServiceListComponentsProcedure:
 			clusterServiceListComponentsHandler.ServeHTTP(w, r)
 		case ClusterServiceListSourcesProcedure:
@@ -605,6 +636,10 @@ type UnimplementedClusterServiceHandler struct{}
 
 func (UnimplementedClusterServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.GetStatus is not implemented"))
+}
+
+func (UnimplementedClusterServiceHandler) GetOperationLog(context.Context, *connect.Request[v1.GetOperationLogRequest]) (*connect.Response[v1.GetOperationLogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ClusterService.GetOperationLog is not implemented"))
 }
 
 func (UnimplementedClusterServiceHandler) ListComponents(context.Context, *connect.Request[v1.ListComponentsRequest]) (*connect.Response[v1.ListComponentsResponse], error) {
