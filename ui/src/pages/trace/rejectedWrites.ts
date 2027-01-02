@@ -30,8 +30,15 @@ interface Link {
  *
  * 断られた書き込みにだけつながる、kube-apiserver の前の処理（requestKinds）も除く。受け取りとデコードは、kube-apiserver の中で
  * やり直した書き込みにもつながるときは残す。
+ *
+ * admission plugin が検証の前に断った更新も、記録では同じ形になるので除かれる。
+ *
+ * links は、記録の途中なら undefined。関連付けがまだ決まっていないので、断られたことがステップの値で分かる書き込みだけを返す。
  */
-export function rejectedWrites(steps: readonly Step[], links: readonly Link[]): ReadonlySet<string> {
+export function rejectedWrites(steps: readonly Step[], links: readonly Link[] | undefined): ReadonlySet<string> {
+  if (links === undefined) {
+    return new Set(steps.filter(wasRejected).map((s) => s.id));
+  }
   const next = nextSteps(links);
   const isRequest = (s: Step) => requestKinds.has(s.kind ?? "");
   const receives = new Set(steps.filter((s) => s.kind === "etcd-receive").map((s) => s.id));
@@ -41,11 +48,14 @@ export function rejectedWrites(steps: readonly Step[], links: readonly Link[]): 
   const isStaleUpdate = (s: Step) => s.kind === "apiserver-admit" && s.extracted?.operation === "UPDATE";
   const isRefused = (s: Step) => isRequest(s) && !next.has(s.id) && (isRetried(s) || isStaleUpdate(s));
 
-  const rejected = new Set(steps.filter((s) => s.extracted?.succeeded === "false" || isRefused(s)).map((s) => s.id));
+  const rejected = new Set(steps.filter((s) => wasRejected(s) || isRefused(s)).map((s) => s.id));
   const received = links.filter((l) => rejected.has(l.to) && receives.has(l.from)).map((l) => l.from);
   const requests = steps.filter((s) => isRequest(s)).map((s) => s.id);
   return new Set([...withStepsLeadingOnlyTo(rejected, requests, next), ...received]);
 }
+
+/** etcd が断ったことが、取り出した値で分かるステップか。 */
+const wasRejected = (s: Step) => s.extracted?.succeeded === "false";
 
 /** ステップの ID ごとの、関連付けでつながる先のステップの ID。つながる先のないステップは入れない。 */
 function nextSteps(links: readonly Link[]): ReadonlyMap<string, readonly string[]> {

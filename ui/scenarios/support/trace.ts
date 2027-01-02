@@ -174,7 +174,7 @@ export const notComparedKinds: ReadonlySet<string> = new Set([
 function comparableSteps(trace: TraceJson): StepJson[] {
   const unrelated = new Set(trace.result?.unrelated ?? []);
   const uncorrelated = new Set(trace.result?.uncorrelated ?? []);
-  const rejected = rejectedWrites(trace.steps ?? [], trace.result?.links ?? []);
+  const rejected = rejectedWrites(trace.steps ?? [], trace.result && (trace.result.links ?? []));
   return (trace.steps ?? []).filter((s) => !unrelated.has(s.id) && !uncorrelated.has(s.id) && !rejected.has(s.id));
 }
 

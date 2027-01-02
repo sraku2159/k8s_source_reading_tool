@@ -328,6 +328,12 @@ describe("compareTraces", () => {
     expect(c.excluded).toEqual({ a: 0, b: 4 });
   });
 
+  it("compares the request steps of a trace that is still being recorded and has no links yet", () => {
+    const { steps } = request("u1", updateKinds.slice(0, 3), { operation: "UPDATE" }, 1n);
+    const a = create(TraceSchema, { id: "a", steps });
+    expect(compareTraces(a, a).excluded).toEqual({ a: 0, b: 0 });
+  });
+
   it("does not compare the attempts that kube-apiserver retried when its writes to etcd are not observed", () => {
     // v1.31 以前には apiserver-etcd-write のステップがない。断られた回のあと、同じ goroutine で admission からやり直した。
     const kinds = updateKinds.slice(2, 5);

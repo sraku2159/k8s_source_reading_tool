@@ -111,7 +111,7 @@ describe("TraceComparePage", () => {
     ]);
     expect(
       screen.getByText(
-        /関係しない処理、関連付けられなかった処理、ほかの書き込みと重なって etcd か kube-apiserver が断った書き込み（A 1 件、B 1 件）は比べません/,
+        /関係しない処理、関連付けられなかった処理、etcd か kube-apiserver が断った書き込み（A 1 件、B 1 件）は比べません/,
       ),
     ).toBeTruthy();
 

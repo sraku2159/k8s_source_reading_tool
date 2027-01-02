@@ -85,7 +85,7 @@ export interface TraceComparison {
  * 比べる。取りこぼしたイベントの数（Trace.losses）はステップではないので比べない。
  */
 function comparableRows(trace: Trace): StepRow[] {
-  const rejected = rejectedWrites(trace.steps, trace.result?.links ?? []);
+  const rejected = rejectedWrites(trace.steps, trace.result?.links);
   return buildTraceView(trace).rows.filter((row) => !rejected.has(row.step.id));
 }
 
