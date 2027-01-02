@@ -53,6 +53,7 @@ import type { TraceOutlet } from "./trace/traceOutlet";
 import { endOf, recordingEnded, useRecording, type RecordingStatus } from "./trace/useRecording";
 import { RetentionNote } from "./trace/RetentionNote";
 import { useTrace } from "./trace/useTrace";
+import { createPreference, usePreference } from "../ui/preference";
 import { belowGoalBar, goalBarHeight, headerHeight } from "../ui/chrome";
 import { FailureAlert } from "../ui/FailureAlert";
 import { TraceFailure } from "./trace/TraceFailure";
@@ -61,7 +62,7 @@ import { TraceFailure } from "./trace/TraceFailure";
  * 1つのトレース。コンポーネントをまたいだ処理のステップを処理の流れの順に並べ、workqueue で1回の処理にまとまった
  * ステップと、繰り返したステップの回数を示し、最後に関連付けられなかった処理を出す。記録の途中は、加わった
  * ステップを足していく。子のページ（ステップ）も表示し、読んだトレースを子のページに渡す（TraceOutlet）。
- * ステップを開いているときは、広い画面ではトレースとステップを左右に並べる。
+ * ステップを開いているときは、広い画面ではトレースとステップを左右に並べ、ステップの幅を広げられる。
  * 起動の記録では、起動がどう終わったかと、コンポーネントごとの最後のステップを先に出し、すべてのステップを1つの一覧に並べる。
  * 送信したデータに関係しない処理はデフォルトで隠し、URL の unrelated=show で出す（リンクで同じ表示を渡せるように）。
  * 記録の途中は記録の状態を読み、記録が終わったら取り直して、関連付けと関係しない処理の分け方を出す。最後に終わった記録なら、
@@ -91,6 +92,12 @@ const stepPaneStyle: CSSProperties = {
   maxHeight: `calc(100dvh - ${headerHeight + goalBarHeight}px - 2 * var(--mantine-spacing-md))`,
   overflowY: "auto",
 };
+
+/** 右に並べたステップの幅を広げるか。ブラウザに残し、次に開いたときも同じ幅にする。 */
+const wideStepPreference = createPreference<boolean>("kaidoku-dev-trace-step-wide", {
+  parse: (raw) => raw === "true",
+  format: String,
+});
 
 /** 保存し終えていないトレースを取り直す間隔（ミリ秒）。バックエンドが保存を試す間隔（usecase の unfinishedRetryInterval）に合わせる。 */
 const leftReloadMs = 30_000;
@@ -123,6 +130,7 @@ function TraceBody({ traceId }: { traceId: string }) {
     const timer = setInterval(onEnded, leftReloadMs);
     return () => clearInterval(timer);
   }, [ended]);
+  const [wideStep, setWideStep] = usePreference(wideStepPreference);
   const step = useOutlet({ trace } satisfies TraceOutlet);
   const summary = (
     <TraceSummary
@@ -139,8 +147,20 @@ function TraceBody({ traceId }: { traceId: string }) {
   }
   return (
     <Grid gap="md" align="flex-start">
-      <Grid.Col span={{ base: 12, lg: 6 }}>{summary}</Grid.Col>
-      <Grid.Col span={{ base: 12, lg: 6 }} style={stepPaneStyle}>
+      <Grid.Col span={{ base: 12, lg: wideStep ? 4 : 6 }}>{summary}</Grid.Col>
+      <Grid.Col span={{ base: 12, lg: wideStep ? 8 : 6 }} className="kd-step-pane" style={stepPaneStyle}>
+        {/* 狭い画面では上下に並び、幅はいつもいっぱいなので、ボタンを出さない。 */}
+        <Group justify="flex-end" pb={4} visibleFrom="lg">
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="neutral"
+            leftSection={<Glyph icon={wideStep ? actionIcons.unwiden : actionIcons.widen} size="small" />}
+            onClick={() => setWideStep(!wideStep)}
+          >
+            {wideStep ? "ステップの幅を元に戻す" : "ステップの幅を広げる"}
+          </Button>
+        </Group>
         {step}
       </Grid.Col>
     </Grid>

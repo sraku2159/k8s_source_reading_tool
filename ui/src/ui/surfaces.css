@@ -39,6 +39,38 @@
     --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
   }
 
+  /* 画面いっぱいに広げたペイン（expandedPane.tsx）。ヘッダーと左のメニュー（z-index は 100）より前、モーダル（200）より
+     後ろに出す。高さと余白は、部品がインラインのスタイルで持つことがあるので !important で上書きする。 */
+  [data-kd-expanded] {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    height: auto !important;
+    padding: var(--mantine-spacing-md) !important;
+    border: 0;
+    border-radius: 0;
+    overflow: auto;
+    background-color: var(--kd-surface-app);
+  }
+
+  /* 後ろのページは動かさない。 */
+  html:has([data-kd-expanded]) {
+    overflow: hidden;
+  }
+
+  /* position: sticky の要素の中で広げたペインは、その要素と同じ重なりの順になり、メニューの後ろに隠れる。要素ごと前に出す。 */
+  .kd-step-pane:has([data-kd-expanded]) {
+    z-index: 150;
+  }
+
+  /* SourcePane の上の操作の行。広げたペインをスクロールしても、元の大きさに戻すボタンが見えるようにする。 */
+  [data-kd-expanded] .kd-pane-tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--kd-surface-app);
+  }
+
   /* 部品の一覧（ThemeScope）の明るい色の範囲。Mantine の Code の背景は、暗い色の画面では祖先の属性の規則
      （:where([data-mantine-color-scheme='dark']) .部品）で暗い灰色になり、範囲の明るい文字の色と合わず読めない。
      Code の背景は --code-bg を先に見るので、明るい色の範囲ではそれを明るい灰色にする。 */

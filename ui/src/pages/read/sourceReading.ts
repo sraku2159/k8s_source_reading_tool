@@ -87,6 +87,13 @@ export function currentLineSpan(line: number, lineCount: number): LineSpan {
   return { startLineNumber: n, startColumn: 1, endLineNumber: n, endColumn: 1 };
 }
 
+/** 見えている行の範囲（上から順）の、真ん中の行。1行も見えていなければ undefined。 */
+export function middleLine(ranges: readonly Pick<LineSpan, "startLineNumber" | "endLineNumber">[]): number | undefined {
+  const first = ranges.at(0);
+  const last = ranges.at(-1);
+  return first && last ? Math.round((first.startLineNumber + last.endLineNumber) / 2) : undefined;
+}
+
 /** Monaco のエディタの言語。.go のファイルは Go の色付けにし、ほかは色を付けない。 */
 export function editorLanguage(path: string): "go" | "plaintext" {
   return path.endsWith(".go") ? "go" : "plaintext";
@@ -137,11 +144,17 @@ export function editorReadOnly(editable: boolean) {
 }
 
 /**
- * 読む画面のソースの Monaco Editor の見せ方（モデルは呼ぶ側が渡す）。wrap は長い行を折り返すか、editable は
- * 書き換えられるか。Monaco の IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま
+ * 読む画面のソースの Monaco Editor の見せ方（モデルは呼ぶ側が渡す）。fontSize は文字の大きさ（px）、wrap は長い行を
+ * 折り返すか、editable は書き換えられるか。Monaco の IStandaloneEditorConstructionOptions の一部と同じ形にしてあり、そのまま
  * editor.create に渡せる。
  */
-export function sourceEditorOptions(path: string, fontFamily: string, wrap: boolean, editable: boolean) {
+export function sourceEditorOptions(
+  path: string,
+  fontFamily: string,
+  fontSize: number,
+  wrap: boolean,
+  editable: boolean,
+) {
   return {
     ...editorReadOnly(editable),
     ariaLabel: `${path} のソース`,
@@ -158,5 +171,6 @@ export function sourceEditorOptions(path: string, fontFamily: string, wrap: bool
     // gopls の語の種類（semanticTokens.ts）で、変数や関数などに色を付ける。色はテーマの rules（editorTheme.ts）。
     "semanticHighlighting.enabled": true,
     fontFamily,
+    fontSize,
   } as const;
 }
