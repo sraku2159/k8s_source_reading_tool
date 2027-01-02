@@ -5,6 +5,7 @@ K8s解読室の執筆者が Kubernetes のソースコードを読むための�
 - 要件と受入条件: [docs/requirements.md](docs/requirements.md)
 - 作業の進め方: [docs/development/workflow.md](docs/development/workflow.md)
 - レビューの流れ: [docs/development/review.md](docs/development/review.md)
+- 依存の更新: [docs/development/dependencies.md](docs/development/dependencies.md)
 
 ## 使い方（フェーズ1）
 
