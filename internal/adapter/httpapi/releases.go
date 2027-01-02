@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -18,6 +19,8 @@ import (
 // Releases は、ソースごとの正式リリースの一覧を返す（usecase.ReleaseList が満たす、#987）。
 type Releases interface {
 	List(ctx context.Context, refresh bool) ([]usecase.SourceReleases, error)
+	// Interval は、確かめ直すまでの時間。
+	Interval() time.Duration
 }
 
 var _ Releases = (*usecase.ReleaseList)(nil)
@@ -40,7 +43,7 @@ func (s releaseService) ListReleases(ctx context.Context, req *connect.Request[u
 	}
 	return connect.NewResponse(&uiv1.ListReleasesResponse{
 		Sources:       commonproto.Map(list, sourceReleasesToProto),
-		CheckInterval: durationpb.New(usecase.ReleaseCheckInterval),
+		CheckInterval: durationpb.New(s.releases.Interval()),
 	}), nil
 }
 

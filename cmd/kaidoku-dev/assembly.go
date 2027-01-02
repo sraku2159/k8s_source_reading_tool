@@ -34,7 +34,7 @@ type sharedParts struct {
 
 // newSharedParts は、登録された実装から sharedParts を選ぶ。edits は、書き換えたソースの保存先（clusterParts.edits）。
 func newSharedParts(env Env, opts options, edits port.SourceEdits) (sharedParts, error) {
-	s := sharedParts{detailed: usecase.NewDetailedFunctions()}
+	s := sharedParts{detailed: usecase.NewDetailedFunctionsWithLimit(env.Numbers.CaptureLimit)}
 	var err error
 	if s.traces, err = traceStores.Select(env, opts.use); err != nil {
 		return sharedParts{}, err
@@ -97,7 +97,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 	if err != nil {
 		return appFeatures{}, err
 	}
-	snapshots, err := newSnapshotAPI(opts, parts.cluster, shared, recording.api.Control, log)
+	snapshots, err := newSnapshotAPI(opts, parts.cluster, shared, recording.api.Control, env.Numbers.CaptureBudget, log)
 	if err != nil {
 		return appFeatures{}, err
 	}
@@ -106,7 +106,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 		closers = append(closers, followBreakpoints(ctx, breakpoints, parts.cluster))
 	}
 	// 見張りは、戻る前に起動し直しを始めうるので、起動する前にアタッチするもの（parts.attach）を入れてから始める。
-	watchingLeader, err := watchLeaderLoss(ctx, parts.cluster, parts.catalog, env.Definitions, parts.runtime, recording.api.Control, log)
+	watchingLeader, err := watchLeaderLoss(ctx, parts.cluster, parts.catalog, env.Definitions, parts.runtime, recording.api.Control, env.Numbers.RestartLimit, log)
 	if err != nil {
 		return appFeatures{}, err
 	}
@@ -147,7 +147,7 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 			Releases:    releases,
 			Disk:        disk,
 
-			ToolSettings: httpapi.ToolSettingsConfig{Retention: recording.retention, GitHubToken: env.GitHubToken},
+			ToolSettings: httpapi.ToolSettingsConfig{Retention: recording.retention, GitHubToken: env.GitHubToken, Numbers: env.Numbers},
 
 			Events: httpapi.EventConfig{Handler: parts.events, Publisher: parts.events},
 		},

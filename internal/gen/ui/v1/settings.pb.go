@@ -144,6 +144,79 @@ func (GitHubTokenSource) EnumDescriptor() ([]byte, []int) {
 	return file_ui_v1_settings_proto_rawDescGZIP(), []int{1}
 }
 
+// NumberSettingId は、整数1つで決まる設定（usecase.NumberSettingID）。単位は、それぞれの説明のとおり。
+type NumberSettingId int32
+
+const (
+	// 知らせない。サーバーは返さない。
+	NumberSettingId_NUMBER_SETTING_ID_UNSPECIFIED NumberSettingId = 0
+	// QUIET_PERIOD は、新しいステップが届かなくなってから、記録を終えるまでの秒数。次に始める記録から使う。
+	NumberSettingId_NUMBER_SETTING_ID_QUIET_PERIOD NumberSettingId = 1
+	// MAX_DURATION は、記録の長さの上限の分数。次に始める記録から使う。
+	NumberSettingId_NUMBER_SETTING_ID_MAX_DURATION NumberSettingId = 2
+	// CAPTURE_BUDGET は、コンポーネントごとに残すスナップショットの大きさの上限の GiB。次に始める記録から使う。
+	NumberSettingId_NUMBER_SETTING_ID_CAPTURE_BUDGET NumberSettingId = 3
+	// CAPTURE_LIMIT は、詳しく記録する関数を足すときの、スナップショットを取る回数の初めの値。
+	NumberSettingId_NUMBER_SETTING_ID_CAPTURE_LIMIT NumberSettingId = 4
+	// OVERHEAD_RUNS は、追跡のオーバーヘッドを測るときに送る回数の初めの値。
+	NumberSettingId_NUMBER_SETTING_ID_OVERHEAD_RUNS NumberSettingId = 5
+	// RELEASE_INTERVAL は、正式リリースのタグを確かめ直すまでの時間数。
+	NumberSettingId_NUMBER_SETTING_ID_RELEASE_INTERVAL NumberSettingId = 6
+	// RESTART_LIMIT は、リーダーを失ったコンポーネントを、1分のあいだに起動し直す回数の上限。0 なら起動し直さない。
+	NumberSettingId_NUMBER_SETTING_ID_RESTART_LIMIT NumberSettingId = 7
+)
+
+// Enum value maps for NumberSettingId.
+var (
+	NumberSettingId_name = map[int32]string{
+		0: "NUMBER_SETTING_ID_UNSPECIFIED",
+		1: "NUMBER_SETTING_ID_QUIET_PERIOD",
+		2: "NUMBER_SETTING_ID_MAX_DURATION",
+		3: "NUMBER_SETTING_ID_CAPTURE_BUDGET",
+		4: "NUMBER_SETTING_ID_CAPTURE_LIMIT",
+		5: "NUMBER_SETTING_ID_OVERHEAD_RUNS",
+		6: "NUMBER_SETTING_ID_RELEASE_INTERVAL",
+		7: "NUMBER_SETTING_ID_RESTART_LIMIT",
+	}
+	NumberSettingId_value = map[string]int32{
+		"NUMBER_SETTING_ID_UNSPECIFIED":      0,
+		"NUMBER_SETTING_ID_QUIET_PERIOD":     1,
+		"NUMBER_SETTING_ID_MAX_DURATION":     2,
+		"NUMBER_SETTING_ID_CAPTURE_BUDGET":   3,
+		"NUMBER_SETTING_ID_CAPTURE_LIMIT":    4,
+		"NUMBER_SETTING_ID_OVERHEAD_RUNS":    5,
+		"NUMBER_SETTING_ID_RELEASE_INTERVAL": 6,
+		"NUMBER_SETTING_ID_RESTART_LIMIT":    7,
+	}
+)
+
+func (x NumberSettingId) Enum() *NumberSettingId {
+	p := new(NumberSettingId)
+	*p = x
+	return p
+}
+
+func (x NumberSettingId) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NumberSettingId) Descriptor() protoreflect.EnumDescriptor {
+	return file_ui_v1_settings_proto_enumTypes[2].Descriptor()
+}
+
+func (NumberSettingId) Type() protoreflect.EnumType {
+	return &file_ui_v1_settings_proto_enumTypes[2]
+}
+
+func (x NumberSettingId) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NumberSettingId.Descriptor instead.
+func (NumberSettingId) EnumDescriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{2}
+}
+
 type GetToolSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -184,6 +257,10 @@ type GetToolSettingsResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	TraceRetention *TraceRetentionSetting `protobuf:"bytes,1,opt,name=trace_retention,json=traceRetention,proto3" json:"trace_retention,omitempty"`
 	GithubToken    *GitHubTokenSetting    `protobuf:"bytes,2,opt,name=github_token,json=githubToken,proto3" json:"github_token,omitempty"`
+	// numbers は、整数1つで決まる設定のすべて。NumberSettingId の順。
+	Numbers []*NumberSetting `protobuf:"bytes,3,rep,name=numbers,proto3" json:"numbers,omitempty"`
+	// numbers_problem は、保存した設定を読めず、numbers がデフォルトのままで変えられない理由。読めていれば空。
+	NumbersProblem string `protobuf:"bytes,4,opt,name=numbers_problem,json=numbersProblem,proto3" json:"numbers_problem,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -230,6 +307,20 @@ func (x *GetToolSettingsResponse) GetGithubToken() *GitHubTokenSetting {
 		return x.GithubToken
 	}
 	return nil
+}
+
+func (x *GetToolSettingsResponse) GetNumbers() []*NumberSetting {
+	if x != nil {
+		return x.Numbers
+	}
+	return nil
+}
+
+func (x *GetToolSettingsResponse) GetNumbersProblem() string {
+	if x != nil {
+		return x.NumbersProblem
+	}
+	return ""
 }
 
 // TraceRetentionSetting は、使わなくなったバージョンのトレースを残す時間の設定（usecase.TraceRetentionSetting）。
@@ -942,15 +1033,193 @@ func (x *CheckGitHubTokenResponse) GetProblem() string {
 	return ""
 }
 
+// NumberSetting は、整数の設定1つの、いまの状態（usecase.NumberSetting）。
+type NumberSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    NumberSettingId        `protobuf:"varint,1,opt,name=id,proto3,enum=kaidoku.ui.v1.NumberSettingId" json:"id,omitempty"`
+	Value int32                  `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
+	// saved は、画面で保存した値を使っていること。false なら、デフォルトを使っている。
+	Saved        bool  `protobuf:"varint,3,opt,name=saved,proto3" json:"saved,omitempty"`
+	DefaultValue int32 `protobuf:"varint,4,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
+	// min と max は、保存できる値の範囲（両端を含む）。
+	Min           int32 `protobuf:"varint,5,opt,name=min,proto3" json:"min,omitempty"`
+	Max           int32 `protobuf:"varint,6,opt,name=max,proto3" json:"max,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NumberSetting) Reset() {
+	*x = NumberSetting{}
+	mi := &file_ui_v1_settings_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumberSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumberSetting) ProtoMessage() {}
+
+func (x *NumberSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumberSetting.ProtoReflect.Descriptor instead.
+func (*NumberSetting) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *NumberSetting) GetId() NumberSettingId {
+	if x != nil {
+		return x.Id
+	}
+	return NumberSettingId_NUMBER_SETTING_ID_UNSPECIFIED
+}
+
+func (x *NumberSetting) GetValue() int32 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *NumberSetting) GetSaved() bool {
+	if x != nil {
+		return x.Saved
+	}
+	return false
+}
+
+func (x *NumberSetting) GetDefaultValue() int32 {
+	if x != nil {
+		return x.DefaultValue
+	}
+	return 0
+}
+
+func (x *NumberSetting) GetMin() int32 {
+	if x != nil {
+		return x.Min
+	}
+	return 0
+}
+
+func (x *NumberSetting) GetMax() int32 {
+	if x != nil {
+		return x.Max
+	}
+	return 0
+}
+
+type SetNumberSettingRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    NumberSettingId        `protobuf:"varint,1,opt,name=id,proto3,enum=kaidoku.ui.v1.NumberSettingId" json:"id,omitempty"`
+	// value は、変えたあとの値。載せなければ、保存した値をやめてデフォルトに戻す。
+	Value         *int32 `protobuf:"varint,2,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetNumberSettingRequest) Reset() {
+	*x = SetNumberSettingRequest{}
+	mi := &file_ui_v1_settings_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNumberSettingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNumberSettingRequest) ProtoMessage() {}
+
+func (x *SetNumberSettingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNumberSettingRequest.ProtoReflect.Descriptor instead.
+func (*SetNumberSettingRequest) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SetNumberSettingRequest) GetId() NumberSettingId {
+	if x != nil {
+		return x.Id
+	}
+	return NumberSettingId_NUMBER_SETTING_ID_UNSPECIFIED
+}
+
+func (x *SetNumberSettingRequest) GetValue() int32 {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return 0
+}
+
+type SetNumberSettingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetNumberSettingResponse) Reset() {
+	*x = SetNumberSettingResponse{}
+	mi := &file_ui_v1_settings_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNumberSettingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNumberSettingResponse) ProtoMessage() {}
+
+func (x *SetNumberSettingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ui_v1_settings_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNumberSettingResponse.ProtoReflect.Descriptor instead.
+func (*SetNumberSettingResponse) Descriptor() ([]byte, []int) {
+	return file_ui_v1_settings_proto_rawDescGZIP(), []int{17}
+}
+
 var File_ui_v1_settings_proto protoreflect.FileDescriptor
 
 const file_ui_v1_settings_proto_rawDesc = "" +
 	"\n" +
 	"\x14ui/v1/settings.proto\x12\rkaidoku.ui.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x0eui/v1/ui.proto\"\x18\n" +
-	"\x16GetToolSettingsRequest\"\xae\x01\n" +
+	"\x16GetToolSettingsRequest\"\x8f\x02\n" +
 	"\x17GetToolSettingsResponse\x12M\n" +
 	"\x0ftrace_retention\x18\x01 \x01(\v2$.kaidoku.ui.v1.TraceRetentionSettingR\x0etraceRetention\x12D\n" +
-	"\fgithub_token\x18\x02 \x01(\v2!.kaidoku.ui.v1.GitHubTokenSettingR\vgithubToken\"\xea\x02\n" +
+	"\fgithub_token\x18\x02 \x01(\v2!.kaidoku.ui.v1.GitHubTokenSettingR\vgithubToken\x126\n" +
+	"\anumbers\x18\x03 \x03(\v2\x1c.kaidoku.ui.v1.NumberSettingR\anumbers\x12'\n" +
+	"\x0fnumbers_problem\x18\x04 \x01(\tR\x0enumbersProblem\"\xea\x02\n" +
 	"\x15TraceRetentionSetting\x12/\n" +
 	"\x05after\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x05after\x12;\n" +
 	"\x06source\x18\x02 \x01(\x0e2#.kaidoku.ui.v1.TraceRetentionSourceR\x06source\x12/\n" +
@@ -992,7 +1261,19 @@ const file_ui_v1_settings_proto_rawDesc = "" +
 	"\brejected\x18\x01 \x01(\bR\brejected\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x16\n" +
 	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x18\n" +
-	"\aproblem\x18\x04 \x01(\tR\aproblem*\xce\x01\n" +
+	"\aproblem\x18\x04 \x01(\tR\aproblem\"\xb4\x01\n" +
+	"\rNumberSetting\x12.\n" +
+	"\x02id\x18\x01 \x01(\x0e2\x1e.kaidoku.ui.v1.NumberSettingIdR\x02id\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value\x12\x14\n" +
+	"\x05saved\x18\x03 \x01(\bR\x05saved\x12#\n" +
+	"\rdefault_value\x18\x04 \x01(\x05R\fdefaultValue\x12\x10\n" +
+	"\x03min\x18\x05 \x01(\x05R\x03min\x12\x10\n" +
+	"\x03max\x18\x06 \x01(\x05R\x03max\"n\n" +
+	"\x17SetNumberSettingRequest\x12.\n" +
+	"\x02id\x18\x01 \x01(\x0e2\x1e.kaidoku.ui.v1.NumberSettingIdR\x02id\x12\x19\n" +
+	"\x05value\x18\x02 \x01(\x05H\x00R\x05value\x88\x01\x01B\b\n" +
+	"\x06_value\"\x1a\n" +
+	"\x18SetNumberSettingResponse*\xce\x01\n" +
 	"\x14TraceRetentionSource\x12&\n" +
 	"\"TRACE_RETENTION_SOURCE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eTRACE_RETENTION_SOURCE_DEFAULT\x10\x01\x12 \n" +
@@ -1003,14 +1284,24 @@ const file_ui_v1_settings_proto_rawDesc = "" +
 	" GIT_HUB_TOKEN_SOURCE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cGIT_HUB_TOKEN_SOURCE_MISSING\x10\x01\x12\x1e\n" +
 	"\x1aGIT_HUB_TOKEN_SOURCE_SAVED\x10\x02\x12\x1c\n" +
-	"\x18GIT_HUB_TOKEN_SOURCE_ENV\x10\x032\xff\x04\n" +
+	"\x18GIT_HUB_TOKEN_SOURCE_ENV\x10\x03*\xb9\x02\n" +
+	"\x0fNumberSettingId\x12!\n" +
+	"\x1dNUMBER_SETTING_ID_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eNUMBER_SETTING_ID_QUIET_PERIOD\x10\x01\x12\"\n" +
+	"\x1eNUMBER_SETTING_ID_MAX_DURATION\x10\x02\x12$\n" +
+	" NUMBER_SETTING_ID_CAPTURE_BUDGET\x10\x03\x12#\n" +
+	"\x1fNUMBER_SETTING_ID_CAPTURE_LIMIT\x10\x04\x12#\n" +
+	"\x1fNUMBER_SETTING_ID_OVERHEAD_RUNS\x10\x05\x12&\n" +
+	"\"NUMBER_SETTING_ID_RELEASE_INTERVAL\x10\x06\x12#\n" +
+	"\x1fNUMBER_SETTING_ID_RESTART_LIMIT\x10\a2\xe4\x05\n" +
 	"\x13ToolSettingsService\x12`\n" +
 	"\x0fGetToolSettings\x12%.kaidoku.ui.v1.GetToolSettingsRequest\x1a&.kaidoku.ui.v1.GetToolSettingsResponse\x12r\n" +
 	"\x15PreviewTraceRetention\x12+.kaidoku.ui.v1.PreviewTraceRetentionRequest\x1a,.kaidoku.ui.v1.PreviewTraceRetentionResponse\x12f\n" +
 	"\x11SetTraceRetention\x12'.kaidoku.ui.v1.SetTraceRetentionRequest\x1a(.kaidoku.ui.v1.SetTraceRetentionResponse\x12]\n" +
 	"\x0eSetGitHubToken\x12$.kaidoku.ui.v1.SetGitHubTokenRequest\x1a%.kaidoku.ui.v1.SetGitHubTokenResponse\x12f\n" +
 	"\x11DeleteGitHubToken\x12'.kaidoku.ui.v1.DeleteGitHubTokenRequest\x1a(.kaidoku.ui.v1.DeleteGitHubTokenResponse\x12c\n" +
-	"\x10CheckGitHubToken\x12&.kaidoku.ui.v1.CheckGitHubTokenRequest\x1a'.kaidoku.ui.v1.CheckGitHubTokenResponseB\xbe\x01\n" +
+	"\x10CheckGitHubToken\x12&.kaidoku.ui.v1.CheckGitHubTokenRequest\x1a'.kaidoku.ui.v1.CheckGitHubTokenResponse\x12c\n" +
+	"\x10SetNumberSetting\x12&.kaidoku.ui.v1.SetNumberSettingRequest\x1a'.kaidoku.ui.v1.SetNumberSettingResponseB\xbe\x01\n" +
 	"\x11com.kaidoku.ui.v1B\rSettingsProtoP\x01ZDgithub.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1;uiv1\xa2\x02\x03KUX\xaa\x02\rKaidoku.Ui.V1\xca\x02\rKaidoku\\Ui\\V1\xe2\x02\x19Kaidoku\\Ui\\V1\\GPBMetadata\xea\x02\x0fKaidoku::Ui::V1b\x06proto3"
 
 var (
@@ -1025,65 +1316,74 @@ func file_ui_v1_settings_proto_rawDescGZIP() []byte {
 	return file_ui_v1_settings_proto_rawDescData
 }
 
-var file_ui_v1_settings_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ui_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_ui_v1_settings_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_ui_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_ui_v1_settings_proto_goTypes = []any{
 	(TraceRetentionSource)(0),             // 0: kaidoku.ui.v1.TraceRetentionSource
 	(GitHubTokenSource)(0),                // 1: kaidoku.ui.v1.GitHubTokenSource
-	(*GetToolSettingsRequest)(nil),        // 2: kaidoku.ui.v1.GetToolSettingsRequest
-	(*GetToolSettingsResponse)(nil),       // 3: kaidoku.ui.v1.GetToolSettingsResponse
-	(*TraceRetentionSetting)(nil),         // 4: kaidoku.ui.v1.TraceRetentionSetting
-	(*PreviewTraceRetentionRequest)(nil),  // 5: kaidoku.ui.v1.PreviewTraceRetentionRequest
-	(*PreviewTraceRetentionResponse)(nil), // 6: kaidoku.ui.v1.PreviewTraceRetentionResponse
-	(*SetTraceRetentionRequest)(nil),      // 7: kaidoku.ui.v1.SetTraceRetentionRequest
-	(*SetTraceRetentionResponse)(nil),     // 8: kaidoku.ui.v1.SetTraceRetentionResponse
-	(*FailedTraceDeletion)(nil),           // 9: kaidoku.ui.v1.FailedTraceDeletion
-	(*GitHubTokenSetting)(nil),            // 10: kaidoku.ui.v1.GitHubTokenSetting
-	(*SetGitHubTokenRequest)(nil),         // 11: kaidoku.ui.v1.SetGitHubTokenRequest
-	(*SetGitHubTokenResponse)(nil),        // 12: kaidoku.ui.v1.SetGitHubTokenResponse
-	(*DeleteGitHubTokenRequest)(nil),      // 13: kaidoku.ui.v1.DeleteGitHubTokenRequest
-	(*DeleteGitHubTokenResponse)(nil),     // 14: kaidoku.ui.v1.DeleteGitHubTokenResponse
-	(*CheckGitHubTokenRequest)(nil),       // 15: kaidoku.ui.v1.CheckGitHubTokenRequest
-	(*CheckGitHubTokenResponse)(nil),      // 16: kaidoku.ui.v1.CheckGitHubTokenResponse
-	(*durationpb.Duration)(nil),           // 17: google.protobuf.Duration
-	(*TraceSummary)(nil),                  // 18: kaidoku.ui.v1.TraceSummary
-	(*Unreadable)(nil),                    // 19: kaidoku.ui.v1.Unreadable
-	(*timestamppb.Timestamp)(nil),         // 20: google.protobuf.Timestamp
+	(NumberSettingId)(0),                  // 2: kaidoku.ui.v1.NumberSettingId
+	(*GetToolSettingsRequest)(nil),        // 3: kaidoku.ui.v1.GetToolSettingsRequest
+	(*GetToolSettingsResponse)(nil),       // 4: kaidoku.ui.v1.GetToolSettingsResponse
+	(*TraceRetentionSetting)(nil),         // 5: kaidoku.ui.v1.TraceRetentionSetting
+	(*PreviewTraceRetentionRequest)(nil),  // 6: kaidoku.ui.v1.PreviewTraceRetentionRequest
+	(*PreviewTraceRetentionResponse)(nil), // 7: kaidoku.ui.v1.PreviewTraceRetentionResponse
+	(*SetTraceRetentionRequest)(nil),      // 8: kaidoku.ui.v1.SetTraceRetentionRequest
+	(*SetTraceRetentionResponse)(nil),     // 9: kaidoku.ui.v1.SetTraceRetentionResponse
+	(*FailedTraceDeletion)(nil),           // 10: kaidoku.ui.v1.FailedTraceDeletion
+	(*GitHubTokenSetting)(nil),            // 11: kaidoku.ui.v1.GitHubTokenSetting
+	(*SetGitHubTokenRequest)(nil),         // 12: kaidoku.ui.v1.SetGitHubTokenRequest
+	(*SetGitHubTokenResponse)(nil),        // 13: kaidoku.ui.v1.SetGitHubTokenResponse
+	(*DeleteGitHubTokenRequest)(nil),      // 14: kaidoku.ui.v1.DeleteGitHubTokenRequest
+	(*DeleteGitHubTokenResponse)(nil),     // 15: kaidoku.ui.v1.DeleteGitHubTokenResponse
+	(*CheckGitHubTokenRequest)(nil),       // 16: kaidoku.ui.v1.CheckGitHubTokenRequest
+	(*CheckGitHubTokenResponse)(nil),      // 17: kaidoku.ui.v1.CheckGitHubTokenResponse
+	(*NumberSetting)(nil),                 // 18: kaidoku.ui.v1.NumberSetting
+	(*SetNumberSettingRequest)(nil),       // 19: kaidoku.ui.v1.SetNumberSettingRequest
+	(*SetNumberSettingResponse)(nil),      // 20: kaidoku.ui.v1.SetNumberSettingResponse
+	(*durationpb.Duration)(nil),           // 21: google.protobuf.Duration
+	(*TraceSummary)(nil),                  // 22: kaidoku.ui.v1.TraceSummary
+	(*Unreadable)(nil),                    // 23: kaidoku.ui.v1.Unreadable
+	(*timestamppb.Timestamp)(nil),         // 24: google.protobuf.Timestamp
 }
 var file_ui_v1_settings_proto_depIdxs = []int32{
-	4,  // 0: kaidoku.ui.v1.GetToolSettingsResponse.trace_retention:type_name -> kaidoku.ui.v1.TraceRetentionSetting
-	10, // 1: kaidoku.ui.v1.GetToolSettingsResponse.github_token:type_name -> kaidoku.ui.v1.GitHubTokenSetting
-	17, // 2: kaidoku.ui.v1.TraceRetentionSetting.after:type_name -> google.protobuf.Duration
-	0,  // 3: kaidoku.ui.v1.TraceRetentionSetting.source:type_name -> kaidoku.ui.v1.TraceRetentionSource
-	17, // 4: kaidoku.ui.v1.TraceRetentionSetting.saved:type_name -> google.protobuf.Duration
-	17, // 5: kaidoku.ui.v1.TraceRetentionSetting.default_after:type_name -> google.protobuf.Duration
-	17, // 6: kaidoku.ui.v1.TraceRetentionSetting.min:type_name -> google.protobuf.Duration
-	17, // 7: kaidoku.ui.v1.TraceRetentionSetting.max:type_name -> google.protobuf.Duration
-	17, // 8: kaidoku.ui.v1.PreviewTraceRetentionRequest.after:type_name -> google.protobuf.Duration
-	17, // 9: kaidoku.ui.v1.PreviewTraceRetentionResponse.after:type_name -> google.protobuf.Duration
-	18, // 10: kaidoku.ui.v1.PreviewTraceRetentionResponse.expired:type_name -> kaidoku.ui.v1.TraceSummary
-	19, // 11: kaidoku.ui.v1.PreviewTraceRetentionResponse.unreadable:type_name -> kaidoku.ui.v1.Unreadable
-	17, // 12: kaidoku.ui.v1.SetTraceRetentionRequest.after:type_name -> google.protobuf.Duration
-	9,  // 13: kaidoku.ui.v1.SetTraceRetentionResponse.failed:type_name -> kaidoku.ui.v1.FailedTraceDeletion
-	1,  // 14: kaidoku.ui.v1.GitHubTokenSetting.source:type_name -> kaidoku.ui.v1.GitHubTokenSource
-	20, // 15: kaidoku.ui.v1.GitHubTokenSetting.saved_at:type_name -> google.protobuf.Timestamp
-	2,  // 16: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:input_type -> kaidoku.ui.v1.GetToolSettingsRequest
-	5,  // 17: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:input_type -> kaidoku.ui.v1.PreviewTraceRetentionRequest
-	7,  // 18: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:input_type -> kaidoku.ui.v1.SetTraceRetentionRequest
-	11, // 19: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:input_type -> kaidoku.ui.v1.SetGitHubTokenRequest
-	13, // 20: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:input_type -> kaidoku.ui.v1.DeleteGitHubTokenRequest
-	15, // 21: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:input_type -> kaidoku.ui.v1.CheckGitHubTokenRequest
-	3,  // 22: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:output_type -> kaidoku.ui.v1.GetToolSettingsResponse
-	6,  // 23: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:output_type -> kaidoku.ui.v1.PreviewTraceRetentionResponse
-	8,  // 24: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:output_type -> kaidoku.ui.v1.SetTraceRetentionResponse
-	12, // 25: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:output_type -> kaidoku.ui.v1.SetGitHubTokenResponse
-	14, // 26: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:output_type -> kaidoku.ui.v1.DeleteGitHubTokenResponse
-	16, // 27: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:output_type -> kaidoku.ui.v1.CheckGitHubTokenResponse
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	5,  // 0: kaidoku.ui.v1.GetToolSettingsResponse.trace_retention:type_name -> kaidoku.ui.v1.TraceRetentionSetting
+	11, // 1: kaidoku.ui.v1.GetToolSettingsResponse.github_token:type_name -> kaidoku.ui.v1.GitHubTokenSetting
+	18, // 2: kaidoku.ui.v1.GetToolSettingsResponse.numbers:type_name -> kaidoku.ui.v1.NumberSetting
+	21, // 3: kaidoku.ui.v1.TraceRetentionSetting.after:type_name -> google.protobuf.Duration
+	0,  // 4: kaidoku.ui.v1.TraceRetentionSetting.source:type_name -> kaidoku.ui.v1.TraceRetentionSource
+	21, // 5: kaidoku.ui.v1.TraceRetentionSetting.saved:type_name -> google.protobuf.Duration
+	21, // 6: kaidoku.ui.v1.TraceRetentionSetting.default_after:type_name -> google.protobuf.Duration
+	21, // 7: kaidoku.ui.v1.TraceRetentionSetting.min:type_name -> google.protobuf.Duration
+	21, // 8: kaidoku.ui.v1.TraceRetentionSetting.max:type_name -> google.protobuf.Duration
+	21, // 9: kaidoku.ui.v1.PreviewTraceRetentionRequest.after:type_name -> google.protobuf.Duration
+	21, // 10: kaidoku.ui.v1.PreviewTraceRetentionResponse.after:type_name -> google.protobuf.Duration
+	22, // 11: kaidoku.ui.v1.PreviewTraceRetentionResponse.expired:type_name -> kaidoku.ui.v1.TraceSummary
+	23, // 12: kaidoku.ui.v1.PreviewTraceRetentionResponse.unreadable:type_name -> kaidoku.ui.v1.Unreadable
+	21, // 13: kaidoku.ui.v1.SetTraceRetentionRequest.after:type_name -> google.protobuf.Duration
+	10, // 14: kaidoku.ui.v1.SetTraceRetentionResponse.failed:type_name -> kaidoku.ui.v1.FailedTraceDeletion
+	1,  // 15: kaidoku.ui.v1.GitHubTokenSetting.source:type_name -> kaidoku.ui.v1.GitHubTokenSource
+	24, // 16: kaidoku.ui.v1.GitHubTokenSetting.saved_at:type_name -> google.protobuf.Timestamp
+	2,  // 17: kaidoku.ui.v1.NumberSetting.id:type_name -> kaidoku.ui.v1.NumberSettingId
+	2,  // 18: kaidoku.ui.v1.SetNumberSettingRequest.id:type_name -> kaidoku.ui.v1.NumberSettingId
+	3,  // 19: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:input_type -> kaidoku.ui.v1.GetToolSettingsRequest
+	6,  // 20: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:input_type -> kaidoku.ui.v1.PreviewTraceRetentionRequest
+	8,  // 21: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:input_type -> kaidoku.ui.v1.SetTraceRetentionRequest
+	12, // 22: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:input_type -> kaidoku.ui.v1.SetGitHubTokenRequest
+	14, // 23: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:input_type -> kaidoku.ui.v1.DeleteGitHubTokenRequest
+	16, // 24: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:input_type -> kaidoku.ui.v1.CheckGitHubTokenRequest
+	19, // 25: kaidoku.ui.v1.ToolSettingsService.SetNumberSetting:input_type -> kaidoku.ui.v1.SetNumberSettingRequest
+	4,  // 26: kaidoku.ui.v1.ToolSettingsService.GetToolSettings:output_type -> kaidoku.ui.v1.GetToolSettingsResponse
+	7,  // 27: kaidoku.ui.v1.ToolSettingsService.PreviewTraceRetention:output_type -> kaidoku.ui.v1.PreviewTraceRetentionResponse
+	9,  // 28: kaidoku.ui.v1.ToolSettingsService.SetTraceRetention:output_type -> kaidoku.ui.v1.SetTraceRetentionResponse
+	13, // 29: kaidoku.ui.v1.ToolSettingsService.SetGitHubToken:output_type -> kaidoku.ui.v1.SetGitHubTokenResponse
+	15, // 30: kaidoku.ui.v1.ToolSettingsService.DeleteGitHubToken:output_type -> kaidoku.ui.v1.DeleteGitHubTokenResponse
+	17, // 31: kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken:output_type -> kaidoku.ui.v1.CheckGitHubTokenResponse
+	20, // 32: kaidoku.ui.v1.ToolSettingsService.SetNumberSetting:output_type -> kaidoku.ui.v1.SetNumberSettingResponse
+	26, // [26:33] is the sub-list for method output_type
+	19, // [19:26] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_ui_v1_settings_proto_init() }
@@ -1092,13 +1392,14 @@ func file_ui_v1_settings_proto_init() {
 		return
 	}
 	file_ui_v1_ui_proto_init()
+	file_ui_v1_settings_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ui_v1_settings_proto_rawDesc), len(file_ui_v1_settings_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   15,
+			NumEnums:      3,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

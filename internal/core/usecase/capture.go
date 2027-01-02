@@ -77,6 +77,14 @@ func captureTargets(targets []Target, fns []domain.DetailedFunction) []captureTa
 	return out
 }
 
+// readBudget は、read があればそれを、なければ、いつも fixed を返す関数を返す。
+func readBudget(read func() int64, fixed int64) func() int64 {
+	if read != nil {
+		return read
+	}
+	return func() int64 { return fixed }
+}
+
 // captureBudgets は、コンポーネントごとに、残しているスナップショットを引いた残りを、そのコンポーネントのアタッチの数で
 // 割った値を返す。純粋な関数。
 func captureBudgets(targets []captureTarget, stored []domain.Capture, budget int64) map[domain.ComponentName]int64 {
@@ -168,7 +176,7 @@ func (rec *Recording) capture(ctx context.Context, targets []Target) {
 		}
 		return
 	}
-	budgets := captureBudgets(ts, stored, r.captureBudget)
+	budgets := captureBudgets(ts, stored, r.captureBudget())
 	for _, t := range ts {
 		remaining := budgets[t.process.Component]
 		if remaining <= 0 {

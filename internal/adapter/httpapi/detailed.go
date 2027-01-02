@@ -19,6 +19,8 @@ type DetailedFunctions interface {
 	List() []domain.DetailedFunction
 	Set(ctx context.Context, f domain.DetailedFunction) error
 	Remove(ctx context.Context, component domain.ComponentName, function string) error
+	// DefaultLimit は、回数を決めずに足したときの回数。
+	DefaultLimit() int
 }
 
 var _ DetailedFunctions = (*usecase.DetailedFunctions)(nil)
@@ -35,12 +37,13 @@ var errNoDetailedFunctions = fmt.Errorf("detailed functions are not configured: 
 // ListDetailedFunctions は uiv1connect.DetailedFunctionServiceHandler を満たす。一覧がなければ空を返す。
 func (d detailedFunctionService) ListDetailedFunctions(context.Context, *connect.Request[uiv1.ListDetailedFunctionsRequest]) (*connect.Response[uiv1.ListDetailedFunctionsResponse], error) {
 	var fns []domain.DetailedFunction
+	limit := domain.DefaultCaptureLimit
 	if d.detailed != nil {
-		fns = d.detailed.List()
+		fns, limit = d.detailed.List(), d.detailed.DefaultLimit()
 	}
 	return connect.NewResponse(&uiv1.ListDetailedFunctionsResponse{
 		Functions:    commonproto.Map(fns, detailedFunctionToProto),
-		DefaultLimit: domain.DefaultCaptureLimit,
+		DefaultLimit: int32(limit),
 		MaxLimit:     domain.MaxCaptureLimit,
 	}), nil
 }

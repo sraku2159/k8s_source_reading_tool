@@ -65,6 +65,12 @@ func (r *remoteTags) clock() time.Time {
 // releaseList は、kube-apiserver と etcd と、どのコンポーネントも使わないソースのある ReleaseList を作る。
 func releaseList(t *testing.T, r *remoteTags, saved ...usecase.ReleaseTags) *usecase.ReleaseList {
 	t.Helper()
+	return releaseListEvery(t, r, nil, saved...)
+}
+
+// releaseListEvery は、interval の間隔で確かめ直す、releaseList と同じ ReleaseList を作る。
+func releaseListEvery(t *testing.T, r *remoteTags, interval func() time.Duration, saved ...usecase.ReleaseTags) *usecase.ReleaseList {
+	t.Helper()
 	catalog, err := componentfake.New(domain.ComponentDefinition{Name: "etcd", Source: "etcd"}, domain.ComponentDefinition{Name: "kube-apiserver", Source: "kubernetes"})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +84,7 @@ func releaseList(t *testing.T, r *remoteTags, saved ...usecase.ReleaseTags) *use
 		t.Fatal(err)
 	}
 	list, err := usecase.NewReleaseList(usecase.ReleaseListConfig{
-		Catalog: catalog, Sources: sources, Known: usecase.NewKnownReleases(saved), Tags: r.list, Now: r.clock,
+		Catalog: catalog, Sources: sources, Known: usecase.NewKnownReleases(saved), Tags: r.list, Now: r.clock, Interval: interval,
 		Save: func(all []usecase.ReleaseTags) { r.saved = append(r.saved, all) },
 	})
 	if err != nil {

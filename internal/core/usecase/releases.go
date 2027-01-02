@@ -15,10 +15,10 @@ import (
 )
 
 // 正式リリースの一覧（docs/decisions/0039-release-list-and-default.md）。リポジトリのタグを、前に確かめてから
-// ReleaseCheckInterval がたったときか、求められたときだけ確かめ直し、それ以外は前の一覧を返す。
+// ReleaseListConfig.Interval の時間がたったときか、求められたときだけ確かめ直し、それ以外は前の一覧を返す。
 
 const (
-	// ReleaseCheckInterval は、タグを確かめ直すまでの時間。
+	// ReleaseCheckInterval は、タグを確かめ直すまでの時間のデフォルト。
 	ReleaseCheckInterval = 24 * time.Hour
 	// releaseRetryInterval は、確かめるのに失敗したあと、求められなくてもまた試すまでの時間。つながらないあいだ、画面を開く
 	// たびに待たせないため。
@@ -122,6 +122,8 @@ type ReleaseListConfig struct {
 	// Tags は、リポジトリ location のタグを、リモートに聞いて返す。ほかのリポジトリの分と同時に呼ぶ。
 	Tags func(ctx context.Context, location string) ([]domain.SourceTag, error)
 	Now  func() time.Time
+	// Interval は、確かめ直すまでの時間を返す。nil なら ReleaseCheckInterval。
+	Interval func() time.Duration
 	// Save は、確かめるたびに、確かめたことのあるリポジトリすべてのタグを残す。残せなくても一覧は返せるので、失敗は呼ばれた側で
 	// 知らせる。nil なら残さない。
 	Save func([]ReleaseTags)
@@ -140,11 +142,17 @@ func NewReleaseList(cfg ReleaseListConfig) (*ReleaseList, error) {
 	if cfg.Catalog == nil || cfg.Sources == nil || cfg.Known == nil || cfg.Tags == nil || cfg.Now == nil {
 		return nil, errors.New("release list: Catalog, Sources, Known, Tags and Now are required")
 	}
+	if cfg.Interval == nil {
+		cfg.Interval = func() time.Duration { return ReleaseCheckInterval }
+	}
 	return &ReleaseList{cfg: cfg, checking: make(chan struct{}, 1)}, nil
 }
 
+// Interval は、確かめ直すまでの、いまの時間を返す。
+func (l *ReleaseList) Interval() time.Duration { return l.cfg.Interval() }
+
 // List は、コンポーネントのビルドに使うソースごとの、正式リリースの一覧を、ソースの定義の順に返す。refresh が true か、前に確かめて
-// から ReleaseCheckInterval がたっていれば、リモートに確かめてから返す。確かめるのに失敗したら、前の一覧に理由を添えて返す。
+// から Interval の時間がたっていれば、リモートに確かめてから返す。確かめるのに失敗したら、前の一覧に理由を添えて返す。
 func (l *ReleaseList) List(ctx context.Context, refresh bool) ([]SourceReleases, error) {
 	defs, err := l.cfg.Catalog.List(ctx)
 	if err != nil {
@@ -209,7 +217,9 @@ func (l *ReleaseList) check(ctx context.Context, locations []string, refresh boo
 	asked := l.cfg.Now()
 	due := func() []string {
 		now := l.cfg.Now()
-		return slices.DeleteFunc(slices.Clone(locations), func(location string) bool { return !l.cfg.Known.of(location).due(now, asked, refresh) })
+		return slices.DeleteFunc(slices.Clone(locations), func(location string) bool {
+			return !l.cfg.Known.of(location).due(now, asked, refresh, l.cfg.Interval())
+		})
 	}
 	if len(due()) == 0 {
 		return ctx.Err()
@@ -250,7 +260,7 @@ func (l *ReleaseList) ask(ctx context.Context, locations []string) error {
 
 // due は、now に確かめ直すかを返す。refresh は、asked の時刻に、いま確かめるよう求められたこと。そのあとで、待っているあいだに別の
 // 確かめが済んでいれば、確かめ直さない。
-func (c releaseCheck) due(now, asked time.Time, refresh bool) bool {
+func (c releaseCheck) due(now, asked time.Time, refresh bool, interval time.Duration) bool {
 	last := c.tags.CheckedAt
 	if c.problem != "" {
 		last = c.triedAt
@@ -261,7 +271,7 @@ func (c releaseCheck) due(now, asked time.Time, refresh bool) bool {
 	case c.problem != "":
 		return now.Sub(last) >= releaseRetryInterval
 	default:
-		return now.Sub(last) >= ReleaseCheckInterval
+		return now.Sub(last) >= interval
 	}
 }
 

@@ -102,6 +102,8 @@ type TracingConfig struct {
 	QuietPeriod time.Duration
 	// MaxDuration は、記録を始めてから終えるまでの上限の時間。0 なら DefaultMaxDuration。
 	MaxDuration time.Duration
+	// Limits は、QuietPeriod と MaxDuration を、記録を始めるたびに返す。nil なら、上の2つの値を使い続ける。
+	Limits func() (quiet, longest time.Duration)
 	// RestartGrace は、どのアタッチのイベントも終わったあと、起動し直したプロセスへのアタッチ（Restarted）を
 	// 待つ時間。待つあいだは静かな時間を測らない。0 なら DefaultRestartGrace。
 	RestartGrace time.Duration
@@ -124,12 +126,12 @@ type TracingConfig struct {
 type Tracing struct {
 	recorder *Recorder
 	targets  TargetSource
-	quiet    time.Duration
-	max      time.Duration
-	grace    time.Duration
-	pauses   PauseSource
-	onStop   func(StopResult)
-	now      func() time.Time
+	// readLimits は、静かな時間と上限の時間を、記録を始めるたびに返す。
+	readLimits func() (quiet, longest time.Duration)
+	grace      time.Duration
+	pauses     PauseSource
+	onStop     func(StopResult)
+	now        func() time.Time
 
 	// mu は cur と last と unfinished を守る。Start はアタッチのあいだも持つ（記録を2つ始めないため）。
 	mu  sync.Mutex
@@ -168,7 +170,8 @@ type activeRecording struct {
 	startup []domain.ComponentName
 	// stop は、終える求めの理由。容量1で、最初の求めだけが入る。
 	stop chan StopReason
-	stopRule
+	// limits は、記録を始めたときに決めた、自動で終えるまでの時間。
+	limits stopLimits
 	// finished は watch が記録を終えたら閉じる。閉じたあとは result を誰でも読める。
 	finished chan struct{}
 	result   StopResult
@@ -184,15 +187,19 @@ func NewTracing(cfg TracingConfig) (*Tracing, error) {
 	case cfg.QuietPeriod < 0 || cfg.MaxDuration < 0 || cfg.RestartGrace < 0:
 		return nil, fmt.Errorf("tracing: negative duration (quiet %s, max %s, restart grace %s)", cfg.QuietPeriod, cfg.MaxDuration, cfg.RestartGrace)
 	}
+	limits := cfg.Limits
+	if limits == nil {
+		quiet, longest := cmp.Or(cfg.QuietPeriod, DefaultQuietPeriod), cmp.Or(cfg.MaxDuration, DefaultMaxDuration)
+		limits = func() (time.Duration, time.Duration) { return quiet, longest }
+	}
 	t := &Tracing{
-		recorder: cfg.Recorder,
-		targets:  cfg.Targets,
-		quiet:    cmp.Or(cfg.QuietPeriod, DefaultQuietPeriod),
-		max:      cmp.Or(cfg.MaxDuration, DefaultMaxDuration),
-		grace:    cmp.Or(cfg.RestartGrace, DefaultRestartGrace),
-		pauses:   cfg.Pauses,
-		onStop:   cfg.OnStop,
-		now:      cfg.Now,
+		recorder:   cfg.Recorder,
+		targets:    cfg.Targets,
+		readLimits: limits,
+		grace:      cmp.Or(cfg.RestartGrace, DefaultRestartGrace),
+		pauses:     cfg.Pauses,
+		onStop:     cfg.OnStop,
+		now:        cfg.Now,
 	}
 	if t.now == nil {
 		t.now = time.Now
@@ -256,7 +263,7 @@ func (t *Tracing) begin(ctx context.Context, header domain.TraceHeader, targets,
 	}
 	a := &activeRecording{
 		rec: rec, object: header.Object, startup: slices.Clone(header.Startup),
-		stop: make(chan StopReason, 1), stopRule: rule, finished: make(chan struct{}),
+		stop: make(chan StopReason, 1), limits: t.limits(rule), finished: make(chan struct{}),
 	}
 	t.cur = a
 	go t.watch(context.WithoutCancel(ctx), a)
@@ -590,12 +597,11 @@ func (t *Tracing) waitStop(ctx context.Context, a *activeRecording) StopReason {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	changed := t.pauses.WatchPauses(ctx)
-	limits := t.limits(a.stopRule)
 	progress := recordingProgress{started: t.pauses.Pauses().moment(time.Now())}
 	for {
 		pauses, now := t.pauses.Pauses(), time.Now()
 		progress = progress.follow(a.rec.sessionCounts(), pauses.moment(now))
-		reason, after, ok := nextStop(limits, progress, pauses, now)
+		reason, after, ok := nextStop(a.limits, progress, pauses, now)
 		if ok && after == 0 {
 			return reason
 		}
@@ -617,7 +623,8 @@ func (t *Tracing) waitStop(ctx context.Context, a *activeRecording) StopReason {
 
 // limits は、rule の記録を自動で終えるまでの時間を返す。
 func (t *Tracing) limits(rule stopRule) stopLimits {
-	l := stopLimits{quiet: t.quiet, max: t.max, grace: t.grace}
+	quiet, longest := t.readLimits()
+	l := stopLimits{quiet: quiet, max: longest, grace: t.grace}
 	if rule.held {
 		l.quiet, l.max = 0, 0
 	}

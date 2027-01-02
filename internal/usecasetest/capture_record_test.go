@@ -1,8 +1,10 @@
 package usecasetest_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	capturesfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/captures/fake"
@@ -19,6 +21,8 @@ type captureWorld struct {
 	captures *capturesfake.Capturer
 	store    *storefake.Store
 	recorder *usecase.Recorder
+	// budget は、残すスナップショットの大きさの上限。記録と記録のあいだで変えられる。
+	budget *atomic.Int64
 }
 
 func newCaptureWorld(t *testing.T, budget int64, process capturesfake.Process, fns ...domain.DetailedFunction) captureWorld {
@@ -29,10 +33,11 @@ func newCaptureWorld(t *testing.T, budget int64, process capturesfake.Process, f
 			t.Fatal(err)
 		}
 	}
-	w := captureWorld{tracer: tracerfake.New(kcmProcess), captures: capturesfake.New(process), store: storefake.New()}
+	w := captureWorld{tracer: tracerfake.New(kcmProcess), captures: capturesfake.New(process), store: storefake.New(), budget: new(atomic.Int64)}
+	w.budget.Store(cmp.Or(budget, usecase.DefaultCaptureBudget))
 	w.recorder = newRecorder(t, usecase.RecorderConfig{
 		Tracer: w.tracer, Probes: probefake.New(kcmProbes...), Rules: builtinRules(t), Store: w.store,
-		Captures: w.captures, DetailedFunctions: detailed, CaptureBudget: budget,
+		Captures: w.captures, DetailedFunctions: detailed, ReadCaptureBudget: w.budget.Load,
 	})
 	return w
 }
@@ -131,6 +136,12 @@ func TestRecordCaptureBudget(t *testing.T) {
 		skips[0].Function != fnSyncDeployment || skips[0].Goroutine != 0 || skips[0].Step != "" {
 		t.Fatalf("captures = %+v, skips = %+v", tr.Result.Captures, skips)
 	}
+	// 上限を大きくすれば、次の記録でまた取る。
+	w.budget.Store(2 << 20)
+	if tr := stop(t, w.start(t)); len(tr.Result.CaptureSkips) != 0 {
+		t.Fatalf("skips after the budget is raised = %+v, want none", tr.Result.CaptureSkips)
+	}
+	w.budget.Store(1 << 20)
 	// スナップショットを消せば、また取る。
 	stored, _ := w.captures.List(context.Background())
 	if err := w.captures.Delete(context.Background(), stored[0].ID); err != nil {

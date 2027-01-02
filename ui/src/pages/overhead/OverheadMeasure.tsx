@@ -4,7 +4,8 @@ import { Link } from "react-router";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { traceUrl } from "../trace/traceList";
-import { defaultRuns, maxRuns, parseRuns, type MeasurementStatus } from "./overhead";
+import { maxRuns, parseRuns, type MeasurementStatus } from "./overhead";
+import { useInitialRuns } from "./useInitialRuns";
 import type { useOverheadMeasurement } from "./useOverheadMeasurement";
 import { FailureAlert, FailureText } from "../../ui/FailureAlert";
 import { unexplainedNotice } from "../../api/failure";
@@ -23,7 +24,10 @@ export function OverheadMeasure({
   busy: boolean;
   measurement: ReturnType<typeof useOverheadMeasurement>;
 }) {
-  const [runsText, setRunsText] = useState(String(defaultRuns));
+  const initialRuns = useInitialRuns();
+  // 打つまでは undefined。設定を読み終えたら、初めの値が入る。
+  const [typed, setTyped] = useState<string>();
+  const runsText = typed ?? String(initialRuns);
   const runs = parseRuns(runsText);
   const { status, starting, startError, start, refresh } = measurement;
   const running = status.state === "running";
@@ -45,13 +49,14 @@ export function OverheadMeasure({
             で新しい変化が来なくなるまでの時間を測り、2つの時間の差を出します。追跡するときの1回目だけをトレースに残し、ほかに作ったオブジェクトは消します。
           </Text>
           <TextInput
-            label={`それぞれ送る回数（1〜${maxRuns}、デフォルト ${defaultRuns}）`}
+            label={`それぞれ送る回数（1〜${maxRuns}）`}
+            description="はじめに入っている回数は、「ツールの設定」で変えられます"
             size="xs"
             type="number"
             min={1}
             max={maxRuns}
             value={runsText}
-            onChange={(e) => setRunsText(e.currentTarget.value)}
+            onChange={(e) => setTyped(e.currentTarget.value)}
             aria-invalid={runs === undefined}
             error={
               runs === undefined ? (

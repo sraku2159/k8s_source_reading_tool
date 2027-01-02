@@ -221,6 +221,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces, retention: cfg.Recording.Retention}
 	if cfg.Recording.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Recording.Overhead, s.ctx, &s.pending)
+		traces.overheadRuns = cfg.ToolSettings.Numbers.OverheadRuns
 	}
 	api.Handle(uiv1connect.NewTraceServiceHandler(traces, limit))
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.Recording.DetailedFunctions}, limit))

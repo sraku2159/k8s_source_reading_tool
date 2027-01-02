@@ -28,6 +28,8 @@ func (s stubReleases) List(_ context.Context, refresh bool) ([]usecase.SourceRel
 	return s.list, nil
 }
 
+func (stubReleases) Interval() time.Duration { return time.Hour }
+
 func (f *fixture) releaseClient() uiv1connect.ReleaseServiceClient {
 	return uiv1connect.NewReleaseServiceClient(f.httpClient(), f.srv.URL+httpapi.APIPrefix)
 }
@@ -43,7 +45,7 @@ func TestListReleases(t *testing.T) {
 		{Source: "etcd", Problem: "no route"},
 	}}
 	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Releases = stub }).releaseClient()
-	want := &uiv1.ListReleasesResponse{CheckInterval: durationpb.New(24 * time.Hour), Sources: []*uiv1.SourceReleases{
+	want := &uiv1.ListReleasesResponse{CheckInterval: durationpb.New(time.Hour), Sources: []*uiv1.SourceReleases{
 		{
 			Source: "kubernetes", Components: []string{"kube-apiserver"}, CheckedAt: timestamppb.New(at),
 			DefaultRef: "v1.38.0", CheckedOldest: "1.6", CheckedNewest: "1.37",

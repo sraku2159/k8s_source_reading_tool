@@ -54,6 +54,8 @@ type RecorderConfig struct {
 	// CaptureBudget は、コンポーネントのコンテナごとに残すスナップショットの大きさの合計（domain.CaptureDiskUsage）の上限（バイト）。
 	// 0 なら DefaultCaptureBudget。負なら error。
 	CaptureBudget int64
+	// ReadCaptureBudget は、CaptureBudget を、記録を始めるたびに返す。nil なら、CaptureBudget の値を使い続ける。
+	ReadCaptureBudget func() int64
 	// Now はトレースを完了する時刻を返す。nil なら time.Now。
 	Now func() time.Time
 }
@@ -77,7 +79,7 @@ type Recorder struct {
 
 	captures      port.Captures
 	detailed      DetailedFunctionLister
-	captureBudget int64
+	captureBudget func() int64
 
 	// left は、記録を終えるときに外せなかったアタッチ。次の記録を始めるときに外し直す。
 	left leftAttachments
@@ -134,7 +136,7 @@ func NewRecorder(cfg RecorderConfig) (*Recorder, error) {
 
 		captures:      cfg.Captures,
 		detailed:      cfg.DetailedFunctions,
-		captureBudget: budget,
+		captureBudget: readBudget(cfg.ReadCaptureBudget, budget),
 	}, nil
 }
 

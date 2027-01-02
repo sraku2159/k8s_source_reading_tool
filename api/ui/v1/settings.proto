@@ -30,12 +30,19 @@ service ToolSettingsService {
   // failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
   // つながらない unavailable と取り違えないように）。
   rpc CheckGitHubToken(CheckGitHubTokenRequest) returns (CheckGitHubTokenResponse);
+  // SetNumberSetting は、整数の設定を1つ変えて残す（usecase.NumberSettings.Set と Reset）。範囲の外の値は invalid_argument を、保存した
+  // 設定を読めていないときは failed_precondition を返す。
+  rpc SetNumberSetting(SetNumberSettingRequest) returns (SetNumberSettingResponse);
 }
 
 message GetToolSettingsRequest {}
 message GetToolSettingsResponse {
   TraceRetentionSetting trace_retention = 1;
   GitHubTokenSetting github_token = 2;
+  // numbers は、整数1つで決まる設定のすべて。NumberSettingId の順。
+  repeated NumberSetting numbers = 3;
+  // numbers_problem は、保存した設定を読めず、numbers がデフォルトのままで変えられない理由。読めていれば空。
+  string numbers_problem = 4;
 }
 
 // TraceRetentionSetting は、使わなくなったバージョンのトレースを残す時間の設定（usecase.TraceRetentionSetting）。
@@ -146,3 +153,42 @@ message CheckGitHubTokenResponse {
   // problem は、GitHub に問い合わせられず、受け付けられるかが分からなかった理由。分かったときは空。
   string problem = 4;
 }
+
+// NumberSettingId は、整数1つで決まる設定（usecase.NumberSettingID）。単位は、それぞれの説明のとおり。
+enum NumberSettingId {
+  // 知らせない。サーバーは返さない。
+  NUMBER_SETTING_ID_UNSPECIFIED = 0;
+  // QUIET_PERIOD は、新しいステップが届かなくなってから、記録を終えるまでの秒数。次に始める記録から使う。
+  NUMBER_SETTING_ID_QUIET_PERIOD = 1;
+  // MAX_DURATION は、記録の長さの上限の分数。次に始める記録から使う。
+  NUMBER_SETTING_ID_MAX_DURATION = 2;
+  // CAPTURE_BUDGET は、コンポーネントごとに残すスナップショットの大きさの上限の GiB。次に始める記録から使う。
+  NUMBER_SETTING_ID_CAPTURE_BUDGET = 3;
+  // CAPTURE_LIMIT は、詳しく記録する関数を足すときの、スナップショットを取る回数の初めの値。
+  NUMBER_SETTING_ID_CAPTURE_LIMIT = 4;
+  // OVERHEAD_RUNS は、追跡のオーバーヘッドを測るときに送る回数の初めの値。
+  NUMBER_SETTING_ID_OVERHEAD_RUNS = 5;
+  // RELEASE_INTERVAL は、正式リリースのタグを確かめ直すまでの時間数。
+  NUMBER_SETTING_ID_RELEASE_INTERVAL = 6;
+  // RESTART_LIMIT は、リーダーを失ったコンポーネントを、1分のあいだに起動し直す回数の上限。0 なら起動し直さない。
+  NUMBER_SETTING_ID_RESTART_LIMIT = 7;
+}
+
+// NumberSetting は、整数の設定1つの、いまの状態（usecase.NumberSetting）。
+message NumberSetting {
+  NumberSettingId id = 1;
+  int32 value = 2;
+  // saved は、画面で保存した値を使っていること。false なら、デフォルトを使っている。
+  bool saved = 3;
+  int32 default_value = 4;
+  // min と max は、保存できる値の範囲（両端を含む）。
+  int32 min = 5;
+  int32 max = 6;
+}
+
+message SetNumberSettingRequest {
+  NumberSettingId id = 1;
+  // value は、変えたあとの値。載せなければ、保存した値をやめてデフォルトに戻す。
+  optional int32 value = 2;
+}
+message SetNumberSettingResponse {}

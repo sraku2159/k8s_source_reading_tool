@@ -58,6 +58,8 @@ type traceService struct {
 	namespaces NamespaceResolver
 	// overhead は追跡の重さの測定。RecordingConfig.Overhead がなければ nil。
 	overhead *overheadJob
+	// overheadRuns は、回数を決めずに測るときの回数を返す。
+	overheadRuns func() int
 	// retention は RecordingConfig.Retention。
 	retention TraceRetention
 }

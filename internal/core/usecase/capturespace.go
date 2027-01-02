@@ -358,6 +358,8 @@ type CaptureSpaceConfig struct {
 	// Budget は、コンポーネントのコンテナごとの上限（バイト）。0 なら DefaultCaptureBudget。負はエラー。
 	// Recorder の CaptureBudget と同じ値にする。
 	Budget int64
+	// ReadBudget は、Budget を、見積もるたびに返す。nil なら、Budget の値を使い続ける。Recorder の ReadCaptureBudget と同じものにする。
+	ReadBudget func() int64
 	// Now は、消した記録の時刻にする今の時刻。nil なら time.Now。
 	Now func() time.Time
 }
@@ -369,7 +371,7 @@ type CaptureSpace struct {
 	traces   port.TraceStore
 	goals    *Goals
 	detailed DetailedFunctionLister
-	budget   int64
+	budget   func() int64
 	now      func() time.Time
 }
 
@@ -396,7 +398,7 @@ func NewCaptureSpace(cfg CaptureSpaceConfig) (*CaptureSpace, error) {
 		now = time.Now
 	}
 	return &CaptureSpace{
-		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, budget: budget, now: now,
+		captures: cfg.Captures, traces: cfg.Traces, goals: cfg.Goals, detailed: cfg.Detailed, budget: readBudget(cfg.ReadBudget, budget), now: now,
 	}, nil
 }
 
@@ -591,7 +593,7 @@ func (s *CaptureSpace) input(ctx context.Context, req CaptureSpaceRequest) (Capt
 	}
 	return CaptureSpaceInput{
 		Functions: s.detailed.List(), Processes: processes,
-		Stored: stored, Protected: protected, Unreadable: unreadable, GoalHistory: goalHistory, History: history, Budget: s.budget,
+		Stored: stored, Protected: protected, Unreadable: unreadable, GoalHistory: goalHistory, History: history, Budget: s.budget(),
 	}, nil
 }
 

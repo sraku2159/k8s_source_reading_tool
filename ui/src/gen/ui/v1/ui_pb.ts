@@ -1814,7 +1814,7 @@ export type MeasureOverheadRequest = Message<"kaidoku.ui.v1.MeasureOverheadReque
   manifest: string;
 
   /**
-   * runs は、追跡しない回と追跡する回の、それぞれの回数（組の数）。0 なら15。
+   * runs は、追跡しない回と追跡する回の、それぞれの回数（組の数）。0 なら、ツールの設定の回数（settings.proto の OVERHEAD_RUNS）。
    *
    * @generated from field: int32 runs = 2;
    */
@@ -1833,7 +1833,7 @@ export const MeasureOverheadRequestSchema: GenMessage<MeasureOverheadRequest> = 
  */
 export type MeasureOverheadResponse = Message<"kaidoku.ui.v1.MeasureOverheadResponse"> & {
   /**
-   * runs は、実際に測る組の数（0 を送ったときは15）。
+   * runs は、実際に測る組の数（0 を送ったときは、ツールの設定の回数）。
    *
    * @generated from field: int32 runs = 1;
    */
@@ -8269,7 +8269,7 @@ export const TraceService: GenService<{
    * （docs/experiments/0020-watch-settle.md）。追跡したときの1回目だけを残して記録し、ほかに作ったオブジェクトは消す。
    * 名前は、追跡しない回が untraced-<回>-<名前>、追跡する回の2回目からが traced-<回>-<名前>。結果は記録した
    * トレースの result.overhead に入り、進み具合は GetOverheadMeasurement で読む。
-   * runs が 0 なら15回。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
+   * runs が 0 なら、ツールの設定の回数（デフォルトは15）。manifest が読めないとき、runs が負か100より大きいときは invalid_argument、測っている途中か
    * 記録の途中なら already_exists、測る準備がなければ failed_precondition を返す。
    *
    * @generated from rpc kaidoku.ui.v1.TraceService.MeasureOverhead

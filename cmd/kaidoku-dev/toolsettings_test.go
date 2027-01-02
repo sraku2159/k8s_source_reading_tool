@@ -258,3 +258,136 @@ func TestOtherSitesCannotChangeTheSettings(t *testing.T) {
 	}
 	expectRetention(t, retentionOf(t, settingsClient(base)), 7*day, uiv1.TraceRetentionSource_TRACE_RETENTION_SOURCE_DEFAULT)
 }
+
+func numbersOf(t *testing.T, c uiv1connect.ToolSettingsServiceClient) (map[uiv1.NumberSettingId]*uiv1.NumberSetting, string) {
+	t.Helper()
+	res, err := c.GetToolSettings(t.Context(), connect.NewRequest(&uiv1.GetToolSettingsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[uiv1.NumberSettingId]*uiv1.NumberSetting{}
+	for _, n := range res.Msg.GetNumbers() {
+		out[n.GetId()] = n
+	}
+	return out, res.Msg.GetNumbersProblem()
+}
+
+// setNumber は、id の値を value に変える。value が負なら、デフォルトに戻す。
+func setNumber(t *testing.T, c uiv1connect.ToolSettingsServiceClient, id uiv1.NumberSettingId, value int32) error {
+	t.Helper()
+	req := &uiv1.SetNumberSettingRequest{Id: id}
+	if value >= 0 {
+		req.Value = &value
+	}
+	_, err := c.SetNumberSetting(t.Context(), connect.NewRequest(req))
+	return err
+}
+
+// 整数の設定は、どれも保存でき、起動し直しても残り、デフォルトに戻せる。ほかの設定は変わらない。
+func TestChangeNumbersFromTheSettingsPage(t *testing.T) {
+	dir := t.TempDir()
+	if err := saveRetention(dir, `{"version": 1, "traceRetention": "72h0m0s"}`); err != nil {
+		t.Fatal(err)
+	}
+	c := settingsClient(startAppWith(t, options{workDir: dir}))
+	defaults := map[uiv1.NumberSettingId]int32{
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_QUIET_PERIOD:     10,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_MAX_DURATION:     2,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_CAPTURE_BUDGET:   2,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_CAPTURE_LIMIT:    3,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_OVERHEAD_RUNS:    15,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_RELEASE_INTERVAL: 24,
+		uiv1.NumberSettingId_NUMBER_SETTING_ID_RESTART_LIMIT:    3,
+	}
+	before, problem := numbersOf(t, c)
+	if len(before) != len(defaults) || problem != "" {
+		t.Fatalf("numbers = %v with the problem %q, want %d of them", before, problem, len(defaults))
+	}
+	for id, want := range defaults {
+		if n := before[id]; n.GetValue() != want || n.GetDefaultValue() != want || n.GetSaved() {
+			t.Errorf("%v = %v, want the default %d", id, n, want)
+		}
+		if err := setNumber(t, c, id, before[id].GetMax()); err != nil {
+			t.Errorf("save the largest %v: %v", id, err)
+		}
+		if err := setNumber(t, c, id, before[id].GetMax()+1); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("save %v over the range = %v, want invalid_argument", id, err)
+		}
+	}
+	if err := setNumber(t, c, uiv1.NumberSettingId_NUMBER_SETTING_ID_UNSPECIFIED, 1); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("save without an id = %v, want invalid_argument", err)
+	}
+
+	restarted := settingsClient(startAppWith(t, options{workDir: dir}))
+	after, _ := numbersOf(t, restarted)
+	for id := range defaults {
+		if got := after[id]; got.GetValue() != got.GetMax() || !got.GetSaved() {
+			t.Errorf("%v after the restart = %v, want the saved maximum", id, got)
+		}
+		if err := setNumber(t, restarted, id, -1); err != nil {
+			t.Errorf("reset %v: %v", id, err)
+		}
+	}
+	reset, _ := numbersOf(t, restarted)
+	for id, want := range defaults {
+		if got := reset[id]; got.GetValue() != want || got.GetSaved() {
+			t.Errorf("%v after the reset = %v, want the default %d", id, got, want)
+		}
+	}
+	expectRetention(t, retentionOf(t, restarted), 3*day, uiv1.TraceRetentionSource_TRACE_RETENTION_SOURCE_SAVED)
+}
+
+// 詳しく記録する関数を足すときの回数は、変えるとすぐに、初めの値として使われる。足した関数の回数は変わらない。
+func TestCaptureLimitSettingIsTheDefaultOfNewFunctions(t *testing.T) {
+	base := startAppWith(t, options{workDir: t.TempDir()})
+	settings, detailed := settingsClient(base), uiv1connect.NewDetailedFunctionServiceClient(http.DefaultClient, base+"/api")
+	add := func(function string) {
+		t.Helper()
+		fn := &uiv1.DetailedFunction{Component: "kube-apiserver", Function: function}
+		if _, err := detailed.SetDetailedFunction(t.Context(), connect.NewRequest(&uiv1.SetDetailedFunctionRequest{Function: fn})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("main.before")
+	if err := setNumber(t, settings, uiv1.NumberSettingId_NUMBER_SETTING_ID_CAPTURE_LIMIT, 7); err != nil {
+		t.Fatal(err)
+	}
+	add("main.after")
+	res, err := detailed.ListDetailedFunctions(t.Context(), connect.NewRequest(&uiv1.ListDetailedFunctionsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int32{}
+	for _, f := range res.Msg.GetFunctions() {
+		got[f.GetFunction()] = f.GetLimit()
+	}
+	if res.Msg.GetDefaultLimit() != 7 || got["main.before"] != 3 || got["main.after"] != 7 {
+		t.Errorf("default = %d, functions = %v, want 7, before 3 and after 7", res.Msg.GetDefaultLimit(), got)
+	}
+}
+
+// 保存した設定を読めないあいだは、デフォルトを使い、ほかの設定を消さないように、変えるのを断る。日数を保存し直すと、変えられる。
+func TestNumbersCannotBeSavedOverAnUnreadableFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := saveRetention(dir, "{"); err != nil {
+		t.Fatal(err)
+	}
+	c := settingsClient(startAppWith(t, options{workDir: dir}))
+	const id = uiv1.NumberSettingId_NUMBER_SETTING_ID_QUIET_PERIOD
+	if numbers, problem := numbersOf(t, c); problem == "" || numbers[id].GetValue() != 10 {
+		t.Errorf("quiet period = %v with the problem %q, want the default and the reason", numbers[id], problem)
+	}
+	if err := setNumber(t, c, id, 30); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("SetNumberSetting = %v, want failed_precondition", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "tool-settings.json")); err != nil || string(data) != "{" {
+		t.Errorf("the file = %q, %v, want it unchanged", data, err)
+	}
+	if _, err := c.SetTraceRetention(t.Context(), connect.NewRequest(&uiv1.SetTraceRetentionRequest{After: durationpb.New(30 * day)})); err != nil {
+		t.Fatal(err)
+	}
+	if err := setNumber(t, c, id, 30); err != nil {
+		t.Errorf("SetNumberSetting after the file is readable: %v", err)
+	}
+	expectRetention(t, retentionOf(t, settingsClient(startAppWith(t, options{workDir: dir}))), 30*day, uiv1.TraceRetentionSource_TRACE_RETENTION_SOURCE_SAVED)
+}

@@ -25,6 +25,9 @@ type ToolSettingsConfig struct {
 	Retention RetentionSetting
 	// GitHubToken は、GitHub のトークン。nil なら failed_precondition を返す。
 	GitHubToken *usecase.AccessToken
+	// Numbers は、整数1つで決まる設定。回数を決めずに追跡のオーバーヘッドを測るときの回数にも使う。nil なら、デフォルトを使い、設定の
+	// 要求には failed_precondition を返す。
+	Numbers *usecase.NumberSettings
 }
 
 // RetentionSetting は、トレースを残す時間を見ることと、変えること。*usecase.TraceRetention が満たす。
@@ -42,8 +45,9 @@ type toolSettingsService struct{ cfg ToolSettingsConfig }
 var _ uiv1connect.ToolSettingsServiceHandler = toolSettingsService{}
 
 var (
-	errNoRetention   = fmt.Errorf("the trace retention is not configured: %w", domain.ErrNotReady)
-	errNoGitHubToken = fmt.Errorf("the GitHub token is not configured: %w", domain.ErrNotReady)
+	errNoRetention      = fmt.Errorf("the trace retention is not configured: %w", domain.ErrNotReady)
+	errNoGitHubToken    = fmt.Errorf("the GitHub token is not configured: %w", domain.ErrNotReady)
+	errNoNumberSettings = fmt.Errorf("the number settings are not configured: %w", domain.ErrNotReady)
 )
 
 // GetToolSettings は uiv1connect.ToolSettingsServiceHandler を満たす。
@@ -54,10 +58,19 @@ func (s toolSettingsService) GetToolSettings(context.Context, *connect.Request[u
 	if s.cfg.GitHubToken == nil {
 		return nil, toConnectError(errNoGitHubToken)
 	}
-	return connect.NewResponse(&uiv1.GetToolSettingsResponse{
+	if s.cfg.Numbers == nil {
+		return nil, toConnectError(errNoNumberSettings)
+	}
+	numbers, problem := s.cfg.Numbers.All()
+	res := &uiv1.GetToolSettingsResponse{
 		TraceRetention: retentionSettingToProto(s.cfg.Retention.Setting()),
 		GithubToken:    gitHubTokenToProto(s.cfg.GitHubToken.Status()),
-	}), nil
+		Numbers:        numberSettingsToProto(numbers),
+	}
+	if problem != nil {
+		res.NumbersProblem = problem.Error()
+	}
+	return connect.NewResponse(res), nil
 }
 
 // PreviewTraceRetention は uiv1connect.ToolSettingsServiceHandler を満たす。
@@ -192,6 +205,43 @@ func gitHubTokenToProto(s usecase.AccessTokenStatus) *uiv1.GitHubTokenSetting {
 	}
 	if s.Problem != nil {
 		out.Problem = s.Problem.Error()
+	}
+	return out
+}
+
+// SetNumberSetting は uiv1connect.ToolSettingsServiceHandler を満たす。
+func (s toolSettingsService) SetNumberSetting(_ context.Context, req *connect.Request[uiv1.SetNumberSettingRequest]) (*connect.Response[uiv1.SetNumberSettingResponse], error) {
+	if s.cfg.Numbers == nil {
+		return nil, toConnectError(errNoNumberSettings)
+	}
+	id := numberSettingIDs[req.Msg.GetId()]
+	set := func() error { return s.cfg.Numbers.Set(id, int(req.Msg.GetValue())) }
+	if req.Msg.Value == nil {
+		set = func() error { return s.cfg.Numbers.Reset(id) }
+	}
+	if err := set(); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.SetNumberSettingResponse{}), nil
+}
+
+var numberSettingIDs = map[uiv1.NumberSettingId]usecase.NumberSettingID{
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_QUIET_PERIOD:     usecase.SettingQuietPeriod,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_MAX_DURATION:     usecase.SettingMaxDuration,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_CAPTURE_BUDGET:   usecase.SettingCaptureBudget,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_CAPTURE_LIMIT:    usecase.SettingCaptureLimit,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_OVERHEAD_RUNS:    usecase.SettingOverheadRuns,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_RELEASE_INTERVAL: usecase.SettingReleaseInterval,
+	uiv1.NumberSettingId_NUMBER_SETTING_ID_RESTART_LIMIT:    usecase.SettingRestartLimit,
+}
+
+func numberSettingsToProto(all map[usecase.NumberSettingID]usecase.NumberSetting) []*uiv1.NumberSetting {
+	out := make([]*uiv1.NumberSetting, 0, len(all))
+	for _, id := range slices.Sorted(maps.Keys(numberSettingIDs)) {
+		n := all[numberSettingIDs[id]]
+		out = append(out, &uiv1.NumberSetting{
+			Id: id, Value: int32(n.Value), Saved: n.Saved, DefaultValue: int32(n.Default), Min: int32(n.Min), Max: int32(n.Max),
+		})
 	}
 	return out
 }

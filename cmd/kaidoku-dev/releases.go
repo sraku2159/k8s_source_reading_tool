@@ -46,7 +46,7 @@ func newReleaseList(env Env, parts clusterParts, log *slog.Logger) (httpapi.Rele
 	}
 	file := releaseTagsFile(env.WorkDir)
 	return usecase.NewReleaseList(usecase.ReleaseListConfig{
-		Catalog: parts.catalog, Sources: parts.sourceCatalog, Known: env.Releases, Tags: lister.Tags, Now: time.Now,
+		Catalog: parts.catalog, Sources: parts.sourceCatalog, Known: env.Releases, Tags: lister.Tags, Now: time.Now, Interval: env.Numbers.ReleaseInterval,
 		Save: func(all []usecase.ReleaseTags) {
 			if err := file.Save(all); err != nil {
 				log.Warn("the release tags are not remembered after the backend is re-created", "error", err)

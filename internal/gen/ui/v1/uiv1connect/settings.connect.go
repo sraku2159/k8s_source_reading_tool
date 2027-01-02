@@ -54,6 +54,9 @@ const (
 	// ToolSettingsServiceCheckGitHubTokenProcedure is the fully-qualified name of the
 	// ToolSettingsService's CheckGitHubToken RPC.
 	ToolSettingsServiceCheckGitHubTokenProcedure = "/kaidoku.ui.v1.ToolSettingsService/CheckGitHubToken"
+	// ToolSettingsServiceSetNumberSettingProcedure is the fully-qualified name of the
+	// ToolSettingsService's SetNumberSetting RPC.
+	ToolSettingsServiceSetNumberSettingProcedure = "/kaidoku.ui.v1.ToolSettingsService/SetNumberSetting"
 )
 
 // ToolSettingsServiceClient is a client for the kaidoku.ui.v1.ToolSettingsService service.
@@ -78,6 +81,9 @@ type ToolSettingsServiceClient interface {
 	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
 	// つながらない unavailable と取り違えないように）。
 	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
+	// SetNumberSetting は、整数の設定を1つ変えて残す（usecase.NumberSettings.Set と Reset）。範囲の外の値は invalid_argument を、保存した
+	// 設定を読めていないときは failed_precondition を返す。
+	SetNumberSetting(context.Context, *connect.Request[v1.SetNumberSettingRequest]) (*connect.Response[v1.SetNumberSettingResponse], error)
 }
 
 // NewToolSettingsServiceClient constructs a client for the kaidoku.ui.v1.ToolSettingsService
@@ -127,6 +133,12 @@ func NewToolSettingsServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(toolSettingsServiceMethods.ByName("CheckGitHubToken")),
 			connect.WithClientOptions(opts...),
 		),
+		setNumberSetting: connect.NewClient[v1.SetNumberSettingRequest, v1.SetNumberSettingResponse](
+			httpClient,
+			baseURL+ToolSettingsServiceSetNumberSettingProcedure,
+			connect.WithSchema(toolSettingsServiceMethods.ByName("SetNumberSetting")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -138,6 +150,7 @@ type toolSettingsServiceClient struct {
 	setGitHubToken        *connect.Client[v1.SetGitHubTokenRequest, v1.SetGitHubTokenResponse]
 	deleteGitHubToken     *connect.Client[v1.DeleteGitHubTokenRequest, v1.DeleteGitHubTokenResponse]
 	checkGitHubToken      *connect.Client[v1.CheckGitHubTokenRequest, v1.CheckGitHubTokenResponse]
+	setNumberSetting      *connect.Client[v1.SetNumberSettingRequest, v1.SetNumberSettingResponse]
 }
 
 // GetToolSettings calls kaidoku.ui.v1.ToolSettingsService.GetToolSettings.
@@ -170,6 +183,11 @@ func (c *toolSettingsServiceClient) CheckGitHubToken(ctx context.Context, req *c
 	return c.checkGitHubToken.CallUnary(ctx, req)
 }
 
+// SetNumberSetting calls kaidoku.ui.v1.ToolSettingsService.SetNumberSetting.
+func (c *toolSettingsServiceClient) SetNumberSetting(ctx context.Context, req *connect.Request[v1.SetNumberSettingRequest]) (*connect.Response[v1.SetNumberSettingResponse], error) {
+	return c.setNumberSetting.CallUnary(ctx, req)
+}
+
 // ToolSettingsServiceHandler is an implementation of the kaidoku.ui.v1.ToolSettingsService service.
 type ToolSettingsServiceHandler interface {
 	// GetToolSettings は、いま使っている設定と、その値をどこから決めたかを返す。
@@ -192,6 +210,9 @@ type ToolSettingsServiceHandler interface {
 	// failed_precondition を返す。GitHub につながらないなどで分からなかったときは、エラーにせず problem で知らせる（バックエンドに
 	// つながらない unavailable と取り違えないように）。
 	CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error)
+	// SetNumberSetting は、整数の設定を1つ変えて残す（usecase.NumberSettings.Set と Reset）。範囲の外の値は invalid_argument を、保存した
+	// 設定を読めていないときは failed_precondition を返す。
+	SetNumberSetting(context.Context, *connect.Request[v1.SetNumberSettingRequest]) (*connect.Response[v1.SetNumberSettingResponse], error)
 }
 
 // NewToolSettingsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -237,6 +258,12 @@ func NewToolSettingsServiceHandler(svc ToolSettingsServiceHandler, opts ...conne
 		connect.WithSchema(toolSettingsServiceMethods.ByName("CheckGitHubToken")),
 		connect.WithHandlerOptions(opts...),
 	)
+	toolSettingsServiceSetNumberSettingHandler := connect.NewUnaryHandler(
+		ToolSettingsServiceSetNumberSettingProcedure,
+		svc.SetNumberSetting,
+		connect.WithSchema(toolSettingsServiceMethods.ByName("SetNumberSetting")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/kaidoku.ui.v1.ToolSettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ToolSettingsServiceGetToolSettingsProcedure:
@@ -251,6 +278,8 @@ func NewToolSettingsServiceHandler(svc ToolSettingsServiceHandler, opts ...conne
 			toolSettingsServiceDeleteGitHubTokenHandler.ServeHTTP(w, r)
 		case ToolSettingsServiceCheckGitHubTokenProcedure:
 			toolSettingsServiceCheckGitHubTokenHandler.ServeHTTP(w, r)
+		case ToolSettingsServiceSetNumberSettingProcedure:
+			toolSettingsServiceSetNumberSettingHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -282,4 +311,8 @@ func (UnimplementedToolSettingsServiceHandler) DeleteGitHubToken(context.Context
 
 func (UnimplementedToolSettingsServiceHandler) CheckGitHubToken(context.Context, *connect.Request[v1.CheckGitHubTokenRequest]) (*connect.Response[v1.CheckGitHubTokenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.CheckGitHubToken is not implemented"))
+}
+
+func (UnimplementedToolSettingsServiceHandler) SetNumberSetting(context.Context, *connect.Request[v1.SetNumberSettingRequest]) (*connect.Response[v1.SetNumberSettingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ToolSettingsService.SetNumberSetting is not implemented"))
 }
