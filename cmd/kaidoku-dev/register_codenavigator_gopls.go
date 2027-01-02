@@ -28,7 +28,7 @@ func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
 		dirs := goplsDirs{
 			cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath"),
-			libraries: goLibraries(os.Getenv, userHome(), pathGoRoot()).Dirs(),
+			libraries: goLibraries(os.Getenv, userHome(), readGoSettings()).Dirs(),
 		}
 		current, err := definitions.CurrentWhole(goplsDefinition, env.Definitions)
 		if err != nil {

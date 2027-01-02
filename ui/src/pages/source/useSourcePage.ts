@@ -34,7 +34,10 @@ export function useSourcePage(component: string, file: string, line: number): So
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          const note = traceId !== "" && ConnectError.from(err).code === Code.NotFound ? traceSourceMissingNote : "";
+          // 絶対パスのファイルはリポジトリの外のライブラリのもので、記録したときのソースの中は探していない。
+          const inRepository = !file.startsWith("/");
+          const missing = ConnectError.from(err).code === Code.NotFound;
+          const note = traceId !== "" && inRepository && missing ? traceSourceMissingNote : "";
           const failure = describeOpenError(err);
           setState({ state: "failed", failure: { ...failure, text: failure.text + note } });
         }

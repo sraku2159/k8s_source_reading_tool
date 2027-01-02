@@ -135,18 +135,20 @@ describe("SourcePane", () => {
     expect(removed.definitions).toEqual([]);
   });
 
-  it("tells where it looked when the source of the trace is not found", async () => {
-    show(
-      {
-        openSource: () => {
-          throw new ConnectError("no such file", Code.NotFound);
-        },
+  it("tells where it looked when the source of the trace is not found, but not for a library", async () => {
+    const missing: FakeServices["sources"] = {
+      openSource: () => {
+        throw new ConnectError("no such file", Code.NotFound);
       },
-      "pkg/a.go",
-      5,
-      "t1",
-    );
+    };
+    show(missing, "pkg/a.go", 5, "t1");
     expect((await screen.findByRole("alert")).textContent).toContain("記録したときのソースの中を探しました");
+
+    cleanup();
+    show(missing, "/srv/kaidoku/gomodcache/google.golang.org/grpc@v1.81.1/server.go", 5, "t1");
+    const text = (await screen.findByRole("alert")).textContent;
+    expect(text).toContain("手に入らないライブラリのファイルです");
+    expect(text).not.toContain("記録したときのソースの中を探しました");
   });
 
   it("copies the permalink, and says so when the clipboard cannot be used", async () => {
