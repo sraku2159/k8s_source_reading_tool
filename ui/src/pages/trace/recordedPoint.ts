@@ -12,12 +12,12 @@ export interface LineMeaning {
   detail: string;
 }
 
-/** 関数のどこを記録したかごとの説明。UNSPECIFIED は、記録に残っていないとき。 */
+/** 関数のどこを記録したかごとの説明。UNSPECIFIED は、記録に残っていないとき（古い記録と、Delve で追跡した記録）。 */
 const meanings: Readonly<Record<ObservedPoint, LineMeaning>> = {
   [ObservedPoint.ENTRY]: {
     title: "関数に入ったところを記録しました。",
     detail:
-      "背景に色の付いた行は、この関数の宣言です。中の処理はまだ動いていませんが、引数の値は決まっているので、ここで読めます。",
+      "背景に色の付いた行から、この関数が始まります。中の処理はまだ動いていませんが、引数の値は決まっているので、ここで読めます。",
   },
   [ObservedPoint.LINE]: {
     title: "関数の途中の行に来たところを記録しました。",
@@ -31,8 +31,7 @@ const meanings: Readonly<Record<ObservedPoint, LineMeaning>> = {
   },
   [ObservedPoint.UNSPECIFIED]: {
     title: "背景に色の付いた行は、記録したときに処理が来ていた行です。",
-    detail:
-      "関数に入ったところ、途中、戻るところのどれを記録したかは、このトレースに残っていないので分かりません。新しく記録したトレースでは、ここに出ます。",
+    detail: "関数に入ったところ、途中、戻るところのどれを記録したかは、このトレースに残っていないので分かりません。",
   },
 };
 
