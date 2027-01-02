@@ -32,6 +32,8 @@ type ClusterConfig struct {
 	DataVersions port.DataVersions
 	// Events は、手順の進み具合とコンポーネントの状態の変化を UI に配信する先。
 	Events port.EventPublisher
+	// Log は、手順の進み具合を、画面を開き直しても読めるように記録する先。nil なら記録しない。
+	Log *OperationLog
 	// Builders は、ビルドの方法を名前（domain.ComponentDefinition.Builder）で引くもの。
 	Builders map[string]port.Builder
 	// Nodes は、kubelet の代わりに Node を模擬するもの。nil なら Node を用意しない（kubelet を動かす構成など）。
@@ -163,6 +165,9 @@ func NewCluster(cfg ClusterConfig) (*Cluster, error) {
 	}
 	workDir := filepath.Clean(cfg.WorkDir)
 	report := progressReporter(func(ctx context.Context, e ProgressEvent) error {
+		if cfg.Log != nil { // 画面はイベントを受けるとログを読み直すので、配信する前に記録する
+			cfg.Log.Step(e)
+		}
 		return publish(ctx, cfg.Events, domain.UIEventClusterProgress, e)
 	})
 	return &Cluster{

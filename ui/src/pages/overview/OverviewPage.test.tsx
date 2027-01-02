@@ -1663,10 +1663,75 @@ describe("OverviewPage cluster controls", () => {
     expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
-  it("drops the running step when events were dropped, and keeps the failure of a finished one", async () => {
-    const { feed } = open();
+  it("shows the running step, its progress and the log when the page is opened in the middle of an operation", async () => {
+    let operation = "start";
+    const progress = { step: "resolve-source", target: "kubernetes", status: "started" };
+    const fetching = {
+      progress,
+      elapsed: { seconds: 312n },
+      output: { text: "Receiving objects:  45% (1/2)", phase: "receiving", percent: 45 },
+      idle: { seconds: 40n },
+    };
+    const getOperationLog = vi.fn(() => ({
+      operation: "start",
+      running: operation !== "",
+      step: operation === "" ? undefined : fetching,
+      lines: [
+        { entry: { case: "progress" as const, value: progress } },
+        { entry: { case: "text" as const, value: "git fetch https://example.com/k8s" } },
+      ],
+    }));
+    open({ getStatus: () => ({ operation }), getOperationLog });
+    expect((await screen.findByLabelText("手順")).textContent).toBe(
+      "ソースのダウンロードとコミットの確認（kubernetes）: 実行中",
+    );
+    const activity = screen.getByRole("region", { name: "実行中の手順" });
+    expect(activity.textContent).toContain("この手順の経過時間: 5分12秒");
+    expect(
+      within(activity)
+        .getByRole("progressbar", { name: "リポジトリの履歴をダウンロードしています（45%）" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("45");
+    expect(within(activity).getByRole("alert", { name: "通信の警告" }).textContent).toMatch(
+      /^リポジトリからのデータが40秒間届いていません。/,
+    );
+    const lines = within(screen.getByRole("list", { name: "操作のログの行" })).getAllByRole("listitem");
+    expect(lines.map((li) => li.textContent)).toEqual([
+      "ソースのダウンロードとコミットの確認（kubernetes）: 実行中",
+      "git fetch https://example.com/k8s",
+    ]);
+
+    // 進行中のあいだは、イベントが届かなくても読み直し、終わったら手順の表示だけを消す。
+    operation = "";
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "実行中の手順" })).toBeNull(), {
+      timeout: 3000,
+    });
+    expect(screen.queryByLabelText("手順")).toBeNull();
+    expect(screen.getByRole("list", { name: "操作のログの行" })).toBeTruthy();
+  });
+
+  it("links to the log of the running build", async () => {
+    open({
+      getStatus: () => ({ operation: "start" }),
+      getOperationLog: () => ({ step: { progress: { step: "build", target: "etcd", status: "started" } } }),
+    });
+    const link = await screen.findByRole("link", { name: "ビルドのログを見る" });
+    expect(link.getAttribute("href")).toBe("/components/etcd/logs?kind=build");
+  });
+
+  it("drops the step when events were dropped, unless it failed and nothing else is running", async () => {
+    let operation = "";
+    const { feed } = open({
+      getStatus: () => ({ operation }),
+      getOperationLog: () =>
+        operation === "" ? {} : { step: { progress: { step: "stop", target: "etcd", status: "started" } } },
+    });
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
+    await screen.findByLabelText("手順");
+    act(() => feed.drop(1n, 9n));
+    await vi.waitFor(() => expect(screen.queryByLabelText("手順")).toBeNull());
+    act(() => feed.push("cluster-progress", { step: "go-version", target: "etcd", status: "succeeded" }));
     await screen.findByLabelText("手順");
     act(() => feed.drop(1n, 9n));
     await vi.waitFor(() => expect(screen.queryByLabelText("手順")).toBeNull());
@@ -1675,6 +1740,11 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.drop(1n, 9n));
     await act(async () => {});
     expect(screen.getByLabelText("手順の失敗")).toBeTruthy();
+    // 別のタブで始めた操作のイベントが欠けたら、前の失敗の代わりに、操作のログのいまの手順を出す。
+    operation = "stop";
+    act(() => feed.drop(1n, 9n));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("停止（etcd）: 実行中"));
+    expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
   it("keeps the components that were not recorded next to the step, until the next operation", async () => {

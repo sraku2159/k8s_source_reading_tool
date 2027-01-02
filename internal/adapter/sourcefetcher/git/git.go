@@ -26,18 +26,31 @@ import (
 // Fetcher は port.SourceFetcher の git による実装。
 type Fetcher struct {
 	cacheDir string
+	output   func(domain.CommandOutput)
 	mu       sync.Mutex
 	locks    map[string]*sync.Mutex
 }
 
 var _ port.SourceFetcher = (*Fetcher)(nil)
 
+// Option は Fetcher の任意の設定。
+type Option func(*Fetcher)
+
+// WithOutput は、Resolve がリモートに問い合わせるときと取り込むときに、動かす git のコマンドとその出力を、1行ずつ output に渡す。
+func WithOutput(output func(domain.CommandOutput)) Option {
+	return func(f *Fetcher) { f.output = output }
+}
+
 // New は、クローンを cacheDir（絶対パス）の下に置く Fetcher を返す。
-func New(cacheDir string) (*Fetcher, error) {
+func New(cacheDir string, options ...Option) (*Fetcher, error) {
 	if !filepath.IsAbs(cacheDir) {
 		return nil, fmt.Errorf("git source fetcher: cache directory %q is not an absolute path: %w", cacheDir, domain.ErrInvalidPath)
 	}
-	return &Fetcher{cacheDir: filepath.Clean(cacheDir), locks: map[string]*sync.Mutex{}}, nil
+	f := &Fetcher{cacheDir: filepath.Clean(cacheDir), output: func(domain.CommandOutput) {}, locks: map[string]*sync.Mutex{}}
+	for _, o := range options {
+		o(f)
+	}
+	return f, nil
 }
 
 func (f *Fetcher) lock(path string) func() {
@@ -70,8 +83,8 @@ func (f *Fetcher) Resolve(ctx context.Context, spec domain.SourceSpec) (domain.R
 	}
 	dir := gitrepo.CachePath(f.cacheDir, spec.Location)
 	defer f.lock(dir)()
-	if !upToDate(ctx, spec, location, dir) {
-		if err := syncClone(ctx, location, dir, spec.Ref); err != nil {
+	if !f.upToDate(ctx, spec, location, dir) {
+		if err := f.syncClone(ctx, location, dir, spec.Ref); err != nil {
 			return domain.ResolvedSource{}, err
 		}
 	}
@@ -110,7 +123,7 @@ func (f *Fetcher) Local(ctx context.Context, spec domain.SourceSpec) (domain.Res
 
 // syncClone は、location の最新のブランチとタグを dir のクローンに取り込む。ref がコミットのハッシュで、
 // ブランチやタグから届かないときは、そのコミットだけを取り込もうとする。
-func syncClone(ctx context.Context, location, dir, ref string) error {
+func (f *Fetcher) syncClone(ctx context.Context, location, dir, ref string) error {
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 			return err
@@ -122,10 +135,8 @@ func syncClone(ctx context.Context, location, dir, ref string) error {
 	if err := writeAttributes(dir); err != nil {
 		return err
 	}
-	// location は「--」のあとに置き、オプションとして解釈されないようにする。
-	_, err := gitrepo.Git(ctx, dir, "fetch", "--quiet", "--force", "--no-write-fetch-head", "--",
-		location, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
-	if err != nil {
+	f.running("fetch", location)
+	if err := gitrepo.Fetch(ctx, dir, location, f.output, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
 		// err は URL のユーザー情報をマスクして文面にする。location は直接出さない。
 		if gitrepo.IsMissingRepository(err) {
 			return fmt.Errorf("git source fetcher: repository %s does not exist: %w: %w", gitrepo.MaskURLs(location), domain.ErrNotFound, err)
@@ -137,9 +148,15 @@ func syncClone(ctx context.Context, location, dir, ref string) error {
 	}
 	if _, err := revParse(ctx, dir, ref); err != nil && gitrepo.IsCommitHash(ref) {
 		// ブランチにもタグにも届かないコミット。取り込めなければ、あとの rev-parse が ErrNotFound を返す。
-		_, _ = gitrepo.Git(ctx, dir, "fetch", "--quiet", "--no-write-fetch-head", "--", location, ref)
+		f.running("fetch", location, ref)
+		_ = gitrepo.Fetch(ctx, dir, location, f.output, ref)
 	}
 	return nil
+}
+
+// running は、これから動かす git のコマンドを、オプションを省いて f.output に渡す。
+func (f *Fetcher) running(args ...string) {
+	f.output(domain.CommandOutput{Text: gitrepo.MaskURLs("git " + strings.Join(args, " "))})
 }
 
 func revParse(ctx context.Context, dir, ref string) (string, error) {

@@ -78,6 +78,9 @@ type Env struct {
 	// Releases は、最後に確かめた正式リリースのタグ（releases.go）。正式リリースの一覧を組み立てるときは必須。nil なら、最新の
 	// 正式リリースを使うソースの定義も、書いてある参照先を使う。
 	Releases *usecase.KnownReleases
+	// SourceOutput は、起動のためにソースを取得するコマンドの出力を受け取る関数。クラスタの操作に使う sourcefetcher を newCluster が作るとき
+	// だけ入れる。nil なら出力は記録しない。
+	SourceOutput func(domain.CommandOutput)
 }
 
 // registry は、1つの拡張点の実装の登録。

@@ -388,6 +388,8 @@ type clusterParts struct {
 	runtime port.ComponentRuntime
 	nodes   port.NodeSimulator
 	events  *eventrpc.Publisher
+	// log は、クラスタの操作のいまの手順とログ。cluster とソースの取得が書き、API が読む。
+	log *usecase.OperationLog
 	// edits は書き換えのバージョンの保存先。cluster と、ソースコードの閲覧（newSourceView）に同じものを渡す。
 	edits port.SourceEdits
 	// attach は、コンポーネントを動かす前にアタッチするもの。newFeatures が、記録とブレークポイントを組み立てたあとに入れる。
@@ -405,7 +407,10 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 			err = errors.Join(err, c.Close())
 		}
 	}()
-	fetcher, err := sourceFetchers.Select(env, opts.use)
+	operations := usecase.NewOperationLog(time.Now)
+	fetching := env
+	fetching.SourceOutput = operations.Output
+	fetcher, err := sourceFetchers.Select(fetching, opts.use)
 	if err != nil {
 		return clusterParts{}, err
 	}
@@ -469,6 +474,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 		Data:              runtime,
 		DataVersions:      runtime,
 		Events:            events,
+		Log:               operations,
 		Nodes:             nodes,
 		Leases:            leases,
 		Edits:             edits,
@@ -486,7 +492,7 @@ func newCluster(ctx context.Context, env Env, opts options) (_ clusterParts, err
 	if err != nil {
 		return clusterParts{}, err
 	}
-	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, edits: edits, attach: attach}, nil
+	return clusterParts{cluster: cluster, catalog: catalog, sourceCatalog: sources, runtime: runtime, nodes: nodes, events: events, log: operations, edits: edits, attach: attach}, nil
 }
 
 // lastStartFile は、最後の起動の内容を残すファイル。作業用のディレクトリに置くので、バックエンドを作り直しても残る。

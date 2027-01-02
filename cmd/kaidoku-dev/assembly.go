@@ -178,6 +178,7 @@ func newClusterAPI(env Env, opts options, parts clusterParts, shared sharedParts
 		StartPreviews: previews,
 		Settings:      settings,
 		Logs:          parts.runtime,
+		OperationLog:  parts.log,
 	}, nil
 }
 
