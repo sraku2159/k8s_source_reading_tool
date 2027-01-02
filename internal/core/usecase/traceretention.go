@@ -163,7 +163,8 @@ type TraceRetentionConfig struct {
 	Now func() time.Time
 }
 
-// TraceRetention は、古いバージョンのトレースを消すユースケース。起動したときと、記録を終えたときに Prune を呼ぶ。
+// TraceRetention は、トレースを消すユースケース。古いバージョンのトレースは Prune で（起動したときと、記録を終えたときに呼ぶ）、使う人が
+// 選んだトレースは Delete で消す（tracedeletion.go）。
 type TraceRetention struct {
 	traces   port.TraceStore
 	goals    *Goals
@@ -201,8 +202,8 @@ func NewTraceRetention(cfg TraceRetentionConfig) (*TraceRetention, error) {
 // Plan は、今の時刻での消す計画を返す。何も消さない。読めないゴールかトレースがあれば *domain.UnreadableError を返す。
 func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
 	in, err := r.read(ctx)
-	if err == nil && len(in.unreadable) > 0 {
-		err = fmt.Errorf("plan trace retention: %w", domain.NewUnreadableError(in.unreadable))
+	if unreadable := in.unreadable(); err == nil && len(unreadable) > 0 {
+		err = fmt.Errorf("plan trace retention: %w", domain.NewUnreadableError(unreadable))
 	}
 	if err != nil {
 		return RetentionPlan{}, err
@@ -213,10 +214,18 @@ func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
 // retentionInput は、消す計画と、それを作るのに読んだもの。
 type retentionInput struct {
 	traces []domain.TraceSummary
+	goals  []domain.Goal
 	linked map[domain.TraceID]bool
-	// unreadable は、読めないトレースとゴール。あれば plan は当てにならない。
-	unreadable []domain.Unreadable
-	plan       RetentionPlan
+	// running は、今動いているクラスタのバージョン。分からなければ nil。
+	running *TraceVersion
+	// unreadableTraces と unreadableGoals は、読めないトレースとゴール。あれば plan は当てにならない。
+	unreadableTraces, unreadableGoals []domain.Unreadable
+	plan                              RetentionPlan
+}
+
+// unreadable は、読めないトレースとゴールを合わせて返す。
+func (in retentionInput) unreadable() []domain.Unreadable {
+	return slices.Concat(in.unreadableTraces, in.unreadableGoals)
 }
 
 // read は、トレースとゴールを1回ずつ読み、今の時刻での消す計画を作る。
@@ -225,7 +234,7 @@ func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
 	if err != nil {
 		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
-	linked, brokenGoals, err := domain.SplitUnreadable(r.linked(ctx))
+	goals, brokenGoals, err := domain.SplitUnreadable(r.goals.List(ctx))
 	if err != nil {
 		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
 	}
@@ -233,10 +242,17 @@ func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
 	if v, ok := r.running(); ok {
 		running = &v
 	}
+	linked := linkedTraces(goals)
 	return retentionInput{
-		traces: traces, linked: linked, unreadable: slices.Concat(brokenTraces, brokenGoals),
-		plan: PlanTraceRetention(traces, linked, running, r.after, r.now()),
+		traces: traces, goals: goals, linked: linked, running: running,
+		unreadableTraces: brokenTraces, unreadableGoals: brokenGoals,
+		plan: r.plan(traces, linked, running),
 	}, nil
+}
+
+// plan は、今の時刻での消す計画を作る（PlanTraceRetention）。
+func (r *TraceRetention) plan(traces []domain.TraceSummary, linked map[domain.TraceID]bool, running *TraceVersion) RetentionPlan {
+	return PlanTraceRetention(traces, linked, running, r.after, r.now())
 }
 
 // TraceKeepState は、トレースが自動で消えるかの分け方。
@@ -279,7 +295,7 @@ func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceK
 	if in.linked[id] {
 		return TraceKeeping{State: TraceLinked, After: r.after}, nil
 	}
-	if len(in.unreadable) > 0 {
+	if len(in.unreadable()) > 0 {
 		return TraceKeeping{State: TraceHeld, After: r.after}, nil
 	}
 	if at, ok := expiryOf(in.plan.Running, id); ok {
@@ -320,7 +336,7 @@ func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
 	}
 	var res PruneResult
 	for _, e := range plan.Expired {
-		captures, err := r.deleteUnlinked(ctx, e.Trace)
+		captures, err := r.deleteUnlinked(ctx, e.Trace, func(domain.Trace) error { return nil })
 		res.Captures = append(res.Captures, captures...)
 		switch {
 		case errors.Is(err, errLinked):
@@ -340,21 +356,11 @@ func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
 // errLinked は、ゴールに結んだトレースを消そうとしたこと。
 var errLinked = fmt.Errorf("trace is linked to a goal: %w", domain.ErrConflict)
 
-// Delete は、トレース id を、そのマークが指す関数の入口のスナップショットと一緒に消す（0029 の案1の、手で消す操作）。
-// どれかのゴールに結んだトレースは消さず、domain.ErrConflict を返す（結びを外してから消す。画面では、ゴールの名前を
-// 出して確かめる）。知らない ID には domain.ErrNotFound を返す。消したスナップショットの ID を返す。
-func (r *TraceRetention) Delete(ctx context.Context, id domain.TraceID) ([]domain.CaptureID, error) {
-	captures, err := r.deleteUnlinked(ctx, id)
-	if err != nil {
-		return captures, fmt.Errorf("delete trace %s: %w", id, err)
-	}
-	return captures, nil
-}
-
 // deleteUnlinked は、ゴールに結んでいないことを確かめてから、スナップショット、トレースの順に消す。スナップショットを
 // 消せなければトレースを残す（トレースを先に消すと、スナップショットを指すものがなくなり、上限を使い続けるため）。
+// 消す前に読んだトレースを check に渡し、エラーなら何も消さずにそれを返す。
 // 消したスナップショットの ID を返す（途中で失敗しても、それまでに消したもの）。
-func (r *TraceRetention) deleteUnlinked(ctx context.Context, id domain.TraceID) ([]domain.CaptureID, error) {
+func (r *TraceRetention) deleteUnlinked(ctx context.Context, id domain.TraceID, check func(domain.Trace) error) ([]domain.CaptureID, error) {
 	linked, err := r.linked(ctx)
 	if err != nil {
 		return nil, err
@@ -364,6 +370,9 @@ func (r *TraceRetention) deleteUnlinked(ctx context.Context, id domain.TraceID) 
 	}
 	t, err := r.traces.Get(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := check(t); err != nil {
 		return nil, err
 	}
 	var deleted []domain.CaptureID
@@ -391,11 +400,16 @@ func (r *TraceRetention) linked(ctx context.Context) (map[domain.TraceID]bool, e
 	if err != nil {
 		return nil, err
 	}
+	return linkedTraces(goals), domain.NewUnreadableError(unreadable)
+}
+
+// linkedTraces は、goals のどれかに結んだトレースの集まりを返す。
+func linkedTraces(goals []domain.Goal) map[domain.TraceID]bool {
 	out := map[domain.TraceID]bool{}
 	for _, g := range goals {
 		for _, id := range g.Traces {
 			out[id] = true
 		}
 	}
-	return out, domain.NewUnreadableError(unreadable)
+	return out
 }

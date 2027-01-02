@@ -20,17 +20,6 @@ export function compareIds(params: URLSearchParams): { a: string; b: string } | 
 }
 
 /**
- * 一覧で比べるトレースを選ぶ。選んだ ID を外すか、まだ compareCount 個に満たなければ足した、新しい配列を返す。
- * すでに compareCount 個選んでいれば、足さずにそのまま返す（どれを外すかは利用者が決める）。
- */
-export function toggleSelection(selected: readonly string[], id: string): string[] {
-  if (selected.includes(id)) {
-    return selected.filter((s) => s !== id);
-  }
-  return selected.length < compareCount ? [...selected, id] : [...selected];
-}
-
-/**
  * 選んだ2つを、送信した時刻の前のものを a、後のものを b にして返す。前と後を比べることが多い（設定値や参照先を
  * 変える前と後）ため。traces は一覧に出した順（新しいものから）。2つ選んでいなければ undefined。
  */

@@ -216,7 +216,8 @@ func (s *Server) services(cfg Config) http.Handler {
 		types: cfg.Objects.Types, submitter: cfg.Objects.Submitter, namespaces: cfg.Objects.Namespaces,
 		recording: cfg.Recording.Control, submissions: newSubmissions(cfg.Recording.Control), goals: cfg.Goals.Store, space: cfg.Snapshots.space(),
 	}, limit))
-	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces, retention: cfg.Recording.Retention}
+	captures := newCaptureService(s.ctx, &s.pending, cfg.Snapshots, cfg.Goals.Captures)
+	traces := traceService{store: cfg.Recording.Traces, recording: cfg.Recording.Control, goals: cfg.Goals.Store, space: cfg.Snapshots.space(), namespaces: cfg.Objects.Namespaces, retention: cfg.Recording.Retention, deletion: cfg.Recording.Deletion, closeCaptures: captures.closeViews}
 	if cfg.Recording.Overhead != nil {
 		traces.overhead = newOverheadJob(cfg.Recording.Overhead, s.ctx, &s.pending)
 	}
@@ -224,7 +225,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewDetailedFunctionServiceHandler(detailedFunctionService{detailed: cfg.Recording.DetailedFunctions}, limit))
 	api.Handle(uiv1connect.NewProbeServiceHandler(probeService{probes: cfg.Recording.Probes, sources: s.cluster.Operations.Sources}, limit))
 	api.Handle(uiv1connect.NewSnapshotServiceHandler(newSnapshotService(s.ctx, &s.pending, cfg.Snapshots), limit))
-	api.Handle(uiv1connect.NewCaptureServiceHandler(newCaptureService(s.ctx, &s.pending, cfg.Snapshots, cfg.Goals.Captures), limit))
+	api.Handle(uiv1connect.NewCaptureServiceHandler(captures, limit))
 	api.Handle(uiv1connect.NewBreakpointServiceHandler(breakpointService{breakpoints: cfg.Breakpoints}, limit))
 	api.Handle(uiv1connect.NewSourceServiceHandler(sourceService{cfg: cfg.Sources}, limit))
 	api.Handle(uiv1connect.NewSourceEditServiceHandler(sourceEditService{edits: cfg.Sources.Edits}, limit))

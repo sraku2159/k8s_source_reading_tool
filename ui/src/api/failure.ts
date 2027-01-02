@@ -106,6 +106,6 @@ export function noticeOf(action: string, err: unknown): FailureNotice {
  * バックエンドが動いていないなどで、応答を受け取れなかったか。ブラウザの fetch は、つながらないと TypeError で失敗し、
  * connect-web はそれを unknown の ConnectError で包む。包まれていない TypeError は画面のコードのエラーなので、含めない。
  */
-function isUnreachable(err: unknown): boolean {
+export function isUnreachable(err: unknown): boolean {
   return err instanceof ConnectError && err.code === Code.Unknown && err.cause instanceof TypeError;
 }

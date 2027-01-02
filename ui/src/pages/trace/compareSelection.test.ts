@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { TraceSummarySchema } from "../../gen/ui/v1/ui_pb";
-import { compareIds, comparePair, toggleSelection, traceCompareUrl } from "./compareSelection";
+import { compareIds, comparePair, traceCompareUrl } from "./compareSelection";
 
 describe("traceCompareUrl and compareIds", () => {
   it("puts the two IDs in the URL and reads them back", () => {
@@ -15,25 +15,6 @@ describe("traceCompareUrl and compareIds", () => {
   });
 });
 
-describe("toggleSelection", () => {
-  it.each([
-    [[], "t1", ["t1"]],
-    [["t1"], "t2", ["t1", "t2"]],
-    [["t1", "t2"], "t1", ["t2"]],
-    // 2つ選んだあとは、外すまで足さない。
-    [["t1", "t2"], "t3", ["t1", "t2"]],
-  ])("toggles %j with %s into %j", (selected, id, want) => {
-    expect(toggleSelection(selected, id)).toEqual(want);
-  });
-
-  it("does not change the given array", () => {
-    const selected = Object.freeze(["t1"]);
-    toggleSelection(selected, "t2");
-    toggleSelection(selected, "t1");
-    expect(selected).toEqual(["t1"]);
-  });
-});
-
 describe("comparePair", () => {
   // 一覧の順（新しいものから）。
   const traces = ["new", "middle", "old"].map((id) => create(TraceSummarySchema, { id }));
@@ -43,7 +24,10 @@ describe("comparePair", () => {
     expect(comparePair(["old", "middle"], traces)).toEqual({ a: "old", b: "middle" });
   });
 
-  it.each([[[]], [["new"]]])("returns undefined unless two are chosen (%j)", (selected) => {
-    expect(comparePair(selected, traces)).toBeUndefined();
-  });
+  it.each([[[]], [["new"]], [["new", "middle", "old"]]])(
+    "returns undefined unless exactly two are chosen (%j)",
+    (selected) => {
+      expect(comparePair(selected, traces)).toBeUndefined();
+    },
+  );
 });
