@@ -204,8 +204,6 @@ var (
 	sourceEdits = newRegistry[port.SourceEdits]("sourceedits")
 	// goalStores は、ゴールの保存先（docs/decisions/0031-goal-store.md）。ゴールの操作（usecase.Goals）に渡す。
 	goalStores = newRegistry[port.GoalStore]("goalstore")
-	// noteStores はメモの保存先（docs/decisions/0043-notes.md）。メモの操作に渡す。
-	noteStores = newRegistry[port.NoteStore]("notestore")
 	// featureGateSources と flagDocSources は、詳細ページの設定値と feature gate の一覧（usecase.ComponentSettingsView）に渡す。
 	featureGateSources = newRegistry[port.FeatureGateSource]("featuregatesource")
 	flagDocSources     = newRegistry[port.FlagDocSource]("flagdocsource")

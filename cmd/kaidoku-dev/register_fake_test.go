@@ -24,7 +24,6 @@ import (
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
 	netobserverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
 	nodesimulatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/fake"
-	notestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/notestore/fake"
 	objectidentifierfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectidentifier/fake"
 	objectsubmitterfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objectsubmitter/fake"
 	objecttypesourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/objecttypesource/fake"
@@ -144,7 +143,6 @@ func init() {
 	traceStores.Register(Fake, func(Env) (port.TraceStore, error) { return tracestorefake.New(), nil })
 	sourceEdits.Register(Fake, func(Env) (port.SourceEdits, error) { return sourceeditsfake.New(), nil })
 	goalStores.Register(Fake, func(Env) (port.GoalStore, error) { return goalstorefake.New(), nil })
-	noteStores.Register(Fake, func(Env) (port.NoteStore, error) { return notestorefake.New(), nil })
 	codeNavigators.Register(Fake, func(Env) (codeNavigatorFactory, error) {
 		return func(string) (port.CodeNavigator, error) { return codenavigatorfake.New(), nil }, nil
 	})
