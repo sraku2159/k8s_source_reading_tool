@@ -469,6 +469,24 @@ describe("ReadSource", () => {
     expect(screen.queryByRole("switch", { name: "ソースを書き換える" })).toBeNull();
   });
 
+  it("does not let a library file be edited and tells why", async () => {
+    show(
+      fakeSources({
+        openSource: (req) => ({
+          component: req.component,
+          path: "/go/src/net/http/server.go",
+          line: 1n,
+          content: "package http\n",
+          library: { version: "1.26.11", path: "net/http/server.go" },
+        }),
+      }).service,
+    );
+    expect(
+      await screen.findByText("Go 1.26.11 の標準ライブラリのファイルは、読むだけで、書き換えられません。"),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("switch", { name: "ソースを書き換える" }).disabled).toBe(true);
+  });
+
   it("shows a dirty work tree, a file outside the repository and a failure", async () => {
     show(
       fakeSources({
@@ -479,7 +497,7 @@ describe("ReadSource", () => {
 
     cleanup();
     show(fakeSources({ openSource: () => ({ outsideRepository: true }) }).service);
-    expect(await screen.findByText(/リポジトリの外/)).toBeTruthy();
+    expect(await screen.findByText(/標準ライブラリや外部のモジュールにもない/)).toBeTruthy();
 
     cleanup();
     show(

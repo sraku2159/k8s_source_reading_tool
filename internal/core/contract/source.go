@@ -285,7 +285,7 @@ func RunCodeNavigator(t *testing.T, newFixture func(t *testing.T) CodeNavigatorF
 			got, err := navigate(f.Navigator, c.Kind)(ctx, c.From)
 			must(t, err, string(c.Kind))
 			for _, p := range got {
-				if _, err := domain.CleanRepoPath(p.File); err != nil || p.Line < 1 {
+				if _, err := domain.CleanRepoPath(p.File); (err != nil && !path.IsAbs(p.File)) || p.Line < 1 {
 					t.Errorf("%s from %+v returned an invalid position %+v", c.Kind, c.From, p)
 				}
 			}
@@ -303,6 +303,8 @@ func RunCodeNavigator(t *testing.T, newFixture func(t *testing.T) CodeNavigatorF
 		for _, k := range []NavigationKind{NavigateDefinition, NavigateImplementations, NavigateCallers, NavigateReferences} {
 			_, err := navigate(f.Navigator, k)(ctx, domain.Position{File: "../outside.go", Line: 1, Column: 1})
 			expectErrorIs(t, err, domain.ErrInvalidPath, string(k)+" with a path outside the repository")
+			_, err = navigate(f.Navigator, k)(ctx, domain.Position{File: "/etc/passwd", Line: 1, Column: 1})
+			expectErrorIs(t, err, domain.ErrInvalidPath, string(k)+" with a file that is not source code")
 		}
 	})
 }

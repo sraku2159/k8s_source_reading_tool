@@ -384,11 +384,41 @@ describe("SourcePane", () => {
     const line = await screen.findByRole("listitem", { name: "4 行目" });
     fireEvent.click(within(line).getByRole("button", { name: "Get" }));
     fireEvent.click(screen.getByRole("button", { name: "定義へ" }));
-    expect(await screen.findByText("Get の定義は、参照先のリポジトリの中に見つかりませんでした。")).toBeTruthy();
+    expect(await screen.findByText("Get の定義は見つかりませんでした。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "実装の一覧" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "実装の検索に失敗しました。原因は「元のエラーを見る」で確かめてください。元のエラーを見る[internal] gopls is not installed",
     );
+  });
+
+  it("opens a definition in a library and tells which library it is", async () => {
+    const grpc = { module: "google.golang.org/grpc", version: "v1.81.1", path: "server.go" };
+    const file = "/srv/kaidoku/gomodcache/google.golang.org/grpc@v1.81.1/server.go";
+    const fake = fakeSources({
+      findDefinition: () => ({ links: [{ position: { path: file, line: 2n, column: 6n }, library: grpc }] }),
+    });
+    const service: FakeServices["sources"] = {
+      ...fake.service,
+      openSource: (req, ctx) =>
+        req.file === file
+          ? {
+              component: req.component,
+              path: file,
+              line: req.line,
+              content: "package grpc\nfunc F() {}\n",
+              library: grpc,
+            }
+          : fake.service!.openSource!(req, ctx),
+    };
+    show(service);
+    const line = await screen.findByRole("listitem", { name: "4 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "Get" }));
+    fireEvent.click(screen.getByRole("button", { name: "定義へ" }));
+    expect(await screen.findByText("server.go:2")).toBeTruthy();
+    expect(screen.getByText("（kube-controller-manager、google.golang.org/grpc v1.81.1）")).toBeTruthy();
+    expect(screen.getByText("このライブラリのリポジトリが分からないので、permalink はありません。")).toBeTruthy();
+    expect(screen.getByText(/ライブラリのファイルでは、行を観測する箇所に足せません/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "この行を観測する箇所に足す" })).toBeNull();
   });
 
   it("shows a dirty work tree, a missing permalink, a file outside the repository and a failure", async () => {
@@ -415,7 +445,7 @@ describe("SourcePane", () => {
     );
     expect(
       await screen.findByText(
-        "このファイルは参照先のリポジトリの外（Go の標準ライブラリなど）にあるので、ソースコードを出せません。",
+        "このファイルは、参照先のリポジトリにも、Go の標準ライブラリや外部のモジュールにもないので、ソースコードを出せません。",
       ),
     ).toBeTruthy();
 
@@ -429,7 +459,7 @@ describe("SourcePane", () => {
     );
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
-        "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです。元のエラーを見る[not_found] kube-controller-manager has not been built",
+        "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルか、手に入らないライブラリのファイルです。元のエラーを見る[not_found] kube-controller-manager has not been built",
       ),
     );
   });

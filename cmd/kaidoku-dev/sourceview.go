@@ -74,7 +74,11 @@ func newSourceView(env Env, opts options, cluster usecase.SourceLister, browser 
 	if err != nil {
 		return sourceParts{}, err
 	}
-	view, err := usecase.NewSourceView(cluster, browser, usecase.CodeNavigatorFactory(navigators), usecase.WithEdits(edits))
+	libraries, err := librarySources.Select(env, opts.use)
+	if err != nil {
+		return sourceParts{}, err
+	}
+	view, err := usecase.NewSourceView(cluster, browser, usecase.CodeNavigatorFactory(navigators), usecase.WithEdits(edits), usecase.WithLibraries(libraries))
 	if err != nil {
 		return sourceParts{}, err
 	}

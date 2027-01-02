@@ -2,6 +2,7 @@ import { Anchor, Button, Code, Group, Stack, Text } from "@mantine/core";
 import type { SourceLink } from "../../gen/ui/v1/ui_pb";
 import { EmptyState } from "../../ui/EmptyState";
 import { Loading } from "../../ui/Loading";
+import { linkText } from "./source";
 import type { Navigation, NavigationKind, SourceSelection } from "./useSourceNavigation";
 import { FailureAlert } from "../../ui/FailureAlert";
 
@@ -48,12 +49,12 @@ export function NavigationResult({ nav, onOpen }: { nav: Navigation; onOpen: (li
       return <FailureAlert failure={nav.failure} />;
     case "loaded":
       if (nav.links.length === 0) {
-        return <EmptyState kind="no-match">{nav.title}は、参照先のリポジトリの中に見つかりませんでした。</EmptyState>;
+        return <EmptyState kind="no-match">{nav.title}は見つかりませんでした。</EmptyState>;
       }
       return (
         <Stack component="ul" aria-label={nav.title} gap={2} m={0} p={0} style={{ listStyle: "none" }}>
           {nav.links.map((link, i) => {
-            const where = `${link.position?.path ?? ""}:${(link.position?.line ?? 0n).toString()}`;
+            const where = linkText(link);
             return (
               <Group component="li" key={i} gap="xs" wrap="nowrap">
                 <Button

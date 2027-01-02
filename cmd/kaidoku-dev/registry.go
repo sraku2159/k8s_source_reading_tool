@@ -255,6 +255,8 @@ var (
 	// codeNavigators は、参照先の作業ツリーごとに port.CodeNavigator を作る（codenavigator.go）。
 	sourceBrowsers = newRegistry[port.SourceBrowser]("sourcebrowser")
 	codeNavigators = newRegistry[codeNavigatorFactory]("codenavigator")
+	// librarySources は、リポジトリの外のライブラリのソース。ソースコードの閲覧に渡す。
+	librarySources = newRegistry[port.LibrarySource]("librarysource")
 
 	// dumpers は、コンテナのエージェント（`kaidoku-dev agent`）だけが使う、スナップショットのダンプの取り方
 	// （agent.Dumper、internal/adapter/agent/procdump）。eBPF や Delve と同じくコンテナに権限が要るので、-use で選んだときだけ使う。

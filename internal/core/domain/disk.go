@@ -21,6 +21,8 @@ const (
 	DiskGo DiskKind = "go"
 	// DiskDelve は、Delve。Name は Delve のバージョン。
 	DiskDelve DiskKind = "delve"
+	// DiskModules は、ビルドで使った外部のモジュールのソース（モジュールキャッシュ）。
+	DiskModules DiskKind = "modules"
 	// DiskToolCache は、ツールを入れるときのキャッシュ。
 	DiskToolCache DiskKind = "tool-cache"
 	// DiskRepository は、ソースの git の履歴。取得元ごとに1つで、バージョンでは分かれない。

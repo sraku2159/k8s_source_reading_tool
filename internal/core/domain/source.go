@@ -157,7 +157,7 @@ type DirEntry struct {
 
 // Position はソースコードの中の位置。行と列は1から数える。
 type Position struct {
-	// File はリポジトリからの相対パス。
+	// File はリポジトリからの相対パス。リポジトリの外のファイル（LibraryFile）では、LibraryFile.File の絶対パス。
 	File   string
 	Line   int
 	Column int

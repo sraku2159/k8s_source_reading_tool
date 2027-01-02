@@ -225,14 +225,14 @@ func (r *NameReferences) content(ctx context.Context, s searchState, p string) (
 }
 
 // search は、pos（バージョンの中身の位置）を参照している箇所を探し、除く箇所を除いて、囲む関数を付けて返す。pos の行
-// そのものは除く。excludePrefix が空でなければ、パスがそれで始まるファイルも除く。
+// そのものと、リポジトリの外のライブラリの箇所は除く。excludePrefix が空でなければ、パスがそれで始まるファイルも除く。
 func (r *NameReferences) search(ctx context.Context, s searchState, pos domain.Position, excludePrefix string) (References, error) {
 	links, err := r.refs.References(ctx, s.component, pos)
 	if err != nil {
 		return References{}, fmt.Errorf("name references: %w", err)
 	}
 	kept := slices.DeleteFunc(slices.Clone(links), func(l SourceLink) bool {
-		return (l.Position.File == pos.File && l.Position.Line == pos.Line) || IgnoredReferenceFile(l.Position.File) ||
+		return l.Library != nil || (l.Position.File == pos.File && l.Position.Line == pos.Line) || IgnoredReferenceFile(l.Position.File) ||
 			(excludePrefix != "" && strings.HasPrefix(l.Position.File, excludePrefix))
 	})
 	slices.SortFunc(kept, func(a, b SourceLink) int {

@@ -21,6 +21,7 @@ import (
 	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
 	kinddefinitionfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/kinddefinitionsource/fake"
 	leaseremoverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/leaseremover/fake"
+	librarysourcefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/librarysource/fake"
 	lineinfofake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/lineinfosource/fake"
 	netobserverfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/netobserver/fake"
 	nodesimulatorfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/nodesimulator/fake"
@@ -54,6 +55,9 @@ func init() {
 	// フェイクの閲覧は、フェイクの取得と同じリポジトリを読む。
 	sourceBrowsers.Register(Fake, func(Env) (port.SourceBrowser, error) {
 		return sourcebrowserfake.New(fakeRepository()), nil
+	})
+	librarySources.Register(Fake, func(Env) (port.LibrarySource, error) {
+		return librarysourcefake.New("/fake", nil), nil
 	})
 	componentCatalogs.Register(Fake, func(Env) (port.ComponentCatalog, error) {
 		return catalogfake.New(catalogfake.ControlPlane()...)

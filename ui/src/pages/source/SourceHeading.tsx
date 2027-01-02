@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
-import { dirtyNote, shortCommit } from "./source";
+import { dirtyNote, libraryName, shortCommit } from "./source";
 import { sourceNotices } from "./sourceTrace";
 
 /**
  * 開いたソースコードの見出し。パスと行、コンポーネントとコミット、その行の permalink を出し、作業ツリーに
  * コミットしていない変更があったときは、その通知も出す。トレースから開いたときは、どのソースで開いたかを、最後のビルドと
- * 違うときと、分からないときに知らせる。
+ * 違うときと、分からないときに知らせる。ライブラリのファイルでは、ライブラリの中のパスと、コミットの代わりに名前とバージョンを出す。
  */
 export function SourceHeading({ component, page }: { component: string; page: OpenSourceResponse }) {
   return (
@@ -17,13 +17,26 @@ export function SourceHeading({ component, page }: { component: string; page: Op
       <Group justify="space-between" align="flex-start" gap="xs">
         <Stack gap={2} style={{ minWidth: 0 }}>
           <Code fw={600} style={{ overflowWrap: "anywhere" }}>
-            {page.path}:{Number(page.line)}
+            {page.library?.path ?? page.path}:{Number(page.line)}
           </Code>
           <Text size="xs" c="dimmed">
-            （{component}、コミット <Code title={page.commit}>{shortCommit(page.commit)}</Code>）
+            {page.library ? (
+              `（${component}、${libraryName(page.library)}）`
+            ) : (
+              <>
+                （{component}、コミット <Code title={page.commit}>{shortCommit(page.commit)}</Code>）
+              </>
+            )}
           </Text>
         </Stack>
-        <PermalinkLine permalink={page.permalink} />
+        <PermalinkLine
+          permalink={page.permalink}
+          missing={
+            page.library
+              ? "このライブラリのリポジトリが分からないので、permalink はありません。"
+              : "参照先に https のリモートがないので、permalink はありません。"
+          }
+        />
       </Group>
       {sourceNotices(component, page).map(({ text, warn }) => (
         <Alert key={text} color={warn ? "warning" : "neutral"} role="note">
@@ -39,13 +52,13 @@ export function SourceHeading({ component, page }: { component: string; page: Op
   );
 }
 
-/** その行の permalink を開くリンクと、コピーのボタン。permalink がなければその旨を出す。 */
-function PermalinkLine({ permalink }: { permalink: string }) {
+/** その行の permalink を開くリンクと、コピーのボタン。permalink がなければ、その理由 missing を出す。 */
+function PermalinkLine({ permalink, missing }: { permalink: string; missing: string }) {
   const [copied, setCopied] = useState<string>();
   if (permalink === "") {
     return (
       <Text size="xs" c="dimmed">
-        参照先に https のリモートがないので、permalink はありません。
+        {missing}
       </Text>
     );
   }

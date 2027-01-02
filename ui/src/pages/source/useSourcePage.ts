@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
-import { describeSourceError, splitLines } from "./source";
+import { describeOpenError, splitLines } from "./source";
 import { traceSourceMissingNote, useSourceTrace } from "./sourceTrace";
 import type { FailureNotice } from "../../api/failure";
 
@@ -35,7 +35,7 @@ export function useSourcePage(component: string, file: string, line: number): So
       (err: unknown) => {
         if (!controller.signal.aborted) {
           const note = traceId !== "" && ConnectError.from(err).code === Code.NotFound ? traceSourceMissingNote : "";
-          const failure = describeSourceError("ソースコードの読み込み", err);
+          const failure = describeOpenError(err);
           setState({ state: "failed", failure: { ...failure, text: failure.text + note } });
         }
       },

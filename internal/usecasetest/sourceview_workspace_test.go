@@ -33,19 +33,7 @@ func TestSourceViewOpensModuleRelativePath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	git := func(args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	git("init", "-q")
-	git("add", ".")
-	git("commit", "-q", "--no-gpg-sign", "-m", "etcd")
-	commit := git("rev-parse", "HEAD")
+	commit := commitAll(t, repo, ".")
 
 	browser, err := sourcebrowsergit.New(t.TempDir())
 	if err != nil {
@@ -80,4 +68,22 @@ func TestSourceViewOpensModuleRelativePath(t *testing.T) {
 			}
 		})
 	}
+}
+
+// commitAll は、dir を git のリポジトリにし、paths をコミットして、そのハッシュを返す。
+func commitAll(t *testing.T, dir string, paths ...string) string {
+	t.Helper()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git(append([]string{"add"}, paths...)...)
+	git("commit", "-q", "--no-gpg-sign", "-m", "source")
+	return git("rev-parse", "HEAD")
 }

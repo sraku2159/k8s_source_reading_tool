@@ -1,6 +1,6 @@
 import { createContext, use } from "react";
 import type { OpenSourceResponse, TraceSource } from "../../gen/ui/v1/ui_pb";
-import { shortCommit } from "./source";
+import { libraryName, shortCommit } from "./source";
 
 /**
  * 読んでいるトレースの ID。トレースのステップからソースを開く部品をこれで囲むと、最後のビルドではなく、トレースを記録した
@@ -24,7 +24,7 @@ export interface SourceNotice {
 }
 
 /** トレースから開いたソースのうち、通知を決めるのに使うもの。 */
-type OpenedSource = Pick<OpenSourceResponse, "commit" | "traceSource">;
+type OpenedSource = Pick<OpenSourceResponse, "commit" | "traceSource" | "library">;
 
 /** 参照先の指定とコミット（例: v1.36.0、コミット 0123456789ab）。指定がなければコミットだけ。 */
 function versionText(ref: string, commit: string): string {
@@ -123,7 +123,8 @@ export function sourceNotices(component: string, page: OpenedSource): SourceNoti
       warn: true,
     },
   };
-  const notice = which[source.match];
+  // ライブラリのファイルは参照先のコミットの中身ではないので、どのコミットで開いたかは知らせない。
+  const notice = page.library ? undefined : which[source.match];
   const blocked = whyNoNavigation(page);
   return [
     ...(notice ? [notice] : []),
@@ -131,7 +132,7 @@ export function sourceNotices(component: string, page: OpenedSource): SourceNoti
       ? []
       : [
           {
-            text: `定義、実装、呼び出し元の検索と、変数や関数の色分けは、${blocked}ファイルの中身は git の履歴から出しています。`,
+            text: `定義、実装、呼び出し元の検索と、変数や関数の色分けは、${blocked}${page.library ? "" : "ファイルの中身は git の履歴から出しています。"}`,
             warn: true,
           },
         ]),
@@ -140,9 +141,15 @@ export function sourceNotices(component: string, page: OpenedSource): SourceNoti
 
 /**
  * 開いたソースを書き換えられない理由。書き換えられるなら undefined。残したバージョンは最後のビルドのソースに重ねるので、開いた中身と
- * 最後のビルドの中身が、重ねた書き換えのほかにも違うときは止める。
+ * 最後のビルドの中身が、重ねた書き換えのほかにも違うときは止める。ライブラリのファイルは、バージョンに残せないので止める。
  */
-export function whyNotEditable(component: string, { commit, traceSource: source }: OpenedSource): string | undefined {
+export function whyNotEditable(
+  component: string,
+  { commit, traceSource: source, library }: OpenedSource,
+): string | undefined {
+  if (library) {
+    return `${libraryName(library)}のファイルは、読むだけで、書き換えられません。`;
+  }
   if (source?.match !== "different") {
     return undefined;
   }

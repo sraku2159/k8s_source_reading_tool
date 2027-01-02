@@ -83,12 +83,13 @@ func binaryDirs(workDir string, components []domain.ComponentName) []diskinvento
 }
 
 // sharedTools は、ビルドのコンテナ（名前は build）が共有ボリューム shared に入れたもの。components のバイナリ、mise の Go と
-// キャッシュ（Dockerfile の MISE_DATA_DIR）、Delve。コンテナを使わない起動では、mise は使う人のものなので数えない。
+// キャッシュ（Dockerfile の MISE_DATA_DIR）、外部のモジュールのソース（GOMODCACHE）、Delve。コンテナを使わない起動では、mise は使う人のものなので数えない。
 func sharedTools(shared, build string, components []domain.ComponentName) []diskinventory.Dir {
 	mise := filepath.Join(shared, "mise")
 	return append(binaryDirs(filepath.Join(shared, build), components),
 		diskinventory.Dir{Kind: domain.DiskGo, Path: filepath.Join(mise, "installs", "go"), Each: true},
 		diskinventory.Dir{Kind: domain.DiskDelve, Path: filepath.Join(shared, "tools", "delve"), Each: true},
+		diskinventory.Dir{Kind: domain.DiskModules, Path: filepath.Join(shared, "gomodcache")},
 		diskinventory.Dir{Kind: domain.DiskToolCache, Name: "cache", Path: filepath.Join(mise, "cache")},
 		diskinventory.Dir{Kind: domain.DiskToolCache, Name: "downloads", Path: filepath.Join(mise, "downloads")},
 	)

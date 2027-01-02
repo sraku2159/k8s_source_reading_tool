@@ -33,6 +33,10 @@ const kinds: Record<string, KindInfo> = {
   },
   go: { label: "Go", description: "ソースが求めるバージョンの Go。ビルドのときに入れます。" },
   delve: { label: "Delve", description: "ブレークポイントとスナップショットに使うデバッガ。" },
+  modules: {
+    label: "外部のライブラリのソース",
+    description: "ビルドするときと、ソースを読むときに使います。足りないものは、そのときに取ります。",
+  },
   "tool-cache": { label: "ツールを入れるときのキャッシュ", description: "Go と Delve を入れたときの残り。" },
   repository: {
     label: "git の履歴",
