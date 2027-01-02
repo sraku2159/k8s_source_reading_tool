@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useEffect, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { OpenSourceResponse } from "../../gen/ui/v1/ui_pb";
-import { describeSourceError, splitLines } from "./source";
+import { describeOpenError, splitLines } from "./source";
 import { traceSourceMissingNote, useSourceTrace } from "./sourceTrace";
 import type { FailureNotice } from "../../api/failure";
 
@@ -34,8 +34,11 @@ export function useSourcePage(component: string, file: string, line: number): So
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          const note = traceId !== "" && ConnectError.from(err).code === Code.NotFound ? traceSourceMissingNote : "";
-          const failure = describeSourceError("ソースコードの読み込み", err);
+          // 絶対パスのファイルはリポジトリの外のライブラリのもので、記録したときのソースの中は探していない。
+          const inRepository = !file.startsWith("/");
+          const missing = ConnectError.from(err).code === Code.NotFound;
+          const note = traceId !== "" && inRepository && missing ? traceSourceMissingNote : "";
+          const failure = describeOpenError(err);
           setState({ state: "failed", failure: { ...failure, text: failure.text + note } });
         }
       },

@@ -31,6 +31,18 @@ describe("sourceNotices", () => {
   });
 });
 
+describe("a library file opened from a trace", () => {
+  it("tells only what blocks the navigation", () => {
+    const library = { module: "google.golang.org/grpc", version: "v1.81.1", path: "server.go" };
+    const open = (traceSource: MessageInitShape<typeof TraceSourceSchema>) =>
+      sourceNotices("etcd", create(OpenSourceResponseSchema, { commit, traceSource, library })).map((n) => n.text);
+    expect(open({ match: "different", ref: "v3.7.3" })).toEqual([]);
+    const blocked = open({ match: "different", navigation: "removed" });
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]).not.toContain("git の履歴");
+  });
+});
+
 describe("whyNoNavigation", () => {
   it("gives the reason only when the backend blocks it", () => {
     expect(whyNoNavigation(page())).toBeUndefined();

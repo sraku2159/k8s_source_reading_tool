@@ -68,6 +68,8 @@ COPY --from=gopls /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache MISE_STATE_DIR=/srv/kaidoku/mise/state
+# 外部のモジュールのソース（librarysource=golang と gopls）は、ビルドのコンテナが共有ボリュームに入れたものを読む。
+ENV GOMODCACHE=/srv/kaidoku/gomodcache
 
 FROM base AS build
 RUN apt-get update \
@@ -77,6 +79,8 @@ COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 # Go などのツールは共有ボリュームに入れ、コンテナを作り直しても入れ直さない。mise は、入れている途中であることの記録を state に置く。
 # これも共有ボリュームに置き、途中でコンテナが消えても、次に入れ直すようにする（置かないと、途中のものを入れ終えたとみなす。#963）。
 ENV MISE_DATA_DIR=/srv/kaidoku/mise MISE_CACHE_DIR=/srv/kaidoku/mise/cache MISE_STATE_DIR=/srv/kaidoku/mise/state
+# 外部のモジュールも共有ボリュームに入れる。バックエンドのコンテナが、そのソースを読む。
+ENV GOMODCACHE=/srv/kaidoku/gomodcache
 
 FROM base AS component
 # iptables と nftables は、kube-proxy が規則を書くのに使う（kube-proxy のコンテナ、docs/decisions/0024-pod-sandbox-and-node-runtime.md）。

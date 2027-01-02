@@ -155,6 +155,7 @@ func (s sourceService) OpenSource(ctx context.Context, req *connect.Request[uiv1
 		Edited:          page.Edited,
 		OriginalContent: string(page.Original),
 		TraceSource:     traceSourceToProto(origin),
+		Library:         libraryToProto(page.Library),
 	}), nil
 }
 
@@ -288,7 +289,16 @@ func sourceLinkToProto(l usecase.SourceLink) *uiv1.SourceLink {
 			Path: l.Position.File, Line: int64(l.Position.Line), Column: int64(l.Position.Column),
 		},
 		Permalink: l.Permalink,
+		Library:   libraryToProto(l.Library),
 	}
+}
+
+// libraryToProto は、ライブラリのファイルを変換する。nil（リポジトリのファイル）なら nil を返す。
+func libraryToProto(f *domain.LibraryFile) *uiv1.LibraryFile {
+	if f == nil {
+		return nil
+	}
+	return &uiv1.LibraryFile{Module: f.Module, Version: f.Version, Path: f.Path}
 }
 
 func dirEntryToProto(e domain.DirEntry) *uiv1.SourceDirEntry {

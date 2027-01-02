@@ -26,7 +26,10 @@ var goplsDefinition = registerDefinitions(gopls.Kind())
 // 作るだけでは gopls を動かさない（最初の問い合わせか Start で起動する）。
 func init() {
 	codeNavigators.Register(gopls.Name, func(env Env) (codeNavigatorFactory, error) {
-		dirs := goplsDirs{cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath")}
+		dirs := goplsDirs{
+			cache: filepath.Join(env.WorkDir, "gopls-cache"), gopath: filepath.Join(env.WorkDir, "gopls-gopath"),
+			libraries: goLibraries(os.Getenv, userHome(), readGoSettings()).Dirs(),
+		}
 		current, err := definitions.CurrentWhole(goplsDefinition, env.Definitions)
 		if err != nil {
 			return nil, err
@@ -43,8 +46,12 @@ func init() {
 	})
 }
 
-// goplsDirs は、gopls のために使うディレクトリ。cache は gopls のキャッシュ、gopath は GOPATH モードで読む参照先の GOPATH。
-type goplsDirs struct{ cache, gopath string }
+// goplsDirs は、gopls のために使うディレクトリ。cache は gopls のキャッシュ、gopath は GOPATH モードで読む参照先の GOPATH、
+// libraries はライブラリのソースを置くディレクトリ（goLibraries）。
+type goplsDirs struct {
+	cache, gopath string
+	libraries     []string
+}
 
 // goplsFactory は、作業ツリー（root）ごとに、その参照先の Go を渡した gopls の Navigator を作る。def は gopls の定義、
 // goVersions は参照先の Go のバージョンの決め方。
@@ -59,7 +66,7 @@ func goplsFactory(def gopls.Definition, goVersions domain.GoVersionRules, dirs g
 		if err != nil {
 			return nil, fmt.Errorf("gopls: Go %s for %s: %w", version, root, err)
 		}
-		return gopls.New(gopls.Config{Root: root, Definition: def, GOPATHDir: dirs.gopath, Env: goplsEnv(dirs.cache, goroot, path)})
+		return gopls.New(gopls.Config{Root: root, Definition: def, GOPATHDir: dirs.gopath, Libraries: dirs.libraries, Env: goplsEnv(dirs.cache, goroot, path)})
 	}
 }
 

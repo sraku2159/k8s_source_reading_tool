@@ -37,6 +37,7 @@ func TestAppServesDiskUsage(t *testing.T) {
 	put(shared, "build/components/kube-apiserver/builds/build-1/kube-apiserver")
 	put(shared, "mise/installs/go/1.24.6/bin/go")
 	put(shared, "mise/cache/x")
+	put(shared, "gomodcache/example.com/m@v1.0.0/m.go")
 	put(shared, "tools/delve/v1.27.2/dlv")
 
 	base := startAppWith(t, options{workDir: work, tools: sharedTools(shared, buildBox, []domain.ComponentName{"kube-apiserver"})})
@@ -52,7 +53,7 @@ func TestAppServesDiskUsage(t *testing.T) {
 	for _, e := range res.Msg.GetOthers() {
 		sizes[e.GetKind()+"/"+e.GetName()] = e.GetBytes()
 	}
-	for _, name := range []string{"binary/kube-apiserver", "go/1.24.6", "delve/v1.27.2", "tool-cache/cache", "navigator/gopls-cache"} {
+	for _, name := range []string{"binary/kube-apiserver", "go/1.24.6", "delve/v1.27.2", "modules/", "tool-cache/cache", "navigator/gopls-cache"} {
 		if sizes[name] == 0 {
 			t.Errorf("no size of %s in %v", name, sizes)
 		}

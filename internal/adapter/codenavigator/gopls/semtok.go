@@ -3,6 +3,7 @@ package gopls
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
@@ -27,7 +28,7 @@ var semanticTokenModifiers = []string{"readonly", "static"}
 // 対応しないと伝え、gopls にコメントや文字列を行ごとに分けて返させる。
 func semanticTokensCapability() map[string]any {
 	return map[string]any{
-		"requests":                map[string]any{"full": true},
+		"requests":                map[string]any{"full": true, "range": true},
 		"tokenTypes":              semanticTokenTypes,
 		"tokenModifiers":          semanticTokenModifiers,
 		"formats":                 []string{"relative"},
@@ -155,33 +156,70 @@ func follows(out []domain.SourceToken, t domain.SourceToken) bool {
 	return p.Line < t.Line || (p.Line == t.Line && p.End() <= t.Column)
 }
 
-// Tokens は port.TokenClassifier を満たす。gopls の textDocument/semanticTokens/full で、ファイル全体の語を返す。
+// maxSemanticBytes は、gopls が1回の要求で語を返す中身の上限（gopls v0.24.0 の internal/golang/semtok.go の maxFullFileSize）。
+const maxSemanticBytes = 100_000
+
+// lineRange は、0 から数える行の範囲 [start, end)。
+type lineRange struct{ start, end int }
+
+// semanticRanges は、text の行を前から順に、それぞれ max バイトまでの範囲に分ける。1行だけで max を超える行は、その行だけの範囲にする。
+func semanticRanges(text string, max int) []lineRange {
+	var (
+		out   []lineRange
+		start int
+		size  int
+	)
+	lines := strings.SplitAfter(text, "\n")
+	for i, l := range lines {
+		if size > 0 && size+len(l) > max {
+			out = append(out, lineRange{start, i})
+			start, size = i, 0
+		}
+		size += len(l)
+	}
+	return append(out, lineRange{start, len(lines)})
+}
+
+// Tokens は port.TokenClassifier を満たす。gopls の textDocument/semanticTokens で、ファイル全体の語を返す。gopls の上限を
+// 超える大きいファイル（標準ライブラリの net/http/server.go など）は、行の範囲に分けて聞く。
 // SetContent で渡したファイルは、渡した中身で数える。
 func (n *Navigator) Tokens(ctx context.Context, path string) ([]domain.SourceToken, error) {
-	file, err := domain.CleanRepoPath(path)
+	abs, err := n.readable(path)
 	if err != nil {
-		return nil, err
-	}
-	n.mu.Lock()
-	_, overridden := n.overrides[file]
-	n.mu.Unlock()
-	// SetContent で渡したファイルは、ディスクになくてもよい。
-	if err := n.checkInside(file, overridden); err != nil {
 		return nil, err
 	}
 	s, err := n.ready(ctx)
 	if err != nil {
 		return nil, err
 	}
-	uri, text, err := s.open(n.layout.path(file))
+	uri, text, err := s.open(abs)
 	if err != nil {
 		return nil, err
 	}
+	document := map[string]any{"uri": uri}
+	if len(text) <= maxSemanticBytes {
+		return s.semanticTokens(ctx, "textDocument/semanticTokens/full", map[string]any{"textDocument": document}, path, text)
+	}
+	var out []domain.SourceToken
+	for _, r := range semanticRanges(text, maxSemanticBytes) {
+		// 範囲の終わりの行がファイルの行の数を超えるときは、gopls がファイルの終わりとみなす。
+		rng := map[string]any{"start": lspPosition{Line: r.start}, "end": lspPosition{Line: r.end}}
+		tokens, err := s.semanticTokens(ctx, "textDocument/semanticTokens/range", map[string]any{"textDocument": document, "range": rng}, path, text)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tokens...)
+	}
+	return out, nil
+}
+
+// semanticTokens は、method の要求を送り、ファイル path（中身は text）の語を返す。
+func (s *session) semanticTokens(ctx context.Context, method string, params map[string]any, path, text string) ([]domain.SourceToken, error) {
 	var res struct {
 		Data []uint32 `json:"data"`
 	}
-	if err := s.conn.call(ctx, "textDocument/semanticTokens/full", map[string]any{"textDocument": map[string]any{"uri": uri}}, &res); err != nil {
-		return nil, fmt.Errorf("gopls: semantic tokens of %s: %w", file, err)
+	if err := s.conn.call(ctx, method, params, &res); err != nil {
+		return nil, fmt.Errorf("gopls: semantic tokens of %s: %w", path, err)
 	}
 	return decodeSemanticTokens(res.Data, s.legend, text, s.encoding), nil
 }

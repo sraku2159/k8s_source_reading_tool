@@ -114,7 +114,7 @@ function SourceBody({
       <Paper bg="var(--mantine-color-neutral-light)" radius="sm" style={{ overflowX: "auto" }}>
         <Text
           component="ol"
-          aria-label={`${page.path} の ${range.first} 行目から ${range.last} 行目`}
+          aria-label={`${page.library?.path ?? page.path} の ${range.first} 行目から ${range.last} 行目`}
           start={range.first}
           ff="monospace"
           size="xs"
@@ -181,6 +181,7 @@ function SourceBody({
         path={page.path}
         line={detailLine}
         traceSource={page.traceSource}
+        library={page.library}
       />
     </>
   );

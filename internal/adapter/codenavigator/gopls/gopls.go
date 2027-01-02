@@ -16,9 +16,8 @@
 //
 // 古い参照先は、GOPATH モードで読む（gopls.yaml、layout.go、#805）。
 //
-// 結果のうち、作業ツリーの外のもの（標準ライブラリ、module cache の中など）は返さない。domain.Position は
-// リポジトリからの相対パスで、ほかのリポジトリを指せないため。Kubernetes の外部の依存は作業ツリーの vendor/ に
-// 解決されるので、作業ツリーの中として返る。
+// 結果のうち、作業ツリーの外のものは、Config.Libraries のディレクトリの下（標準ライブラリ、モジュールキャッシュ）にあれば
+// 絶対パスで返し、ほかは返さない。Kubernetes の外部の依存は作業ツリーの vendor/ に解決されるので、作業ツリーの中として返る。
 package gopls
 
 import (
@@ -61,6 +60,9 @@ type Config struct {
 	GOPATHDir string
 	// Definition は、参照先の読ませ方の定義。Readings が空なら Builtin()。
 	Definition Definition
+	// Libraries は、ライブラリのソースを置くディレクトリ（標準ライブラリの GOROOT、モジュールキャッシュ。絶対パス）。この下の
+	// ファイルの位置を返し、この下のファイルからの問い合わせに答える。空なら、作業ツリーの中だけを扱う。
+	Libraries []string
 	// BuildTags は gopls の build.buildFlags に渡すビルドタグ。nil なら selinux,notest（Kubernetes のビルドと同じ）。
 	BuildTags []string
 	// Stderr は gopls の標準エラー出力の行き先。nil なら捨てる。
@@ -74,6 +76,8 @@ type Navigator struct {
 	root string // シンボリックリンクを解いた Root の絶対パス
 	// layout は、root のファイルを gopls に読ませるパス。
 	layout layout
+	// libraries は、cfg.Libraries と、そのシンボリックリンクを解いたパス。
+	libraries []string
 
 	mu   sync.Mutex
 	sess *session
@@ -112,7 +116,19 @@ func New(cfg Config) (*Navigator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gopls: layout of %s: %w", root, err)
 	}
-	return &Navigator{cfg: cfg, root: root, layout: l}, nil
+	return &Navigator{cfg: cfg, root: root, layout: l, libraries: withReal(cfg.Libraries)}, nil
+}
+
+// withReal は、dirs に、シンボリックリンクを解いたパスを足して返す。まだないディレクトリは、そのままのパスだけにする。
+func withReal(dirs []string) []string {
+	out := make([]string, 0, 2*len(dirs))
+	for _, d := range dirs {
+		out = append(out, filepath.Clean(d))
+		if real, err := filepath.EvalSymlinks(d); err == nil && real != filepath.Clean(d) {
+			out = append(out, real)
+		}
+	}
+	return out
 }
 
 // Start は gopls を起動し、ワークスペースの読み込みが終わるまで待つ。参照先を取得したときに呼んで
@@ -303,7 +319,7 @@ func (n *Navigator) Callers(ctx context.Context, pos domain.Position) ([]domain.
 		}
 		for _, c := range calls {
 			for _, r := range c.FromRanges {
-				if p, ok := s.toPosition(n.layout, c.From.URI, r.Start); ok {
+				if p, ok := s.toPosition(n.placeOf, c.From.URI, r.Start); ok {
 					out = append(out, p)
 				}
 			}
@@ -312,7 +328,7 @@ func (n *Navigator) Callers(ctx context.Context, pos domain.Position) ([]domain.
 	return sortPositions(out), nil
 }
 
-// locations は Location か Location の配列を返す要求を送り、作業ツリーの中の位置を返す。
+// locations は Location か Location の配列を返す要求を送り、作業ツリーとライブラリのファイルの位置を返す。
 func (n *Navigator) locations(ctx context.Context, method string, pos domain.Position, extra map[string]any) ([]domain.Position, error) {
 	s, params, err := n.prepare(ctx, pos)
 	if err != nil {
@@ -331,7 +347,7 @@ func (n *Navigator) locations(ctx context.Context, method string, pos domain.Pos
 	}
 	var out []domain.Position
 	for _, l := range locs {
-		if p, ok := s.toPosition(n.layout, l.URI, l.Range.Start); ok {
+		if p, ok := s.toPosition(n.placeOf, l.URI, l.Range.Start); ok {
 			out = append(out, p)
 		}
 	}
@@ -340,33 +356,73 @@ func (n *Navigator) locations(ctx context.Context, method string, pos domain.Pos
 
 // prepare はパスを検査し、gopls を用意してファイルを開き、TextDocumentPositionParams を作る。
 func (n *Navigator) prepare(ctx context.Context, pos domain.Position) (*session, map[string]any, error) {
-	file, err := domain.CleanRepoPath(pos.File)
-	if err != nil {
-		return nil, nil, err
-	}
 	if pos.Line < 1 || pos.Column < 1 {
-		return nil, nil, fmt.Errorf("gopls: position %s:%d:%d: line and column start at 1", file, pos.Line, pos.Column)
+		return nil, nil, fmt.Errorf("gopls: position %s:%d:%d: line and column start at 1", pos.File, pos.Line, pos.Column)
 	}
-	n.mu.Lock()
-	_, overridden := n.overrides[file]
-	n.mu.Unlock()
-	// SetContent で渡したファイルは、ディスクになくてもよい。
-	if err := n.checkInside(file, overridden); err != nil {
+	abs, err := n.readable(pos.File)
+	if err != nil {
 		return nil, nil, err
 	}
 	s, err := n.ready(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	uri, text, err := s.open(n.layout.path(file))
+	uri, text, err := s.open(abs)
 	if err != nil {
 		return nil, nil, err
 	}
 	lp, err := s.toLSP(text, pos.Line, pos.Column)
 	if err != nil {
-		return nil, nil, fmt.Errorf("gopls: %s:%d:%d: %w", file, pos.Line, pos.Column, err)
+		return nil, nil, fmt.Errorf("gopls: %s:%d:%d: %w", pos.File, pos.Line, pos.Column, err)
 	}
 	return s, map[string]any{"textDocument": map[string]any{"uri": uri}, "position": lp}, nil
+}
+
+// readable は、問い合わせのファイル file（リポジトリからの相対パスか、ライブラリのファイルの絶対パス）を検査し、gopls に開かせる
+// 絶対パスを返す。
+func (n *Navigator) readable(file string) (string, error) {
+	if filepath.IsAbs(file) {
+		return n.libraryFile(file)
+	}
+	rel, err := domain.CleanRepoPath(file)
+	if err != nil {
+		return "", err
+	}
+	n.mu.Lock()
+	_, overridden := n.overrides[rel]
+	n.mu.Unlock()
+	// SetContent で渡したファイルは、ディスクになくてもよい。
+	if err := n.checkInside(rel, overridden); err != nil {
+		return "", err
+	}
+	return n.layout.path(rel), nil
+}
+
+// libraryFile は、絶対パス file が、シンボリックリンクを解いても Libraries の下にあることを確かめる。
+func (n *Navigator) libraryFile(file string) (string, error) {
+	clean := filepath.Clean(file)
+	real, err := filepath.EvalSymlinks(clean)
+	if err != nil || !n.inLibraries(clean) || !n.inLibraries(real) {
+		return "", fmt.Errorf("gopls: %q is not a file of a library: %w", file, domain.ErrInvalidPath)
+	}
+	return clean, nil
+}
+
+// inLibraries は、絶対パス abs が Libraries のどれか（シンボリックリンクを解いたパスも）の下にあるかを返す。
+func (n *Navigator) inLibraries(abs string) bool {
+	return slices.ContainsFunc(n.libraries, func(dir string) bool {
+		_, ok := relInside(dir, abs)
+		return ok
+	})
+}
+
+// placeOf は、gopls が返した絶対パス abs を、domain.Position.File の形にする。作業ツリーにも Libraries にもなければ ok を
+// false にする。
+func (n *Navigator) placeOf(abs string) (string, bool) {
+	if file, ok := n.layout.file(abs); ok {
+		return file, true
+	}
+	return filepath.Clean(abs), n.inLibraries(filepath.Clean(abs))
 }
 
 // ready は動いている gopls を返す。なければ起動し、読み込みの終わりまで待つ。
@@ -746,13 +802,13 @@ func (s *session) toLSP(text string, line, column int) (lspPosition, error) {
 	return lspPosition{Line: line - 1, Character: ch}, nil
 }
 
-// toPosition は LSP の位置を domain.Position にする。作業ツリーの外のものは ok を false にする。
-func (s *session) toPosition(l layout, uri string, lp lspPosition) (domain.Position, bool) {
+// toPosition は LSP の位置を domain.Position にする。place は、絶対パスを Position.File の形にする関数（Navigator.placeOf）。
+func (s *session) toPosition(place func(string) (string, bool), uri string, lp lspPosition) (domain.Position, bool) {
 	abs, err := uriPath(uri)
 	if err != nil {
 		return domain.Position{}, false
 	}
-	rel, ok := l.file(abs)
+	file, ok := place(abs)
 	if !ok {
 		return domain.Position{}, false
 	}
@@ -766,7 +822,7 @@ func (s *session) toPosition(l layout, uri string, lp lspPosition) (domain.Posit
 			return domain.Position{}, false
 		}
 	}
-	return domain.Position{File: rel, Line: lp.Line + 1, Column: col}, true
+	return domain.Position{File: file, Line: lp.Line + 1, Column: col}, true
 }
 
 func (s *session) text(abs string) (string, error) {

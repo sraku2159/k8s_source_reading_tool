@@ -1,7 +1,7 @@
 import { Anchor, Code, Paper, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
+import type { FeatureGate, GetLineInfoResponse, KEP, LibraryFile, TraceSource } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../../ui/Loading";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
@@ -12,9 +12,30 @@ import { FailureAlert } from "../../ui/FailureAlert";
  * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、ステージ、KEP）と、
  * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行を観測する箇所に足すページへのリンクも出す。
  * traceSource（OpenSourceResponse.trace_source）が最後のビルドと違うソースなら、観測する箇所に足すときに行番号が合わないことを
- * 書く。行ごとに key で作り直す。
+ * 書く。ライブラリのファイルでは、どれも調べられないので、そのことを書く。行ごとに key で作り直す。
  */
 export function LineDetails({
+  library,
+  ...rest
+}: {
+  component: string;
+  path: string;
+  line: number;
+  traceSource?: TraceSource;
+  library?: LibraryFile;
+}) {
+  if (library) {
+    return (
+      <Text size="sm" c="dimmed">
+        ライブラリのファイルでは、行を観測する箇所に足せません。行を変更した PR と feature gate も調べられません。
+      </Text>
+    );
+  }
+  return <RepositoryLineDetails {...rest} />;
+}
+
+/** リポジトリのファイルの行の周辺情報。 */
+function RepositoryLineDetails({
   component,
   path,
   line,

@@ -108,3 +108,19 @@ func TestDecodeSemanticTokens(t *testing.T) {
 		t.Errorf("a cut data = %+v, want none", got)
 	}
 }
+
+func TestSemanticRanges(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text string
+		max  int
+		want []lineRange
+	}{
+		"fits":           {"a\nb\n", 10, []lineRange{{0, 3}}},
+		"split by lines": {"aa\nbb\ncc\n", 6, []lineRange{{0, 2}, {2, 4}}},
+		"a long line":    {"a\nbbbbbbbb\nc", 4, []lineRange{{0, 1}, {1, 2}, {2, 3}}},
+	} {
+		if got := semanticRanges(tc.text, tc.max); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: semanticRanges = %v, want %v", name, got, tc.want)
+		}
+	}
+}

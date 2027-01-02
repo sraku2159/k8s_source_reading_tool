@@ -145,6 +145,25 @@ func TestSourceService(t *testing.T) {
 	}
 }
 
+// ライブラリのファイルは、どのライブラリのどのバージョンかを付けて返す。
+func TestSourceServiceLibrary(t *testing.T) {
+	file := domain.LibraryFile{File: "/srv/kaidoku/gomodcache/google.golang.org/grpc@v1.81.1/server.go", Module: "google.golang.org/grpc", Version: "v1.81.1", Path: "server.go"}
+	stub := &stubSources{
+		page:  usecase.SourcePage{Component: "etcd", Path: file.File, Line: 3, Library: &file},
+		links: []usecase.SourceLink{{Position: domain.Position{File: file.File, Line: 3, Column: 6}, Library: &file}},
+	}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Sources.View = stub }).sourceClient()
+	want := &uiv1.LibraryFile{Module: file.Module, Version: file.Version, Path: file.Path}
+	page, err := client.OpenSource(t.Context(), connect.NewRequest(&uiv1.OpenSourceRequest{Component: "etcd", File: file.File, Line: 3}))
+	if err != nil || !proto.Equal(page.Msg.GetLibrary(), want) || page.Msg.GetPath() != file.File {
+		t.Errorf("OpenSource = %v, %v; want %v at %s", page, err, want, file.File)
+	}
+	def, err := client.FindDefinition(t.Context(), connect.NewRequest(&uiv1.FindDefinitionRequest{Component: "etcd", Position: &uiv1.SourcePosition{Path: file.File, Line: 3, Column: 6}}))
+	if err != nil || len(def.Msg.GetLinks()) != 1 || !proto.Equal(def.Msg.GetLinks()[0].GetLibrary(), want) {
+		t.Errorf("FindDefinition = %v, %v; want a link into %v", def, err, want)
+	}
+}
+
 // エラーの種類ごとの応答。パスの形のエラーは invalid_argument。リポジトリの外はエラーにせず outside_repository で返す。
 func TestSourceServiceErrors(t *testing.T) {
 	ctx := t.Context()

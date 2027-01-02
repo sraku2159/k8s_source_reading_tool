@@ -14,9 +14,9 @@ import (
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 )
 
-// ErrOutsideRepository は、フレームのファイルが、コンポーネントをビルドした参照先のリポジトリの外
-// （Go の標準ライブラリ、モジュールのキャッシュなど）にあって、参照先から開けないことを表す。
-var ErrOutsideRepository = errors.New("file is outside the repository the component was built from")
+// ErrOutsideRepository は、フレームのファイルが、コンポーネントをビルドした参照先のリポジトリの外にあり、ライブラリのファイル
+// （Go の標準ライブラリ、モジュールキャッシュの外部のモジュール）でもないので、開けないことを表す。
+var ErrOutsideRepository = errors.New("file is neither in the repository the component was built from nor in a library")
 
 // SourceLister は、コンポーネントごとの最後に成功したビルドのソース。*Cluster が満たす。
 type SourceLister interface {
@@ -33,6 +33,7 @@ type CodeNavigatorFactory func(root string) (port.CodeNavigator, error)
 // SourceView は、スタックのフレームが指すソースコードを、そのコンポーネントをビルドした参照先から開く
 // （ソースコードの閲覧。Issue #373）。参照先は Cluster.Sources の最後に成功したビルドのもの、ファイルの中身と
 // permalink は port.SourceBrowser、定義と実装は参照先の作業ツリー（BuildSource.Dir）ごとの port.CodeNavigator で返す。
+// リポジトリの外のライブラリのファイルは、port.LibrarySource で読む（WithLibraries）。
 //
 // CodeNavigator は作業ツリーごとに1つ、最初の問い合わせで作る。どのコンポーネントのソースも指さなくなった
 // 作業ツリー（Rebuild で参照先を変えたとき）の CodeNavigator は、使っている問い合わせが終わったあとに閉じる。
@@ -42,6 +43,8 @@ type SourceView struct {
 	browser port.SourceBrowser
 	// edits は書き換えのバージョンの保存先。nil ならバージョンを重ねない（WithEdits）。
 	edits port.SourceEdits
+	// libraries は、リポジトリの外のライブラリのソース。nil なら、リポジトリの外のファイルを開かない（WithLibraries）。
+	libraries port.LibrarySource
 	// pool は、At で作った SourceView と共有する。
 	pool *navigatorPool
 }
@@ -91,10 +94,13 @@ type SourceRequest struct {
 // SourcePage は、開いたファイル。
 type SourcePage struct {
 	Component domain.ComponentName
-	// Path はリポジトリからの相対パス。Line と組にして、Definition と Implementations の位置にそのまま使える
-	// （Edited のときも、バージョンの中身の行のまま渡せばよい）。
+	// Path はリポジトリからの相対パス。ライブラリのファイルなら絶対パス（Library.File）。Line と組にして、Definition と
+	// Implementations の位置にそのまま使える（Edited のときも、バージョンの中身の行のまま渡せばよい）。
 	Path string
 	Line int
+	// Library は、リポジトリの外のライブラリのファイルを開いたときの、そのファイル。リポジトリのファイルなら nil。nil でないとき、
+	// Permalink はライブラリのリポジトリを指し、Commit はコンポーネントをビルドした参照先のコミットのままで、Dirty と Edited は false。
+	Library *domain.LibraryFile
 	// Content はファイルの中身。Edited が false なら参照先のコミット（Commit）の中身、true ならバージョンの中身。
 	Content []byte
 	Commit  string
@@ -119,6 +125,8 @@ type SourcePage struct {
 type SourceLink struct {
 	Position  domain.Position
 	Permalink string
+	// Library は、リポジトリの外のライブラリのファイルの位置のときの、そのファイル。リポジトリのファイルなら nil。
+	Library *domain.LibraryFile
 }
 
 // SourceViewOption は、NewSourceView に渡す任意の設定。
@@ -128,6 +136,12 @@ type SourceViewOption func(*SourceView)
 // バージョンの中身で開く（docs/decisions/0029-source-edit-versions.md）。
 func WithEdits(edits port.SourceEdits) SourceViewOption {
 	return func(v *SourceView) { v.edits = edits }
+}
+
+// WithLibraries は、リポジトリの外のライブラリのソースの読み方を渡す。渡すと、標準ライブラリと外部のモジュールのファイルを開き、
+// その中からも定義などをたどれる。
+func WithLibraries(libraries port.LibrarySource) SourceViewOption {
+	return func(v *SourceView) { v.libraries = libraries }
 }
 
 // NewSourceView は SourceView を返す。入力に欠けがあれば error を返す。
@@ -154,7 +168,8 @@ func (v *SourceView) At(sources SourceLister) *SourceView {
 // Open は、req のファイルを、コンポーネントをビルドした参照先から開く。コンポーネントのビルドに書き換えのバージョンを
 // 重ねていて、バージョンがそのファイルを書き換えていれば、バージョンの中身で開く（WithEdits を渡したときだけ）。
 // 相対パスのファイルが参照先になければ、go.work のモジュールからの相対パスとしても探す（inModule）。
-// まだビルドしていないコンポーネントは domain.ErrNotFound、リポジトリの外のファイルは ErrOutsideRepository、
+// リポジトリの外のファイルは、ライブラリのファイルなら開き（WithLibraries を渡したときだけ）、そうでなければ ErrOutsideRepository を返す。
+// まだビルドしていないコンポーネントは domain.ErrNotFound、
 // パスの形が正しくなければ domain.ErrInvalidPath を返す。重ねたバージョンが保存先にもうなければ domain.ErrNotFound を返す。
 func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, error) {
 	if req.Line < 1 {
@@ -165,6 +180,9 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 		return SourcePage{}, err
 	}
 	p, err := RepoRelativePath(build.Dir, req.File)
+	if errors.Is(err, ErrOutsideRepository) && v.libraries != nil {
+		return v.openLibrary(ctx, req, build, req.File)
+	}
 	if err != nil {
 		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
 	}
@@ -182,7 +200,64 @@ func (v *SourceView) Open(ctx context.Context, req SourceRequest) (SourcePage, e
 			page, err = v.open(ctx, req.Component, build, ver, found, req.Line)
 		}
 	}
+	if errors.Is(err, domain.ErrNotFound) && v.libraries != nil && build.Dir != "" {
+		// Go 1.9 以前のビルドは、ソースのディレクトリの中に専用の GOROOT を作る（中身は共有の Go へのシンボリックリンク）。
+		if lib, libErr := v.openLibrary(ctx, req, build, path.Join(build.Dir, p)); libErr == nil {
+			return lib, nil
+		}
+	}
 	return page, err
+}
+
+// openLibrary は、リポジトリの外のファイル file（絶対パス）を開く。ライブラリのファイルでなければ ErrOutsideRepository を返す。
+func (v *SourceView) openLibrary(ctx context.Context, req SourceRequest, build domain.BuildSource, file string) (SourcePage, error) {
+	f, err := v.libraries.Locate(ctx, file)
+	if errors.Is(err, domain.ErrInvalidPath) {
+		return SourcePage{}, fmt.Errorf("source view: %s: %w: %q", req.Component, ErrOutsideRepository, file)
+	}
+	if err != nil {
+		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+	}
+	content, err := v.libraries.ReadFile(ctx, f)
+	if err != nil {
+		return SourcePage{}, fmt.Errorf("source view: %s: %w", req.Component, err)
+	}
+	link, err := v.libraryPermalink(ctx, f, req.Line)
+	if err != nil {
+		return SourcePage{}, err
+	}
+	return SourcePage{
+		Component: req.Component,
+		Path:      f.File,
+		Line:      req.Line,
+		Library:   &f,
+		Content:   content,
+		Commit:    build.Resolved.Commit,
+		Permalink: link,
+		Edit:      build.Edit,
+	}, nil
+}
+
+// libraryPermalink は、ライブラリのファイル f の permalink を返す。ライブラリのリポジトリが分からなければ空を返す。
+func (v *SourceView) libraryPermalink(ctx context.Context, f domain.LibraryFile, line int) (string, error) {
+	link, err := v.libraries.Permalink(ctx, f, line)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("source view: permalink %s:%d: %w", f.File, line, err)
+	}
+	return link, nil
+}
+
+// navigablePath は、CodeNavigator に聞くファイル file のパスを確かめて返す。リポジトリからの相対パスは正規化し、絶対パスは
+// ライブラリのファイルだけを通す。
+func (v *SourceView) navigablePath(ctx context.Context, file string) (string, error) {
+	if v.libraries == nil || !path.IsAbs(file) {
+		return domain.CleanRepoPath(file)
+	}
+	f, err := v.libraries.Locate(ctx, file)
+	return f.File, err
 }
 
 // open は、リポジトリからの相対パス p のファイルを、build のソースに書き換えのバージョン ver を重ねた中身で開く。
@@ -270,7 +345,8 @@ func (v *SourceView) ListDir(ctx context.Context, component domain.ComponentName
 }
 
 // Definition は、component の参照先で pos（SourcePage.Path と行と列）の識別子の定義の位置を返す。
-// リポジトリの外の定義は含めない。ビルドに書き換えのバージョンを重ねていれば（WithEdits を渡したときだけ）、pos と返す位置の
+// リポジトリの外の定義は、ライブラリのファイルにあるものだけを、リポジトリの中のもののあとに返す（WithLibraries を渡したときだけ）。
+// ビルドに書き換えのバージョンを重ねていれば（WithEdits を渡したときだけ）、pos と返す位置の
 // 行は Open で開く中身（バージョンの中身）の行。CodeNavigator が port.BufferOverrider を満たせば、バージョンの中身を読ませて
 // そのまま聞くので、バージョンで書き換えた行や足した行、足したファイルからも辿れ、その中の位置も返す。そのとき、
 // コミットの行に戻せない位置の permalink は空。満たさなければ、バージョンの中身の行をコミットの行に戻して聞くので、
@@ -280,17 +356,17 @@ func (v *SourceView) Definition(ctx context.Context, component domain.ComponentN
 }
 
 // Implementations は、component の参照先で pos の interface の実装（具象型なら、それが満たす interface）の
-// 位置を返す。リポジトリの外の位置は含めない。
+// 位置を返す。リポジトリの外の位置の扱いは Definition と同じ。
 func (v *SourceView) Implementations(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Implementations)
 }
 
-// Callers は、component の参照先で pos の関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+// Callers は、component の参照先で pos の関数を呼んでいる箇所を返す。リポジトリの外の位置の扱いは Definition と同じ。
 func (v *SourceView) Callers(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
 	return v.navigate(ctx, component, pos, port.CodeNavigator.Callers)
 }
 
-// Tokens は、component の参照先のファイル file（リポジトリからの相対パス）の語を、種類ごとに分けて返す。画面で語ごとに
+// Tokens は、component の参照先のファイル file（SourcePage.Path）の語を、種類ごとに分けて返す。画面で語ごとに
 // 色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は Open で開く中身（バージョンで書き換えたファイルなら
 // バージョンの中身）の行。CodeNavigator が port.TokenClassifier を満たさなければ、空を返す（画面は色分けをしない）。
 // CodeNavigator が port.BufferOverrider も満たせば、バージョンの中身を読ませてそのまま聞く。満たさなければコミットの中身で
@@ -300,7 +376,7 @@ func (v *SourceView) Tokens(ctx context.Context, component domain.ComponentName,
 	if err != nil {
 		return nil, err
 	}
-	p, err := domain.CleanRepoPath(file)
+	p, err := v.navigablePath(ctx, file)
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
@@ -360,7 +436,7 @@ func forwardTokens(lm domain.LineMap, tokens []domain.SourceToken) []domain.Sour
 	return out
 }
 
-// References は、component の参照先で pos の識別子を参照している箇所を返す。リポジトリの外の位置は含めない。
+// References は、component の参照先で pos の識別子を参照している箇所を返す。リポジトリの外の位置の扱いは Definition と同じ。
 func (v *SourceView) References(ctx context.Context, component domain.ComponentName, pos domain.Position) ([]SourceLink, error) {
 	return v.navigate(ctx, component, pos, port.CodeNavigator.References)
 }
@@ -444,7 +520,7 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	if err != nil {
 		return nil, err
 	}
-	p, err := domain.CleanRepoPath(pos.File)
+	p, err := v.navigablePath(ctx, pos.File)
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
@@ -475,7 +551,11 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
-	links := make([]SourceLink, 0, len(found))
+	found, links, err := v.splitLibraries(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SourceLink, 0, len(found)+len(links))
 	for _, f := range found {
 		// 返す位置は、Open で開く中身（バージョンで書き換えたファイルならバージョンの中身）の行にする。バージョンで消した行は落とす。
 		// permalink はコミットの行で作る。
@@ -491,9 +571,41 @@ func (v *SourceView) navigate(ctx context.Context, component domain.ComponentNam
 			return nil, err
 		}
 		f.Line = moved
-		links = append(links, SourceLink{Position: f, Permalink: link})
+		out = append(out, SourceLink{Position: f, Permalink: link})
 	}
-	return links, nil
+	return append(out, links...), nil
+}
+
+// splitLibraries は、CodeNavigator が返した位置 found を、リポジトリの中の位置と、ライブラリのファイルの位置に分ける。どちらも
+// found の順に並べる。ライブラリのファイルでも開けないもの（gopls のキャッシュに作られたファイルなど）は除く。
+func (v *SourceView) splitLibraries(ctx context.Context, found []domain.Position) ([]domain.Position, []SourceLink, error) {
+	var (
+		inside    []domain.Position
+		libraries []SourceLink
+	)
+	for _, p := range found {
+		if !path.IsAbs(p.File) {
+			inside = append(inside, p)
+			continue
+		}
+		if v.libraries == nil {
+			continue
+		}
+		f, err := v.libraries.Locate(ctx, p.File)
+		if errors.Is(err, domain.ErrInvalidPath) || errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("source view: %w", err)
+		}
+		link, err := v.libraryPermalink(ctx, f, p.Line)
+		if err != nil {
+			return nil, nil, err
+		}
+		p.File = f.File
+		libraries = append(libraries, SourceLink{Position: p, Permalink: link, Library: &f})
+	}
+	return inside, libraries, nil
 }
 
 // navigateVersion は、e の CodeNavigator に ver の中身を読ませ、pos（バージョンの中身の行）のまま聞く。返る位置もバージョンの
@@ -511,7 +623,11 @@ func (v *SourceView) navigateVersion(ctx context.Context, component domain.Compo
 	if err != nil {
 		return nil, fmt.Errorf("source view: %s: %w", component, err)
 	}
-	links := make([]SourceLink, 0, len(found))
+	found, links, err := v.splitLibraries(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SourceLink, 0, len(found)+len(links))
 	for _, f := range found {
 		line, ok, err := lines.backward(ctx, f.File, f.Line)
 		if err != nil {
@@ -523,9 +639,9 @@ func (v *SourceView) navigateVersion(ctx context.Context, component domain.Compo
 				return nil, err
 			}
 		}
-		links = append(links, SourceLink{Position: f, Permalink: link})
+		out = append(out, SourceLink{Position: f, Permalink: link})
 	}
-	return links, nil
+	return append(out, links...), nil
 }
 
 // use は、e の CodeNavigator に ver の中身を読ませた状態にし、問い合わせが終わったら呼ぶ関数を返す。

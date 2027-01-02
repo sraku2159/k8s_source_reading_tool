@@ -1,6 +1,18 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { byteColumn, describeSourceError, rangeAround, shortCommit, splitLines, tokenize, widen } from "./source";
+import { SourceLinkSchema } from "../../gen/ui/v1/ui_pb";
+import {
+  byteColumn,
+  describeOpenError,
+  describeSourceError,
+  linkText,
+  rangeAround,
+  shortCommit,
+  splitLines,
+  tokenize,
+  widen,
+} from "./source";
 
 describe("tokenize", () => {
   it("splits a line into identifiers with their byte columns and the rest", () => {
@@ -47,12 +59,33 @@ describe("rangeAround and widen", () => {
   });
 });
 
-describe("describeSourceError", () => {
+describe("describeOpenError", () => {
   it("explains the code", () => {
-    expect(describeSourceError("ソースコードの読み込み", new ConnectError("not built", Code.NotFound))).toEqual({
-      text: "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです。",
+    expect(describeOpenError(new ConnectError("not built", Code.NotFound))).toEqual({
+      text: "ソースコードの読み込みに失敗しました。見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルか、手に入らないライブラリのファイルです。",
       detail: "[not_found] not built",
     });
+  });
+});
+
+describe("describeSourceError", () => {
+  it("does not mention libraries, which only files can be in", () => {
+    const notice = describeSourceError("ディレクトリの読み込み", new ConnectError("nope", Code.NotFound));
+    expect(notice.text).toContain("参照先にないファイルです。");
+  });
+});
+
+describe("linkText", () => {
+  it("names the library of a position outside the repository", () => {
+    const text = (link: Parameters<typeof create<typeof SourceLinkSchema>>[1]) =>
+      linkText(create(SourceLinkSchema, link));
+    expect(text({ position: { path: "pkg/a.go", line: 12n } })).toBe("pkg/a.go:12");
+    expect(
+      text({
+        position: { path: "/go/src/net/http/server.go", line: 3n },
+        library: { version: "1.26.11", path: "net/http/server.go" },
+      }),
+    ).toBe("net/http/server.go:3（Go 1.26.11 の標準ライブラリ）");
   });
 });
 

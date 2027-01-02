@@ -233,9 +233,9 @@ service ProbeService {
 // （docs/requirements.md の「該当するソースコード」）。参照先は、そのコンポーネントを最後にビルドしたもの。
 service SourceService {
   // OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
-  // 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、エラーにせず
-  // outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
-  // not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+  // 中身と line の permalink を返す。リポジトリの外のファイルは、Go の標準ライブラリか外部のモジュールのものなら library を付けて
+  // 返し、ほかはエラーにせず outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にない
+  // ファイル、手に入らないライブラリのファイルは not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
   rpc OpenSource(OpenSourceRequest) returns (OpenSourceResponse);
   // ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
   // リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
@@ -243,12 +243,13 @@ service SourceService {
   // invalid_argument を返す。
   rpc ListSourceDir(ListSourceDirRequest) returns (ListSourceDirResponse);
   // FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
-  // リポジトリの外の位置は含めない。
+  // リポジトリの外の位置は、Go の標準ライブラリと外部のモジュールのものだけを、library を付けて返す。
   rpc FindDefinition(FindDefinitionRequest) returns (FindDefinitionResponse);
   // FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
-  // リポジトリの外の位置は含めない。
+  // リポジトリの外の位置の扱いは FindDefinition と同じ。
   rpc FindImplementations(FindImplementationsRequest) returns (FindImplementationsResponse);
-  // FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+  // FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置の扱いは
+  // FindDefinition と同じ。
   rpc FindCallers(FindCallersRequest) returns (FindCallersResponse);
   // GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
   // 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
@@ -1677,19 +1678,20 @@ message OpenSourceRequest {
 }
 message OpenSourceResponse {
   string component = 1;
-  // path はリポジトリからの相対パス。定義と実装を引くときは、これを SourcePosition.path に渡す。
+  // path はリポジトリからの相対パス。library があれば、コンテナの中の絶対パス。定義と実装を引くときは、これを
+  // SourcePosition.path に渡す。
   string path = 2;
   int64 line = 3;
   // content はファイルの中身（UTF-8）。
   string content = 4;
   // commit は参照先のコミットのハッシュ。
   string commit = 5;
-  // permalink は、commit と line を指すリモートのリポジトリの URL。https のリモートがなければ空。
+  // permalink は、commit と line を指すリモートのリポジトリの URL。https のリモートがなければ空。library があれば、
+  // ライブラリのリポジトリの、そのバージョンと line を指す URL（リポジトリが分からなければ空）。
   string permalink = 6;
   // dirty は、参照先の作業ツリーにコミットしていない変更があったこと。true なら、行が permalink とずれうる。
   bool dirty = 7;
-  // outside_repository は、ファイルが参照先のリポジトリの外（Go の標準ライブラリ、モジュールのキャッシュなど）に
-  // あって開けないこと。true のとき、ほかは component と line だけが入る。
+  // outside_repository は、ファイルが参照先のリポジトリの外にあり、ライブラリのファイルでもないので開けないこと。true のとき、ほかは component と line だけが入る。
   bool outside_repository = 8;
   // edit は、コンポーネントのビルドに重ねた書き換えのバージョンの ID。重ねていなければ空。書き換えを続けるときは、これを
   // SaveSourceEditRequest.base に渡す。
@@ -1703,6 +1705,18 @@ message OpenSourceResponse {
   string original_content = 11;
   // trace_source は、trace_id を渡したときの、どのソースで開いたか。渡さなければ持たない。
   TraceSource trace_source = 12;
+  // library は、リポジトリの外のライブラリのファイルを開いたときの、そのファイル。リポジトリのファイルなら持たない。
+  LibraryFile library = 13;
+}
+
+// LibraryFile は、参照先のリポジトリの外のライブラリのソースファイル（domain.LibraryFile）。
+message LibraryFile {
+  // module は外部のモジュールのパス（google.golang.org/grpc など）。Go の標準ライブラリなら空。
+  string module = 1;
+  // version は、モジュールのバージョン（v1.81.1 など）か、標準ライブラリの Go のバージョン（1.26.11 など）。
+  string version = 2;
+  // path は、モジュールのルートか、標準ライブラリの src からの相対パス（net/http/server.go など）。
+  string path = 3;
 }
 
 // TraceSource は、トレースのステップをどのソースで開いたか（usecase.TraceOrigin）。
@@ -1725,7 +1739,8 @@ message TraceSource {
   string current_edit = 7;
 }
 
-// SourcePosition は、参照先のリポジトリの中の位置。行は 1 から、列は行の頭からのバイトの位置で 1 から数える。
+// SourcePosition は、参照先のリポジトリかライブラリのファイルの中の位置。path は OpenSourceResponse.path と同じ形。行は
+// 1 から、列は行の頭からのバイトの位置で 1 から数える。
 message SourcePosition {
   string path = 1;
   int64 line = 2;
@@ -1736,6 +1751,8 @@ message SourcePosition {
 message SourceLink {
   SourcePosition position = 1;
   string permalink = 2;
+  // library は、リポジトリの外のライブラリのファイルの位置のときの、そのファイル。リポジトリのファイルなら持たない。
+  LibraryFile library = 3;
 }
 
 message FindDefinitionRequest {
@@ -2421,7 +2438,7 @@ message DiskGoal {
 
 // DiskEntry は、バージョンで分かれないもの1つの使用量（domain.DiskEntry）。
 message DiskEntry {
-  // kind は種類（domain.DiskKind の値。binary、go、delve、tool-cache、repository、navigator、edits、traces、snapshots）。
+  // kind は種類（domain.DiskKind の値。binary、go、delve、modules、tool-cache、repository、navigator、edits、traces、snapshots）。
   string kind = 1;
   // name は、同じ種類の中で見分ける名前。種類に1つしかなければ空。
   string name = 2;

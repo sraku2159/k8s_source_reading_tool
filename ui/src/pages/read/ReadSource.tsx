@@ -288,6 +288,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
             path={page.path}
             line={detailLine}
             traceSource={page.traceSource}
+            library={page.library}
           />
         ) : null}
       </Stack>

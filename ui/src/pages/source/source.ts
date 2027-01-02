@@ -1,4 +1,5 @@
 import { Code } from "@connectrpc/connect";
+import type { LibraryFile, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { failureNotice, type FailureNotice, type FailureReasons } from "../../api/failure";
 
 /** ソースコードの1行の、識別子とそれ以外の部分。column は識別子の頭の、行の頭からのバイトの位置（1 から）。 */
@@ -68,9 +69,20 @@ export function widen(range: LineRange, total: number, side: "before" | "after",
 export const dirtyNote =
   "参照先の作業ツリーに、コミットしていない変更がありました。行番号が permalink とずれることがあります。";
 
-/** リポジトリの外のファイルの通知。 */
+/** 開けない場所のファイルの通知。 */
 export const outsideRepositoryNote =
-  "このファイルは参照先のリポジトリの外（Go の標準ライブラリなど）にあるので、ソースコードを出せません。";
+  "このファイルは、参照先のリポジトリにも、Go の標準ライブラリや外部のモジュールにもないので、ソースコードを出せません。";
+
+/** ライブラリの名前とバージョン（例: Go 1.26.11 の標準ライブラリ、google.golang.org/grpc v1.81.1）。 */
+export function libraryName({ module, version }: LibraryFile): string {
+  return module === "" ? `Go ${version} の標準ライブラリ` : `${module} ${version}`;
+}
+
+/** 位置の表示（例: pkg/a.go:12）。ライブラリのファイルでは、ライブラリの中のパスのあとに名前とバージョンを添える。 */
+export function linkText({ position, library }: SourceLink): string {
+  const line = (position?.line ?? 0n).toString();
+  return library ? `${library.path}:${line}（${libraryName(library)}）` : `${position?.path ?? ""}:${line}`;
+}
 
 /** 操作のエラーの種類ごとの説明。 */
 const codeDescriptions: FailureReasons = {
@@ -79,9 +91,21 @@ const codeDescriptions: FailureReasons = {
   [Code.NotFound]: "見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルです",
 };
 
+/** ファイルを開くときの、エラーの種類ごとの説明。ライブラリのファイルもあるので、見つからないときの説明を変える。 */
+const openDescriptions: FailureReasons = {
+  ...codeDescriptions,
+  [Code.NotFound]:
+    "見つかりません。コンポーネントをまだビルドしていないか、参照先にないファイルか、手に入らないライブラリのファイルです",
+};
+
 /** 操作 action（例: ソースコードの読み込み）に失敗したときの文。 */
 export function describeSourceError(action: string, err: unknown): FailureNotice {
   return failureNotice(action, err, codeDescriptions);
+}
+
+/** ファイルを開けなかったときの文。 */
+export function describeOpenError(err: unknown): FailureNotice {
+  return failureNotice("ソースコードの読み込み", err, openDescriptions);
 }
 
 /** コミットのハッシュの短い形（頭の 12 文字）。 */

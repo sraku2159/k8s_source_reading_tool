@@ -2111,9 +2111,9 @@ func (UnimplementedProbeServiceHandler) RestoreProbe(context.Context, *connect.R
 // SourceServiceClient is a client for the kaidoku.ui.v1.SourceService service.
 type SourceServiceClient interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
-	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、エラーにせず
-	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
-	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+	// 中身と line の permalink を返す。リポジトリの外のファイルは、Go の標準ライブラリか外部のモジュールのものなら library を付けて
+	// 返し、ほかはエラーにせず outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にない
+	// ファイル、手に入らないライブラリのファイルは not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
 	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
 	// ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
 	// リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
@@ -2121,12 +2121,13 @@ type SourceServiceClient interface {
 	// invalid_argument を返す。
 	ListSourceDir(context.Context, *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error)
 	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
-	// リポジトリの外の位置は含めない。
+	// リポジトリの外の位置は、Go の標準ライブラリと外部のモジュールのものだけを、library を付けて返す。
 	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
 	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
-	// リポジトリの外の位置は含めない。
+	// リポジトリの外の位置の扱いは FindDefinition と同じ。
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
-	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置の扱いは
+	// FindDefinition と同じ。
 	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
 	// GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
 	// 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
@@ -2358,9 +2359,9 @@ func (c *sourceServiceClient) GetDocPage(ctx context.Context, req *connect.Reque
 // SourceServiceHandler is an implementation of the kaidoku.ui.v1.SourceService service.
 type SourceServiceHandler interface {
 	// OpenSource は、component の file（フレームのファイル。リポジトリからの相対パスか、コンテナの中の絶対パス）を開き、
-	// 中身と line の permalink を返す。リポジトリの外のファイル（Go の標準ライブラリなど）は、エラーにせず
-	// outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にないファイルは
-	// not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
+	// 中身と line の permalink を返す。リポジトリの外のファイルは、Go の標準ライブラリか外部のモジュールのものなら library を付けて
+	// 返し、ほかはエラーにせず outside_repository を true にして返す（中身は空）。まだビルドしていないコンポーネントと、参照先にない
+	// ファイル、手に入らないライブラリのファイルは not_found、行が 1 より小さいか、パスの形が正しくなければ invalid_argument を返す。
 	OpenSource(context.Context, *connect.Request[v1.OpenSourceRequest]) (*connect.Response[v1.OpenSourceResponse], error)
 	// ListSourceDir は、component を最後にビルドした参照先のディレクトリ dir（リポジトリからの相対パス。空なら
 	// リポジトリの直下）の中身を、名前の順に返す。ファイルは dir と名前をつないだパスを file にして OpenSource で開ける。
@@ -2368,12 +2369,13 @@ type SourceServiceHandler interface {
 	// invalid_argument を返す。
 	ListSourceDir(context.Context, *connect.Request[v1.ListSourceDirRequest]) (*connect.Response[v1.ListSourceDirResponse], error)
 	// FindDefinition は、開いたファイルの位置（SourcePosition）にある識別子の定義の位置を返す。
-	// リポジトリの外の位置は含めない。
+	// リポジトリの外の位置は、Go の標準ライブラリと外部のモジュールのものだけを、library を付けて返す。
 	FindDefinition(context.Context, *connect.Request[v1.FindDefinitionRequest]) (*connect.Response[v1.FindDefinitionResponse], error)
 	// FindImplementations は、開いたファイルの位置にある interface（またはそのメソッド）の実装の位置を返す。
-	// リポジトリの外の位置は含めない。
+	// リポジトリの外の位置の扱いは FindDefinition と同じ。
 	FindImplementations(context.Context, *connect.Request[v1.FindImplementationsRequest]) (*connect.Response[v1.FindImplementationsResponse], error)
-	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置は含めない。
+	// FindCallers は、開いたファイルの位置にある関数を呼んでいる箇所を返す。リポジトリの外の位置の扱いは
+	// FindDefinition と同じ。
 	FindCallers(context.Context, *connect.Request[v1.FindCallersRequest]) (*connect.Response[v1.FindCallersResponse], error)
 	// GetSourceTokens は、開いたファイル（path はリポジトリからの相対パス、OpenSourceResponse.path）の語を、種類ごとに
 	// 分けて返す。画面で語ごとに色を変えるのに使う（docs/decisions/0034-source-token-colors.md）。行は OpenSource で
