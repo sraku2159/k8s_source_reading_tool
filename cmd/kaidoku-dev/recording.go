@@ -16,6 +16,8 @@ type recordingParts struct {
 	api httpapi.RecordingConfig
 	// editor は、観測する箇所を変える操作。記録を組み立てないときは nil。
 	editor *usecase.ProbeEditor
+	// retention は、古いバージョンのトレースを消す決まり。残す時間は、設定のページから変えられる。
+	retention *usecase.TraceRetention
 	// pruning は、古いバージョンのトレースを消す処理が終わると閉じる。
 	pruning <-chan struct{}
 	// finishing は、完了できていないトレースをもう一度完了しようとする処理が終わると閉じる。
@@ -25,7 +27,7 @@ type recordingParts struct {
 // newRecordingAPI は、トレースとその記録の設定を組み立て、古いバージョンのトレースを消す処理を始める（0029 の案2）。
 // 起動したときと、記録を終えるたびに消す。
 func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterParts, shared sharedParts, pauses usecase.PauseSource, log *slog.Logger) (recordingParts, error) {
-	retention, err := newTraceRetention(opts, parts.cluster, shared.traces, shared.goals, opts.captures)
+	retention, err := newTraceRetention(env, opts, parts.cluster, shared.traces, shared.goals, opts.captures, log)
 	if err != nil {
 		return recordingParts{}, err
 	}
@@ -42,6 +44,8 @@ func newRecordingAPI(ctx context.Context, env Env, opts options, parts clusterPa
 		api:     httpapi.RecordingConfig{Traces: shared.traces, Control: control, Overhead: overhead, DetailedFunctions: shared.detailed, Retention: retention},
 		editor:  editor,
 		pruning: pruning,
+
+		retention: retention,
 
 		finishing: retryUnfinished(ctx, control),
 	}, nil

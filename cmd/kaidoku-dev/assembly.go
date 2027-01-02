@@ -146,7 +146,10 @@ func newFeatures(ctx context.Context, env Env, opts options, parts clusterParts,
 			Features:    features,
 			Releases:    releases,
 			Disk:        disk,
-			Events:      httpapi.EventConfig{Handler: parts.events, Publisher: parts.events},
+
+			ToolSettings: httpapi.ToolSettingsConfig{Retention: recording.retention},
+
+			Events: httpapi.EventConfig{Handler: parts.events, Publisher: parts.events},
 		},
 		watchingLeader: watchingLeader,
 		pruning:        recording.pruning,

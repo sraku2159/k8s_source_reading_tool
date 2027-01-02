@@ -157,8 +157,15 @@ type TraceRetentionConfig struct {
 	// Running は、今動いているクラスタのバージョンを返す。クラスタを起動していないなど、分からなければ false。nil なら
 	// 分からないものとして扱う（一番新しいトレースのバージョンだけを使っているバージョンとみなす）。
 	Running func() (TraceVersion, bool)
-	// After は、バージョンが使われなくなってから消すまでの時間。0 なら DefaultTraceRetention。負の値はエラー。
+	// After は、起動オプションで指定した、バージョンが使われなくなってから消すまでの時間。0 なら指定なしで、Saved か
+	// DefaultTraceRetention を使う。負の値はエラー。
 	After time.Duration
+	// Saved は、画面で保存した時間。0 なら保存していない。
+	Saved time.Duration
+	// SavedErr は、画面で保存した時間を読めなかった理由。あれば、After がない限り、保存し直すまで MaxTraceRetention を使う。
+	SavedErr error
+	// Save は、画面で変えた時間を残す（0 は、保存した値をやめること）。nil なら ChangeAfter は domain.ErrNotReady を返す。
+	Save func(time.Duration) error
 	// Now は今の時刻。nil なら time.Now。
 	Now func() time.Time
 }
@@ -169,8 +176,10 @@ type TraceRetention struct {
 	goals    *Goals
 	captures port.CaptureStore
 	running  func() (TraceVersion, bool)
-	after    time.Duration
+	period   *retentionPeriod
 	now      func() time.Time
+	// pruning は、期限を過ぎたトレースを消すあいだ、1つ入れておく（lockPruning）。
+	pruning chan struct{}
 }
 
 // NewTraceRetention は TraceRetention を返す。入力に欠けがあれば error を返す。
@@ -180,12 +189,10 @@ func NewTraceRetention(cfg TraceRetentionConfig) (*TraceRetention, error) {
 		return nil, errors.New("trace retention: missing Traces")
 	case cfg.Goals == nil:
 		return nil, errors.New("trace retention: missing Goals")
-	case cfg.After < 0:
-		return nil, fmt.Errorf("trace retention: After %v is negative: %w", cfg.After, domain.ErrInvalidArgument)
 	}
-	after := cfg.After
-	if after == 0 {
-		after = DefaultTraceRetention
+	period, err := newRetentionPeriod(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("trace retention: %w", err)
 	}
 	now := cfg.Now
 	if now == nil {
@@ -195,12 +202,12 @@ func NewTraceRetention(cfg TraceRetentionConfig) (*TraceRetention, error) {
 	if running == nil {
 		running = func() (TraceVersion, bool) { return TraceVersion{}, false }
 	}
-	return &TraceRetention{traces: cfg.Traces, goals: cfg.Goals, captures: cfg.Captures, running: running, after: after, now: now}, nil
+	return &TraceRetention{traces: cfg.Traces, goals: cfg.Goals, captures: cfg.Captures, running: running, period: period, now: now, pruning: make(chan struct{}, 1)}, nil
 }
 
 // Plan は、今の時刻での消す計画を返す。何も消さない。読めないゴールかトレースがあれば *domain.UnreadableError を返す。
 func (r *TraceRetention) Plan(ctx context.Context) (RetentionPlan, error) {
-	in, err := r.read(ctx)
+	in, err := r.read(ctx, r.Setting().After)
 	if err == nil && len(in.unreadable) > 0 {
 		err = fmt.Errorf("plan trace retention: %w", domain.NewUnreadableError(in.unreadable))
 	}
@@ -219,8 +226,8 @@ type retentionInput struct {
 	plan       RetentionPlan
 }
 
-// read は、トレースとゴールを1回ずつ読み、今の時刻での消す計画を作る。
-func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
+// read は、トレースとゴールを1回ずつ読み、消すまでの時間を after として、今の時刻での消す計画を作る。
+func (r *TraceRetention) read(ctx context.Context, after time.Duration) (retentionInput, error) {
 	traces, brokenTraces, err := domain.SplitUnreadable(r.traces.List(ctx, domain.TraceFilter{}))
 	if err != nil {
 		return retentionInput{}, fmt.Errorf("plan trace retention: %w", err)
@@ -235,7 +242,7 @@ func (r *TraceRetention) read(ctx context.Context) (retentionInput, error) {
 	}
 	return retentionInput{
 		traces: traces, linked: linked, unreadable: slices.Concat(brokenTraces, brokenGoals),
-		plan: PlanTraceRetention(traces, linked, running, r.after, r.now()),
+		plan: PlanTraceRetention(traces, linked, running, after, r.now()),
 	}, nil
 }
 
@@ -269,7 +276,8 @@ type TraceKeeping struct {
 // Keeping は、トレース id が、今の時刻でいつ消えるかを返す。何も消さない。知らない id なら domain.ErrNotFound を返す。読めない
 // トレースも知らない id として返す。すべてのトレースの要約を読むので、トレースの数と大きさに応じて時間がかかる。
 func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceKeeping, error) {
-	in, err := r.read(ctx)
+	after := r.Setting().After
+	in, err := r.read(ctx, after)
 	if err != nil {
 		return TraceKeeping{}, fmt.Errorf("retention of trace %s: %w", id, err)
 	}
@@ -277,18 +285,18 @@ func (r *TraceRetention) Keeping(ctx context.Context, id domain.TraceID) (TraceK
 		return TraceKeeping{}, fmt.Errorf("retention of trace %s: %w", id, domain.ErrNotFound)
 	}
 	if in.linked[id] {
-		return TraceKeeping{State: TraceLinked, After: r.after}, nil
+		return TraceKeeping{State: TraceLinked, After: after}, nil
 	}
 	if len(in.unreadable) > 0 {
-		return TraceKeeping{State: TraceHeld, After: r.after}, nil
+		return TraceKeeping{State: TraceHeld, After: after}, nil
 	}
 	if at, ok := expiryOf(in.plan.Running, id); ok {
-		return TraceKeeping{State: TraceRunning, ExpiresAt: at, After: r.after}, nil
+		return TraceKeeping{State: TraceRunning, ExpiresAt: at, After: after}, nil
 	}
 	if at, ok := expiryOf(slices.Concat(in.plan.Pending, in.plan.Expired), id); ok {
-		return TraceKeeping{State: TraceScheduled, ExpiresAt: at, After: r.after}, nil
+		return TraceKeeping{State: TraceScheduled, ExpiresAt: at, After: after}, nil
 	}
-	return TraceKeeping{State: TraceInUse, After: r.after}, nil
+	return TraceKeeping{State: TraceInUse, After: after}, nil
 }
 
 // expiryOf は、list の中のトレース id の期限を返す。なければ false。
@@ -314,13 +322,27 @@ type PruneResult struct {
 // あとで結んだトレースを消さないため）。1本が消せなくても、残りは続ける。消せなかったトレースは Failed に入れ、
 // エラーとしては返さない。計画を作れなかったときだけ error を返す。
 func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
+	release, err := r.lockPruning(ctx)
+	if err != nil {
+		return PruneResult{}, err
+	}
+	defer release()
 	plan, err := r.Plan(ctx)
 	if err != nil {
 		return PruneResult{}, err
 	}
-	var res PruneResult
+	expired := make([]domain.TraceID, 0, len(plan.Expired))
 	for _, e := range plan.Expired {
-		captures, err := r.deleteUnlinked(ctx, e.Trace)
+		expired = append(expired, e.Trace)
+	}
+	return r.deleteExpired(ctx, expired), nil
+}
+
+// deleteExpired は、Prune と ChangeAfter が消すと決めたトレース ids を順に消す。lockPruning で排他を取ってから呼ぶ。
+func (r *TraceRetention) deleteExpired(ctx context.Context, ids []domain.TraceID) PruneResult {
+	var res PruneResult
+	for _, id := range ids {
+		captures, err := r.deleteUnlinked(ctx, id)
 		res.Captures = append(res.Captures, captures...)
 		switch {
 		case errors.Is(err, errLinked):
@@ -329,12 +351,12 @@ func (r *TraceRetention) Prune(ctx context.Context) (PruneResult, error) {
 			if res.Failed == nil {
 				res.Failed = map[domain.TraceID]error{}
 			}
-			res.Failed[e.Trace] = err
+			res.Failed[id] = err
 		default:
-			res.Deleted = append(res.Deleted, e.Trace)
+			res.Deleted = append(res.Deleted, id)
 		}
 	}
-	return res, nil
+	return res
 }
 
 // errLinked は、ゴールに結んだトレースを消そうとしたこと。

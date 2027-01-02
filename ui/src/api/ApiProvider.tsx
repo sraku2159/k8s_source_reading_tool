@@ -16,6 +16,7 @@ import {
   createSnapshotClient,
   createSourceClient,
   createSourceEditClient,
+  createToolSettingsClient,
   createTraceClient,
   type BreakpointClient,
   type CaptureClient,
@@ -30,6 +31,7 @@ import {
   type SnapshotClient,
   type SourceClient,
   type SourceEditClient,
+  type ToolSettingsClient,
   type TraceClient,
 } from "./client";
 import type { EventKind } from "./eventData";
@@ -48,6 +50,7 @@ export interface Api {
   features: FeatureClient;
   releases: ReleaseClient;
   disk: DiskClient;
+  toolSettings: ToolSettingsClient;
   sources: SourceClient;
   sourceEdits: SourceEditClient;
   goals: GoalClient;
@@ -78,6 +81,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       features: createFeatureClient(transport),
       releases: createReleaseClient(transport),
       disk: createDiskClient(transport),
+      toolSettings: createToolSettingsClient(transport),
       sources: createSourceClient(transport),
       sourceEdits: createSourceEditClient(transport),
       goals: createGoalClient(transport),

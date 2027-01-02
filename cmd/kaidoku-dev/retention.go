@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
+	"time"
 
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/toolsettings"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -12,14 +15,30 @@ import (
 // newTraceRetention は、古いバージョンのトレースを消す決まり（docs/decisions/0029-source-edit-versions.md の案2）を組み立てる。
 // 今動いているバージョンは、記録を始めたときにトレースの見出しに入るバージョン（traceHeader）と同じ決め方で cluster から読む。
 // captures が nil なら（関数の入口でスナップショットを取らない起動）、トレースだけを消す。
-func newTraceRetention(opts options, cluster *usecase.Cluster, traces port.TraceStore, goals *usecase.Goals, captures port.CaptureStore) (*usecase.TraceRetention, error) {
+// 残す時間は、起動オプションか、設定のページで保存したもの（toolSettingsFile）を使う。保存したものを読めなければログにも書く。
+func newTraceRetention(env Env, opts options, cluster *usecase.Cluster, traces port.TraceStore, goals *usecase.Goals, captures port.CaptureStore, log *slog.Logger) (*usecase.TraceRetention, error) {
+	file := toolSettingsFile(env)
+	saved, err := file.Load()
+	if err != nil {
+		log.Warn("the saved settings cannot be read; old traces are kept until the trace retention is saved again", "error", err)
+	}
 	return usecase.NewTraceRetention(usecase.TraceRetentionConfig{
 		Traces:   traces,
 		Goals:    goals,
 		Captures: captures,
 		Running:  func() (usecase.TraceVersion, bool) { return runningVersion(cluster.Targets()) },
 		After:    opts.traceRetention,
+		Saved:    saved.TraceRetention,
+		SavedErr: err,
+		Save: func(after time.Duration) error {
+			return file.Save(toolsettings.Settings{TraceRetention: after})
+		},
 	})
+}
+
+// toolSettingsFile は、設定のページで変えた設定を残すファイル。作業用のディレクトリに置くので、バックエンドを作り直しても残る。
+func toolSettingsFile(env Env) toolsettings.File {
+	return toolsettings.File(filepath.Join(env.WorkDir, "tool-settings.json"))
 }
 
 // runningVersion は、targets で記録を始めたときにトレースに入るバージョンを返す。targets が空（クラスタを起動していない）なら false。

@@ -4,7 +4,7 @@ import { TraceRetentionState, type TraceRetention } from "../../gen/ui/v1/ui_pb"
 
 const days = 24 * 60 * 60;
 
-/** 消すまでの時間（kaidoku-dev の -trace-retention）の表示。1時間に満たない端数は分で出す（例: 7日、12時間、1時間30分）。 */
+/** 消すまでの時間（ツールの設定の「トレースを残す日数」）の表示。1時間に満たない端数は分で出す（例: 7日、12時間、1時間30分）。 */
 export function describeKeepingTime(after: Duration): string {
   const seconds = Number(after.seconds);
   if (seconds > 0 && seconds % days === 0) {
