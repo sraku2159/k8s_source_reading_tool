@@ -143,6 +143,8 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const [note, setNote] = useState("");
   const save = useSaveAndRebuild(component, page.path);
   const unsaved = hasUnsaved(session);
+  // 開いたあとに書き換えたか。バージョンに残しても、ビルドに失敗すれば最後のビルドには入っていない。
+  const edited = unsaved || session.base !== page.edit;
   // コミットのソース（バージョンを重ねたファイルなら original_content、バージョンで足したファイルなら空）から、今の中身への違い。
   const committed = page.edited ? page.originalContent : page.content;
   const now = currentContent(session);
@@ -212,10 +214,10 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           <FailureText failure={tokensNote} />
         </Text>
       ) : null}
+      {edited ? <ShiftedBreakpointsNote lines={breakpoints.shifted} /> : null}
       {unsaved ? (
         <Stack role="group" aria-label="書き換え" gap="xs">
           <Text size="sm">{changedNote}</Text>
-          <ShiftedBreakpointsNote lines={breakpoints.shifted} />
           <Group gap="xs" align="flex-end">
             <TextInput
               label="バージョンに付けるメモ（なくてもよい）"

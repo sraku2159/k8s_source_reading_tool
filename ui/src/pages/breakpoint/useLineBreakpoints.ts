@@ -30,6 +30,8 @@ export interface LineBreakpoints {
   marks: readonly BreakpointMark[];
   /** 表示している行 line に置く。もうあれば外す。 */
   toggle: (line: number) => void;
+  /** 表示している行 line を押しても置かない理由。置けるか、もう置いてあれば undefined。 */
+  refusal: (line: number) => string | undefined;
   /** 行番号の左から操作できないときの理由（最後にビルドしたソースか、置いたものの一覧を読めないとき）。 */
   blocked: FailureNotice | undefined;
   /** 最後にビルドしたソースか、置いたものの一覧を読み終えていないので、まだ操作できないか。 */
@@ -72,12 +74,19 @@ export function useLineBreakpoints(component: string, page: OpenSourceResponse, 
   }, [file, breakpoints, stop, workingLine]);
   const shifted = useMemo(() => (file && breakpoints ? shiftedLines(file, breakpoints) : []), [file, breakpoints]);
 
+  const actionAt = (shownFile: ShownFile, line: number) =>
+    toggleAction(shownFile, marks, line, splitLines(shown)[line - 1] ?? "");
+  const refusal = (line: number) => {
+    const action = file ? actionAt(file, line) : undefined;
+    return action?.type === "refuse" ? action.reason : undefined;
+  };
+
   const toggle = (line: number) => {
     // 操作の途中にもう一度押しても、二重に置かない。
     if (!file || !breakpoints || pressed?.done === "working") {
       return;
     }
-    const action = toggleAction(file, marks, line, splitLines(shown)[line - 1] ?? "");
+    const action = actionAt(file, line);
     const at = (builtLine: number | undefined) => (builtLine === line ? undefined : builtLine);
     const run = (builtLine: number | undefined, done: "placed" | "cleared", operation: Promise<boolean>) => {
       setPressed({ line, builtLine: at(builtLine), done: "working" });
@@ -105,6 +114,7 @@ export function useLineBreakpoints(component: string, page: OpenSourceResponse, 
     component,
     marks,
     toggle,
+    refusal,
     blocked: [built, list].find((v) => v.state === "failed")?.failure,
     loading: !file || !breakpoints,
     pressed,

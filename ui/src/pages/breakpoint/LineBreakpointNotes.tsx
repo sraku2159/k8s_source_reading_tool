@@ -114,21 +114,22 @@ function PressedNote({
  * ようにする。
  */
 export function LineBreakpointButton({ breakpoints, line }: { breakpoints: LineBreakpoints; line: number }) {
-  const { component, marks, toggle, blocked, loading, pressed } = breakpoints;
+  const { component, marks, toggle, refusal, blocked, loading, pressed } = breakpoints;
   const mark = marks.find((m) => m.line === line);
+  const refused = refusal(line);
   return (
     <Group gap="xs">
       <Button
         leftSection={<Glyph icon={mark ? actionIcons.detach : actionIcons.placeBreakpoint} size="small" />}
         size="compact-sm"
         variant="default"
-        disabled={blocked !== undefined || loading || pressed?.done === "working"}
+        disabled={blocked !== undefined || refused !== undefined || loading || pressed?.done === "working"}
         onClick={() => toggle(line)}
       >
         {mark ? `${line} 行目のブレークポイントを外す` : `${line} 行目にブレークポイントを置く`}
       </Button>
       <Text size="xs" c="dimmed" style={{ flex: "1 1 16em" }}>
-        {mark ? `${mark.text}。` : `処理がこの行を通ると、${component} が止まります。`}
+        {mark ? `${mark.text}。` : (refused ?? `処理がこの行を通ると、${component} が止まります。`)}
       </Text>
     </Group>
   );
