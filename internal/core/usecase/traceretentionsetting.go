@@ -127,8 +127,8 @@ func (r *TraceRetention) PreviewAfter(ctx context.Context, after time.Duration) 
 	if err != nil {
 		return TraceRetentionPreview{}, err
 	}
-	p := TraceRetentionPreview{After: next, Unreadable: in.unreadable}
-	if len(in.unreadable) > 0 {
+	p := TraceRetentionPreview{After: next, Unreadable: in.unreadable()}
+	if len(p.Unreadable) > 0 {
 		return p, nil
 	}
 	p.Expired = slices.DeleteFunc(slices.Clone(in.traces), func(s domain.TraceSummary) bool {

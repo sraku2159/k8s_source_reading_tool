@@ -115,6 +115,12 @@ const (
 	// TraceServiceGetTraceRetentionProcedure is the fully-qualified name of the TraceService's
 	// GetTraceRetention RPC.
 	TraceServiceGetTraceRetentionProcedure = "/kaidoku.ui.v1.TraceService/GetTraceRetention"
+	// TraceServicePreviewTraceDeletionProcedure is the fully-qualified name of the TraceService's
+	// PreviewTraceDeletion RPC.
+	TraceServicePreviewTraceDeletionProcedure = "/kaidoku.ui.v1.TraceService/PreviewTraceDeletion"
+	// TraceServiceDeleteTraceProcedure is the fully-qualified name of the TraceService's DeleteTrace
+	// RPC.
+	TraceServiceDeleteTraceProcedure = "/kaidoku.ui.v1.TraceService/DeleteTrace"
 	// TraceServiceGetStepValuesProcedure is the fully-qualified name of the TraceService's
 	// GetStepValues RPC.
 	TraceServiceGetStepValuesProcedure = "/kaidoku.ui.v1.TraceService/GetStepValues"
@@ -827,6 +833,14 @@ type TraceServiceClient interface {
 	// GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
 	// 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
 	GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error)
+	// PreviewTraceDeletion は、選んだトレースを消すと、何が消え、何をなぜ残すかを返す。何も消さない。ids が空なら
+	// invalid_argument、消す操作を組み立てていなければ failed_precondition を返す。
+	PreviewTraceDeletion(context.Context, *connect.Request[v1.PreviewTraceDeletionRequest]) (*connect.Response[v1.PreviewTraceDeletionResponse], error)
+	// DeleteTrace は、1つのトレースを、関数の入口で取ったスナップショットと一緒に消す。元に戻せない。id が空なら invalid_argument、
+	// 知らない ID は not_found、ゴールに結んだトレースは aborted、記録を終えて保存し終えていないトレースは failed_precondition を返し、
+	// どれも消さない。読めないゴールがあるか、トレースを読めなければ、エラーの詳細に Unreadable を付けて返す。スナップショットを
+	// 消せなければ、トレースを残してその理由を返す。
+	DeleteTrace(context.Context, *connect.Request[v1.DeleteTraceRequest]) (*connect.Response[v1.DeleteTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
@@ -881,6 +895,18 @@ func NewTraceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(traceServiceMethods.ByName("GetTraceRetention")),
 			connect.WithClientOptions(opts...),
 		),
+		previewTraceDeletion: connect.NewClient[v1.PreviewTraceDeletionRequest, v1.PreviewTraceDeletionResponse](
+			httpClient,
+			baseURL+TraceServicePreviewTraceDeletionProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("PreviewTraceDeletion")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteTrace: connect.NewClient[v1.DeleteTraceRequest, v1.DeleteTraceResponse](
+			httpClient,
+			baseURL+TraceServiceDeleteTraceProcedure,
+			connect.WithSchema(traceServiceMethods.ByName("DeleteTrace")),
+			connect.WithClientOptions(opts...),
+		),
 		getStepValues: connect.NewClient[v1.GetStepValuesRequest, v1.GetStepValuesResponse](
 			httpClient,
 			baseURL+TraceServiceGetStepValuesProcedure,
@@ -925,6 +951,8 @@ type traceServiceClient struct {
 	listTraces             *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
 	getTrace               *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
 	getTraceRetention      *connect.Client[v1.GetTraceRetentionRequest, v1.GetTraceRetentionResponse]
+	previewTraceDeletion   *connect.Client[v1.PreviewTraceDeletionRequest, v1.PreviewTraceDeletionResponse]
+	deleteTrace            *connect.Client[v1.DeleteTraceRequest, v1.DeleteTraceResponse]
 	getStepValues          *connect.Client[v1.GetStepValuesRequest, v1.GetStepValuesResponse]
 	startRecording         *connect.Client[v1.StartRecordingRequest, v1.StartRecordingResponse]
 	stopRecording          *connect.Client[v1.StopRecordingRequest, v1.StopRecordingResponse]
@@ -946,6 +974,16 @@ func (c *traceServiceClient) GetTrace(ctx context.Context, req *connect.Request[
 // GetTraceRetention calls kaidoku.ui.v1.TraceService.GetTraceRetention.
 func (c *traceServiceClient) GetTraceRetention(ctx context.Context, req *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error) {
 	return c.getTraceRetention.CallUnary(ctx, req)
+}
+
+// PreviewTraceDeletion calls kaidoku.ui.v1.TraceService.PreviewTraceDeletion.
+func (c *traceServiceClient) PreviewTraceDeletion(ctx context.Context, req *connect.Request[v1.PreviewTraceDeletionRequest]) (*connect.Response[v1.PreviewTraceDeletionResponse], error) {
+	return c.previewTraceDeletion.CallUnary(ctx, req)
+}
+
+// DeleteTrace calls kaidoku.ui.v1.TraceService.DeleteTrace.
+func (c *traceServiceClient) DeleteTrace(ctx context.Context, req *connect.Request[v1.DeleteTraceRequest]) (*connect.Response[v1.DeleteTraceResponse], error) {
+	return c.deleteTrace.CallUnary(ctx, req)
 }
 
 // GetStepValues calls kaidoku.ui.v1.TraceService.GetStepValues.
@@ -989,6 +1027,14 @@ type TraceServiceHandler interface {
 	// GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
 	// 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
 	GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error)
+	// PreviewTraceDeletion は、選んだトレースを消すと、何が消え、何をなぜ残すかを返す。何も消さない。ids が空なら
+	// invalid_argument、消す操作を組み立てていなければ failed_precondition を返す。
+	PreviewTraceDeletion(context.Context, *connect.Request[v1.PreviewTraceDeletionRequest]) (*connect.Response[v1.PreviewTraceDeletionResponse], error)
+	// DeleteTrace は、1つのトレースを、関数の入口で取ったスナップショットと一緒に消す。元に戻せない。id が空なら invalid_argument、
+	// 知らない ID は not_found、ゴールに結んだトレースは aborted、記録を終えて保存し終えていないトレースは failed_precondition を返し、
+	// どれも消さない。読めないゴールがあるか、トレースを読めなければ、エラーの詳細に Unreadable を付けて返す。スナップショットを
+	// 消せなければ、トレースを残してその理由を返す。
+	DeleteTrace(context.Context, *connect.Request[v1.DeleteTraceRequest]) (*connect.Response[v1.DeleteTraceResponse], error)
 	// GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
 	// invalid_argument、知らないトレースやステップは not_found を返す。
 	GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error)
@@ -1039,6 +1085,18 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(traceServiceMethods.ByName("GetTraceRetention")),
 		connect.WithHandlerOptions(opts...),
 	)
+	traceServicePreviewTraceDeletionHandler := connect.NewUnaryHandler(
+		TraceServicePreviewTraceDeletionProcedure,
+		svc.PreviewTraceDeletion,
+		connect.WithSchema(traceServiceMethods.ByName("PreviewTraceDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	traceServiceDeleteTraceHandler := connect.NewUnaryHandler(
+		TraceServiceDeleteTraceProcedure,
+		svc.DeleteTrace,
+		connect.WithSchema(traceServiceMethods.ByName("DeleteTrace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	traceServiceGetStepValuesHandler := connect.NewUnaryHandler(
 		TraceServiceGetStepValuesProcedure,
 		svc.GetStepValues,
@@ -1083,6 +1141,10 @@ func NewTraceServiceHandler(svc TraceServiceHandler, opts ...connect.HandlerOpti
 			traceServiceGetTraceHandler.ServeHTTP(w, r)
 		case TraceServiceGetTraceRetentionProcedure:
 			traceServiceGetTraceRetentionHandler.ServeHTTP(w, r)
+		case TraceServicePreviewTraceDeletionProcedure:
+			traceServicePreviewTraceDeletionHandler.ServeHTTP(w, r)
+		case TraceServiceDeleteTraceProcedure:
+			traceServiceDeleteTraceHandler.ServeHTTP(w, r)
 		case TraceServiceGetStepValuesProcedure:
 			traceServiceGetStepValuesHandler.ServeHTTP(w, r)
 		case TraceServiceStartRecordingProcedure:
@@ -1114,6 +1176,14 @@ func (UnimplementedTraceServiceHandler) GetTrace(context.Context, *connect.Reque
 
 func (UnimplementedTraceServiceHandler) GetTraceRetention(context.Context, *connect.Request[v1.GetTraceRetentionRequest]) (*connect.Response[v1.GetTraceRetentionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.GetTraceRetention is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) PreviewTraceDeletion(context.Context, *connect.Request[v1.PreviewTraceDeletionRequest]) (*connect.Response[v1.PreviewTraceDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.PreviewTraceDeletion is not implemented"))
+}
+
+func (UnimplementedTraceServiceHandler) DeleteTrace(context.Context, *connect.Request[v1.DeleteTraceRequest]) (*connect.Response[v1.DeleteTraceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.TraceService.DeleteTrace is not implemented"))
 }
 
 func (UnimplementedTraceServiceHandler) GetStepValues(context.Context, *connect.Request[v1.GetStepValuesRequest]) (*connect.Response[v1.GetStepValuesResponse], error) {

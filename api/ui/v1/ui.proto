@@ -83,6 +83,14 @@ service TraceService {
   // GetTraceRetention は、トレースがいつ自動で消えるかを返す。すべてのトレースの要約を読むので、GetTrace と分けて、トレースを
   // 出したあとに読む。id が空なら invalid_argument、知らない ID は not_found を返す。
   rpc GetTraceRetention(GetTraceRetentionRequest) returns (GetTraceRetentionResponse);
+  // PreviewTraceDeletion は、選んだトレースを消すと、何が消え、何をなぜ残すかを返す。何も消さない。ids が空なら
+  // invalid_argument、消す操作を組み立てていなければ failed_precondition を返す。
+  rpc PreviewTraceDeletion(PreviewTraceDeletionRequest) returns (PreviewTraceDeletionResponse);
+  // DeleteTrace は、1つのトレースを、関数の入口で取ったスナップショットと一緒に消す。元に戻せない。id が空なら invalid_argument、
+  // 知らない ID は not_found、ゴールに結んだトレースは aborted、記録を終えて保存し終えていないトレースは failed_precondition を返し、
+  // どれも消さない。読めないゴールがあるか、トレースを読めなければ、エラーの詳細に Unreadable を付けて返す。スナップショットを
+  // 消せなければ、トレースを残してその理由を返す。
+  rpc DeleteTrace(DeleteTraceRequest) returns (DeleteTraceResponse);
   // GetStepValues は、ステップのスタックの各フレームの引数とローカル変数の値を返す。trace_id か step_id が空なら
   // invalid_argument、知らないトレースやステップは not_found を返す。
   rpc GetStepValues(GetStepValuesRequest) returns (GetStepValuesResponse);
@@ -897,6 +905,62 @@ enum TraceRetentionState {
   TRACE_RETENTION_STATE_RUNNING = 4;
   // HELD は、読めないゴールかトレースがあるので、いつ消えるかを決められないトレース。読めないものがなくなるまで、自動では消えない。
   TRACE_RETENTION_STATE_HELD = 5;
+}
+
+message PreviewTraceDeletionRequest {
+  // ids は、選んだトレース。
+  repeated string ids = 1;
+}
+// PreviewTraceDeletionResponse は usecase.TraceDeletionPreview。ids のうち deletable にも kept にもないものは、もう消えている。
+message PreviewTraceDeletionResponse {
+  // deletable は、消すトレースの ID。送信した時刻の新しいものから並ぶ。
+  repeated string deletable = 1;
+  // kept は、選んだのに残すトレースと、その理由。並びは deletable と同じ。
+  repeated KeptTrace kept = 2;
+  // captures は、トレースと一緒に消す、関数の入口で取ったスナップショットの数。
+  int32 captures = 3;
+  // capture_disk_usage は、captures を消すと空くディスクの大きさ（バイト）。残るスナップショットと共有するバイナリと、大きさの分からない
+  // ものは数えない。
+  int64 capture_disk_usage = 4;
+  // captures_error は、スナップショットの一覧を読めなかった理由（英語）。空でなければ captures は 0 で、スナップショットの付いた
+  // トレースは消せずに残ることがある。
+  string captures_error = 5;
+  // sooner は、残るトレースのうち、選んだものを消すと、自動で消える期限が新しく決まるか早まるもの。
+  repeated TraceExpiry sooner = 6;
+  // unreadable は、読めないゴール。あれば、ゴールに結んであると分からないトレースは UNKNOWN_LINK で残す。
+  repeated Unreadable unreadable = 7;
+}
+
+// KeptTrace は、選んだのに残すトレース1つ。
+message KeptTrace {
+  string id = 1;
+  TraceKeepReason reason = 2;
+  // goal_titles は、LINKED のとき、結んであるゴールの題名（閉じたゴールを含む）。
+  repeated string goal_titles = 3;
+}
+enum TraceKeepReason {
+  // サーバーは返さない。
+  TRACE_KEEP_REASON_UNSPECIFIED = 0;
+  // LINKED は、ゴールに結んである。
+  TRACE_KEEP_REASON_LINKED = 1;
+  // UNFINISHED は、記録の途中か、記録は終わったのに結果を保存し終えていない。
+  TRACE_KEEP_REASON_UNFINISHED = 2;
+  // UNKNOWN_LINK は、読めないゴールがあり、そのゴールに結んであるかを確かめられない。
+  TRACE_KEEP_REASON_UNKNOWN_LINK = 3;
+}
+
+// TraceExpiry は、自動で消えるトレース1つと、消える期限。期限を過ぎていれば、次に記録を終えたときか、バックエンドを起動したときに消える。
+message TraceExpiry {
+  string id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message DeleteTraceRequest {
+  string id = 1;
+}
+message DeleteTraceResponse {
+  // captures は、一緒に消したスナップショットの数。
+  int32 captures = 1;
 }
 
 message StartRecordingRequest {

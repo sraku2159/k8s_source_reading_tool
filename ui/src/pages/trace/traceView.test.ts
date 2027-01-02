@@ -174,7 +174,7 @@ describe("describeLoss", () => {
 describe("formatting", () => {
   it("says when the trace is not found", () => {
     expect(describeTraceError("取得", new ConnectError("t1", Code.NotFound))).toEqual({
-      text: "取得に失敗しました。トレースが見つかりません。",
+      text: "取得に失敗しました。トレースが見つかりません。すでに消えているかもしれません。",
       detail: "[not_found] t1",
     });
     expect(describeTraceError("取得", new ConnectError("boom", Code.Internal))).toEqual({
