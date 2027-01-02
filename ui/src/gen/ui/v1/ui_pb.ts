@@ -9502,7 +9502,8 @@ export const GoalService: GenService<{
     output: typeof AddGoalTraceResponseSchema;
   },
   /**
-   * DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。知らない ID は not_found を返す。
+   * DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。
+   * 知らない ID は not_found を返す。
    *
    * @generated from rpc kaidoku.ui.v1.GoalService.DeleteGoal
    */

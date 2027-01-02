@@ -40,6 +40,7 @@ function NotesOf({ goal, list, actions }: { goal: Goal } & ReturnType<typeof use
     case "loaded":
       return (
         <>
+          <FailureAlert failure={list.stale} />
           <UnreadableNotice items={list.unreadable} />
           <LinkedNotes
             link={goalLink(goal.id)}

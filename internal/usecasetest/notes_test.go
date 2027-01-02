@@ -69,6 +69,66 @@ func TestDeletingAGoalKeepsItsNotes(t *testing.T) {
 	}
 }
 
+// ゴールを消せなかったら、メモはそのゴールに付いたまま残る。消せたのにメモから外せなかったときは、もう一度消すと外れる。
+func TestFailingToDeleteAGoalKeepsTheLinks(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	writeSavedGoals(t, filepath.Join(dir, "goals"))
+	store, noteStore := openStores(t, dir)
+	failGoal, failNote := errCrash, errCrash
+	goals, notes := newGoalsWithNotes(t, undeletable{store, &failGoal}, unwritable{noteStore, &failNote})
+	link := domain.GoalLink{Goal: "goal-6"}
+	note, err := notes.Create(ctx, "メモ", []domain.NoteLink{link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := func() []domain.NoteLink {
+		t.Helper()
+		n, err := noteStore.Get(ctx, note.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.Links
+	}
+	if err := goals.Delete(ctx, "goal-6"); !errors.Is(err, errCrash) || len(links()) != 1 {
+		t.Errorf("Delete = %v with the links %v, want the error and the link kept", err, links())
+	}
+	failGoal = nil
+	if err := goals.Delete(ctx, "goal-6"); !errors.Is(err, errCrash) || len(links()) != 1 {
+		t.Errorf("Delete that cannot write the note = %v with the links %v, want the error and the link kept", err, links())
+	}
+	failNote = nil
+	if err := goals.Delete(ctx, "goal-6"); !errors.Is(err, domain.ErrNotFound) || len(links()) != 0 {
+		t.Errorf("Delete again = %v with the links %v, want ErrNotFound and no links", err, links())
+	}
+}
+
+// undeletable は、*err が nil でなければゴールを消さずに返す保存先。
+type undeletable struct {
+	port.GoalStore
+	err *error
+}
+
+func (s undeletable) Delete(ctx context.Context, id domain.GoalID) error {
+	if *s.err != nil {
+		return *s.err
+	}
+	return s.GoalStore.Delete(ctx, id)
+}
+
+// unwritable は、*err が nil でなければメモを書き換えずに返す保存先。
+type unwritable struct {
+	port.NoteStore
+	err *error
+}
+
+func (s unwritable) Update(ctx context.Context, n domain.Note) error {
+	if *s.err != nil {
+		return *s.err
+	}
+	return s.NoteStore.Update(ctx, n)
+}
+
 // 前のバージョンのツールが保存したゴール（サブゴールの ID も notesMoved もない）。
 var savedGoals = map[string]string{
 	"goal-2": `{

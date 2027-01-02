@@ -121,7 +121,7 @@ func (s *Notes) get(ctx context.Context, id domain.NoteID) (domain.Note, error) 
 	return n, nil
 }
 
-// forgetGoal はゴール goal とそのサブゴールに付いているすべてのメモから、その先だけを外す（Goals がゴールを消す前に使う）。メモは
+// forgetGoal はゴール goal とそのサブゴールに付いているすべてのメモから、その先だけを外す（Goals がゴールを消したあとに使う）。メモは
 // 残る。途中でほかに消されたメモは飛ばす。読めないメモは書き換えない（消えたゴールを指していても、付いていないものとして読む）。
 // 外せなかったメモがあれば、ほかのメモは外したうえで、そのエラーをまとめて返す。
 func (s *Notes) forgetGoal(ctx context.Context, goal domain.GoalID) error {

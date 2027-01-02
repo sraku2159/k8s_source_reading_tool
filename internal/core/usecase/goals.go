@@ -264,15 +264,16 @@ func keepMovedNotes(prev, next domain.Goal) domain.Goal {
 	return next
 }
 
-// Delete はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、先にこのゴールを外す（外せなければ、ゴールも
-// 消さずにエラーを返す）。知らない ID には domain.ErrNotFound を返す。
+// Delete はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、ゴールを消したあとでそのゴールを外す。先に外すと、
+// ゴールを消せなかったときに、メモの付いている先だけが失われるため。外せなかったメモは、消えたゴールを指したまま残り、もう一度呼ぶと
+// 外れる。知らない ID には domain.ErrNotFound を返す。
 func (s *Goals) Delete(ctx context.Context, id domain.GoalID) error {
-	if s.notes != nil {
-		if err := s.notes.forgetGoal(ctx, id); err != nil {
-			return fmt.Errorf("goals: delete %s: %w", id, err)
-		}
+	err := s.store.Delete(ctx, id)
+	if s.notes != nil && (err == nil || errors.Is(err, domain.ErrNotFound)) {
+		// ゴールはもうないので、呼び出しが取り消されても、メモから外し終える。
+		err = errors.Join(err, s.notes.forgetGoal(context.WithoutCancel(ctx), id))
 	}
-	if err := s.store.Delete(ctx, id); err != nil {
+	if err != nil {
 		return fmt.Errorf("goals: delete %s: %w", id, err)
 	}
 	return nil

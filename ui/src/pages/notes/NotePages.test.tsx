@@ -74,6 +74,19 @@ describe("ゴールのページのメモ", () => {
     await waitFor(() => expect(notes.notes()[0]?.body).toBe("このタブ"));
   });
 
+  it("says to press again when a note changed in another tab is taken off", async () => {
+    const notes = createNoteCatalog([{ id: "n1", body: "最初", links: [goalLink("g1")] }]);
+    open("/goals/g1", notes);
+    const list = await screen.findByRole("list", { name: "このゴールのメモ" });
+    notes.saveElsewhere("n1", "ほかのタブ");
+    press("ここから外す", list);
+    expect(await screen.findByText(/先に書き換えられています.*もう一度押してください/)).toBeTruthy();
+    expect(within(list).getByText("ほかのタブ")).toBeTruthy();
+    press("ここから外す", list);
+    await waitFor(() => expect(notes.notes()[0]?.links).toEqual([]));
+    expect(notes.notes()[0]?.body).toBe("ほかのタブ");
+  });
+
   it("keeps the note in the goal readable when it was not copied yet, and hides it after that", async () => {
     const old = { ...goal, note: "ゴールの中のメモ" };
     open("/goals/g1", createNoteCatalog(), createGoalCatalog([old]));
@@ -87,14 +100,21 @@ describe("ゴールのページのメモ", () => {
 
   it("keeps what was written when a note cannot be saved", async () => {
     const notes = createNoteCatalog();
-    notes.service.createNote = () => {
+    const down = () => {
       throw new ConnectError("disk full", Code.Internal);
     };
+    const read = notes.service.listNotes;
+    let connected = true;
+    notes.service.createNote = down;
+    notes.service.listNotes = (...args) => (connected ? (read?.(...args) ?? {}) : down());
     open("/goals/g1", notes);
     fireEvent.click(await screen.findByRole("button", { name: "このゴールにメモを書く" }));
+    // つながらなくなると、保存のあとの一覧の読み直しにも失敗する。
+    connected = false;
     write("このゴールに付けるメモ", "書いたもの");
     press("メモを保存する");
     expect(await screen.findByText(/メモの保存に失敗しました/)).toBeTruthy();
+    expect(screen.getByText(/メモの一覧の取得に失敗しました/)).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "このゴールに付けるメモ" }) as HTMLTextAreaElement).value).toBe(
       "書いたもの",
     );

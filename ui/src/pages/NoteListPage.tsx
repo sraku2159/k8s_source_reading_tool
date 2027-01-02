@@ -49,6 +49,7 @@ export function NoteListPage() {
       {list.state === "failed" ? <FailureAlert failure={list.failure} /> : null}
       {list.state === "loaded" ? (
         <>
+          <FailureAlert failure={list.stale} />
           <UnreadableNotice items={list.unreadable} />
           {list.notes.length > 0 ? (
             <FilteredNotes

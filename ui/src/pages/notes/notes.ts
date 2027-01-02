@@ -118,11 +118,10 @@ export function noteBlocks(body: string): Block[] {
   return parseMarkdown(body).map((b) => (b.type === "heading" ? { ...b, id: "" } : b));
 }
 
-/** メモの操作 action（例: メモの保存）に失敗したときの文。 */
-export function describeNoteError(action: string, err: unknown): FailureNotice {
+/** メモの操作 action（例: メモの保存）に失敗したときの文。conflict は、ほかのタブが先に書き換えていたときに次にすること。 */
+export function describeNoteError(action: string, err: unknown, conflict?: string): FailureNotice {
   return failureNotice(action, err, {
-    [Code.Aborted]:
-      "ほかのタブで先に書き換えられています。いまの中身を読み直しました。もう一度保存すると、ここの入力で置き換えます",
+    [Code.Aborted]: `ほかのタブで先に書き換えられています。いまの中身を読み直しました。${conflict ?? "もう一度試してください"}`,
     [Code.FailedPrecondition]: "メモを残す場所がない起動のしかたです",
     [Code.InvalidArgument]: "本文が空か、付いている先が正しくありません",
     [Code.NotFound]: "メモが見つかりません。すでに消えているかもしれません",

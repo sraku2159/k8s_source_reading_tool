@@ -3242,7 +3242,8 @@ type GoalServiceClient interface {
 	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
 	// invalid_argument を返す。
 	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
-	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。知らない ID は not_found を返す。
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。
+	// 知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。
@@ -3416,7 +3417,8 @@ type GoalServiceHandler interface {
 	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
 	// invalid_argument を返す。
 	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
-	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。知らない ID は not_found を返す。
+	// DeleteGoal はゴールを消す。結んだトレースやスナップショット、メモは消さない。メモからは、このゴールに付いている先を外す。
+	// 知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
 	// （docs/decisions/0031-goal-store.md の案B）。ほかの場所のブレークポイントは外し、同じ場所のものは id ごと残す。

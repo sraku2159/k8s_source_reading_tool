@@ -49,7 +49,7 @@ export function NoteCard({
           <NoteForm
             label="メモを直す"
             body={note.body}
-            onSave={(body) => actions.update(note, { body })}
+            onSave={(body) => actions.edit(note, body)}
             onDone={() => setEditing(false)}
           />
         ) : (
@@ -75,7 +75,7 @@ export function NoteCard({
                 leftSection={<Glyph icon={actionIcons.detach} size="small" />}
                 title="メモは残り、メモの一覧で見られます"
                 loading={busy}
-                onClick={() => run(actions.update(note, { links }))}
+                onClick={() => run(actions.relink(note, links))}
               >
                 ここから外す
               </Button>

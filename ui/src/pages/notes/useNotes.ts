@@ -5,14 +5,19 @@ import type { Loadable } from "../../api/loadable";
 import type { Note, NoteLink, Unreadable } from "../../gen/ui/v1/ui_pb";
 import { describeNoteError } from "./notes";
 
-/** メモの一覧の状態。並びはバックエンドのまま（書き換えた時刻の新しいものから）。unreadable は、一覧に入っていない読めないメモ。 */
-export type NoteList = Loadable<{ notes: Note[]; unreadable: Unreadable[] }>;
+/**
+ * メモの一覧の状態。並びはバックエンドのまま（書き換えた時刻の新しいものから）。unreadable は、一覧に入っていない読めないメモ。stale は、
+ * 読み直しに失敗して前に読んだ一覧を出しているときの、その理由。
+ */
+export type NoteList = Loadable<{ notes: Note[]; unreadable: Unreadable[]; stale?: FailureNotice }>;
 
 /** メモの操作。どれも、終わったら一覧を読み直し、失敗したらその通知を返す。 */
 export interface NoteActions {
   create: (body: string, links: readonly NoteLink[]) => Promise<FailureNotice | undefined>;
-  /** note の本文と付いている先を change にする。読んだあとでほかのタブが書き換えていたら、書き換えない。 */
-  update: (note: Note, change: { body?: string; links?: readonly NoteLink[] }) => Promise<FailureNotice | undefined>;
+  /** note の本文を body にする。relink とどちらも、読んだあとでほかのタブが書き換えていたら、書き換えない。 */
+  edit: (note: Note, body: string) => Promise<FailureNotice | undefined>;
+  /** note の付いている先を links にする。 */
+  relink: (note: Note, links: readonly NoteLink[]) => Promise<FailureNotice | undefined>;
   remove: (note: Note) => Promise<FailureNotice | undefined>;
 }
 
@@ -32,27 +37,30 @@ export function useNotes(): { list: NoteList; actions: NoteActions } {
       (err: unknown): NoteList => ({ state: "failed", failure: listFailure(err) }),
     );
     if (latest.current === mine) {
-      setList(next);
+      // 前に読めていれば一覧を残す。消すと、書きかけのメモも一緒に消えるため。
+      setList((prev) => (next.state === "failed" && prev.state === "loaded" ? { ...prev, stale: next.failure } : next));
     }
   }, [notes]);
   useEffect(() => {
     void read();
   }, [read]);
   // 読み直しを待ってから返す。前のバージョンのメモを出しているあいだに次の操作をして、ほかのタブの書き換えと取り違えないように。
-  const act = async (action: string, run: () => Promise<unknown>) => {
+  const act = async (action: string, run: () => Promise<unknown>, conflict?: string) => {
     const failure = await run().then(
       () => undefined,
-      (err: unknown) => describeNoteError(action, err),
+      (err: unknown) => describeNoteError(action, err, conflict),
     );
     await read();
     return failure;
   };
+  const replace = ({ id, revision }: Note, body: string, links: readonly NoteLink[]) =>
+    notes.updateNote({ note: { id, body, links: [...links] }, revision });
   const actions: NoteActions = {
     create: (body, links) => act("メモの保存", () => notes.createNote({ note: { body, links: [...links] } })),
-    update: (note, { body = note.body, links = note.links }) =>
-      act("メモの保存", () =>
-        notes.updateNote({ note: { id: note.id, body, links: [...links] }, revision: note.revision }),
-      ),
+    edit: (note, body) =>
+      act("メモの保存", () => replace(note, body, note.links), "もう一度保存すると、ここの入力で置き換えます"),
+    relink: (note, links) =>
+      act("メモの付いている先の変更", () => replace(note, note.body, links), "もう一度押してください"),
     remove: (note) => act("メモの削除", () => notes.deleteNote({ id: note.id })),
   };
   return { list, actions };
