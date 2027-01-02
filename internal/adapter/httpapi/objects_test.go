@@ -64,6 +64,63 @@ func TestListKinds(t *testing.T) {
 	}
 }
 
+// describer は、決めた説明とエラーを返す httpapi.KindDescriber。
+type describer struct {
+	descriptions map[domain.GroupVersionKind]string
+	err          error
+}
+
+func (d describer) DescribeKinds(context.Context, []domain.GroupVersionKind) (map[domain.GroupVersionKind]string, error) {
+	return d.descriptions, d.err
+}
+
+func TestDescribeKinds(t *testing.T) {
+	unread := fmt.Errorf("OpenAPI v3 of example.com/v1alpha1: %w", domain.ErrNotFound)
+	for name, tc := range map[string]struct {
+		source     httpapi.KindDescriber
+		want       string
+		wantUnread string
+		wantCode   connect.Code
+	}{
+		"all, in the order of the kinds": {
+			source: describer{descriptions: map[domain.GroupVersionKind]string{widget: "", deployment: "Deployment enables updates.", configMap: "ConfigMap holds data."}},
+			want:   "ConfigMap=ConfigMap holds data.;Deployment=Deployment enables updates.;Widget=",
+		},
+		"some could not be read": {
+			source:     describer{descriptions: map[domain.GroupVersionKind]string{configMap: "ConfigMap holds data."}, err: unread},
+			want:       "ConfigMap=ConfigMap holds data.",
+			wantUnread: unread.Error(),
+		},
+		"none could be read":           {source: describer{err: unread}, wantCode: connect.CodeNotFound},
+		"the source does not describe": {wantCode: connect.CodeUnimplemented},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixtureWith(t, nil, func(c *httpapi.Config) { c.Objects.Descriptions = tc.source })
+			f.addKinds()
+			resp, err := f.objectClient().DescribeKinds(t.Context(), connect.NewRequest(&uiv1.DescribeKindsRequest{}))
+			if tc.wantCode != 0 {
+				if connect.CodeOf(err) != tc.wantCode {
+					t.Fatalf("err = %v, want %v", err, tc.wantCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, d := range resp.Msg.GetDescriptions() {
+				got = append(got, d.GetKind().GetKind()+"="+d.GetDescription())
+			}
+			if strings.Join(got, ";") != tc.want {
+				t.Errorf("descriptions = %v, want %s", got, tc.want)
+			}
+			if resp.Msg.GetUnreadReason() != tc.wantUnread {
+				t.Errorf("unread reason = %q, want %q", resp.Msg.GetUnreadReason(), tc.wantUnread)
+			}
+		})
+	}
+}
+
 func TestGetKindReturnsTemplateAndSchema(t *testing.T) {
 	f := newFixture(t)
 	f.addKinds()

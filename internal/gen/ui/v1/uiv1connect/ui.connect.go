@@ -103,6 +103,9 @@ const (
 	ClusterServiceResetDataProcedure = "/kaidoku.ui.v1.ClusterService/ResetData"
 	// ObjectServiceListKindsProcedure is the fully-qualified name of the ObjectService's ListKinds RPC.
 	ObjectServiceListKindsProcedure = "/kaidoku.ui.v1.ObjectService/ListKinds"
+	// ObjectServiceDescribeKindsProcedure is the fully-qualified name of the ObjectService's
+	// DescribeKinds RPC.
+	ObjectServiceDescribeKindsProcedure = "/kaidoku.ui.v1.ObjectService/DescribeKinds"
 	// ObjectServiceGetKindProcedure is the fully-qualified name of the ObjectService's GetKind RPC.
 	ObjectServiceGetKindProcedure = "/kaidoku.ui.v1.ObjectService/GetKind"
 	// ObjectServiceSubmitObjectProcedure is the fully-qualified name of the ObjectService's
@@ -688,6 +691,10 @@ func (UnimplementedClusterServiceHandler) ResetData(context.Context, *connect.Re
 type ObjectServiceClient interface {
 	// ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// DescribeKinds は、送信できる種類の説明をまとめて返す。種類を選ぶ一覧に、名前と並べて出すのに使う。説明は GetKind の
+	// スキーマの根の説明と同じで、クラスタの OpenAPI から読む。ListKinds より時間がかかるので、RPC を分ける。
+	// 種類の説明を返せない実装では unimplemented を返す。
+	DescribeKinds(context.Context, *connect.Request[v1.DescribeKindsRequest]) (*connect.Response[v1.DescribeKindsResponse], error)
 	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
 	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
 	// SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
@@ -716,6 +723,12 @@ func NewObjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(objectServiceMethods.ByName("ListKinds")),
 			connect.WithClientOptions(opts...),
 		),
+		describeKinds: connect.NewClient[v1.DescribeKindsRequest, v1.DescribeKindsResponse](
+			httpClient,
+			baseURL+ObjectServiceDescribeKindsProcedure,
+			connect.WithSchema(objectServiceMethods.ByName("DescribeKinds")),
+			connect.WithClientOptions(opts...),
+		),
 		getKind: connect.NewClient[v1.GetKindRequest, v1.GetKindResponse](
 			httpClient,
 			baseURL+ObjectServiceGetKindProcedure,
@@ -733,14 +746,20 @@ func NewObjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // objectServiceClient implements ObjectServiceClient.
 type objectServiceClient struct {
-	listKinds    *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
-	getKind      *connect.Client[v1.GetKindRequest, v1.GetKindResponse]
-	submitObject *connect.Client[v1.SubmitObjectRequest, v1.SubmitObjectResponse]
+	listKinds     *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
+	describeKinds *connect.Client[v1.DescribeKindsRequest, v1.DescribeKindsResponse]
+	getKind       *connect.Client[v1.GetKindRequest, v1.GetKindResponse]
+	submitObject  *connect.Client[v1.SubmitObjectRequest, v1.SubmitObjectResponse]
 }
 
 // ListKinds calls kaidoku.ui.v1.ObjectService.ListKinds.
 func (c *objectServiceClient) ListKinds(ctx context.Context, req *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
 	return c.listKinds.CallUnary(ctx, req)
+}
+
+// DescribeKinds calls kaidoku.ui.v1.ObjectService.DescribeKinds.
+func (c *objectServiceClient) DescribeKinds(ctx context.Context, req *connect.Request[v1.DescribeKindsRequest]) (*connect.Response[v1.DescribeKindsResponse], error) {
+	return c.describeKinds.CallUnary(ctx, req)
 }
 
 // GetKind calls kaidoku.ui.v1.ObjectService.GetKind.
@@ -757,6 +776,10 @@ func (c *objectServiceClient) SubmitObject(ctx context.Context, req *connect.Req
 type ObjectServiceHandler interface {
 	// ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// DescribeKinds は、送信できる種類の説明をまとめて返す。種類を選ぶ一覧に、名前と並べて出すのに使う。説明は GetKind の
+	// スキーマの根の説明と同じで、クラスタの OpenAPI から読む。ListKinds より時間がかかるので、RPC を分ける。
+	// 種類の説明を返せない実装では unimplemented を返す。
+	DescribeKinds(context.Context, *connect.Request[v1.DescribeKindsRequest]) (*connect.Response[v1.DescribeKindsResponse], error)
 	// GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
 	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
 	// SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
@@ -781,6 +804,12 @@ func NewObjectServiceHandler(svc ObjectServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(objectServiceMethods.ByName("ListKinds")),
 		connect.WithHandlerOptions(opts...),
 	)
+	objectServiceDescribeKindsHandler := connect.NewUnaryHandler(
+		ObjectServiceDescribeKindsProcedure,
+		svc.DescribeKinds,
+		connect.WithSchema(objectServiceMethods.ByName("DescribeKinds")),
+		connect.WithHandlerOptions(opts...),
+	)
 	objectServiceGetKindHandler := connect.NewUnaryHandler(
 		ObjectServiceGetKindProcedure,
 		svc.GetKind,
@@ -797,6 +826,8 @@ func NewObjectServiceHandler(svc ObjectServiceHandler, opts ...connect.HandlerOp
 		switch r.URL.Path {
 		case ObjectServiceListKindsProcedure:
 			objectServiceListKindsHandler.ServeHTTP(w, r)
+		case ObjectServiceDescribeKindsProcedure:
+			objectServiceDescribeKindsHandler.ServeHTTP(w, r)
 		case ObjectServiceGetKindProcedure:
 			objectServiceGetKindHandler.ServeHTTP(w, r)
 		case ObjectServiceSubmitObjectProcedure:
@@ -812,6 +843,10 @@ type UnimplementedObjectServiceHandler struct{}
 
 func (UnimplementedObjectServiceHandler) ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.ListKinds is not implemented"))
+}
+
+func (UnimplementedObjectServiceHandler) DescribeKinds(context.Context, *connect.Request[v1.DescribeKindsRequest]) (*connect.Response[v1.DescribeKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.ObjectService.DescribeKinds is not implemented"))
 }
 
 func (UnimplementedObjectServiceHandler) GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error) {

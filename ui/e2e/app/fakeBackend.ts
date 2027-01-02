@@ -63,5 +63,8 @@ const podSchema: FieldSchemaInit = {
 /** 種類の一覧とテンプレートを返すフェイクの ObjectService。送信は受け付けない（このテストでは送らない）。 */
 export const fakeObjects: Partial<ServiceImpl<typeof ObjectService>> = {
   listKinds: () => ({ kinds: [podKind] }),
+  describeKinds: () => ({
+    descriptions: [{ kind: podKind, description: "Pod is a collection of containers that can run on a host." }],
+  }),
   getKind: () => ({ template: podTemplate, schema: podSchema }),
 };

@@ -27,6 +27,16 @@ type ObjectConfig struct {
 	// Namespaces は、送信するオブジェクトが置かれる namespace を、送信先と同じ決め方で答える。nil なら、マニフェストに
 	// 書いてある namespace のまま使う。
 	Namespaces NamespaceResolver
+	// Descriptions は、種類の説明をまとめて読む。nil なら DescribeKinds は unimplemented を返す。
+	Descriptions KindDescriber
+}
+
+// KindDescriber は、オブジェクトの種類の説明をまとめて読む。port.ObjectTypeSource の実装のうち、種類ごとにフィールドの
+// ツリーを作らずに説明だけを読めるものが満たす。
+type KindDescriber interface {
+	// DescribeKinds は、kinds のうち読めた種類の説明を返す。説明のない種類の値は空の文字にする。読めなかった種類は
+	// map に入れない。読めなかった種類があるときは、読めた種類の map と一緒に、理由をまとめたエラーも返す。
+	DescribeKinds(ctx context.Context, kinds []domain.GroupVersionKind) (map[domain.GroupVersionKind]string, error)
 }
 
 // NamespaceResolver は、オブジェクトを送信すると置かれる namespace を答える。省いたときの補い方と、種類が namespace を
@@ -64,6 +74,8 @@ func (c ObjectConfig) check() error {
 type objectService struct {
 	types     port.ObjectTypeSource
 	submitter port.ObjectSubmitter
+	// descriptions は、種類の説明をまとめて読む。nil なら DescribeKinds は unimplemented。
+	descriptions KindDescriber
 	// namespaces は、記録の起点と応答の namespace を、送信した先にそろえる。nil ならマニフェストのまま。
 	namespaces NamespaceResolver
 	recording  Recording
@@ -85,6 +97,36 @@ func (o objectService) ListKinds(ctx context.Context, _ *connect.Request[uiv1.Li
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.ListKindsResponse{Kinds: commonproto.Map(kinds, objectKindToProto)}), nil
+}
+
+// DescribeKinds は uiv1connect.ObjectServiceHandler を満たす。一部の種類だけ読めなかったときは、読めた種類の説明と理由を返す。
+func (o objectService) DescribeKinds(ctx context.Context, _ *connect.Request[uiv1.DescribeKindsRequest]) (*connect.Response[uiv1.DescribeKindsResponse], error) {
+	if o.descriptions == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this object type source cannot describe kinds"))
+	}
+	kinds, err := o.types.ListKinds(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
+	described, err := o.descriptions.DescribeKinds(ctx, kinds)
+	if err != nil && len(described) == 0 {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(describedKindsToProto(kinds, described, err)), nil
+}
+
+// describedKindsToProto は、読めた種類の説明 described を、kinds の順に並べる。unread は、読めなかった種類があるときの理由。
+func describedKindsToProto(kinds []domain.GroupVersionKind, described map[domain.GroupVersionKind]string, unread error) *uiv1.DescribeKindsResponse {
+	res := &uiv1.DescribeKindsResponse{}
+	for _, k := range kinds {
+		if text, ok := described[k]; ok {
+			res.Descriptions = append(res.Descriptions, &uiv1.KindDescription{Kind: objectKindToProto(k), Description: text})
+		}
+	}
+	if unread != nil {
+		res.UnreadReason = unread.Error()
+	}
+	return res
 }
 
 // GetKind は uiv1connect.ObjectServiceHandler を満たす。

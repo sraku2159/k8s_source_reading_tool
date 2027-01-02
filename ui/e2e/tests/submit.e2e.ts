@@ -1,6 +1,7 @@
 // データの送信のページの YAML のエディタ（Monaco Editor と monaco-yaml）が、実際のブラウザで動くことを確かめる（#288）。
 // フェイクのバックエンドの値は e2e/app/fakeBackend.ts にある。
 import { expect, test, type Page } from "@playwright/test";
+import { chooseKind } from "./support";
 
 const appPath = "/e2e/app/index.html";
 
@@ -28,7 +29,7 @@ function watchPage(page: Page, origin: string) {
 /** ページを開き、Pod を選んでエディタにテンプレートが入るまで待つ。 */
 async function openPodEditor(page: Page) {
   await page.goto(appPath);
-  await page.getByLabel("種類").selectOption({ label: "v1 Pod" });
+  await chooseKind(page, "v1 Pod");
   const editor = page.getByRole("group", { name: "マニフェスト" });
   await expect(editor.locator(".monaco-editor")).toBeVisible();
   await expect(editor.locator(".view-lines")).toContainText("restartPolicy");
@@ -87,4 +88,39 @@ test("suggests the fields of spec and the choices of an enum", async ({ page }) 
   const choices = await triggerSuggest(page);
   await expect(choices).toContainText("PreemptLowerPriority");
   await expect(choices).toContainText("Never");
+});
+
+test("reads what a field is for before adding it, with the keyboard only", async ({ page }) => {
+  const editor = await openPodEditor(page);
+  const add = page.getByRole("button", { name: /^spec にフィールドを足す/ });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("combobox", { name: "足すフィールドを探す" });
+  await expect(search).toBeFocused();
+  // 説明に含まれる語で探す。
+  await page.keyboard.type("which node");
+  const option = page.getByRole("option", { name: "nodeName", exact: true });
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await expect(option).toContainText("NodeName indicates in which node this pod is scheduled.");
+  // 一覧と説明は、画面からはみ出さない。
+  const dialog = page.getByRole("dialog");
+  const box = await dialog.boundingBox();
+  const size = page.viewportSize();
+  expect(box && size && box.x >= 0 && box.y >= 0).toBe(true);
+  expect(box && size && box.x + box.width <= size.width && box.y + box.height <= size.height).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(editor.locator(".view-lines")).toContainText("nodeName");
+  await expect(add).toBeFocused();
+});
+
+test("closes the list of kinds with Escape, and keeps the YAML", async ({ page }) => {
+  const editor = await openPodEditor(page);
+  await page.getByRole("button", { name: /^種類 / }).click();
+  await expect(page.getByRole("option", { name: "v1 Pod", exact: true })).toContainText(
+    "Pod is a collection of containers that can run on a host.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(editor.locator(".view-lines")).toContainText("restartPolicy");
 });

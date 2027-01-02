@@ -176,21 +176,109 @@ function toYamlStep() {
   fireEvent.click(screen.getByRole("button", { name: /YAML を書く/ }));
 }
 
+/** 種類の一覧を開いて返す。 */
+async function openKinds() {
+  fireEvent.click(await screen.findByRole("button", { name: /^種類 / }));
+  return screen.findByRole("listbox", { name: "種類を探す" });
+}
+
 async function choose(label: string) {
-  const select = await screen.findByLabelText("種類");
-  const option = within(select).getByRole<HTMLOptionElement>("option", { name: label });
-  fireEvent.change(select, { target: { value: option.value } });
+  fireEvent.click(within(await openKinds()).getByRole("option", { name: label }));
 }
 
 describe("SubmitPage", () => {
   it("lists the kinds, core ones by their version only, in the order of their labels", async () => {
     renderPage({ objects: fakeObjects().objects });
-    const select = await screen.findByLabelText("種類");
-    const names = within(select)
+    expect((await screen.findByLabelText("種類")).textContent).toBe("種類を選んでください");
+    const names = within(await openKinds())
       .getAllByRole("option")
-      .map((o) => o.textContent);
-    expect(names).toEqual(["種類を選んでください", "apps/v1 Deployment", "example.com/v1alpha1 Widget", "v1 Pod"]);
+      .map((o) => o.getAttribute("aria-label"));
+    expect(names).toEqual(["apps/v1 Deployment", "example.com/v1alpha1 Widget", "v1 Pod"]);
     expect(screen.queryByLabelText("マニフェスト")).toBeNull();
+  });
+
+  it("shows what each kind is for before one is chosen, and finds kinds by those words", async () => {
+    let reads = 0;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    renderPage({
+      objects: fakeObjects({
+        describeKinds: async () => {
+          reads++;
+          await answered;
+          return {
+            descriptions: [
+              { kind: kinds[0], description: "Deployment enables declarative updates for Pods and ReplicaSets." },
+              { kind: kinds[1], description: "Pod is a collection of containers that can run on a host." },
+              { kind: kinds[2], description: "" },
+            ],
+          };
+        },
+      }).objects,
+    });
+    const list = await openKinds();
+    expect(within(list).getByRole("option", { name: "v1 Pod" }).textContent).toContain("説明を取得中");
+    // 説明を読み終わるまでは、説明に含まれる語では見つからない。0 件でも、読んでいる途中だと分かる。
+    fireEvent.change(screen.getByRole("combobox", { name: "種類を探す" }), { target: { value: "containers" } });
+    expect(within(list).queryAllByRole("option")).toEqual([]);
+    const reading = "種類の説明を取得中です。終わるまでは、名前だけで探せます。";
+    expect(screen.getByText(reading)).toBeTruthy();
+    answer();
+    await within(list).findByRole("option", { name: "v1 Pod" });
+    expect(screen.queryByText(reading)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "種類を探す" }), { target: { value: "" } });
+    await within(list).findByText("Pod is a collection of containers that can run on a host.");
+    expect(within(list).getByRole("option", { name: "example.com/v1alpha1 Widget" }).textContent).toContain(
+      "説明はありません。",
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "種類を探す" }), { target: { value: "containers host" } });
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("aria-label")),
+    ).toEqual(["v1 Pod"]);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "種類を探す" }), { key: "Enter" });
+    await act(async () => {});
+    expect(screen.getByLabelText("種類").textContent).toBe("v1 Pod");
+    expect(editor().value).toBe(templates.Pod);
+
+    // 一覧を開き直すと、選んでいる種類が選ばれた状態になる。説明は読み直さない。
+    const again = await openKinds();
+    const pod = within(again).getByRole("option", { name: "v1 Pod" });
+    expect(pod.textContent).toContain("選択中");
+    expect(pod.getAttribute("aria-selected")).toBe("true");
+    expect(reads).toBe(1);
+  });
+
+  it("still lets a kind be chosen when descriptions cannot be read, says why, and reads them again on reopening", async () => {
+    let reads = 0;
+    renderPage({
+      objects: fakeObjects({
+        describeKinds: () => {
+          reads++;
+          if (reads === 1) {
+            throw new ConnectError("connection refused", Code.Unavailable);
+          }
+          return {
+            descriptions: [{ kind: kinds[1], description: "Pod is a collection of containers." }],
+            unreadReason: "OpenAPI v3 of apps/v1: not found",
+          };
+        },
+      }).objects,
+    });
+    const list = await openKinds();
+    expect((await screen.findByRole("alert")).textContent).toContain("種類の説明の取得に失敗しました");
+    fireEvent.click(within(list).getByRole("option", { name: "v1 Pod" }));
+    await act(async () => {});
+    expect(editor().value).toBe(templates.Pod);
+
+    const again = await openKinds();
+    await within(again).findByText("Pod is a collection of containers.");
+    expect(within(again).getByRole("option", { name: "apps/v1 Deployment" }).textContent).toContain(
+      "説明を読めませんでした。",
+    );
+    expect(screen.getByText(/一部の種類の説明を読めませんでした/)).toBeTruthy();
+    expect(screen.getByText("OpenAPI v3 of apps/v1: not found")).toBeTruthy();
   });
 
   it("stops before sending a YAML that cannot be read, says why, and goes on once it is fixed", async () => {
@@ -229,6 +317,19 @@ describe("SubmitPage", () => {
     await act(async () => {});
     expect(editor().value).toBe(templates.Widget);
     expect(fake.getKindRequests.at(-1)?.kind).toMatchObject({ group: "example.com", version: "v1alpha1" });
+  });
+
+  it("keeps the edited YAML when the chosen kind is chosen again", async () => {
+    const fake = fakeObjects();
+    renderPage({ objects: fake.objects });
+    await choose("v1 Pod");
+    await act(async () => {});
+    const edited = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: edited\n";
+    fireEvent.change(editor(), { target: { value: edited } });
+    await choose("v1 Pod");
+    await act(async () => {});
+    expect(editor().value).toBe(edited);
+    expect(fake.getKindRequests).toHaveLength(1);
   });
 
   it("explains the chosen kind beside the editor, with its fields", async () => {
@@ -938,9 +1039,10 @@ describe("SubmitPage", () => {
     await choose("example.com/v1alpha1 Widget");
     await act(async () => {});
     fireEvent.change(screen.getByLabelText("spec.color"), { target: { value: "blue" } });
-    const add = screen.getByLabelText("spec にフィールドを足す");
-    expect(within(add).getByRole<HTMLOptionElement>("option", { name: "size" }).title).toBe("Size of the widget.");
-    fireEvent.change(add, { target: { value: "size" } });
+    fireEvent.click(screen.getByRole("button", { name: /^spec にフィールドを足す/ }));
+    const choice = await screen.findByRole("option", { name: "size" });
+    expect(choice.textContent).toContain("Size of the widget.");
+    fireEvent.click(choice);
     const size = screen.getByLabelText<HTMLSelectElement>("spec.size");
     fireEvent.change(size, {
       target: { value: within(size).getByRole<HTMLOptionElement>("option", { name: "large" }).value },
@@ -1036,9 +1138,7 @@ describe("SubmitPage opened from a goal", () => {
     await act(async () => {});
     // テンプレートで上書きしない。
     expect(editor().value).toBe(object);
-    expect((screen.getByLabelText<HTMLSelectElement>("種類").selectedOptions[0]?.textContent ?? "").trim()).toBe(
-      "v1 Pod",
-    );
+    expect(screen.getByLabelText("種類").textContent).toBe("v1 Pod");
     toSendStep();
     fireEvent.click(sendButton());
     await screen.findByRole("region", { name: "送信の結果" });

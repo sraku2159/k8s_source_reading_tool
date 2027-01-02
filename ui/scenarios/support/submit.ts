@@ -79,13 +79,48 @@ export async function openYamlStep(page: Page): Promise<void> {
   await expect(yamlEditor(page).locator(".monaco-editor")).toBeVisible();
 }
 
-/** 送信のページの、種類を選ぶ入力。名前は全体で比べる（「…の種類」という名前のものに当たらないように）。 */
-export const kindSelect = (page: Page) => page.getByRole("combobox", { name: "種類", exact: true });
+/** 送信のページの、種類の一覧を開くボタン。名前は「種類」と、今選んでいる種類（例: 種類 apps/v1 Deployment）。 */
+export const kindButton = (page: Page) => page.getByRole("button", { name: /^種類 / });
+
+/** 文字を正規表現に入れるため、特別な意味を持つ文字をエスケープする。 */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * button を押して、説明を読みながら選ぶ一覧（ui/src/ui/DescribedPicker.tsx）を開く。searchLabel は、一覧の名前。
+ */
+async function openPicker(page: Page, button: Locator, searchLabel: string): Promise<Locator> {
+  await button.click();
+  const list = page.getByRole("listbox", { name: searchLabel });
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/** 開いた一覧から、名前が label のものを選び、一覧が閉じるまで待つ。 */
+async function chooseFrom(list: Locator, label: string): Promise<void> {
+  await list.getByRole("option", { name: label, exact: true }).click();
+  await expect(list).toHaveCount(0);
+}
+
+/** 送信のページの、種類の一覧を開く。 */
+export const openKindList = (page: Page) => openPicker(page, kindButton(page), "種類を探す");
+
+/** フォームの、path（例: spec。一番上は「一番上」）に足すフィールドの一覧を開く。 */
+export const openFieldList = (page: Page, path: string) =>
+  openPicker(
+    page,
+    manifestForm(page).getByRole("button", { name: new RegExp(`^${escapeRegExp(path)} にフィールドを足す`) }),
+    "足すフィールドを探す",
+  );
+
+/** フォームの path に、フィールド name を足す。 */
+export async function addField(page: Page, path: string, name: string): Promise<void> {
+  await chooseFrom(await openFieldList(page, path), name);
+}
 
 /** 送信のページを開き、種類 kindLabel（例: apps/v1 Deployment）を選んで、テンプレートがエディタとフォームに入るまで待つ。 */
 export async function openKind(page: Page, kindLabel: string): Promise<void> {
   await page.goto("/submit");
-  await kindSelect(page).selectOption({ label: kindLabel });
+  await chooseFrom(await openKindList(page), kindLabel);
   await expect(yamlEditor(page).locator(".monaco-editor")).toBeVisible();
   await expect(editorLines(page)).toContainText("metadata");
   await expect(formField(page, "metadata.name")).toBeVisible();

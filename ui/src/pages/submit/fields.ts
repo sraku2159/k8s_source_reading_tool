@@ -1,3 +1,5 @@
+import type { DescribedItem } from "../../ui/describedItems";
+import { fieldTypeLabel } from "../explain/explain";
 import type { FieldPath } from "./manifest";
 import type { JsonSchema, JsonValue } from "./schema";
 
@@ -125,4 +127,19 @@ export function missingFields(schema: JsonSchema | undefined, value: { [key: str
   const names = Object.keys(schema?.properties ?? {}).filter((k) => !Object.hasOwn(value, k));
   const required = new Set(schema?.required ?? []);
   return [...names.filter((k) => required.has(k)), ...names.filter((k) => !required.has(k))];
+}
+
+/** 足せるフィールド（missingFields）を、DescribedPicker に渡す項目にする。 */
+export function fieldChoices(schema: JsonSchema, value: { [key: string]: JsonValue }): DescribedItem[] {
+  const required = new Set(schema.required ?? []);
+  return missingFields(schema, value).map((name) => {
+    const child = childSchema(schema, name) ?? {};
+    return {
+      value: name,
+      label: name,
+      meta: fieldTypeLabel(child),
+      badge: required.has(name) ? { text: "必須", color: "warning" } : undefined,
+      description: child.description ?? "",
+    };
+  });
 }

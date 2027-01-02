@@ -30,7 +30,7 @@ import {
 import { cleanupKubeconfig, kubectl } from "./support/kubectl";
 import { deployment } from "./support/manifests";
 import { collectErrors, testName } from "./support/page";
-import { chooseOperation, editorLines, formField, kindSelect, pressSubmit } from "./support/submit";
+import { chooseOperation, editorLines, formField, kindButton, pressSubmit } from "./support/submit";
 import { getTrace, recording, waitFinished, waitForTraceOf, waitIdle } from "./support/trace";
 import { rpc } from "./support/rpc";
 
@@ -191,7 +191,7 @@ test("[196][126][203] ゴールの YAML を送り、記録したトレースが�
   // ゴールの YAML がエディタとフォームに入り、種類も選ばれている。テンプレートでは上書きされない。
   await expect(formField(page, "metadata.name")).toHaveValue(name);
   await expect(editorLines(page)).toContainText(new RegExp(`name:\\s${name}`));
-  await expect(kindSelect(page).locator("option:checked")).toHaveText("apps/v1 Deployment");
+  await expect(kindButton(page)).toHaveText("apps/v1 Deployment");
   await chooseOperation(page, "作成");
   await pressSubmit(page, "作成");
   const trace = await waitForTraceOf(request, name, "OPERATION_CREATE");

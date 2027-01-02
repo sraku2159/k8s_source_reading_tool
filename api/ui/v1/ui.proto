@@ -59,6 +59,10 @@ service ClusterService {
 service ObjectService {
   // ListKinds は、送信できるオブジェクトの種類（CRD を含む）を返す。
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // DescribeKinds は、送信できる種類の説明をまとめて返す。種類を選ぶ一覧に、名前と並べて出すのに使う。説明は GetKind の
+  // スキーマの根の説明と同じで、クラスタの OpenAPI から読む。ListKinds より時間がかかるので、RPC を分ける。
+  // 種類の説明を返せない実装では unimplemented を返す。
+  rpc DescribeKinds(DescribeKindsRequest) returns (DescribeKindsResponse);
   // GetKind は、種類のテンプレートの YAML と、フィールドの説明つきのスキーマを返す。知らない種類は not_found。
   rpc GetKind(GetKindRequest) returns (GetKindResponse);
   // SubmitObject は、マニフェストの作成、更新、削除、patch、apply を送信する。種類、名前、namespace はマニフェストから読む。
@@ -734,6 +738,21 @@ message ObjectKind {
   string group = 1;
   string version = 2;
   string kind = 3;
+}
+
+message DescribeKindsRequest {}
+message DescribeKindsResponse {
+  // descriptions は、読めた種類の説明。読めなかった種類は入れない。
+  repeated KindDescription descriptions = 1;
+  // unread_reason は、説明を読めなかった種類の元のエラー。すべて読めたら空。
+  string unread_reason = 2;
+}
+
+// KindDescription は、1つの種類の説明。
+message KindDescription {
+  ObjectKind kind = 1;
+  // description は、OpenAPI に書いてある説明（英語）。説明のない CRD などでは空。
+  string description = 2;
 }
 
 message GetKindRequest {

@@ -21,7 +21,9 @@ import {
   type MantineSize,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
+import { DescribedPicker } from "../../ui/DescribedPicker";
+import type { DescribedItem } from "../../ui/describedItems";
 import { EmptyState } from "../../ui/EmptyState";
 import { Glyph } from "../../ui/Glyph";
 import { badgeIcons } from "../../ui/icons";
@@ -346,6 +348,40 @@ function EmptySample() {
   );
 }
 
+/** DescribedPicker の見本に並べる項目。 */
+const pickerItems: readonly DescribedItem[] = [
+  {
+    value: "containers",
+    label: "containers",
+    meta: "object[]",
+    badge: { text: "必須", color: "warning" },
+    description: "List of containers belonging to the pod.",
+  },
+  { value: "hostNetwork", label: "hostNetwork", meta: "boolean", description: "Use the host's network namespace." },
+  { value: "paused", label: "paused", meta: "boolean", description: "" },
+];
+
+/** DescribedPicker の見本。選んだ項目の名前をボタンに出す。 */
+function DescribedPickerSample() {
+  const [chosen, setChosen] = useState<string>();
+  return (
+    <div>
+      <DescribedPicker
+        items={pickerItems}
+        note="見本の項目を選びます。選ぶと、項目の名前がボタンに出ます。"
+        searchLabel="見本の項目を探す"
+        selected={chosen}
+        onChoose={setChosen}
+        target={(toggle) => (
+          <Button variant="default" onClick={toggle}>
+            説明を読みながら選ぶ{chosen === undefined ? "" : `（${chosen}）`}
+          </Button>
+        )}
+      />
+    </div>
+  );
+}
+
 function ComponentsSection() {
   return (
     <Stack gap="sm">
@@ -365,6 +401,7 @@ function ComponentsSection() {
       <EmptySample />
       <FeedbackSample />
       <InputsSample />
+      <DescribedPickerSample />
       <Tabs defaultValue="settings">
         <Tabs.List>
           <Tabs.Tab value="settings">設定値</Tabs.Tab>
