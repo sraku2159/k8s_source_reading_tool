@@ -1,6 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ObservedPoint } from "../../gen/common/v1/common_pb";
 import type { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
 import type { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -686,6 +687,23 @@ describe("ReadPage", () => {
       await vi.waitFor(() => expect(stopSource()).toBeNull());
       expect(stepSource()).toBeTruthy();
     });
+  });
+
+  it("explains the colored line by the recorded point, and by the called function on a caller's frame", async () => {
+    open("/traces/t1/read/s2", {
+      traces: {
+        getTrace: () => ({ trace }),
+        getStepValues: () => ({ values: { frames: [{ point: ObservedPoint.RETURN }, {}] } }),
+      },
+    });
+    const note = () => screen.findByRole("note", { name: "色の付いた行が表すもの" });
+    expect((await note()).textContent).toMatch(/^関数から戻るところを記録しました。/);
+    fireEvent.click(screen.getByRole("button", { name: "外へ出る" }));
+    await vi.waitFor(async () =>
+      expect((await note()).textContent).toMatch(
+        /^背景に色の付いた行で、deployment\.\(\*DeploymentController\)\.syncDeployment を呼んでいます。/,
+      ),
+    );
   });
 
   it("does not carry an opened reason over to the variables of another frame", async () => {

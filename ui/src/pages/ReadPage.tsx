@@ -38,6 +38,9 @@ import {
   type SourceLocation,
 } from "./read/sourceReading";
 import { useDefinitionHistory, type DefinitionHistoryControls } from "./read/useDefinitionHistory";
+import { LineMeaningNote } from "./trace/LineMeaningNote";
+import { lineMeaning } from "./trace/recordedPoint";
+import type { StepValuesState } from "./trace/stepValues";
 import { StepLinks, ValuesNote } from "./trace/StepParts";
 import { shortFunction } from "../api/functionName";
 import { buildStepView, type StepView } from "./trace/stepView";
@@ -155,6 +158,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
   );
   const definitions = useDefinitionHistory(step.id);
   const [wrap, setWrap] = useWrapPreference();
+  const values = useStepValues(traceId, step.id, view.recording);
+  const meaning = lineMeaning(step, frame, values);
   const start = frameStart(view, frame);
   // 別のフレームに移ったら、真ん中のソースの開いた位置の並びをそのフレームからやり直す。
   const centerKey = `${step.id}:${frame}`;
@@ -200,6 +205,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
             <StepMoves neighbors={neighbors} onMove={goToStep} />
             <FrameControls view={view} frame={frame} onSelect={selectFrame} />
             {"reason" in start ? <Text size="sm">{start.reason}</Text> : null}
+            {/* 定義などをたどった先の色の付いた行は、記録した行ではないので、説明を出さない。 */}
+            {center && meaning && !canGoBack(center.stack) ? <LineMeaningNote meaning={meaning} /> : null}
             {center ? (
               <SourceTraceContext value={traceId}>
                 <ReadSource
@@ -238,6 +245,7 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
           traceId={traceId}
           trace={trace}
           view={view}
+          values={values}
           panel={panel}
           showUnrelated={showUnrelated}
           onSelect={select}
@@ -260,6 +268,8 @@ function ReadContent({ traceId, trace, view }: ReadContentProps) {
 }
 
 interface SideTabsProps extends ReadContentProps {
+  /** ステップの各フレームの引数とローカル変数。 */
+  values: StepValuesState;
   panel: SidePanel;
   /** 関係しない処理も並べるか（URL の unrelated=show）。 */
   showUnrelated: boolean;
@@ -283,6 +293,7 @@ function SideTabs({
   traceId,
   trace,
   view,
+  values,
   panel,
   showUnrelated,
   onSelect,
@@ -308,8 +319,8 @@ function SideTabs({
       <Tabs.Panel value="variables" pt="xs">
         <StepStack
           key={step.id}
-          traceId={traceId}
           view={view}
+          values={values}
           frame={frame}
           onFrame={onFrame}
           codeShown={codeShown}
@@ -613,22 +624,21 @@ function frameStart(view: StepView, index: number): { location: SourceLocation }
  * もので変わらないので、開いた変数はステップごとに覚え、別のステップから戻ったときも同じに開く。
  */
 function StepStack({
-  traceId,
   view,
+  values,
   frame,
   onFrame,
   codeShown,
   views,
 }: {
-  traceId: string;
   view: StepView;
+  values: StepValuesState;
   frame: number;
   onFrame: (index: number) => void;
   codeShown: boolean;
   views: StackViews;
 }) {
   const { step } = view;
-  const values = useStepValues(traceId, step.id, view.recording);
   if (step.stack.length === 0) {
     return <Text size="sm">スタックがないので、変数はありません。</Text>;
   }

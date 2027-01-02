@@ -1,5 +1,5 @@
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
@@ -25,9 +25,20 @@ interface SourceLocation {
 /**
  * スタックのフレームから開くソースコード。component を最後にビルドした参照先（トレースの中では、記録したときのもの）の file を、line を中心に出す。
  * 識別子を選ぶと、定義へジャンプでき、実装と呼び出し元の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に
- * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。
+ * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。note は、はじめに開いた
+ * 行が何を表すかの説明で、ほかの位置に移っているあいだは出さない。
  */
-export function SourcePane({ component, file, line }: { component: string; file: string; line: number }) {
+export function SourcePane({
+  component,
+  file,
+  line,
+  note,
+}: {
+  component: string;
+  file: string;
+  line: number;
+  note?: ReactNode;
+}) {
   const [history, setHistory] = useState<SourceLocation[]>([{ file, line }]);
   const current = history[history.length - 1] ?? { file, line };
   const open = (link: SourceLink) =>
@@ -43,6 +54,7 @@ export function SourcePane({ component, file, line }: { component: string; file:
             </Button>
           </Group>
         ) : null}
+        {back ? null : note}
         <SourceAt
           key={`${history.length}\n${current.file}\n${current.line}`}
           component={component}

@@ -2,6 +2,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ObservedPoint } from "../../gen/common/v1/common_pb";
 import type { StepValuesSchema } from "../../gen/trace/v1/trace_pb";
 import type { TraceSchema } from "../../gen/ui/v1/ui_pb";
 import { routes } from "../../routes";
@@ -280,6 +281,21 @@ describe("StepPage", () => {
         traceId: "t1",
       },
     ]);
+  });
+
+  it("explains the colored line of an opened source until another position is opened", async () => {
+    open("/traces/t1/steps/s3", {
+      getTrace: () => ({ trace }),
+      getStepValues: () => ({ values: { frames: [{ point: ObservedPoint.LINE }] } }),
+    });
+    const flow = await screen.findByRole("region", { name: "関数の流れ" });
+    expect(screen.queryByRole("note", { name: "色の付いた行が表すもの" })).toBeNull();
+    fireEvent.click(
+      within(flow).getByRole("button", { name: "deployment.(*DeploymentController).syncDeployment のソースコード" }),
+    );
+    expect((await within(flow).findByRole("note", { name: "色の付いた行が表すもの" })).textContent).toMatch(
+      /^関数の途中の行に来たところを記録しました。/,
+    );
   });
 
   it("says when the step was not correlated, has no stack, or is not in the trace", async () => {
