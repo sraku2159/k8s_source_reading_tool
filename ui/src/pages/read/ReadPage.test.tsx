@@ -122,7 +122,8 @@ describe("ReadPage", () => {
     expect(
       await within(center).findByText(/このトレースを記録したときのソース（v1\.36\.0、コミット 0123456789ab）/),
     ).toBeTruthy();
-    await waitFor(() => expect(asked.toSorted()).toEqual(["line t1", "open t1", "tokens t1"]));
+    // ブレークポイントを最後のビルドの行に置くため、最後のビルドのソース（トレースの ID なし）も読む。
+    await waitFor(() => expect(asked.toSorted()).toEqual(["line t1", "open ", "open t1", "tokens t1"]));
     expect(within(center).getByRole<HTMLInputElement>("switch", { name: "ソースを書き換える" }).disabled).toBe(true);
     expect(within(center).getByText(/最後のビルドと違うソースなので、ここでは書き換えられません/)).toBeTruthy();
     expect(within(center).getByText(/同じ行か確かめてください/)).toBeTruthy();

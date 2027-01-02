@@ -87,7 +87,7 @@ const placeReasons: Readonly<Record<string, string>> = {
   "file-not-in-binary":
     "このファイルが、動いているバイナリに入っていません。パスが違うか、このコンポーネントで使っていないファイルです",
   "line-not-in-binary":
-    "この行に当たるコードが、動いているバイナリにありません。空行やコメント、宣言だけの行には置けないので、処理を書いた行に置いてください",
+    "この行に当たるコードが、動いているバイナリにありません。空行、コメント、宣言や閉じ括弧だけの行には置けないので、処理を書いた行に置いてください",
 };
 
 /** 置けなかった理由 reason の文（文の終わりの「。」は付けない）。知らない理由なら、元のエラーを見てもらう文を返す。 */
@@ -132,6 +132,13 @@ export function applyChangedBreakpoint(breakpoints: Breakpoint[], changed: Break
   return breakpoints.with(i, changed);
 }
 
+/** 置いた応答の placed を一覧に入れる。同じ ID のものがあれば置き換える。 */
+function withPlaced(breakpoints: readonly Breakpoint[], placed: Breakpoint): Breakpoint[] {
+  return breakpoints.some((b) => b.id === placed.id)
+    ? breakpoints.map((b) => (b.id === placed.id ? placed : b))
+    : [...breakpoints, placed];
+}
+
 /** 止まっているコンポーネントの集まり（コンポーネントの名前から止まった位置）。 */
 export type Stops = ReadonlyMap<string, BreakpointStopped>;
 
@@ -139,8 +146,13 @@ export type Stops = ReadonlyMap<string, BreakpointStopped>;
 export type BreakpointList =
   { state: "loading" } | { state: "failed"; failure: FailureNotice } | { state: "loaded"; breakpoints: Breakpoint[] };
 
-/** 一覧のほかに、イベントで届くこと（breakpoint-stopped、breakpoint-continued、breakpoint-changed）。 */
+/**
+ * 一覧のほかに届くこと。イベント（breakpoint-stopped、breakpoint-continued、breakpoint-changed）と、この画面で置いた（placed）、
+ * 外した（cleared）ことの応答。
+ */
 export type BreakpointEvent =
+  | { type: "placed"; breakpoint: Breakpoint }
+  | { type: "cleared"; id: string }
   | { type: "stopped"; stop: BreakpointStopped }
   | { type: "continued"; component: string }
   | { type: "changed"; breakpoint: Breakpoint };
@@ -197,13 +209,19 @@ function applyEvent(state: BreakpointsState, event: BreakpointEvent): Breakpoint
       return { ...state, stops: new Map(state.stops).set(event.stop.component, event.stop) };
     case "continued":
       return { ...state, stops: new Map([...state.stops].filter(([component]) => component !== event.component)) };
-    case "changed": {
-      const { list } = state;
-      return list.state === "loaded"
-        ? { ...state, list: { ...list, breakpoints: applyChangedBreakpoint(list.breakpoints, event.breakpoint) } }
-        : state;
-    }
+    case "changed":
+      return withList(state, (breakpoints) => applyChangedBreakpoint(breakpoints, event.breakpoint));
+    case "placed":
+      return withList(state, (breakpoints) => withPlaced(breakpoints, event.breakpoint));
+    case "cleared":
+      return withList(state, (breakpoints) => breakpoints.filter((b) => b.id !== event.id));
   }
+}
+
+/** 一覧を change で変える。まだ読めていなければ、そのまま返す。 */
+function withList(state: BreakpointsState, change: (breakpoints: Breakpoint[]) => Breakpoint[]): BreakpointsState {
+  const { list } = state;
+  return list.state === "loaded" ? { ...state, list: { ...list, breakpoints: change(list.breakpoints) } } : state;
 }
 
 /** 止まっているコンポーネントを名前の順に並べる。 */

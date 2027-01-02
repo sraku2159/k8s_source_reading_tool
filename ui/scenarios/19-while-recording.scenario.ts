@@ -1,7 +1,7 @@
 // 記録の途中と、ブレークポイントで止まっているあいだの画面と、設定値、ディスク、読む画面のうち、ほかのファイルにないものを、
 // 本物の kaidoku-dev で確かめる。名前の頭の [番号] は、画面と操作の一覧の番号。足したものは、失敗したときも最後に戻す。
 import { expect, test, type Page } from "@playwright/test";
-import { editorIn, readCenter } from "../e2e/tests/readScreen";
+import { clickGutter, editorIn, gutterMarks, readCenter } from "../e2e/tests/readScreen";
 import { call, cleanUp, statuses, stopRecording, submit } from "./support/api";
 import { ensureClusterRunning, waitRunning } from "./support/cluster";
 import { openSettings, rebuildOnPage, rebuildTimeoutMs } from "./support/component";
@@ -9,9 +9,13 @@ import {
   deleteDeployments,
   etcdTxnFn,
   firstStepOf,
+  lineBreakpointIds,
   releaseBreakpoints,
+  releaseLineBreakpoints,
   signalComponent,
+  stoppedComponents,
   submitAndWait,
+  syncDeploymentFile,
   syncDeploymentFn,
   topArgText,
   traceUrl,
@@ -310,7 +314,7 @@ test("[180][181][175][177] 読む画面のブレークポイントのタブで�
 
   try {
     await page.getByRole("tab", { name: "ブレークポイント" }).click();
-    await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+    await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
     const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
     await componentSelect(form).selectOption(kcm);
     await locationInput(form).fill(syncDeploymentFn);
@@ -343,6 +347,48 @@ test("[180][181][175][177] 読む画面のブレークポイントのタブで�
     await expect(page.getByRole("alert", { name: "操作の失敗" })).toHaveCount(0);
   } finally {
     await releaseBreakpoints(request, kcm, syncDeploymentFn);
+    await waitNoRecording(request);
+    await waitRunning(request);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("読む画面で行番号の左を押すと、ブレークポイントを置いて止まり、もう一度押すと外れて動き出す", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(20 * 60_000);
+  const errors = collectErrors(page);
+  const first = await submitAndWait(request, newName("gutter"));
+  const step = await firstStepOf(request, first.id, "kcm-deployment-sync");
+  await page.goto(`${traceUrl(first.id)}/read/${encodeURIComponent(step.id)}`);
+  const center = readCenter(page);
+  await expect(editorIn(center)).toBeVisible();
+  const notes = center.getByRole("group", { name: "行番号の左のブレークポイント" });
+  await expect(notes).toContainText("行番号の左を押すと");
+
+  // syncDeployment の中で、送ったオブジェクトの名前を読む行。Monaco は空白を U+00A0 で描くが、clickGutter が直してから比べる。
+  const line = /cache\.SplitMetaNamespaceKey\(key\)/;
+  const press = () => clickGutter(center, line, "SplitMetaNamespaceKey");
+  try {
+    await press();
+    await expect(gutterMarks(center, "set")).toBeVisible();
+    await expect(notes.getByRole("status")).toContainText("処理がここを通ると");
+    expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toHaveLength(1);
+
+    const name = newName("gutter-stop");
+    await submit(request, "create", deployment(name, 1));
+    await waitStopMatching(request, kcm, (stack) => topArgText(stack, "key").includes(`default/${name}`));
+    await expect(gutterMarks(center, "stopped")).toBeVisible();
+    await expect(notes.getByRole("status")).toContainText("ここで止まっています");
+
+    await press();
+    await expect(notes.getByRole("status")).toContainText("ブレークポイントを外しました");
+    await expect(gutterMarks(center, "stopped")).toHaveCount(0);
+    expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toEqual([]);
+    await expect.poll(() => stoppedComponents(request)).not.toContain(kcm);
+  } finally {
+    await releaseLineBreakpoints(request, kcm, syncDeploymentFile);
     await waitNoRecording(request);
     await waitRunning(request);
   }

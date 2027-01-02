@@ -31,6 +31,7 @@ export const colorRoles = [
   "highlight",
   "flow",
   "flowTrail",
+  "breakpoint",
   "mismatch",
   "edited",
   "restart",
@@ -55,6 +56,7 @@ export const colorRoleDescriptions: Readonly<Record<ColorRole, string>> = {
   highlight: "見てほしい行の背景（ソースの指した行、比べて違いのある行）。",
   flow: "処理が今通っているところ（全体図のノードの光、線を流れる点、通った線、止まっているブレークポイント）。",
   flowTrail: "処理が直前に通ったところ（全体図のノードの背景）。",
+  breakpoint: "コードの行番号の左に出す、ブレークポイントの丸。",
   mismatch: "指定や相手と値が違うこと（反映されていない設定、数が違うトレースの比較）。",
   edited: "読む画面で、コミットのソースから書き換えた行と、行を消した所。",
   restart: "トレースの並びの中の、コンポーネントを起動し直したところ。",
@@ -177,6 +179,7 @@ export const defaultRoleBases: Readonly<Record<ColorRole, string>> = {
   highlight: "#d9c27a", // 柔らかい黄色。今の行の背景は、この色をごく薄く重ねる（theme.ts）
   flow: "#eaa07c", // 柔らかいピーチ
   flowTrail: "#dcc08a", // ピーチより薄い黄色
+  breakpoint: "#e5707a", // はっきりした赤（danger より濃い）
   mismatch: "#e39a6e", // 柔らかいオレンジ
   edited: "#9cc77e", // 柔らかい黄緑
   restart: "#e0937a", // 柔らかいコーラル

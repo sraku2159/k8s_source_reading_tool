@@ -8,6 +8,8 @@ import { Loading } from "../../ui/Loading";
 import { RunningOperationNote } from "../../cluster/RunningOperationNote";
 import { LeftOutOfRecordingNote } from "../component/LeftOutOfRecordingNote";
 import { RecordRebuild } from "../component/RecordRebuild";
+import { LineBreakpointNotes, ShiftedBreakpointsNote } from "../breakpoint/LineBreakpointNotes";
+import { useLineBreakpoints } from "../breakpoint/useLineBreakpoints";
 import type { RebuildCause } from "../component/settings";
 import { LineDetails } from "../source/LineDetails";
 import { outsideRepositoryNote } from "../source/source";
@@ -146,6 +148,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
   const now = currentContent(session);
   const changes = useMemo(() => lineChanges(committed, now), [committed, now]);
   const summary = lineChangesSummary(changes);
+  const breakpoints = useLineBreakpoints(component, page, now);
   const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
   // gopls は開いたときの中身で語を返すので、書き換えた中身や、バージョンに残したあとの中身には渡さない。
@@ -212,6 +215,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
       {unsaved ? (
         <Stack role="group" aria-label="書き換え" gap="xs">
           <Text size="sm">{changedNote}</Text>
+          <ShiftedBreakpointsNote lines={breakpoints.shifted} />
           <Group gap="xs" align="flex-end">
             <TextInput
               label="バージョンに付けるメモ（なくてもよい）"
@@ -253,6 +257,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
         component={component}
       />
       <UnrecordedAlert unrecorded={save.recording.unrecorded} />
+      <LineBreakpointNotes breakpoints={breakpoints} keys="editor" />
       <Box style={editorStyle}>
         <SourceView
           key={discards}
@@ -266,6 +271,8 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
           onChange={(draft) => setSession((s) => withDraft(s, draft))}
           onSelect={select}
           onDefinition={jumpToDefinition}
+          breakpoints={breakpoints.marks}
+          onToggleBreakpoint={breakpoints.toggle}
         />
       </Box>
       <Stack gap="xs" style={belowStyle}>
@@ -288,6 +295,7 @@ function SourceBody({ place, component, page, wrap, onWrap, onOpen }: SourceBody
             path={page.path}
             line={detailLine}
             traceSource={page.traceSource}
+            breakpoints={breakpoints}
           />
         ) : null}
       </Stack>

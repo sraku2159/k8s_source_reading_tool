@@ -2,6 +2,8 @@ import { useComputedColorScheme } from "@mantine/core";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useDesignTokens } from "../../ui/useDesignTokens";
 import { defineEditorThemes, monaco } from "../submit/monaco";
+import "../breakpoint/breakpointMarks.css";
+import type { BreakpointMark } from "../breakpoint/lineBreakpoints";
 import "./currentLine.css";
 import { lineMarks, type LineChanges, type LineMark } from "./lineChanges";
 import { monacoSemanticData } from "../source/sourceTokens";
@@ -20,7 +22,9 @@ import type { SourceViewProps } from "./SourceView";
  * 読む画面のソースを Monaco Editor で出す。ファイル全体を出し、行番号はファイルの行番号のまま。
  * 今の行に色を付け、開いたときに真ん中に出す。カーソルを置いた識別子を onSelect で、Cmd か Ctrl を押しながら
  * クリックした識別子を onDefinition で返す。editable のときは書き換えられ、書き換えたあとの中身を onChange で返す。
- * コミットのソースから書き換えた行（changes）に色を付ける。語の種類（tokenSpans）があれば、変数や関数などにも色を付ける。
+ * 行番号の左（glyph margin）にブレークポイント（breakpoints）を出し、押した行か、F9 を押したときのカーソルの行を
+ * onToggleBreakpoint で返す。コミットのソースから書き換えた行（changes）に色を付ける。語の種類（tokenSpans）があれば、変数や
+ * 関数などにも色を付ける。
  * React.lazy で読むので、default export にする。
  */
 export default function MonacoSourceView({
@@ -34,12 +38,17 @@ export default function MonacoSourceView({
   onChange,
   onSelect,
   onDefinition,
+  breakpoints,
+  onToggleBreakpoint,
 }: SourceViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   // 書き換えた行の色。エディタを作るたびに作り、changes が変わったら付け直す。
   const marks = useRef<monaco.editor.IEditorDecorationsCollection>(null);
   const changesNow = useEffectEvent(() => changes);
+  // 行番号の左のブレークポイント。書き換えた行の色と同じに付け直す。
+  const points = useRef<monaco.editor.IEditorDecorationsCollection>(null);
+  const breakpointsNow = useEffectEvent(() => breakpoints);
   // エディタを作るときの折り返し。作り直さずに切り替えるので、作る effect の依存には入れない。
   const wrapAtCreate = useRef(wrap);
   // エディタを作るときに書き換えられるか。作り直さずに切り替えるので、作る effect の依存には入れない。
@@ -47,6 +56,7 @@ export default function MonacoSourceView({
   const change = useEffectEvent(onChange);
   const select = useEffectEvent(onSelect);
   const jump = useEffectEvent(onDefinition);
+  const toggleBreakpoint = useEffectEvent(onToggleBreakpoint);
   const tokens = useDesignTokens();
   const fontFamily = tokens.font.monospace;
 
@@ -72,6 +82,8 @@ export default function MonacoSourceView({
       },
     ]);
     marks.current = e.createDecorationsCollection(markDecorations(changesNow(), model.getLineCount()));
+    points.current = e.createDecorationsCollection(breakpointDecorations(breakpointsNow(), model.getLineCount()));
+    const gutter = listenGutter(e, (n) => toggleBreakpoint(n));
     const reveal = () => e.revealLineInCenter(span.startLineNumber);
     e.setPosition({ lineNumber: span.startLineNumber, column: 1 });
     reveal();
@@ -107,6 +119,7 @@ export default function MonacoSourceView({
     const edits = model.onDidChangeContent(() => change(model.getValue()));
     editor.current = e;
     return () => {
+      gutter.dispose();
       edits.dispose();
       mouse.dispose();
       cursor.dispose();
@@ -114,6 +127,8 @@ export default function MonacoSourceView({
       current.clear();
       marks.current?.clear();
       marks.current = null;
+      points.current?.clear();
+      points.current = null;
       setSemanticTokens(model, undefined);
       e.dispose();
       model.dispose();
@@ -146,6 +161,14 @@ export default function MonacoSourceView({
       marks.current?.set(markDecorations(changes, model.getLineCount()));
     }
   }, [changes]);
+
+  // ブレークポイントを置く・外すか、状態が変わったら、行番号の左に出し直す。
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (model) {
+      points.current?.set(breakpointDecorations(breakpoints, model.getLineCount()));
+    }
+  }, [breakpoints]);
 
   // 語の種類を、エディタのモデルに渡す。エディタを作り直したとき（content が替わったとき）も渡し直す。
   useEffect(() => {
@@ -198,4 +221,91 @@ function markDecorations(changes: LineChanges, lineCount: number): monaco.editor
     range: new monaco.Range(line, 1, line, 1),
     options: markOptions[mark],
   }));
+}
+
+/** ブレークポイントを、lineCount 行のモデルに付ける飾りにする。止まっている行には、行にも色を付ける。 */
+function breakpointDecorations(
+  breakpoints: readonly BreakpointMark[],
+  lineCount: number,
+): monaco.editor.IModelDeltaDecoration[] {
+  return breakpoints
+    .filter(({ line }) => line <= lineCount)
+    .map(({ line, kind, text }) => ({
+      range: new monaco.Range(line, 1, line, 1),
+      options: {
+        isWholeLine: true,
+        className: kind === "stopped" ? "kaidoku-bp-stopped-line" : undefined,
+        glyphMarginClassName: `kaidoku-bp kaidoku-bp-${kind}`,
+        glyphMarginHoverMessage: { value: kind === "working" ? `${text}。` : `${text}。押すと外します。` },
+      },
+    }));
+}
+
+/** マウスを重ねた行に出す薄い丸の CSS のクラス。 */
+const hintClass = "kaidoku-bp kaidoku-bp-hint";
+
+/**
+ * 行番号の左を押したときと、F9 を押したとき（カーソルの行）に toggle を呼ぶ。マウスを重ねた行には、置けることが分かるように
+ * 薄い丸を出す。押した行と放した行が違えば、何もしない。
+ */
+function listenGutter(e: monaco.editor.IStandaloneCodeEditor, toggle: (line: number) => void): monaco.IDisposable {
+  const hint = e.createDecorationsCollection();
+  let hintLine: number | undefined;
+  let pressedLine: number | undefined;
+  const showHint = (line: number | undefined) => {
+    if (line === hintLine) {
+      return;
+    }
+    hintLine = line;
+    hint.set(
+      line === undefined
+        ? []
+        : [{ range: new monaco.Range(line, 1, line, 1), options: { glyphMarginClassName: hintClass } }],
+    );
+  };
+  // もう置いてある行には、置いたものの形だけを出す。
+  const isPlaced = (line: number) =>
+    e
+      .getLineDecorations(line)
+      ?.some(({ options }) => options.glyphMarginClassName && options.glyphMarginClassName !== hintClass) ?? false;
+  const lineAt = ({ target }: monaco.editor.IEditorMouseEvent) =>
+    target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && !target.detail.isAfterLines
+      ? target.position.lineNumber
+      : undefined;
+  const subscriptions = [
+    e.onMouseDown((ev) => {
+      pressedLine = ev.event.leftButton ? lineAt(ev) : undefined;
+    }),
+    e.onMouseUp((ev) => {
+      const line = lineAt(ev);
+      if (line !== undefined && line === pressedLine) {
+        showHint(undefined);
+        toggle(line);
+      }
+      pressedLine = undefined;
+    }),
+    e.onMouseMove((ev) => {
+      const line = lineAt(ev);
+      showHint(line !== undefined && !isPlaced(line) ? line : undefined);
+    }),
+    e.onMouseLeave(() => showHint(undefined)),
+    e.addAction({
+      id: "kaidoku.toggleBreakpoint",
+      label: "カーソルの行にブレークポイントを置く・外す",
+      keybindings: [monaco.KeyCode.F9],
+      contextMenuGroupId: "navigation",
+      run: () => {
+        const line = e.getPosition()?.lineNumber;
+        if (line !== undefined) {
+          toggle(line);
+        }
+      },
+    }),
+  ];
+  return {
+    dispose: () => {
+      subscriptions.forEach((s) => s.dispose());
+      hint.clear();
+    },
+  };
 }

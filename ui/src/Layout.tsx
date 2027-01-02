@@ -21,6 +21,7 @@ import type { TablerIcon } from "@tabler/icons-react";
 import { Fragment, useState, type CSSProperties } from "react";
 import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import { goalTrail } from "./goals";
+import { BreakpointsProvider } from "./pages/breakpoint/BreakpointsProvider";
 import { CurrentGoalProvider } from "./pages/goal/CurrentGoal";
 import { CurrentGoalBar, LeaveNoticeAlert } from "./pages/goal/CurrentGoalBar";
 import { goalUrl } from "./pages/goal/goals";
@@ -311,59 +312,61 @@ export function Layout() {
     <PageCommandsProvider>
       <PageGoalProvider>
         <CurrentGoalProvider pathname={location.pathname}>
-          <AppShell
-            header={{ height: headerHeight }}
-            navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
-            padding="md"
-            vars={shellVars}
-          >
-            <AppShell.Header>
-              <Group h="100%" px="md" gap="sm" wrap="nowrap">
-                <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
-                <ActionIcon
-                  visibleFrom="sm"
-                  color="neutral"
-                  size="md"
-                  onClick={toggleCollapsed}
-                  aria-label={collapseLabel}
-                  aria-expanded={!collapsed}
-                  aria-controls="kd-nav"
-                  title={collapseLabel}
-                >
-                  <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
-                </ActionIcon>
-                <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
-                  kaidoku-dev
-                </Anchor>
-                <Group ml="auto" gap="xs" wrap="nowrap">
-                  <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
-                  {narrow ? null : lookControls}
-                </Group>
-              </Group>
-            </AppShell.Header>
-            <AppShell.Navbar
-              id="kd-nav"
-              className="kd-shell-navbar"
-              p={8}
-              component="nav"
-              aria-label="ページ"
-              data-rail={railed || undefined}
+          <BreakpointsProvider>
+            <AppShell
+              header={{ height: headerHeight }}
+              navbar={{ width: railed ? navRailWidth : navWidth, breakpoint: "sm", collapsed: { mobile: !opened } }}
+              padding="md"
+              vars={shellVars}
             >
-              <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
-              {narrow ? (
-                <Stack component="section" aria-label="画面の見た目" gap="xs" px={10} pt="md" align="flex-start">
-                  {lookControls}
+              <AppShell.Header>
+                <Group h="100%" px="md" gap="sm" wrap="nowrap">
+                  <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="ナビを開く" />
+                  <ActionIcon
+                    visibleFrom="sm"
+                    color="neutral"
+                    size="md"
+                    onClick={toggleCollapsed}
+                    aria-label={collapseLabel}
+                    aria-expanded={!collapsed}
+                    aria-controls="kd-nav"
+                    title={collapseLabel}
+                  >
+                    <CollapseIcon size={navIconSize} stroke={1.6} aria-hidden />
+                  </ActionIcon>
+                  <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
+                    kaidoku-dev
+                  </Anchor>
+                  <Group ml="auto" gap="xs" wrap="nowrap">
+                    <CommandListLauncher menuCollapsed={collapsed} toggleMenu={toggleCollapsed} returnGoal={backTo} />
+                    {narrow ? null : lookControls}
+                  </Group>
+                </Group>
+              </AppShell.Header>
+              <AppShell.Navbar
+                id="kd-nav"
+                className="kd-shell-navbar"
+                p={8}
+                component="nav"
+                aria-label="ページ"
+                data-rail={railed || undefined}
+              >
+                <NavMenu railed={railed} active={active} returnGoal={backTo} onNavigate={close} />
+                {narrow ? (
+                  <Stack component="section" aria-label="画面の見た目" gap="xs" px={10} pt="md" align="flex-start">
+                    {lookControls}
+                  </Stack>
+                ) : null}
+              </AppShell.Navbar>
+              <AppShell.Main className="kd-shell-main">
+                <Stack gap="sm">
+                  <GoalBar />
+                  <LeaveNoticeAlert />
+                  <Outlet />
                 </Stack>
-              ) : null}
-            </AppShell.Navbar>
-            <AppShell.Main className="kd-shell-main">
-              <Stack gap="sm">
-                <GoalBar />
-                <LeaveNoticeAlert />
-                <Outlet />
-              </Stack>
-            </AppShell.Main>
-          </AppShell>
+              </AppShell.Main>
+            </AppShell>
+          </BreakpointsProvider>
         </CurrentGoalProvider>
       </PageGoalProvider>
     </PageCommandsProvider>

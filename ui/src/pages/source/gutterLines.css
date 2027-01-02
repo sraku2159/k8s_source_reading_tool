@@ -1,0 +1,23 @@
+/*
+ * スタックから開くコード（SourcePane）の、行番号の左のブレークポイントを置く場所。行番号（7ch）のさらに左に置く。並びの左の余白
+ * （kaidoku-source-lines）の中に収める。
+ */
+.kaidoku-source-lines {
+  padding-left: 10ch;
+}
+.kaidoku-bp-gutter {
+  position: absolute;
+  top: 0;
+  left: -10ch;
+  width: 3ch;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+}
+
+/* まだ置いていない行の薄い丸は、マウスを重ねるか、キーボードで移ったときだけ出す。 */
+.kaidoku-bp-gutter.kaidoku-bp-hint:not(:hover, :focus-visible)::before {
+  visibility: hidden;
+}

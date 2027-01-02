@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "../../api/ApiProvider";
+import { BreakpointsProvider } from "../breakpoint/BreakpointsProvider";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   CaptureSizeSource,
@@ -27,11 +28,13 @@ function renderPage(services: FakeServices, editor: RenderYamlEditor = plainEdit
   return render(
     <UiProvider>
       <ApiProvider transport={createFakeTransport(services)}>
-        <YamlEditorProvider render={editor}>
-          <MemoryRouter initialEntries={[url]}>
-            <SubmitPage />
-          </MemoryRouter>
-        </YamlEditorProvider>
+        <BreakpointsProvider>
+          <YamlEditorProvider render={editor}>
+            <MemoryRouter initialEntries={[url]}>
+              <SubmitPage />
+            </MemoryRouter>
+          </YamlEditorProvider>
+        </BreakpointsProvider>
       </ApiProvider>
     </UiProvider>,
   );

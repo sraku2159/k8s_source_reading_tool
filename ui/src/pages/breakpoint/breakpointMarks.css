@@ -1,0 +1,62 @@
+/*
+ * コードの行番号の左に出すブレークポイントの形。読む画面のエディタ（Monaco の glyph margin）と、スタックから開くコード
+ * （SourcePane）で同じものを使う。状態は、色だけでなく形でも見分けられるようにする。
+ */
+.kaidoku-bp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.kaidoku-bp::before {
+  content: "";
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+/* 置いた: 塗った丸。 */
+.kaidoku-bp-set::before {
+  background: var(--mantine-color-breakpoint-filled);
+}
+
+/* 押すと置けるところ（マウスを重ねたとき）と、置いている・外している途中: 薄い丸。 */
+.kaidoku-bp-hint::before,
+.kaidoku-bp-working::before {
+  background: var(--mantine-color-breakpoint-filled);
+  opacity: 0.4;
+}
+
+/* 準備中（コンポーネントが動いていないので、まだ置いていない）: 輪。 */
+.kaidoku-bp-pending::before {
+  border: 2px solid var(--mantine-color-breakpoint-filled);
+}
+
+/* 置いたが止まらない（観測する箇所と同じ行）: 斜めの線の入った輪。 */
+.kaidoku-bp-no-stop::before {
+  border: 2px solid var(--mantine-color-warning-filled);
+  background: linear-gradient(45deg, transparent 42%, var(--mantine-color-warning-filled) 42% 58%, transparent 58%);
+}
+
+/* 置けなかった: 感嘆符。 */
+.kaidoku-bp-failed::before {
+  content: "!";
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  color: var(--mantine-color-danger-filled);
+  font: 700 14px/1 sans-serif;
+}
+
+/* 止まっている: 右向きの矢印。行にも薄い色を付ける。 */
+.kaidoku-bp-stopped::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--mantine-color-flow-filled);
+  clip-path: polygon(0 25%, 50% 25%, 50% 0, 100% 50%, 50% 100%, 50% 75%, 0 75%);
+}
+.kaidoku-bp-stopped-line {
+  background: var(--mantine-color-flow-light);
+}
