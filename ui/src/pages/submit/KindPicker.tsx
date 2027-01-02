@@ -81,8 +81,14 @@ function isReading(descriptions: KindDescriptions): boolean {
   return descriptions.state === "none" || descriptions.state === "loading";
 }
 
-/** 種類の説明を読めなかったときの通知。すべて読めたら何も出さない。 */
+/**
+ * 種類の説明を読んでいる途中か、読めなかったときの通知。すべて読めたら何も出さない。読み終わるまでは説明に含まれる語で
+ * 探しても当てはまらないので、読んでいる途中だと分かるようにする。
+ */
 function DescriptionNotice({ descriptions }: { descriptions: KindDescriptions }) {
+  if (isReading(descriptions)) {
+    return <Loading>種類の説明を取得中です。終わるまでは、名前だけで探せます。</Loading>;
+  }
   if (descriptions.state === "failed") {
     return <FailureAlert failure={descriptions.failure} />;
   }

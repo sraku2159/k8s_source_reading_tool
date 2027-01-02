@@ -215,7 +215,15 @@ describe("SubmitPage", () => {
     });
     const list = await openKinds();
     expect(within(list).getByRole("option", { name: "v1 Pod" }).textContent).toContain("説明を取得中");
+    // 説明を読み終わるまでは、説明に含まれる語では見つからない。0 件でも、読んでいる途中だと分かる。
+    fireEvent.change(screen.getByRole("combobox", { name: "種類を探す" }), { target: { value: "containers" } });
+    expect(within(list).queryAllByRole("option")).toEqual([]);
+    const reading = "種類の説明を取得中です。終わるまでは、名前だけで探せます。";
+    expect(screen.getByText(reading)).toBeTruthy();
     answer();
+    await within(list).findByRole("option", { name: "v1 Pod" });
+    expect(screen.queryByText(reading)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "種類を探す" }), { target: { value: "" } });
     await within(list).findByText("Pod is a collection of containers that can run on a host.");
     expect(within(list).getByRole("option", { name: "example.com/v1alpha1 Widget" }).textContent).toContain(
       "説明はありません。",
