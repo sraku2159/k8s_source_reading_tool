@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	publisherfake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/eventpublisher/fake"
 	goalstorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/goalstore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
+	tracestorefake "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/tracestore/fake"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
 	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
@@ -317,5 +319,67 @@ func TestGoalServiceOpenGoal(t *testing.T) {
 	}
 	if got, err := noBreakpoints.GetCurrentGoal(ctx, connect.NewRequest(&uiv1.GetCurrentGoalRequest{})); err != nil || got.Msg.GetGoal() != nil {
 		t.Errorf("GetCurrentGoal without breakpoints = %v, %v; want no goal", got.Msg.GetGoal(), err)
+	}
+}
+
+// 記録済みのトレースを、あとからゴールに足せる。足しても revision は変わらないので、その前に読んだ画面はそのまま保存できる。
+func TestAddGoalTrace(t *testing.T) {
+	ctx := t.Context()
+	goals, err := usecase.NewGoals(usecase.GoalsConfig{Store: goalstorefake.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	traces := tracestorefake.New()
+	trace, err := traces.Create(ctx, domain.TraceHeader{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := newFixtureWith(t, nil, func(c *httpapi.Config) {
+		c.Goals.Store = goals
+		c.Recording.Traces = traces
+	}).goalClient()
+	created, err := client.CreateGoal(ctx, connect.NewRequest(&uiv1.CreateGoalRequest{Goal: &uiv1.Goal{Title: "g", Traces: []string{"t0"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Msg.GetId()
+	get := func() *uiv1.Goal {
+		t.Helper()
+		got, err := client.GetGoal(ctx, connect.NewRequest(&uiv1.GetGoalRequest{Id: id}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Msg.GetGoal()
+	}
+	before := get()
+	for range 2 { // 2回目は何も変わらない。
+		if _, err := client.AddGoalTrace(ctx, connect.NewRequest(&uiv1.AddGoalTraceRequest{GoalId: id, TraceId: string(trace)})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := get()
+	if want := []string{"t0", string(trace)}; !slices.Equal(after.GetTraces(), want) {
+		t.Errorf("traces = %v, want %v", after.GetTraces(), want)
+	}
+	if after.GetRevision() != before.GetRevision() {
+		t.Error("revision changed by adding a trace")
+	}
+
+	for name, tc := range map[string]struct {
+		goal, trace string
+		want        connect.Code
+	}{
+		"知らないゴール":  {"goal-404", string(trace), connect.CodeNotFound},
+		"知らないトレース": {id, "trace-404", connect.CodeNotFound},
+		"ゴールが空":    {"", string(trace), connect.CodeInvalidArgument},
+		"トレースが空":   {id, "", connect.CodeInvalidArgument},
+	} {
+		_, err := client.AddGoalTrace(ctx, connect.NewRequest(&uiv1.AddGoalTraceRequest{GoalId: tc.goal, TraceId: tc.trace}))
+		if got := connect.CodeOf(err); got != tc.want {
+			t.Errorf("%s: code = %v (%v), want %v", name, got, err, tc.want)
+		}
+	}
+	if got := get().GetTraces(); len(got) != 2 {
+		t.Errorf("traces after errors = %v, want 2", got)
 	}
 }

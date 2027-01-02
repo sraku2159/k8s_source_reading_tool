@@ -117,6 +117,9 @@ export interface UseRecordingOptions {
   intervalMs?: number;
 }
 
+/** 記録の状態と、記録を始める操作、止める操作。 */
+export type Recording = ReturnType<typeof useRecording>;
+
 /**
  * 記録の途中かどうかを、GetRecording で間隔を置いて読む。refresh はすぐ読み直し、start は送信を待たずに記録を始めて
  * （StartRecording）読み直し、stop は記録を止めて（StopRecording）読み直す。pending は、start か stop の応答を

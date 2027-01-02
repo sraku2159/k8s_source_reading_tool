@@ -8,11 +8,13 @@ import {
   type Goal,
   type GoalBreakpointFailure,
   type GoalStepRange,
+  type TraceSummary,
   type UnsavedProbes,
 } from "../../gen/ui/v1/ui_pb";
 import { parsePanel } from "../../ui/sidePanel";
 import { describeLocation, placeReasonText } from "../breakpoint/breakpoints";
 import { pointAfterFunction } from "../probes/probes";
+import { sortNewestFirst } from "../trace/traceList";
 import { shortFunction } from "../../api/functionName";
 
 /** ゴールの一覧のページの URL。 */
@@ -31,6 +33,17 @@ export const goalParam = "goal";
 /** ゴール id の YAML を送る、送信のページの URL（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。 */
 export function goalSubmitUrl(id: string): string {
   return `/submit?${new URLSearchParams({ [goalParam]: id }).toString()}`;
+}
+
+/** goal に、トレースの並び traces を入れたもの。ほかの項目とバージョン（revision）は前のまま。 */
+export function withTraces(goal: Goal, traces: readonly string[]): Goal {
+  return { ...goal, traces: [...traces] };
+}
+
+/** ids にないトレースの要約を、始めた時刻の新しいものから順に返す。 */
+export function tracesOutside(summaries: readonly TraceSummary[], ids: readonly string[]): TraceSummary[] {
+  const known = new Set(ids);
+  return sortNewestFirst(summaries.filter((s) => !known.has(s.id)));
 }
 
 /** ゴールのトレースの一覧の1行。summary は一覧で見つかったときだけ持つ（見つからなければ消されたトレース）。 */
@@ -98,6 +111,10 @@ export interface GoalEdits {
   title: string;
   object: string;
   note: string;
+  /** ゴールを閉じるときに書く結論。 */
+  conclusion: string;
+  /** ゴールを閉じるか。false で保存すると、閉じたゴールも開き直す。 */
+  closed: boolean;
   subgoals: readonly SubgoalEdit[];
 }
 
@@ -107,6 +124,8 @@ export function editsOf(goal: Goal): GoalEdits {
     title: goal.title,
     object: goal.object,
     note: goal.note,
+    conclusion: goal.conclusion,
+    closed: goal.closed,
     subgoals: goal.subgoals.map((s) => ({ title: s.title, done: s.done, note: s.note, steps: s.steps })),
   };
 }
@@ -142,6 +161,8 @@ export function withEdits(goal: Goal, edits: GoalEdits): Goal {
     title: edits.title.trim(),
     object: edits.object,
     note: edits.note,
+    conclusion: edits.conclusion,
+    closed: edits.closed,
     subgoals: edits.subgoals.map((s) =>
       create(GoalSubgoalSchema, { title: s.title.trim(), done: s.done, note: s.note, steps: s.steps }),
     ),
@@ -164,6 +185,8 @@ export function hasChanges(goal: Goal, edits: GoalEdits): boolean {
     goal.title !== edits.title.trim() ||
     goal.object !== edits.object ||
     goal.note !== edits.note ||
+    goal.conclusion !== edits.conclusion ||
+    goal.closed !== edits.closed ||
     !sameSubgoals(edits.subgoals, editsOf(goal).subgoals)
   );
 }

@@ -160,6 +160,7 @@ const emptyGoals: ServiceImpl<typeof GoalService> = {
   getGoal: () => ({}),
   listGoals: () => ({}),
   updateGoal: () => ({}),
+  addGoalTrace: () => ({}),
   deleteGoal: () => ({}),
   openGoal: () => ({}),
   leaveGoal: () => ({}),

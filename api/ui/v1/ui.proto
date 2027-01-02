@@ -358,12 +358,16 @@ service GoalService {
   // traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
   // breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
   // SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
-  // goal_id を添えると足される。
+  // goal_id を添えるか、AddGoalTrace を呼ぶと足される。
   // revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
   // 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
   // 書き換えたとき」）。読み直してから書き換え直す。
   // 知らない ID は not_found、revision が空のときと中身のエラーは CreateGoal と同じく invalid_argument を返す。
   rpc UpdateGoal(UpdateGoalRequest) returns (UpdateGoalResponse);
+  // AddGoalTrace は記録済みのトレース（記録の途中のものも含む）を、ゴールの traces の後ろに足す。前から入っていれば何もしない。
+  // ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
+  // invalid_argument を返す。
+  rpc AddGoalTrace(AddGoalTraceRequest) returns (AddGoalTraceResponse);
   // DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
   rpc DeleteGoal(DeleteGoalRequest) returns (DeleteGoalResponse);
   // OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
@@ -2089,6 +2093,12 @@ message UpdateGoalRequest {
   string revision = 2;
 }
 message UpdateGoalResponse {}
+
+message AddGoalTraceRequest {
+  string goal_id = 1;
+  string trace_id = 2;
+}
+message AddGoalTraceResponse {}
 
 message DeleteGoalRequest {
   string id = 1;

@@ -283,6 +283,9 @@ const (
 	GoalServiceListGoalsProcedure = "/kaidoku.ui.v1.GoalService/ListGoals"
 	// GoalServiceUpdateGoalProcedure is the fully-qualified name of the GoalService's UpdateGoal RPC.
 	GoalServiceUpdateGoalProcedure = "/kaidoku.ui.v1.GoalService/UpdateGoal"
+	// GoalServiceAddGoalTraceProcedure is the fully-qualified name of the GoalService's AddGoalTrace
+	// RPC.
+	GoalServiceAddGoalTraceProcedure = "/kaidoku.ui.v1.GoalService/AddGoalTrace"
 	// GoalServiceDeleteGoalProcedure is the fully-qualified name of the GoalService's DeleteGoal RPC.
 	GoalServiceDeleteGoalProcedure = "/kaidoku.ui.v1.GoalService/DeleteGoal"
 	// GoalServiceOpenGoalProcedure is the fully-qualified name of the GoalService's OpenGoal RPC.
@@ -3057,12 +3060,16 @@ type GoalServiceClient interface {
 	// traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
 	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
-	// goal_id を添えると足される。
+	// goal_id を添えるか、AddGoalTrace を呼ぶと足される。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。
 	// 知らない ID は not_found、revision が空のときと中身のエラーは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
+	// AddGoalTrace は記録済みのトレース（記録の途中のものも含む）を、ゴールの traces の後ろに足す。前から入っていれば何もしない。
+	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
+	// invalid_argument を返す。
+	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
@@ -3121,6 +3128,12 @@ func NewGoalServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(goalServiceMethods.ByName("UpdateGoal")),
 			connect.WithClientOptions(opts...),
 		),
+		addGoalTrace: connect.NewClient[v1.AddGoalTraceRequest, v1.AddGoalTraceResponse](
+			httpClient,
+			baseURL+GoalServiceAddGoalTraceProcedure,
+			connect.WithSchema(goalServiceMethods.ByName("AddGoalTrace")),
+			connect.WithClientOptions(opts...),
+		),
 		deleteGoal: connect.NewClient[v1.DeleteGoalRequest, v1.DeleteGoalResponse](
 			httpClient,
 			baseURL+GoalServiceDeleteGoalProcedure,
@@ -3154,6 +3167,7 @@ type goalServiceClient struct {
 	getGoal        *connect.Client[v1.GetGoalRequest, v1.GetGoalResponse]
 	listGoals      *connect.Client[v1.ListGoalsRequest, v1.ListGoalsResponse]
 	updateGoal     *connect.Client[v1.UpdateGoalRequest, v1.UpdateGoalResponse]
+	addGoalTrace   *connect.Client[v1.AddGoalTraceRequest, v1.AddGoalTraceResponse]
 	deleteGoal     *connect.Client[v1.DeleteGoalRequest, v1.DeleteGoalResponse]
 	openGoal       *connect.Client[v1.OpenGoalRequest, v1.OpenGoalResponse]
 	leaveGoal      *connect.Client[v1.LeaveGoalRequest, v1.LeaveGoalResponse]
@@ -3178,6 +3192,11 @@ func (c *goalServiceClient) ListGoals(ctx context.Context, req *connect.Request[
 // UpdateGoal calls kaidoku.ui.v1.GoalService.UpdateGoal.
 func (c *goalServiceClient) UpdateGoal(ctx context.Context, req *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error) {
 	return c.updateGoal.CallUnary(ctx, req)
+}
+
+// AddGoalTrace calls kaidoku.ui.v1.GoalService.AddGoalTrace.
+func (c *goalServiceClient) AddGoalTrace(ctx context.Context, req *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error) {
+	return c.addGoalTrace.CallUnary(ctx, req)
 }
 
 // DeleteGoal calls kaidoku.ui.v1.GoalService.DeleteGoal.
@@ -3215,12 +3234,16 @@ type GoalServiceHandler interface {
 	// traces は使わない。closed_at は、closed で前から閉じていれば前のまま、今閉じるなら今の時刻になり、closed でなければ消える（開き直す）。
 	// breakpoints は前のままで、ゴールを開いて（OpenGoal）BreakpointService で置く・外すと書き換わる。snapshots も前のままで、
 	// SnapshotService で goal_id を添えて取ると足され、消すと外れる。traces も前のままで、SubmitObject か StartRecording で
-	// goal_id を添えると足される。
+	// goal_id を添えるか、AddGoalTrace を呼ぶと足される。
 	// revision には、読んだときの goal.revision をそのまま入れる。読んだあとでほかの書き換え（別のタブの保存など）が先に
 	// 入っていたら、書き換えずに aborted を返す（docs/decisions/0031-goal-store.md の「同じゴールを2つのタブから
 	// 書き換えたとき」）。読み直してから書き換え直す。
 	// 知らない ID は not_found、revision が空のときと中身のエラーは CreateGoal と同じく invalid_argument を返す。
 	UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error)
+	// AddGoalTrace は記録済みのトレース（記録の途中のものも含む）を、ゴールの traces の後ろに足す。前から入っていれば何もしない。
+	// ほかの項目と revision は変わらない。知らないゴールと、知らないトレースは not_found を、goal_id か trace_id が空なら
+	// invalid_argument を返す。
+	AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error)
 	// DeleteGoal はゴールを消す。結んだトレースやスナップショットは消さない。知らない ID は not_found を返す。
 	DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error)
 	// OpenGoal は、id のゴールを今のゴールにし、置いたブレークポイントをそのゴールの breakpoints の場所だけにする
@@ -3275,6 +3298,12 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(goalServiceMethods.ByName("UpdateGoal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	goalServiceAddGoalTraceHandler := connect.NewUnaryHandler(
+		GoalServiceAddGoalTraceProcedure,
+		svc.AddGoalTrace,
+		connect.WithSchema(goalServiceMethods.ByName("AddGoalTrace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	goalServiceDeleteGoalHandler := connect.NewUnaryHandler(
 		GoalServiceDeleteGoalProcedure,
 		svc.DeleteGoal,
@@ -3309,6 +3338,8 @@ func NewGoalServiceHandler(svc GoalServiceHandler, opts ...connect.HandlerOption
 			goalServiceListGoalsHandler.ServeHTTP(w, r)
 		case GoalServiceUpdateGoalProcedure:
 			goalServiceUpdateGoalHandler.ServeHTTP(w, r)
+		case GoalServiceAddGoalTraceProcedure:
+			goalServiceAddGoalTraceHandler.ServeHTTP(w, r)
 		case GoalServiceDeleteGoalProcedure:
 			goalServiceDeleteGoalHandler.ServeHTTP(w, r)
 		case GoalServiceOpenGoalProcedure:
@@ -3340,6 +3371,10 @@ func (UnimplementedGoalServiceHandler) ListGoals(context.Context, *connect.Reque
 
 func (UnimplementedGoalServiceHandler) UpdateGoal(context.Context, *connect.Request[v1.UpdateGoalRequest]) (*connect.Response[v1.UpdateGoalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.UpdateGoal is not implemented"))
+}
+
+func (UnimplementedGoalServiceHandler) AddGoalTrace(context.Context, *connect.Request[v1.AddGoalTraceRequest]) (*connect.Response[v1.AddGoalTraceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kaidoku.ui.v1.GoalService.AddGoalTrace is not implemented"))
 }
 
 func (UnimplementedGoalServiceHandler) DeleteGoal(context.Context, *connect.Request[v1.DeleteGoalRequest]) (*connect.Response[v1.DeleteGoalResponse], error) {

@@ -30,6 +30,8 @@ export interface BreakpointPlaceJson {
 
 /** ゴール（kaidoku.ui.v1.Goal の JSON のうち使う所）。 */
 export interface GoalJson {
+  closed?: boolean;
+  conclusion?: string;
   id: string;
   title: string;
   object?: string;

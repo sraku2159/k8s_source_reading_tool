@@ -74,6 +74,14 @@ export function createGoalCatalog(initial: readonly GoalInit[] = []) {
       goals = [next, ...goals.filter((g) => g.id !== id)];
       return {};
     },
+    // バックエンドと同じく、時刻は進むがバージョンは変わらない。
+    addGoalTrace: (req) => {
+      const g = find(req.goalId);
+      const traces = [...new Set([...(g.traces ?? []), req.traceId])];
+      const next = { ...g, traces, updatedAt: create(TimestampSchema, { seconds: tick() }) };
+      goals = [next, ...goals.filter((x) => x.id !== req.goalId)];
+      return {};
+    },
   };
   /** ほかのタブからの保存のまね。id のゴールを change で書き換え、バージョンを変える（updated には残さない）。 */
   const saveElsewhere = (id: string, change: Partial<GoalInit>) => {
