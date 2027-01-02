@@ -1,5 +1,6 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import type { CSSProperties } from "react";
+import { PaneExpansionProvider, useExpandablePane } from "../../ui/expandedPane";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
 import { canGoBackDefinition, canGoForwardDefinition, definitionAt, type DefinitionLocation } from "./definitionView";
@@ -23,6 +24,7 @@ const fillStyle: CSSProperties = { flex: "1 1 auto", minHeight: 0, display: "fle
  */
 export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: DefinitionPanelProps) {
   const { current, history, open, back, forward } = definitions;
+  const pane = useExpandablePane();
   if (!current) {
     return (
       <Text size="sm" c="dimmed">
@@ -32,7 +34,7 @@ export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: Definitio
     );
   }
   return (
-    <Stack component="section" aria-label="定義のソース" gap="xs" style={fillStyle}>
+    <Stack component="section" aria-label="定義のソース" gap="xs" style={fillStyle} {...pane.props}>
       <Group gap="xs">
         <Button
           leftSection={<Glyph icon={actionIcons.historyBack} />}
@@ -56,7 +58,10 @@ export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: Definitio
           leftSection={<Glyph icon={actionIcons.openInCenter} />}
           variant="default"
           disabled={!onOpenInCenter}
-          onClick={() => onOpenInCenter?.(current)}
+          onClick={() => {
+            pane.expansion.collapse();
+            onOpenInCenter?.(current);
+          }}
         >
           真ん中で開く
         </Button>
@@ -66,19 +71,21 @@ export function DefinitionPanel({ definitions, wrap, onOpenInCenter }: Definitio
           このソースは今のステップと別のコンポーネントのものか、今のステップにソースがないので、真ん中では開けません。
         </Text>
       )}
-      <SourceAt
-        key={`${history.index}\n${current.component}\n${current.path}\n${current.line}`}
-        place="side"
-        component={current.component}
-        location={{ file: current.path, line: current.line }}
-        wrap={wrap}
-        onOpen={(link) => {
-          const next = definitionAt(current.component, link);
-          if (next) {
-            open(next);
-          }
-        }}
-      />
+      <PaneExpansionProvider value={pane.expansion}>
+        <SourceAt
+          key={`${history.index}\n${current.component}\n${current.path}\n${current.line}`}
+          place="side"
+          component={current.component}
+          location={{ file: current.path, line: current.line }}
+          wrap={wrap}
+          onOpen={(link) => {
+            const next = definitionAt(current.component, link);
+            if (next) {
+              open(next);
+            }
+          }}
+        />
+      </PaneExpansionProvider>
     </Stack>
   );
 }

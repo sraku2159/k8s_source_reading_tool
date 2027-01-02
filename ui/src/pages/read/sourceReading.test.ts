@@ -10,6 +10,7 @@ import {
   identifierAt,
   isDefinitionClick,
   loadWrap,
+  middleLine,
   parseWrap,
   popLocation,
   pushLocation,
@@ -155,21 +156,34 @@ describe("sameSelection", () => {
   });
 });
 
+describe("middleLine", () => {
+  it("finds the line in the middle of what is shown, also when some lines are folded", () => {
+    expect(middleLine([{ startLineNumber: 101, endLineNumber: 131 }])).toBe(116);
+    expect(
+      middleLine([
+        { startLineNumber: 10, endLineNumber: 12 },
+        { startLineNumber: 20, endLineNumber: 30 },
+      ]),
+    ).toBe(20);
+    expect(middleLine([])).toBeUndefined();
+  });
+});
+
 describe("sourceEditorOptions", () => {
   it("shows the source read-only, without pinning the outer lines to the top", () => {
-    const options = sourceEditorOptions("pkg/a.go", "monospace", false, false);
+    const options = sourceEditorOptions("pkg/a.go", "monospace", 12, false, false);
     expect(options.stickyScroll).toEqual({ enabled: false });
     expect([options.readOnly, options.domReadOnly, options.ariaLabel]).toEqual([true, true, "pkg/a.go のソース"]);
   });
 
   it("lets the source be edited only when editing is on", () => {
-    const options = sourceEditorOptions("pkg/a.go", "monospace", false, true);
+    const options = sourceEditorOptions("pkg/a.go", "monospace", 12, false, true);
     expect([options.readOnly, options.domReadOnly]).toEqual([false, false]);
     expect(editorReadOnly(false)).toEqual({ readOnly: true, domReadOnly: true });
   });
 
   it("wraps long lines from the start when wrapping is on", () => {
-    expect(sourceEditorOptions("pkg/a.go", "monospace", true, false).wordWrap).toBe("on");
-    expect(sourceEditorOptions("pkg/a.go", "monospace", false, false).wordWrap).toBe("off");
+    expect(sourceEditorOptions("pkg/a.go", "monospace", 12, true, false).wordWrap).toBe("on");
+    expect(sourceEditorOptions("pkg/a.go", "monospace", 12, false, false).wordWrap).toBe("off");
   });
 });

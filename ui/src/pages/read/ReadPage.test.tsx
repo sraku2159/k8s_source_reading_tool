@@ -195,6 +195,33 @@ describe("ReadPage", () => {
     ).toBeNull();
   });
 
+  it("stays full screen while moving through the steps, except at a step without a source", async () => {
+    const withSource = (id: string) => ({
+      id,
+      component: "kube-controller-manager",
+      function: "syncDeployment",
+      stack: [{ function: "f", file: `pkg/${id}.go`, line: 1n }],
+    });
+    open("/traces/t1/read/s1", {
+      traces: {
+        getTrace: () => ({ trace: { ...trace, steps: [withSource("s1"), withSource("s2"), { id: "s3" }] } }),
+        getStepValues: () => ({ values }),
+      },
+    });
+    const center = await screen.findByRole("region", { name: "今のステップのソース" });
+    const filled = () => screen.getByRole("region", { name: "今のステップのソース" }).hasAttribute("data-kd-expanded");
+    await within(center).findByText("pkg/s1.go:1");
+    fireEvent.click(within(center).getByRole("button", { name: "画面いっぱいに広げる" }));
+    expect(filled()).toBe(true);
+    fireEvent.keyDown(document.documentElement, { key: "j", code: "KeyJ" });
+    await screen.findByText("pkg/s2.go:1");
+    expect(filled()).toBe(true);
+    // 3件目にはソースがなく、元の大きさに戻すボタンも出ないので、広げない。
+    fireEvent.keyDown(document.documentElement, { key: "j", code: "KeyJ" });
+    await waitFor(() => expect(screen.queryByText("pkg/s2.go:1")).toBeNull());
+    expect(filled()).toBe(false);
+  });
+
   it("has a resizable side panel whose variables tab shows the arguments and locals of the top frame", async () => {
     const { getStepValues } = open("/traces/t1/read/s2");
     const handle = await screen.findByRole("separator", { name: "横のパネルの幅を変える" });
@@ -365,6 +392,32 @@ describe("ReadPage", () => {
       expect(within(center()).queryByRole("button", { name: "前の位置に戻る" })).toBeNull();
       expect(within(definition()).getByRole("button", { name: "定義の前へ" })).toHaveProperty("disabled", true);
       expect(within(definition()).getByRole("button", { name: "定義の次へ" })).toHaveProperty("disabled", true);
+    });
+
+    it("leaves the full screen to show the definition it opens beside the source", async () => {
+      openWithDefinitions("/traces/t1/read/s2");
+      const line = await within(await screen.findByRole("region", { name: "今のステップのソース" })).findByRole(
+        "listitem",
+        { name: "1 行目" },
+      );
+      fireEvent.click(within(center()).getByRole("button", { name: "画面いっぱいに広げる" }));
+      expect(center().hasAttribute("data-kd-expanded")).toBe(true);
+      expect(
+        within(center()).getByText(/元の大きさに戻して、横のパネルの「定義」タブに定義を開きます。$/),
+      ).toBeTruthy();
+
+      fireEvent.click(within(line).getByRole("button", { name: "deployment" }), { metaKey: true });
+      await within(await screen.findByRole("region", { name: "定義のソース" })).findByText(
+        "pkg/controller/utils.go:60",
+      );
+      expect(center().hasAttribute("data-kd-expanded")).toBe(false);
+
+      // 定義のソースも広げられ、「真ん中で開く」と元の大きさに戻る。
+      fireEvent.click(await within(definition()).findByRole("button", { name: "画面いっぱいに広げる" }));
+      expect(definition().hasAttribute("data-kd-expanded")).toBe(true);
+      fireEvent.click(within(definition()).getByRole("button", { name: "真ん中で開く" }));
+      expect(definition().hasAttribute("data-kd-expanded")).toBe(false);
+      await within(center()).findByText("pkg/controller/utils.go:60");
     });
 
     it("opens the next definition in the tab on a Cmd or Ctrl click and goes back and forward", async () => {
@@ -716,7 +769,7 @@ describe("ReadPage", () => {
     expect(within(center).queryByRole("group", { name: "スタック" })).toBeNull();
   });
 
-  it("adds the moves to the previous and next steps and the side tabs to the command list", async () => {
+  it("adds the moves to the previous and next steps, the side tabs and the source sizes to the command list", async () => {
     const { router } = open("/traces/t1/read/s2?panel=steps");
     await screen.findByRole("region", { name: "今のステップのソース" });
     fireEvent.click(screen.getByRole("button", { name: "操作の一覧を開く" }));
@@ -736,6 +789,9 @@ describe("ReadPage", () => {
       "横のパネルで「観測する箇所」を開く",
       "横のパネルで「ブレークポイント」を開く",
       "横のパネルで「スナップショット」を開く",
+      "ソースコードを画面いっぱいに広げる",
+      "ソースコードの文字を大きくする",
+      "ソースコードの文字を小さくする",
     ]);
     fireEvent.click(within(page).getByRole("option", { name: "処理の流れの順で次のステップに移る" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/traces/t1/read/s3"));

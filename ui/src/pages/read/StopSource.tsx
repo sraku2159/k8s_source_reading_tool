@@ -1,6 +1,7 @@
 import { Button, Code, Group, Stack, Text } from "@mantine/core";
 import { shortFunction } from "../../api/functionName";
 import { formatClock } from "../../api/timestamp";
+import { PaneExpansionProvider, useExpandablePane } from "../../ui/expandedPane";
 import { actionIcons } from "../../ui/icons";
 import { Glyph } from "../../ui/Glyph";
 import type { StopCode } from "../breakpoint/stopCode";
@@ -34,6 +35,7 @@ export function StopSource({
   onEnded: () => void;
 }) {
   useStopEnded(code.stop, onEnded);
+  const pane = useExpandablePane();
   return (
     <Stack
       component="section"
@@ -42,6 +44,7 @@ export function StopSource({
       pr="xs"
       h="100%"
       style={{ overflow: "auto" }}
+      {...pane.props}
     >
       <Group justify="space-between" gap="xs">
         <Text size="sm" style={{ overflowWrap: "anywhere" }} aria-label="表示しているコード">
@@ -62,20 +65,22 @@ export function StopSource({
           ステップのコードに戻る
         </Button>
       </Group>
-      <ReadSource
-        place="stop"
-        component={code.component}
-        stack={stack}
-        onBack={() => onStack(popLocation)}
-        wrap={wrap}
-        onWrap={onWrap}
-        onOpen={(link) => {
-          const location = definitionAt(code.component, link);
-          if (location) {
-            onStack((s) => pushLocation(s, { file: location.path, line: location.line }));
-          }
-        }}
-      />
+      <PaneExpansionProvider value={pane.expansion}>
+        <ReadSource
+          place="stop"
+          component={code.component}
+          stack={stack}
+          onBack={() => onStack(popLocation)}
+          wrap={wrap}
+          onWrap={onWrap}
+          onOpen={(link) => {
+            const location = definitionAt(code.component, link);
+            if (location) {
+              onStack((s) => pushLocation(s, { file: location.path, line: location.line }));
+            }
+          }}
+        />
+      </PaneExpansionProvider>
     </Stack>
   );
 }

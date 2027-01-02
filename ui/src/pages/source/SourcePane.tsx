@@ -1,14 +1,18 @@
-import { Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { useMemo, useState, type CSSProperties } from "react";
+import { Box, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { OpenSourceResponse, SourceLink } from "../../gen/ui/v1/ui_pb";
+import { PaneExpansionProvider, useExpandablePane, usePaneExpansion } from "../../ui/expandedPane";
 import { Glyph } from "../../ui/Glyph";
 import { actionIcons } from "../../ui/icons";
+import { usePreference } from "../../ui/preference";
 import type { SyntaxKind } from "../../ui/syntax";
+import { fontSizePreference } from "./fontSize";
 import { outsideRepositoryNote, rangeAround, widen, type LineRange } from "./source";
 import { coloredTokens, spansByLine } from "./sourceTokens";
 import { Loading } from "../../ui/Loading";
 import { LineDetails } from "./LineDetails";
 import { SourceHeading } from "./SourceHeading";
+import { SourceSizeControls } from "./SourceSizeControls";
 import { whyNoNavigation } from "./sourceTrace";
 import { NavigationResult, SelectedIdentifier } from "./SourceNavigation";
 import { useSourcePage } from "./useSourcePage";
@@ -25,7 +29,8 @@ interface SourceLocation {
 /**
  * スタックのフレームから開くソースコード。component を最後にビルドした参照先（トレースの中では、記録したときのもの）の file を、line を中心に出す。
  * 識別子を選ぶと、定義へジャンプでき、実装と呼び出し元の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に
- * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。
+ * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。文字の大きさを
+ * 変えられ、ペインを画面いっぱいに広げられる。
  */
 export function SourcePane({ component, file, line }: { component: string; file: string; line: number }) {
   const [history, setHistory] = useState<SourceLocation[]>([{ file, line }]);
@@ -33,24 +38,32 @@ export function SourcePane({ component, file, line }: { component: string; file:
   const open = (link: SourceLink) =>
     setHistory((h) => [...h, { file: link.position?.path ?? "", line: Number(link.position?.line ?? 1n) }]);
   const back = history.length > 1 ? () => setHistory((h) => h.slice(0, -1)) : undefined;
+  const pane = useExpandablePane();
   return (
-    <Paper component="section" aria-label="ソースコード" withBorder p="sm" radius="sm">
-      <Stack gap="xs">
-        {back ? (
-          <Group>
-            <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={back}>
-              前の位置に戻る
-            </Button>
-          </Group>
-        ) : null}
-        <SourceAt
-          key={`${history.length}\n${current.file}\n${current.line}`}
-          component={component}
-          location={current}
-          onOpen={open}
-        />
-      </Stack>
-    </Paper>
+    <div style={{ minHeight: pane.heldHeight }}>
+      <Paper component="section" aria-label="ソースコード" withBorder p="sm" radius="sm" {...pane.props}>
+        <PaneExpansionProvider value={pane.expansion}>
+          <Stack gap="xs">
+            <Group className="kd-pane-tools" gap="xs">
+              {back ? (
+                <Button leftSection={<Glyph icon={actionIcons.back} />} variant="default" onClick={back}>
+                  前の位置に戻る
+                </Button>
+              ) : null}
+              <Box ml="auto">
+                <SourceSizeControls />
+              </Box>
+            </Group>
+            <SourceAt
+              key={`${history.length}\n${current.file}\n${current.line}`}
+              component={component}
+              location={current}
+              onOpen={open}
+            />
+          </Stack>
+        </PaneExpansionProvider>
+      </Paper>
+    </div>
   );
 }
 
@@ -100,6 +113,15 @@ function SourceBody({
   // 周辺情報を出す行。識別子を選んだらその行、まだなら開いた行。
   const detailLine = selection?.line ?? target;
   const shown = lines.slice(range.first - 1, range.last);
+  const [fontSize] = usePreference(fontSizePreference);
+  // 画面いっぱいに広げたら、読んでいた行（選んだ行か、開いた行）を真ん中に出す。
+  const detailRow = useRef<HTMLLIElement>(null);
+  const expanded = usePaneExpansion()?.expanded ?? false;
+  useEffect(() => {
+    if (expanded) {
+      detailRow.current?.scrollIntoView({ block: "center" });
+    }
+  }, [expanded]);
   return (
     <>
       <SourceHeading component={component} page={page} />
@@ -117,7 +139,7 @@ function SourceBody({
           aria-label={`${page.path} の ${range.first} 行目から ${range.last} 行目`}
           start={range.first}
           ff="monospace"
-          size="xs"
+          fz={fontSize}
           lh={1.6}
           my={4}
           style={{ whiteSpace: "pre", paddingLeft: "7ch", width: "max-content", minWidth: "100%" }}
@@ -127,6 +149,7 @@ function SourceBody({
             return (
               <li
                 key={n}
+                ref={n === detailLine ? detailRow : undefined}
                 aria-label={`${n} 行目`}
                 aria-current={n === target ? "true" : undefined}
                 style={n === target ? { background: "var(--mantine-color-highlight-light)" } : undefined}

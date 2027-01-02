@@ -8,6 +8,15 @@ import type { Command } from "./commands";
 /** 横のパネルの、はじめの大きさと、広げたときの大きさ（本文と合わせた全体に対する割合、%）。 */
 export const sidePanelSizes = { normal: 35, wide: 60 } as const;
 
+/** 横のパネルのいちばん小さい大きさ（%）。いちばん大きい大きさは sidePanelSizes.wide。 */
+export const minSidePanelSize = 20;
+
+/** 残した文字列を、横のパネルの大きさにする。変えられる範囲の数でなければ、はじめの大きさにする。 */
+export function parseSidePanelSize(raw: string | null): number {
+  const size = raw === null ? Number.NaN : Number(raw);
+  return size >= minSidePanelSize && size <= sidePanelSizes.wide ? size : sidePanelSizes.normal;
+}
+
 /** 横のパネルを広げた大きさか。仕切りを動かして広げたときの端数を見込む。 */
 export function isWide(percentage: number): boolean {
   return percentage > sidePanelSizes.wide - 1;

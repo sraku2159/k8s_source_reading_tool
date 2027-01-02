@@ -12,6 +12,7 @@ import { SourceTraceContext } from "./sourceTrace";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 const remote = "https://github.com/kubernetes/kubernetes/blob/abc123def4567890";
@@ -104,6 +105,62 @@ describe("SourcePane", () => {
       `${remote}/pkg/controller/deployment/sync.go#L5`,
     );
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("changes the size of the letters and keeps it for the next source", async () => {
+    show(fakeSources().service);
+    const code = await screen.findByRole("list", { name: /sync\.go の 1 行目から/ });
+    const controls = screen.getByRole("group", { name: "ソースコードの文字の大きさ" });
+    expect(code.style.fontSize).toBe("calc(0.75rem * var(--mantine-scale))");
+    fireEvent.click(within(controls).getByRole("button", { name: "文字を大きくする" }));
+    fireEvent.click(within(controls).getByRole("button", { name: "文字を大きくする" }));
+    expect(controls.textContent).toContain("14px");
+    expect(code.style.fontSize).toBe("calc(0.875rem * var(--mantine-scale))");
+
+    cleanup();
+    show(fakeSources().service);
+    await screen.findByRole("list", { name: /sync\.go の 1 行目から/ });
+    expect(screen.getByRole("group", { name: "ソースコードの文字の大きさ" }).textContent).toContain("14px");
+    for (let i = 0; i < 4; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "文字を小さくする" }));
+    }
+    expect(screen.getByRole("button", { name: "文字を小さくする" })).toHaveProperty("disabled", true);
+  });
+
+  it("fills the screen without losing what is open, and goes back with the button or Escape", async () => {
+    show(fakeSources().service);
+    const line = await screen.findByRole("listitem", { name: "5 行目" });
+    fireEvent.click(within(line).getByRole("button", { name: "syncStatusOnly" }));
+    const pane = screen.getByRole("region", { name: "ソースコード" });
+    const filled = () => pane.hasAttribute("data-kd-expanded");
+    expect(filled()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "画面いっぱいに広げる" }));
+    expect(filled()).toBe(true);
+    // 中の部品は作り直さないので、選んだ識別子が残る。
+    expect(screen.getByRole("group", { name: "選んだ識別子" }).textContent).toContain("syncStatusOnly");
+    expect(screen.getByRole("listitem", { name: "5 行目" })).toBe(line);
+    fireEvent.click(screen.getByRole("button", { name: "元の大きさに戻す（Esc）" }));
+    expect(filled()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "画面いっぱいに広げる" }));
+    // 日本語の変換を取り消す Esc では戻さない。
+    fireEvent.keyDown(line, { key: "Escape", isComposing: true });
+    expect(filled()).toBe(true);
+    fireEvent.keyDown(line, { key: "Escape" });
+    expect(filled()).toBe(false);
+  });
+
+  it("can go back from the full screen while the source cannot be opened", async () => {
+    show({
+      openSource: () => {
+        throw new ConnectError("no such file", Code.NotFound);
+      },
+    });
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "画面いっぱいに広げる" }));
+    fireEvent.click(screen.getByRole("button", { name: "元の大きさに戻す（Esc）" }));
+    expect(screen.getByRole("region", { name: "ソースコード" }).hasAttribute("data-kd-expanded")).toBe(false);
   });
 
   it("looks for the definition in the source of the trace, and says why it cannot when that source was removed", async () => {
