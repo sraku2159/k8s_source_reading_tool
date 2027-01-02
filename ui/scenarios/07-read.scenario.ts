@@ -22,6 +22,7 @@ import { deleteDeployments, firstStepOf, stepUrl, submitAndWait } from "./suppor
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
 import { goplsTimeoutMs } from "./support/source";
+import { lineAt } from "./support/lines";
 import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
@@ -34,7 +35,7 @@ const controllerFile = "pkg/controller/deployment/deployment_controller.go";
  * https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/deployment_controller.go#L589）。
  * syncDeployment の入口のステップでは、真ん中にこの行のあたりが出る。
  */
-const syncDeploymentFuncLine = 589;
+const syncDeploymentFuncLine = lineAt(589, 596);
 // Monaco Editor は空白を改行しない空白（U+00A0）で描き、正規表現の toContainText は空白をそろえずに比べるので、
 // 空白は \s で書く（\s は U+00A0 にも合う）。
 const syncDeploymentSignature =

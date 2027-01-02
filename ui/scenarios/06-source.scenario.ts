@@ -24,6 +24,7 @@ import {
   sourceLine,
   sourcePane,
 } from "./support/source";
+import { lineAt } from "./support/lines";
 import { rpc } from "./support/rpc";
 
 const component = "kube-controller-manager";
@@ -44,17 +45,17 @@ async function lineKepsSkipped(request: APIRequestContext, path: string, line: n
 const controllerFile = "pkg/controller/deployment/deployment_controller.go";
 const controllerLines = {
   /** dLister appslisters.DeploymentLister（DeploymentController の項目。型は interface）。 */
-  dListerField: 81,
+  dListerField: lineAt(81, 85),
   /** dc.syncHandler = dc.syncDeployment（syncDeployment を値として渡している、gopls が呼び出し元として返す箇所）。 */
-  syncHandlerAssign: 152,
+  syncHandlerAssign: lineAt(152, 164),
   /** func (dc *DeploymentController) getReplicaSetsForDeployment(...)。 */
-  getReplicaSetsFunc: 539,
+  getReplicaSetsFunc: lineAt(539, 546),
   /** func (dc *DeploymentController) syncDeployment(ctx context.Context, key string) error {。 */
-  syncDeploymentFunc: 589,
+  syncDeploymentFunc: lineAt(589, 596),
   /** deployment, err := dc.dLister.Deployments(namespace).Get(name)（Deployments は interface のメソッド）。 */
-  listerCall: 603,
+  listerCall: lineAt(603, 610),
   /** rsList, err := dc.getReplicaSetsForDeployment(ctx, d)。 */
-  getReplicaSetsCall: 628,
+  getReplicaSetsCall: lineAt(628, 634),
 } as const;
 
 /** client-go の Deployment の lister（staging か vendor の下）の位置。DeploymentLister の実装がここにある。 */
@@ -66,10 +67,10 @@ const deploymentListerFile = /client-go\/listers\/apps\/v1\/deployment\.go:\d+$/
  * （https://github.com/kubernetes/kubernetes/blob/v1.36.0/pkg/controller/deployment/sync.go?plain=1#L514）。
  */
 const syncFile = "pkg/controller/deployment/sync.go";
-const gateLine = 514;
-const terminatingReplicasLine = 515;
+const gateLine = lineAt(514, 526);
+const terminatingReplicasLine = lineAt(515, 527);
 /** 「ソースコードの行を選ぶ」で、はじめに開く行（選ぶ行とは別の行にして、選ぶと周辺情報が変わることを確かめる）。 */
-const syncOpenLine = 505;
+const syncOpenLine = lineAt(505, 517);
 
 /**
  * 514 行目の feature gate の、v1.36.0 での定義。1.35 からベータでデフォルトは有効、KEP は 3973

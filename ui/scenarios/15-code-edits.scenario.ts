@@ -5,12 +5,13 @@ import { editorLines, readCenter } from "../e2e/tests/readScreen";
 import { deleteDeployments, firstStepOf, submitAndWait, syncDeploymentFn } from "./support/detail";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
+import { lineAt } from "./support/lines";
 import { codeUrl, lineDetails, locationOf, sourceLine, sourcePane } from "./support/source";
 
 const kcm = "kube-controller-manager";
 const controllerFile = "pkg/controller/deployment/deployment_controller.go";
 /** func (dc *DeploymentController) syncDeployment( の行。 */
-const syncDeploymentLine = 589;
+const syncDeploymentLine = lineAt(589, 596);
 
 const created: string[] = [];
 

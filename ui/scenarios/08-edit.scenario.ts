@@ -24,6 +24,7 @@ import { deleteDeployments, firstStepOf, submitAndWait } from "./support/detail"
 import { components, namePrefix } from "./support/env";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, uniqueSuffix } from "./support/page";
+import { lineAt } from "./support/lines";
 import { rpc } from "./support/rpc";
 
 const kcm = "kube-controller-manager";
@@ -32,7 +33,7 @@ const kcm = "kube-controller-manager";
 const controllerFile = "pkg/controller/deployment/deployment_controller.go";
 
 /** syncDeployment の行（v1.36.0 の 589 行目）。バージョンを重ねていないかを OpenSource で見るときに開く行。 */
-const syncDeploymentFuncLine = 589;
+const syncDeploymentFuncLine = lineAt(589, 596);
 
 /**
  * func (dc *DeploymentController) syncDeployment(ctx context.Context, key string) error { の行。Monaco Editor は空白を
