@@ -1,19 +1,19 @@
-import { Anchor, Badge, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Anchor, Badge, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Link } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
-import { actionIcons, badgeIcons } from "../ui/icons";
+import { badgeIcons } from "../ui/icons";
 import { Loading } from "../ui/Loading";
-import { goalUrl, isValidTitle, subgoalProgress } from "./goal/goals";
+import { GoalStart } from "./goal/GoalStart";
+import { goalUrl, subgoalProgress } from "./goal/goals";
 import { useGoals } from "./goal/useGoals";
 import { formatDateTime } from "../api/timestamp";
 import { FailureAlert } from "../ui/FailureAlert";
 import { UnreadableNotice } from "../ui/UnreadableNotice";
 
 /**
- * ゴールの一覧（docs/decisions/0023-goal-driven-reading.md の1）。確かめたいことを書いてゴールを立てると、そのゴールの
+ * ゴールの一覧（docs/decisions/0023-goal-driven-reading.md の1）。上に、ゴールの始め方を2つ出す（GoalStart）。知りたいことを書いてゴールを立てると、そのゴールの
  * ページを開く。一覧は書き換えた時刻の新しいものから並べ、押すとそのゴールを開く。
  */
 export function GoalListPage() {
@@ -23,47 +23,13 @@ export function GoalListPage() {
       <Title order={1} size="h2">
         ゴール
       </Title>
-      <NewGoal create={create} />
-      <FailureAlert failure={actionError} />
+      <GoalStart
+        create={create}
+        failure={actionError}
+        goals={list.state === "loaded" && list.unreadable.length === 0 ? list.goals : undefined}
+      />
       <GoalListView list={list} />
     </Stack>
-  );
-}
-
-/** ゴールを立てるフォーム。作れたら、そのゴールのページに移る。 */
-function NewGoal({ create }: { create: (title: string) => Promise<string | undefined> }) {
-  const [title, setTitle] = useState("");
-  const [creating, setCreating] = useState(false);
-  const navigate = useNavigate();
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setCreating(true);
-    void create(title).then((id) => {
-      setCreating(false);
-      if (id) {
-        void navigate(goalUrl(id), { viewTransition: true });
-      }
-    });
-  };
-  return (
-    <form onSubmit={submit} aria-label="ゴールを立てる">
-      <Group align="flex-end">
-        <TextInput
-          label="確かめたいこと"
-          placeholder="例: Deployment の replicas を変えると、だれが Pod を増やすか"
-          value={title}
-          onChange={(e) => setTitle(e.currentTarget.value)}
-          style={{ flex: "1 1 24em" }}
-        />
-        <Button
-          leftSection={<Glyph icon={actionIcons.newGoal} />}
-          type="submit"
-          disabled={!isValidTitle(title) || creating}
-        >
-          ゴールを立てる
-        </Button>
-      </Group>
-    </form>
   );
 }
 
@@ -87,7 +53,7 @@ function GoalListView({ list }: { list: ReturnType<typeof useGoals>["list"] }) {
 function ReadableGoals({ goals, allRead }: { goals: readonly Goal[]; allRead: boolean }) {
   if (goals.length === 0) {
     return allRead ? (
-      <EmptyState>ゴールはまだありません。確かめたいことを書いて、ゴールを立ててください。</EmptyState>
+      <EmptyState>ゴールはまだありません。知りたいことを書いて、ゴールを立ててください。</EmptyState>
     ) : null;
   }
   return (

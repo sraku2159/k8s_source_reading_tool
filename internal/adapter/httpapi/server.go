@@ -231,7 +231,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{cfg: cfg.Features}, limit))
 	api.Handle(uiv1connect.NewReleaseServiceHandler(releaseService{releases: cfg.Releases}, limit))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, limit))
-	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals}, limit))
+	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals, traces: cfg.Recording.Traces}, limit))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events.Handler, limit))
 	api.Handle("/", http.NotFoundHandler())
 	return api

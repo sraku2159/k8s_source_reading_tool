@@ -1,11 +1,11 @@
 import { Alert, Button, Checkbox, Fieldset, Group, Stack, Tabs, Text, TextInput, Textarea, Title } from "@mantine/core";
-import { useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import type { Goal } from "../gen/ui/v1/ui_pb";
 import { EmptyState } from "../ui/EmptyState";
 import { Glyph } from "../ui/Glyph";
 import { usePageCommands } from "../ui/PageCommands";
-import { actionIcons } from "../ui/icons";
+import { actionIcons, badgeIcons } from "../ui/icons";
 import { panelCommands } from "../ui/sidePanel";
 import { SidePanelLayout } from "../ui/SidePanelLayout";
 import { useSidePanel } from "../ui/useSidePanel";
@@ -16,7 +16,6 @@ import {
   canSave,
   editsOf,
   goalPanelLabels,
-  goalSubmitUrl,
   goalPanels,
   hasChanges,
   isValidTitle,
@@ -27,12 +26,14 @@ import {
   type SubgoalEdit,
 } from "./goal/goals";
 import { GoalEditVersions } from "./goal/GoalEditVersions";
+import { GoalProgress } from "./goal/GoalProgress";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
-import { useFirstSteps } from "./goal/useFirstSteps";
+import { useFirstSteps, type FirstSteps } from "./goal/useFirstSteps";
 import { ReadingPanel } from "./goal/ReadingPanel";
 import { useCurrentGoal } from "./goal/CurrentGoal";
 import { useGoal, type SaveState } from "./goal/useGoal";
+import { useRecording, type Recording } from "./trace/useRecording";
 import { readUrl } from "./read/readView";
 import { SnapshotTools } from "./snapshot/SnapshotTools";
 import { FailureAlert } from "../ui/FailureAlert";
@@ -40,8 +41,9 @@ import { FailureAlert } from "../ui/FailureAlert";
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開いただけでは、ブレークポイントと観測する箇所を
  * 替えない。「このゴールで読む」を押すと、このゴールのものに替わる（ReadingPanel）。ゴールの文、送る YAML、
- * メモ、サブゴールを書き換えて保存できる。「このゴールの YAML を送る」から送ると、記録したトレースがこのゴールに入り、
- * ゴールのトレースの一覧に出る（0031 の「トレースをゴールに結ぶ」）。
+ * メモ、サブゴール、結論を書き換えて保存できる。進み具合（GoalProgress）に、いましていることと次に押すボタンを出す。
+ * 「このゴールの YAML を送る」から送るか、「記録を始める」を押すと、記録したトレースがこのゴールに入り、ゴールのトレースの
+ * 一覧に出る（0031 の「トレースをゴールに結ぶ」）。記録済みのトレースも、その一覧から入れられる。
  * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
  */
 export function GoalPage() {
@@ -51,7 +53,16 @@ export function GoalPage() {
 }
 
 function GoalView({ id }: { id: string }) {
-  const { goal, save, run, reload } = useGoal(id);
+  const { goal, save, run, reload, addTrace, refreshTraces } = useGoal(id);
+  const recording = useRecording({ active: goal.state === "loaded" && !goal.goal.closed });
+  const recordingTrace = recording.status.state === "recording" ? recording.status.traceId : undefined;
+  // 記録を始めた応答にはトレースの ID がないので、記録の状態で新しいトレースを見つけたら、ゴールのトレースを読み直す。
+  const refresh = useEffectEvent(() => void refreshTraces());
+  useEffect(() => {
+    if (recordingTrace !== undefined) {
+      refresh();
+    }
+  }, [recordingTrace]);
   switch (goal.state) {
     case "loading":
       return <Loading>ゴールを取得中</Loading>;
@@ -66,16 +77,6 @@ function GoalView({ id }: { id: string }) {
               <Title order={1} size="h2" style={{ overflowWrap: "anywhere" }}>
                 {goal.goal.title}
               </Title>
-              <Group>
-                <Button
-                  component={Link}
-                  to={goalSubmitUrl(id)}
-                  variant="default"
-                  leftSection={<Glyph icon={actionIcons.send} />}
-                >
-                  このゴールの YAML を送る
-                </Button>
-              </Group>
               <ReadingPanel goal={goal.goal} />
               {/* 保存して読み直したら、書きかけのフォームを読み直したゴールで作り直す。 */}
               <GoalForm
@@ -84,8 +85,14 @@ function GoalView({ id }: { id: string }) {
                 save={save}
                 onSave={run}
                 onReload={reload}
+                recording={recording}
               />
-              <GoalTraces traceIds={goal.goal.traces} />
+              <GoalTraces
+                traceIds={goal.goal.traces}
+                recording={recordingTrace}
+                closed={goal.goal.closed}
+                onAdd={addTrace}
+              />
               <GoalEditVersions traceIds={goal.goal.traces} />
             </Stack>
           }
@@ -137,12 +144,18 @@ interface GoalFormProps {
   save: SaveState;
   onSave: (edits: GoalEdits) => Promise<void>;
   onReload: () => Promise<void>;
+  recording: Recording;
 }
 
-/** ゴールの文、送る YAML、メモ、サブゴールの入力フォームと、保存のボタン。 */
-function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
+/**
+ * 進み具合と、ゴールの文、送る YAML、メモ、サブゴール、結論の入力フォーム。進み具合は、保存する前の入力（サブゴールの済みなど）に
+ * 合わせて変わる。
+ */
+function GoalForm({ goal, save, onSave, onReload, recording }: GoalFormProps) {
   const [edits, setEdits] = useState<GoalEdits>(() => editsOf(goal));
-  const set = (key: "title" | "object" | "note") => (e: { currentTarget: { value: string } }) => {
+  const firstSteps = useFirstSteps(edits.subgoals.flatMap((s) => s.steps ?? []));
+  const conclusion = useRef<HTMLTextAreaElement>(null);
+  const set = (key: "title" | "object" | "note" | "conclusion") => (e: { currentTarget: { value: string } }) => {
     const value = e.currentTarget.value;
     setEdits((prev) => ({ ...prev, [key]: value }));
   };
@@ -152,61 +165,116 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
   };
   const changed = hasChanges(goal, edits);
   return (
-    <form onSubmit={submit} aria-label="ゴールの中身">
-      {/* 保存のあとは読み直したゴールでフォームを作り直すので、保存中に打った文字が消えないようフォームを止める。 */}
-      <fieldset disabled={save.state === "saving"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-        <Stack gap="sm">
-          <TextInput
-            label="ゴールの文"
-            value={edits.title}
-            onChange={set("title")}
-            error={isValidTitle(edits.title) ? undefined : "ゴールの文を入れてください"}
-          />
-          <Textarea
-            label="送る YAML"
-            description="データの送信で送るオブジェクト。空でもかまいません。"
-            value={edits.object}
-            onChange={set("object")}
-            autosize
-            minRows={3}
-            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-          />
-          <Textarea
-            label="メモ"
-            description="Markdown で書けます。"
-            value={edits.note}
-            onChange={set("note")}
-            autosize
-            minRows={3}
-          />
-          <SubgoalFields
-            subgoals={edits.subgoals}
-            onChange={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
-          />
-          <SubgoalDraftTools
-            traceIds={goal.traces}
-            subgoalCount={edits.subgoals.length}
-            onApply={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
-          />
-          <Group>
-            <Button
-              leftSection={<Glyph icon={actionIcons.save} />}
-              type="submit"
-              disabled={!changed || !canSave(edits) || save.state === "saving"}
-            >
-              {save.state === "saving" ? "保存しています" : "保存する"}
-            </Button>
-            {save.state === "saved" && !changed ? (
-              <Text size="sm" c="dimmed">
-                保存しました
-              </Text>
-            ) : null}
-          </Group>
-          {save.state === "failed" ? <FailureAlert failure={save.failure} /> : null}
-          {save.state === "conflict" ? <ConflictNotice onReload={onReload} /> : null}
-        </Stack>
-      </fieldset>
-    </form>
+    <>
+      <GoalProgress
+        goal={goal}
+        edits={edits}
+        firstSteps={firstSteps}
+        onConclude={() => conclusion.current?.focus()}
+        recording={recording}
+      />
+      <form onSubmit={submit} aria-label="ゴールの中身">
+        {/* 保存のあとは読み直したゴールでフォームを作り直すので、保存中に打った文字が消えないようフォームを止める。 */}
+        <fieldset disabled={save.state === "saving"} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+          <Stack gap="sm">
+            <TextInput
+              label="ゴールの文"
+              value={edits.title}
+              onChange={set("title")}
+              error={isValidTitle(edits.title) ? undefined : "ゴールの文を入れてください"}
+            />
+            <Textarea
+              label="送る YAML"
+              description="データの送信で送るオブジェクト。空でもかまいません。"
+              value={edits.object}
+              onChange={set("object")}
+              autosize
+              minRows={3}
+              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+            />
+            <Textarea
+              label="メモ"
+              description="Markdown で書けます。"
+              value={edits.note}
+              onChange={set("note")}
+              autosize
+              minRows={3}
+            />
+            <SubgoalFields
+              subgoals={edits.subgoals}
+              firstSteps={firstSteps}
+              onChange={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
+            />
+            <SubgoalDraftTools
+              traceIds={goal.traces}
+              subgoalCount={edits.subgoals.length}
+              onApply={(subgoals) => setEdits((prev) => ({ ...prev, subgoals }))}
+            />
+            <Textarea
+              ref={conclusion}
+              label="結論"
+              description="知りたかったことへの答えを、短く書きます。"
+              value={edits.conclusion}
+              onChange={set("conclusion")}
+              autosize
+              minRows={2}
+            />
+            <CloseGoal
+              closed={goal.closed}
+              disabled={!canSave(edits)}
+              onSave={(closed) => void onSave({ ...edits, closed })}
+            />
+            <Group>
+              <Button
+                leftSection={<Glyph icon={actionIcons.save} />}
+                type="submit"
+                disabled={!changed || !canSave(edits) || save.state === "saving"}
+              >
+                {save.state === "saving" ? "保存しています" : "保存する"}
+              </Button>
+              {save.state === "saved" && !changed ? (
+                <Text size="sm" c="dimmed">
+                  保存しました
+                </Text>
+              ) : null}
+            </Group>
+            {save.state === "failed" ? <FailureAlert failure={save.failure} /> : null}
+            {save.state === "conflict" ? <ConflictNotice onReload={onReload} /> : null}
+          </Stack>
+        </fieldset>
+      </form>
+    </>
+  );
+}
+
+/** ゴールを閉じるボタン。閉じたゴールでは、もう一度開くボタンを出す。どちらも、いまの入力を一緒に保存する。 */
+function CloseGoal({
+  closed,
+  disabled,
+  onSave,
+}: {
+  closed: boolean;
+  disabled: boolean;
+  onSave: (closed: boolean) => void;
+}) {
+  const hint = useId();
+  return (
+    <Group gap="sm">
+      <Button
+        variant="default"
+        leftSection={<Glyph icon={closed ? actionIcons.undo : badgeIcons.done} />}
+        disabled={disabled}
+        aria-describedby={hint}
+        onClick={() => onSave(!closed)}
+      >
+        {closed ? "ゴールをもう一度開く" : "ゴールを閉じる"}
+      </Button>
+      <Text id={hint} size="sm" c="dimmed">
+        {closed
+          ? "このゴールは閉じています。もう一度開くと、トレースを入れられます。"
+          : "いまの入力を保存して閉じます。トレースは入れられなくなりますが、あとでもう一度開けます。"}
+      </Text>
+    </Group>
   );
 }
 
@@ -216,17 +284,18 @@ function GoalForm({ goal, save, onSave, onReload }: GoalFormProps) {
  */
 function SubgoalFields({
   subgoals,
+  firstSteps,
   onChange,
 }: {
   subgoals: readonly SubgoalEdit[];
+  firstSteps: FirstSteps;
   onChange: (subgoals: SubgoalEdit[]) => void;
 }) {
-  const firstSteps = useFirstSteps(subgoals.flatMap((s) => s.steps ?? []));
   return (
     <Fieldset legend="サブゴール" variant="unstyled">
       <Stack gap="xs">
         {subgoals.length === 0 ? (
-          <EmptyState>サブゴールはまだありません。確かめたいことを小さく分けて、順に足せます。</EmptyState>
+          <EmptyState>サブゴールはまだありません。知りたいことを小さく分けて、順に足せます。</EmptyState>
         ) : (
           <Stack component="ol" aria-label="サブゴール" gap="xs" m={0} p={0} style={{ listStyle: "none" }}>
             {subgoals.map((s, i) => {

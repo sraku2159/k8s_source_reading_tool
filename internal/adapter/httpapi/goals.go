@@ -23,7 +23,7 @@ type Goals interface {
 	Update(ctx context.Context, id domain.GoalID, base usecase.GoalRevision, c usecase.GoalChange) error
 	Delete(ctx context.Context, id domain.GoalID) error
 	Revision(g domain.Goal) usecase.GoalRevision
-	// AddTrace は、ゴールにトレースを足す。送信と記録の開始で goal_id を添えたときに使う。
+	// AddTrace は、ゴールにトレースを足す。送信と記録の開始で goal_id を添えたときと、AddGoalTrace で使う。
 	AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error
 }
 
@@ -64,8 +64,16 @@ type GoalConfig struct {
 	Captures GoalCaptures
 }
 
-// goalService は GoalService の実装。
-type goalService struct{ cfg GoalConfig }
+// storedTraces は、保存したトレースがあるかを確かめるのに使う、port.TraceStore の一部。
+type storedTraces interface {
+	Get(ctx context.Context, id domain.TraceID) (domain.Trace, error)
+}
+
+// goalService は GoalService の実装。traces は、AddGoalTrace で足すトレースがあるかを確かめるのに使う。
+type goalService struct {
+	cfg    GoalConfig
+	traces storedTraces
+}
 
 var errNoCurrentGoal = fmt.Errorf("breakpoints are not configured, so a goal cannot be opened: %w", domain.ErrNotReady)
 
@@ -217,6 +225,24 @@ func (s goalService) UpdateGoal(ctx context.Context, req *connect.Request[uiv1.U
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&uiv1.UpdateGoalResponse{}), nil
+}
+
+// AddGoalTrace は uiv1connect.GoalServiceHandler を満たす。
+func (s goalService) AddGoalTrace(ctx context.Context, req *connect.Request[uiv1.AddGoalTraceRequest]) (*connect.Response[uiv1.AddGoalTraceResponse], error) {
+	goal, trace := domain.GoalID(req.Msg.GetGoalId()), domain.TraceID(req.Msg.GetTraceId())
+	if goal == "" || trace == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("goal_id and trace_id are required"))
+	}
+	if err := s.ready(); err != nil {
+		return nil, err
+	}
+	if _, err := s.traces.Get(ctx, trace); err != nil {
+		return nil, toConnectError(fmt.Errorf("trace %s: %w", trace, err))
+	}
+	if err := addTrace(ctx, s.cfg.Store, goal, trace); err != nil {
+		return nil, toConnectError(err)
+	}
+	return connect.NewResponse(&uiv1.AddGoalTraceResponse{}), nil
 }
 
 // DeleteGoal は uiv1connect.GoalServiceHandler を満たす。

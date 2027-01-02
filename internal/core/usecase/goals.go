@@ -94,10 +94,10 @@ func (s *Goals) Revision(g domain.Goal) GoalRevision {
 // GoalConcurrency が決める（CASGoals なら書き換えずに domain.ErrConflict を返す）。閉じた時刻は、Closed で前から閉じていれば前のまま、
 // 今閉じるなら今の時刻、Closed でなければ消す（開き直す）。ブレークポイントの場所、スナップショット、トレース、観測する箇所は
 // c を使わず前のままにする（今のゴールのブレークポイントを置く・外すと GoalBreakpoints が、スナップショットを取る・消すと
-// Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めると AddTrace が書き換える。観測する箇所も、今のゴールで
-// 足す・外すと書き換える。古い中身で置き換えて、置いた場所や目録、記録したトレース、記録に使う定義と食い違わないように）。
-// 知らない ID には domain.ErrNotFound を、
-// ゴールが domain.Goal.Validate を満たさないときはそのエラー（domain.ErrInvalidArgument）を返す。
+// Snapshotting と SnapshotCatalog が、ゴールを添えて記録を始めるか、記録済みのトレースを足すと AddTrace が
+// 書き換える。観測する箇所も、今のゴールで足す・外すと書き換える。古い中身で置き換えて、置いた場所や目録、記録したトレース、
+// 記録に使う定義と食い違わないように）。知らない ID には domain.ErrNotFound を、ゴールが domain.Goal.Validate を満たさないときは
+// そのエラー（domain.ErrInvalidArgument）を返す。
 func (s *Goals) Update(ctx context.Context, id domain.GoalID, base GoalRevision, c GoalChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -165,9 +165,10 @@ func (s *Goals) addSnapshot(ctx context.Context, id domain.GoalID, snap domain.S
 	})
 }
 
-// AddTrace は、id のゴールにトレース trace を足す。ゴールを添えて記録を始めた操作（送信と記録の開始）が、始めたトレースか
-// 記録の途中のトレースを足すのに使う（docs/decisions/0031-goal-store.md の「トレースをゴールに結ぶ」）。同じ ID が前から
-// あれば足さない。バージョン（Revision）は変わらない。知らない ID には domain.ErrNotFound を返す。
+// AddTrace は、id のゴールにトレース trace を足す。ゴールを添えて記録を始めた操作（送信と記録の開始）が始めたトレースか
+// 記録の途中のトレースを足すのと、記録済みのトレースをあとから足すのに使う（docs/decisions/0031-goal-store.md の
+// 「トレースをゴールに結ぶ」）。同じ ID が前からあれば足さない。バージョン（Revision）は変わらない。知らない ID には
+// domain.ErrNotFound を返す。
 func (s *Goals) AddTrace(ctx context.Context, id domain.GoalID, trace domain.TraceID) error {
 	return s.edit(ctx, id, func(g domain.Goal) domain.Goal {
 		g.Traces = withID(g.Traces, trace)

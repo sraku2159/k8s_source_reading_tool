@@ -79,7 +79,7 @@ test("[190][191] ゴールを立て、文と YAML とメモを直して保存す
   const title = testName("goal");
   const reading = await currentGoalId(request);
   await page.goto("/goals");
-  await page.getByLabel("確かめたいこと").fill(title);
+  await page.getByRole("textbox", { name: "知りたいこと" }).fill(title);
   await page.getByRole("button", { name: "ゴールを立てる" }).click();
   const id = goals.own(await goalIdFromUrl(page));
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -215,6 +215,41 @@ async function goalWithTrace(request: APIRequestContext, what: string): Promise<
   const trace = await submitForGoal(request, id, newDeployment(what));
   return { id, traceId: trace.id };
 }
+
+test("[191][203] 記録済みのトレースをゴールに入れ、結論を書いて閉じ、もう一度開く", async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const { traceId } = await goalWithTrace(request, "recorded");
+  const id = await goals.create(request, { title: testName("conclude") });
+  await openGoalPage(page, id);
+  const now = page.getByRole("list", { name: "このゴールの進み具合" }).locator('[aria-current="step"]');
+  await expect(now).toContainText("処理を記録する");
+
+  // 保存していない入力は、トレースを入れても消えない。
+  await goalForm(page).getByLabel("メモ", { exact: true }).fill("書きかけ");
+  await page.getByLabel("記録済みのトレース").selectOption(traceId);
+  await page.getByRole("button", { name: "ゴールに入れる" }).click();
+  await expect(page.getByRole("list", { name: "このゴールのトレース" }).getByRole("listitem")).toHaveCount(1);
+  expect((await getGoal(request, id)).traces).toEqual([traceId]);
+  await expect(now).toContainText("トレースをサブゴールに分けて読む");
+  await expect(goalForm(page).getByLabel("メモ", { exact: true })).toHaveValue("書きかけ");
+
+  await page.getByRole("button", { name: "サブゴールを足す" }).click();
+  await subgoalField(page, 1).fill("読んだこと");
+  await subgoalDone(page, 1).check();
+  await expect(now).toContainText("結論を書いて、ゴールを閉じる");
+  await page.getByRole("button", { name: "結論を書く" }).click();
+  await expect(goalForm(page).getByLabel("結論")).toBeFocused();
+  await goalForm(page).getByLabel("結論").fill("分かったこと");
+  await page.getByRole("button", { name: "ゴールを閉じる" }).click();
+  await expect(page.getByRole("button", { name: "ゴールをもう一度開く" })).toBeVisible();
+  expect(await getGoal(request, id)).toMatchObject({ closed: true, conclusion: "分かったこと", note: "書きかけ" });
+  await expect(page.getByRole("button", { name: "ゴールに入れる" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "ゴールをもう一度開く" }).click();
+  await expect(page.getByRole("button", { name: "ゴールを閉じる" })).toBeVisible();
+  expect((await getGoal(request, id)).closed ?? false).toBe(false);
+  expect(errors).toEqual([]);
+});
 
 const drafts = (page: Page) => page.getByRole("list", { name: "サブゴールの下書き" });
 

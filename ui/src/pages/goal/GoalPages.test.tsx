@@ -7,6 +7,7 @@ import { routes } from "../../routes";
 import { createFakeTransport, type FakeServices } from "../../testing/fakeApi";
 import { createGoalCatalog } from "../../testing/fakeGoals";
 import { renderAt } from "../../testing/routeContract";
+import { readUrl } from "../read/readView";
 
 afterEach(cleanup);
 
@@ -44,7 +45,7 @@ describe("GoalListPage", () => {
     const { router } = open(fake.service, "/goals");
     const button = await screen.findByRole("button", { name: "ゴールを立てる" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByRole("textbox", { name: "確かめたいこと" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "知りたいこと" }), {
       target: { value: " だれが増やすか " },
     });
     fireEvent.click(button);
@@ -52,6 +53,31 @@ describe("GoalListPage", () => {
     expect(await screen.findByRole("heading", { name: "だれが増やすか" })).toBeTruthy();
     // 立てただけでは、ブレークポイントと観測する箇所を替えない。
     expect(fake.opened).toEqual([]);
+  });
+
+  it("offers the two ways to start, with the newest traces that are in no goal", async () => {
+    const fake = createGoalCatalog([{ id: "g1", title: "一つ目", traces: ["t1"] }]);
+    open(fake.service, "/goals", {
+      traces: {
+        listTraces: () => ({
+          traces: ["t1", "t2", "t3", "t4", "t5"].map((id, i) => ({
+            id,
+            object: { name: id },
+            startedAt: { seconds: BigInt(i) },
+          })),
+        }),
+      },
+    });
+    const first = await screen.findByRole("region", { name: "知りたいことから始める" });
+    expect(within(first).getAllByRole("listitem")[0]?.textContent).toContain("知りたいことを書いて、ゴールを立てる");
+    const second = screen.getByRole("region", { name: "先に記録して、読みながら決める" });
+    const list = await within(second).findByRole("list", { name: "まだゴールに入っていないトレース" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/traces/t5", "/traces/t4", "/traces/t3"]);
+    expect(second.textContent).toContain("ほかに 1 件あります");
   });
 
   it("shows why the list could not be read", async () => {
@@ -325,6 +351,107 @@ describe("GoalPage", () => {
         .getByRole("link", { name: "apps/v1 Deployment default/web" })
         .getAttribute("href"),
     ).toBe("/traces/t1");
+  });
+
+  describe("進み具合", () => {
+    const now = () => document.querySelector('[aria-current="step"]')?.textContent;
+    const steps = { trace: "t1", from: "s1", to: "s2", stepIds: ["s1", "s2"] };
+
+    it("starts with recording, and shows a trace that is added while recording without losing the edits", async () => {
+      const fake = createGoalCatalog([{ ...goal, traces: [] }]);
+      let recording = false;
+      let recorded = false;
+      open(fake.service, "/goals/g1", {
+        traces: {
+          listTraces: () => ({ traces: recorded ? [{ id: "t9", object: { name: "web" } }] : [] }),
+          getRecording: () => ({ recording, traceId: recording ? "t9" : "" }),
+          startRecording: async (req, ctx) => {
+            recording = true;
+            recorded = true;
+            await fake.service.addGoalTrace?.({ goalId: req.goalId, traceId: "t9" } as never, ctx);
+            return {};
+          },
+          stopRecording: () => {
+            recording = false;
+            return {};
+          },
+        },
+      });
+      await screen.findByRole("heading", { name: "このゴールの進み具合" });
+      expect(now()).toContain("処理を記録する");
+      fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "書きかけ" } });
+      fireEvent.click(screen.getByRole("button", { name: "記録を始める" }));
+      fireEvent.click(await screen.findByRole("button", { name: "記録を終える" }));
+      await waitFor(() => expect(now()).toContain("トレースをサブゴールに分けて読む"));
+      expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("書きかけ");
+      const list = await screen.findByRole("list", { name: "このゴールのトレース" });
+      await waitFor(() => expect(within(list).getByRole("link").getAttribute("href")).toBe("/traces/t9"));
+    });
+
+    it("leads to the next subgoal, then to the conclusion, and closes and reopens the goal with the edits", async () => {
+      const fake = createGoalCatalog([{ ...goal, subgoals: [{ title: "a", done: false, steps }] }]);
+      open(fake.service, "/goals/g1");
+      const next = await screen.findByRole("link", { name: "次のサブゴールを読む" });
+      expect(next.getAttribute("href")).toBe(readUrl("t1", "s1"));
+      expect(now()).toContain("サブゴール 1 件のうち 0 件が済みました");
+
+      // 保存する前の入力に合わせて進む。
+      fireEvent.click(screen.getByRole("checkbox", { name: "サブゴール 1 を済みにする" }));
+      expect(now()).toContain("結論を書いて、ゴールを閉じる");
+      fireEvent.click(screen.getByRole("button", { name: "結論を書く" }));
+      const conclusion = screen.getByRole("textbox", { name: "結論" });
+      expect(document.activeElement).toBe(conclusion);
+      fireEvent.change(conclusion, { target: { value: "controller が増やす" } });
+      fireEvent.click(screen.getByRole("button", { name: "ゴールを閉じる" }));
+      const reopen = await screen.findByRole("button", { name: "ゴールをもう一度開く" });
+      expect(fake.updated[0]?.goal).toMatchObject({ closed: true, conclusion: "controller が増やす" });
+      expect(fake.updated[0]?.goal?.subgoals[0]?.done).toBe(true);
+      // 閉じたゴールには、記録もトレースも入れられない。
+      expect(now()).toBeUndefined();
+      expect(screen.queryByRole("button", { name: "記録を始める" })).toBeNull();
+
+      fireEvent.click(reopen);
+      expect(await screen.findByRole("button", { name: "ゴールを閉じる" })).toBeTruthy();
+      expect(fake.updated[1]?.goal).toMatchObject({ closed: false, conclusion: "controller が増やす" });
+    });
+  });
+
+  describe("記録済みのトレース", () => {
+    const traces = {
+      listTraces: () => ({
+        traces: [
+          { id: "t1", object: { name: "in" }, startedAt: { seconds: 3n } },
+          { id: "t2", object: { name: "old" }, startedAt: { seconds: 1n } },
+          { id: "t3", object: { name: "new" }, startedAt: { seconds: 2n } },
+        ],
+      }),
+    };
+
+    it("adds a picked trace, keeps the edits, and can still save them", async () => {
+      const fake = createGoalCatalog([goal]);
+      open(fake.service, "/goals/g1", { traces });
+      const select = await screen.findByRole("combobox", { name: "記録済みのトレース" });
+      // まだ入っていないものだけを、新しいものから出す。
+      expect(Array.from((select as HTMLSelectElement).options, (o) => o.value)).toEqual(["t3", "t2"]);
+      fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "書きかけ" } });
+      fireEvent.change(select, { target: { value: "t2" } });
+      fireEvent.click(screen.getByRole("button", { name: "ゴールに入れる" }));
+      const list = screen.getByRole("list", { name: "このゴールのトレース" });
+      await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+      fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+      expect(await screen.findByText("保存しました")).toBeTruthy();
+      expect(fake.updated[0]?.goal).toMatchObject({ note: "書きかけ", traces: ["t1", "t2"] });
+    });
+
+    it("tells why a trace could not be added", async () => {
+      const fake = createGoalCatalog([goal]);
+      const addGoalTrace = () => {
+        throw new ConnectError("trace not found", Code.NotFound);
+      };
+      open({ ...fake.service, addGoalTrace }, "/goals/g1", { traces });
+      fireEvent.click(await screen.findByRole("button", { name: "ゴールに入れる" }));
+      expect(await screen.findByText(/トレースをゴールに入れる操作に失敗しました/)).toBeTruthy();
+    });
   });
 
   it("says so when the goal has no traces yet", async () => {

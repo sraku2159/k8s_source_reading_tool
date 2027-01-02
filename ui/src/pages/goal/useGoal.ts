@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import { useFetched, type Loadable } from "../../api/loadable";
 import type { Goal } from "../../gen/ui/v1/ui_pb";
-import { describeGoalError, sameContent, withEdits, type GoalEdits } from "./goals";
+import { describeGoalError, sameContent, withEdits, withTraces, type GoalEdits } from "./goals";
 import type { FailureNotice } from "../../api/failure";
 
 /**
@@ -34,7 +34,8 @@ const readFailure = (err: unknown) => describeGoalError("ゴールの読み込�
  * 読んだときのバージョンを添えて UpdateGoal で保存し、GetGoal で読み直したゴールを出す。ほかのタブが先に保存していたら
  * （aborted）、保存せずに conflict にする。このタブの前の保存と競合しただけなら（応答だけ届かなかったか、保存のあとの読み直しに
  * 失敗した）、読み直したバージョンで保存し直す。保存のあとの読み直しに失敗したら、保存した中身を出しておく。reload は GetGoal で
- * 読み直したゴールを出す（書きかけの中身は捨てる）。
+ * 読み直したゴールを出す（書きかけの中身は捨てる）。addTrace と refreshTraces は、トレースだけを替える。トレースが増えてもゴールの
+ * バージョンは変わらないので、書きかけの中身はそのまま保存できる。
  */
 export function useGoal(id: string) {
   const { goals } = useApi();
@@ -109,8 +110,37 @@ export function useGoal(id: string) {
     }
   };
 
+  /** 出しているゴールのトレースだけを替える。ほかの項目は前のままなので、書きかけのフォームは作り直さない。 */
+  const showTraces = (change: (traces: readonly string[]) => readonly string[]) =>
+    setSaved((prev) => {
+      const shown = prev?.id === id ? prev.goal : read.state === "loaded" ? read.goal : undefined;
+      return shown ? { id, goal: withTraces(shown, change(shown.traces)) } : prev;
+    });
+
+  /** 記録済みのトレース trace をこのゴールに入れる（AddGoalTrace）。失敗したら、その通知を返す。 */
+  const addTrace = async (trace: string): Promise<FailureNotice | undefined> => {
+    try {
+      await goals.addGoalTrace({ goalId: id, traceId: trace });
+    } catch (err) {
+      return describeGoalError("トレースをゴールに入れる操作", err);
+    }
+    showTraces((traces) => (traces.includes(trace) ? traces : [...traces, trace]));
+    return undefined;
+  };
+
+  /** このゴールのトレースだけを読み直す（記録を始めて、トレースが足されたとき）。読めなければ、前のトレースを出しておく。 */
+  const refreshTraces = async () => {
+    const res = await goals.getGoal({ id }).catch(() => undefined);
+    if (res?.goal) {
+      const { traces } = res.goal;
+      showTraces(() => traces);
+    }
+  };
+
   return {
     goal: current,
+    addTrace,
+    refreshTraces,
     save: save?.id === id ? save.value : ({ state: "idle" } as SaveState),
     run,
     reload,
