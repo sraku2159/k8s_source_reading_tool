@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// 引数がなければ、何も起動せずに、すべてのサブコマンドの一覧を出して終わる。使い方を求める書き方でも同じ。
+// 引数がなければ、何も起動せずに、すべてのサブコマンドの一覧を表示して終わる。help と -h でも同じ。
 func TestRunWithoutCommandPrintsTheCommands(t *testing.T) {
 	for _, args := range [][]string{nil, {"help"}, {"-h"}, {"-help"}, {"--help"}} {
 		var out strings.Builder
 		if err := run(context.Background(), args, &out); err != nil {
 			t.Errorf("run(%q) = %v, want nil", args, err)
 		}
-		if !strings.Contains(out.String(), "ふだんは、リポジトリの直下で kaidoku-dev up を打ちます。") {
+		if !strings.Contains(out.String(), "ふだんは、このツールのリポジトリの直下で kaidoku-dev up を実行します。") {
 			t.Errorf("run(%q) printed %q, want how to start", args, out.String())
 		}
 		for _, name := range []string{upCommand, downCommand, kubeconfigCommand, layoutCommand, localCommand, backendBoxCommand, agentCommand, forksnapCommand} {
@@ -26,7 +26,7 @@ func TestRunWithoutCommandPrintsTheCommands(t *testing.T) {
 
 func TestRunRejectsWhatIsNotACommand(t *testing.T) {
 	for want, args := range map[string][]string{
-		// 前は、オプションだけを渡すと、コンテナを作らずに起動した。
+		// サブコマンドを付けずにオプションだけを渡したら、起動せずに、up か local を付けるように知らせる。
 		`"kaidoku-dev local -listen 127.0.0.1:0"`: {"-listen", "127.0.0.1:0"},
 		`unknown command "upp"`:                   {"upp"},
 		`local: unexpected arguments ["up"]`:      {localCommand, "up"},

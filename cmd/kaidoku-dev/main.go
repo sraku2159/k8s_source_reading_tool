@@ -1,5 +1,5 @@
 // Command kaidoku-dev は、K8s解読室の執筆者が Kubernetes のソースコードを読むための道具のバックエンド。
-// 何をするかは最初の引数（サブコマンド、commands.go）で選ぶ。UI と API は localhost だけで待ち受け、実装の登録（registry.go）から
+// 実行する処理は、最初の引数のサブコマンド（commands.go）で選ぶ。UI と API は localhost だけで待ち受け、実装の登録（registry.go）から
 // 選んだ実装を組み合わせる。
 package main
 
@@ -529,12 +529,14 @@ func validateDefinitions(ctx context.Context, catalog port.ComponentCatalog, sou
 // localCommand は、コンテナを作らずに、コンポーネントをこのマシンの子プロセスとして動かすサブコマンドの名前。
 const localCommand = "local"
 
-// localNotice は、localCommand で動かしたときに、UI の URL の前に出す説明。v1.37.0 の pkg/controlplane/instance.go から、
-// kube-apiserver は、ほかに知らせるアドレス（ここでは 127.0.0.1）がループバックだと起動をやめる。
-const localNotice = `コンテナを作らずに、コンポーネントをこのマシンで直接動かします（開発用）。Kubernetes v1.37 以降は、kube-apiserver が
-127.0.0.1 を受け付けないので起動できません。ふだんは kaidoku-dev up を使ってください。`
+// localNotice は、localCommand で起動したときに、UI の URL の前に表示する説明。v1.37.0 からの kube-apiserver は、--advertise-address が
+// ループバックのアドレスだとエラーで終了する（Kubernetes の pkg/controlplane/instance.go）。
+const localNotice = `コンテナを作らずに、コンポーネントをこのマシンで直接動かします（このツールの開発用）。
+ふだんは kaidoku-dev up を使ってください。
+Kubernetes v1.37 以降は、この方法では起動できません。kube-apiserver の --advertise-address が 127.0.0.1 になり、
+v1.37 以降の kube-apiserver はこのアドレスを使えないためです。`
 
-// runLocal は、ctx が終わるまで、UI と API をこのマシンで直接配信する。
+// runLocal は、コンテナを作らずに、ctx が終わるまで UI と API をこのマシンで配信する。
 func runLocal(ctx context.Context, args []string, stdout io.Writer) error {
 	opts, err := parseOptions(args, os.Stderr)
 	if err != nil {

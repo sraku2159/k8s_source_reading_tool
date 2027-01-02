@@ -17,7 +17,7 @@ go build -o ~/kaidoku-up/kaidoku-dev ./cmd/kaidoku-dev
 ~/kaidoku-up/kaidoku-dev layout # up が作るコンテナの並べ方（構成の定義）を JSON で書き出す。何も作らない
 ```
 
-サブコマンドを付けずに `kaidoku-dev` だけを打つと、サブコマンドの一覧が出ます。`kaidoku-dev local` は、コンテナを作らずにコンポーネントをそのマシンで直接動かす、開発用の起動です。コンポーネントがほかに知らせるアドレスが 127.0.0.1 になるので、それを受け付けない Kubernetes v1.37 以降は起動できません。
+サブコマンドを付けずに `kaidoku-dev` だけを実行すると、サブコマンドの一覧が出ます。`kaidoku-dev local` は、コンテナを作らずにコンポーネントをそのマシンで直接動かします。このツールの開発用です。この方法では kube-apiserver の `--advertise-address` が 127.0.0.1 になり、v1.37 以降の kube-apiserver はこのアドレスを使えないので、Kubernetes v1.37 以降は起動できません。
 
 ### バージョンごとの違いを、ビルドし直さずに変える
 
