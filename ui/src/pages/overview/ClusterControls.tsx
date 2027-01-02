@@ -114,6 +114,7 @@ export function ClusterControls({
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<FailureNotice>();
   const [progress, setProgress] = useState<ClusterProgress>();
+  const [missed, setMissed] = useState(false);
   const { operation, reload: reloadOperation } = useRunningOperation();
   const operationLog = useOperationLog(operation);
   const releases = useReleases();
@@ -130,11 +131,15 @@ export function ClusterControls({
   useEvents("cluster-progress", (p) => {
     if (!isUnrecorded(p)) {
       setProgress(p);
+      setMissed(false);
     }
   });
-  // 欠けたイベントに、この手順の終わりか次の手順の始まりが入っていたかもしれない。いまの手順は、操作のログから出す。失敗は、直し方を
-  // 読めるように残す。
-  useDropped(() => setProgress((p) => (p?.status === "failed" ? p : undefined)));
+  // 欠けたイベントに、この手順の終わりか次の手順の始まりが入っていたかもしれない。次に届くまで、いまの手順は操作のログから出す。失敗は、
+  // ほかの手順が動いていなければ、直し方を読めるように残す。
+  useDropped(() => {
+    setMissed(true);
+    setProgress((p) => (p?.status === "failed" ? p : undefined));
+  });
   const components = list.state === "loaded" ? list.components : [];
   const loading = clusterSources.state === "loading";
   const releaseSources = releases.list?.sources ?? [];
@@ -190,7 +195,8 @@ export function ClusterControls({
     setConfirming({ op, input });
   };
 
-  const shownProgress = progress ?? operationLog.log?.step?.progress;
+  const logged = operationLog.log?.step?.progress;
+  const shownProgress = missed ? (logged ?? progress) : (progress ?? logged);
 
   return (
     <Paper component="section" aria-label="クラスタの操作" withBorder p="sm" radius="sm">

@@ -88,13 +88,16 @@ func (l *OperationLog) Step(e ProgressEvent) {
 	l.add(OperationLine{Time: at, Progress: &e})
 }
 
-// Output は、いまの手順で動いているコマンドの出力 o を記録する。手順の途中でなければ、行だけを残す。
+// Output は、いまの手順で動いているコマンドの出力 o を記録する。手順の途中でなければ、行だけを残す。進み具合でない行（警告など）が
+// 途中に入っても、いまの様子は、前に届いた進み具合のままにする。
 func (l *OperationLog) Output(o domain.CommandOutput) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	at := l.now()
 	if s := l.view.Step; s != nil {
-		s.Output = &o
+		if o.Phase != "" || s.Output == nil || s.Output.Phase == "" {
+			s.Output = &o
+		}
 		l.outputAt = at
 	}
 	if !o.Transient {

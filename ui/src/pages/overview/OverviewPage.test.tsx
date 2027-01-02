@@ -1713,8 +1713,13 @@ describe("OverviewPage cluster controls", () => {
     expect(link.getAttribute("href")).toBe("/components/etcd/logs?kind=build");
   });
 
-  it("drops the step when events were dropped, unless it failed", async () => {
-    const { feed } = open();
+  it("drops the step when events were dropped, unless it failed and nothing else is running", async () => {
+    let operation = "";
+    const { feed } = open({
+      getStatus: () => ({ operation }),
+      getOperationLog: () =>
+        operation === "" ? {} : { step: { progress: { step: "stop", target: "etcd", status: "started" } } },
+    });
     await vi.waitFor(() => expect(feed.opened).toBe(1));
     act(() => feed.push("cluster-progress", { step: "build", target: "etcd", status: "started" }));
     await screen.findByLabelText("手順");
@@ -1729,6 +1734,11 @@ describe("OverviewPage cluster controls", () => {
     act(() => feed.drop(1n, 9n));
     await act(async () => {});
     expect(screen.getByLabelText("手順の失敗")).toBeTruthy();
+    // 別のタブで始めた操作のイベントが欠けたら、前の失敗の代わりに、操作のログのいまの手順を出す。
+    operation = "stop";
+    act(() => feed.drop(1n, 9n));
+    await vi.waitFor(() => expect(screen.getByLabelText("手順").textContent).toBe("停止（etcd）: 実行中"));
+    expect(screen.queryByLabelText("手順の失敗")).toBeNull();
   });
 
   it("keeps the components that were not recorded next to the step, until the next operation", async () => {

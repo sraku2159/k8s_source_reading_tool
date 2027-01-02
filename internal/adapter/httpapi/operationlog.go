@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -38,20 +39,24 @@ func operationLineToProto(l usecase.OperationLine) *uiv1.OperationLogLine {
 	if l.Progress != nil {
 		line.Entry = &uiv1.OperationLogLine_Progress{Progress: progressToProto(*l.Progress)}
 	} else {
-		line.Entry = &uiv1.OperationLogLine_Text{Text: l.Text}
+		line.Entry = &uiv1.OperationLogLine_Text{Text: validText(l.Text)}
 	}
 	return line
 }
 
 func progressToProto(e usecase.ProgressEvent) *uiv1.ClusterProgress {
-	return &uiv1.ClusterProgress{Step: string(e.Step), Target: e.Target, Status: string(e.Status), Error: e.Error, ErrorKind: string(e.ErrorKind)}
+	return &uiv1.ClusterProgress{Step: string(e.Step), Target: e.Target, Status: string(e.Status), Error: validText(e.Error), ErrorKind: string(e.ErrorKind)}
 }
 
 func commandOutputToProto(o domain.CommandOutput) *uiv1.CommandOutput {
-	out := &uiv1.CommandOutput{Text: o.Text, Phase: string(o.Phase)}
+	out := &uiv1.CommandOutput{Text: validText(o.Text), Phase: string(o.Phase)}
 	if o.Percent != nil {
 		p := int32(*o.Percent)
 		out.Percent = &p
 	}
 	return out
 }
+
+// validText は、UTF-8 でないバイトを U+FFFD に替える。protobuf の string は UTF-8 でなければ送れないが、コマンドの出力には、リモートの
+// リポジトリが送った別の文字コードの文が入りうる。
+func validText(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }

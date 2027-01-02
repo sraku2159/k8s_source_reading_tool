@@ -24,20 +24,22 @@ func TestOperationLog(t *testing.T) {
 	l.Output(domain.CommandOutput{Text: "git fetch"})
 	at(5)
 	l.Output(receiving)
+	at(10)
+	l.Output(domain.CommandOutput{Text: "warning: redirecting"}) // 進み具合でない行は、いまの様子を書き換えない
 	at(50)
 	want := OperationView{
 		Operation: "start", Running: true,
-		Step: &OperationStep{Progress: resolving, Elapsed: 50 * time.Second, Output: &receiving, Idle: 45 * time.Second},
+		Step: &OperationStep{Progress: resolving, Elapsed: 50 * time.Second, Output: &receiving, Idle: 40 * time.Second},
 		// 書き換わる行は、いまの様子にだけ出し、ログには残さない。
-		Lines: []OperationLine{{Time: start, Progress: &resolving}, {Time: start.Add(2 * time.Second), Text: "git fetch"}},
+		Lines: []OperationLine{{Time: start, Progress: &resolving}, {Time: start.Add(2 * time.Second), Text: "git fetch"}, {Time: start.Add(10 * time.Second), Text: "warning: redirecting"}},
 	}
 	if got := l.View(); !reflect.DeepEqual(got, want) {
 		t.Errorf("in the step: got %+v, want %+v", got, want)
 	}
 
 	l.Step(resolved)
-	if got := l.View(); got.Step != nil || len(got.Lines) != 3 {
-		t.Errorf("after the step: got %+v, want no step and 3 lines", got)
+	if got := l.View(); got.Step != nil || len(got.Lines) != 4 {
+		t.Errorf("after the step: got %+v, want no step and 4 lines", got)
 	}
 	// 次の手順には、前の手順の出力を引き継がない。
 	l.Step(ProgressEvent{Step: StepBuild, Target: "etcd", Status: StatusStarted})
@@ -45,7 +47,7 @@ func TestOperationLog(t *testing.T) {
 		t.Errorf("next step = %+v, want a new one without output", got)
 	}
 	l.End()
-	if got := l.View(); got.Running || got.Step != nil || got.Operation != "start" || len(got.Lines) != 4 {
+	if got := l.View(); got.Running || got.Step != nil || got.Operation != "start" || len(got.Lines) != 5 {
 		t.Errorf("after the operation: got %+v, want the log of the finished start", got)
 	}
 	l.Begin("stop")
