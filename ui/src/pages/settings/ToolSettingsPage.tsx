@@ -1,6 +1,7 @@
 import { Button, Stack, Text, Title } from "@mantine/core";
 import { useCallback } from "react";
 import { useApi } from "../../api/ApiProvider";
+import { TraceRetentionSource } from "../../gen/ui/v1/settings_pb";
 import { readNotice } from "../../api/failure";
 import { useLastLoaded, useReloadable } from "../../api/loadable";
 import { FailureAlert } from "../../ui/FailureAlert";
@@ -42,7 +43,12 @@ export function ToolSettingsPage() {
       {settings?.traceRetention ? <RetentionSection setting={settings.traceRetention} onChanged={reload} /> : null}
       {settings?.githubToken ? <GitHubTokenSection setting={settings.githubToken} onChanged={reload} /> : null}
       {settings ? (
-        <NumberSettingSections settings={settings.numbers} problem={settings.numbersProblem} onChanged={reload} />
+        <NumberSettingSections
+          settings={settings.numbers}
+          problem={settings.numbersProblem}
+          daysFixed={settings.traceRetention?.source === TraceRetentionSource.OPTION}
+          onChanged={reload}
+        />
       ) : null}
     </Stack>
   );

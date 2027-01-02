@@ -176,7 +176,7 @@ func (rec *Recording) capture(ctx context.Context, targets []Target) {
 		}
 		return
 	}
-	budgets := captureBudgets(ts, stored, r.captureBudget())
+	budgets := captureBudgets(ts, stored, rec.captureBudget)
 	for _, t := range ts {
 		remaining := budgets[t.process.Component]
 		if remaining <= 0 {

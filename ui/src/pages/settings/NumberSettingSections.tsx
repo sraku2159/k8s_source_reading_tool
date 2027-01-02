@@ -17,15 +17,17 @@ import {
 
 /**
  * 整数1つで決まる設定を、まとまりごとに並べる。problem は、保存した設定を読めない理由。あれば、変える入力とボタンを無効にして理由を出す
- * （読めないまま保存すると、ほかの設定が消えるため）。
+ * （読めないまま保存すると、ほかの設定が消えるため）。daysFixed は、トレースを残す日数が起動オプションで決まっていて、画面から保存し直せないこと。
  */
 export function NumberSettingSections({
   settings,
   problem,
+  daysFixed,
   onChanged,
 }: {
   settings: readonly NumberSetting[];
   problem: string;
+  daysFixed: boolean;
   onChanged: () => void;
 }) {
   const byId = new Map(settings.map((s) => [s.id, s]));
@@ -33,7 +35,11 @@ export function NumberSettingSections({
     <>
       {problem === "" ? null : (
         <Alert color="warning" title="保存した設定を読めませんでした">
-          下の設定はデフォルトの値を使っていて、いまは変えられません。上の「トレースを残す日数」を保存し直すと、設定を保存するファイルを作り直し、下の設定も変えられるようになります。
+          下の設定はデフォルトの値を使っていて、いまは変えられません。
+          {daysFixed
+            ? "起動オプション -trace-retention を付けずに起動し直してから、上の「トレースを残す日数」を保存し直してください。"
+            : "上の「トレースを残す日数」を保存し直してください。"}
+          保存し直すと、下の設定も変えられるようになります。
           <ErrorDetail text={problem} />
         </Alert>
       )}
