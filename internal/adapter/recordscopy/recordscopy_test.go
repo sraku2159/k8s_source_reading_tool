@@ -108,3 +108,25 @@ func TestCopyFailureLeavesNothing(t *testing.T) {
 		t.Errorf("the source has %v, want %v", got, want)
 	}
 }
+
+func TestDiscardedCopyIsMadeAgain(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	if err := recordscopy.Discard(to); err != nil {
+		t.Fatalf("Discard without a copy: %v", err)
+	}
+	for _, title := range []string{"old", "new"} {
+		write(t, filepath.Join(from, "goals", "g1", "goal.json"), title)
+		if _, err := recordscopy.Copy(from, to, names); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(filepath.Join(to, recordscopy.Dir, "goals", "g1", "goal.json")); err != nil || string(data) != title {
+			t.Errorf("the copied goal = %q, %v, want %q", data, err, title)
+		}
+		if err := recordscopy.Discard(to); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(to, recordscopy.Dir)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Stat after Discard = %v, want it gone", err)
+		}
+	}
+}

@@ -76,6 +76,15 @@ func Copy(from, to string, names []string) (_ []Count, err error) {
 	return counts, atomicfile.SyncDir(to)
 }
 
+// Discard は、to の下の Dir を、使わないコピーにする。次の Copy が消す。Dir がなければ、何もしない。
+func Discard(to string) error {
+	final := filepath.Join(to, Dir)
+	if err := os.Rename(final, filepath.Join(to, copying+"discarded")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("discard the copied records: %w", err)
+	}
+	return nil
+}
+
 // removeLeftovers は、前のコピーが途中で落ちて残したディレクトリを消す。
 func removeLeftovers(to string) error {
 	entries, err := os.ReadDir(to)

@@ -155,14 +155,20 @@ func copyRecordsOnce(ctx context.Context, c recordsChoice, env recordsEnvironmen
 	}
 	shared := domain.Mount{Volume: sharedVolume(box), Path: sharedDir, ReadOnly: true}
 	report, err := env.Run(ctx, set, container.Task{
+		Name:    copyRecordsCommand,
 		Image:   box.Image,
 		Mounts:  []domain.Mount{shared},
 		HostDir: container.HostDir{Source: c.dir, Path: recordsMount, Writable: true},
 		Command: []string{kaidokuBinary, copyRecordsCommand, "-from", path.Join(sharedDir, backendBox), "-to", recordsMount},
 	})
 	if err != nil {
-		// ctx が切れていても、止めたバックエンドは動かし直す。
-		return errors.Join(fmt.Errorf("記録を %s にコピーできませんでした。保存先は変えず、いままでの記録をそのまま使います: %w", c.dir, err), resume(context.WithoutCancel(ctx)))
+		// 途中で止めるのと同時にコピーが終わっていても、次の up が古い記録を使わないように、コピー先を使えなくする。ctx が切れていても、
+		// 止めたバックエンドは動かし直す。
+		return errors.Join(
+			fmt.Errorf("記録を %s にコピーできませんでした。保存先は変えず、いままでの記録をそのまま使います: %w", c.dir, err),
+			recordscopy.Discard(c.dir),
+			resume(context.WithoutCancel(ctx)),
+		)
 	}
 	out.Write(report)
 	return nil

@@ -9,11 +9,13 @@ package main
 // KAIDOKU_DOCKER は docker の CLI のパス。なければ skip する。組の名前を変えるので、ふだんの kaidoku のコンテナとボリュームには触らない。
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/agent/agentrpc"
 	componentbuiltin "github.com/sraku2159/k8s_source_reading_tool/internal/adapter/componentcatalog/builtin"
@@ -116,6 +118,31 @@ func TestPrepareRecordsWithDocker(t *testing.T) {
 	}
 	if got := running(); got != "true" {
 		t.Errorf("the backend is running = %s after the failure, want true", got)
+	}
+
+	// 途中で取り消すと、コンテナを残さずに戻る。
+	ctx, cancel := context.WithCancel(t.Context())
+	task := set.Name + "-waiting"
+	stopped := make(chan error, 1)
+	go func() {
+		_, err := env.Run(ctx, set, container.Task{Name: "waiting", Image: image, HostDir: container.HostDir{Source: mac, Path: recordsMount}, Command: []string{"/wait"}})
+		stopped <- err
+	}()
+	names := func() string {
+		return run(docker, nil, "container", "ls", "--all", "--filter", "name="+task, "--format", "{{.State}}")
+	}
+	for deadline := time.Now().Add(time.Minute); names() != "running"; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("the task container did not start: %v", <-stopped)
+		}
+	}
+	cancel()
+	if err := <-stopped; err == nil {
+		t.Error("the canceled task succeeded, want an error")
+	}
+	if got := names(); got != "" {
+		t.Errorf("the task container is %s after the cancel, want it removed", got)
 	}
 
 	// コピーできないものをなくして、もう一度。

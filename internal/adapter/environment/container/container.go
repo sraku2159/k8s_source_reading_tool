@@ -359,6 +359,8 @@ func (e *Environment) ensureVolume(ctx context.Context, set domain.BoxSet, volum
 
 // Task は、コンテナを1つ作って動かし、終わったら消す仕事。ネットワークにはつながない。
 type Task struct {
+	// Name は、コンテナの名前。組の中で、コンテナの名前と重ならないものにする。
+	Name  string
 	Image string
 	// Mounts は、組のボリュームの置き方。まだなければ作る。
 	Mounts []domain.Mount
@@ -368,21 +370,37 @@ type Task struct {
 }
 
 // Run は、組 set のボリュームを使う仕事 t を動かし、標準出力を返す。失敗したら、標準エラーの中身を含むエラーを返す。
+// ctx が切れても、失敗しても、コンテナを消してから戻る（docker の CLI を止めるだけでは、コンテナは動き続けるため）。前の Run が途中で
+// 落ちて残したコンテナがあれば、先に消す。
 func (e *Environment) Run(ctx context.Context, set domain.BoxSet, t Task) ([]byte, error) {
-	if t.Image == "" || strings.HasPrefix(t.Image, "-") {
-		return nil, fmt.Errorf("container: task has image %q: %w", t.Image, domain.ErrInvalidArgument)
+	if t.Name == "" || t.Image == "" || strings.HasPrefix(t.Image, "-") {
+		return nil, fmt.Errorf("container: task has name %q and image %q: %w", t.Name, t.Image, domain.ErrInvalidArgument)
 	}
 	if err := t.HostDir.validate(); err != nil {
 		return nil, err
 	}
-	args := []string{"container", "run", "--rm", "--network", "none", "--label", labelSet + "=" + set.Name, "--mount", t.HostDir.mountOption()}
+	name := containerName(set, domain.Box{Name: t.Name})
+	remove := func(ctx context.Context) error {
+		if _, err := e.run(ctx, "container", "rm", "--force", name); err != nil && !notFound(err) {
+			return err
+		}
+		return nil
+	}
+	if err := remove(ctx); err != nil {
+		return nil, err
+	}
+	args := []string{"container", "run", "--rm", "--name", name, "--network", "none", "--label", labelSet + "=" + set.Name, "--mount", t.HostDir.mountOption()}
 	for _, m := range t.Mounts {
 		if err := e.ensureVolume(ctx, set, m.Volume); err != nil {
 			return nil, err
 		}
 		args = append(args, "--volume", volumeSpec(set, m))
 	}
-	return e.run(ctx, append(append(args, t.Image), t.Command...)...)
+	out, err := e.run(ctx, append(append(args, t.Image), t.Command...)...)
+	if err != nil {
+		return nil, errors.Join(err, remove(context.WithoutCancel(ctx)))
+	}
+	return out, nil
 }
 
 // Pause は、組 set のコンテナ box が動いていれば止め、もう一度動かす関数を返す。コンテナがないか、止まっていれば何もせず、返す関数も
