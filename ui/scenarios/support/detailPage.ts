@@ -24,7 +24,7 @@ export const locationInput = (scope: Locator) => scope.getByRole("textbox", { na
 export async function setBreakpoint(page: Page, component: string, location: string): Promise<void> {
   await page.goto("/breakpoints");
   // 置くフォームはモーダルの中にある（#526）。
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   const select = componentSelect(form);
   await expect(select.locator("option", { hasText: component })).toHaveCount(1);

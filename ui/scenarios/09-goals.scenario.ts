@@ -319,7 +319,7 @@ test("[207] 下書きで置き換える前に確かめ、下書きを捨てる",
 
 /** 横のパネルの「ブレークポイント」タブで、component の fn にブレークポイントを置く。 */
 async function placeBreakpoint(page: Page, component: string, fn: string): Promise<void> {
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   await componentSelect(form).selectOption(component);
   await locationInput(form).fill(fn);
@@ -465,7 +465,7 @@ test("[199] 置けなかったブレークポイントの理由を出し、外�
   await expect(page.getByText("ブレークポイントはまだありません")).toBeVisible();
 
   // 画面から置こうとしたときも、日本語の理由を出す。
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await componentSelect(dialog).selectOption(kcm);
   await locationInput(dialog).fill(missing);

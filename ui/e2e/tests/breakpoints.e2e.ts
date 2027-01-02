@@ -4,7 +4,7 @@ import { collectErrors, openAt } from "./support";
 
 /** 「ブレークポイントを置く」を押してモーダルを開き、その中のフォームを返す。 */
 async function openForm(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   await expect(form).toBeVisible();
   return form;

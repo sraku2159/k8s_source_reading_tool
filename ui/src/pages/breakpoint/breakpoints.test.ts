@@ -148,6 +148,17 @@ describe("reduceBreakpoints", () => {
     expect(shown(s)).toEqual({ list: "failed", stops: ["etcd 1"] });
   });
 
+  it("adds what this page placed, and drops what it cleared", () => {
+    const s = run(
+      { type: "asked" },
+      loaded([bp("b1", "set")], []),
+      { type: "placed", breakpoint: bp("b2", "pending") },
+      { type: "placed", breakpoint: bp("b2", "set") },
+      { type: "cleared", id: "b1" },
+    );
+    expect(shown(s).list).toEqual(["b2 set"]);
+  });
+
   // 一覧を頼んだあとに起きることの並び。バックエンドは、このどこか（made）の時点の一覧を作り、応答はイベントとは別に、
   // どこか（at）で届く。どの組み合わせでも、すべて届いたときには、バックエンドの最後の状態と同じになる。
   const events: BreakpointEvent[] = [

@@ -6,7 +6,8 @@ import { splitLines, tokenize } from "../pages/source/source";
  * vi.mock で read/MonacoSourceView と差し替える。識別子をボタンにし、押すとカーソルを置いたとき（onSelect）の、
  * Ctrl か Cmd を押しながら押すと定義へ飛ぶクリック（onDefinition）の呼び出しをまねる。書き換えられるときは、
  * 書き換え（onChange）をまねる入力フィールドも出す。色を付ける行（changes）は、行の並びとは別の並びに出す。渡された語の
- * 種類（tokenSpans）の数は、行の並びの data-tokens に出す（渡されていなければ none）。
+ * 種類（tokenSpans）の数は、行の並びの data-tokens に出す（渡されていなければ none）。行ごとに、行番号の左を押したこと
+ * （onToggleBreakpoint）をまねるボタンを置き、ブレークポイント（breakpoints）の種類を data-breakpoint に出す。
  */
 export function FakeSourceView({
   path,
@@ -19,6 +20,8 @@ export function FakeSourceView({
   onChange,
   onSelect,
   onDefinition,
+  breakpoints,
+  onToggleBreakpoint,
 }: SourceViewProps) {
   return (
     <>
@@ -44,6 +47,12 @@ export function FakeSourceView({
           const n = i + 1;
           return (
             <li key={n} aria-label={`${n} 行目`} aria-current={n === line ? "true" : undefined}>
+              <button
+                type="button"
+                aria-label={`${n} 行目の行番号の左`}
+                data-breakpoint={breakpoints.find((b) => b.line === n)?.kind ?? "none"}
+                onClick={() => onToggleBreakpoint(n)}
+              />
               {tokenize(text).map((t, j) =>
                 t.kind === "text" ? (
                   <span key={j}>{t.text}</span>

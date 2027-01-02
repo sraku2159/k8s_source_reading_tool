@@ -82,7 +82,7 @@ test("[37][212][223][69][35][36][40][149] 停止しているあいだの案内�
 
   // 動いていないコンポーネントは、ブレークポイントを置くフォームで案内を出す。
   await page.goto("/breakpoints");
-  await page.getByRole("button", { name: "ブレークポイントを置く" }).click();
+  await page.getByRole("button", { name: "ブレークポイントを置く", exact: true }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "ブレークポイントを置く" });
   await componentSelect(form).selectOption(kcm);
   await expect(form.getByRole("note", { name: "動いていないコンポーネントの案内" })).toContainText(kcm);

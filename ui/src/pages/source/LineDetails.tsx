@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { FeatureGate, GetLineInfoResponse, KEP, TraceSource } from "../../gen/ui/v1/ui_pb";
 import { Loading } from "../../ui/Loading";
+import { LineBreakpointButton } from "../breakpoint/LineBreakpointNotes";
+import type { LineBreakpoints } from "../breakpoint/useLineBreakpoints";
 import { probeLineLink } from "../probes/probes";
 import { describeGate, kepName, mergedDay, pullRequestName } from "./lineDetailLabels";
 import { useLineDetails, type Part } from "./useLineDetails";
@@ -10,7 +12,8 @@ import { FailureAlert } from "../../ui/FailureAlert";
 
 /**
  * ソースコードで選んだ行の周辺情報。その行で判定している feature gate（参照先でのデフォルト値、ステージ、KEP）と、
- * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行を観測する箇所に足すページへのリンクも出す。
+ * その行を変更した PR の履歴（PR に書かれた KEP つき）を出す。その行にブレークポイントを置く・外すボタンと、その行を観測する箇所に
+ * 足すページへのリンクも出す。
  * traceSource（OpenSourceResponse.trace_source）が最後のビルドと違うソースなら、観測する箇所に足すときに行番号が合わないことを
  * 書く。行ごとに key で作り直す。
  */
@@ -19,17 +22,20 @@ export function LineDetails({
   path,
   line,
   traceSource,
+  breakpoints,
 }: {
   component: string;
   path: string;
   line: number;
   traceSource?: TraceSource;
+  breakpoints: LineBreakpoints;
 }) {
   const { info, gates } = useLineDetails(component, path, line);
   return (
     <Paper component="section" aria-label={`${line} 行目について`} withBorder p="sm" radius="sm">
       <Stack gap="xs">
         <Title order={4}>{line} 行目について</Title>
+        <LineBreakpointButton breakpoints={breakpoints} line={line} />
         <Text size="sm">
           <Anchor component={Link} to={probeLineLink(component, path, line)} inherit>
             この行を観測する箇所に足す

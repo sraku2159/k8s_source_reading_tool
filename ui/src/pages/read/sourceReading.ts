@@ -160,6 +160,8 @@ export function sourceEditorOptions(
     ariaLabel: `${path} のソース`,
     automaticLayout: true,
     minimap: { enabled: false },
+    // 行番号の左に、ブレークポイントを出す場所を空ける。
+    glyphMargin: true,
     scrollBeyondLastLine: false,
     // 今の行の色と紛れないよう、カーソルの行は行番号のところだけに色を付ける。
     renderLineHighlight: "gutter",

@@ -8,10 +8,13 @@ import {
   deleteDeployments,
   deleteSnapshots,
   firstStepOf,
+  lineBreakpointIds,
   releaseBreakpoints,
+  releaseLineBreakpoints,
   snapshotWhileSubmitting,
   stepUrl,
   submitAndWait,
+  syncDeploymentFile,
   syncDeploymentFn,
   waitNoRecording,
   withDetailedFunction,
@@ -19,6 +22,7 @@ import {
 import { componentSelect, openFinishedTrace, setBreakpoint, snapshotItem } from "./support/detailPage";
 import { cleanupKubeconfig } from "./support/kubectl";
 import { collectErrors, testName } from "./support/page";
+import { codeUrl, sourceLine, sourcePane } from "./support/source";
 import { getTrace } from "./support/trace";
 import { rpc } from "./support/rpc";
 
@@ -208,6 +212,47 @@ test("[214] 観測する箇所と同じ行にブレークポイントを置く�
       }
     }
     await releaseBreakpoints(request, kcm, "");
+    await waitRunning(request);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("ソースコードのページの行番号の左を、キーボードだけで操作してブレークポイントを置いて外す", async ({
+  page,
+  request,
+}) => {
+  const errors = collectErrors(page);
+  const first = await submitAndWait(request, newName("gutter-keys"));
+  const line = Number((await framePlaceOf(request, first.id, "kcm-deployment-sync", ".syncDeployment")).line);
+  await page.goto(codeUrl(kcm, syncDeploymentFile, line));
+  const pane = sourcePane(page);
+  const gutter = (n: number) =>
+    sourceLine(pane, n).getByRole("button", { name: /行目(に|の)ブレークポイントを(置く|外す)$/ });
+  const notes = pane.getByRole("group", { name: "行番号の左のブレークポイント" });
+  try {
+    // 置いたものの一覧を読み終えるまでは、押しても何もしない。
+    await expect(notes).toContainText("行番号の左を押すと");
+    // 関数の宣言のすぐ上はコメントの行なので、置かずに理由を出す。
+    await gutter(line).focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(gutter(line - 1)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(notes.getByRole("status")).toContainText("空行とコメントの行には、ブレークポイントを置けません。");
+    expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toEqual([]);
+
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(gutter(line + 1)).toHaveAttribute("aria-pressed", "true");
+    await expect(notes.getByRole("status")).toContainText(`${line + 1} 行目: ブレークポイントがあります。`);
+    expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toHaveLength(1);
+
+    await page.keyboard.press("Enter");
+    await expect(notes.getByRole("status")).toContainText("ブレークポイントを外しました");
+    await expect(gutter(line + 1)).toHaveAttribute("aria-pressed", "false");
+    expect(await lineBreakpointIds(request, kcm, syncDeploymentFile)).toEqual([]);
+  } finally {
+    await releaseLineBreakpoints(request, kcm, syncDeploymentFile);
     await waitRunning(request);
   }
   expect(errors).toEqual([]);

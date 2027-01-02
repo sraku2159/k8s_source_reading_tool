@@ -9,6 +9,9 @@ import type { SyntaxKind } from "../../ui/syntax";
 import { fontSizePreference } from "./fontSize";
 import { outsideRepositoryNote, rangeAround, widen, type LineRange } from "./source";
 import { coloredTokens, spansByLine } from "./sourceTokens";
+import { LineBreakpointNotes } from "../breakpoint/LineBreakpointNotes";
+import { useLineBreakpoints } from "../breakpoint/useLineBreakpoints";
+import { BreakpointGutter } from "./BreakpointGutter";
 import { Loading } from "../../ui/Loading";
 import { LineDetails } from "./LineDetails";
 import { SourceHeading } from "./SourceHeading";
@@ -29,8 +32,9 @@ interface SourceLocation {
 /**
  * スタックのフレームから開くソースコード。component を最後にビルドした参照先（トレースの中では、記録したときのもの）の file を、line を中心に出す。
  * 識別子を選ぶと、定義へジャンプでき、実装と呼び出し元の一覧を出せる。定義や実装を開いたら「戻る」で前の位置に
- * 戻れる。その行の permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。文字の大きさを
- * 変えられ、ペインを画面いっぱいに広げられる。
+ * 戻れる。行番号の左を押すと、その行に component のブレークポイントを置き、もう一度押すと外す。その行の
+ * permalink を開いたりコピーしたりできる。選んだ行（はじめは開いた行）の周辺情報も出す。文字の大きさを変えられ、
+ * ペインを画面いっぱいに広げられる。
  */
 export function SourcePane({ component, file, line }: { component: string; file: string; line: number }) {
   const [history, setHistory] = useState<SourceLocation[]>([{ file, line }]);
@@ -108,6 +112,9 @@ function SourceBody({
   const { nav, find, reset } = useSourceNavigation(component, page.path, onOpen, blocked);
   const tokens = useSourceTokens(component, page.path, page.edit, blocked);
   const tokensNote = sourceTokensNote(tokens);
+  const breakpoints = useLineBreakpoints(component, page, page.content);
+  // 行番号の左のうち、Tab で移れる行。上下の矢印キーで動かす。
+  const [gutterLine, setGutterLine] = useState(target);
   const byLine = useMemo(() => spansByLine(tokens.state === "loaded" ? tokens.spans : []), [tokens]);
 
   // 周辺情報を出す行。識別子を選んだらその行、まだなら開いた行。
@@ -133,6 +140,7 @@ function SourceBody({
       {range.first > 1 ? (
         <WidenButton onClick={() => setRange((r) => widen(r, lines.length, "before"))}>前の行を出す</WidenButton>
       ) : null}
+      <LineBreakpointNotes breakpoints={breakpoints} keys="list" />
       <Paper bg="var(--mantine-color-neutral-light)" radius="sm" style={{ overflowX: "auto" }}>
         <Text
           component="ol"
@@ -142,7 +150,8 @@ function SourceBody({
           fz={fontSize}
           lh={1.6}
           my={4}
-          style={{ whiteSpace: "pre", paddingLeft: "7ch", width: "max-content", minWidth: "100%" }}
+          className="kaidoku-source-lines"
+          style={{ whiteSpace: "pre", width: "max-content", minWidth: "100%" }}
         >
           {shown.map((text, i) => {
             const n = range.first + i;
@@ -152,8 +161,18 @@ function SourceBody({
                 ref={n === detailLine ? detailRow : undefined}
                 aria-label={`${n} 行目`}
                 aria-current={n === target ? "true" : undefined}
-                style={n === target ? { background: "var(--mantine-color-highlight-light)" } : undefined}
+                style={{
+                  position: "relative",
+                  background: n === target ? "var(--mantine-color-highlight-light)" : undefined,
+                }}
               >
+                <BreakpointGutter
+                  line={n}
+                  mark={breakpoints.marks.find((m) => m.line === n)}
+                  tabbable={n === gutterLine}
+                  onToggle={breakpoints.toggle}
+                  onFocusLine={setGutterLine}
+                />
                 {coloredTokens(text, byLine.get(n) ?? []).map((t, j) =>
                   t.kind === "text" ? (
                     <span key={j} style={syntaxStyle(t.color)}>
@@ -204,6 +223,7 @@ function SourceBody({
         path={page.path}
         line={detailLine}
         traceSource={page.traceSource}
+        breakpoints={breakpoints}
       />
     </>
   );
