@@ -23,6 +23,7 @@ import {
   type WatchEventsResponse,
 } from "../gen/ui/v1/ui_pb";
 import { ReleaseService } from "../gen/ui/v1/release_pb";
+import { ToolSettingsService } from "../gen/ui/v1/settings_pb";
 
 /** フェイクのサーバーの実装。書かなかった RPC は空の応答を返す。 */
 export interface FakeServices {
@@ -39,6 +40,7 @@ export interface FakeServices {
   features?: Partial<ServiceImpl<typeof FeatureService>>;
   releases?: Partial<ServiceImpl<typeof ReleaseService>>;
   disk?: Partial<ServiceImpl<typeof DiskService>>;
+  toolSettings?: Partial<ServiceImpl<typeof ToolSettingsService>>;
   goals?: Partial<ServiceImpl<typeof GoalService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
@@ -130,6 +132,12 @@ const emptyDisk: ServiceImpl<typeof DiskService> = {
   removeDiskVersions: () => ({}),
 };
 
+const emptyToolSettings: ServiceImpl<typeof ToolSettingsService> = {
+  getToolSettings: () => ({}),
+  previewTraceRetention: () => ({}),
+  setTraceRetention: () => ({}),
+};
+
 const emptySources: ServiceImpl<typeof SourceService> = {
   openSource: () => ({}),
   listSourceDir: () => ({}),
@@ -211,6 +219,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(FeatureService, { ...emptyFeatures, ...services.features });
     service(ReleaseService, { ...emptyReleases, ...services.releases });
     service(DiskService, { ...emptyDisk, ...services.disk });
+    service(ToolSettingsService, { ...emptyToolSettings, ...services.toolSettings });
     service(GoalService, { ...emptyGoals, ...services.goals });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });

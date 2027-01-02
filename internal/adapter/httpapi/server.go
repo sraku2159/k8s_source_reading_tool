@@ -87,6 +87,8 @@ type Config struct {
 	Releases Releases
 	// Disk は、ディスクの使用量の一覧と、ビルドの前の空きの見込み。nil なら failed_precondition を返す。
 	Disk Disk
+	// ToolSettings は、ツール全体の設定。
+	ToolSettings ToolSettingsConfig
 	// Events は、イベントの配信。
 	Events EventConfig
 	// UI はビルドした UI のファイル。index.html がなければ、UI を開いたときにビルドが要ることを知らせる。
@@ -237,6 +239,7 @@ func (s *Server) services(cfg Config) http.Handler {
 	api.Handle(uiv1connect.NewFeatureServiceHandler(featureService{cfg: cfg.Features}, limit))
 	api.Handle(uiv1connect.NewReleaseServiceHandler(releaseService{releases: cfg.Releases}, limit))
 	api.Handle(uiv1connect.NewDiskServiceHandler(diskService{disk: cfg.Disk}, limit))
+	api.Handle(uiv1connect.NewToolSettingsServiceHandler(toolSettingsService{cfg: cfg.ToolSettings}, limit))
 	api.Handle(uiv1connect.NewGoalServiceHandler(goalService{cfg: cfg.Goals}, limit))
 	api.Handle(uiv1connect.NewEventServiceHandler(cfg.Events.Handler, limit))
 	api.Handle("/", http.NotFoundHandler())

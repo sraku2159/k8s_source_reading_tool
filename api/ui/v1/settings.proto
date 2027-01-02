@@ -1,0 +1,95 @@
+// ツール全体の設定（docs/decisions/0040-tool-settings.md）。コンポーネントの設定値（ui.proto の GetComponentSettings）とは別のもの。
+// 話し方とエラーの返し方は ui.proto と同じ。
+syntax = "proto3";
+
+package kaidoku.ui.v1;
+
+import "google/protobuf/duration.proto";
+import "ui/v1/ui.proto";
+
+// ToolSettingsService は、ツール全体の設定を見ることと、変えること。
+service ToolSettingsService {
+  // GetToolSettings は、いま使っている設定と、その値をどこから決めたかを返す。
+  rpc GetToolSettings(GetToolSettingsRequest) returns (GetToolSettingsResponse);
+  // PreviewTraceRetention は、トレースを残す時間を変えると、どのトレースが消えるかを返す（usecase.TraceRetention.PreviewAfter）。何も
+  // 変えない。すべてのトレースの要約を読むので、トレースの数と大きさに応じて時間がかかる。範囲の外の時間は invalid_argument を返す。
+  rpc PreviewTraceRetention(PreviewTraceRetentionRequest) returns (PreviewTraceRetentionResponse);
+  // SetTraceRetention は、トレースを残す時間を変えて残し、期限を過ぎたトレースをすぐに消す（usecase.TraceRetention.ChangeAfter）。
+  // confirmed_trace_ids にないトレースも消えるようになっていたら、何も変えずに aborted を返すので、PreviewTraceRetention からやり直す。
+  // 読めないトレースかゴールがあるときに、いまより短い時間に変えようとしても、何も変えずに aborted を返す。消えるトレースを先に
+  // 確かめられないため。
+  // 起動オプションで決まっているときは failed_precondition を、範囲の外の時間は invalid_argument を返す。
+  rpc SetTraceRetention(SetTraceRetentionRequest) returns (SetTraceRetentionResponse);
+}
+
+message GetToolSettingsRequest {}
+message GetToolSettingsResponse {
+  TraceRetentionSetting trace_retention = 1;
+}
+
+// TraceRetentionSetting は、使わなくなったバージョンのトレースを残す時間の設定（usecase.TraceRetentionSetting）。
+message TraceRetentionSetting {
+  // after は、いま使っている時間。
+  google.protobuf.Duration after = 1;
+  TraceRetentionSource source = 2;
+  // saved は、画面で保存した時間。保存していないか、読めなければ載せない。source が OPTION なら、使っていない値。
+  google.protobuf.Duration saved = 3;
+  // problem は、保存した時間を読めない理由。読めていれば空。
+  string problem = 4;
+  // default_after は、どこでも指定しなければ使う時間。
+  google.protobuf.Duration default_after = 5;
+  // min と max は、保存できる時間の範囲（両端を含む）。
+  google.protobuf.Duration min = 6;
+  google.protobuf.Duration max = 7;
+}
+
+// TraceRetentionSource は、トレースを残す時間を、どこの値で決めたか。
+enum TraceRetentionSource {
+  // 知らせない。サーバーは返さない。
+  TRACE_RETENTION_SOURCE_UNSPECIFIED = 0;
+  // DEFAULT は、どこでも指定していないこと。
+  TRACE_RETENTION_SOURCE_DEFAULT = 1;
+  // SAVED は、画面で保存した値を使っていること。
+  TRACE_RETENTION_SOURCE_SAVED = 2;
+  // OPTION は、起動オプション（-trace-retention）の値を使っていること。画面からは変えられない。
+  TRACE_RETENTION_SOURCE_OPTION = 3;
+  // UNREADABLE は、保存した値を読めないこと。短くしすぎてトレースを消さないように、max を使っている。保存し直すと直る。
+  TRACE_RETENTION_SOURCE_UNREADABLE = 4;
+}
+
+message PreviewTraceRetentionRequest {
+  // after は、変えたあとの時間。載せなければ、保存した値をやめてデフォルトに戻すときの見込みを返す。
+  google.protobuf.Duration after = 1;
+}
+message PreviewTraceRetentionResponse {
+  // after は、変えたあとに使う時間。
+  google.protobuf.Duration after = 1;
+  // expired は、変えるとすぐに消えるトレース。送信した時刻の新しいものから。
+  repeated TraceSummary expired = 2;
+  // pending_count は、使わなくなったバージョンのトレースのうち、まだ期限の前のものの数。期限を過ぎると消える。
+  int32 pending_count = 3;
+  // linked_count は、使わなくなったバージョンのトレースのうち、ゴールに結んであるので消えないものの数。
+  int32 linked_count = 4;
+  // unreadable は、読めないトレースとゴール。1つでもあれば、それがなくなるまで、どのトレースも消えない（ほかの項目は空）。
+  repeated Unreadable unreadable = 5;
+}
+
+message SetTraceRetentionRequest {
+  // after は、変えたあとの時間。載せなければ、保存した値をやめてデフォルトに戻す。
+  google.protobuf.Duration after = 1;
+  // confirmed_trace_ids は、消えることを読み手が確かめたトレース（PreviewTraceRetentionResponse.expired の id）。
+  repeated string confirmed_trace_ids = 2;
+}
+message SetTraceRetentionResponse {
+  // deleted_trace_ids は、消したトレース。
+  repeated string deleted_trace_ids = 1;
+  // failed は、消せなかったトレース。残っているので、次に記録を終えたときか、バックエンドを起動したときに、もう一度消す。
+  repeated FailedTraceDeletion failed = 2;
+}
+
+// FailedTraceDeletion は、消せなかったトレース1本。
+message FailedTraceDeletion {
+  string trace_id = 1;
+  // error は、消せなかった理由。
+  string error = 2;
+}

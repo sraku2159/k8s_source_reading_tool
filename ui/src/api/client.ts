@@ -17,6 +17,7 @@ import {
   TraceService,
 } from "../gen/ui/v1/ui_pb";
 import { ReleaseService } from "../gen/ui/v1/release_pb";
+import { ToolSettingsService } from "../gen/ui/v1/settings_pb";
 
 /** API を置くパスの頭（internal/adapter/httpapi の APIPrefix）。UI と同じオリジンなので、パスだけでよい。 */
 export const apiBaseUrl = "/api";
@@ -111,6 +112,13 @@ export type ReleaseClient = Client<typeof ReleaseService>;
 
 export function createReleaseClient(transport: Transport): ReleaseClient {
   return createClient(ReleaseService, transport);
+}
+
+/** ツール全体の設定（api/ui/v1 の ToolSettingsService）。 */
+export type ToolSettingsClient = Client<typeof ToolSettingsService>;
+
+export function createToolSettingsClient(transport: Transport): ToolSettingsClient {
+  return createClient(ToolSettingsService, transport);
 }
 
 export function createSourceClient(transport: Transport): SourceClient {
