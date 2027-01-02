@@ -9,6 +9,7 @@ import {
   EventService,
   FeatureService,
   GoalService,
+  NoteService,
   ObjectService,
   ProbeService,
   SourceEditService,
@@ -122,6 +123,13 @@ export type SourceEditClient = Client<typeof SourceEditService>;
 
 export function createSourceEditClient(transport: Transport): SourceEditClient {
   return createClient(SourceEditService, transport);
+}
+
+/** メモ（api/ui/v1 の NoteService）。作る、一覧、書き換える、消す。 */
+export type NoteClient = Client<typeof NoteService>;
+
+export function createNoteClient(transport: Transport): NoteClient {
+  return createClient(NoteService, transport);
 }
 
 /** ゴール（api/ui/v1 の GoalService）。作る、一覧、読む、書き換える、消す、開く（今のゴールにする）、やめる、今のゴール。 */

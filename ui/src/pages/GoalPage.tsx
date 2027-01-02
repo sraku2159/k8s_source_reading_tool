@@ -26,6 +26,7 @@ import {
   type SubgoalEdit,
 } from "./goal/goals";
 import { GoalEditVersions } from "./goal/GoalEditVersions";
+import { GoalNotes } from "./goal/GoalNotes";
 import { GoalProgress } from "./goal/GoalProgress";
 import { GoalTraces } from "./goal/GoalTraces";
 import { SubgoalDraftTools } from "./goal/SubgoalDraftTools";
@@ -41,7 +42,7 @@ import { FailureAlert } from "../ui/FailureAlert";
 /**
  * ゴールのページ（docs/decisions/0023-goal-driven-reading.md の1）。開いただけでは、ブレークポイントと観測する箇所を
  * 替えない。「このゴールで読む」を押すと、このゴールのものに替わる（ReadingPanel）。ゴールの文、送る YAML、
- * メモ、サブゴール、結論を書き換えて保存できる。進み具合（GoalProgress）に、いましていることと次に押すボタンを出す。
+ * サブゴール、結論を書き換えて保存できる。メモは、フォームとは別に1件ずつ保存する（GoalNotes）。進み具合（GoalProgress）に、いましていることと次に押すボタンを出す。
  * 「このゴールの YAML を送る」から送るか、「記録を始める」を押すと、記録したトレースがこのゴールに入り、ゴールのトレースの
  * 一覧に出る（0031 の「トレースをゴールに結ぶ」）。記録済みのトレースも、その一覧から入れられる。
  * 横のパネルにブレークポイントとスナップショットのタブを出し、データを送る前やトレースを開く前にも使えるようにする。
@@ -87,6 +88,7 @@ function GoalView({ id }: { id: string }) {
                 onReload={reload}
                 recording={recording}
               />
+              <GoalNotes goal={goal.goal} />
               <GoalTraces
                 traceIds={goal.goal.traces}
                 recording={recordingTrace}
@@ -192,14 +194,17 @@ function GoalForm({ goal, save, onSave, onReload, recording }: GoalFormProps) {
               minRows={3}
               styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
             />
-            <Textarea
-              label="メモ"
-              description="Markdown で書けます。"
-              value={edits.note}
-              onChange={set("note")}
-              autosize
-              minRows={3}
-            />
+            {/* ゴールの中のメモは、起動のときに独立したメモにコピーする。できなかったゴールでは、ここで読めるように残す。 */}
+            {!goal.notesMoved && goal.note !== "" ? (
+              <Textarea
+                label="独立したメモにまだコピーしていないメモ"
+                description="Markdown で書けます。"
+                value={edits.note}
+                onChange={set("note")}
+                autosize
+                minRows={3}
+              />
+            ) : null}
             <SubgoalFields
               subgoals={edits.subgoals}
               firstSteps={firstSteps}

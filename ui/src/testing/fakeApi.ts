@@ -11,6 +11,7 @@ import {
   EventService,
   FeatureService,
   GoalService,
+  NoteService,
   ObjectService,
   ProbeService,
   SnapshotService,
@@ -40,6 +41,7 @@ export interface FakeServices {
   releases?: Partial<ServiceImpl<typeof ReleaseService>>;
   disk?: Partial<ServiceImpl<typeof DiskService>>;
   goals?: Partial<ServiceImpl<typeof GoalService>>;
+  notes?: Partial<ServiceImpl<typeof NoteService>>;
   watchEvents?: ServiceImpl<typeof EventService>["watchEvents"];
 }
 
@@ -167,6 +169,13 @@ const emptyGoals: ServiceImpl<typeof GoalService> = {
   getCurrentGoal: () => ({}),
 };
 
+const emptyNotes: ServiceImpl<typeof NoteService> = {
+  createNote: () => ({}),
+  listNotes: () => ({}),
+  updateNote: () => ({}),
+  deleteNote: () => ({}),
+};
+
 const heartbeat = (): WatchEventsResponse =>
   create(WatchEventsResponseSchema, { message: { case: "heartbeat", value: {} } });
 
@@ -212,6 +221,7 @@ export function createFakeTransport(services: FakeServices = {}): Transport {
     service(ReleaseService, { ...emptyReleases, ...services.releases });
     service(DiskService, { ...emptyDisk, ...services.disk });
     service(GoalService, { ...emptyGoals, ...services.goals });
+    service(NoteService, { ...emptyNotes, ...services.notes });
     service(EventService, { watchEvents: services.watchEvents ?? idleWatch });
   });
 }

@@ -38,7 +38,12 @@ function BlockView({
   switch (block.type) {
     case "heading":
       return (
-        <Text id={block.id} size={block.level <= 2 ? "md" : "sm"} fw={block.level <= 3 ? 700 : 600} mt="xs">
+        <Text
+          id={block.id || undefined}
+          size={block.level <= 2 ? "md" : "sm"}
+          fw={block.level <= 3 ? 700 : 600}
+          mt="xs"
+        >
           {inline(block.children)}
         </Text>
       );

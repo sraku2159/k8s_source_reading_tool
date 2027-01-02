@@ -290,6 +290,7 @@ func newApp(ctx context.Context, opts options, ln net.Listener, log *slog.Logger
 	if err != nil {
 		return nil, err
 	}
+	moveGoalNotes(ctx, shared.goals, log)
 	features, err := newFeatures(ctx, env, opts, parts, shared, log)
 	if err != nil {
 		return nil, err

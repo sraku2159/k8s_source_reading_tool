@@ -111,14 +111,14 @@ describe("GoalPage", () => {
     expect(await screen.findByRole("heading", { name: "Pod を増やすのはだれか" })).toBeTruthy();
     const save = screen.getByRole("button", { name: "保存する" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "controller が増やす" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "結論" }), { target: { value: "controller が増やす" } });
     fireEvent.click(save);
     expect(await screen.findByText("保存しました")).toBeTruthy();
     expect(fake.updated).toHaveLength(1);
-    expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", note: "controller が増やす", traces: ["t1"] });
+    expect(fake.updated[0]?.goal).toMatchObject({ id: "g1", conclusion: "controller が増やす", traces: ["t1"] });
     // 開いたときに読んだバージョンを添える。
     expect(fake.updated[0]?.revision).toBe("r-g1");
-    expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
+    expect((screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement).value).toBe("controller が増やす");
     expect(fake.opened).toEqual([]);
   });
 
@@ -379,11 +379,11 @@ describe("GoalPage", () => {
       });
       await screen.findByRole("heading", { name: "このゴールの進み具合" });
       expect(now()).toContain("処理を記録する");
-      fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "書きかけ" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "結論" }), { target: { value: "書きかけ" } });
       fireEvent.click(screen.getByRole("button", { name: "記録を始める" }));
       fireEvent.click(await screen.findByRole("button", { name: "記録を終える" }));
       await waitFor(() => expect(now()).toContain("トレースをサブゴールに分けて読む"));
-      expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("書きかけ");
+      expect((screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement).value).toBe("書きかけ");
       const list = await screen.findByRole("list", { name: "このゴールのトレース" });
       await waitFor(() => expect(within(list).getByRole("link").getAttribute("href")).toBe("/traces/t9"));
     });
@@ -441,14 +441,14 @@ describe("GoalPage", () => {
       const select = await screen.findByRole("combobox", { name: "記録済みのトレース" });
       // まだ入っていないものだけを、新しいものから出す。
       expect(Array.from((select as HTMLSelectElement).options, (o) => o.value)).toEqual(["t3", "t2"]);
-      fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "書きかけ" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "結論" }), { target: { value: "書きかけ" } });
       fireEvent.change(select, { target: { value: "t2" } });
       fireEvent.click(screen.getByRole("button", { name: "ゴールに入れる" }));
       const list = screen.getByRole("list", { name: "このゴールのトレース" });
       await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
       fireEvent.click(screen.getByRole("button", { name: "保存する" }));
       expect(await screen.findByText("保存しました")).toBeTruthy();
-      expect(fake.updated[0]?.goal).toMatchObject({ note: "書きかけ", traces: ["t1", "t2"] });
+      expect(fake.updated[0]?.goal).toMatchObject({ conclusion: "書きかけ", traces: ["t1", "t2"] });
     });
 
     it("tells why a trace could not be added", async () => {
@@ -718,7 +718,7 @@ describe("GoalPage", () => {
       },
       "/goals/g1",
     );
-    fireEvent.change(await screen.findByRole("textbox", { name: "メモ" }), { target: { value: "x" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "結論" }), { target: { value: "x" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     });
@@ -728,27 +728,27 @@ describe("GoalPage", () => {
   it("does not save over a save from another tab, keeps the edits, and reloads on request", async () => {
     const fake = createGoalCatalog([goal]);
     open(fake.service, "/goals/g1");
-    const note = await screen.findByRole("textbox", { name: "メモ" });
+    const conclusion = await screen.findByRole("textbox", { name: "結論" });
     // ほかのタブが先に保存する。
-    fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
-    fireEvent.change(note, { target: { value: "このタブのメモ" } });
+    fake.saveElsewhere("g1", { conclusion: "ほかのタブのメモ" });
+    fireEvent.change(conclusion, { target: { value: "このタブのメモ" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     });
     const notice = await screen.findByRole("alert", { name: "ほかのタブで保存されています" });
     expect(notice.textContent).toContain("保存していません");
-    expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("このタブのメモ");
+    expect((screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement).value).toBe("このタブのメモ");
     expect(fake.updated).toHaveLength(1);
 
     await act(async () => {
       fireEvent.click(within(notice).getByRole("button", { name: "読み直す" }));
     });
     await waitFor(() =>
-      expect((screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement).value).toBe("ほかのタブのメモ"),
+      expect((screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement).value).toBe("ほかのタブのメモ"),
     );
     expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "メモ" }), { target: { value: "読み直してから書いた" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "結論" }), { target: { value: "読み直してから書いた" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     });
@@ -773,9 +773,9 @@ describe("GoalPage", () => {
       return { ...fake, service, set: (next: typeof mode) => (mode = next) };
     }
 
-    const memo = () => screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement;
-    const saveMemo = async (value: string) => {
-      fireEvent.change(memo(), { target: { value } });
+    const conclusion = () => screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement;
+    const saveConclusion = async (value: string) => {
+      fireEvent.change(conclusion(), { target: { value } });
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "保存する" }));
       });
@@ -785,36 +785,36 @@ describe("GoalPage", () => {
     it("saves again without blaming another tab", async () => {
       const fake = unanswered();
       open(fake.service, "/goals/g1");
-      await screen.findByRole("textbox", { name: "メモ" });
+      await screen.findByRole("textbox", { name: "結論" });
       fake.set("lost");
-      await saveMemo("一回目");
+      await saveConclusion("一回目");
       expect(await screen.findByText(/ゴールの保存に失敗しました/)).toBeTruthy();
       // 2回目は保存先に届いていない。それでも、1回目に送った中身を覚えている。
       fake.set("down");
-      await saveMemo("二回目");
+      await saveConclusion("二回目");
       expect(await screen.findByText(/ゴールの保存に失敗しました/)).toBeTruthy();
 
       fake.set("up");
-      await saveMemo("三回目");
+      await saveConclusion("三回目");
       expect(await screen.findByText("保存しました")).toBeTruthy();
       expect(conflict()).toBeNull();
-      expect(memo().value).toBe("三回目");
-      expect(fake.updated.at(-1)?.goal?.note).toBe("三回目");
+      expect(conclusion().value).toBe("三回目");
+      expect(fake.updated.at(-1)?.goal?.conclusion).toBe("三回目");
     });
 
     it("still does not save over a save from another tab", async () => {
       const fake = unanswered();
       open(fake.service, "/goals/g1");
-      await screen.findByRole("textbox", { name: "メモ" });
+      await screen.findByRole("textbox", { name: "結論" });
       fake.set("lost");
-      await saveMemo("このタブの一回目");
+      await saveConclusion("このタブの一回目");
       await screen.findByText(/ゴールの保存に失敗しました/);
 
-      fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
+      fake.saveElsewhere("g1", { conclusion: "ほかのタブのメモ" });
       fake.set("up");
-      await saveMemo("このタブの二回目");
+      await saveConclusion("このタブの二回目");
       await waitFor(() => expect(conflict()).toBeTruthy());
-      expect(memo().value).toBe("このタブの二回目");
+      expect(conclusion().value).toBe("このタブの二回目");
       expect(fake.updated).toHaveLength(2);
     });
   });
@@ -841,9 +841,9 @@ describe("GoalPage", () => {
       return { ...fake, service, restore: () => (broken = false) };
     }
 
-    const memo = () => screen.getByRole("textbox", { name: "メモ" }) as HTMLTextAreaElement;
-    const saveMemo = async (value: string) => {
-      fireEvent.change(memo(), { target: { value } });
+    const conclusion = () => screen.getByRole("textbox", { name: "結論" }) as HTMLTextAreaElement;
+    const saveConclusion = async (value: string) => {
+      fireEvent.change(conclusion(), { target: { value } });
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "保存する" }));
       });
@@ -852,23 +852,23 @@ describe("GoalPage", () => {
     it("saves again without blaming another tab", async () => {
       const fake = unreadableAfterSave();
       open(fake.service, "/goals/g1");
-      await screen.findByRole("textbox", { name: "メモ" });
-      await saveMemo("一回目");
+      await screen.findByRole("textbox", { name: "結論" });
+      await saveConclusion("一回目");
       expect(await screen.findByText(/保存したゴールの読み直しに失敗しました/)).toBeTruthy();
-      expect(memo().value).toBe("一回目");
+      expect(conclusion().value).toBe("一回目");
 
       fake.restore();
-      await saveMemo("二回目");
+      await saveConclusion("二回目");
       expect(await screen.findByText("保存しました")).toBeTruthy();
       expect(screen.queryByRole("alert", { name: "ほかのタブで保存されています" })).toBeNull();
-      expect(fake.updated.at(-1)?.goal?.note).toBe("二回目");
+      expect(fake.updated.at(-1)?.goal?.conclusion).toBe("二回目");
     });
 
     it("shows the saved goal, with nothing left to save", async () => {
       const fake = unreadableAfterSave();
       open(fake.service, "/goals/g1");
       fireEvent.change(await screen.findByRole("textbox", { name: "ゴールの文" }), { target: { value: "新しい文" } });
-      await saveMemo("メモ");
+      await saveConclusion("メモ");
       await screen.findByText(/保存したゴールの読み直しに失敗しました/);
       expect(screen.getByRole("heading", { name: "新しい文" })).toBeTruthy();
       expect((screen.getByRole("button", { name: "保存する" }) as HTMLButtonElement).disabled).toBe(true);
@@ -877,19 +877,19 @@ describe("GoalPage", () => {
     it("still does not save over a save from another tab", async () => {
       const fake = unreadableAfterSave();
       open(fake.service, "/goals/g1");
-      await screen.findByRole("textbox", { name: "メモ" });
-      await saveMemo("このタブの一回目");
+      await screen.findByRole("textbox", { name: "結論" });
+      await saveConclusion("このタブの一回目");
       await screen.findByText(/保存したゴールの読み直しに失敗しました/);
 
-      fake.saveElsewhere("g1", { note: "ほかのタブのメモ" });
+      fake.saveElsewhere("g1", { conclusion: "ほかのタブのメモ" });
       fake.restore();
-      await saveMemo("このタブの二回目");
+      await saveConclusion("このタブの二回目");
       const notice = await screen.findByRole("alert", { name: "ほかのタブで保存されています" });
-      expect(memo().value).toBe("このタブの二回目");
+      expect(conclusion().value).toBe("このタブの二回目");
       await act(async () => {
         fireEvent.click(within(notice).getByRole("button", { name: "読み直す" }));
       });
-      await waitFor(() => expect(memo().value).toBe("ほかのタブのメモ"));
+      await waitFor(() => expect(conclusion().value).toBe("ほかのタブのメモ"));
     });
   });
 

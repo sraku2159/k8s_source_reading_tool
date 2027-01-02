@@ -10,6 +10,7 @@ import {
   createEventClient,
   createFeatureClient,
   createGoalClient,
+  createNoteClient,
   createObjectClient,
   createProbeClient,
   createReleaseClient,
@@ -24,6 +25,7 @@ import {
   type DiskClient,
   type FeatureClient,
   type GoalClient,
+  type NoteClient,
   type ObjectClient,
   type ProbeClient,
   type ReleaseClient,
@@ -51,6 +53,7 @@ export interface Api {
   sources: SourceClient;
   sourceEdits: SourceEditClient;
   goals: GoalClient;
+  notes: NoteClient;
   events: EventHub;
 }
 
@@ -81,6 +84,7 @@ export function ApiProvider({ transport, hubOptions, children }: ApiProviderProp
       sources: createSourceClient(transport),
       sourceEdits: createSourceEditClient(transport),
       goals: createGoalClient(transport),
+      notes: createNoteClient(transport),
       events: createEventHub(createEventClient(transport), hubOptions),
     }),
     [transport, hubOptions],

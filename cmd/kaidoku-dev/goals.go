@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"log/slog"
+
 	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/httpapi"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/port"
 	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
@@ -44,7 +47,7 @@ func newGoalAPI(opts options, shared sharedParts, breakpoints *usecase.Breakpoin
 	return out, nil
 }
 
-// newNotes は、登録された保存先からメモの操作（usecase.Notes）を組み立てる。
+// newNotes は登録された保存先からメモの操作（usecase.Notes）を組み立てる。
 func newNotes(env Env, opts options) (*usecase.Notes, error) {
 	store, err := noteStores.Select(env, opts.use)
 	if err != nil {
@@ -53,7 +56,19 @@ func newNotes(env Env, opts options) (*usecase.Notes, error) {
 	return usecase.NewNotes(store)
 }
 
-// newGoals は、登録された保存先からゴールの操作（usecase.Goals）を組み立てる。ゴールを消すと、notes のメモからそのゴールを外す。
+// moveGoalNotes はゴールの中に保存してあるメモを、独立したメモにコピーする（docs/decisions/0043-notes.md）。元の本文は残り、次の起動で
+// 続きからやり直すので、できなくても起動は続け、ログに書く。
+func moveGoalNotes(ctx context.Context, goals *usecase.Goals, log *slog.Logger) {
+	moved, err := goals.MoveNotes(ctx)
+	if moved > 0 {
+		log.InfoContext(ctx, "copied the notes in goals to separate notes", "notes", moved)
+	}
+	if err != nil {
+		log.WarnContext(ctx, "could not copy every note in goals; it will be tried again at the next start", "err", err)
+	}
+}
+
+// newGoals は登録された保存先からゴールの操作（usecase.Goals）を組み立てる。ゴールを消すと、notes のメモからそのゴールを外す。
 func newGoals(env Env, opts options, notes *usecase.Notes) (*usecase.Goals, error) {
 	store, err := goalStores.Select(env, opts.use)
 	if err != nil {
