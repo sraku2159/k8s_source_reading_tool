@@ -9,6 +9,7 @@ import { ActionError } from "../../ui/ActionError";
 import { UnrecordedAlert } from "../../cluster/UnrecordedAlert";
 import { isUnrecorded, useUnrecorded } from "../../cluster/useUnrecorded";
 import { RunningOperationNote } from "../../cluster/RunningOperationNote";
+import { useOperationLog } from "../../cluster/useOperationLog";
 import { useRunningOperation } from "../../cluster/useRunningOperation";
 import { LaunchMode, type ClusterProgress, type ComponentState } from "../../gen/ui/v1/ui_pb";
 import { startedPins, type ComponentPins } from "./componentPins";
@@ -23,6 +24,7 @@ import {
   type StartInput,
 } from "./kubernetesVersion";
 import { startedLaunchChoice, type LaunchChoice } from "./launchMode";
+import { OperationActivity } from "./OperationActivity";
 import { ProgressStatus } from "./ProgressStatus";
 import { PlannedVersionSkew } from "./PlannedVersionSkew";
 import { ReleaseNotice } from "./ReleaseNotice";
@@ -91,9 +93,10 @@ export function describeFailure(name: string, err: unknown): FailureNotice {
 
 /**
  * クラスタの起動、停止、データの初期化のボタンと、起動のし方（全体とコンポーネントごとのバージョン、最初から記録するか）の
- * 入力と、起動とデータの初期化の前の確認、手順の進み具合。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
+ * 入力と、起動とデータの初期化の前の確認、手順の進み具合と操作のログ。list はバージョンを選べるコンポーネントの一覧、clusterSources は最後の起動の
  * 参照先と渡し方と、デフォルトのバージョン、states はコンポーネントの今の状態。
- * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。イベントが欠けたら、実行中の手順は消す。
+ * 操作はすぐに返り、進み具合は cluster-progress のイベントで届くので、届いた最新の手順を出す。ページを開いてからまだ届いて
+ * いないか、イベントが欠けたら、操作のログ（useOperationLog）のいまの手順を出す。
  * バージョンの入力は、書き換えるまでは最後に起動したバージョンを出す。それを読めるまでは、入力も起動もできないようにする（空の入力を
  * 見てデフォルトで起動するつもりでも、読めたときに最後のバージョンに変わるため）。前に起動したバージョンが分からないとき
  * （forgotLastStart）は、入力が空のままでは起動できないようにする。
@@ -112,6 +115,7 @@ export function ClusterControls({
   const [failure, setFailure] = useState<FailureNotice>();
   const [progress, setProgress] = useState<ClusterProgress>();
   const { operation, reload: reloadOperation } = useRunningOperation();
+  const operationLog = useOperationLog(operation);
   const releases = useReleases();
   const { unrecorded, clear: clearUnrecorded } = useUnrecorded();
   const [typed, setTyped] = useState<string>();
@@ -128,9 +132,9 @@ export function ClusterControls({
       setProgress(p);
     }
   });
-  // 欠けたイベントに、この手順の終わりが入っていたかもしれない。続いていれば、次の手順のイベントでまた出る。操作が続いているかは
-  // RunningOperationNote に出る。
-  useDropped(() => setProgress((p) => (p?.status === "started" ? undefined : p)));
+  // 欠けたイベントに、この手順の終わりか次の手順の始まりが入っていたかもしれない。いまの手順は、操作のログから出す。失敗は、直し方を
+  // 読めるように残す。
+  useDropped(() => setProgress((p) => (p?.status === "failed" ? p : undefined)));
   const components = list.state === "loaded" ? list.components : [];
   const loading = clusterSources.state === "loading";
   const releaseSources = releases.list?.sources ?? [];
@@ -185,6 +189,8 @@ export function ClusterControls({
     setFailure(undefined);
     setConfirming({ op, input });
   };
+
+  const shownProgress = progress ?? operationLog.log?.step?.progress;
 
   return (
     <Paper component="section" aria-label="クラスタの操作" withBorder p="sm" radius="sm">
@@ -295,7 +301,8 @@ export function ClusterControls({
         />
         <RunningOperationNote operation={operation} blocked="クラスタの起動、停止、データの初期化は始められません" />
         {confirming ? null : <ActionError failure={failure} />}
-        {progress ? <ProgressStatus progress={progress} states={states} /> : null}
+        {shownProgress ? <ProgressStatus progress={shownProgress} states={states} /> : null}
+        <OperationActivity state={operationLog} />
         <UnrecordedAlert unrecorded={unrecorded} />
       </Stack>
     </Paper>

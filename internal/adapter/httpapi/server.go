@@ -131,6 +131,9 @@ type ClusterConfig struct {
 	Logs port.LogSource
 	// LogHeartbeat は、ログのストリームで空の応答を送る間隔。0 なら DefaultLogHeartbeat。
 	LogHeartbeat time.Duration
+	// OperationLog は、クラスタの操作のいまの手順とログ。Operations も、同じものに手順を記録する。nil なら新しく作る（操作の始まりと
+	// 終わりと失敗だけが入る）。
+	OperationLog *usecase.OperationLog
 }
 
 func (c ClusterConfig) check() error {
@@ -198,6 +201,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if s.cluster.LogHeartbeat <= 0 {
 		s.cluster.LogHeartbeat = DefaultLogHeartbeat
+	}
+	if s.cluster.OperationLog == nil {
+		s.cluster.OperationLog = usecase.NewOperationLog(time.Now)
 	}
 	if s.log == nil {
 		s.log = slog.Default()
@@ -404,9 +410,11 @@ func (s *Server) accept(op string, fn func(ctx context.Context) error) error {
 		return connect.NewError(connect.CodeAborted, errBusy)
 	}
 	s.pending.Add(1)
+	s.cluster.OperationLog.Begin(op)
 	go func() {
 		defer s.pending.Done()
 		defer s.op.Store(nil)
+		defer s.cluster.OperationLog.End()
 		if err := fn(s.ctx); err != nil {
 			s.log.Error("cluster operation failed", "op", op, "err", err)
 			s.reportFailure(op, err)
@@ -432,7 +440,9 @@ func (s *Server) operation() string {
 
 // reportFailure は、操作の失敗を、操作の名前の手順の失敗として UI に配信する。
 func (s *Server) reportFailure(op string, cause error) {
-	data, err := json.Marshal(usecase.FailedProgress(usecase.Step(op), "", cause))
+	failed := usecase.FailedProgress(usecase.Step(op), "", cause)
+	s.cluster.OperationLog.Step(failed)
+	data, err := json.Marshal(failed)
 	if err != nil {
 		return
 	}

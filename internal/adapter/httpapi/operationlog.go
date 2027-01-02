@@ -1,0 +1,57 @@
+package httpapi
+
+import (
+	"context"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	"github.com/sraku2159/k8s_source_reading_tool/internal/adapter/internal/commonproto"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/domain"
+	"github.com/sraku2159/k8s_source_reading_tool/internal/core/usecase"
+	uiv1 "github.com/sraku2159/k8s_source_reading_tool/internal/gen/ui/v1"
+)
+
+// GetOperationLog は uiv1connect.ClusterServiceHandler を満たす。
+func (s *Server) GetOperationLog(context.Context, *connect.Request[uiv1.GetOperationLogRequest]) (*connect.Response[uiv1.GetOperationLogResponse], error) {
+	return connect.NewResponse(operationViewToProto(s.cluster.OperationLog.View())), nil
+}
+
+func operationViewToProto(v usecase.OperationView) *uiv1.GetOperationLogResponse {
+	resp := &uiv1.GetOperationLogResponse{
+		Operation: v.Operation,
+		Running:   v.Running,
+		Lines:     commonproto.Map(v.Lines, operationLineToProto),
+		Dropped:   int32(v.Dropped),
+	}
+	if st := v.Step; st != nil {
+		resp.Step = &uiv1.OperationStep{Progress: progressToProto(st.Progress), Elapsed: durationpb.New(st.Elapsed)}
+		if st.Output != nil {
+			resp.Step.Output, resp.Step.Idle = commandOutputToProto(*st.Output), durationpb.New(st.Idle)
+		}
+	}
+	return resp
+}
+
+func operationLineToProto(l usecase.OperationLine) *uiv1.OperationLogLine {
+	line := &uiv1.OperationLogLine{Time: commonproto.TimeToProto(l.Time)}
+	if l.Progress != nil {
+		line.Entry = &uiv1.OperationLogLine_Progress{Progress: progressToProto(*l.Progress)}
+	} else {
+		line.Entry = &uiv1.OperationLogLine_Text{Text: l.Text}
+	}
+	return line
+}
+
+func progressToProto(e usecase.ProgressEvent) *uiv1.ClusterProgress {
+	return &uiv1.ClusterProgress{Step: string(e.Step), Target: e.Target, Status: string(e.Status), Error: e.Error, ErrorKind: string(e.ErrorKind)}
+}
+
+func commandOutputToProto(o domain.CommandOutput) *uiv1.CommandOutput {
+	out := &uiv1.CommandOutput{Text: o.Text, Phase: string(o.Phase)}
+	if o.Percent != nil {
+		p := int32(*o.Percent)
+		out.Percent = &p
+	}
+	return out
+}

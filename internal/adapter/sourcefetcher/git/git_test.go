@@ -483,3 +483,31 @@ func TestResolveWithoutTheRemote(t *testing.T) {
 		}
 	}
 }
+
+// 取り込むときは、動かすコマンドと進み具合が出力に届く。手元のクローンで足りるときは、取り込みのコマンドは出ない。
+func TestOutputShowsTheFetch(t *testing.T) {
+	r := gitrepotest.New(t)
+	commit := r.Commit("one", map[string]string{"a.txt": "a\n"})
+	var got []domain.CommandOutput
+	f, err := git.New(t.TempDir(), git.WithOutput(func(o domain.CommandOutput) { got = append(got, o) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func() {
+		t.Helper()
+		if _, err := f.Resolve(t.Context(), domain.SourceSpec{Location: r.Dir, Ref: commit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolve()
+	if len(got) == 0 || got[0].Text != "git fetch "+r.Dir {
+		t.Fatalf("output = %+v, want the command first", got)
+	}
+	if !slices.ContainsFunc(got, func(o domain.CommandOutput) bool { return o.Phase == domain.PhasePreparing }) {
+		t.Errorf("output = %+v, want the progress of the remote repository", got)
+	}
+	got = nil
+	if resolve(); len(got) != 0 {
+		t.Errorf("output of a commit in the clone = %+v, want none", got)
+	}
+}
